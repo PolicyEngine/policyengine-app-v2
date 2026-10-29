@@ -698,8 +698,8 @@
     },
     "/v2/user-reports": {
       "post": {
-        "summary": "Save a v1 report for the current user",
-        "description": "Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Stage 12A accepts legacy_report_id only (the requested v1 report output ID), checked in the v1 database. An optional user_policy_id must name the same user's saved policy in the same country.",
+        "summary": "Save a report for the current user",
+        "description": "Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. The body names a v2 report (report_id), checked with the simulation service, a v1 report output (legacy_report_id), checked in the v1 database, or both; with both, the v2 report must be the one migrated from that v1 report output (400 otherwise). An optional user_policy_id must name the same user's saved policy in the same country.",
         "operationId": "create_user_report_v2_user_reports_post",
         "security": [
           {
@@ -808,7 +808,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "description": "The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -827,8 +827,18 @@
               }
             }
           },
+          "502": {
+            "description": "The simulation service has the v2 report but cannot read it back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -985,7 +995,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "description": "The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1005,7 +1015,7 @@
             }
           },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1128,7 +1138,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "description": "The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1148,7 +1158,7 @@
             }
           },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1279,7 +1289,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "description": "The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1298,8 +1308,18 @@
               }
             }
           },
+          "502": {
+            "description": "The simulation service has the v2 report but cannot read it back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1413,7 +1433,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "description": "The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1433,7 +1453,7 @@
             }
           },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1519,7 +1539,7 @@
             }
           },
           "503": {
-            "description": "User authentication or persistence is unavailable.",
+            "description": "User authentication, persistence or the simulation service is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4600,6 +4620,569 @@
           },
           "503": {
             "description": "Supabase policy persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/reports": {
+      "post": {
+        "summary": "Submit an economy report",
+        "description": "Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. A country without economy reports, such as a household-only one, is refused with 422 before anything is created.",
+        "operationId": "submit_report_v2_reports_post",
+        "parameters": [
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EconomyReportCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body and query name different countries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 16 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List chosen economy reports",
+        "description": "Lists the country's reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.",
+        "operationId": "list_reports_v2_reports_get",
+        "parameters": [
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "report_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              "minItems": 1,
+              "maxItems": 25,
+              "description": "A report to list; repeat for each report",
+              "title": "Report Id"
+            },
+            "description": "A report to list; repeat for each report"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/reports/by-legacy-number/{legacy_report_id}": {
+      "get": {
+        "summary": "Find the report migrated from a v1 report number",
+        "description": "Answers as reading the report by its ID, including starting the first run of a report that has none. 404 means no report of this country was migrated from that number.",
+        "operationId": "get_report_by_legacy_number_v2_reports_by_legacy_number__legacy_report_id__get",
+        "parameters": [
+          {
+            "name": "legacy_report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854776000,
+              "minimum": 1,
+              "description": "The v1 report output number the report was migrated from",
+              "title": "Legacy Report Id"
+            },
+            "description": "The v1 report output number the report was migrated from"
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID or v1 number in this country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The simulation service has the report but cannot read back its stored result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/reports/{report_id}": {
+      "get": {
+        "summary": "Read an economy report",
+        "description": "Returns the report, its newest run and, once that run succeeded, its result. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.",
+        "operationId": "get_report_v2_reports__report_id__get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID or v1 number in this country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The simulation service has the report but cannot read back its stored result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/reports/{report_id}/runs": {
+      "post": {
+        "summary": "Run an economy report again",
+        "description": "Runs the report on the country's current catalog version with the manual trigger. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again. A country without economy reports is refused with 422 before the simulation service is asked.",
+        "operationId": "run_report_v2_reports__report_id__runs_post",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EconomyReportRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID or v1 number in this country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 16 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List an economy report's runs",
+        "description": "Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on.",
+        "operationId": "list_report_runs_v2_reports__report_id__runs_get",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRunListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID or v1 number in this country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service or the v2 database is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8361,6 +8944,135 @@
         "title": "AccountPatchRequest",
         "description": "Explicitly supplied account presentation fields."
       },
+      "ComparisonItem": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "error",
+          "dispatched_at",
+          "completed_at"
+        ],
+        "title": "ComparisonItem",
+        "description": "A report run's comparison step, which computes the report's result."
+      },
+      "EconomyReportCreateRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "economy",
+            "title": "Kind"
+          },
+          "year": {
+            "type": "integer",
+            "maximum": 2200,
+            "minimum": 1900,
+            "title": "Year",
+            "description": "The report's year"
+          },
+          "region_code": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Region Code"
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/SimulationChoice"
+          },
+          "reform": {
+            "$ref": "#/components/schemas/SimulationChoice"
+          },
+          "country_id": {
+            "type": "string",
+            "enum": [
+              "us",
+              "uk"
+            ],
+            "title": "Country Id",
+            "description": "Supported PolicyEngine country ID"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "year",
+          "region_code",
+          "baseline",
+          "reform",
+          "country_id"
+        ],
+        "title": "EconomyReportCreateRequest",
+        "description": "A new economy report; ``country_id`` must match the query's.\n\n``baseline`` and ``reform`` each name a v2 policy and dynamic, and an\nempty object means current law. Options are not accepted yet."
+      },
+      "EconomyReportRunRequest": {
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EconomyReportRunRequest",
+        "description": "A re-run on the current catalog version; ``{}`` reuses existing runs.\n\nWith ``force``, both simulations are calculated again as new attempts."
+      },
       "FiniteJsonValue": {
         "anyOf": [
           {
@@ -11812,6 +12524,182 @@
         "title": "ReportCalibrationWorstItem",
         "description": "The calibration target that one match fits worst, with its relative error."
       },
+      "ReportDetailResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReportDetailResponse",
+        "description": "Success response holding one report."
+      },
+      "ReportDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReportItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "title": "ReportDetailResult",
+        "description": "Result holding one report in ``item``."
+      },
+      "ReportItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "economy",
+            "title": "Kind",
+            "default": "economy"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          },
+          "legacy_report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Report Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "baseline_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "reform_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "country_id",
+          "year",
+          "options",
+          "legacy_report_id",
+          "created_at",
+          "baseline_simulation",
+          "reform_simulation",
+          "status",
+          "run",
+          "result"
+        ],
+        "title": "ReportItem",
+        "description": "An economy report with its result.\n\n``result`` holds today's economy result format (``SingleYearMacroOutput``)\nonce the newest run has succeeded, and is null otherwise."
+      },
+      "ReportListResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportListResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReportListResponse",
+        "description": "Success response holding listed reports."
+      },
+      "ReportListResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSummaryItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReportListResult",
+        "description": "The listed reports in ``items``, in the order asked, without results."
+      },
       "ReportProvision": {
         "properties": {
           "path": {
@@ -12104,6 +12992,181 @@
         "title": "ReportProvisionItem",
         "description": "One parameter the report's reform changes, with its baseline and reform values.\n\n``intervals`` gives the reform's dated values when they vary over time. The\n``growth`` keys, present only when set, say how a value set from one year on\nmoves in later years and how grown values round."
       },
+      "ReportRunDetailResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportRunDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReportRunDetailResponse",
+        "description": "Success response holding one report run."
+      },
+      "ReportRunDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReportRunItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "title": "ReportRunDetailResult",
+        "description": "Result holding one report run in ``item``."
+      },
+      "ReportRunItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "tax_benefit_model_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tax Benefit Model Version Id"
+          },
+          "policyengine_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyengine Version"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline_run": {
+            "$ref": "#/components/schemas/SimulationRunItem"
+          },
+          "reform_run": {
+            "$ref": "#/components/schemas/SimulationRunItem"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/ComparisonItem"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "report_id",
+          "trigger",
+          "tax_benefit_model_version_id",
+          "policyengine_version",
+          "year",
+          "status",
+          "stage",
+          "error",
+          "baseline_run",
+          "reform_run",
+          "comparison",
+          "created_at"
+        ],
+        "title": "ReportRunItem",
+        "description": "One calculation of a report: two simulation runs and their comparison.\n\n``trigger`` is ``initial`` for the run a submission starts, ``manual`` for\na re-run and ``system`` for the run the first read of a report with no run\nstarts. ``tax_benefit_model_version_id`` and ``policyengine_version`` name\nthe catalog version it ran on. While it runs, ``stage`` is ``queued``,\n``simulating`` or ``outputs``."
+      },
+      "ReportRunListResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportRunListResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "ReportRunListResponse",
+        "description": "Success response holding a report's runs."
+      },
+      "ReportRunListResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRunItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReportRunListResult",
+        "description": "A report's runs in ``items``, newest first."
+      },
       "ReportScorecard": {
         "properties": {
           "programs": {
@@ -12140,6 +13203,99 @@
         ],
         "title": "ReportScorecardItem",
         "description": "The programs on the scorecard saved with a report's validation."
+      },
+      "ReportStatus": {
+        "type": "string",
+        "enum": [
+          "not_run",
+          "pending",
+          "running",
+          "succeeded",
+          "failed"
+        ],
+        "title": "ReportStatus",
+        "description": "Where a report or report run stands; a report's is its newest run's.\n\nA report with no run, such as one migrated from v1, is ``not_run``."
+      },
+      "ReportSummaryItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "economy",
+            "title": "Kind",
+            "default": "economy"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          },
+          "legacy_report_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Report Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "baseline_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "reform_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "country_id",
+          "year",
+          "options",
+          "legacy_report_id",
+          "created_at",
+          "baseline_simulation",
+          "reform_simulation",
+          "status",
+          "run"
+        ],
+        "title": "ReportSummaryItem",
+        "description": "An economy report comparing a baseline and a reform simulation.\n\n``status`` is the newest run's, or ``not_run`` for a report with no run.\n``legacy_report_id`` is the v1 report output it was migrated from."
       },
       "ReportValidation": {
         "properties": {
@@ -12221,6 +13377,33 @@
         ],
         "title": "ReportValidationItem",
         "description": "The validation snapshot saved with a report.\n\nIt records when the report was matched and with which map model version,\nand optionally the calibration results and scorecard."
+      },
+      "RunErrorItem": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "RunErrorItem",
+        "description": "Why a run failed, without user data."
       },
       "SPMSelection": {
         "oneOf": [
@@ -12411,6 +13594,18 @@
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
           "legacy_report_id": {
             "anyOf": [
               {
@@ -12517,6 +13712,7 @@
         "required": [
           "id",
           "country_id",
+          "report_id",
           "legacy_report_id",
           "name",
           "source_note",
@@ -12529,7 +13725,215 @@
           "updated_at"
         ],
         "title": "SharedUserReportItem",
-        "description": "A saved report as anyone holding its link reads it."
+        "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the v2 report it shows and ``legacy_report_id`` the v1\nreport output."
+      },
+      "SimulationChoice": {
+        "properties": {
+          "policy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Id"
+          },
+          "dynamic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamic Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SimulationChoice",
+        "description": "A simulation's v2 policy and dynamic; neither means current law."
+      },
+      "SimulationItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "policy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Id"
+          },
+          "dynamic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamic Id"
+          },
+          "region_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Code"
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "legacy_simulation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Simulation Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "country_id",
+          "policy_id",
+          "dynamic_id",
+          "region_code",
+          "dataset_name",
+          "legacy_simulation_id",
+          "created_at"
+        ],
+        "title": "SimulationItem",
+        "description": "A simulation: one v2 policy and dynamic applied to one region.\n\nA null ``policy_id`` and ``dynamic_id`` mean current law. A null\n``dataset_name`` means the region's default dataset in each catalog\nversion."
+      },
+      "SimulationRunItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "simulation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Simulation Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "simulation_id",
+          "status",
+          "attempt",
+          "trigger",
+          "error",
+          "dispatched_at",
+          "completed_at",
+          "created_at"
+        ],
+        "title": "SimulationRunItem",
+        "description": "One execution of a simulation for a catalog version and year.\n\n``status`` is ``pending``, ``dispatching``, ``running``, ``succeeded`` or\n``failed``; ``attempt`` counts forced recalculations."
       },
       "UKHouseholdDocument": {
         "properties": {
@@ -13449,12 +14853,32 @@
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
+          },
           "legacy_report_id": {
-            "type": "integer",
-            "maximum": 9223372036854776000,
-            "minimum": 1,
-            "title": "Legacy Report Id",
-            "description": "Exact v1 database identifier (a JSON integer)"
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854776000,
+                "minimum": 1,
+                "description": "Exact v1 database identifier (a JSON integer)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Report Id"
           },
           "user_policy_id": {
             "anyOf": [
@@ -13486,8 +14910,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "country_id",
-          "legacy_report_id"
+          "country_id"
         ],
         "title": "UserReportCreateRequest",
         "description": "Association fields; the owner is taken from the request credential."
@@ -13710,7 +15133,7 @@
           "updated_at"
         ],
         "title": "UserReportItem",
-        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``legacy_report_id`` is the v1 report output it shows. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window."
+        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the v2 report it shows and ``legacy_report_id`` the v1\nreport output; a report migrated from v1 has both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window."
       },
       "UserReportPageResponse": {
         "properties": {
@@ -13855,6 +15278,19 @@
               }
             ],
             "title": "Last Run At"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Id"
           },
           "legacy_report_id": {
             "anyOf": [

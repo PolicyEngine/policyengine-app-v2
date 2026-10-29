@@ -83,8 +83,8 @@ export interface paths {
     get: operations['get_user_reports_v2_user_reports_get'];
     put?: never;
     /**
-     * Save a v1 report for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Stage 12A accepts legacy_report_id only (the requested v1 report output ID), checked in the v1 database. An optional user_policy_id must name the same user's saved policy in the same country.
+     * Save a report for the current user
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. The body names a v2 report (report_id), checked with the simulation service, a v1 report output (legacy_report_id), checked in the v1 database, or both; with both, the v2 report must be the one migrated from that v1 report output (400 otherwise). An optional user_policy_id must name the same user's saved policy in the same country.
      */
     post: operations['create_user_report_v2_user_reports_post'];
     delete?: never;
@@ -322,6 +322,94 @@ export interface paths {
     get: operations['get_policy_v2_policies__policy_id__get'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List chosen economy reports
+     * @description Lists the country's reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.
+     */
+    get: operations['list_reports_v2_reports_get'];
+    put?: never;
+    /**
+     * Submit an economy report
+     * @description Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. A country without economy reports, such as a household-only one, is refused with 422 before anything is created.
+     */
+    post: operations['submit_report_v2_reports_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/reports/by-legacy-number/{legacy_report_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Find the report migrated from a v1 report number
+     * @description Answers as reading the report by its ID, including starting the first run of a report that has none. 404 means no report of this country was migrated from that number.
+     */
+    get: operations['get_report_by_legacy_number_v2_reports_by_legacy_number__legacy_report_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/reports/{report_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an economy report
+     * @description Returns the report, its newest run and, once that run succeeded, its result. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.
+     */
+    get: operations['get_report_v2_reports__report_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/reports/{report_id}/runs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List an economy report's runs
+     * @description Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on.
+     */
+    get: operations['list_report_runs_v2_reports__report_id__runs_get'];
+    put?: never;
+    /**
+     * Run an economy report again
+     * @description Runs the report on the country's current catalog version with the manual trigger. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again. A country without economy reports is refused with 422 before the simulation service is asked.
+     */
+    post: operations['run_report_v2_reports__report_id__runs_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -729,6 +817,63 @@ export interface components {
       last_name?: string | null;
       /** Primary Country */
       primary_country?: ('us' | 'uk') | null;
+    };
+    /**
+     * ComparisonItem
+     * @description A report run's comparison step, which computes the report's result.
+     */
+    ComparisonItem: {
+      /** Status */
+      status: string;
+      error: components['schemas']['RunErrorItem'] | null;
+      /** Dispatched At */
+      dispatched_at: string | null;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * EconomyReportCreateRequest
+     * @description A new economy report; ``country_id`` must match the query's.
+     *
+     *     ``baseline`` and ``reform`` each name a v2 policy and dynamic, and an
+     *     empty object means current law. Options are not accepted yet.
+     */
+    EconomyReportCreateRequest: {
+      /**
+       * Kind
+       * @constant
+       */
+      kind: 'economy';
+      /**
+       * Year
+       * @description The report's year
+       */
+      year: number;
+      /** Region Code */
+      region_code: string;
+      /** Dataset Name */
+      dataset_name?: string | null;
+      baseline: components['schemas']['SimulationChoice'];
+      reform: components['schemas']['SimulationChoice'];
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+    };
+    /**
+     * EconomyReportRunRequest
+     * @description A re-run on the current catalog version; ``{}`` reuses existing runs.
+     *
+     *     With ``force``, both simulations are calculated again as new attempts.
+     */
+    EconomyReportRunRequest: {
+      /**
+       * Force
+       * @default false
+       */
+      force: boolean;
     };
     FiniteJsonValue:
       | components['schemas']['FiniteJsonValue'][]
@@ -2304,6 +2449,94 @@ export interface components {
       relative_error?: number | null;
     };
     /**
+     * ReportDetailResponse
+     * @description Success response holding one report.
+     */
+    ReportDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['ReportDetailResult'];
+    };
+    /**
+     * ReportDetailResult
+     * @description Result holding one report in ``item``.
+     */
+    ReportDetailResult: {
+      item: components['schemas']['ReportItem'];
+    };
+    /**
+     * ReportItem
+     * @description An economy report with its result.
+     *
+     *     ``result`` holds today's economy result format (``SingleYearMacroOutput``)
+     *     once the newest run has succeeded, and is null otherwise.
+     */
+    ReportItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /**
+       * Kind
+       * @default economy
+       * @constant
+       */
+      kind: 'economy';
+      /** Year */
+      year: number;
+      /** Options */
+      options: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /** Legacy Report Id */
+      legacy_report_id: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      baseline_simulation: components['schemas']['SimulationItem'];
+      reform_simulation: components['schemas']['SimulationItem'];
+      status: components['schemas']['ReportStatus'];
+      run: components['schemas']['ReportRunItem'] | null;
+      /** Result */
+      result: {
+        [key: string]: components['schemas']['JsonValue'];
+      } | null;
+    };
+    /**
+     * ReportListResponse
+     * @description Success response holding listed reports.
+     */
+    ReportListResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['ReportListResult'];
+    };
+    /**
+     * ReportListResult
+     * @description The listed reports in ``items``, in the order asked, without results.
+     */
+    ReportListResult: {
+      /** Items */
+      items: components['schemas']['ReportSummaryItem'][];
+    };
+    /**
      * ReportProvision
      * @description One provision of the report's reform: a parameter's baseline and reform values.
      *
@@ -2395,6 +2628,96 @@ export interface components {
       growth_round?: string | null;
     };
     /**
+     * ReportRunDetailResponse
+     * @description Success response holding one report run.
+     */
+    ReportRunDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['ReportRunDetailResult'];
+    };
+    /**
+     * ReportRunDetailResult
+     * @description Result holding one report run in ``item``.
+     */
+    ReportRunDetailResult: {
+      item: components['schemas']['ReportRunItem'];
+    };
+    /**
+     * ReportRunItem
+     * @description One calculation of a report: two simulation runs and their comparison.
+     *
+     *     ``trigger`` is ``initial`` for the run a submission starts, ``manual`` for
+     *     a re-run and ``system`` for the run the first read of a report with no run
+     *     starts. ``tax_benefit_model_version_id`` and ``policyengine_version`` name
+     *     the catalog version it ran on. While it runs, ``stage`` is ``queued``,
+     *     ``simulating`` or ``outputs``.
+     */
+    ReportRunItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /** Trigger */
+      trigger: string;
+      /**
+       * Tax Benefit Model Version Id
+       * Format: uuid
+       */
+      tax_benefit_model_version_id: string;
+      /** Policyengine Version */
+      policyengine_version: string | null;
+      /** Year */
+      year: number;
+      status: components['schemas']['ReportStatus'];
+      /** Stage */
+      stage: string | null;
+      error: components['schemas']['RunErrorItem'] | null;
+      baseline_run: components['schemas']['SimulationRunItem'];
+      reform_run: components['schemas']['SimulationRunItem'];
+      comparison: components['schemas']['ComparisonItem'];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * ReportRunListResponse
+     * @description Success response holding a report's runs.
+     */
+    ReportRunListResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['ReportRunListResult'];
+    };
+    /**
+     * ReportRunListResult
+     * @description A report's runs in ``items``, newest first.
+     */
+    ReportRunListResult: {
+      /** Items */
+      items: components['schemas']['ReportRunItem'][];
+    };
+    /**
      * ReportScorecard
      * @description The programs on the report's validation scorecard, at most 200 names.
      */
@@ -2409,6 +2732,53 @@ export interface components {
     ReportScorecardItem: {
       /** Programs */
       programs: string[];
+    };
+    /**
+     * ReportStatus
+     * @description Where a report or report run stands; a report's is its newest run's.
+     *
+     *     A report with no run, such as one migrated from v1, is ``not_run``.
+     * @enum {string}
+     */
+    ReportStatus: 'not_run' | 'pending' | 'running' | 'succeeded' | 'failed';
+    /**
+     * ReportSummaryItem
+     * @description An economy report comparing a baseline and a reform simulation.
+     *
+     *     ``status`` is the newest run's, or ``not_run`` for a report with no run.
+     *     ``legacy_report_id`` is the v1 report output it was migrated from.
+     */
+    ReportSummaryItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /**
+       * Kind
+       * @default economy
+       * @constant
+       */
+      kind: 'economy';
+      /** Year */
+      year: number;
+      /** Options */
+      options: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /** Legacy Report Id */
+      legacy_report_id: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      baseline_simulation: components['schemas']['SimulationItem'];
+      reform_simulation: components['schemas']['SimulationItem'];
+      status: components['schemas']['ReportStatus'];
+      run: components['schemas']['ReportRunItem'] | null;
     };
     /**
      * ReportValidation
@@ -2439,6 +2809,16 @@ export interface components {
       map_model_version: string;
       calibration?: components['schemas']['ReportCalibrationItem'] | null;
       scorecard?: components['schemas']['ReportScorecardItem'] | null;
+    };
+    /**
+     * RunErrorItem
+     * @description Why a run failed, without user data.
+     */
+    RunErrorItem: {
+      /** Code */
+      code: string;
+      /** Message */
+      message: string | null;
     };
     /**
      * SPMSelection
@@ -2508,6 +2888,9 @@ export interface components {
     /**
      * SharedUserReportItem
      * @description A saved report as anyone holding its link reads it.
+     *
+     *     ``report_id`` is the v2 report it shows and ``legacy_report_id`` the v1
+     *     report output.
      */
     SharedUserReportItem: {
       /**
@@ -2521,6 +2904,8 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
+      /** Report Id */
+      report_id: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -2545,6 +2930,85 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+    };
+    /**
+     * SimulationChoice
+     * @description A simulation's v2 policy and dynamic; neither means current law.
+     */
+    SimulationChoice: {
+      /** Policy Id */
+      policy_id?: string | null;
+      /** Dynamic Id */
+      dynamic_id?: string | null;
+    };
+    /**
+     * SimulationItem
+     * @description A simulation: one v2 policy and dynamic applied to one region.
+     *
+     *     A null ``policy_id`` and ``dynamic_id`` mean current law. A null
+     *     ``dataset_name`` means the region's default dataset in each catalog
+     *     version.
+     */
+    SimulationItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Kind */
+      kind: string;
+      /** Country Id */
+      country_id: string;
+      /** Policy Id */
+      policy_id: string | null;
+      /** Dynamic Id */
+      dynamic_id: string | null;
+      /** Region Code */
+      region_code: string | null;
+      /** Dataset Name */
+      dataset_name: string | null;
+      /** Legacy Simulation Id */
+      legacy_simulation_id: number | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * SimulationRunItem
+     * @description One execution of a simulation for a catalog version and year.
+     *
+     *     ``status`` is ``pending``, ``dispatching``, ``running``, ``succeeded`` or
+     *     ``failed``; ``attempt`` counts forced recalculations.
+     */
+    SimulationRunItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Simulation Id
+       * Format: uuid
+       */
+      simulation_id: string;
+      /** Status */
+      status: string;
+      /** Attempt */
+      attempt: number;
+      /** Trigger */
+      trigger: string;
+      error: components['schemas']['RunErrorItem'] | null;
+      /** Dispatched At */
+      dispatched_at: string | null;
+      /** Completed At */
+      completed_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
     };
     /**
      * UKHouseholdDocument
@@ -2878,11 +3342,10 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
-      /**
-       * Legacy Report Id
-       * @description Exact v1 database identifier (a JSON integer)
-       */
-      legacy_report_id: number;
+      /** Report Id */
+      report_id?: string | null;
+      /** Legacy Report Id */
+      legacy_report_id?: number | null;
       /** User Policy Id */
       user_policy_id?: string | null;
       /** Baseline User Policy Id */
@@ -2914,7 +3377,8 @@ export interface components {
      * UserReportItem
      * @description A report saved by a user, with the user's name, notes and saved presentation.
      *
-     *     ``legacy_report_id`` is the v1 report output it shows. ``user_policy_id`` is
+     *     ``report_id`` is the v2 report it shows and ``legacy_report_id`` the v1
+     *     report output; a report migrated from v1 has both. ``user_policy_id`` is
      *     the user's saved reform the report was run from, and
      *     ``baseline_user_policy_id`` the saved reform it was compared with instead of
      *     current law; each is null when not set or once that reform is deleted.
@@ -3019,6 +3483,8 @@ export interface components {
       budget_window_years?: number | null;
       /** Last Run At */
       last_run_at?: string | null;
+      /** Report Id */
+      report_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
@@ -3793,7 +4259,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -3811,7 +4277,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -3901,7 +4367,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -3919,7 +4385,16 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description The simulation service has the v2 report but cannot read it back. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -4007,7 +4482,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -4025,7 +4500,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -4111,7 +4586,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -4129,7 +4604,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -4221,7 +4696,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact, v2 report or simulation, or linked record does not exist. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -4239,7 +4714,16 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description The simulation service has the v2 report but cannot read it back. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -4300,7 +4784,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description User authentication, persistence or the simulation service is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -6471,6 +6955,406 @@ export interface operations {
         };
       };
       /** @description Supabase policy persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_reports_v2_reports_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        /** @description A report to list; repeat for each report */
+        report_id: string[];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportListResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  submit_report_v2_reports_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EconomyReportCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportDetailResponse'];
+        };
+      };
+      /** @description The body and query name different countries. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 16 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_report_by_legacy_number_v2_reports_by_legacy_number__legacy_report_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        /** @description The v1 report output number the report was migrated from */
+        legacy_report_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportDetailResponse'];
+        };
+      };
+      /** @description No report has this ID or v1 number in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service has the report but cannot read back its stored result. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_report_v2_reports__report_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportDetailResponse'];
+        };
+      };
+      /** @description No report has this ID or v1 number in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service has the report but cannot read back its stored result. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_report_runs_v2_reports__report_id__runs_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportRunListResponse'];
+        };
+      };
+      /** @description No report has this ID or v1 number in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  run_report_v2_reports__report_id__runs_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EconomyReportRunRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReportRunDetailResponse'];
+        };
+      };
+      /** @description No report has this ID or v1 number in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 16 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
