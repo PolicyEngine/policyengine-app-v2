@@ -27,6 +27,11 @@
  *      `baselineReformId` came with the account rows; a record without
  *      them reads as having no window and current law as its baseline.
  *  2 — the same fields, stamped, with defaults filled and no `userId`.
+ *      Records of reports run on the v2 routes name the v2 report
+ *      (`reportId`), and in this browser its budget window's
+ *      (`budgetWindowReportId`), in place of the v1 report's number
+ *      (`apiReportId`, then null). A record of either kind reads the same
+ *      in every version; one naming no report at all is unreadable.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -312,10 +317,13 @@ const metaRule = shape<ReportMetaFields>({
   baseline: optional(baselineRule),
 });
 
-const recordRule = shape<FlagshipReportRecord>({
+const recordFields = shape<FlagshipReportRecord>({
   id: requiredText,
   countryId: country,
-  apiReportId: requiredText,
+  // Absent on a record of a v2 report run since the switch (reportId).
+  apiReportId: (value, field) => (isAbsent(value) ? null : requiredText(value, field)),
+  reportId: optional(requiredText),
+  budgetWindowReportId: optional(requiredText),
   title: nullableText,
   sourceNote: nullableText,
   provisions: provisionsRule,
@@ -336,6 +344,14 @@ const recordRule = shape<FlagshipReportRecord>({
   ),
   baselineReformId: nullableText,
 });
+
+/** A record names the report it points at: a v1 report output, a v2 report, or both. */
+const recordRule: Rule<FlagshipReportRecord> = (value, field) => {
+  const record = recordFields(value, field);
+  return record.apiReportId || record.reportId
+    ? record
+    : fail('apiReportId', 'a non-empty string, unless reportId names a v2 report');
+};
 
 /* Upgrades, keyed by the version they upgrade from. */
 

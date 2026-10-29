@@ -45,6 +45,9 @@ export async function rerunSettings(
   let region: string | undefined;
   let baselinePolicyId: number | undefined;
   try {
+    if (!report.apiReportId) {
+      throw new Error('The report names no v1 report to read its population from');
+    }
     const apiReport = await fetchReportById(countryId, report.apiReportId);
     year = year || apiReport.year || undefined;
     const simulation = await fetchSimulationById(countryId, apiReport.simulation_1_id);

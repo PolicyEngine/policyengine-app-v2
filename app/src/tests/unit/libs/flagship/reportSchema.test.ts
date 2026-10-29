@@ -192,3 +192,38 @@ describe('unwrapReport and readableReports', () => {
     expect(readableReports(results)).toEqual([currentRecord]);
   });
 });
+
+describe('parseReportRecord and the v2 report fields', () => {
+  const V2_REPORT_ID = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const V2_BUDGET_WINDOW_ID = '7a2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e';
+
+  test('given a record of a v2 report and its budget window then both read back, with no v1 report', () => {
+    const v2Record = {
+      ...currentRecord,
+      apiReportId: null,
+      reportId: V2_REPORT_ID,
+      budgetWindowReportId: V2_BUDGET_WINDOW_ID,
+    };
+
+    expect(parseReportRecord(throughStorage(stampReportRecord(v2Record)))).toEqual({
+      ok: true,
+      value: v2Record,
+    });
+  });
+
+  test('given a record naming neither report then it reads as a typed error on apiReportId', () => {
+    const result = parseReportRecord({ ...currentRecord, apiReportId: undefined });
+
+    expect(result.ok ? null : [result.error.code, result.error.field]).toEqual([
+      'invalid-field',
+      'apiReportId',
+    ]);
+  });
+
+  test('given a record of a v1 report then it reads without the v2 fields, as before', () => {
+    const result = parseReportRecord(stampReportRecord(currentRecord));
+
+    expect(result.ok && result.value).not.toHaveProperty('reportId');
+    expect(result.ok && result.value).not.toHaveProperty('budgetWindowReportId');
+  });
+});

@@ -404,10 +404,14 @@ export default function ReformsPage() {
     if (report.year) {
       return report.year;
     }
+    if (!report.apiReportId) {
+      return undefined;
+    }
+    const apiReportId = report.apiReportId;
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       return apiReport.year ?? undefined;
@@ -420,10 +424,14 @@ export default function ReformsPage() {
   const reportBaselinePolicyId = async (
     report: FlagshipReportRecord
   ): Promise<string | undefined> => {
+    const apiReportId = report.apiReportId;
+    if (!apiReportId) {
+      return undefined;
+    }
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       const simulation = await queryClient.fetchQuery({

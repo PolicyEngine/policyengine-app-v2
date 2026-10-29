@@ -19,6 +19,7 @@ import {
 } from '@/libs/flagship/reportValidation';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { clampStoreText, MAX_STORE_NOTE_LENGTH } from '@/libs/flagship/storeText';
+import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type {
   ReportProvisionWire,
   SharedReportItem,
@@ -37,8 +38,22 @@ export interface FlagshipReportRecord {
   /** The account row's ID, which is the report's link (see reportLink); `lfr-…` in this browser. */
   id: string;
   countryId: CountryId;
-  /** Report id on api.policyengine.org — the pointer to the outputs. */
-  apiReportId: string;
+  /**
+   * The v1 report output's number on api.policyengine.org, the pointer to
+   * its outputs: every record from before the switch, and since then a
+   * saved report not yet migrated. Null for a report run on the v2 routes.
+   */
+  apiReportId: string | null;
+  /**
+   * The Public API's v2 economy report (`/v2/reports`), for a report run on
+   * the v2 routes or migrated from v1. Absent on a v1 record.
+   */
+  reportId?: string | null;
+  /**
+   * The v2 budget-window report of the same comparison, when this browser
+   * keeps the record (an account row has no field for it).
+   */
+  budgetWindowReportId?: string | null;
   title: string | null;
   sourceNote: string | null;
   provisions: RunReportProvision[];
@@ -72,6 +87,13 @@ export interface FlagshipReportStore {
   findById: (id: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
+  /** The record pointing at a v2 report, when this session has one. */
+  findByReportId: (reportId: string) => Promise<FlagshipReportRecord | null>;
+  /**
+   * Keeps the budget-window report found for a record, where the store
+   * can (this browser's records).
+   */
+  saveBudgetWindowReport?: (id: string, budgetWindowReportId: string) => Promise<void>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
 }
@@ -133,6 +155,10 @@ export function provisionsFromWire(
   }));
 }
 
+/** A row's v1 report output as a record carries it: its number as text, or null. */
+const legacyNumber = (legacyReportId: number | null | undefined) =>
+  legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
+
 /**
  * An account row as a record, read through the report schema (see
  * reportSchema) like a browser record, so a damaged field is a typed
@@ -143,7 +169,8 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
     stampReportRecord({
       id: item.id,
       countryId: item.country_id,
-      apiReportId: String(item.legacy_report_id),
+      apiReportId: legacyNumber(item.legacy_report_id),
+      reportId: item.report_id,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -168,7 +195,8 @@ export function parseSharedReportItem(
     stampReportRecord({
       id: item.id,
       countryId: item.country_id,
-      apiReportId: String(item.legacy_report_id),
+      apiReportId: legacyNumber(item.legacy_report_id),
+      reportId: item.report_id,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -184,21 +212,30 @@ export function parseSharedReportItem(
 /**
  * A report's link. An account row's ID opens for anyone, through
  * `/v2/shared-reports`; a record kept only in this browser has nothing to
- * share, so its link is the v1 report's number.
+ * share, so its link is the report's own: the v2 report's ID (which
+ * anyone can read) for a report run on the v2 routes, else the v1
+ * report's number.
  */
 export function reportLink(record: FlagshipReportRecord): string {
-  return isAccountId(record.id) ? record.id : record.apiReportId;
+  if (isAccountId(record.id)) {
+    return record.id;
+  }
+  return record.reportId ?? record.apiReportId ?? record.id;
 }
 
 /**
  * This session's record a report link names: the account row by its ID,
- * or, in this browser, the first record of the v1 report the link numbers.
+ * else the first record of the v2 report a UUID link names (a link to the
+ * report itself); a numbered link, the first record of that v1 report.
  */
-export function findReportRecordByLink(
+export async function findReportRecordByLink(
   store: FlagshipReportStore,
   link: string
 ): Promise<FlagshipReportRecord | null> {
-  return isAccountId(link) ? store.findById(link) : store.findByApiReportId(link);
+  if (!isAccountId(link)) {
+    return store.findByApiReportId(link);
+  }
+  return (await store.findById(link)) ?? store.findByReportId(link);
 }
 
 /** An account row as a record; throws ReportSchemaError when unreadable. */
@@ -272,12 +309,98 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     return item ? recordFromItem(item) : null;
   }
 
+  /** Rows of v2 reports are the v2 store's (ApiV2FlagshipReportStore): this one has none. */
+  async findByReportId(_reportId: string): Promise<FlagshipReportRecord | null> {
+    return null;
+  }
+
   async saveValidation(
     id: string,
     snapshot: ReportValidationSnapshot
   ): Promise<FlagshipReportRecord> {
     return recordFromItem(await this.routes.patch(id, { validation: validationToWire(snapshot) }));
   }
+}
+
+/**
+ * Flagship report records as the account's `/v2/user-reports` rows on the
+ * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 economy report
+ * (`report_id`). Rows saved before the switch that name only a v1 report
+ * (`legacy_report_id`) are listed and open too, until the one-time
+ * migration links them to v2 reports. A row has no field for the budget
+ * window's own report: the report page finds or submits it.
+ */
+export class ApiV2FlagshipReportStore implements FlagshipReportStore {
+  private readonly routes: AccountAssociationRoutes<UserReportItem>;
+
+  constructor(private readonly context: ApiStoreContext) {
+    this.routes = new AccountAssociationRoutes(context, 'user-reports', 'Report');
+  }
+
+  private creationBody(report: NewFlagshipReport): UserReportCreateBody {
+    const userPolicyId = accountLink(report.reformId);
+    const baselineUserPolicyId = accountLink(report.baselineReformId);
+    return {
+      country_id: this.routes.writeCountry(report.countryId),
+      ...(report.reportId ? { report_id: report.reportId } : {}),
+      ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
+      name: clampStoreText(report.title) || null,
+      source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
+      provisions: provisionsToWire(report.provisions),
+      ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
+      ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
+      ...(report.budgetWindowYears && report.budgetWindowYears > 1
+        ? { budget_window_years: report.budgetWindowYears }
+        : {}),
+      last_run_at: new Date().toISOString(),
+    };
+  }
+
+  async create(report: NewFlagshipReport): Promise<FlagshipReportRecord> {
+    return recordFromItem(await this.routes.create(this.creationBody(report)));
+  }
+
+  async findMine(countryId?: string): Promise<FlagshipReportRecord[]> {
+    if (countryId && countryId !== this.context.countryId) {
+      return [];
+    }
+    const items = await this.routes.list();
+    return newestFirst(readableReports(items.filter(namesAReport).map(parseReportItem)));
+  }
+
+  async findById(id: string): Promise<FlagshipReportRecord | null> {
+    const item = await this.routes.get(id);
+    return item && namesAReport(item) ? recordFromItem(item) : null;
+  }
+
+  async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
+    if (!isLegacyId(apiReportId)) {
+      return null;
+    }
+    const item = await this.routes.findFirst({ legacy_report_id: apiReportId });
+    return item ? recordFromItem(item) : null;
+  }
+
+  /** The list route has no `report_id` filter, so the oldest row naming it is found in the list. */
+  async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
+    if (!isAccountId(reportId)) {
+      return null;
+    }
+    const item = (await this.routes.list()).find((row) => row.report_id === reportId);
+    return item ? recordFromItem(item) : null;
+  }
+
+  async saveValidation(
+    id: string,
+    snapshot: ReportValidationSnapshot
+  ): Promise<FlagshipReportRecord> {
+    return recordFromItem(await this.routes.patch(id, { validation: validationToWire(snapshot) }));
+  }
+}
+
+/** Whether a row names a report this app can open: a v2 report, or a v1 report output. */
+function namesAReport(item: UserReportItem): boolean {
+  return isAccountId(item.report_id) || isLegacyId(item.legacy_report_id);
 }
 
 export const FLAGSHIP_REPORTS_KEY = 'pe-flagship-reports';
@@ -312,7 +435,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   /** The first entry with this field value, parsed; throws ReportSchemaError when unreadable. */
   private findStored(
-    field: 'id' | 'apiReportId',
+    field: 'id' | 'apiReportId' | 'reportId',
     value: string
   ): { entries: unknown[]; index: number; record: FlagshipReportRecord } | null {
     const entries = this.readStored();
@@ -351,6 +474,19 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     return this.findStored('apiReportId', apiReportId)?.record ?? null;
   }
 
+  async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
+    return this.findStored('reportId', reportId)?.record ?? null;
+  }
+
+  async saveBudgetWindowReport(id: string, budgetWindowReportId: string): Promise<void> {
+    const found = this.findStored('id', id);
+    if (!found) {
+      return;
+    }
+    found.entries[found.index] = stampReportRecord({ ...found.record, budgetWindowReportId });
+    this.write(found.entries);
+  }
+
   async saveValidation(
     id: string,
     snapshot: ReportValidationSnapshot
@@ -366,7 +502,19 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   }
 }
 
-/** The report store for a session: the account's when given one, else localStorage. */
-export function getFlagshipReportStore(account?: ApiStoreContext | null): FlagshipReportStore {
-  return account ? new ApiFlagshipReportStore(account) : new LocalStorageFlagshipReportStore();
+/**
+ * The report store for a session: the account's when given one, else
+ * localStorage. With an account, `routes` (V3_API_ROUTES unless a caller
+ * says otherwise) picks rows of v1 reports or of v2 reports.
+ */
+export function getFlagshipReportStore(
+  account?: ApiStoreContext | null,
+  routes: V3ApiRoutes = V3_API_ROUTES
+): FlagshipReportStore {
+  if (!account) {
+    return new LocalStorageFlagshipReportStore();
+  }
+  return routes === 'v2'
+    ? new ApiV2FlagshipReportStore(account)
+    : new ApiFlagshipReportStore(account);
 }

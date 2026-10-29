@@ -1,0 +1,305 @@
+import { beforeEach, describe, expect, test } from 'vitest';
+import {
+  ApiFlagshipReportStore,
+  ApiV2FlagshipReportStore,
+  findReportRecordByLink,
+  getFlagshipReportStore,
+  LocalStorageFlagshipReportStore,
+  parseSharedReportItem,
+  provisionsToWire,
+  reportLink,
+  type NewFlagshipReport,
+} from '@/api/flagshipReportStore';
+import { unwrapReport } from '@/libs/flagship/reportSchema';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_ECONOMY_REPORT_ID,
+  V2_SECOND_YEAR_REPORT_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  ASSOCIATION_IDS,
+  createTestApiContext,
+  errorResponse,
+  fetchCall,
+  itemResponse,
+  LEGACY_IDS,
+  pageResponse,
+  reportItem,
+  sharedReportItem,
+} from '@/tests/fixtures/api/v2UserMocks';
+
+/** A report run on the v2 routes: it names the v2 economy report, and no v1 report. */
+const newV2Report: NewFlagshipReport = {
+  countryId: 'us',
+  apiReportId: null,
+  reportId: V2_ECONOMY_REPORT_ID,
+  title: 'CTC to $2,500',
+  sourceNote: 'Hand-built draft',
+  provisions: [
+    {
+      path: 'gov.irs.credits.ctc.amount.base[0].amount',
+      breadcrumb: 'IRS → Credits → CTC → Amount',
+      unit: 'currency-USD',
+      baselineValue: 2200,
+      value: 2500,
+    },
+  ],
+  year: '2026',
+  reformId: null,
+  budgetWindowYears: 10,
+};
+
+/** A saved report row naming the v2 economy report. */
+const v2ReportRow = (overrides: Parameters<typeof reportItem>[0] = {}) =>
+  reportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null, ...overrides });
+
+describe('ApiV2FlagshipReportStore', () => {
+  test('given a run on the v2 routes then the row names the v2 report and no v1 report', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        v2ReportRow({
+          name: 'CTC to $2,500',
+          provisions: provisionsToWire(newV2Report.provisions),
+          budget_window_years: 10,
+        }),
+        201
+      )
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.create(newV2Report);
+
+    // Then
+    const call = fetchCall(fetchMock);
+    expect(call.path).toBe('/v2/user-reports');
+    expect(call.body).toEqual({
+      country_id: 'us',
+      report_id: V2_ECONOMY_REPORT_ID,
+      name: 'CTC to $2,500',
+      source_note: 'Hand-built draft',
+      provisions: provisionsToWire(newV2Report.provisions),
+      budget_window_years: 10,
+      last_run_at: expect.any(String),
+    });
+    expect(record).toMatchObject({
+      id: ASSOCIATION_IDS.REPORT,
+      reportId: V2_ECONOMY_REPORT_ID,
+      apiReportId: null,
+      budgetWindowYears: 10,
+    });
+  });
+
+  test('given rows of both kinds then findMine lists both, v2 and not yet migrated', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    const legacyRowId = '66666666-6666-4666-8666-666666666666';
+    fetchMock.mockResolvedValue(
+      pageResponse([
+        v2ReportRow({ created_at: '2026-10-12T09:00:00+00:00' }),
+        reportItem({ id: legacyRowId, created_at: '2026-10-12T10:00:00+00:00' }),
+      ])
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const records = await store.findMine('us');
+
+    // Then
+    expect(
+      records.map((record) => [record.id, record.reportId ?? null, record.apiReportId])
+    ).toEqual([
+      [legacyRowId, null, String(LEGACY_IDS.REPORT)],
+      [ASSOCIATION_IDS.REPORT, V2_ECONOMY_REPORT_ID, null],
+    ]);
+  });
+
+  test('given a row migrated from v1 then the record names both reports', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ legacy_report_id: LEGACY_IDS.REPORT })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.findById(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(record).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      apiReportId: String(LEGACY_IDS.REPORT),
+    });
+  });
+
+  test('given a v2 report ID then findByReportId finds the row naming it', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      pageResponse([
+        reportItem({ id: '77777777-7777-4777-8777-777777777777' }),
+        v2ReportRow({
+          report_id: V2_SECOND_YEAR_REPORT_ID,
+          id: '88888888-8888-4888-8888-888888888888',
+        }),
+        v2ReportRow(),
+      ])
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.findByReportId(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(record?.id).toBe(ASSOCIATION_IDS.REPORT);
+    expect(fetchCall(fetchMock).path).toBe('/v2/user-reports');
+  });
+
+  test('given a v1 report number then findByApiReportId asks for the row holding it', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(pageResponse([reportItem()]));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.findByApiReportId(String(LEGACY_IDS.REPORT));
+
+    // Then
+    expect(record?.apiReportId).toBe(String(LEGACY_IDS.REPORT));
+    expect(fetchCall(fetchMock).query.legacy_report_id).toBe(String(LEGACY_IDS.REPORT));
+  });
+});
+
+describe('getFlagshipReportStore', () => {
+  test('given an account on the v2 routes then records are v2 report rows', () => {
+    const { context } = createTestApiContext();
+
+    expect(getFlagshipReportStore(context, 'v2')).toBeInstanceOf(ApiV2FlagshipReportStore);
+  });
+
+  test('given an account and no routes then the store follows V3_API_ROUTES, v1 before the switch', () => {
+    const { context } = createTestApiContext();
+
+    expect(getFlagshipReportStore(context)).toBeInstanceOf(ApiFlagshipReportStore);
+  });
+
+  test('given no account on either routes then records stay in this browser', () => {
+    expect(getFlagshipReportStore(null, 'v2')).toBeInstanceOf(LocalStorageFlagshipReportStore);
+  });
+});
+
+describe('LocalStorageFlagshipReportStore on the v2 routes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test('given a v2 run then the record keeps its v2 reports and is found by its report ID', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+
+    // When
+    const created = await store.create({
+      ...newV2Report,
+      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+    });
+
+    // Then
+    const found = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    expect(found).toEqual(created);
+    expect(found).toMatchObject({
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+    });
+  });
+
+  test('given a budget window found later then the record keeps it', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create(newV2Report);
+
+    // When
+    await store.saveBudgetWindowReport(created.id, V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    const found = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(found?.budgetWindowReportId).toBe(V2_BUDGET_WINDOW_REPORT_ID);
+  });
+});
+
+describe('reportLink and findReportRecordByLink', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test("given a browser record of a v2 report then its link is the v2 report's ID", async () => {
+    const record = await new LocalStorageFlagshipReportStore().create(newV2Report);
+
+    expect(reportLink(record)).toBe(V2_ECONOMY_REPORT_ID);
+  });
+
+  test('given a browser record of a v1 report then its link is still the v1 number', async () => {
+    const record = await new LocalStorageFlagshipReportStore().create({
+      ...newV2Report,
+      apiReportId: '4512',
+      reportId: undefined,
+    });
+
+    expect(reportLink(record)).toBe('4512');
+  });
+
+  test("given a v2 report's ID then the browser record of that report is found by it", async () => {
+    const store = new LocalStorageFlagshipReportStore();
+    const record = await store.create(newV2Report);
+
+    await expect(findReportRecordByLink(store, V2_ECONOMY_REPORT_ID)).resolves.toEqual(record);
+  });
+
+  test("given a v2 report's ID and an account then the row naming it is found when no row has that ID", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock
+      .mockResolvedValueOnce(errorResponse(404, 'Not found'))
+      .mockResolvedValueOnce(pageResponse([v2ReportRow()]));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(record?.id).toBe(ASSOCIATION_IDS.REPORT);
+  });
+
+  test('given the v1 account store and a UUID no row has then nothing else is asked', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValueOnce(errorResponse(404, 'Not found'));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(record).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('parseSharedReportItem', () => {
+  test('given a shared report of a v2 report then the record names it', () => {
+    const record = unwrapReport(
+      parseSharedReportItem(
+        sharedReportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })
+      )
+    );
+
+    expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
+  test('given a shared report not yet migrated then the record names its v1 report only', () => {
+    const record = unwrapReport(parseSharedReportItem(sharedReportItem()));
+
+    expect(record.apiReportId).toBe(String(LEGACY_IDS.REPORT));
+    expect(record.reportId).toBeUndefined();
+  });
+});

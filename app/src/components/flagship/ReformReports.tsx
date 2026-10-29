@@ -25,11 +25,12 @@ function modelVersionOf(output: unknown): string | null {
   }
 }
 
-/** The API's record of a report: its year, how it ended, and when. */
-function useApiReport(countryId: CountryId, apiReportId: string) {
+/** The API's record of a v1 report: its year, how it ended, and when. None for a v2 report. */
+function useApiReport(countryId: CountryId, apiReportId: string | null) {
   return useQuery({
-    queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
-    queryFn: () => fetchReportById(countryId, apiReportId),
+    queryKey: flagshipReportQueryKeys.status(countryId, apiReportId ?? ''),
+    queryFn: () => fetchReportById(countryId, apiReportId!),
+    enabled: !!apiReportId,
     staleTime: 60_000,
     retry: false,
   }).data;

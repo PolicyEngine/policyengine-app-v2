@@ -120,6 +120,8 @@ export interface UserReportItem extends AssociationItemBase {
 export interface SharedReportItem {
   id: string;
   country_id: AssociationCountryId;
+  /** The v2 report it shows; absent from a Public API older than the v2 report routes. */
+  report_id?: string | null;
   legacy_report_id: number | null;
   name: string | null;
   source_note: string | null;
@@ -139,9 +141,11 @@ export interface SharedReportItem {
 // The `/v2/user-policies` bodies are the generated UserPolicyCreateRequest
 // and UserPolicyPatchRequest (see api/reformStore.ts).
 
+/** Names a v2 report (`report_id`), a v1 report output (`legacy_report_id`), or both. */
 export interface UserReportCreateBody {
   country_id: AssociationCountryId;
-  legacy_report_id: number;
+  report_id?: string;
+  legacy_report_id?: number;
   name?: string | null;
   description?: string | null;
   user_policy_id?: string | null;
