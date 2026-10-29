@@ -1,4 +1,4 @@
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import { fetchV2ReportSummary, v2ReportYear, type V2ReportSummary } from '@/api/v2Reports';
@@ -41,7 +41,7 @@ export async function rerunSettings(
   report: FlagshipReportRecord,
   options: RerunSettingsOptions = {}
 ): Promise<RerunSettings> {
-  if (report.reportId) {
+  if (readsV2Report(report)) {
     return v2RerunSettings(countryId, report, report.reportId, options);
   }
   const { savedReform, currentLawPolicyId } = options;

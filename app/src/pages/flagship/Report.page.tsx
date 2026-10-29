@@ -18,7 +18,7 @@ import ReportYearSwitcher, {
   ALL_YEARS,
   type YearStatus,
 } from '@/components/flagship/report/ReportYearSwitcher';
-import RunProgress, { RunLoading } from '@/components/flagship/report/RunProgress';
+import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import { ErrorState } from '@/components/flagship/states';
@@ -98,15 +98,6 @@ interface FlagshipReportPageProps {
  * The calculation auto-starts and streams in via the standard report
  * machinery.
  */
-/** When the report's run started: the details this browser saved, else the API's record. */
-function runStartedAt(...stamps: Array<string | null | undefined>): number | undefined {
-  // The latest one: a report asked for again (its earlier run lost or
-  // failed) starts its clock over, not from when it was first created.
-  const times = stamps
-    .map((stamp) => (stamp ? Date.parse(stamp) : Number.NaN))
-    .filter((time) => Number.isFinite(time));
-  return times.length > 0 ? Math.max(...times) : undefined;
-}
 
 function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();

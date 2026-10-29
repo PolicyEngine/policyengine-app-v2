@@ -33,6 +33,19 @@ export function clockProgress(elapsed: number, expectedMs: number): number {
   return 85 + 10 * (1 - Math.exp(-(elapsed - expectedMs) / expectedMs));
 }
 
+/**
+ * When a report's run started (epoch ms): the latest of the stamps given
+ * (the run's details this browser saved, and the API's record of it). A
+ * report asked for again, its earlier run lost or failed, starts its clock
+ * over, not from when it was first created.
+ */
+export function runStartedAt(...stamps: Array<string | null | undefined>): number | undefined {
+  const times = stamps
+    .map((stamp) => (stamp ? Date.parse(stamp) : Number.NaN))
+    .filter((time) => Number.isFinite(time));
+  return times.length > 0 ? Math.max(...times) : undefined;
+}
+
 /** The run's card. */
 const CARD_STYLE: React.CSSProperties = {
   display: 'flex',

@@ -4,6 +4,7 @@ import {
   holdAllDraftReforms,
   restoreHeldDraftReforms,
 } from '@/libs/draftReform';
+import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetAccountReportMeta } from '@/libs/flagship/runReport';
 
 /**
@@ -12,6 +13,7 @@ import { forgetAccountReportMeta } from '@/libs/flagship/runReport';
  * nor inherits it:
  *
  * - The report provenance stash from signed-in runs (kept in memory only).
+ * - The v2 reports the session opened, by what they compare (in memory only).
  * - The draft reform, which may hold an account reform loaded for editing,
  *   and any draft set aside for another country. A fingerprint of the
  *   account that last had them signed in marks whose drafts they are.
@@ -56,6 +58,7 @@ function writeDraftOwner(owner: string | null): void {
 /** Signing out: everything the session left goes, held drafts too. */
 export function clearSignedInSessionData(): void {
   forgetAccountReportMeta();
+  forgetComparisonReports();
   clearAllDraftReforms();
   dropHeldDraftReforms();
   writeDraftOwner(null);
@@ -69,6 +72,7 @@ export function clearSignedInSessionData(): void {
  */
 export function endSignedInSession(): void {
   forgetAccountReportMeta();
+  forgetComparisonReports();
 }
 
 /**

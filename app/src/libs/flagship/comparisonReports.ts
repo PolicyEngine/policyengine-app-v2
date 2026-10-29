@@ -66,8 +66,25 @@ export const comparisonReports = {
   },
 };
 
-/** Forgets every comparison's reports (between tests). */
+const keptYearReports = new Map<string, Record<string, string>>();
+
+/**
+ * The other years of a report's window a page asked for, by the v2 report
+ * each became, for a link this browser keeps nothing for (the report
+ * page keeps a browser record's years in its storage).
+ */
+export const sessionYearReports = {
+  get(reportId: string): Record<string, string> | undefined {
+    return keptYearReports.get(reportId);
+  },
+  set(reportId: string, yearReports: Record<string, string>): void {
+    keptYearReports.set(reportId, yearReports);
+  },
+};
+
+/** Forgets every comparison's reports: when a signed-in session ends, and between tests. */
 export function forgetComparisonReports(): void {
   budgetWindows.clear();
   years.clear();
+  keptYearReports.clear();
 }

@@ -12,7 +12,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import { fetchV2ReportSummary, v2ReportYear } from '@/api/v2Reports';
@@ -994,7 +994,7 @@ export default function ReformsPage() {
                 // wait again.
                 const reformReports = await Promise.all(
                   reportsFor(selectedReform.id).map(async (report) =>
-                    report.reportId
+                    readsV2Report(report)
                       ? { ...report, ...(await v2ReportStanding(report.reportId)) }
                       : {
                           ...report,
@@ -1300,7 +1300,7 @@ export default function ReformsPage() {
                 }
                 badge={(() => {
                   const latest = latestReport(reform.id);
-                  return latest?.apiReportId || latest?.reportId ? (
+                  return latest?.apiReportId || (latest && readsV2Report(latest)) ? (
                     <LatestReportBadge countryId={countryId} report={latest} />
                   ) : undefined;
                 })()}

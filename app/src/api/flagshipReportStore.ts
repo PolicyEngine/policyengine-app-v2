@@ -210,6 +210,18 @@ export function parseSharedReportItem(
 }
 
 /**
+ * Whether a record is read through its v2 report: on the v2 routes, a
+ * record naming one. Before the switch every record is read through its
+ * v1 report, as it always has been.
+ */
+export function readsV2Report(
+  record: Pick<FlagshipReportRecord, 'reportId'>,
+  routes: V3ApiRoutes = V3_API_ROUTES
+): record is FlagshipReportRecord & { reportId: string } {
+  return routes === 'v2' && !!record.reportId;
+}
+
+/**
  * A report's link. An account row's ID opens for anyone, through
  * `/v2/shared-reports`; a record kept only in this browser has nothing to
  * share, so its link is the report's own: the v2 report's ID (which
@@ -418,8 +430,15 @@ function namesAReport(item: UserReportItem): boolean {
 
 export const FLAGSHIP_REPORTS_KEY = 'pe-flagship-reports';
 
-/** Records saved in this browser (accounts off, or outside the US and UK). */
+/**
+ * Records saved in this browser (accounts off, or outside the US and UK).
+ * On the v1 routes (`routes`, V3_API_ROUTES unless a caller says
+ * otherwise) records of v2 reports are not listed: the v1 page cannot
+ * open them.
+ */
 export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
+  constructor(private readonly routes: V3ApiRoutes = V3_API_ROUTES) {}
+
   /**
    * The entries as stored, of any schema version. Writes keep the ones
    * this version can't read, so a record a newer version saved survives.
@@ -475,7 +494,11 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   async findMine(countryId?: string): Promise<FlagshipReportRecord[]> {
     return newestFirst(
-      this.read().filter((record) => !countryId || record.countryId === countryId)
+      this.read().filter(
+        (record) =>
+          (!countryId || record.countryId === countryId) &&
+          (this.routes === 'v2' || !!record.apiReportId)
+      )
     );
   }
 
@@ -525,7 +548,7 @@ export function getFlagshipReportStore(
   routes: V3ApiRoutes = V3_API_ROUTES
 ): FlagshipReportStore {
   if (!account) {
-    return new LocalStorageFlagshipReportStore();
+    return new LocalStorageFlagshipReportStore(routes);
   }
   return routes === 'v2'
     ? new ApiV2FlagshipReportStore(account)

@@ -17,7 +17,7 @@ import ReportYearSwitcher, {
   ALL_YEARS,
   type YearStatus,
 } from '@/components/flagship/report/ReportYearSwitcher';
-import RunProgress, { RunLoading } from '@/components/flagship/report/RunProgress';
+import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
@@ -42,7 +42,7 @@ import {
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { comparisonReports } from '@/libs/flagship/comparisonReports';
+import { comparisonReports, sessionYearReports } from '@/libs/flagship/comparisonReports';
 import {
   isUntitledReform,
   reportYearLabel,
@@ -79,7 +79,6 @@ function LeadError({ children }: { children: React.ReactNode }) {
  * for any other link they last the page session, as the v1 page keeps a
  * shared link's years.
  */
-const sessionYearReports = new Map<string, Record<string, string>>();
 const yearReportsKey = (reportId: string) => `pe-flagship-v2-report-years-${reportId}`;
 
 function readYearReports(reportId: string, persisted: boolean): Record<string, string> {
@@ -583,12 +582,4 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       />
     </ReportCalculationRoutesContext.Provider>
   );
-}
-
-/** When the run started: the latest of the run's details and the report's run. */
-function runStartedAt(...stamps: Array<string | null | undefined>): number | undefined {
-  const times = stamps
-    .map((stamp) => (stamp ? Date.parse(stamp) : Number.NaN))
-    .filter((time) => Number.isFinite(time));
-  return times.length > 0 ? Math.max(...times) : undefined;
 }

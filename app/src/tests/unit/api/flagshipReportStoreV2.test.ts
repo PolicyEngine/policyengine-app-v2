@@ -321,3 +321,22 @@ describe('ApiFlagshipReportStore before the switch', () => {
     expect(record).not.toHaveProperty('reportId');
   });
 });
+
+describe('LocalStorageFlagshipReportStore by routes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test('given a record of a v2 report then the v1 routes do not list it, as they cannot open it', async () => {
+    // Given
+    await new LocalStorageFlagshipReportStore('v2').create(newV2Report);
+
+    // When
+    const listedOnV1 = await new LocalStorageFlagshipReportStore('v1').findMine('us');
+    const listedOnV2 = await new LocalStorageFlagshipReportStore('v2').findMine('us');
+
+    // Then
+    expect(listedOnV1).toEqual([]);
+    expect(listedOnV2.map((record) => record.reportId)).toEqual([V2_ECONOMY_REPORT_ID]);
+  });
+});

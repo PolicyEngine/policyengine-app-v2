@@ -16,6 +16,12 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
+/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
 const SAVED_BASELINE_REFORM_ID = '55555555-5555-4555-8555-555555555555';
 
 const v2Record = (overrides: Partial<FlagshipReportRecord> = {}): FlagshipReportRecord => ({

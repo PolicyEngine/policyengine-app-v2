@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import { IconArrowRight, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import { isBudgetWindowReport, v2ReportYear, type V2ReportSummary } from '@/api/v2Reports';
@@ -71,9 +71,10 @@ function v2ReportOutcome(summary: V2ReportSummary | null | undefined): string | 
  * the v2 routes, else the v1 report's record, as before.
  */
 function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
-  const v1Report = useApiReport(countryId, report.reportId ? null : report.apiReportId);
-  const v2Report = useV2ReportSummary(countryId, report.reportId);
-  if (report.reportId) {
+  const onV2 = readsV2Report(report);
+  const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
+  const v2Report = useV2ReportSummary(countryId, onV2 ? report.reportId : null);
+  if (onV2) {
     const done = v2Report?.status === 'succeeded';
     return {
       known: !!v2Report,

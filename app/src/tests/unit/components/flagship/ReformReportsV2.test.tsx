@@ -18,6 +18,12 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
+/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
 const mockPush = vi.fn();
 
 vi.mock('@/contexts/NavigationContext', async (importOriginal) => {
