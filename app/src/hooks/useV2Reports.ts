@@ -144,7 +144,7 @@ export function useV2BudgetWindow(
 ) {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, params.region);
   const span = { startYear: params.startYear, windowSize: params.windowSize };
-  return useQuery({
+  const query = useQuery({
     queryKey: v2ReportQueryKeys.budgetWindow(comparison, span),
     queryFn: async () => {
       const known = comparisonReports.budgetWindow(comparison, span);
@@ -158,11 +158,26 @@ export function useV2BudgetWindow(
       return budgetWindowResponse(report);
     },
     enabled: enabled && !!reformPolicyId && !!baselinePolicyId,
-    refetchInterval: (query) =>
-      query.state.data?.status === 'computing' ? BUDGET_WINDOW_POLL_MS : false,
+    refetchInterval: (windowQuery) =>
+      windowQuery.state.data?.status === 'computing' ? BUDGET_WINDOW_POLL_MS : false,
     staleTime: Infinity,
-    retry: retryUnlessRefused(2),
+    // Only a read is tried again: a failed submission may have reached the
+    // API, and a second one would make a second report.
+    retry: (failureCount, error) =>
+      !!comparisonReports.budgetWindow(comparison, span) &&
+      retryUnlessRefused(2)(failureCount, error),
   });
+  return {
+    ...query,
+    // Trying a failed window again submits a new one; a window that could
+    // not be read is read again.
+    refetch: (options?: Parameters<typeof query.refetch>[0]) => {
+      if (query.data?.status === 'error') {
+        comparisonReports.forgetBudgetWindow(comparison, span);
+      }
+      return query.refetch(options);
+    },
+  };
 }
 
 /**
@@ -206,7 +221,10 @@ export function useV2ReportYearEconomies({
       enabled: ready,
       refetchInterval: pollWhileRunning(ECONOMY_POLL_MS),
       staleTime: Infinity,
-      retry: retryUnlessRefused(1),
+      // Only a read is tried again, as for a budget window.
+      retry: (failureCount: number, error: Error) =>
+        !!comparisonReports.year(comparison, Number(year)) &&
+        retryUnlessRefused(1)(failureCount, error),
     })),
   });
   return Object.fromEntries(

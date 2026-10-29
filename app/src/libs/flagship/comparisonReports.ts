@@ -49,6 +49,10 @@ export const comparisonReports = {
   rememberBudgetWindow(comparison: V2Comparison, span: BudgetWindowSpan, reportId: string): void {
     budgetWindows.set(budgetWindowKey(comparison, span), reportId);
   },
+  /** Forgets a window's report, so the window is submitted again (its run failed). */
+  forgetBudgetWindow(comparison: V2Comparison, span: BudgetWindowSpan): void {
+    budgetWindows.delete(budgetWindowKey(comparison, span));
+  },
   /** The economy report of this comparison for one year, when this session knows it. */
   year(comparison: V2Comparison, year: number): string | undefined {
     return years.get(yearKey(comparison, year));

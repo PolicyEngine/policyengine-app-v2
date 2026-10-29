@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -19,6 +19,7 @@ import {
   V2_REPORT_REGION,
   V2_SECOND_YEAR_REPORT_ID,
   v2BudgetWindowReport,
+  v2BudgetWindowRun,
   v2EconomyReport,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
@@ -271,6 +272,88 @@ describe('useV2ReportYearEconomies', () => {
     // Then
     await waitFor(() => expect(result.current['2027']?.status).toBe('error'));
     expect(result.current['2027']?.message).toBe('No region state/ca in this catalog');
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
+});
+
+describe('trying failed v2 reports again', () => {
+  const FAILED_WINDOW_ID = '9c4e5f6a-7b8c-4d9e-a0f1-2b3c4d5e6f7a';
+  const failedWindow = () =>
+    v2BudgetWindowReport({
+      id: FAILED_WINDOW_ID,
+      status: 'failed',
+      run: v2BudgetWindowRun({
+        status: 'failed',
+        error: { code: 'year_failed', message: '2027 could not be calculated' },
+      }),
+    });
+
+  test('given a failed budget window then trying again submits a new window', async () => {
+    // Given
+    comparisonReports.rememberBudgetWindow(COMPARISON, WINDOW, FAILED_WINDOW_ID);
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(FAILED_WINDOW_ID)]: () => jsonResponse(v2ItemEnvelope(failedWindow())),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+    });
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2') }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When
+    await act(() => result.current.refetch());
+
+    // Then
+    await waitFor(() => expect(result.current.data?.status).toBe('computing'));
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+    expect(comparisonReports.budgetWindow(COMPARISON, WINDOW)).toBe(V2_BUDGET_WINDOW_REPORT_ID);
+  });
+
+  test('given a budget window submission fails on the server then it is not sent again', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      '/v2/reports': () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2') }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
+
+  test("given a year's submission fails on the server then it is not sent again", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      '/v2/reports': () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2ReportYearEconomies({
+          countryId: 'us',
+          reformPolicyId: V2_REFORM_POLICY_ID,
+          baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+          region: V2_REPORT_REGION,
+          years: ['2027'],
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current['2027']?.status).toBe('error'));
     expect(await submittedBodies(fetchStub)).toHaveLength(1);
   });
 });
