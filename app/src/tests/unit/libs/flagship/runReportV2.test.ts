@@ -1,0 +1,344 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  LocalStorageFlagshipReportStore,
+  type FlagshipReportRecord,
+  type FlagshipReportStore,
+} from '@/api/flagshipReportStore';
+import { V2CatalogUnavailableError } from '@/api/reformStore';
+import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import {
+  forgetAccountReportMeta,
+  readReportMeta,
+  runFlagshipReport,
+  type V2ReportRunContext,
+} from '@/libs/flagship/runReport';
+import {
+  jsonResponse,
+  requestsTo,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_ECONOMY_REPORT_ID,
+  V2_REFORM_POLICY_ID,
+  V2_SAVED_BASELINE_POLICY_ID,
+  v2BudgetWindowReport,
+  v2ErrorBody,
+  v2ItemEnvelope,
+  v2RunningEconomyReport,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import type { MetadataRegionEntry } from '@/types/metadata';
+
+const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
+const CTC_PARAMETER_ID = 'c0000000-0000-4000-8000-000000000001';
+const STANDARD_DEDUCTION = 'gov.irs.deductions.standard.amount.SINGLE';
+const STANDARD_DEDUCTION_PARAMETER_ID = 'c0000000-0000-4000-8000-000000000002';
+const MODEL_ID = 'd0000000-0000-4000-8000-000000000001';
+const REPORT_ROW_ID = '44444444-4444-4444-8444-444444444444';
+const SAVED_BASELINE_REFORM_ID = '55555555-5555-4555-8555-555555555555';
+
+const PROVISION = {
+  path: CTC_AMOUNT,
+  breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+  unit: 'currency-USD',
+  baselineValue: 2000,
+  value: 2500,
+};
+
+const US_REGIONS: MetadataRegionEntry[] = [
+  { name: 'us', label: 'the US', type: 'national' },
+  { name: 'state/ca', label: 'California', type: 'state' },
+];
+
+const UK_REGIONS: MetadataRegionEntry[] = [
+  { name: 'uk', label: 'the UK', type: 'national' },
+  { name: 'constituency/E14001063', label: 'Sheffield Central', type: 'constituency' },
+];
+
+/** What a run on the v2 routes needs: the loaded catalog version, its regions and parameter IDs. */
+function v2Context(overrides: Partial<V2ReportRunContext> = {}): V2ReportRunContext {
+  return {
+    catalog: { policyengineVersion: '4.18.11', taxBenefitModelId: MODEL_ID },
+    regions: US_REGIONS,
+    resolveParameterIds: async (_countryId, names) =>
+      Object.fromEntries(
+        names.map((name) => [
+          name,
+          name === CTC_AMOUNT ? CTC_PARAMETER_ID : STANDARD_DEDUCTION_PARAMETER_ID,
+        ])
+      ),
+    ...overrides,
+  };
+}
+
+/** An account store that answers each create with a row of the given ID. */
+function accountStore(): FlagshipReportStore & { create: ReturnType<typeof vi.fn> } {
+  return {
+    create: vi.fn(
+      async (report): Promise<FlagshipReportRecord> => ({
+        ...report,
+        id: REPORT_ROW_ID,
+        createdAt: '2026-10-29T12:00:00Z',
+      })
+    ),
+    findMine: vi.fn(),
+    findById: vi.fn(),
+    findByApiReportId: vi.fn(),
+    findByReportId: vi.fn(),
+    saveValidation: vi.fn(),
+  };
+}
+
+/** Answers POST /v2/policies with a policy per body, POST /v2/reports with each kind. */
+function stubRunRoutes({
+  economy = () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
+  budgetWindow = () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+}: {
+  economy?: () => Response;
+  budgetWindow?: () => Response;
+} = {}) {
+  return stubPublicApiFetch({
+    '/v2/policies': async (_url, request) => {
+      const body = await request.clone().json();
+      const parameterId = body.parameter_values[0].parameter_id;
+      return jsonResponse(
+        v2ItemEnvelope({
+          id: parameterId === CTC_PARAMETER_ID ? V2_REFORM_POLICY_ID : V2_SAVED_BASELINE_POLICY_ID,
+        }),
+        201
+      );
+    },
+    '/v2/reports': async (_url, request) => {
+      const body = await request.clone().json();
+      return body.kind === 'budget_window' ? budgetWindow() : economy();
+    },
+  });
+}
+
+/** The JSON bodies of the requests the stub received for a path. */
+async function bodiesTo(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: string) {
+  const requests = fetchStub.mock.calls
+    .map(([input]) => input as Request)
+    .filter((request) => new URL(request.url).pathname === path);
+  return Promise.all(requests.map((request) => request.clone().json()));
+}
+
+const baseArgs = {
+  countryId: 'us' as const,
+  title: 'CTC to $2,500',
+  sourceNote: 'Hand-built draft',
+  provisions: [PROVISION],
+  currentLawId: 2,
+  year: 2026,
+  routes: 'v2' as const,
+};
+
+describe('runFlagshipReport on the v2 routes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    forgetAccountReportMeta();
+    forgetComparisonReports();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a draft with accounts then a v2 policy and economy report are made and the row names the report', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+    const store = accountStore();
+
+    // When
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      region: 'state/ca',
+      accountReportStore: store,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(link).toBe(REPORT_ROW_ID);
+    expect(await bodiesTo(fetchStub, '/v2/reports')).toEqual([
+      {
+        kind: 'economy',
+        country_id: 'us',
+        year: 2026,
+        region_code: 'state/ca',
+        baseline: {},
+        reform: { policy_id: V2_REFORM_POLICY_ID },
+      },
+    ]);
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ apiReportId: null, reportId: V2_ECONOMY_REPORT_ID })
+    );
+    expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC to $2,500');
+  });
+
+  test('given the whole country then the report is sent with the catalog national region', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, v2: v2Context() });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.region_code).toBe('us');
+  });
+
+  test('given a UK constituency named the v1 way then it is sent by its ONS code', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      countryId: 'uk',
+      region: 'constituency/Sheffield Central',
+      v2: v2Context({ regions: UK_REGIONS }),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.region_code).toBe('constituency/E14001063');
+  });
+
+  test('given no account then the browser record names the v2 report, which is the link', async () => {
+    // Given
+    stubRunRoutes();
+
+    // When
+    const link = await runFlagshipReport({ ...baseArgs, v2: v2Context() });
+
+    // Then
+    expect(link).toBe(V2_ECONOMY_REPORT_ID);
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    expect(record).toMatchObject({ apiReportId: null, year: '2026' });
+    expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
+  });
+
+  test('given a budget window then its report is submitted with the run and kept with the comparison', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, region: 'state/ca', windowYears: 10, v2: v2Context() });
+
+    // Then
+    const bodies = await bodiesTo(fetchStub, '/v2/reports');
+    expect(bodies.find((body) => body.kind === 'budget_window')).toEqual({
+      kind: 'budget_window',
+      country_id: 'us',
+      start_year: 2026,
+      window_size: 10,
+      region_code: 'state/ca',
+      baseline: {},
+      reform: { policy_id: V2_REFORM_POLICY_ID },
+    });
+    const comparison = {
+      countryId: 'us',
+      regionCode: 'state/ca',
+      baselinePolicyId: null,
+      reformPolicyId: V2_REFORM_POLICY_ID,
+    };
+    expect(comparisonReports.budgetWindow(comparison, { startYear: 2026, windowSize: 10 })).toBe(
+      V2_BUDGET_WINDOW_REPORT_ID
+    );
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    expect(record).toMatchObject({
+      budgetWindowYears: 10,
+      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+    });
+  });
+
+  test('given the budget window cannot be submitted then the run still opens its report', async () => {
+    // Given
+    stubRunRoutes({ budgetWindow: () => jsonResponse(v2ErrorBody('Unavailable'), 503) });
+
+    // When
+    const link = await runFlagshipReport({ ...baseArgs, windowYears: 10, v2: v2Context() });
+
+    // Then
+    expect(link).toBe(V2_ECONOMY_REPORT_ID);
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    expect(record?.budgetWindowYears).toBe(10);
+    expect(record?.budgetWindowReportId).toBeUndefined();
+  });
+
+  test('given the economy report is refused then the run fails and saves nothing', async () => {
+    // Given
+    stubRunRoutes({ economy: () => jsonResponse(v2ErrorBody('No such region'), 422) });
+    const store = accountStore();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, accountReportStore: store, v2: v2Context() });
+
+    // Then
+    await expect(run).rejects.toMatchObject({ status: 422 });
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  test("given a saved reform's v2 policy as the baseline then the report compares with it", async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      baseline: {
+        reformId: SAVED_BASELINE_REFORM_ID,
+        label: 'My baseline',
+        v2PolicyId: V2_SAVED_BASELINE_POLICY_ID,
+      },
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
+    expect(requestsTo(fetchStub, '/v2/policies')).toHaveLength(1);
+    expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.baseline).toEqual({
+      reformId: SAVED_BASELINE_REFORM_ID,
+      policyId: V2_SAVED_BASELINE_POLICY_ID,
+      label: 'My baseline',
+    });
+  });
+
+  test("given a saved reform's parameters as the baseline then its v2 policy is made from them", async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      baseline: {
+        reformId: SAVED_BASELINE_REFORM_ID,
+        label: 'My baseline',
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION,
+            values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
+          },
+        ],
+      },
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
+  });
+
+  test('given the catalog has not loaded then the run fails before anything is sent', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, v2: v2Context({ catalog: null }) });
+
+    // Then
+    await expect(run).rejects.toBeInstanceOf(V2CatalogUnavailableError);
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+});

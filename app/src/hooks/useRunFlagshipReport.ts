@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useFlagshipReportStore } from '@/hooks/useFlagshipStores';
+import { useFlagshipReportStore, useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
 import { markDraftRun } from '@/libs/draftReform';
 import {
   flagshipReportQueryKeys,
@@ -11,6 +11,7 @@ import {
   RunReportBaseline,
   RunReportProvision,
 } from '@/libs/flagship/runReport';
+import { selectV2Catalog } from '@/reducers/metadataReducer';
 import { RootState } from '@/store';
 
 /**
@@ -25,6 +26,9 @@ export function useRunFlagshipReport() {
   const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
   const reportStore = useFlagshipReportStore();
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
+  const reduxStore = useStore<RootState>();
+  const resolveParameterIds = useResolveV2ParameterIds();
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,6 +89,12 @@ export function useRunFlagshipReport() {
         // With accounts, the run's record goes through the API (the account,
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
+        // On the v2 routes the run's policies and region come from the catalog loaded on demand.
+        v2: {
+          catalog: selectV2Catalog(reduxStore.getState()),
+          regions,
+          resolveParameterIds,
+        },
       });
       if (fromDraft) {
         markDraftRun(userReportId);

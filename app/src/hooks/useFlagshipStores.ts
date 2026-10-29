@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'react-redux';
 import {
@@ -80,6 +80,27 @@ const v2PolicyKey = (countryId: string, policyId: string) =>
 const SAVED_POLICY_GC_TIME = 30 * 60 * 1000;
 
 /**
+ * The catalog IDs of named parameters on the v2 routes, loading any not
+ * loaded yet (each comes with its parameter loaded on demand); names the
+ * catalog version does not have are left out.
+ */
+export function useResolveV2ParameterIds(): (
+  countryId: string,
+  names: readonly string[]
+) => Promise<Record<string, string>> {
+  const loadParameters = useLoadV3Parameters();
+  const reduxStore = useStore<RootState>();
+  return useCallback(
+    async (_countryId: string, names: readonly string[]) => {
+      await loadParameters([...names]);
+      const ids = selectV2ParameterIds(reduxStore.getState());
+      return Object.fromEntries(names.filter((name) => ids[name]).map((name) => [name, ids[name]]));
+    },
+    [loadParameters, reduxStore]
+  );
+}
+
+/**
  * The reform store for this session. Which policies an account's reforms
  * point at (v1 or `/v2/policies`) follows V3_API_ROUTES (see
  * libs/flagship/v3ApiRoutes); on v2, the catalog IDs a policy names come
@@ -87,7 +108,7 @@ const SAVED_POLICY_GC_TIME = 30 * 60 * 1000;
  */
 export function useReformStore(): ReformStore {
   const { account } = useV3SavedWork();
-  const loadParameters = useLoadV3Parameters();
+  const resolveParameterIds = useResolveV2ParameterIds();
   const reduxStore = useStore<RootState>();
   const queryClient = useQueryClient();
 
@@ -98,13 +119,7 @@ export function useReformStore(): ReformStore {
       getReformStore(account, {
         getParameterMetadata: () => reduxStore.getState().metadata?.parameters,
         getV2Catalog: () => selectV2Catalog(reduxStore.getState()),
-        resolveParameterIds: async (_countryId, names) => {
-          await loadParameters(names);
-          const ids = selectV2ParameterIds(reduxStore.getState());
-          return Object.fromEntries(
-            names.filter((name) => ids[name]).map((name) => [name, ids[name]])
-          );
-        },
+        resolveParameterIds,
         // Policies never change, so each is fetched once per session
         // rather than on every list of the account's reforms.
         fetchPolicyJson: (countryId, policyId) =>
@@ -122,7 +137,7 @@ export function useReformStore(): ReformStore {
             gcTime: SAVED_POLICY_GC_TIME,
           }),
       }),
-    [account, loadParameters, queryClient, reduxStore]
+    [account, resolveParameterIds, queryClient, reduxStore]
   );
 }
 
