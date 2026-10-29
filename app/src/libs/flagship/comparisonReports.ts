@@ -56,6 +56,10 @@ export const comparisonReports = {
   rememberYear(comparison: V2Comparison, year: number, reportId: string): void {
     years.set(yearKey(comparison, year), reportId);
   },
+  /** Forgets a year's report, so the year is submitted again (its run failed). */
+  forgetYear(comparison: V2Comparison, year: number): void {
+    years.delete(yearKey(comparison, year));
+  },
 };
 
 /** Forgets every comparison's reports (between tests). */
