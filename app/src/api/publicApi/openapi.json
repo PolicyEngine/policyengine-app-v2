@@ -24,10 +24,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -156,10 +153,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -298,10 +292,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -435,10 +426,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -569,10 +557,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -715,10 +700,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -893,10 +875,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1055,10 +1034,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1196,10 +1172,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1357,10 +1330,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1486,10 +1456,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1570,10 +1537,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1738,10 +1702,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -1900,10 +1861,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2041,10 +1999,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2192,10 +2147,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2319,10 +2271,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2487,10 +2436,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2667,10 +2613,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2809,10 +2752,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -2960,10 +2900,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3087,10 +3024,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3255,10 +3189,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3435,10 +3366,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3577,10 +3505,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3728,10 +3653,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3846,10 +3768,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -3996,10 +3915,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4130,10 +4046,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4235,10 +4148,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4403,10 +4313,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4536,10 +4443,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4633,8 +4537,8 @@
     },
     "/v2/reports": {
       "post": {
-        "summary": "Submit an economy report",
-        "description": "Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. A country without economy reports, such as a household-only one, is refused with 422 before anything is created.",
+        "summary": "Submit an economy or budget-window report",
+        "description": "Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. An economy report (kind economy) compares them in one year; a budget-window report (kind budget_window) compares them in each of window_size years from start_year, ending in 2099 or earlier. A country without economy reports, such as a household-only one, is refused with 422 before anything is created, for either kind.",
         "operationId": "submit_report_v2_reports_post",
         "parameters": [
           {
@@ -4642,10 +4546,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4658,7 +4559,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EconomyReportCreateRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/EconomyReportCreateRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BudgetWindowReportCreateRequest"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "economy": "#/components/schemas/EconomyReportCreateRequest",
+                    "budget_window": "#/components/schemas/BudgetWindowReportCreateRequest"
+                  }
+                },
+                "title": "Body"
               }
             }
           }
@@ -4695,7 +4611,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
+            "description": "The request does not match the schema, the country does not have economy reports or budget-window reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4727,8 +4643,8 @@
         }
       },
       "get": {
-        "summary": "List chosen economy reports",
-        "description": "Lists the country's reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.",
+        "summary": "List chosen reports",
+        "description": "Lists the country's economy and budget-window reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.",
         "operationId": "list_reports_v2_reports_get",
         "parameters": [
           {
@@ -4736,10 +4652,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4812,7 +4725,7 @@
     "/v2/reports/by-legacy-number/{legacy_report_id}": {
       "get": {
         "summary": "Find the report migrated from a v1 report number",
-        "description": "Answers as reading the report by its ID, including starting the first run of a report that has none. 404 means no report of this country was migrated from that number.",
+        "description": "Answers as reading the report by its ID, including starting the first run of a report that has none. Only economy reports have v1 numbers; 404 means no report of this country was migrated from that number.",
         "operationId": "get_report_by_legacy_number_v2_reports_by_legacy_number__legacy_report_id__get",
         "parameters": [
           {
@@ -4833,10 +4746,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -4850,7 +4760,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReportDetailResponse"
+                  "$ref": "#/components/schemas/EconomyReportDetailResponse"
                 }
               }
             }
@@ -4910,8 +4820,8 @@
     },
     "/v2/reports/{report_id}": {
       "get": {
-        "summary": "Read an economy report",
-        "description": "Returns the report, its newest run and, once that run succeeded, its result. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.",
+        "summary": "Read an economy or budget-window report",
+        "description": "Returns the report, its newest run and, once that run succeeded, its result: an economy report's result, or a budget-window report's figures for each year and their totals once every year succeeded. A budget-window run lists each year's status and the share of years that succeeded. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.",
         "operationId": "get_report_v2_reports__report_id__get",
         "parameters": [
           {
@@ -4929,10 +4839,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5006,8 +4913,8 @@
     },
     "/v2/reports/{report_id}/runs": {
       "post": {
-        "summary": "Run an economy report again",
-        "description": "Runs the report on the country's current catalog version with the manual trigger. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again. A country without economy reports is refused with 422 before the simulation service is asked.",
+        "summary": "Run an economy or budget-window report again",
+        "description": "Runs the report on the country's current catalog version with the manual trigger, and answers with the new run: an economy report's, or a budget-window report's with each year's status. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again (of every year, for a budget window). A country without economy reports is refused with 422 before the simulation service is asked, for either kind.",
         "operationId": "run_report_v2_reports__report_id__runs_post",
         "parameters": [
           {
@@ -5025,10 +4932,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5078,7 +4982,7 @@
             }
           },
           "422": {
-            "description": "The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
+            "description": "The request does not match the schema, the country does not have economy reports or budget-window reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5089,6 +4993,16 @@
           },
           "500": {
             "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The simulation service has the budget-window report but cannot read back its stored figures, which are read with the report's country.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5110,8 +5024,8 @@
         }
       },
       "get": {
-        "summary": "List an economy report's runs",
-        "description": "Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on.",
+        "summary": "List an economy or budget-window report's runs",
+        "description": "Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on; a budget-window report's runs list each year's status.",
         "operationId": "list_report_runs_v2_reports__report_id__runs_get",
         "parameters": [
           {
@@ -5129,10 +5043,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5173,6 +5084,16 @@
           },
           "500": {
             "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The simulation service has the budget-window report but cannot read back its stored figures, which are read with the report's country.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5231,10 +5152,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5537,10 +5455,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5710,10 +5625,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -5866,10 +5778,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6039,10 +5948,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6213,10 +6119,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6386,10 +6289,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6603,10 +6503,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6774,10 +6671,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -6936,10 +6830,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7109,10 +7000,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7320,10 +7208,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7493,10 +7378,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7649,10 +7531,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7822,10 +7701,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -7995,10 +7871,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8151,10 +8024,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8297,10 +8167,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8444,10 +8311,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8591,10 +8455,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8738,10 +8599,7 @@
             "in": "query",
             "required": true,
             "schema": {
-              "enum": [
-                "us",
-                "uk"
-              ],
+              "enum": ["us", "uk"],
               "type": "string",
               "description": "Supported PolicyEngine country ID",
               "title": "Country Id"
@@ -8926,10 +8784,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "us",
-                  "uk"
-                ],
+                "enum": ["us", "uk"],
                 "description": "Supported PolicyEngine country ID"
               },
               {
@@ -8943,6 +8798,513 @@
         "type": "object",
         "title": "AccountPatchRequest",
         "description": "Explicitly supplied account presentation fields."
+      },
+      "BudgetWindowReportCreateRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "budget_window",
+            "title": "Kind"
+          },
+          "start_year": {
+            "type": "integer",
+            "maximum": 2099,
+            "minimum": 1900,
+            "title": "Start Year",
+            "description": "The window's first year"
+          },
+          "window_size": {
+            "type": "integer",
+            "maximum": 75,
+            "minimum": 1,
+            "title": "Window Size",
+            "description": "How many years the window has"
+          },
+          "region_code": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Region Code"
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/SimulationChoice"
+          },
+          "reform": {
+            "$ref": "#/components/schemas/SimulationChoice"
+          },
+          "country_id": {
+            "type": "string",
+            "enum": ["us", "uk"],
+            "title": "Country Id",
+            "description": "Supported PolicyEngine country ID"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "start_year",
+          "window_size",
+          "region_code",
+          "baseline",
+          "reform",
+          "country_id"
+        ],
+        "title": "BudgetWindowReportCreateRequest",
+        "description": "A new budget-window report; ``country_id`` must match the query's.\n\nIt compares ``baseline`` and ``reform`` in each of ``window_size`` years\n(1 to 75) from ``start_year``, ending in 2099 or earlier. ``baseline`` and\n``reform`` each name a v2 policy and dynamic, and an empty object means\ncurrent law. Options are not accepted yet."
+      },
+      "BudgetWindowReportItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "budget_window",
+            "title": "Kind",
+            "default": "budget_window"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "start_year": {
+            "type": "integer",
+            "title": "Start Year"
+          },
+          "window_size": {
+            "type": "integer",
+            "title": "Window Size"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "baseline_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "reform_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetWindowRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetWindowResultItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "country_id",
+          "start_year",
+          "window_size",
+          "options",
+          "created_at",
+          "baseline_simulation",
+          "reform_simulation",
+          "status",
+          "run",
+          "result"
+        ],
+        "title": "BudgetWindowReportItem",
+        "description": "A budget-window report with its result.\n\n``result`` is today's budget-window format once every year of the newest\nrun has succeeded, and null otherwise."
+      },
+      "BudgetWindowReportSummaryItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "budget_window",
+            "title": "Kind",
+            "default": "budget_window"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "start_year": {
+            "type": "integer",
+            "title": "Start Year"
+          },
+          "window_size": {
+            "type": "integer",
+            "title": "Window Size"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "baseline_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "reform_simulation": {
+            "$ref": "#/components/schemas/SimulationItem"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetWindowRunItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "country_id",
+          "start_year",
+          "window_size",
+          "options",
+          "created_at",
+          "baseline_simulation",
+          "reform_simulation",
+          "status",
+          "run"
+        ],
+        "title": "BudgetWindowReportSummaryItem",
+        "description": "A budget-window report: a baseline and a reform simulation in each year.\n\nThe window is ``window_size`` years from ``start_year``. ``status`` is the\nnewest run's, or ``not_run`` for a report with no run."
+      },
+      "BudgetWindowResultItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "budgetWindow",
+            "title": "Kind",
+            "default": "budgetWindow"
+          },
+          "startYear": {
+            "type": "string",
+            "title": "Startyear"
+          },
+          "endYear": {
+            "type": "string",
+            "title": "Endyear"
+          },
+          "windowSize": {
+            "type": "integer",
+            "title": "Windowsize"
+          },
+          "annualImpacts": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetWindowYearImpactItem"
+            },
+            "type": "array",
+            "title": "Annualimpacts"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BudgetWindowTotalsItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["kind", "startYear", "endYear", "windowSize", "annualImpacts", "totals"],
+        "title": "BudgetWindowResultItem",
+        "description": "Today's budget-window format: each year's figures, in year order, and totals.\n\n``startYear`` and ``endYear`` are the window's first and last years, as text."
+      },
+      "BudgetWindowRunItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "budget_window",
+            "title": "Kind",
+            "default": "budget_window"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "tax_benefit_model_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tax Benefit Model Version Id"
+          },
+          "policyengine_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyengine Version"
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force"
+          },
+          "max_concurrent_years": {
+            "type": "integer",
+            "title": "Max Concurrent Years"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/BudgetWindowYearItem"
+            },
+            "type": "array",
+            "title": "Years"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "report_id",
+          "trigger",
+          "tax_benefit_model_version_id",
+          "policyengine_version",
+          "force",
+          "max_concurrent_years",
+          "status",
+          "error",
+          "progress",
+          "years",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "BudgetWindowRunItem",
+        "description": "One calculation of a budget-window report, one economy report run per year.\n\n``trigger`` is ``initial`` for the run a submission starts, ``manual`` for\na re-run and ``system`` for the run the first read of a report with no run\nstarts. ``tax_benefit_model_version_id`` and ``policyengine_version`` name\nthe catalog version it ran on. ``status`` is ``failed`` once a year has\nfailed and ``succeeded`` once every year has; ``progress`` is the share of\nthe window's years that have succeeded, from 0 to 100. At most\n``max_concurrent_years`` are calculated at once, and ``force`` calculates\nevery year's simulations again."
+      },
+      "BudgetWindowTotalsItem": {
+        "properties": {
+          "taxRevenueImpact": {
+            "type": "number",
+            "title": "Taxrevenueimpact"
+          },
+          "federalTaxRevenueImpact": {
+            "type": "number",
+            "title": "Federaltaxrevenueimpact"
+          },
+          "stateTaxRevenueImpact": {
+            "type": "number",
+            "title": "Statetaxrevenueimpact"
+          },
+          "benefitSpendingImpact": {
+            "type": "number",
+            "title": "Benefitspendingimpact"
+          },
+          "budgetaryImpact": {
+            "type": "number",
+            "title": "Budgetaryimpact"
+          },
+          "year": {
+            "type": "string",
+            "const": "Total",
+            "title": "Year",
+            "default": "Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "taxRevenueImpact",
+          "federalTaxRevenueImpact",
+          "stateTaxRevenueImpact",
+          "benefitSpendingImpact",
+          "budgetaryImpact",
+          "year"
+        ],
+        "title": "BudgetWindowTotalsItem",
+        "description": "The sums of every year's budget figures."
+      },
+      "BudgetWindowYearImpactItem": {
+        "properties": {
+          "taxRevenueImpact": {
+            "type": "number",
+            "title": "Taxrevenueimpact"
+          },
+          "federalTaxRevenueImpact": {
+            "type": "number",
+            "title": "Federaltaxrevenueimpact"
+          },
+          "stateTaxRevenueImpact": {
+            "type": "number",
+            "title": "Statetaxrevenueimpact"
+          },
+          "benefitSpendingImpact": {
+            "type": "number",
+            "title": "Benefitspendingimpact"
+          },
+          "budgetaryImpact": {
+            "type": "number",
+            "title": "Budgetaryimpact"
+          },
+          "year": {
+            "type": "string",
+            "title": "Year"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "taxRevenueImpact",
+          "federalTaxRevenueImpact",
+          "stateTaxRevenueImpact",
+          "benefitSpendingImpact",
+          "budgetaryImpact",
+          "year"
+        ],
+        "title": "BudgetWindowYearImpactItem",
+        "description": "One year's budget figures; ``year`` is the year as text, such as \"2026\"."
+      },
+      "BudgetWindowYearItem": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunErrorItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["year", "status", "stage", "error", "report_run_id"],
+        "title": "BudgetWindowYearItem",
+        "description": "One year of a budget-window run.\n\nA year the run has started names the economy report run that calculates\nit (``report_run_id``), with that run's status, its ``stage`` while it\nruns (``queued``, ``simulating`` or ``outputs``) and its error. A year not\nstarted yet is ``pending``; one a finished run never started is\n``not_run``."
       },
       "ComparisonItem": {
         "properties": {
@@ -8987,12 +9349,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status",
-          "error",
-          "dispatched_at",
-          "completed_at"
-        ],
+        "required": ["status", "error", "dispatched_at", "completed_at"],
         "title": "ComparisonItem",
         "description": "A report run's comparison step, which computes the report's result."
       },
@@ -9039,26 +9396,50 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "kind",
-          "year",
-          "region_code",
-          "baseline",
-          "reform",
-          "country_id"
-        ],
+        "required": ["kind", "year", "region_code", "baseline", "reform", "country_id"],
         "title": "EconomyReportCreateRequest",
         "description": "A new economy report; ``country_id`` must match the query's.\n\n``baseline`` and ``reform`` each name a v2 policy and dynamic, and an\nempty object means current law. Options are not accepted yet."
+      },
+      "EconomyReportDetailResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/EconomyReportDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["status", "message", "result"],
+        "title": "EconomyReportDetailResponse",
+        "description": "Success response holding one economy report."
+      },
+      "EconomyReportDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ReportItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["item"],
+        "title": "EconomyReportDetailResult",
+        "description": "Result holding one economy report in ``item``."
       },
       "EconomyReportRunRequest": {
         "properties": {
@@ -9113,9 +9494,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "title": "HealthResponse",
         "description": "Health-check result showing that the API is up and serving requests."
       },
@@ -9123,10 +9502,7 @@
         "properties": {
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -9151,11 +9527,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id",
-          "default_year",
-          "household_data"
-        ],
+        "required": ["country_id", "default_year", "household_data"],
         "title": "HouseholdCreateRequest",
         "description": "Native immutable household content with no presentation or model fields."
       },
@@ -9177,9 +9549,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "HouseholdDetailResponse",
         "description": "Success response holding one household."
       },
@@ -9191,9 +9561,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "HouseholdDetailResult",
         "description": "Result holding one household in ``item``."
       },
@@ -9229,10 +9597,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "values"
-        ],
+        "required": ["id", "values"],
         "title": "HouseholdEntityRecord",
         "description": "One group entity in a household, such as a tax unit or a benefit unit.\n\n``id`` is unique within its collection and is what people's ``memberships``\nrefer to. ``values`` maps variable names to values, and ``source_name``\noptionally keeps the entity's original name, such as its key in a v1 household."
       },
@@ -9245,10 +9610,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -9319,9 +9681,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "HouseholdPageResponse",
         "description": "Success response holding one page of households."
       },
@@ -9349,12 +9709,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "HouseholdPageResult",
         "description": "One page of households, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -9399,11 +9754,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "values",
-          "memberships"
-        ],
+        "required": ["id", "values", "memberships"],
         "title": "HouseholdPersonRecord",
         "description": "One person in a household.\n\n``memberships`` maps each of the country's entity collections to the ``id``\nof the group the person belongs to, and must name every collection."
       },
@@ -9426,9 +9777,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MeDetailResponse",
         "description": "Success response holding the current user."
       },
@@ -9440,9 +9789,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "MeDetailResult",
         "description": "Result holding the current user in ``item``."
       },
@@ -9464,9 +9811,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MeExportResponse",
         "description": "Success response holding the current user's export."
       },
@@ -9513,13 +9858,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "user",
-          "policies",
-          "households",
-          "simulations",
-          "reports"
-        ],
+        "required": ["user", "policies", "households", "simulations", "reports"],
         "title": "MeExportResult",
         "description": "The current user and every policy, household, simulation and report it saved.\n\nThe export covers every country, not only the requested one."
       },
@@ -9532,20 +9871,14 @@
           },
           "user_type": {
             "type": "string",
-            "enum": [
-              "unauthenticated",
-              "standard"
-            ],
+            "enum": ["unauthenticated", "standard"],
             "title": "User Type"
           },
           "primary_country": {
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "us",
-                  "uk"
-                ],
+                "enum": ["us", "uk"],
                 "description": "Supported PolicyEngine country ID"
               },
               {
@@ -9625,9 +9958,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MeUpgradeResponse",
         "description": "Success response holding the signed-in account after an upgrade."
       },
@@ -9638,20 +9969,13 @@
           },
           "outcome": {
             "type": "string",
-            "enum": [
-              "converted",
-              "merged",
-              "none"
-            ],
+            "enum": ["converted", "merged", "none"],
             "title": "Outcome"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item",
-          "outcome"
-        ],
+        "required": ["item", "outcome"],
         "title": "MeUpgradeResult",
         "description": "The signed-in account after a browser's unauthenticated user moved into it.\n\n``outcome`` is ``converted`` when the unauthenticated user became the account\nin place, ``merged`` when its records moved to an existing account, and\n``none`` when there was no unauthenticated user to move."
       },
@@ -9690,13 +10014,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "parameter_id",
-          "value",
-          "start_date",
-          "end_date"
-        ],
+        "required": ["id", "parameter_id", "value", "start_date", "end_date"],
         "title": "MetadataCanonicalParameterValue",
         "description": "One current-law value of a parameter.\n\nThe value applies from start_date until end_date, or indefinitely when\nend_date is null."
       },
@@ -9819,9 +10137,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataCatalogParametersResponse",
         "description": "Success response holding parameters fetched by name, with their values."
       },
@@ -9901,9 +10217,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataCatalogVariablesResponse",
         "description": "Success response holding every variable of one catalog version."
       },
@@ -9992,12 +10306,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "name",
-          "description",
-          "year"
-        ],
+        "required": ["id", "name", "description", "year"],
         "title": "MetadataDataset",
         "description": "A named input dataset available to the selected model version.\n\nThese datasets are logical inputs, so storage_path is always null and\nis_output_dataset is always false."
       },
@@ -10019,9 +10328,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataDatasetDetailResponse",
         "description": "Success response holding one dataset."
       },
@@ -10044,10 +10351,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name",
-          "label"
-        ],
+        "required": ["name", "label"],
         "title": "MetadataDatasetOption",
         "description": "The national dataset, offered as the default for an economy calculation."
       },
@@ -10069,9 +10373,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataDatasetPageResponse",
         "description": "Success response holding one page of datasets."
       },
@@ -10100,11 +10402,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "start_date",
-          "end_date",
-          "value"
-        ],
+        "required": ["start_date", "end_date", "value"],
         "title": "MetadataDatedValue",
         "description": "A current-law parameter value from start_date until end_date.\n\nA null end_date means the value applies until a later value starts, or\nindefinitely."
       },
@@ -10120,10 +10418,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataCanonicalParameterValue]"
       },
       "MetadataDetailResult_MetadataDataset_": {
@@ -10138,10 +10433,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataDataset]"
       },
       "MetadataDetailResult_MetadataModelVersionDetail_": {
@@ -10156,10 +10448,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataModelVersionDetail]"
       },
       "MetadataDetailResult_MetadataModel_": {
@@ -10174,10 +10463,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataModel]"
       },
       "MetadataDetailResult_MetadataParameterSummary_": {
@@ -10192,10 +10478,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataParameterSummary]"
       },
       "MetadataDetailResult_MetadataRegion_": {
@@ -10210,10 +10493,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataRegion]"
       },
       "MetadataDetailResult_MetadataVariable_": {
@@ -10228,10 +10508,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "item"
-        ],
+        "required": ["policyengine_version", "item"],
         "title": "MetadataDetailResult[MetadataVariable]"
       },
       "MetadataEconomyOptions": {
@@ -10260,11 +10537,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "region",
-          "time_period",
-          "datasets"
-        ],
+        "required": ["region", "time_period", "datasets"],
         "title": "MetadataEconomyOptions",
         "description": "The region, year and dataset choices for an economy calculation.\n\nEvery list is empty for a catalog without regions, such as a\nhousehold-only country's, which offers no economy calculation."
       },
@@ -10286,9 +10559,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataEconomyOptionsResponse",
         "description": "Success response holding the options for configuring an economy comparison."
       },
@@ -10326,13 +10597,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "current_law_id",
-          "region",
-          "time_period",
-          "datasets"
-        ],
+        "required": ["policyengine_version", "current_law_id", "region", "time_period", "datasets"],
         "title": "MetadataEconomyOptionsResult",
         "description": "The choices for configuring an economy calculation.\n\nIt lists the selectable regions, years and datasets, and the id of the\ncurrent-law policy to use as a baseline."
       },
@@ -10353,11 +10618,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "key",
-          "plural",
-          "is_person"
-        ],
+        "required": ["key", "plural", "is_person"],
         "title": "MetadataEntity",
         "description": "A kind of member a household holds, such as a person or a tax unit.\n\nplural is the key the household's members of this kind are listed under,\nand is_person marks the entity every household input about a person uses."
       },
@@ -10390,10 +10651,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "value",
-          "label"
-        ],
+        "required": ["value", "label"],
         "title": "MetadataEnumValue",
         "description": "One value of an enum variable: its stored name and its display label.\n\nThe label keeps the type the country package declares it with."
       },
@@ -10422,11 +10680,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "name",
-          "description"
-        ],
+        "required": ["id", "name", "description"],
         "title": "MetadataModel",
         "description": "A country's tax-benefit model in the selected PolicyEngine.py catalog."
       },
@@ -10448,9 +10702,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelCatalogResponse",
         "description": "Success response holding the small parts of one catalog version."
       },
@@ -10543,9 +10795,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelDetailResponse",
         "description": "Success response holding one tax-benefit model."
       },
@@ -10567,9 +10817,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelPageResponse",
         "description": "Success response holding a page of the selected catalog's tax-benefit models.\n\nA catalog has one model per country, so only the first page has an item."
       },
@@ -10591,9 +10839,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelSelectionResponse",
         "description": "Success response holding a country's model and its selected model version."
       },
@@ -10612,11 +10858,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "model",
-          "model_version"
-        ],
+        "required": ["policyengine_version", "model", "model_version"],
         "title": "MetadataModelSelectionResult",
         "description": "A country's model together with the model version selected for the request."
       },
@@ -10690,9 +10932,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelVersionDetailResponse",
         "description": "Success response holding one model version."
       },
@@ -10714,9 +10954,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataModelVersionPageResponse",
         "description": "Success response holding a page of the selected catalog's model versions.\n\nA catalog has one model version, so only the first page has an item."
       },
@@ -10748,13 +10986,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataCanonicalParameterValue]"
       },
       "MetadataPageResult_MetadataDataset_": {
@@ -10785,13 +11017,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataDataset]"
       },
       "MetadataPageResult_MetadataModelVersionDetail_": {
@@ -10822,13 +11048,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataModelVersionDetail]"
       },
       "MetadataPageResult_MetadataModel_": {
@@ -10859,13 +11079,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataModel]"
       },
       "MetadataPageResult_MetadataParameterChild_": {
@@ -10896,13 +11110,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataParameterChild]"
       },
       "MetadataPageResult_MetadataParameterSummary_": {
@@ -10933,13 +11141,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataParameterSummary]"
       },
       "MetadataPageResult_MetadataRegion_": {
@@ -10970,13 +11172,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataRegion]"
       },
       "MetadataPageResult_MetadataVariable_": {
@@ -11007,13 +11203,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "policyengine_version",
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["policyengine_version", "items", "offset", "limit", "has_more"],
         "title": "MetadataPageResult[MetadataVariable]"
       },
       "MetadataParameterChild": {
@@ -11028,10 +11218,7 @@
           },
           "type": {
             "type": "string",
-            "enum": [
-              "node",
-              "parameter"
-            ],
+            "enum": ["node", "parameter"],
             "title": "Type"
           },
           "child_count": {
@@ -11058,11 +11245,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "path",
-          "label",
-          "type"
-        ],
+        "required": ["path", "label", "type"],
         "title": "MetadataParameterChild",
         "description": "A direct child in the parameter tree.\n\nA node has a child_count; a parameter leaf carries the parameter's summary."
       },
@@ -11084,9 +11267,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataParameterChildPageResponse",
         "description": "Success response holding one page of a parameter path's direct children."
       },
@@ -11108,9 +11289,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataParameterDetailResponse",
         "description": "Success response holding one parameter."
       },
@@ -11132,9 +11311,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataParameterPageResponse",
         "description": "Success response holding one page of parameters."
       },
@@ -11201,10 +11378,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "start_date",
-          "editable"
-        ],
+        "required": ["start_date", "editable"],
         "title": "MetadataParameterSearchFileEditabilityChange",
         "description": "From ``start_date`` (an ISO date), whether a draft can edit the value."
       },
@@ -11228,10 +11402,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "path",
-          "label"
-        ],
+        "required": ["path", "label"],
         "title": "MetadataParameterSearchFileLabel",
         "description": "Another parameter under ``gov``: its path and stored label, or null."
       },
@@ -11248,10 +11419,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "path",
-          "label"
-        ],
+        "required": ["path", "label"],
         "title": "MetadataParameterSearchFileNode",
         "description": "``gov`` or a node under it that has a stored label."
       },
@@ -11308,13 +11476,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "path",
-          "label",
-          "unit",
-          "description",
-          "editable"
-        ],
+        "required": ["path", "label", "unit", "description", "editable"],
         "title": "MetadataParameterSearchFileParameter",
         "description": "A parameter a reform can change, with what v3's search indexes.\n\n``label`` is the stored label, or null when none is stored. ``editable``\nsays whether a draft can edit the earliest current-law value (a number, a\nyes/no value or an infinite threshold); ``editable_changes``, present only\nwhen that changes over time and never null, lists the dates from which it\nchanges."
       },
@@ -11429,9 +11591,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataParameterValueDetailResponse",
         "description": "Success response holding one parameter value."
       },
@@ -11453,9 +11613,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataParameterValuePageResponse",
         "description": "Success response holding one page of parameter values."
       },
@@ -11590,9 +11748,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataRegionDetailResponse",
         "description": "Success response holding one region."
       },
@@ -11612,11 +11768,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name",
-          "label",
-          "type"
-        ],
+        "required": ["name", "label", "type"],
         "title": "MetadataRegionOption",
         "description": "A region that can be chosen for an economy calculation; name is its code."
       },
@@ -11638,9 +11790,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataRegionPageResponse",
         "description": "Success response holding one page of regions."
       },
@@ -11672,10 +11822,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name",
-          "label"
-        ],
+        "required": ["name", "label"],
         "title": "MetadataTimePeriodOption",
         "description": "A year that can be chosen for an economy calculation."
       },
@@ -11907,9 +12054,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataVariableDetailResponse",
         "description": "Success response holding one variable."
       },
@@ -11931,9 +12076,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "MetadataVariablePageResponse",
         "description": "Success response holding one page of variables."
       },
@@ -11941,10 +12084,7 @@
         "properties": {
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -11964,11 +12104,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id",
-          "tax_benefit_model_id",
-          "parameter_values"
-        ],
+        "required": ["country_id", "tax_benefit_model_id", "parameter_values"],
         "title": "PolicyCreateRequest",
         "description": "Native body containing immutable policy content only."
       },
@@ -11990,9 +12126,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "PolicyDetailResponse",
         "description": "Success response holding one policy."
       },
@@ -12004,9 +12138,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "PolicyDetailResult",
         "description": "Result holding one policy in ``item``."
       },
@@ -12075,9 +12207,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "PolicyPageResponse",
         "description": "Success response holding one page of policies."
       },
@@ -12105,12 +12235,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "PolicyPageResult",
         "description": "One page of policies, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -12144,11 +12269,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "parameter_id",
-          "value",
-          "start_date"
-        ],
+        "required": ["parameter_id", "value", "start_date"],
         "title": "PolicyParameterValueInput",
         "description": "One normalized effective value for a catalog parameter UUID."
       },
@@ -12191,14 +12312,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "parameter_id",
-          "parameter_name",
-          "value",
-          "start_date",
-          "end_date"
-        ],
+        "required": ["id", "parameter_id", "parameter_name", "value", "start_date", "end_date"],
         "title": "PolicyParameterValueItem",
         "description": "One value a policy sets for a parameter from ``start_date``.\n\n``parameter_name`` is the parameter's path in the model, and a null\n``end_date`` means the value has no end."
       },
@@ -12206,12 +12320,7 @@
         "properties": {
           "source": {
             "type": "string",
-            "enum": [
-              "manual",
-              "chat",
-              "bill",
-              "tool"
-            ],
+            "enum": ["manual", "chat", "bill", "tool"],
             "title": "Source"
           },
           "ref": {
@@ -12230,11 +12339,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "exact",
-                  "approximated",
-                  "partial"
-                ]
+                "enum": ["exact", "approximated", "partial"]
               },
               {
                 "type": "null"
@@ -12245,9 +12350,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "source"
-        ],
+        "required": ["source"],
         "title": "PolicyProvenance",
         "description": "Where a v3 reform came from."
       },
@@ -12281,9 +12384,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "source"
-        ],
+        "required": ["source"],
         "title": "PolicyProvenanceItem",
         "description": "Stored v3 reform provenance as responses publish it.\n\nIt mirrors the contract without the input bounds and ignores unknown keys,\nso any stored row serializes."
       },
@@ -12321,11 +12422,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "geography",
-          "reached_count",
-          "matches"
-        ],
+        "required": ["geography", "reached_count", "matches"],
         "title": "ReportCalibration",
         "description": "Calibration results for one geography, with at most 500 variable matches."
       },
@@ -12359,11 +12456,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "geography",
-          "reached_count",
-          "matches"
-        ],
+        "required": ["geography", "reached_count", "matches"],
         "title": "ReportCalibrationItem",
         "description": "Calibration results saved with a report, for one geography and data release."
       },
@@ -12380,11 +12473,7 @@
           },
           "ring": {
             "type": "string",
-            "enum": [
-              "primary",
-              "mechanism",
-              "downstream"
-            ],
+            "enum": ["primary", "mechanism", "downstream"],
             "title": "Ring"
           },
           "target_count": {
@@ -12481,11 +12570,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name",
-          "source",
-          "geography"
-        ],
+        "required": ["name", "source", "geography"],
         "title": "ReportCalibrationWorst",
         "description": "The calibration target a match fits worst, with its source and geography."
       },
@@ -12516,11 +12601,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "name",
-          "source",
-          "geography"
-        ],
+        "required": ["name", "source", "geography"],
         "title": "ReportCalibrationWorstItem",
         "description": "The calibration target that one match fits worst, with its relative error."
       },
@@ -12542,25 +12623,36 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["status", "message", "result"],
         "title": "ReportDetailResponse",
         "description": "Success response holding one report."
       },
       "ReportDetailResult": {
         "properties": {
           "item": {
-            "$ref": "#/components/schemas/ReportItem"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportItem"
+              },
+              {
+                "$ref": "#/components/schemas/BudgetWindowReportItem"
+              }
+            ],
+            "title": "Item",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "budget_window": "#/components/schemas/BudgetWindowReportItem",
+                "economy": "#/components/schemas/ReportItem"
+              }
+            }
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "ReportDetailResult",
-        "description": "Result holding one report in ``item``."
+        "description": "Result holding one report, of either kind, in ``item``."
       },
       "ReportItem": {
         "properties": {
@@ -12645,6 +12737,7 @@
         "required": [
           "id",
           "country_id",
+          "kind",
           "year",
           "options",
           "legacy_report_id",
@@ -12676,9 +12769,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["status", "message", "result"],
         "title": "ReportListResponse",
         "description": "Success response holding listed reports."
       },
@@ -12686,7 +12777,21 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ReportSummaryItem"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReportSummaryItem"
+                },
+                {
+                  "$ref": "#/components/schemas/BudgetWindowReportSummaryItem"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "budget_window": "#/components/schemas/BudgetWindowReportSummaryItem",
+                  "economy": "#/components/schemas/ReportSummaryItem"
+                }
+              }
             },
             "type": "array",
             "title": "Items"
@@ -12694,11 +12799,9 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "title": "ReportListResult",
-        "description": "The listed reports in ``items``, in the order asked, without results."
+        "description": "The listed reports of both kinds in ``items``, in the order asked.\n\nThey are listed without their results."
       },
       "ReportProvision": {
         "properties": {
@@ -12790,11 +12893,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "nearest",
-                  "down",
-                  "up"
-                ]
+                "enum": ["nearest", "down", "up"]
               },
               {
                 "type": "null"
@@ -12805,12 +12904,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "path",
-          "breadcrumb",
-          "baseline_value",
-          "value"
-        ],
+        "required": ["path", "breadcrumb", "baseline_value", "value"],
         "title": "ReportProvision",
         "description": "One provision of the report's reform: a parameter's baseline and reform values.\n\n``path`` is the parameter path and ``breadcrumb`` its readable label, and\n``intervals`` optionally gives a dated schedule. ``growth`` says how a value\nset from one year on moves in later years (``fixed``, ``current_law`` or an\nindex's parameter path); the other ``growth_*`` fields say when it moves and\nhow grown values round. They are absent for a hand-set schedule."
       },
@@ -12843,11 +12937,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "start_date",
-          "end_date",
-          "value"
-        ],
+        "required": ["start_date", "end_date", "value"],
         "title": "ReportProvisionInterval",
         "description": "One dated value in a provision's schedule, from ``start_date`` to ``end_date``.\n\nDates are ``YYYY-MM-DD`` strings and ``value`` is any finite JSON value.\n``parameter`` is optional, and is left out of the stored report when unset."
       },
@@ -12877,11 +12967,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "start_date",
-          "end_date",
-          "value"
-        ],
+        "required": ["start_date", "end_date", "value"],
         "title": "ReportProvisionIntervalItem",
         "description": "A provision's value for the dates from ``start_date`` to ``end_date``."
       },
@@ -12983,12 +13069,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "path",
-          "breadcrumb",
-          "baseline_value",
-          "value"
-        ],
+        "required": ["path", "breadcrumb", "baseline_value", "value"],
         "title": "ReportProvisionItem",
         "description": "One parameter the report's reform changes, with its baseline and reform values.\n\n``intervals`` gives the reform's dated values when they vary over time. The\n``growth`` keys, present only when set, say how a value set from one year on\nmoves in later years and how grown values round."
       },
@@ -13010,28 +13091,45 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["status", "message", "result"],
         "title": "ReportRunDetailResponse",
         "description": "Success response holding one report run."
       },
       "ReportRunDetailResult": {
         "properties": {
           "item": {
-            "$ref": "#/components/schemas/ReportRunItem"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportRunItem"
+              },
+              {
+                "$ref": "#/components/schemas/BudgetWindowRunItem"
+              }
+            ],
+            "title": "Item",
+            "discriminator": {
+              "propertyName": "kind",
+              "mapping": {
+                "budget_window": "#/components/schemas/BudgetWindowRunItem",
+                "economy": "#/components/schemas/ReportRunItem"
+              }
+            }
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "ReportRunDetailResult",
-        "description": "Result holding one report run in ``item``."
+        "description": "Result holding one report run, of either kind, in ``item``."
       },
       "ReportRunItem": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "const": "economy",
+            "title": "Kind",
+            "default": "economy"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -13108,6 +13206,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "kind",
           "id",
           "report_id",
           "trigger",
@@ -13143,9 +13242,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["status", "message", "result"],
         "title": "ReportRunListResponse",
         "description": "Success response holding a report's runs."
       },
@@ -13153,7 +13250,21 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/ReportRunItem"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReportRunItem"
+                },
+                {
+                  "$ref": "#/components/schemas/BudgetWindowRunItem"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "budget_window": "#/components/schemas/BudgetWindowRunItem",
+                  "economy": "#/components/schemas/ReportRunItem"
+                }
+              }
             },
             "type": "array",
             "title": "Items"
@@ -13161,11 +13272,9 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "title": "ReportRunListResult",
-        "description": "A report's runs in ``items``, newest first."
+        "description": "A report's runs in ``items``, newest first, all of the report's kind."
       },
       "ReportScorecard": {
         "properties": {
@@ -13181,9 +13290,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "programs"
-        ],
+        "required": ["programs"],
         "title": "ReportScorecard",
         "description": "The programs on the report's validation scorecard, at most 200 names."
       },
@@ -13198,21 +13305,13 @@
           }
         },
         "type": "object",
-        "required": [
-          "programs"
-        ],
+        "required": ["programs"],
         "title": "ReportScorecardItem",
         "description": "The programs on the scorecard saved with a report's validation."
       },
       "ReportStatus": {
         "type": "string",
-        "enum": [
-          "not_run",
-          "pending",
-          "running",
-          "succeeded",
-          "failed"
-        ],
+        "enum": ["not_run", "pending", "running", "succeeded", "failed"],
         "title": "ReportStatus",
         "description": "Where a report or report run stands; a report's is its newest run's.\n\nA report with no run, such as one migrated from v1, is ``not_run``."
       },
@@ -13285,6 +13384,7 @@
         "required": [
           "id",
           "country_id",
+          "kind",
           "year",
           "options",
           "legacy_report_id",
@@ -13332,10 +13432,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "matched_at",
-          "map_model_version"
-        ],
+        "required": ["matched_at", "map_model_version"],
         "title": "ReportValidation",
         "description": "The validation snapshot saved with a report.\n\n``calibration`` and ``scorecard`` are optional, and the stored snapshot keeps\nonly the keys supplied."
       },
@@ -13371,10 +13468,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "matched_at",
-          "map_model_version"
-        ],
+        "required": ["matched_at", "map_model_version"],
         "title": "ReportValidationItem",
         "description": "The validation snapshot saved with a report.\n\nIt records when the report was matched and with which map model version,\nand optionally the calibration results and scorecard."
       },
@@ -13398,10 +13492,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "code",
-          "message"
-        ],
+        "required": ["code", "message"],
         "title": "RunErrorItem",
         "description": "Why a run failed, without user data."
       },
@@ -13414,25 +13505,18 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "geography_id"
-              ]
+              "required": ["geography_id"]
             },
             "properties": {
               "geography_kind": {
-                "enum": [
-                  "county",
-                  "national"
-                ]
+                "enum": ["county", "national"]
               }
             }
           },
           {
             "properties": {
               "geography_kind": {
-                "enum": [
-                  "metro"
-                ]
+                "enum": ["metro"]
               },
               "geography_id": {
                 "type": "string",
@@ -13440,10 +13524,7 @@
                 "pattern": "\\S"
               }
             },
-            "required": [
-              "geography_kind",
-              "geography_id"
-            ]
+            "required": ["geography_kind", "geography_id"]
           }
         ],
         "properties": {
@@ -13474,11 +13555,7 @@
           },
           "geography_kind": {
             "type": "string",
-            "enum": [
-              "county",
-              "national",
-              "metro"
-            ],
+            "enum": ["county", "national", "metro"],
             "title": "Geography Kind"
           },
           "geography_id": {
@@ -13534,9 +13611,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "title": "SharedBaselineReformItem",
         "description": "The saved reform a shared report was compared with, named but not linked."
       },
@@ -13558,9 +13633,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "SharedUserReportDetailResponse",
         "description": "Success response holding one shared report."
       },
@@ -13572,9 +13645,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "SharedUserReportDetailResult",
         "description": "Result holding one shared report in ``item``."
       },
@@ -13587,10 +13658,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -13964,11 +14032,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "people",
-          "household",
-          "benunit"
-        ],
+        "required": ["people", "household", "benunit"],
         "title": "UKHouseholdDocument",
         "description": "UK household content: people, households and benefit units."
       },
@@ -14029,14 +14093,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "people",
-          "household",
-          "family",
-          "tax_unit",
-          "spm_unit",
-          "marital_unit"
-        ],
+        "required": ["people", "household", "family", "tax_unit", "spm_unit", "marital_unit"],
         "title": "USHouseholdDocument",
         "description": "US household content: people and the US group entities they belong to.\n\n``spm`` optionally selects an SPM forecast scenario and geography; omit it\nrather than sending null."
       },
@@ -14048,10 +14105,7 @@
         "properties": {
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -14109,9 +14163,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id"
-        ],
+        "required": ["country_id"],
         "title": "UserHouseholdCreateRequest",
         "description": "Association fields; the owner is taken from the request credential."
       },
@@ -14133,9 +14185,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserHouseholdDetailResponse",
         "description": "Success response holding one user-household association."
       },
@@ -14147,9 +14197,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "UserHouseholdDetailResult",
         "description": "Result holding one user-household association in ``item``."
       },
@@ -14162,10 +14210,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -14264,9 +14309,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserHouseholdPageResponse",
         "description": "Success response holding one page of user-household associations."
       },
@@ -14294,12 +14337,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "UserHouseholdPageResult",
         "description": "One page of user-household associations, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -14366,10 +14404,7 @@
         "properties": {
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -14428,10 +14463,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "current-law",
-                  "current-policy"
-                ]
+                "enum": ["current-law", "current-policy"]
               },
               {
                 "type": "null"
@@ -14452,9 +14484,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id"
-        ],
+        "required": ["country_id"],
         "title": "UserPolicyCreateRequest",
         "description": "Association fields; the owner is taken from the request credential."
       },
@@ -14476,9 +14506,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserPolicyDetailResponse",
         "description": "Success response holding one user-policy association."
       },
@@ -14490,9 +14518,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "UserPolicyDetailResult",
         "description": "Result holding one user-policy association in ``item``."
       },
@@ -14505,10 +14531,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -14566,10 +14589,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "current-law",
-                  "current-policy"
-                ]
+                "enum": ["current-law", "current-policy"]
               },
               {
                 "type": "null"
@@ -14634,9 +14654,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserPolicyPageResponse",
         "description": "Success response holding one page of user-policy associations."
       },
@@ -14664,12 +14682,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "UserPolicyPageResult",
         "description": "One page of user-policy associations, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -14730,10 +14743,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "current-law",
-                  "current-policy"
-                ]
+                "enum": ["current-law", "current-policy"]
               },
               {
                 "type": "null"
@@ -14846,10 +14856,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -14909,9 +14916,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id"
-        ],
+        "required": ["country_id"],
         "title": "UserReportCreateRequest",
         "description": "Association fields; the owner is taken from the request credential."
       },
@@ -14933,9 +14938,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserReportDetailResponse",
         "description": "Success response holding one user-report association."
       },
@@ -14947,9 +14950,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "UserReportDetailResult",
         "description": "Result holding one user-report association in ``item``."
       },
@@ -14962,10 +14963,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -15153,9 +15151,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserReportPageResponse",
         "description": "Success response holding one page of user-report associations."
       },
@@ -15183,12 +15179,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "UserReportPageResult",
         "description": "One page of user-report associations, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -15342,10 +15333,7 @@
         "properties": {
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -15383,10 +15371,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "country_id",
-          "legacy_simulation_id"
-        ],
+        "required": ["country_id", "legacy_simulation_id"],
         "title": "UserSimulationCreateRequest",
         "description": "Association fields; the owner is taken from the request credential."
       },
@@ -15408,9 +15393,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserSimulationDetailResponse",
         "description": "Success response holding one user-simulation association."
       },
@@ -15422,9 +15405,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "title": "UserSimulationDetailResult",
         "description": "Result holding one user-simulation association in ``item``."
       },
@@ -15437,10 +15418,7 @@
           },
           "country_id": {
             "type": "string",
-            "enum": [
-              "us",
-              "uk"
-            ],
+            "enum": ["us", "uk"],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
           },
@@ -15539,9 +15517,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "result"
-        ],
+        "required": ["result"],
         "title": "UserSimulationPageResponse",
         "description": "Success response holding one page of user-simulation associations."
       },
@@ -15569,12 +15545,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items",
-          "offset",
-          "limit",
-          "has_more"
-        ],
+        "required": ["items", "offset", "limit", "has_more"],
         "title": "UserSimulationPageResult",
         "description": "One page of user-simulation associations, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
       },
@@ -15640,9 +15611,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "message"
-        ],
+        "required": ["message"],
         "title": "V2ErrorResponse",
         "description": "Strict error response shared by every API v2 resource."
       }

@@ -1,4 +1,4 @@
-import type { BudgetWindowResponse, BudgetWindowResult } from '@/api/budgetWindow';
+import type { BudgetWindowResponse } from '@/api/budgetWindow';
 import {
   createPublicApiClient,
   publicApiCountryId,
@@ -35,75 +35,23 @@ export type V2EconomyReportItem = Schemas['ReportItem'];
 export type V2EconomyReportSummary = Schemas['ReportSummaryItem'];
 export type V2EconomyReportRun = Schemas['ReportRunItem'];
 type SimulationChoice = Schemas['SimulationChoice'];
-
-/*
- * Budget-window reports, as the Public API's report routes answer them.
- * Written to the routes' contract until the Public API's OpenAPI document
- * declares them; they replace these once it does.
- */
-
-/** One year of a budget-window run, with the report run that calculates it. */
-export interface V2BudgetWindowYear {
-  year: number;
-  status: V2ReportStatus;
-  stage: string | null;
-  error: V2RunError | null;
-  report_run_id: string | null;
-}
-
-/** One calculation of a budget window: a report run per year, a few at a time. */
-export interface V2BudgetWindowRun {
-  kind: 'budget_window';
-  id: string;
-  report_id: string;
-  trigger: string;
-  tax_benefit_model_version_id: string;
-  policyengine_version: string | null;
-  force: boolean;
-  max_concurrent_years: number;
-  status: V2ReportStatus;
-  error: V2RunError | null;
-  /** 0–100: the share of the window's years calculated. */
-  progress: number;
-  years: V2BudgetWindowYear[];
-  created_at: string;
-  completed_at: string | null;
-}
-
-export interface V2BudgetWindowReportSummary {
-  kind: 'budget_window';
-  id: string;
-  country_id: string;
-  start_year: number;
-  window_size: number;
-  options: Record<string, unknown>;
-  created_at: string;
-  baseline_simulation: V2SimulationItem;
-  reform_simulation: V2SimulationItem;
-  status: V2ReportStatus;
-  run: V2BudgetWindowRun | null;
-}
-
-export interface V2BudgetWindowReportItem extends V2BudgetWindowReportSummary {
-  /** The budget-window result once every year has succeeded, else null. */
-  result: BudgetWindowResult | null;
-}
+export type V2BudgetWindowReportItem = Schemas['BudgetWindowReportItem'];
+export type V2BudgetWindowReportSummary = Schemas['BudgetWindowReportSummaryItem'];
+export type V2BudgetWindowRun = Schemas['BudgetWindowRunItem'];
+export type V2BudgetWindowYear = Schemas['BudgetWindowYearItem'];
 
 /** A report as `GET /v2/reports/{id}` answers it: either kind. */
 export type V2ReportItem = V2EconomyReportItem | V2BudgetWindowReportItem;
 /** A report as the list route answers it: either kind, without its result. */
 export type V2ReportSummary = V2EconomyReportSummary | V2BudgetWindowReportSummary;
 
-interface BudgetWindowReportCreateBody {
-  kind: 'budget_window';
-  country_id: SimulationChoiceCountry;
-  start_year: number;
-  window_size: number;
-  region_code: string;
-  baseline: SimulationChoice;
-  reform: SimulationChoice;
+/** A submission answered with a report of the other kind: the API broke its contract. */
+class UnexpectedReportKindError extends Error {
+  constructor(expected: V2ReportItem['kind']) {
+    super(`The Public API answered a report that is not of the ${expected} kind.`);
+    this.name = 'UnexpectedReportKindError';
+  }
 }
-type SimulationChoiceCountry = Schemas['EconomyReportCreateRequest']['country_id'];
 
 /**
  * Where the app holds a v2 policy ID, the name it gives current law: v2
@@ -165,6 +113,9 @@ export async function submitV2EconomyReport(
       },
     })
   );
+  if (result.item.kind !== 'economy') {
+    throw new UnexpectedReportKindError('economy');
+  }
   return result.item;
 }
 
@@ -184,23 +135,24 @@ export async function submitV2BudgetWindowReport(
   client: PublicApiClient = createPublicApiClient()
 ): Promise<V2BudgetWindowReportItem> {
   const country = publicApiCountryId(countryId);
-  const body: BudgetWindowReportCreateBody = {
-    kind: 'budget_window',
-    country_id: country,
-    start_year: startYear,
-    window_size: windowSize,
-    region_code: regionCode,
-    baseline: simulationChoice(baselinePolicyId),
-    reform: simulationChoice(reformPolicyId),
-  };
   const result = await requireResult(
     client.POST('/v2/reports', {
       params: { query: { country_id: country } },
-      // The generated body is the economy kind's until the document declares this one.
-      body: body as unknown as Schemas['EconomyReportCreateRequest'],
+      body: {
+        kind: 'budget_window',
+        country_id: country,
+        start_year: startYear,
+        window_size: windowSize,
+        region_code: regionCode,
+        baseline: simulationChoice(baselinePolicyId),
+        reform: simulationChoice(reformPolicyId),
+      },
     })
   );
-  return result.item as unknown as V2BudgetWindowReportItem;
+  if (result.item.kind !== 'budget_window') {
+    throw new UnexpectedReportKindError('budget_window');
+  }
+  return result.item;
 }
 
 /**
@@ -221,7 +173,7 @@ export async function fetchV2Report(
       },
     })
   );
-  return result.item as V2ReportItem;
+  return result.item;
 }
 
 /** The economy report migrated from a v1 report output; null when none was. */
@@ -276,7 +228,7 @@ export async function listV2Reports(
       )
     )
   );
-  return pages.flatMap((page) => page.items as V2ReportSummary[]);
+  return pages.flatMap((page) => page.items);
 }
 
 /** One report's summary, as the list route answers it; null when the country has none with that ID. */

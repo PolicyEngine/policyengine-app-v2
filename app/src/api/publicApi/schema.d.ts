@@ -336,14 +336,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List chosen economy reports
-     * @description Lists the country's reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.
+     * List chosen reports
+     * @description Lists the country's economy and budget-window reports among the report_id values (at most 25), in that order and once each, with their status and newest run but without results. Unknown reports and other countries' are left out. Listing does not start the first run of a report that has none; reading it does.
      */
     get: operations['list_reports_v2_reports_get'];
     put?: never;
     /**
-     * Submit an economy report
-     * @description Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. A country without economy reports, such as a household-only one, is refused with 422 before anything is created.
+     * Submit an economy or budget-window report
+     * @description Creates the baseline and reform simulations, the report and its first run in the simulation service, on the country's current catalog version, and starts the run. Read the report to follow it. An economy report (kind economy) compares them in one year; a budget-window report (kind budget_window) compares them in each of window_size years from start_year, ending in 2099 or earlier. A country without economy reports, such as a household-only one, is refused with 422 before anything is created, for either kind.
      */
     post: operations['submit_report_v2_reports_post'];
     delete?: never;
@@ -361,7 +361,7 @@ export interface paths {
     };
     /**
      * Find the report migrated from a v1 report number
-     * @description Answers as reading the report by its ID, including starting the first run of a report that has none. 404 means no report of this country was migrated from that number.
+     * @description Answers as reading the report by its ID, including starting the first run of a report that has none. Only economy reports have v1 numbers; 404 means no report of this country was migrated from that number.
      */
     get: operations['get_report_by_legacy_number_v2_reports_by_legacy_number__legacy_report_id__get'];
     put?: never;
@@ -380,8 +380,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read an economy report
-     * @description Returns the report, its newest run and, once that run succeeded, its result. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.
+     * Read an economy or budget-window report
+     * @description Returns the report, its newest run and, once that run succeeded, its result: an economy report's result, or a budget-window report's figures for each year and their totals once every year succeeded. A budget-window run lists each year's status and the share of years that succeeded. A report with no run, such as one migrated from v1, is calculated the first time it is read: the read starts a run with the system trigger on the current catalog version and answers with it. If the simulation service cannot run it, the report is returned not run.
      */
     get: operations['get_report_v2_reports__report_id__get'];
     put?: never;
@@ -400,14 +400,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List an economy report's runs
-     * @description Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on.
+     * List an economy or budget-window report's runs
+     * @description Every run of the report, newest first, each with the catalog version and PolicyEngine.py version it ran on; a budget-window report's runs list each year's status.
      */
     get: operations['list_report_runs_v2_reports__report_id__runs_get'];
     put?: never;
     /**
-     * Run an economy report again
-     * @description Runs the report on the country's current catalog version with the manual trigger. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again. A country without economy reports is refused with 422 before the simulation service is asked.
+     * Run an economy or budget-window report again
+     * @description Runs the report on the country's current catalog version with the manual trigger, and answers with the new run: an economy report's, or a budget-window report's with each year's status. Simulation runs that already exist for that version and year are reused unless force is set, which calculates both simulations again (of every year, for a budget window). A country without economy reports is refused with 422 before the simulation service is asked, for either kind.
      */
     post: operations['run_report_v2_reports__report_id__runs_post'];
     delete?: never;
@@ -819,6 +819,260 @@ export interface components {
       primary_country?: ('us' | 'uk') | null;
     };
     /**
+     * BudgetWindowReportCreateRequest
+     * @description A new budget-window report; ``country_id`` must match the query's.
+     *
+     *     It compares ``baseline`` and ``reform`` in each of ``window_size`` years
+     *     (1 to 75) from ``start_year``, ending in 2099 or earlier. ``baseline`` and
+     *     ``reform`` each name a v2 policy and dynamic, and an empty object means
+     *     current law. Options are not accepted yet.
+     */
+    BudgetWindowReportCreateRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'budget_window';
+      /**
+       * Start Year
+       * @description The window's first year
+       */
+      start_year: number;
+      /**
+       * Window Size
+       * @description How many years the window has
+       */
+      window_size: number;
+      /** Region Code */
+      region_code: string;
+      /** Dataset Name */
+      dataset_name?: string | null;
+      baseline: components['schemas']['SimulationChoice'];
+      reform: components['schemas']['SimulationChoice'];
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+    };
+    /**
+     * BudgetWindowReportItem
+     * @description A budget-window report with its result.
+     *
+     *     ``result`` is today's budget-window format once every year of the newest
+     *     run has succeeded, and null otherwise.
+     */
+    BudgetWindowReportItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'budget_window';
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /** Start Year */
+      start_year: number;
+      /** Window Size */
+      window_size: number;
+      /** Options */
+      options: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      baseline_simulation: components['schemas']['SimulationItem'];
+      reform_simulation: components['schemas']['SimulationItem'];
+      status: components['schemas']['ReportStatus'];
+      run: components['schemas']['BudgetWindowRunItem'] | null;
+      result: components['schemas']['BudgetWindowResultItem'] | null;
+    };
+    /**
+     * BudgetWindowReportSummaryItem
+     * @description A budget-window report: a baseline and a reform simulation in each year.
+     *
+     *     The window is ``window_size`` years from ``start_year``. ``status`` is the
+     *     newest run's, or ``not_run`` for a report with no run.
+     */
+    BudgetWindowReportSummaryItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'budget_window';
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /** Start Year */
+      start_year: number;
+      /** Window Size */
+      window_size: number;
+      /** Options */
+      options: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      baseline_simulation: components['schemas']['SimulationItem'];
+      reform_simulation: components['schemas']['SimulationItem'];
+      status: components['schemas']['ReportStatus'];
+      run: components['schemas']['BudgetWindowRunItem'] | null;
+    };
+    /**
+     * BudgetWindowResultItem
+     * @description Today's budget-window format: each year's figures, in year order, and totals.
+     *
+     *     ``startYear`` and ``endYear`` are the window's first and last years, as text.
+     */
+    BudgetWindowResultItem: {
+      /**
+       * Kind
+       * @default budgetWindow
+       * @constant
+       */
+      kind: 'budgetWindow';
+      /** Startyear */
+      startYear: string;
+      /** Endyear */
+      endYear: string;
+      /** Windowsize */
+      windowSize: number;
+      /** Annualimpacts */
+      annualImpacts: components['schemas']['BudgetWindowYearImpactItem'][];
+      totals: components['schemas']['BudgetWindowTotalsItem'];
+    };
+    /**
+     * BudgetWindowRunItem
+     * @description One calculation of a budget-window report, one economy report run per year.
+     *
+     *     ``trigger`` is ``initial`` for the run a submission starts, ``manual`` for
+     *     a re-run and ``system`` for the run the first read of a report with no run
+     *     starts. ``tax_benefit_model_version_id`` and ``policyengine_version`` name
+     *     the catalog version it ran on. ``status`` is ``failed`` once a year has
+     *     failed and ``succeeded`` once every year has; ``progress`` is the share of
+     *     the window's years that have succeeded, from 0 to 100. At most
+     *     ``max_concurrent_years`` are calculated at once, and ``force`` calculates
+     *     every year's simulations again.
+     */
+    BudgetWindowRunItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'budget_window';
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /** Trigger */
+      trigger: string;
+      /**
+       * Tax Benefit Model Version Id
+       * Format: uuid
+       */
+      tax_benefit_model_version_id: string;
+      /** Policyengine Version */
+      policyengine_version: string | null;
+      /** Force */
+      force: boolean;
+      /** Max Concurrent Years */
+      max_concurrent_years: number;
+      status: components['schemas']['ReportStatus'];
+      error: components['schemas']['RunErrorItem'] | null;
+      /** Progress */
+      progress: number;
+      /** Years */
+      years: components['schemas']['BudgetWindowYearItem'][];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * BudgetWindowTotalsItem
+     * @description The sums of every year's budget figures.
+     */
+    BudgetWindowTotalsItem: {
+      /** Taxrevenueimpact */
+      taxRevenueImpact: number;
+      /** Federaltaxrevenueimpact */
+      federalTaxRevenueImpact: number;
+      /** Statetaxrevenueimpact */
+      stateTaxRevenueImpact: number;
+      /** Benefitspendingimpact */
+      benefitSpendingImpact: number;
+      /** Budgetaryimpact */
+      budgetaryImpact: number;
+      /**
+       * Year
+       * @default Total
+       * @constant
+       */
+      year: 'Total';
+    };
+    /**
+     * BudgetWindowYearImpactItem
+     * @description One year's budget figures; ``year`` is the year as text, such as "2026".
+     */
+    BudgetWindowYearImpactItem: {
+      /** Taxrevenueimpact */
+      taxRevenueImpact: number;
+      /** Federaltaxrevenueimpact */
+      federalTaxRevenueImpact: number;
+      /** Statetaxrevenueimpact */
+      stateTaxRevenueImpact: number;
+      /** Benefitspendingimpact */
+      benefitSpendingImpact: number;
+      /** Budgetaryimpact */
+      budgetaryImpact: number;
+      /** Year */
+      year: string;
+    };
+    /**
+     * BudgetWindowYearItem
+     * @description One year of a budget-window run.
+     *
+     *     A year the run has started names the economy report run that calculates
+     *     it (``report_run_id``), with that run's status, its ``stage`` while it
+     *     runs (``queued``, ``simulating`` or ``outputs``) and its error. A year not
+     *     started yet is ``pending``; one a finished run never started is
+     *     ``not_run``.
+     */
+    BudgetWindowYearItem: {
+      /** Year */
+      year: number;
+      status: components['schemas']['ReportStatus'];
+      /** Stage */
+      stage: string | null;
+      error: components['schemas']['RunErrorItem'] | null;
+      /** Report Run Id */
+      report_run_id: string | null;
+    };
+    /**
      * ComparisonItem
      * @description A report run's comparison step, which computes the report's result.
      */
@@ -840,8 +1094,8 @@ export interface components {
      */
     EconomyReportCreateRequest: {
       /**
-       * Kind
-       * @constant
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
        */
       kind: 'economy';
       /**
@@ -861,6 +1115,28 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
+    };
+    /**
+     * EconomyReportDetailResponse
+     * @description Success response holding one economy report.
+     */
+    EconomyReportDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message: null;
+      result: components['schemas']['EconomyReportDetailResult'];
+    };
+    /**
+     * EconomyReportDetailResult
+     * @description Result holding one economy report in ``item``.
+     */
+    EconomyReportDetailResult: {
+      item: components['schemas']['ReportItem'];
     };
     /**
      * EconomyReportRunRequest
@@ -2460,15 +2736,16 @@ export interface components {
        */
       status: 'ok';
       /** Message */
-      message?: null;
+      message: null;
       result: components['schemas']['ReportDetailResult'];
     };
     /**
      * ReportDetailResult
-     * @description Result holding one report in ``item``.
+     * @description Result holding one report, of either kind, in ``item``.
      */
     ReportDetailResult: {
-      item: components['schemas']['ReportItem'];
+      /** Item */
+      item: components['schemas']['ReportItem'] | components['schemas']['BudgetWindowReportItem'];
     };
     /**
      * ReportItem
@@ -2486,9 +2763,8 @@ export interface components {
       /** Country Id */
       country_id: string;
       /**
-       * Kind
-       * @default economy
-       * @constant
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
        */
       kind: 'economy';
       /** Year */
@@ -2525,16 +2801,21 @@ export interface components {
        */
       status: 'ok';
       /** Message */
-      message?: null;
+      message: null;
       result: components['schemas']['ReportListResult'];
     };
     /**
      * ReportListResult
-     * @description The listed reports in ``items``, in the order asked, without results.
+     * @description The listed reports of both kinds in ``items``, in the order asked.
+     *
+     *     They are listed without their results.
      */
     ReportListResult: {
       /** Items */
-      items: components['schemas']['ReportSummaryItem'][];
+      items: (
+        | components['schemas']['ReportSummaryItem']
+        | components['schemas']['BudgetWindowReportSummaryItem']
+      )[];
     };
     /**
      * ReportProvision
@@ -2639,15 +2920,16 @@ export interface components {
        */
       status: 'ok';
       /** Message */
-      message?: null;
+      message: null;
       result: components['schemas']['ReportRunDetailResult'];
     };
     /**
      * ReportRunDetailResult
-     * @description Result holding one report run in ``item``.
+     * @description Result holding one report run, of either kind, in ``item``.
      */
     ReportRunDetailResult: {
-      item: components['schemas']['ReportRunItem'];
+      /** Item */
+      item: components['schemas']['ReportRunItem'] | components['schemas']['BudgetWindowRunItem'];
     };
     /**
      * ReportRunItem
@@ -2660,6 +2942,11 @@ export interface components {
      *     ``simulating`` or ``outputs``.
      */
     ReportRunItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: 'economy';
       /**
        * Id
        * Format: uuid
@@ -2706,16 +2993,19 @@ export interface components {
        */
       status: 'ok';
       /** Message */
-      message?: null;
+      message: null;
       result: components['schemas']['ReportRunListResult'];
     };
     /**
      * ReportRunListResult
-     * @description A report's runs in ``items``, newest first.
+     * @description A report's runs in ``items``, newest first, all of the report's kind.
      */
     ReportRunListResult: {
       /** Items */
-      items: components['schemas']['ReportRunItem'][];
+      items: (
+        | components['schemas']['ReportRunItem']
+        | components['schemas']['BudgetWindowRunItem']
+      )[];
     };
     /**
      * ReportScorecard
@@ -2757,9 +3047,8 @@ export interface components {
       /** Country Id */
       country_id: string;
       /**
-       * Kind
-       * @default economy
-       * @constant
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
        */
       kind: 'economy';
       /** Year */
@@ -7029,7 +7318,9 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['EconomyReportCreateRequest'];
+        'application/json':
+          | components['schemas']['EconomyReportCreateRequest']
+          | components['schemas']['BudgetWindowReportCreateRequest'];
       };
     };
     responses: {
@@ -7060,7 +7351,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
+      /** @description The request does not match the schema, the country does not have economy reports or budget-window reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -7110,7 +7401,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ReportDetailResponse'];
+          'application/json': components['schemas']['EconomyReportDetailResponse'];
         };
       };
       /** @description No report has this ID or v1 number in this country. */
@@ -7280,6 +7571,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
+      /** @description The simulation service has the budget-window report but cannot read back its stored figures, which are read with the report's country. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
       /** @description The simulation service or the v2 database is unavailable. */
       503: {
         headers: {
@@ -7336,7 +7636,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, the country does not have economy reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
+      /** @description The request does not match the schema, the country does not have economy reports or budget-window reports (such as a household-only country), or the simulation service cannot run the report (for example, no such region or dataset in the current catalog version); the message says which. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -7347,6 +7647,15 @@ export interface operations {
       };
       /** @description The operation could not be completed. */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service has the budget-window report but cannot read back its stored figures, which are read with the report's country. */
+      502: {
         headers: {
           [name: string]: unknown;
         };

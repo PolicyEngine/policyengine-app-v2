@@ -357,3 +357,24 @@ describe('budgetWindowResponse', () => {
     expect(response).toMatchObject({ status: 'error', error: '2027 could not be calculated' });
   });
 });
+
+describe('submissions answered with the other kind', () => {
+  test('given a budget-window submission answered with an economy report then it fails', async () => {
+    // Given
+    stubPublicApiFetch({
+      [REPORTS_PATH]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport()), 201),
+    });
+
+    // When
+    const submission = submitV2BudgetWindowReport({
+      countryId: 'us',
+      regionCode: V2_REPORT_REGION,
+      reformPolicyId: V2_REFORM_POLICY_ID,
+      startYear: V2_REPORT_YEAR,
+      windowSize: 3,
+    });
+
+    // Then
+    await expect(submission).rejects.toThrow(/not of the budget_window kind/);
+  });
+});

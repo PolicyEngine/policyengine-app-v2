@@ -57,8 +57,11 @@ const simulationRun = (simulationId: string) => ({
   created_at: V2_CREATED_AT,
 });
 
-export function v2EconomyRun(overrides: Partial<V2EconomyReportRun> = {}): V2EconomyReportRun {
+export function v2EconomyRun(
+  overrides: Omit<Partial<V2EconomyReportRun>, 'kind'> = {}
+): V2EconomyReportRun {
   return {
+    kind: 'economy',
     id: V2_REPORT_RUN_ID,
     report_id: V2_ECONOMY_REPORT_ID,
     trigger: 'initial',
@@ -141,7 +144,7 @@ export function v2BudgetWindowRun(overrides: Partial<V2BudgetWindowRun> = {}): V
 
 /** One year of a finished budget window. */
 export const v2BudgetWindowYearResult = (year: number, budgetaryImpact: number) => ({
-  year,
+  year: String(year),
   taxRevenueImpact: budgetaryImpact,
   federalTaxRevenueImpact: budgetaryImpact,
   stateTaxRevenueImpact: 0,
@@ -186,7 +189,7 @@ export function v2FinishedBudgetWindowReport(): V2BudgetWindowReportItem {
       status: 'succeeded',
       progress: 100,
       years: annualImpacts.map((impact) => ({
-        year: impact.year,
+        year: Number(impact.year),
         status: 'succeeded',
         stage: null,
         error: null,
@@ -196,8 +199,8 @@ export function v2FinishedBudgetWindowReport(): V2BudgetWindowReportItem {
     }),
     result: {
       kind: 'budgetWindow',
-      startYear: 2026,
-      endYear: 2028,
+      startYear: '2026',
+      endYear: '2028',
       windowSize: 3,
       annualImpacts,
       totals: { ...v2BudgetWindowYearResult(0, -6e9), year: 'Total' },
