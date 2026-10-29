@@ -66,6 +66,13 @@ export const v2ReportQueryKeys = {
 };
 
 const isMissing = (error: unknown) => isV2ApiError(error, 404);
+/**
+ * Retries for a submission or read: none when the API refused the request
+ * (a 4xx answer, such as a region the catalog lacks), which asking again
+ * would only submit again.
+ */
+const retryUnlessRefused = (allowed: number) => (failureCount: number, error: Error) =>
+  !(isV2ApiError(error) && error.status >= 400 && error.status < 500) && failureCount < allowed;
 /** A few retries for a failed read; none for a report that is not there. */
 const retryUnlessMissing = (failureCount: number, error: unknown) =>
   !isMissing(error) && failureCount < 3;
@@ -153,7 +160,7 @@ export function useV2BudgetWindow(
     refetchInterval: (query) =>
       query.state.data?.status === 'computing' ? BUDGET_WINDOW_POLL_MS : false,
     staleTime: Infinity,
-    retry: 2,
+    retry: retryUnlessRefused(2),
   });
 }
 
@@ -198,7 +205,7 @@ export function useV2ReportYearEconomies({
       enabled: ready,
       refetchInterval: pollWhileRunning(ECONOMY_POLL_MS),
       staleTime: Infinity,
-      retry: 1,
+      retry: retryUnlessRefused(1),
     })),
   });
   return Object.fromEntries(

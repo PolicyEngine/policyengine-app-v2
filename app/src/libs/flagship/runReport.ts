@@ -469,7 +469,9 @@ export async function runFlagshipReport({
 }
 
 /** A run's provisions as the parameters of a policy: each dated change, or its value from this year on. */
-function provisionParameters(provisions: RunReportProvision[]): Parameter[] {
+export function provisionParameters(
+  provisions: Array<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>
+): Parameter[] {
   return provisions.map((provision) => ({
     name: provision.path,
     values:

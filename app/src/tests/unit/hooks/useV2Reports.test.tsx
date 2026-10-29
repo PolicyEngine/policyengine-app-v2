@@ -247,4 +247,30 @@ describe('useV2ReportYearEconomies', () => {
     expect(result.current['2027']?.status).toBe('pending');
     expect(await submittedBodies(fetchStub)).toEqual([]);
   });
+
+  test('given the API refuses the year then it is not submitted again', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      '/v2/reports': () =>
+        jsonResponse({ status: 'error', message: 'No region state/ca in this catalog' }, 422),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2ReportYearEconomies({
+          countryId: 'us',
+          reformPolicyId: V2_REFORM_POLICY_ID,
+          baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+          region: V2_REPORT_REGION,
+          years: ['2027'],
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current['2027']?.status).toBe('error'));
+    expect(result.current['2027']?.message).toBe('No region state/ca in this catalog');
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
 });

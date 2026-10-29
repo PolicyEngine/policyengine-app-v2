@@ -1,11 +1,18 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { billRunYear, type TrackedBill } from '@/api/billFeed';
+import { createV2ReformPolicy, V2CatalogUnavailableError } from '@/api/reformStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
+import { useV2ReportYearEconomies } from '@/hooks/useV2Reports';
 import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
-import { createReformPolicy } from '@/libs/flagship/runReport';
+import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import { createReformPolicy, provisionParameters } from '@/libs/flagship/runReport';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { selectV2Catalog } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
 import type { CalcStatus, RunStage } from '@/types/calculation';
 
@@ -48,8 +55,10 @@ export function billRegion(bill: Pick<TrackedBill, 'state'>, countryId: string):
  * current law through the economy endpoint, whose results the server
  * caches, so a bill computed once opens quickly for everyone after.
  */
-export function useBillEconomy(
-  bill: Pick<TrackedBill, 'id' | 'title' | 'state' | 'provisions'> | undefined,
+type BillForEconomy = Pick<TrackedBill, 'id' | 'title' | 'state' | 'provisions'>;
+
+export function useV1BillEconomy(
+  bill: BillForEconomy | undefined,
   { enabled = true }: { enabled?: boolean } = {}
 ): BillEconomy {
   const countryId = useCurrentCountry();
@@ -135,3 +144,93 @@ export function useBillEconomy(
     },
   };
 }
+
+/**
+ * A tracked bill's full results on the v2 routes: its provisions become a
+ * `/v2/policies` policy of the loaded catalog version (deduplicated by the
+ * Public API), scored against current law in a v2 economy report for the
+ * bill's run year, in its region by catalog code. The report is submitted
+ * once a page session and read again while it runs (as another year of a
+ * report is, useV2ReportYearEconomies); a v2 report is not shared between
+ * readers, so each session that asks submits its own, reusing the
+ * simulations' runs the simulation service already has.
+ */
+export function useV2BillEconomy(
+  bill: BillForEconomy | undefined,
+  { enabled = true }: { enabled?: boolean } = {}
+): BillEconomy {
+  const countryId = useCurrentCountry();
+  const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
+  const reduxStore = useStore<RootState>();
+  const resolveParameterIds = useResolveV2ParameterIds();
+  const region = catalogRegionCode(
+    bill ? billRegion(bill, countryId) : undefined,
+    countryId,
+    regions
+  );
+  const provisions = bill?.provisions ?? [];
+  const year = String(billRunYear(provisions));
+
+  const policy = useQuery({
+    queryKey: ['flagship-bill-v2-policy', countryId, bill?.id, provisions],
+    queryFn: async () => {
+      const catalog = selectV2Catalog(reduxStore.getState());
+      if (!catalog) {
+        throw new V2CatalogUnavailableError();
+      }
+      const policyParameters = provisionParameters(provisions);
+      return createV2ReformPolicy(
+        countryId,
+        policyParameters,
+        catalog,
+        await resolveParameterIds(
+          countryId,
+          policyParameters.map((parameter) => parameter.name)
+        ),
+        parameters
+      );
+    },
+    enabled: enabled && !!bill && provisions.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const reformPolicyId = policy.data;
+  const economy = useV2ReportYearEconomies({
+    countryId,
+    reformPolicyId: enabled ? reformPolicyId : undefined,
+    baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+    region,
+    years: [year],
+  })[year];
+
+  const status: BillEconomy['status'] = policy.isError
+    ? 'error'
+    : economy.status === 'complete' || economy.status === 'error'
+      ? economy.status
+      : 'pending';
+  return {
+    output: economy.output,
+    status,
+    message:
+      status === 'error'
+        ? (policy.isError ? policy.error.message : economy.message) ||
+          'The calculation could not be started.'
+        : undefined,
+    runStage: economy.runStage,
+    reformPolicyId,
+    baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+    year,
+    region,
+    retry: () => {
+      if (policy.isError) {
+        void policy.refetch();
+      } else {
+        economy.retry();
+      }
+    },
+  };
+}
+
+/** A bill's full results on the routes v3 uses (V3_API_ROUTES, a constant). */
+export const useBillEconomy = V3_API_ROUTES === 'v2' ? useV2BillEconomy : useV1BillEconomy;
