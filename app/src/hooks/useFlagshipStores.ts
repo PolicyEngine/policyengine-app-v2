@@ -168,15 +168,19 @@ export function useFlagshipReportStore(): FlagshipReportStoreSelection {
  * when there is none: a report someone else ran.
  */
 export function useReportRecord(link: string | undefined) {
+  return useReportRecordQuery(link).data ?? null;
+}
+
+/** useReportRecord's query, for a reader that waits until the session's record is known. */
+export function useReportRecordQuery(link: string | undefined) {
   const { store, scope } = useFlagshipReportStore();
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ['flagship-report-record', scope, link ?? ''],
     queryFn: () => findReportRecordByLink(store, link!),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
-  return data ?? null;
 }
 
 /** A saved report as anyone holding its link reads it. */

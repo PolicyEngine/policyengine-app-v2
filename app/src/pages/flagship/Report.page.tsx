@@ -19,6 +19,7 @@ import ReportYearSwitcher, {
   type YearStatus,
 } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading } from '@/components/flagship/report/RunProgress';
+import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
@@ -83,6 +84,11 @@ const sharedLinkRequestedYears = new Map<string, string[]>();
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
+  /**
+   * On the v2 routes, a numbered link no v2 report was migrated from opens
+   * its v1 report with accounts too, until the one-time migration.
+   */
+  openNumberedLink?: boolean;
 }
 
 /**
@@ -102,7 +108,7 @@ function runStartedAt(...stamps: Array<string | null | undefined>): number | und
   return times.length > 0 ? Math.max(...times) : undefined;
 }
 
-export default function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
+function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
   const userReportId = propId ?? params.userReportId ?? '';
   // A report's link is its saved report's ID, which anyone can open with its
@@ -112,7 +118,7 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
   const sharedLink = isAccountId(userReportId);
-  const browserLink = !isAccount && isApiReportId(userReportId);
+  const browserLink = (!isAccount || !!openNumberedLink) && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
   const sharedQuery = useSharedReport(sharedLink ? userReportId : undefined);
   const shared = sharedQuery.data ?? null;
@@ -632,3 +638,21 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
     />
   );
 }
+
+/**
+ * The report page on the v2 routes: a link is resolved to a v2 report
+ * (V2ReportLinkPage), or to the v1 report page above for what is not on
+ * v2 yet.
+ */
+function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
+  const params = useParams<{ userReportId: string }>();
+  return (
+    <V2ReportLinkPage
+      link={propId ?? params.userReportId ?? ''}
+      renderV1Report={(v1Props) => <FlagshipReportPage {...v1Props} />}
+    />
+  );
+}
+
+/** The report page for the routes v3 uses (V3_API_ROUTES, a constant). */
+export default V3_API_ROUTES === 'v2' ? V2RoutesReportPage : FlagshipReportPage;
