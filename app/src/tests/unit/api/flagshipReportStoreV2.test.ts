@@ -303,3 +303,21 @@ describe('parseSharedReportItem', () => {
     expect(record.reportId).toBeUndefined();
   });
 });
+
+describe('ApiFlagshipReportStore before the switch', () => {
+  test('given a row migrated from v1, naming both reports, then its record names only the v1 report', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      pageResponse([v2ReportRow({ legacy_report_id: LEGACY_IDS.REPORT })])
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const [record] = await store.findMine('us');
+
+    // Then
+    expect(record.apiReportId).toBe(String(LEGACY_IDS.REPORT));
+    expect(record).not.toHaveProperty('reportId');
+  });
+});

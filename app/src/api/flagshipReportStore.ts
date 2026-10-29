@@ -280,7 +280,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
   }
 
   async create(report: NewFlagshipReport): Promise<FlagshipReportRecord> {
-    return recordFromItem(await this.routes.create(this.creationBody(report)));
+    return recordFromItem(onlyV1Report(await this.routes.create(this.creationBody(report))));
   }
 
   async findMine(countryId?: string): Promise<FlagshipReportRecord[]> {
@@ -291,14 +291,16 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     // A row that can't be read is left out of the list, not fatal to it.
     return newestFirst(
       readableReports(
-        items.filter((item) => isLegacyId(item.legacy_report_id)).map(parseReportItem)
+        items
+          .filter((item) => isLegacyId(item.legacy_report_id))
+          .map((item) => parseReportItem(onlyV1Report(item)))
       )
     );
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {
     const item = await this.routes.get(id);
-    return item && isLegacyId(item.legacy_report_id) ? recordFromItem(item) : null;
+    return item && isLegacyId(item.legacy_report_id) ? recordFromItem(onlyV1Report(item)) : null;
   }
 
   async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
@@ -306,7 +308,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       return null;
     }
     const item = await this.routes.findFirst({ legacy_report_id: apiReportId });
-    return item ? recordFromItem(item) : null;
+    return item ? recordFromItem(onlyV1Report(item)) : null;
   }
 
   /** Rows of v2 reports are the v2 store's (ApiV2FlagshipReportStore): this one has none. */
@@ -318,8 +320,19 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     id: string,
     snapshot: ReportValidationSnapshot
   ): Promise<FlagshipReportRecord> {
-    return recordFromItem(await this.routes.patch(id, { validation: validationToWire(snapshot) }));
+    return recordFromItem(
+      onlyV1Report(await this.routes.patch(id, { validation: validationToWire(snapshot) }))
+    );
   }
+}
+
+/**
+ * A row as the v1 store reads it: the v1 report only. A row the one-time
+ * migration linked to a v2 report names both, and before the switch it
+ * opens, lists and runs again through its v1 report, as it always has.
+ */
+function onlyV1Report(item: UserReportItem): UserReportItem {
+  return { ...item, report_id: null };
 }
 
 /**
