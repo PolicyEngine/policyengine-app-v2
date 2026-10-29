@@ -1,6 +1,7 @@
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import { fetchV2ReportSummary, v2ReportYear, type V2ReportSummary } from '@/api/v2Reports';
 import type { CountryId } from '@/libs/countries';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { readReportMeta, type RunReportBaseline } from '@/libs/flagship/runReport';
@@ -38,8 +39,12 @@ export interface RerunSettingsOptions {
 export async function rerunSettings(
   countryId: CountryId,
   report: FlagshipReportRecord,
-  { savedReform, currentLawPolicyId }: RerunSettingsOptions = {}
+  options: RerunSettingsOptions = {}
 ): Promise<RerunSettings> {
+  if (report.reportId) {
+    return v2RerunSettings(countryId, report, report.reportId, options);
+  }
+  const { savedReform, currentLawPolicyId } = options;
   const meta = readReportMeta(reportLink(report));
   let year = report.year;
   let region: string | undefined;
@@ -99,6 +104,70 @@ function savedBaseline(
   const policyId = baselinePolicyId ?? (Number(reform?.policyId) || undefined);
   if (policyId) {
     return { reformId: report.baselineReformId, label, policyId };
+  }
+  if (reform && !reform.parametersUnavailable && reform.parameters.length > 0) {
+    return { reformId: report.baselineReformId, label, parameters: reform.parameters };
+  }
+  throw new Error('The report’s comparison could not be read');
+}
+
+/**
+ * rerunSettings for a report on the v2 routes, from its v2 report's
+ * summary: its year and region (by catalog code; none for the whole
+ * country), and what it was compared with as a v2 policy. The comparison
+ * is the run's details in this session, else the saved reform the record
+ * names, run as the baseline policy the report ran (or, when that cannot
+ * be read, from its parameters); a baseline policy the record no longer
+ * names keeps the comparison. A summary that cannot be read runs
+ * nationwide in the record's year, as the v1 path does.
+ */
+async function v2RerunSettings(
+  countryId: CountryId,
+  report: FlagshipReportRecord,
+  reportId: string,
+  { savedReform }: RerunSettingsOptions
+): Promise<RerunSettings> {
+  const meta = readReportMeta(reportLink(report));
+  let summary: V2ReportSummary | null = null;
+  try {
+    summary = await fetchV2ReportSummary(countryId, reportId);
+  } catch {
+    summary = null;
+  }
+  const regionCode = summary?.baseline_simulation.region_code;
+  const baselinePolicyId = summary?.baseline_simulation.policy_id ?? undefined;
+  const recordWindow =
+    report.budgetWindowYears && report.budgetWindowYears > 1 ? report.budgetWindowYears : undefined;
+  return {
+    year: Number(report.year) || (summary ? v2ReportYear(summary) : undefined),
+    region: regionCode && regionCode !== countryId ? regionCode : undefined,
+    windowYears: meta?.budgetWindow?.windowSize ?? recordWindow,
+    baseline: meta?.baseline
+      ? {
+          reformId: meta.baseline.reformId,
+          label: meta.baseline.label,
+          v2PolicyId: meta.baseline.policyId,
+        }
+      : savedV2Baseline(report, baselinePolicyId, savedReform),
+  };
+}
+
+/** savedBaseline on the v2 routes: the comparison as a v2 policy, or the saved reform's parameters. */
+function savedV2Baseline(
+  report: FlagshipReportRecord,
+  baselinePolicyId: string | undefined,
+  savedReform: RerunSettingsOptions['savedReform']
+): RunReportBaseline | undefined {
+  if (!report.baselineReformId) {
+    return baselinePolicyId
+      ? { reformId: null, label: UNNAMED_COMPARISON, v2PolicyId: baselinePolicyId }
+      : undefined;
+  }
+  const reform = savedReform?.(report.baselineReformId);
+  const label = reform?.label || 'Untitled reform';
+  const v2PolicyId = baselinePolicyId ?? reform?.v2PolicyId ?? undefined;
+  if (v2PolicyId) {
+    return { reformId: report.baselineReformId, label, v2PolicyId };
   }
   if (reform && !reform.parametersUnavailable && reform.parameters.length > 0) {
     return { reformId: report.baselineReformId, label, parameters: reform.parameters };

@@ -15,6 +15,7 @@ import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import { fetchV2ReportSummary, v2ReportYear } from '@/api/v2Reports';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -442,6 +443,30 @@ export default function ReformsPage() {
       return simulation.policy_id ? String(simulation.policy_id) : undefined;
     } catch {
       return undefined;
+    }
+  };
+
+  /**
+   * A v2 report's year and whether its baseline ran a policy (current law
+   * runs none), from its summary; neither is known when it cannot be read.
+   */
+  const v2ReportStanding = async (
+    reportId: string
+  ): Promise<{ year?: string; baselineRanReform?: boolean }> => {
+    try {
+      const summary = await queryClient.fetchQuery({
+        queryKey: ['v2-report-summary', countryId, reportId],
+        queryFn: () => fetchV2ReportSummary(countryId, reportId),
+        staleTime: 60_000,
+      });
+      return summary
+        ? {
+            year: String(v2ReportYear(summary)),
+            baselineRanReform: summary.baseline_simulation.policy_id !== null,
+          }
+        : {};
+    } catch {
+      return {};
     }
   };
 
@@ -968,11 +993,15 @@ export default function ReformsPage() {
                 // computing: open it at its link rather than starting the
                 // wait again.
                 const reformReports = await Promise.all(
-                  reportsFor(selectedReform.id).map(async (report) => ({
-                    ...report,
-                    year: await reportYear(report),
-                    baselinePolicyId: await reportBaselinePolicyId(report),
-                  }))
+                  reportsFor(selectedReform.id).map(async (report) =>
+                    report.reportId
+                      ? { ...report, ...(await v2ReportStanding(report.reportId)) }
+                      : {
+                          ...report,
+                          year: await reportYear(report),
+                          baselinePolicyId: await reportBaselinePolicyId(report),
+                        }
+                  )
                 );
                 const latest = latestMatchingReport(
                   selectedReform,
@@ -1271,8 +1300,8 @@ export default function ReformsPage() {
                 }
                 badge={(() => {
                   const latest = latestReport(reform.id);
-                  return latest?.apiReportId ? (
-                    <LatestReportBadge countryId={countryId} apiReportId={latest.apiReportId} />
+                  return latest?.apiReportId || latest?.reportId ? (
+                    <LatestReportBadge countryId={countryId} report={latest} />
                   ) : undefined;
                 })()}
                 title={reform.label || 'Untitled reform'}

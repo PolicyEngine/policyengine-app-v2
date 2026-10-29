@@ -1,0 +1,137 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import ReformReports from '@/components/flagship/ReformReports';
+import {
+  jsonResponse,
+  requestsTo,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_SAVED_BASELINE_POLICY_ID,
+  v2EconomyReport,
+  v2EconomyRun,
+  v2ItemsEnvelope,
+  v2Simulation,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+
+const mockPush = vi.fn();
+
+vi.mock('@/contexts/NavigationContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/contexts/NavigationContext')>();
+  return { ...actual, useAppNavigate: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }) };
+});
+
+/** A record of a report run on the v2 routes, as Your reforms lists it (an account row keeps no year). */
+const v2Record = (overrides: Partial<FlagshipReportRecord> = {}): FlagshipReportRecord => ({
+  id: '44444444-4444-4444-8444-444444444444',
+  countryId: 'us',
+  apiReportId: null,
+  reportId: V2_ECONOMY_REPORT_ID,
+  title: 'Bigger CTC',
+  sourceNote: null,
+  provisions: [],
+  createdAt: '2026-10-01T00:00:00Z',
+  reformId: 'rf-bigger-ctc',
+  ...overrides,
+});
+
+/** Answers the list route with the given report summary. */
+function stubSummary(summary: object) {
+  return stubPublicApiFetch({ '/v2/reports': () => jsonResponse(v2ItemsEnvelope([summary])) });
+}
+
+function renderReports(reports: FlagshipReportRecord[], onRerun = vi.fn()) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReformReports countryId="us" reports={reports} onRerun={onRerun} />
+    </QueryClientProvider>
+  );
+}
+
+describe('ReformReports with reports on the v2 routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seedDeductionMetadata();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("given a succeeded v2 report then its row reads its year and status from the report's summary", async () => {
+    // Given
+    const fetchStub = stubSummary({ ...v2EconomyReport({ year: 2028 }), result: undefined });
+
+    // When
+    renderReports([v2Record()]);
+
+    // Then
+    expect(await screen.findByText('2028 report')).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(requestsTo(fetchStub, '/v2/reports')[0].searchParams.getAll('report_id')).toEqual([
+      V2_ECONOMY_REPORT_ID,
+    ]);
+  });
+
+  test('given a v2 report then View results opens its link', async () => {
+    // Given
+    const user = userEvent.setup();
+    stubSummary({ ...v2EconomyReport(), result: undefined });
+    renderReports([v2Record()]);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /view results/i }));
+
+    // Then
+    expect(mockPush).toHaveBeenCalledWith('/us/report/44444444-4444-4444-8444-444444444444');
+  });
+
+  test('given a failed v2 report then its row says it failed', async () => {
+    // Given
+    stubSummary({
+      ...v2EconomyReport({ status: 'failed', run: v2EconomyRun({ status: 'failed' }) }),
+      result: undefined,
+    });
+
+    // When
+    renderReports([v2Record()]);
+
+    // Then
+    expect(await screen.findByText('Failed')).toBeInTheDocument();
+  });
+
+  test('given a v2 report compared with a policy its record does not name then it reads as compared with a saved reform', async () => {
+    // Given
+    stubSummary({
+      ...v2EconomyReport({
+        baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+      }),
+      result: undefined,
+    });
+
+    // When
+    renderReports([v2Record()]);
+
+    // Then
+    expect(await screen.findByText('Compared with a saved reform')).toBeInTheDocument();
+  });
+
+  test('given a v2 report run on the loaded PolicyEngine.py version then it is up to date', async () => {
+    // Given: the seeded metadata's version is "test".
+    stubSummary({
+      ...v2EconomyReport({ run: v2EconomyRun({ policyengine_version: 'test' }) }),
+      result: undefined,
+    });
+
+    // When
+    renderReports([v2Record()]);
+
+    // Then
+    expect(await screen.findByText('Up to date')).toBeInTheDocument();
+  });
+});

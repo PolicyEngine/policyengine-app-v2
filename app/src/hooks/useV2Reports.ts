@@ -4,6 +4,7 @@ import {
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
+  fetchV2ReportSummary,
   isV2ReportRunning,
   submitV2BudgetWindowReport,
   submitV2EconomyReport,
@@ -237,4 +238,19 @@ export function useV2ReportYearEconomies({
       ];
     })
   );
+}
+
+/**
+ * A v2 report's summary (its status, year, simulations and newest run,
+ * without its result), as the lists of saved reports show it. Listing
+ * never starts a report's first run. Nothing is read without an ID.
+ */
+export function useV2ReportSummary(countryId: string, reportId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['v2-report-summary', countryId, reportId ?? ''],
+    queryFn: () => fetchV2ReportSummary(countryId, reportId!),
+    enabled: !!reportId,
+    staleTime: 60_000,
+    retry: false,
+  }).data;
 }

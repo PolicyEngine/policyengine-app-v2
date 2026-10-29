@@ -279,6 +279,21 @@ export async function listV2Reports(
   return pages.flatMap((page) => page.items as V2ReportSummary[]);
 }
 
+/** One report's summary, as the list route answers it; null when the country has none with that ID. */
+export async function fetchV2ReportSummary(
+  countryId: string,
+  reportId: string,
+  client: PublicApiClient = createPublicApiClient()
+): Promise<V2ReportSummary | null> {
+  const [summary] = await listV2Reports(countryId, [reportId], client);
+  return summary ?? null;
+}
+
+/** The year a report is for: an economy report's, or a budget window's first. */
+export function v2ReportYear(report: V2ReportSummary): number {
+  return isBudgetWindowReport(report) ? report.start_year : report.year;
+}
+
 /** Where an economy report stands, as the report's page shows it. */
 export interface V2EconomyReportState {
   status: 'pending' | 'complete' | 'error';

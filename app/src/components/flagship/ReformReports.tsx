@@ -5,9 +5,11 @@ import { useSelector } from 'react-redux';
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import { isBudgetWindowReport, v2ReportYear, type V2ReportSummary } from '@/api/v2Reports';
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
@@ -52,23 +54,70 @@ function ReportStatus({ status }: { status?: string }) {
   return null;
 }
 
+/** How a v2 report ended, as the v1 record's status words it: complete, error, or still going. */
+function v2ReportOutcome(summary: V2ReportSummary | null | undefined): string | undefined {
+  if (!summary) {
+    return undefined;
+  }
+  return summary.status === 'succeeded'
+    ? 'complete'
+    : summary.status === 'failed'
+      ? 'error'
+      : summary.status;
+}
+
+/**
+ * Where a record's report stands: its v2 report's summary for a report on
+ * the v2 routes, else the v1 report's record, as before.
+ */
+function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
+  const v1Report = useApiReport(countryId, report.reportId ? null : report.apiReportId);
+  const v2Report = useV2ReportSummary(countryId, report.reportId);
+  if (report.reportId) {
+    const done = v2Report?.status === 'succeeded';
+    return {
+      known: !!v2Report,
+      status: v2ReportOutcome(v2Report),
+      year: v2Report ? String(v2ReportYear(v2Report)) : undefined,
+      ranModel: done ? (v2Report?.run?.policyengine_version ?? null) : null,
+      finishedAt:
+        done && v2Report && !isBudgetWindowReport(v2Report)
+          ? (v2Report.run?.comparison.completed_at ?? null)
+          : null,
+      baselineSimulationId: undefined,
+      // Current law runs no policy; any other baseline is a reform's.
+      baselineRanReform: v2Report ? v2Report.baseline_simulation.policy_id !== null : undefined,
+    };
+  }
+  const done = v1Report?.status === 'complete';
+  return {
+    known: !!v1Report,
+    status: v1Report?.status,
+    year: v1Report?.year,
+    ranModel: done ? modelVersionOf(v1Report?.output) : null,
+    finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
+    baselineSimulationId: v1Report?.simulation_1_id,
+    baselineRanReform: undefined,
+  };
+}
+
 /**
  * A saved reform's latest report on its library card: done, failed, or
  * still running (any other state the API's record is in).
  */
 export function LatestReportBadge({
   countryId,
-  apiReportId,
+  report,
 }: {
   countryId: CountryId;
-  apiReportId: string;
+  report: FlagshipReportRecord;
 }) {
-  const api = useApiReport(countryId, apiReportId);
-  if (!api) {
+  const standing = useReportStanding(countryId, report);
+  if (!standing.known) {
     return null;
   }
-  if (api.status === 'complete' || api.status === 'error') {
-    return <ReportStatus status={api.status} />;
+  if (standing.status === 'complete' || standing.status === 'error') {
+    return <ReportStatus status={standing.status} />;
   }
   return <Badge variant="outline">In progress</Badge>;
 }
@@ -100,11 +149,14 @@ function ReportBaseline({
   countryId,
   report,
   baselineSimulationId,
+  baselineRanReform,
   reformName,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
   baselineSimulationId: string | undefined;
+  /** A v2 report's: whether its baseline ran a policy (current law runs none). */
+  baselineRanReform?: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
   const namedLabel =
@@ -117,7 +169,9 @@ function ReportBaseline({
   );
   const label =
     namedLabel ??
-    (ranAgainstReform(baselinePolicyId, currentLawPolicyId) ? UNNAMED_COMPARISON : null);
+    (baselineRanReform || ranAgainstReform(baselinePolicyId, currentLawPolicyId)
+      ? UNNAMED_COMPARISON
+      : null);
   if (!label) {
     return null;
   }
@@ -153,17 +207,19 @@ function ReportRow({
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
-  const api = useApiReport(countryId, report.apiReportId);
+  const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
   // carries it), so it is read from the API's record.
-  const year = report.year ?? api?.year;
-  const done = api?.status === 'complete';
+  const year = report.year ?? standing.year;
+  const done = standing.status === 'complete';
   const currentModel = useSelector((state: RootState) => state.metadata.version);
   // The same reform on the same model gives the same results: a re-run
   // is offered only once the model has moved on from the one that ran it.
-  const ranModel = done ? modelVersionOf(api?.output) : null;
+  // A v2 report names the PolicyEngine.py version it ran on, which the v2
+  // catalog's version is.
+  const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;
-  const finished = done && api?.finished_at ? api.finished_at : null;
+  const finished = standing.finishedAt;
   return (
     <div
       data-report-row=""
@@ -198,12 +254,13 @@ function ReportRow({
         <ReportBaseline
           countryId={countryId}
           report={report}
-          baselineSimulationId={api?.simulation_1_id}
+          baselineSimulationId={standing.baselineSimulationId}
+          baselineRanReform={standing.baselineRanReform}
           reformName={reformName}
         />
       </div>
       <span>
-        <ReportStatus status={api?.status} />
+        <ReportStatus status={standing.status} />
       </span>
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
         {onRerun && upToDate && (
