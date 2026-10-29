@@ -93,11 +93,14 @@ function accountStore(): FlagshipReportStore & { create: ReturnType<typeof vi.fn
 function stubRunRoutes({
   economy = () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
   budgetWindow = () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+  otherRoutes = {},
 }: {
   economy?: () => Response;
   budgetWindow?: () => Response;
+  otherRoutes?: Record<string, () => Response>;
 } = {}) {
   return stubPublicApiFetch({
+    ...otherRoutes,
     '/v2/policies': async (_url, request) => {
       const body = await request.clone().json();
       const parameterId = body.parameter_values[0].parameter_id;
@@ -118,7 +121,8 @@ function stubRunRoutes({
 /** The JSON bodies of the requests the stub received for a path. */
 async function bodiesTo(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: string) {
   const requests = fetchStub.mock.calls
-    .map(([input]) => input as Request)
+    .map(([input]) => input)
+    .filter((input): input is Request => input instanceof Request)
     .filter((request) => new URL(request.url).pathname === path);
   return Promise.all(requests.map((request) => request.clone().json()));
 }
@@ -340,5 +344,34 @@ describe('runFlagshipReport on the v2 routes', () => {
     // Then
     await expect(run).rejects.toBeInstanceOf(V2CatalogUnavailableError);
     expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  test("given a baseline known only by its v1 policy then the report compares with that policy's parameters as a v2 policy", async () => {
+    // Given: a report from before the switch, compared with a saved reform's v1 policy.
+    const fetchStub = stubRunRoutes({
+      otherRoutes: {
+        '/us/policy/77001': () =>
+          jsonResponse({
+            status: 'ok',
+            message: null,
+            result: {
+              id: 77001,
+              country_id: 'us',
+              policy_json: { [STANDARD_DEDUCTION]: { '2026-01-01.2100-12-31': 20000 } },
+            },
+          }),
+      },
+    });
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      baseline: { reformId: SAVED_BASELINE_REFORM_ID, label: 'My baseline', policyId: 77001 },
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
   });
 });

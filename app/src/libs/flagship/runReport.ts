@@ -5,7 +5,12 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
-import { createV2ReformPolicy, V2CatalogUnavailableError } from '@/api/reformStore';
+import {
+  createV2ReformPolicy,
+  fetchV1PolicyJson,
+  parametersFromPolicyJson,
+  V2CatalogUnavailableError,
+} from '@/api/reformStore';
 import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
@@ -318,7 +323,8 @@ export async function createReformPolicy(
 
 /**
  * Runs a report and records it. Answers the report's link: the account
- * row's ID with accounts, otherwise the v1 report's (see reportLink).
+ * row's ID with accounts, otherwise the report's own (see reportLink): the
+ * v1 report's number, or on the v2 routes the v2 report's ID.
  */
 export async function runFlagshipReport({
   countryId,
@@ -483,22 +489,34 @@ export function provisionParameters(
 
 /**
  * What a run on the v2 routes compares with, when not current law: a
- * saved reform's (or a report's) v2 policy, or a saved reform's
- * parameters to make one from. A baseline known only by its v1 policy
- * cannot be run on v2 policies, so it throws rather than run against
- * current law.
+ * saved reform's (or a report's) v2 policy, or parameters to make one
+ * from. A baseline known only by its v1 policy (a report from before the
+ * switch, not yet migrated) is made from that policy's parameters, read
+ * through `GET /{country}/policy/{id}`, as a saved reform's parameters
+ * are until the one-time migration.
  */
-function v2CustomBaseline(baseline: RunReportBaseline | undefined): RunReportBaseline | undefined {
+async function v2CustomBaseline(
+  countryId: CountryId,
+  baseline: RunReportBaseline | undefined,
+  parameters: ParameterMetadataCollection | undefined
+): Promise<RunReportBaseline | undefined> {
   if (!baseline) {
     return undefined;
   }
   if (baseline.v2PolicyId || (baseline.parameters && baseline.parameters.length > 0)) {
     return baseline;
   }
-  if (baseline.policyId !== undefined) {
+  if (baseline.policyId === undefined) {
+    return undefined;
+  }
+  const v1Parameters = parametersFromPolicyJson(
+    await fetchV1PolicyJson(countryId, String(baseline.policyId)),
+    parameters
+  );
+  if (v1Parameters.length === 0) {
     throw new Error('The report’s comparison could not be read');
   }
-  return undefined;
+  return { reformId: baseline.reformId, label: baseline.label, parameters: v1Parameters };
 }
 
 /**
@@ -532,7 +550,7 @@ async function runV2FlagshipReport(
   if (!context || !catalog) {
     throw new V2CatalogUnavailableError();
   }
-  const comparison = v2CustomBaseline(requestedBaseline);
+  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
   const makePolicy = async (policyParameters: Parameter[]) =>
     createV2ReformPolicy(
       countryId,
