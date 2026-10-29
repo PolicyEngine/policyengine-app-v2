@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
+import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
-import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
@@ -16,6 +17,8 @@ import {
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
   V2_REFORM_POLICY_ID,
+  V2_REPORT_REGION,
+  V2_SECOND_YEAR_REPORT_ID,
   v2BudgetWindowReport,
   v2EconomyReport,
   v2EconomyRun,
@@ -86,13 +89,19 @@ const baseRoutes = {
   [sharedPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Not found'), 404),
 };
 
-function renderPage(link: string, navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() }) {
+function renderPage(
+  link: string,
+  navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+  search = ''
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <NavigationProvider value={navigation}>
-        <FlagshipReportPage userReportId={link} />
-      </NavigationProvider>
+      <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
+        <NavigationProvider value={navigation}>
+          <FlagshipReportPage userReportId={link} />
+        </NavigationProvider>
+      </LocationProvider>
     </QueryClientProvider>
   );
   return navigation;
@@ -300,5 +309,101 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       ([input]) => (input as Request).method === 'POST'
     );
     expect(submissions).toHaveLength(0);
+  });
+});
+
+describe('FlagshipReportPage on the v2 routes, trying a failed year again', () => {
+  const FAILED_YEAR_REPORT_ID = '9d5f6a7b-8c9d-4e0f-a1b2-3c4d5e6f7a8b';
+  const COMPARISON = {
+    countryId: 'us',
+    regionCode: V2_REPORT_REGION,
+    baselinePolicyId: null,
+    reformPolicyId: V2_REFORM_POLICY_ID,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("given this browser kept a year's failed report then trying again keeps the new report, not the failed one", async () => {
+    // Given
+    const user = userEvent.setup();
+    await new LocalStorageFlagshipReportStore().create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      title: 'CTC to $2,500',
+      sourceNote: null,
+      provisions: [
+        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
+      ],
+      year: '2026',
+      reformId: null,
+      budgetWindowYears: 3,
+    });
+    localStorage.setItem(
+      `pe-flagship-v2-report-years-${V2_ECONOMY_REPORT_ID}`,
+      JSON.stringify({ '2027': FAILED_YEAR_REPORT_ID })
+    );
+    stubPublicApiFetch({
+      ...baseRoutes,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+      [reportPath(FAILED_YEAR_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              id: FAILED_YEAR_REPORT_ID,
+              year: 2027,
+              status: 'failed',
+              result: null,
+              run: v2EconomyRun({
+                status: 'failed',
+                error: { code: 'failed', message: 'It failed' },
+              }),
+            })
+          )
+        ),
+      [reportPath(V2_SECOND_YEAR_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID, year: 2027 }))
+        ),
+    });
+    renderPage(
+      V2_ECONOMY_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
+    );
+    await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
+    await screen.findByText('Could not calculate 2027');
+    stubPublicApiFetch({
+      ...baseRoutes,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      '/v2/reports': () =>
+        jsonResponse(
+          v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID, year: 2027 })),
+          201
+        ),
+    });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    await screen.findByText('Calculating 2027');
+    await waitFor(() =>
+      expect(
+        JSON.parse(localStorage.getItem(`pe-flagship-v2-report-years-${V2_ECONOMY_REPORT_ID}`)!)
+      ).toEqual({ '2027': V2_SECOND_YEAR_REPORT_ID })
+    );
+    expect(comparisonReports.year(COMPARISON, 2027)).toBe(V2_SECOND_YEAR_REPORT_ID);
   });
 });

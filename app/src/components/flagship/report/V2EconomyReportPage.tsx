@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { isAccountId } from '@/api/v2Associations';
 import { simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
@@ -235,11 +235,20 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // The window is asked for once the session's record is known, so a
   // report this browser kept is read rather than submitted again.
   const recordKnown = !recordQuery.isLoading;
+  // What this browser kept is told to the session's reports once, before
+  // the views that read them render; after that the session's reports are
+  // the only copy, so a failed report tried again stays replaced.
+  const seededReports = useRef(new Set<string>());
+  const seedOnce = (seedKey: string, seed: () => void) => {
+    if (!seededReports.current.has(seedKey)) {
+      seededReports.current.add(seedKey);
+      seed();
+    }
+  };
   if (comparison && budgetWindow && reportRecord?.budgetWindowReportId) {
-    comparisonReports.rememberBudgetWindow(
-      comparison,
-      budgetWindow,
-      reportRecord.budgetWindowReportId
+    const keptWindowReportId = reportRecord.budgetWindowReportId;
+    seedOnce(`window:${keptWindowReportId}`, () =>
+      comparisonReports.rememberBudgetWindow(comparison, budgetWindow, keptWindowReportId)
     );
   }
   const windowRequest = {
@@ -284,9 +293,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     }
   }, [browserRecord, reportId]);
   if (comparison) {
-    for (const [requestedYear, yearReportId] of Object.entries(yearReports)) {
-      if (yearReportId) {
-        comparisonReports.rememberYear(comparison, Number(requestedYear), yearReportId);
+    for (const [requestedYear, keptYearReportId] of Object.entries(yearReports)) {
+      if (keptYearReportId) {
+        seedOnce(`year:${requestedYear}:${keptYearReportId}`, () =>
+          comparisonReports.rememberYear(comparison, Number(requestedYear), keptYearReportId)
+        );
       }
     }
   }
