@@ -171,11 +171,14 @@ export function useReportRecord(link: string | undefined) {
   return useReportRecordQuery(link).data ?? null;
 }
 
+/** The start of every useReportRecordQuery key, to update the records a session holds. */
+export const FLAGSHIP_REPORT_RECORD_QUERY_KEY = ['flagship-report-record'] as const;
+
 /** useReportRecord's query, for a reader that waits until the session's record is known. */
 export function useReportRecordQuery(link: string | undefined) {
   const { store, scope } = useFlagshipReportStore();
   return useQuery({
-    queryKey: ['flagship-report-record', scope, link ?? ''],
+    queryKey: [...FLAGSHIP_REPORT_RECORD_QUERY_KEY, scope, link ?? ''],
     queryFn: () => findReportRecordByLink(store, link!),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,

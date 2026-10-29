@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import { simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
@@ -24,6 +26,7 @@ import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRout
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import {
+  FLAGSHIP_REPORT_RECORD_QUERY_KEY,
   useFlagshipReportStore,
   useReportRecordQuery,
   type SharedReport,
@@ -138,7 +141,17 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const report = economy.report;
   const state = economy.state;
   const recordQuery = useReportRecordQuery(link);
-  const reportRecord = recordQuery.data ?? null;
+  // A record this browser kept of the v1 report the v2 report was migrated
+  // from names the v1 report's number, and its details are kept under it.
+  const legacyNumber =
+    report?.legacy_report_id !== null && report?.legacy_report_id !== undefined
+      ? String(report.legacy_report_id)
+      : undefined;
+  const legacyRecordQuery = useReportRecordQuery(
+    recordQuery.isSuccess && !recordQuery.data ? legacyNumber : undefined
+  );
+  const reportRecord = recordQuery.data ?? legacyRecordQuery.data ?? null;
+  const queryClient = useQueryClient();
   const { store } = useFlagshipReportStore();
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
@@ -153,7 +166,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const region = report?.baseline_simulation.region_code ?? undefined;
   const nationalRegion = catalogRegionCode(undefined, countryId, economyRegions);
 
-  const storedMeta = readReportMeta(link);
+  const storedMeta = readReportMeta(link) ?? (legacyNumber ? readReportMeta(legacyNumber) : null);
   const parameterNames = useMemo(
     () => [
       ...new Set([
@@ -187,8 +200,13 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);
   // Rebuilt from the reform's policy, the changes are on their way until it
   // and its parameters load; a failure shows the report without them.
+  // A reform simulation that runs current law changes nothing to wait for.
   const awaitingProvisions =
-    !meta && !!reformPolicyId && !reformPolicyFailed && reportParameters.status !== 'error';
+    !meta &&
+    !!reformPolicyId &&
+    reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
+    !reformPolicyFailed &&
+    reportParameters.status !== 'error';
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -234,7 +252,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const browserRecord = !!reportRecord && !isAccountId(reportRecord.id);
   // The window is asked for once the session's record is known, so a
   // report this browser kept is read rather than submitted again.
-  const recordKnown = !recordQuery.isLoading;
+  const recordKnown = !recordQuery.isLoading && !legacyRecordQuery.isLoading;
   // What this browser kept is told to the session's reports once, before
   // the views that read them render; after that the session's reports are
   // the only copy, so a failed report tried again stays replaced.
@@ -279,8 +297,17 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       foundWindowReport !== reportRecord.budgetWindowReportId
     ) {
       void store.saveBudgetWindowReport?.(reportRecord.id, foundWindowReport);
+      // The record as this session holds it keeps the window too, so the
+      // page opened again tells the session the new report, not the old.
+      queryClient.setQueriesData<FlagshipReportRecord | null>(
+        { queryKey: FLAGSHIP_REPORT_RECORD_QUERY_KEY },
+        (cached) =>
+          cached?.id === reportRecord.id
+            ? { ...cached, budgetWindowReportId: foundWindowReport }
+            : cached
+      );
     }
-  }, [browserRecord, reportRecord, foundWindowReport, store]);
+  }, [browserRecord, reportRecord, foundWindowReport, store, queryClient]);
 
   const [view, setView] = useState<string | null>(null);
   const [yearReports, setYearReports] = useState<Record<string, string>>(() =>
