@@ -113,7 +113,9 @@ export function LatestReportBadge({
   report: FlagshipReportRecord;
 }) {
   const standing = useReportStanding(countryId, report);
-  if (!standing.known) {
+  // A v2 report not run yet (one migrated from v1 that no one has opened)
+  // has nothing to say until it is opened, which starts it.
+  if (!standing.known || standing.status === 'not_run') {
     return null;
   }
   if (standing.status === 'complete' || standing.status === 'error') {

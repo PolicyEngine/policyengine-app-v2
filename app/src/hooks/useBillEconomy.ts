@@ -49,14 +49,14 @@ export function billRegion(bill: Pick<TrackedBill, 'state'>, countryId: string):
   return bill.state ? `state/${bill.state.toLowerCase()}` : countryId;
 }
 
+type BillForEconomy = Pick<TrackedBill, 'id' | 'title' | 'state' | 'provisions'>;
+
 /**
  * The full society-wide results for a tracked bill, computed without a
  * saved report: the reform policy (deduped by the API) is scored against
  * current law through the economy endpoint, whose results the server
  * caches, so a bill computed once opens quickly for everyone after.
  */
-type BillForEconomy = Pick<TrackedBill, 'id' | 'title' | 'state' | 'provisions'>;
-
 export function useV1BillEconomy(
   bill: BillForEconomy | undefined,
   { enabled = true }: { enabled?: boolean } = {}

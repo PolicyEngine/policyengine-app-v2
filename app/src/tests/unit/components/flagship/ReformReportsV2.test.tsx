@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import ReformReports from '@/components/flagship/ReformReports';
+import ReformReports, { LatestReportBadge } from '@/components/flagship/ReformReports';
 import {
   jsonResponse,
   requestsTo,
@@ -133,5 +133,48 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(await screen.findByText('Up to date')).toBeInTheDocument();
+  });
+});
+
+describe('LatestReportBadge with a report on the v2 routes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a v2 report no one has opened since it was migrated then the card shows no badge', async () => {
+    // Given
+    const fetchStub = stubSummary({
+      ...v2EconomyReport({ status: 'not_run', run: null }),
+      result: undefined,
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    // When
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LatestReportBadge countryId="us" report={v2Record()} />
+      </QueryClientProvider>
+    );
+
+    // Then
+    await vi.waitFor(() => expect(requestsTo(fetchStub, '/v2/reports')).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText('In progress')).not.toBeInTheDocument();
+  });
+
+  test('given a v2 report running then the card says it is in progress', async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport({ status: 'running' }), result: undefined });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    // When
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LatestReportBadge countryId="us" report={v2Record()} />
+      </QueryClientProvider>
+    );
+
+    // Then
+    expect(await screen.findByText('In progress')).toBeInTheDocument();
   });
 });
