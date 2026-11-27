@@ -70,10 +70,7 @@ describe('rerunSettings for a v2 report', () => {
   test('given a v2 report the whole country then it runs again nationwide', async () => {
     // Given
     stubSummary({
-      ...v2EconomyReport({
-        baseline_simulation: v2Simulation({ region_code: 'us' }),
-        reform_simulation: v2Simulation({ region_code: 'us' }),
-      }),
+      ...v2EconomyReport({ region_code: 'us' }),
       result: undefined,
     });
 
