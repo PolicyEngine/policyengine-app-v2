@@ -25,6 +25,7 @@ import {
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 const WINDOW = { region: V2_REPORT_REGION, startYear: 2026, windowSize: 3 };
@@ -57,7 +58,8 @@ async function submittedBodies(fetchStub: ReturnType<typeof stubPublicApiFetch>)
   const requests = fetchStub.mock.calls
     .map(([input]) => input as Request)
     .filter(
-      (request) => request.method === 'POST' && new URL(request.url).pathname === '/v2/reports'
+      (request) =>
+        request.method === 'POST' && publicApiPathOf(new URL(request.url)) === '/v2/reports'
     );
   return Promise.all(requests.map((request) => request.clone().json()));
 }
@@ -92,8 +94,8 @@ describe('useBudgetWindow on a v2 report', () => {
       {
         kind: 'budget_window',
         country_id: 'us',
-        start_year: 2026,
-        window_size: 3,
+        year: 2026,
+        budget_window_size: 3,
         region_code: V2_REPORT_REGION,
         baseline: {},
         reform: { policy_id: V2_REFORM_POLICY_ID },
@@ -244,8 +246,10 @@ describe('useV2ReportYearEconomies', () => {
     );
 
     // Then
-    await waitFor(() => expect(result.current['2027']?.runStage?.stage).toBe('simulating'));
-    expect(result.current['2027']?.status).toBe('pending');
+    await waitFor(() => expect(result.current['2027']?.status).toBe('pending'));
+    await waitFor(() =>
+      expect(requestsTo(fetchStub, reportPath(V2_SECOND_YEAR_REPORT_ID)).length).toBeGreaterThan(0)
+    );
     expect(await submittedBodies(fetchStub)).toEqual([]);
   });
 
@@ -282,10 +286,7 @@ describe('trying failed v2 reports again', () => {
     v2BudgetWindowReport({
       id: FAILED_WINDOW_ID,
       status: 'failed',
-      run: v2BudgetWindowRun({
-        status: 'failed',
-        error: { code: 'year_failed', message: '2027 could not be calculated' },
-      }),
+      run: v2BudgetWindowRun({ status: 'failed', error_message: '2027 could not be calculated' }),
     });
 
   test('given a failed budget window then trying again submits a new window', async () => {
