@@ -470,6 +470,7 @@ export async function runFlagshipReport({
         baseline: requestedBaseline,
         accountReportStore,
         parameters,
+        savedReportId,
       },
       v2
     );
@@ -654,6 +655,7 @@ async function runV2FlagshipReport(
     baseline: requestedBaseline,
     accountReportStore,
     parameters,
+    savedReportId,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -729,11 +731,25 @@ async function runV2FlagshipReport(
     baselineReformId: comparison?.reformId ?? null,
   };
 
+  // A saved report moved onto this run (a transfer) keeps its record and
+  // its account link, now naming the v2 report and no v1 report.
+  const repointed = {
+    apiReportId: null,
+    reportId: economyReport.id,
+    provisions,
+    year: String(year),
+  };
   let link = economyReport.id;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
-    link = (await accountReportStore.create(record)).id;
+    link = savedReportId
+      ? (await accountReportStore.update(savedReportId, repointed)).id
+      : (await accountReportStore.create(record)).id;
     rememberAccountReportMeta(link, meta);
+  } else if (savedReportId) {
+    // The saved record must move, or it would still point at the old run.
+    await new LocalStorageFlagshipReportStore().update(savedReportId, repointed);
+    saveReportMeta(link, meta);
   } else {
     saveReportMeta(link, meta);
     // Best-effort: the run already succeeded, and the link opens without it.

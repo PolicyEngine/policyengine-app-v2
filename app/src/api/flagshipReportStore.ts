@@ -89,7 +89,7 @@ export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 
  * account row reads it from its v1 report.
  */
 export type FlagshipReportUpdates = Partial<
-  Pick<FlagshipReportRecord, 'apiReportId' | 'provisions' | 'year'>
+  Pick<FlagshipReportRecord, 'apiReportId' | 'reportId' | 'provisions' | 'year'>
 >;
 
 /** Newest first. */
@@ -113,7 +113,10 @@ export interface FlagshipReportStore {
   saveBudgetWindowReport?: (id: string, budgetWindowReportId: string) => Promise<void>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
-  /** Changes only the supplied fields; a new `apiReportId` repoints the record to another run. */
+  /**
+   * Changes only the supplied fields; a new `apiReportId` (a v1 report) or
+   * `reportId` (a v2 report) repoints the record to another run.
+   */
   update: (id: string, updates: FlagshipReportUpdates) => Promise<FlagshipReportRecord>;
 }
 
@@ -457,12 +460,21 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     return recordFromItem(await this.routes.patch(id, { validation: validationToWire(snapshot) }));
   }
 
-  /** The row keeps no year: the v1 report it points at carries it. */
+  /**
+   * The row keeps no year: the report it points at carries it. Pointing it
+   * at a v2 report clears its v1 report, since API v1 refuses a row
+   * naming both (only the one-time migration writes those).
+   */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const body: UserReportPatchBody = {};
-    if (updates.apiReportId !== undefined) {
+    if (updates.reportId) {
+      body.report_id = updates.reportId;
+      body.legacy_report_id = null;
+    } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
-      // Pointing at another v1 report is running the report again: the old
+    }
+    if (updates.reportId || updates.apiReportId) {
+      // Pointing at another report is running the report again: the old
       // run's pin does not describe it.
       body.validation = null;
       body.last_run_at = new Date().toISOString();
@@ -603,7 +615,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       // Only the supplied fields, as the account store sends them.
       ...Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
       // A new run, dated now, whose validation is pinned afresh.
-      ...(updates.apiReportId !== undefined
+      ...(updates.apiReportId !== undefined || updates.reportId !== undefined
         ? { createdAt: new Date().toISOString(), validation: null }
         : {}),
     };

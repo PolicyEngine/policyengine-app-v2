@@ -1,4 +1,4 @@
-import type { paths } from '@/api/publicApi/schema';
+import type { components, paths } from '@/api/publicApi/schema';
 
 /**
  * Wire types for the PolicyEngine API's saved-work routes (`/v2/me*` and
@@ -209,8 +209,12 @@ export interface UserHouseholdCreateBody {
   description?: string | null;
 }
 
-/** The fields a saved report's update may change; `legacy_report_id` repoints it to another run. */
-export type UserReportPatchBody = Partial<Omit<UserReportCreateBody, 'country_id'>>;
+/**
+ * The fields a saved report's update may change, as API v1's document
+ * declares them; `report_id` or `legacy_report_id` repoints it to another
+ * run, and null clears either.
+ */
+export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 
 /* /v2/me/export */
 
