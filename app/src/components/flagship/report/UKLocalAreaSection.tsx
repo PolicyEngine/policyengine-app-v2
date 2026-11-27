@@ -131,17 +131,17 @@ function V2UKLocalAreaSection({
   region,
   open,
 }: Pick<UKLocalAreaSectionProps, 'output' | 'region'> & { open: boolean }) {
-  const shown = useV2ShownReport();
+  const shownReport = useV2ShownReport()?.report ?? null;
   const reportRerun = useReportRerun();
   const holdsBothLevels = hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output);
   const { breakdown, blocked } = useV2LocalAreaReport({
-    national: holdsBothLevels ? null : (shown?.report ?? null),
+    national: holdsBothLevels ? null : shownReport,
     enabled: open,
     nationalRerun: reportRerun,
   });
   const { areaOutput, withheld } = useLocalAreaBreakdownAreas(output, breakdown.breakdown, region);
 
-  if (!shown || holdsBothLevels) {
+  if (!shownReport || holdsBothLevels) {
     return <UKLocalAreaMaps output={output} region={region} />;
   }
 

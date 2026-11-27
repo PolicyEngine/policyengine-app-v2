@@ -26,11 +26,11 @@ import {
   OLDER_VERSIONS_TEXT,
   RERUN_WITH_LOCAL_AREAS_LABEL,
   TWO_WITHHELD_CONSTITUENCIES_NOTE,
+  V2_NATIONAL_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
   STORED_OUTPUT_WITH_AREAS,
   UK_SECTION_PROPS,
-  UNVERSIONED_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
 import {
   COMPUTE_BUTTON_LABEL,
@@ -47,6 +47,7 @@ import {
   PAGE_RERUN_FAILURE_MESSAGE,
   pageRerun,
   runListOf,
+  runningPageRerunState,
 } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
 
 vi.mock('@/api/societyWideCalculation', async (importOriginal) => ({
@@ -77,11 +78,8 @@ const mockListRuns = vi.mocked(listV2ReportRuns);
 const mockRerun = vi.mocked(rerunV2Report);
 const mockFetchReport = vi.mocked(fetchV2Report);
 
-/** A detailed-save national result without local areas: API v1's results name no .py version. */
-const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
-
 interface V2SectionSetup {
-  output?: typeof V2_OUTPUT_WITHOUT_AREAS;
+  output?: typeof V2_NATIONAL_OUTPUT_WITHOUT_AREAS;
   shown?: V2ShownReport | null;
   /** The page's re-run, as ReportRerunContext gives it; none outside a page that offers one. */
   reportRerun?: ReportRerun | null;
@@ -89,7 +87,7 @@ interface V2SectionSetup {
 }
 
 function sectionTree({
-  output = V2_OUTPUT_WITHOUT_AREAS,
+  output = V2_NATIONAL_OUTPUT_WITHOUT_AREAS,
   shown = { report: ukNationalReport() },
   reportRerun = null,
   open = true,
@@ -190,12 +188,13 @@ describe('UKLocalAreaSection on the detailed-save routes', () => {
     const reportRerun = pageRerun();
     mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
     const national = olderNationalReport();
-    renderV2Section({ shown: { report: national }, reportRerun });
+    const { redraw } = renderV2Section({ shown: { report: national }, reportRerun });
     expect(await screen.findByText(OLDER_VERSIONS_TEXT)).toBeInTheDocument();
     expect(mockSubmit).not.toHaveBeenCalled();
 
-    // When
+    // When: the page's re-run calculates, as the page shows it once asked.
     await user.click(screen.getByRole('button', { name: RERUN_WITH_LOCAL_AREAS_LABEL }));
+    redraw({ reportRerun: { ...reportRerun, state: runningPageRerunState() } });
 
     // Then
     await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(national, expect.anything()));

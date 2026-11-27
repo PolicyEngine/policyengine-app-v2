@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PublicApiClient } from '@/api/publicApi/client';
 import {
@@ -26,7 +26,7 @@ import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import type { UKLocalAreaBreakdownState } from '@/hooks/useUKLocalAreaBreakdown';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { localAreaRunToShow, onVersions } from '@/libs/flagship/localAreaReportRun';
-import type { RunVersions } from '@/libs/flagship/reportRunVersions';
+import { isRunOutOfDate, type RunVersions } from '@/libs/flagship/reportRunVersions';
 
 /** How often a calculating local-area report is read again. */
 export const V2_LOCAL_AREA_POLL_INTERVAL_MS = 3000;
@@ -166,7 +166,7 @@ async function locateLocalAreaRun(
       followedSince: Date.now(),
     };
   }
-  if (!onVersions(national.run, national.current_versions)) {
+  if (isRunOutOfDate(national.run, national.current_versions)) {
     return { kind: 'older_versions' };
   }
   try {
@@ -221,7 +221,12 @@ const doNothing = () => {};
  * fails with Retry on the first read after it has calculated for longer
  * than UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS while this page followed it;
  * Retry follows it afresh. Retry runs a failed local-area report again: an
- * ordinary re-run, on the current versions. Every request goes as the
+ * ordinary re-run, on the current versions; beside a national run on older
+ * versions it shows the older-versions notice instead, since a re-run
+ * would land on other versions. While a re-run the reader asked for is on
+ * its way, the bar follows the clock and fails with Retry past the same
+ * limit; a re-run of both that the page no longer runs is offered again.
+ * Every request goes as the
  * page's reader (useV2ReportClient), so API v1 records the runs as theirs.
  * Every view of the national report shares the search, the create and the
  * reads through their query keys.
@@ -240,17 +245,18 @@ export function useV2LocalAreaReport({
     national?.id ?? '',
     nationalRun?.id ?? ''
   );
-  const known = !!national && !!nationalRun;
+  // The national report has a run that succeeded, which local areas are matched to.
+  const nationalHasRun = !!national && !!nationalRun;
 
   const locate = useQuery({
     queryKey: locationKey,
     queryFn: () => locateLocalAreaRun({ ...national!, run: nationalRun! }, client),
-    enabled: enabled && known,
+    enabled: enabled && nationalHasRun,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
   });
-  const location = known ? locate.data : undefined;
+  const location = nationalHasRun ? locate.data : undefined;
   const following = location?.kind === 'run' ? location : null;
 
   const read = useQuery({
@@ -288,9 +294,24 @@ export function useV2LocalAreaReport({
     [readReport]
   );
 
+  // While the tab waits on a re-run, nothing it reads changes: a clock
+  // draws it again, so the bar moves and the time limit is seen.
+  const waitingOnRerun = enabled && location?.kind === 'rerunning';
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!waitingOnRerun) {
+      return undefined;
+    }
+    const clock = setInterval(
+      () => setClockTick((tick) => tick + 1),
+      V2_LOCAL_AREA_POLL_INTERVAL_MS
+    );
+    return () => clearInterval(clock);
+  }, [waitingOnRerun]);
+
   const setLocation = (next: LocalAreaLocation) => queryClient.setQueryData(locationKey, next);
   const nationalOnCurrentVersions =
-    !!national && !!nationalRun && onVersions(nationalRun, national.current_versions);
+    !!national && !!nationalRun && !isRunOutOfDate(nationalRun, national.current_versions);
 
   const runAction = async (action: LocalAreaAction) => {
     const since = Date.now();
@@ -323,7 +344,7 @@ export function useV2LocalAreaReport({
     overrides: Partial<UKLocalAreaBreakdownState> & Pick<UKLocalAreaBreakdownState, 'status'>
   ): UKLocalAreaBreakdownState => ({
     breakdown: null,
-    canStart: known,
+    canStart: nationalHasRun,
     start: doNothing,
     retry: doNothing,
     ...overrides,
@@ -342,7 +363,7 @@ export function useV2LocalAreaReport({
     blocked: null,
   });
 
-  if (!known) {
+  if (!nationalHasRun) {
     return withoutBlock(breakdownState({ status: 'idle' }));
   }
   if (locate.isError && !location) {
@@ -373,14 +394,30 @@ export function useV2LocalAreaReport({
         blocked: { reason: 'no_local_area_dataset' },
       };
     case 'rerunning': {
-      const pageRerunState = nationalRerun?.state;
-      if (location.posted && pageRerunState?.status === 'failed') {
-        const { action } = location;
+      const { action } = location;
+      const retryAction = () => void runAction(action);
+      if (action.kind === 'rerun_both' && location.posted) {
+        const pageRerunState = nationalRerun?.state;
+        if (pageRerunState?.status === 'failed') {
+          return withoutBlock(
+            breakdownState({ status: 'error', error: pageRerunState.message, retry: retryAction })
+          );
+        }
+        // Nothing under way on this page, for example on a later visit:
+        // the re-run ended without a new national run shown, so offer it again.
+        if (pageRerunState?.status !== 'running') {
+          return {
+            breakdown: breakdownState({ status: 'idle' }),
+            blocked: { reason: 'older_versions', rerun: nationalRerun ? retryAction : null },
+          };
+        }
+      }
+      if (Date.now() - location.since > UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS) {
         return withoutBlock(
           breakdownState({
             status: 'error',
-            error: pageRerunState.message,
-            retry: () => void runAction(action),
+            error: V2_LOCAL_AREA_TIME_LIMIT_MESSAGE,
+            retry: retryAction,
           })
         );
       }
@@ -413,7 +450,13 @@ export function useV2LocalAreaReport({
   }
   const { report, pastTimeLimit } = read.data;
   if (report.kind !== 'economy') {
-    return withoutBlock(breakdownState({ status: 'error', error: NOT_ECONOMY_LOCAL_AREA_MESSAGE }));
+    return withoutBlock(
+      breakdownState({
+        status: 'error',
+        error: NOT_ECONOMY_LOCAL_AREA_MESSAGE,
+        retry: () => void read.refetch(),
+      })
+    );
   }
   if (isV2ReportRunning(report)) {
     if (pastTimeLimit) {

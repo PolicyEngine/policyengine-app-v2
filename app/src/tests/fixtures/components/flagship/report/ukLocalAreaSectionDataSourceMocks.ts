@@ -1,5 +1,9 @@
 import { ukNationalReport } from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
 import { V2_SECOND_YEAR_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { UNVERSIONED_OUTPUT_WITHOUT_AREAS } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
+
+/** A detailed-save national result without local areas: API v1's results name no .py version. */
+export const V2_NATIONAL_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
 
 /** What the Local areas tab says when the national run is on an older version of the model. */
 export const OLDER_VERSIONS_TEXT =

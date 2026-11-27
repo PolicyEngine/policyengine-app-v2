@@ -18,21 +18,18 @@ import {
   nextYearReport,
   ON_OPEN_CARD_COPY,
   PLAIN_CARD_COPY,
+  V2_NATIONAL_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
   UK_REPORT_SOURCE_NOTE,
   UK_REPORT_TITLE,
   UK_SECTION_PROPS,
-  UNVERSIONED_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
 import { mockUKBoundaryFetch } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
 import {
   calculatingLocalAreaReport,
   olderNationalReport,
 } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
-
-/** A detailed-save national result without local areas: API v1's results name no .py version. */
-const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
 
 vi.mock('@/api/v2LocalAreaReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2LocalAreaReports')>()),
@@ -59,7 +56,7 @@ function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
           region={UK_SECTION_PROPS.region}
           reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
           baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
-          output={V2_OUTPUT_WITHOUT_AREAS}
+          output={V2_NATIONAL_OUTPUT_WITHOUT_AREAS}
           calibration={null}
           trackRecord={null}
         />

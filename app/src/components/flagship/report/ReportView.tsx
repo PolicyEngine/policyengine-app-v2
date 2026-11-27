@@ -34,7 +34,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportTabHistory } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
-import { onVersions } from '@/libs/flagship/localAreaReportRun';
+import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
@@ -244,7 +244,7 @@ export default function ReportView({
   // again, so the card promises none.
   const shownV2Report = useV2ShownReport()?.report;
   const localAreasNeedRerun =
-    !!shownV2Report?.run && !onVersions(shownV2Report.run, shownV2Report.current_versions);
+    !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
