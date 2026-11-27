@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent, waitFor } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  findV2ReportsByDatasetIndependentKey,
+  submitV2LocalAreaReport,
+} from '@/api/v2LocalAreaReports';
+import { fetchV2Report } from '@/api/v2Reports';
+import ReportView from '@/components/flagship/report/ReportView';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import {
+  UK_DATASET_INDEPENDENT_KEY,
+  ukNationalReport,
+} from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
+import { ON_OPEN_CARD_COPY } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
+import {
+  NATIONAL_OUTPUT_WITHOUT_AREAS,
+  UK_REPORT_SOURCE_NOTE,
+  UK_REPORT_TITLE,
+  UK_SECTION_PROPS,
+} from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
+import { mockUKBoundaryFetch } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
+import { calculatingLocalAreaReport } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
+
+vi.mock('@/api/v2LocalAreaReports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2LocalAreaReports')>()),
+  findV2ReportsByDatasetIndependentKey: vi.fn(),
+  submitV2LocalAreaReport: vi.fn(),
+}));
+
+vi.mock('@/api/v2Reports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2Reports')>()),
+  fetchV2Report: vi.fn(),
+}));
+
+const mockFind = vi.mocked(findV2ReportsByDatasetIndependentKey);
+
+function renderV2UKReport() {
+  const fetchStub = mockUKBoundaryFetch();
+  vi.stubGlobal('fetch', fetchStub);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <V2ShownReportContext.Provider value={{ report: ukNationalReport() }}>
+          <ReportView
+            title={UK_REPORT_TITLE}
+            sourceNote={UK_REPORT_SOURCE_NOTE}
+            provisions={[]}
+            year={UK_SECTION_PROPS.year}
+            region={UK_SECTION_PROPS.region}
+            reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
+            baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
+            output={NATIONAL_OUTPUT_WITHOUT_AREAS}
+            calibration={null}
+            trackRecord={null}
+          />
+        </V2ShownReportContext.Provider>
+      </ReportCalculationRoutesContext.Provider>
+    </QueryClientProvider>,
+    'uk'
+  );
+  return fetchStub;
+}
+
+const economyRequestsOf = (fetchStub: ReturnType<typeof mockUKBoundaryFetch>) =>
+  fetchStub.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/economy/'));
+
+describe('ReportView UK local areas on the detailed-save routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    vi.mocked(submitV2LocalAreaReport).mockResolvedValue(calculatingLocalAreaReport());
+    vi.mocked(fetchV2Report).mockResolvedValue(calculatingLocalAreaReport());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given results without local areas then nothing calculates them before the Local areas tab opens', async () => {
+    // When
+    const fetchStub = renderV2UKReport();
+
+    // Then: wait out a render's effects; no v1 breakdown and no local-area report goes.
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Local areas' })).toBeVisible());
+    expect(economyRequestsOf(fetchStub)).toEqual([]);
+    expect(mockFind).not.toHaveBeenCalled();
+    expect(vi.mocked(submitV2LocalAreaReport)).not.toHaveBeenCalled();
+  });
+
+  test('given results without local areas then the overview card says they calculate when the tab opens', () => {
+    // When
+    renderV2UKReport();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).toHaveTextContent(
+      ON_OPEN_CARD_COPY
+    );
+  });
+
+  test('given the Local areas tab opened then it searches for the report’s local-area report', async () => {
+    // Given
+    const user = userEvent.setup();
+    const fetchStub = renderV2UKReport();
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY));
+    expect(economyRequestsOf(fetchStub)).toEqual([]);
+  });
+});
