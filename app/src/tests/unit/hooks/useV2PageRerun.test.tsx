@@ -261,7 +261,7 @@ describe('useV2PageRerun', () => {
     expect(result.current.state).toEqual({ status: 'idle' });
   });
 
-  test('given API v1 refuses a forced re-run then it fails with API v1’s message, still forced', async () => {
+  test('given API v1 refuses a forced re-run then the call rejects and the re-run fails, still forced', async () => {
     // Given
     const fetchStub = stubReports({
       [RERUN_REPORT_ID]: () =>
@@ -270,9 +270,14 @@ describe('useV2PageRerun', () => {
     const { result } = renderRerun([RERUN_REPORT_ID]);
 
     // When
-    await act(() => result.current.rerun({ force: true }));
+    let refusal: unknown;
+    await act(async () => {
+      refusal = await result.current.rerun({ force: true }).catch((error: unknown) => error);
+    });
 
     // Then
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toBe('Only an admin user may force a re-run.');
     const [post] = fetchStub.mock.calls.map(([input]) => input as Request);
     expect(await post.clone().json()).toEqual({ force: true, include_cliffs: false });
     await waitFor(() =>
@@ -290,7 +295,7 @@ describe('useV2PageRerun', () => {
       jsonResponse({ status: 'error', message: 'The simulation service is unavailable.' }, 503);
     stubReports({ [RERUN_REPORT_ID]: () => posted() }, { [RERUN_REPORT_ID]: pendingEconomy });
     const { result } = renderRerun([RERUN_REPORT_ID]);
-    await act(() => result.current.rerun({ force: false }));
+    await act(() => result.current.rerun({ force: false }).catch(() => undefined));
     await waitFor(() => expect(result.current.state.status).toBe('failed'));
 
     // When
