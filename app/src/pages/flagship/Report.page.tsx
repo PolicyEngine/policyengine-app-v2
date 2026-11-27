@@ -10,15 +10,13 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
 import ReportView from '@/components/flagship/report/ReportView';
-import ReportYearSwitcher, {
-  ALL_YEARS,
-  type YearStatus,
-} from '@/components/flagship/report/ReportYearSwitcher';
+import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
@@ -46,6 +44,7 @@ import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import {
   isUntitledReform,
@@ -66,21 +65,6 @@ import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { allSimulationsLoaded } from '@/utils/reportSimulations';
-
-/** A failed load at the top of the overview, in a dashed box. */
-function LeadError({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px dashed ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * The budget-window years asked for on reports opened by a saved report's
@@ -324,12 +308,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // A budget window's years. The run scored the first in full; another
   // year runs once it is opened, or with the rest from the All years view.
   // Blocked, the report shows its own year only: another would need a run.
-  const windowYears =
-    runsAllowed && meta?.budgetWindow && meta.budgetWindow.windowSize > 1 && report?.year
-      ? Array.from({ length: meta.budgetWindow.windowSize }, (_, index) =>
-          String(meta.budgetWindow!.startYear + index)
-        )
-      : [];
+  const windowYears = runsAllowed ? budgetWindowYears(meta?.budgetWindow, report?.year) : [];
   const reportYear = report?.year ?? '';
   const [view, setView] = useState<string | null>(null);
   // The years asked for keep running on the server after the page closes,
@@ -581,24 +560,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const year = allYears || !windowYears.includes(shownView) ? reportYear : shownView;
   const otherYear = year !== reportYear;
   const yearEconomy = yearEconomies[year];
-  const statusByYear: Record<string, YearStatus> = Object.fromEntries(
-    windowYears.map((windowYear) => {
-      if (windowYear === reportYear) {
-        return [windowYear, output ? 'done' : 'computing'];
-      }
-      const economy = yearEconomies[windowYear];
-      return [
-        windowYear,
-        !economy
-          ? 'not-run'
-          : economy.status === 'complete'
-            ? 'done'
-            : economy.status === 'error'
-              ? 'error'
-              : 'computing',
-      ];
-    })
-  );
+  const statusByYear = windowYearStatuses(windowYears, reportYear, !!output, yearEconomies);
   const requestYears = (years: string[]) =>
     setRequestedYears((current) => [...new Set([...current, ...years])]);
   const selectView = (next: string) => {

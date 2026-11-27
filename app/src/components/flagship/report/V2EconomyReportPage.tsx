@@ -10,13 +10,11 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportView from '@/components/flagship/report/ReportView';
-import ReportYearSwitcher, {
-  ALL_YEARS,
-  type YearStatus,
-} from '@/components/flagship/report/ReportYearSwitcher';
+import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
@@ -24,7 +22,7 @@ import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { KeptBudgetWindowContext, type KeptBudgetWindow } from '@/contexts/KeptBudgetWindowContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
-import { colors, spacing } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import {
   savedReportQueryKeys,
@@ -42,6 +40,7 @@ import {
 } from '@/hooks/useV2Reports';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { comparisonReports, sessionYearReports } from '@/libs/flagship/comparisonReports';
 import {
@@ -57,21 +56,6 @@ import {
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
-
-/** A failed load at the top of the overview, in a dashed box. */
-function LeadError({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px dashed ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * The other years of a report's budget window this browser asked for, by
@@ -229,12 +213,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   // A budget window's years; the report itself is the first year.
   const budgetWindow = meta?.budgetWindow;
-  const windowYears =
-    budgetWindow && budgetWindow.windowSize > 1 && year
-      ? Array.from({ length: budgetWindow.windowSize }, (_, index) =>
-          String(budgetWindow.startYear + index)
-        )
-      : [];
+  const windowYears = budgetWindowYears(budgetWindow, year);
   const comparison =
     reformPolicyId && region
       ? v2Comparison(countryId, reformPolicyId, baselinePolicyId, region)
@@ -420,24 +399,8 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const shownYear = allYears || !windowYears.includes(shownView) ? year : shownView;
   const otherYear = shownYear !== year;
   const yearEconomy = yearEconomies[shownYear];
-  const statusByYear: Record<string, YearStatus> = Object.fromEntries(
-    windowYears.map((windowYear) => {
-      if (windowYear === year) {
-        return [windowYear, 'done'];
-      }
-      const yearState = yearEconomies[windowYear];
-      return [
-        windowYear,
-        !yearState
-          ? 'not-run'
-          : yearState.status === 'complete'
-            ? 'done'
-            : yearState.status === 'error'
-              ? 'error'
-              : 'computing',
-      ];
-    })
-  );
+  // The report's own year is in: the page shows it only once its results are.
+  const statusByYear = windowYearStatuses(windowYears, year, true, yearEconomies);
   const requestYears = (years: string[]) =>
     setYearReports((current) => ({
       ...Object.fromEntries(years.filter((requested) => requested !== year).map((y) => [y, ''])),
