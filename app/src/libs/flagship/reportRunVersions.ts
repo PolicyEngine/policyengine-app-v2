@@ -112,6 +112,15 @@ export function runVersionsText(run: RunVersions, countryId: string): string | n
   return `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
 }
 
+/** A run's date, the way the country writes dates: "November 12, 2026", "12 November 2026". */
+export function runDateText(timestamp: string, countryId: string): string {
+  return new Date(timestamp).toLocaleDateString(countryId === 'uk' ? 'en-GB' : 'en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
 const STATUS_LABELS: Record<RunStatus, string> = {
   pending: 'Queued',
   running: 'Calculating',

@@ -163,6 +163,10 @@ export interface ReportViewProps {
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
+  /** Under the cover's heading and population, e.g. the versions of the model that ran. */
+  coverDetails?: ReactNode;
+  /** Between the cover and the sections, e.g. that the results are out of date. */
+  notice?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
   trackRecord: ModelTrackRecord;
@@ -209,6 +213,8 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
+  coverDetails,
+  notice,
   calibration,
   calibrationPin,
   trackRecord,
@@ -401,8 +407,11 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
+                {coverDetails}
               </Stack>
             </header>
+
+            {notice}
 
             {yearSwitcher}
 
