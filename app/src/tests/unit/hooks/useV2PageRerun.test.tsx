@@ -216,6 +216,43 @@ describe('useV2PageRerun', () => {
     expect(onRerunSucceeded).not.toHaveBeenCalled();
   });
 
+  test('given a re-run’s runs started then their run lists are read again, before they finish', async () => {
+    // Given
+    stubReports(
+      { [RERUN_REPORT_ID]: postedItem(pendingEconomy()) },
+      { [RERUN_REPORT_ID]: pendingEconomy }
+    );
+    const { result, invalidate, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
+    });
+    expect(onRerunSucceeded).not.toHaveBeenCalled();
+  });
+
+  test('given a new run fails then its run list is read again, so the history shows it', async () => {
+    // Given
+    stubReports(
+      { [RERUN_REPORT_ID]: postedItem(pendingEconomy()) },
+      { [RERUN_REPORT_ID]: failedEconomy }
+    );
+    const { result, invalidate } = renderRerun([RERUN_REPORT_ID]);
+    await act(() => result.current.rerun({ force: false }));
+    invalidate.mockClear();
+
+    // When
+    await waitFor(() => expect(result.current.state.status).toBe('failed'));
+
+    // Then
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
+    });
+  });
+
   test('given the new run’s reads keep failing then the re-run fails with the read’s message', async () => {
     // Given
     stubPublicApiFetch({

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
@@ -279,6 +279,110 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
     expect(screen.queryByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).not.toBeInTheDocument();
+  });
+
+  test('given a re-run calculating then reading the report again keeps the earlier results', async () => {
+    // Given
+    const user = userEvent.setup();
+    // As API v1 answers a read without a run: the reader's newest
+    // requested run, which the re-run's request becomes.
+    let rerunRecorded = false;
+    stubPublicApiFetch({
+      ...baseRoutes,
+      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
+        firstRead: () => (rerunRecorded ? pendingNewReport() : outOfDateReport()),
+        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
+        rerun: () => {
+          rerunRecorded = true;
+          return pendingNewReport();
+        },
+      }),
+    });
+    const queryClient = renderPage();
+    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
+    await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
+
+    // When
+    await act(() => queryClient.invalidateQueries({ queryKey: ['v2-report'] }));
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument()
+    );
+    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
+  });
+
+  test('given the reader’s newest run failed then their newest succeeded run shows, with the failure and a re-run', async () => {
+    // Given
+    const user = userEvent.setup();
+    const failedNewReport = () =>
+      v2EconomyReport({
+        current_versions: { ...NEW_VERSIONS },
+        status: 'failed',
+        result: null,
+        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+      });
+    const fetchStub = stubPublicApiFetch({
+      ...baseRoutes,
+      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
+        firstRead: failedNewReport,
+        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
+        runs: () =>
+          runList([
+            newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+            v2EconomyRun(),
+          ]),
+        rerun: pendingNewReport,
+      }),
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
+    const failure = screen.getByRole('alert');
+    expect(failure).toHaveTextContent('The re-run failed');
+    expect(failure).toHaveTextContent('The worker was lost.');
+    expect(failure).toHaveTextContent('The results below are from the earlier run.');
+
+    // When
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
+    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+  });
+
+  test('given the reader’s only run failed then the error page’s Try again re-runs the report', async () => {
+    // Given
+    const user = userEvent.setup();
+    const failedOnlyReport = () =>
+      v2EconomyReport({
+        current_versions: { ...NEW_VERSIONS },
+        status: 'failed',
+        result: null,
+        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+      });
+    const fetchStub = stubPublicApiFetch({
+      ...baseRoutes,
+      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
+        firstRead: failedOnlyReport,
+        readByRun: { [NEW_RUN_ID]: failedOnlyReport },
+        runs: () => runList([newRun({ status: 'failed', error_message: 'The worker was lost.' })]),
+        rerun: pendingNewReport,
+      }),
+    });
+    renderPage();
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
   });
 
   test('given a newer result someone else calculated then it is offered, and showing it joins that run', async () => {
