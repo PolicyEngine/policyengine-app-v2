@@ -252,7 +252,8 @@ export interface V2EconomyReportState {
   startedAt?: string;
 }
 
-const NOT_RUN_MESSAGE =
+/** What a report with no run says: nothing has calculated it, so nothing failed. */
+export const NOT_RUN_MESSAGE =
   'This report has not been calculated yet, on this or any earlier model version.';
 const MISSING_RESULT_MESSAGE = 'The report finished without a result.';
 const FAILED_MESSAGE = 'The calculation failed.';

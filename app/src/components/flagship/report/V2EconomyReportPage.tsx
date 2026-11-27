@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
-import { simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { NOT_RUN_MESSAGE, simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import {
   nationalPopulationLabel,
@@ -16,7 +16,7 @@ import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
-import { ErrorState } from '@/components/flagship/states';
+import { EmptyState, ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
@@ -351,6 +351,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       return withTitle(
         <ReportLoadError notFound={economy.notFound} onRetry={() => economy.refetch()} />
       );
+    }
+    // A report with no run (one the one-time migration created) has not
+    // been calculated: nothing failed, and trying again would change nothing.
+    if (report?.status === 'not_run') {
+      return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
     }
     if (state?.status === 'error') {
       return withTitle(
