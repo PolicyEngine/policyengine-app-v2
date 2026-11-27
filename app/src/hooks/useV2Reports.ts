@@ -236,6 +236,12 @@ export function useV2BudgetWindow(
   };
 }
 
+/** A year of a v2 report's budget window: its results, and the economy report they come from. */
+export interface V2ReportYearEconomy extends ReportYearEconomy {
+  /** The year's economy report, once read; the Local areas tab finds its local-area report from it. */
+  report?: V2EconomyReportItem;
+}
+
 /**
  * Other years of a v2 report's budget window, in full: for each year
  * asked for, an economy report of the same comparison for that year,
@@ -264,7 +270,7 @@ export function useV2ReportYearEconomies({
   keptYearReports?: Record<string, string>;
   /** The runs the page shows, by report ID, as useV2BudgetWindow takes them. */
   shownRuns?: Readonly<Record<string, string>>;
-}): Record<string, ReportYearEconomy> {
+}): Record<string, V2ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
   // The run the page shows for each year's report, once the reader has run it again.
@@ -317,6 +323,7 @@ export function useV2ReportYearEconomies({
               ? (state?.message ?? (query.error as Error | null)?.message)
               : undefined,
           runStage: state?.runStage,
+          report: query.data,
           retry: () => {
             if (state?.status === 'error') {
               comparisonReports.forgetYear(comparison, Number(year));
