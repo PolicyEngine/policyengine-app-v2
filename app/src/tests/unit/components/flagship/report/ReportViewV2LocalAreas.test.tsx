@@ -5,7 +5,7 @@ import {
   findV2ReportsByDatasetIndependentKey,
   submitV2LocalAreaReport,
 } from '@/api/v2LocalAreaReports';
-import { fetchV2Report } from '@/api/v2Reports';
+import { fetchV2Report, type V2EconomyReportItem } from '@/api/v2Reports';
 import ReportView from '@/components/flagship/report/ReportView';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
@@ -13,15 +13,19 @@ import {
   UK_DATASET_INDEPENDENT_KEY,
   ukNationalReport,
 } from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
+import { V2_SECOND_YEAR_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { ON_OPEN_CARD_COPY } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
-  NATIONAL_OUTPUT_WITHOUT_AREAS,
   UK_REPORT_SOURCE_NOTE,
   UK_REPORT_TITLE,
   UK_SECTION_PROPS,
+  UNVERSIONED_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
 import { mockUKBoundaryFetch } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
 import { calculatingLocalAreaReport } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
+
+/** A detailed-save national result without local areas: API v1's results name no .py version. */
+const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
 
 vi.mock('@/api/v2LocalAreaReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2LocalAreaReports')>()),
@@ -36,32 +40,51 @@ vi.mock('@/api/v2Reports', async (importOriginal) => ({
 
 const mockFind = vi.mocked(findV2ReportsByDatasetIndependentKey);
 
+/** The UK-wide report's next year, as a budget window's year switcher shows it. */
+const NEXT_YEAR_KEY = 'b'.repeat(64);
+const nextYearReport = () =>
+  ukNationalReport({
+    id: V2_SECOND_YEAR_REPORT_ID,
+    year: 2027,
+    dataset_independent_key: NEXT_YEAR_KEY,
+  });
+
+function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
+  return (
+    <ReportCalculationRoutesContext.Provider value="v2">
+      <V2ShownReportContext.Provider value={{ report: shown }}>
+        <ReportView
+          title={UK_REPORT_TITLE}
+          sourceNote={UK_REPORT_SOURCE_NOTE}
+          provisions={[]}
+          year={year}
+          region={UK_SECTION_PROPS.region}
+          reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
+          baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
+          output={V2_OUTPUT_WITHOUT_AREAS}
+          calibration={null}
+          trackRecord={null}
+        />
+      </V2ShownReportContext.Provider>
+    </ReportCalculationRoutesContext.Provider>
+  );
+}
+
 function renderV2UKReport() {
   const fetchStub = mockUKBoundaryFetch();
   vi.stubGlobal('fetch', fetchStub);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
-      <ReportCalculationRoutesContext.Provider value="v2">
-        <V2ShownReportContext.Provider value={{ report: ukNationalReport() }}>
-          <ReportView
-            title={UK_REPORT_TITLE}
-            sourceNote={UK_REPORT_SOURCE_NOTE}
-            provisions={[]}
-            year={UK_SECTION_PROPS.year}
-            region={UK_SECTION_PROPS.region}
-            reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
-            baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
-            output={NATIONAL_OUTPUT_WITHOUT_AREAS}
-            calibration={null}
-            trackRecord={null}
-          />
-        </V2ShownReportContext.Provider>
-      </ReportCalculationRoutesContext.Provider>
+      {reportView(ukNationalReport())}
     </QueryClientProvider>,
     'uk'
   );
-  return fetchStub;
+  const showYear = (shown: V2EconomyReportItem, year: string) =>
+    view.rerender(
+      <QueryClientProvider client={queryClient}>{reportView(shown, year)}</QueryClientProvider>
+    );
+  return { fetchStub, showYear };
 }
 
 const economyRequestsOf = (fetchStub: ReturnType<typeof mockUKBoundaryFetch>) =>
@@ -81,7 +104,7 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
 
   test('given results without local areas then nothing calculates them before the Local areas tab opens', async () => {
     // When
-    const fetchStub = renderV2UKReport();
+    const { fetchStub } = renderV2UKReport();
 
     // Then: wait out a render's effects; no v1 breakdown and no local-area report goes.
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Local areas' })).toBeVisible());
@@ -103,7 +126,7 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
   test('given the Local areas tab opened then it searches for the report’s local-area report', async () => {
     // Given
     const user = userEvent.setup();
-    const fetchStub = renderV2UKReport();
+    const { fetchStub } = renderV2UKReport();
 
     // When
     await user.click(screen.getByRole('tab', { name: 'Local areas' }));
@@ -111,5 +134,23 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
     // Then
     await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY));
     expect(economyRequestsOf(fetchStub)).toEqual([]);
+  });
+
+  test('given the tab visited and then hidden then another year’s report searches for nothing until the tab opens again', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { showYear } = renderV2UKReport();
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY));
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+
+    // When
+    showYear(nextYearReport(), '2027');
+
+    // Then
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible());
+    expect(mockFind).not.toHaveBeenCalledWith('uk', NEXT_YEAR_KEY);
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', NEXT_YEAR_KEY));
   });
 });

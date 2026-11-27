@@ -27,9 +27,9 @@ import {
   TWO_WITHHELD_CONSTITUENCIES_NOTE,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
-  NATIONAL_OUTPUT_WITHOUT_AREAS,
   STORED_OUTPUT_WITH_AREAS,
   UK_SECTION_PROPS,
+  UNVERSIONED_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
 import {
   COMPUTE_BUTTON_LABEL,
@@ -74,11 +74,14 @@ const mockListRuns = vi.mocked(listV2ReportRuns);
 const mockRerun = vi.mocked(rerunV2Report);
 const mockFetchReport = vi.mocked(fetchV2Report);
 
+/** A detailed-save national result without local areas: API v1's results name no .py version. */
+const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
+
 function renderV2Section({
-  output = NATIONAL_OUTPUT_WITHOUT_AREAS,
+  output = V2_OUTPUT_WITHOUT_AREAS,
   shown = { report: ukNationalReport() },
 }: {
-  output?: typeof NATIONAL_OUTPUT_WITHOUT_AREAS;
+  output?: typeof V2_OUTPUT_WITHOUT_AREAS;
   shown?: V2ShownReport | null;
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -26,6 +26,7 @@ export const FAILED_RUN_ID = '22222222-3333-4444-8555-666666666666';
 export const RUNNING_RUN_ID = '33333333-4444-4555-8666-777777777777';
 export const OLDER_RUN_ID = '44444444-5555-4666-8777-888888888888';
 export const NEWER_REPORT_RUN_ID = '55555555-6666-4777-8888-999999999999';
+export const NEWER_FAILED_RUN_ID = '66666666-7777-4888-9999-aaaaaaaaaaaa';
 
 /** A local-area report run with the given status and versions. */
 export function localAreaRun(

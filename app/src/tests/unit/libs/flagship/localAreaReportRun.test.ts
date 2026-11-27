@@ -6,6 +6,7 @@ import {
   localAreaReportRuns,
   localAreaRun,
   NATIONAL_RUN_VERSIONS,
+  NEWER_FAILED_RUN_ID,
   NEWER_LOCAL_AREA_REPORT_ID,
   NEWER_REPORT_RUN_ID,
   OLDER_RUN_ID,
@@ -96,10 +97,9 @@ describe('localAreaRunToShow', () => {
 
   test('given only failed runs on the versions then the newest failed run is shown', () => {
     // Given
-    const newerFailedRunId = RUNNING_RUN_ID;
     const reports = [
       localAreaReportRuns(LOCAL_AREA_REPORT_ID, [
-        localAreaRun(newerFailedRunId, 'failed'),
+        localAreaRun(NEWER_FAILED_RUN_ID, 'failed'),
         localAreaRun(FAILED_RUN_ID, 'failed'),
       ]),
     ];
@@ -108,7 +108,7 @@ describe('localAreaRunToShow', () => {
     const shown = localAreaRunToShow(reports, NATIONAL_RUN_VERSIONS);
 
     // Then
-    expect(shown?.run.id).toBe(newerFailedRunId);
+    expect(shown?.run.id).toBe(NEWER_FAILED_RUN_ID);
   });
 
   test('given two reports with succeeded runs on the versions then the newest created report’s run is shown', () => {

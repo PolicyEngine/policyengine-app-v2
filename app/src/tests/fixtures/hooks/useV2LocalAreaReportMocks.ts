@@ -77,3 +77,38 @@ export const SEARCH_FAILURE_MESSAGE = 'Network error: Failed to fetch';
 /** The message once a local-area run calculates past the time limit. */
 export const LOCAL_AREA_TIME_LIMIT_MESSAGE =
   'The local-area impacts are taking much longer than expected. They may still finish on the server: retry to check again.';
+
+/** A newer release's versions, which API v1 moved to after the page read the national report. */
+export const UK_NEWER_VERSIONS = {
+  country_package_version: '2.63.0',
+  policyengine_version: '6.18.0',
+};
+
+/** The local-area report calculating on the newer release's versions. */
+export function localAreaReportCalculatingOn(versions: typeof UK_CURRENT_VERSIONS) {
+  return ukLocalAreaReport({
+    status: 'running',
+    run: v2EconomyRun({
+      id: NEW_LOCAL_AREA_RUN_ID,
+      status: 'running',
+      ...versions,
+      created_at: new Date().toISOString(),
+      completed_at: null,
+    }),
+    result: null,
+  });
+}
+
+/** The local-area report whose run on the older release failed. */
+export function failedOlderLocalAreaReport(): V2EconomyReportItem {
+  return ukLocalAreaReport({
+    status: 'failed',
+    run: v2EconomyRun({
+      id: UK_LOCAL_AREA_RUN_ID,
+      status: 'failed',
+      ...UK_OLDER_VERSIONS,
+      error_message: LOCAL_AREA_FAILURE_MESSAGE,
+    }),
+    result: null,
+  });
+}
