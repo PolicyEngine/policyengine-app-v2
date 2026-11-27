@@ -13,6 +13,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   budgetWindowRunItem,
+  CURRENT_RUN_CREATED_AT,
   CURRENT_RUN_ID,
   CURRENT_WINDOW_RUN_ID,
   currentReportRunItem,
@@ -250,6 +251,44 @@ describe('useV2PageRerun', () => {
     // Then
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
+    });
+  });
+
+  test('given a re-run already under way then another call starts nothing', async () => {
+    // Given
+    const fetchStub = stubReports(
+      { [RERUN_REPORT_ID]: postedItem(pendingEconomy()) },
+      { [RERUN_REPORT_ID]: pendingEconomy }
+    );
+    const { result } = renderRerun([RERUN_REPORT_ID]);
+    await act(() => result.current.rerun({ force: false }));
+
+    // When
+    await act(() => result.current.rerun({ force: true }));
+
+    // Then
+    const posts = fetchStub.mock.calls
+      .map(([input]) => input as Request)
+      .filter((request) => request.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(result.current.state).toMatchObject({ status: 'running', force: false });
+  });
+
+  test('given a request that joins a run under way then the progress clock starts at that run’s start', async () => {
+    // Given
+    stubReports(
+      { [RERUN_REPORT_ID]: postedItem(pendingEconomy()) },
+      { [RERUN_REPORT_ID]: pendingEconomy }
+    );
+    const { result } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    expect(result.current.state).toMatchObject({
+      status: 'running',
+      startedAt: Date.parse(CURRENT_RUN_CREATED_AT),
     });
   });
 

@@ -83,6 +83,32 @@ describe('ReportRunVersions', () => {
     ]);
   });
 
+  test('given a run finished a day after it started then the cover and the history give the same date', async () => {
+    // Given
+    const user = userEvent.setup();
+    const run = reportRunItem({ completed_at: '2026-11-13T12:00:00Z' });
+    render(
+      <ReportRunVersions
+        countryId="us"
+        shownRun={run}
+        runs={[run]}
+        runsFailed={false}
+        onRetryRuns={vi.fn()}
+      />
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Run history' }));
+
+    // Then
+    expect(
+      screen.getByText(
+        'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.400.2 on November 13, 2026'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('listitem')).toHaveTextContent(/^November 13, 2026 · Complete/);
+  });
+
   test('given the runs still loading then the history says so', async () => {
     // Given
     const user = userEvent.setup();
