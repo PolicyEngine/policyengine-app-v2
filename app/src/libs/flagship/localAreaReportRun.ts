@@ -1,3 +1,5 @@
+import type { V2PackageVersions } from '@/api/v2ReportRuns';
+
 /**
  * Which local-area report run the Local areas tab of a detailed-save report
  * shows. A national report and its local-area report (one created with
@@ -7,14 +9,8 @@
  * and the national figures come from one release.
  */
 
-/** The country package and .py versions a run calculated on. */
-export interface RunVersions {
-  country_package_version: string;
-  policyengine_version: string;
-}
-
 /** A report run, as a report read and `GET /v2/reports/{id}/runs` name it: enough to choose one. */
-export interface VersionedRun extends RunVersions {
+export interface VersionedRun extends V2PackageVersions {
   id: string;
   status: 'pending' | 'running' | 'succeeded' | 'failed';
 }
@@ -31,8 +27,14 @@ export interface LocalAreaRunChoice<Run extends VersionedRun> {
   run: Run;
 }
 
-/** Whether a run calculated on exactly these versions. */
-export function onVersions(run: RunVersions, versions: RunVersions): boolean {
+/**
+ * Whether a run calculated on exactly these versions. A budget-window run
+ * that names no versions is on none.
+ */
+export function onVersions(
+  run: { country_package_version: string | null; policyengine_version: string | null },
+  versions: V2PackageVersions
+): boolean {
   return (
     run.country_package_version === versions.country_package_version &&
     run.policyengine_version === versions.policyengine_version
@@ -60,7 +62,7 @@ const STATUS_PREFERENCE: readonly (readonly VersionedRun['status'][])[] = [
  */
 export function localAreaRunToShow<Run extends VersionedRun>(
   reports: readonly LocalAreaReportRuns<Run>[],
-  versions: RunVersions
+  versions: V2PackageVersions
 ): LocalAreaRunChoice<Run> | null {
   for (const statuses of STATUS_PREFERENCE) {
     for (const report of reports) {

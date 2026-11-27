@@ -485,13 +485,13 @@ export default function ReportView({
                       districtAvailable={districtScope || isUK}
                       districtsCopy={
                         isUK
-                          ? output &&
-                            !runsBlocked &&
-                            !hasUKLocalAreaImpacts(output) &&
-                            outputServesLocalAreaBreakdowns(output)
-                            ? localAreasOnOpen
+                          ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
+                            ? // Detailed-save results name no .py version: their tab finds or creates the areas.
+                              localAreasOnOpen
                               ? UK_DISTRICTS_ON_OPEN_CARD_COPY
-                              : UK_DISTRICTS_COMPUTE_CARD_COPY
+                              : outputServesLocalAreaBreakdowns(output)
+                                ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                                : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
@@ -588,6 +588,7 @@ export default function ReportView({
                         ) : (
                           <UKLocalAreaSection
                             output={output}
+                            open={activeTab === 'districts'}
                             region={region}
                             year={year}
                             reformPolicyId={reformPolicyId}

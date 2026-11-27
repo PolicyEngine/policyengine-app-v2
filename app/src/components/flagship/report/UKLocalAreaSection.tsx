@@ -20,6 +20,12 @@ interface UKLocalAreaSectionProps {
   year: string;
   reformPolicyId?: string;
   baselinePolicyId?: string;
+  /**
+   * Whether the tab is open now. Its content stays drawn once it has
+   * opened; while it is hidden, the detailed-save section searches for and
+   * creates nothing, for example when a budget window shows another year.
+   */
+  open?: boolean;
 }
 
 /**
@@ -31,7 +37,7 @@ interface UKLocalAreaSectionProps {
 export default function UKLocalAreaSection(props: UKLocalAreaSectionProps) {
   const routes = useReportCalculationRoutes();
   return routes === 'v2' ? (
-    <V2UKLocalAreaSection output={props.output} region={props.region} />
+    <V2UKLocalAreaSection output={props.output} region={props.region} open={props.open ?? true} />
   ) : (
     <V1UKLocalAreaSection {...props} />
   );
@@ -111,8 +117,8 @@ function V1UKLocalAreaSection({
 /**
  * On the detailed-save routes: a national result that holds both levels
  * (a release that calculates local areas in national results) shows them.
- * Otherwise, as the tab opens, the shown report's local-area report is
- * found or created (useV2LocalAreaReport) and its progress, error with
+ * Otherwise, while the tab is open, the shown report's local-area report
+ * is found or created (useV2LocalAreaReport) and its progress, error with
  * Retry, or maps with the withheld areas show. A national run on an
  * older version with no local-area run on it explains that local areas
  * calculate only on the current version, and offers the page's re-run of
@@ -122,12 +128,13 @@ function V1UKLocalAreaSection({
 function V2UKLocalAreaSection({
   output,
   region,
-}: Pick<UKLocalAreaSectionProps, 'output' | 'region'>) {
+  open,
+}: Pick<UKLocalAreaSectionProps, 'output' | 'region'> & { open: boolean }) {
   const shown = useV2ShownReport();
   const holdsBothLevels = hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output);
   const { breakdown, blocked } = useV2LocalAreaReport({
     national: shown?.report ?? null,
-    enabled: !!shown && !holdsBothLevels,
+    enabled: open && !!shown && !holdsBothLevels,
     rerunNationalReport: shown?.rerunReport,
   });
   const { areaOutput, withheld } = useLocalAreaBreakdownAreas(output, breakdown.breakdown, region);

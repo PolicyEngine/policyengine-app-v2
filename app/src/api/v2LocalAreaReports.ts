@@ -28,6 +28,10 @@ type PolicyChoice = Schemas['PolicyChoice'];
 /** A report as the list route answers it: any kind, without its result. */
 type ListedReport = Schemas['ReportListResult']['items'][number];
 
+/** The error when API v1 answers a local-area report of another kind than economy. */
+export const NOT_ECONOMY_LOCAL_AREA_MESSAGE =
+  'API v1 answered a local-area report that is not an economy report.';
+
 /** The `data_source` that asks for a local-area report: the only value. */
 export const LOCAL_AREA_DATA_SOURCE = 'local_area_dataset' as const;
 
@@ -117,7 +121,7 @@ export async function submitV2LocalAreaReport(
     })
   );
   if (result.item.kind !== 'economy') {
-    throw new Error('API v1 answered a local-area report that is not an economy report.');
+    throw new Error(NOT_ECONOMY_LOCAL_AREA_MESSAGE);
   }
   return result.item;
 }
