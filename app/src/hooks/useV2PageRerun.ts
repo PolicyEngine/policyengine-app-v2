@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { createPublicApiClient } from '@/api/publicApi/client';
 import { rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
 import {
   budgetWindowResponse,
@@ -9,12 +8,17 @@ import {
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
-import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
-import { useV2SessionCredentials } from '@/libs/auth/useV2UserClient';
+import { useV2ReportClient, v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import type { RunStage } from '@/types/calculation';
 
 /** How often a re-run's new runs are read again while they calculate. */
 const RERUN_POLL_MS = 3000;
+/**
+ * How many reads of a new run in a row may fail before the re-run fails
+ * with the last one's message: a run whose result can't be read, or an API
+ * that stays unavailable, would otherwise leave the progress up for good.
+ */
+const MAX_FAILED_READS = 3;
 
 /** Where one report's new run stands. */
 type RunProgress =
@@ -109,8 +113,11 @@ export interface UseV2PageRerunInput {
    * re-run answers them; unknown before the report is read.
    */
   currentVersions: V2PackageVersions | undefined;
-  /** Told each report's new run, by report ID, once every one has succeeded. */
-  onRerunSucceeded: (runs: Record<string, string>) => void;
+  /**
+   * Told, once every new run has succeeded, each report's new run and the
+   * report read by it, both by report ID.
+   */
+  onRerunSucceeded: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
   pollIntervalMs?: number;
 }
 
@@ -134,8 +141,7 @@ export function useV2PageRerun({
   state: ReportRerunState;
   rerun: (options: { force: boolean }) => Promise<void>;
 } {
-  const credentials = useV2SessionCredentials();
-  const client = useMemo(() => createPublicApiClient({ credentials }), [credentials]);
+  const client = useV2ReportClient();
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState<{ force: boolean } | null>(null);
   const [pending, setPending] = useState<PendingRerun | null>(null);
@@ -188,6 +194,10 @@ export function useV2PageRerun({
       queryKey: v2ReportQueryKeys.report(countryId, reportId, runId),
       queryFn: () => fetchV2Report(countryId, reportId, { runId, client }),
       staleTime: Infinity,
+      // A read that fails is tried again at the polling interval; one that
+      // keeps failing fails the re-run (below).
+      retry: MAX_FAILED_READS - 1,
+      retryDelay: pollIntervalMs,
       refetchInterval: (query: { state: { data?: V2ReportItem } }) =>
         query.state.data && runProgress(query.state.data).status === 'pending'
           ? pollIntervalMs
@@ -195,7 +205,11 @@ export function useV2PageRerun({
     })),
   });
   const progress: RunProgress[] = reads.map((read) =>
-    read.data ? runProgress(read.data) : { status: 'pending' }
+    read.isError
+      ? { status: 'failed', message: read.error.message }
+      : read.data
+        ? runProgress(read.data)
+        : { status: 'pending' }
   );
   const failedRun = progress.find(
     (run): run is Extract<RunProgress, { status: 'failed' }> => run.status === 'failed'
@@ -210,12 +224,21 @@ export function useV2PageRerun({
       setFailure({ force: pending.force, message: failedRun.message });
       setPending(null);
     } else if (allSucceeded) {
+      const reports: Record<string, V2ReportItem> = {};
+      pendingRuns.forEach(([reportId], index) => {
+        const report = reads[index].data;
+        if (report) {
+          reports[reportId] = report;
+        }
+      });
       setPending(null);
       for (const reportId of Object.keys(pending.runs)) {
         void queryClient.invalidateQueries({ queryKey: v2ReportRunsQueryKey(countryId, reportId) });
       }
-      succeeded.current(pending.runs);
+      succeeded.current(pending.runs, reports);
     }
+    // The reads it hands on are this render's: the effect runs when
+    // allSucceeded turns true, and only once, since it clears pending.
   }, [pending, failedRun, allSucceeded, queryClient, countryId]);
 
   const state: ReportRerunState = failure

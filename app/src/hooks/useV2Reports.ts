@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { BudgetWindowParams } from '@/api/budgetWindow';
+import { createPublicApiClient, type PublicApiClient } from '@/api/publicApi/client';
 import {
   budgetWindowResponse,
   economyReportState,
@@ -17,6 +19,7 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import { useShownReportRuns } from '@/contexts/ShownReportRunsContext';
 import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
+import { useV2SessionCredentials } from '@/libs/auth/useV2UserClient';
 import {
   comparisonReports,
   type BudgetWindowSpan,
@@ -73,6 +76,18 @@ export const v2ReportQueryKeys = {
     ['v2-report-year', ...comparisonKeyParts(comparison), year, ...byRun(runId)] as const,
 };
 
+/**
+ * The Public API client for `/v2/reports` reads, sent as the session's
+ * user. API v1 answers a read without a run ID with the requesting user's
+ * newest recorded run, so a reader keeps seeing their own run rather than
+ * a newer one someone else started; a read that names nobody would get the
+ * newest succeeded run instead.
+ */
+export function useV2ReportClient(): PublicApiClient {
+  const credentials = useV2SessionCredentials();
+  return useMemo(() => createPublicApiClient({ credentials }), [credentials]);
+}
+
 const isMissing = (error: unknown) => isV2ApiError(error, 404);
 /**
  * Retries for a submission or read: none when the API refused the request
@@ -119,9 +134,10 @@ export function useV2EconomyReport(
     runId?: string;
   } = {}
 ): V2EconomyReportData {
+  const client = useV2ReportClient();
   const query = useQuery({
     queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', runId),
-    queryFn: () => fetchV2Report(countryId, reportId!, { runId }),
+    queryFn: () => fetchV2Report(countryId, reportId!, { runId, client }),
     enabled: !!reportId,
     refetchInterval: pollWhileRunning(pollIntervalMs),
     retry: retryUnlessMissing,
@@ -155,12 +171,27 @@ export function useV2BudgetWindow(
   reformPolicyId: string | undefined,
   baselinePolicyId: string | undefined,
   params: BudgetWindowParams,
-  { enabled, keptReportId }: { enabled: boolean; keptReportId?: string | null }
+  {
+    enabled,
+    keptReportId,
+    shownRuns: pageRuns,
+  }: {
+    enabled: boolean;
+    keptReportId?: string | null;
+    /**
+     * The runs the page shows, by report ID. The report page passes its
+     * own, since it calls this above the context it provides; the
+     * budget-window views read them from ShownReportRunsContext.
+     */
+    shownRuns?: Readonly<Record<string, string>>;
+  }
 ) {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, params.region);
   const span = { startYear: params.startYear, windowSize: params.windowSize };
   // The run the page shows for the window's report, once the reader has run it again.
-  const shownRuns = useShownReportRuns();
+  const contextRuns = useShownReportRuns();
+  const shownRuns = pageRuns ?? contextRuns;
+  const client = useV2ReportClient();
   const knownReportId = comparisonReports.budgetWindow(comparison, span, keptReportId);
   const runId = knownReportId ? shownRuns[knownReportId] : undefined;
   const query = useQuery({
@@ -170,7 +201,7 @@ export function useV2BudgetWindow(
     queryFn: async (): Promise<PolledBudgetWindow> => {
       const known = comparisonReports.budgetWindow(comparison, span, keptReportId);
       const report = known
-        ? await fetchV2Report(countryId, known, { runId: shownRuns[known] })
+        ? await fetchV2Report(countryId, known, { runId: shownRuns[known], client })
         : await submitV2BudgetWindowReport({ ...comparison, ...span });
       if (report.kind !== 'budget_window') {
         throw new Error('The budget window’s report is not a budget-window report.');
@@ -217,6 +248,7 @@ export function useV2ReportYearEconomies({
   region,
   years,
   keptYearReports = {},
+  shownRuns: pageRuns,
 }: {
   countryId: string;
   reformPolicyId?: string;
@@ -226,11 +258,15 @@ export function useV2ReportYearEconomies({
   years: string[];
   /** The report each year became, as the page kept it, by year; '' or absent for none. */
   keptYearReports?: Record<string, string>;
+  /** The runs the page shows, by report ID, as useV2BudgetWindow takes them. */
+  shownRuns?: Readonly<Record<string, string>>;
 }): Record<string, ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
   // The run the page shows for each year's report, once the reader has run it again.
-  const shownRuns = useShownReportRuns();
+  const contextRuns = useShownReportRuns();
+  const shownRuns = pageRuns ?? contextRuns;
+  const client = useV2ReportClient();
   const yearRunId = (year: string) => {
     const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
     return known ? shownRuns[known] : undefined;
@@ -241,7 +277,7 @@ export function useV2ReportYearEconomies({
       queryFn: async (): Promise<V2EconomyReportItem> => {
         const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
         const report = known
-          ? await fetchV2Report(countryId, known, { runId: shownRuns[known] })
+          ? await fetchV2Report(countryId, known, { runId: shownRuns[known], client })
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
         if (report.kind !== 'economy') {
           throw new Error('The year’s report is not an economy report.');
@@ -293,27 +329,26 @@ export function useV2ReportYearEconomies({
  * After a page's re-run, each report read by its new run, under the keys
  * the page's budget-window views and other years read it by: they switch
  * with the page rather than read their reports again. The page's own
- * report is already under its key (useV2PageRerun reads it there).
+ * report is read by its key already (useV2PageRerun follows it there).
  */
 export function seedRerunReads(
   queryClient: QueryClient,
   {
-    countryId,
     comparison,
     span,
     runs,
+    reports,
   }: {
-    countryId: string;
     comparison: V2Comparison;
     span: BudgetWindowSpan | undefined;
     /** Each report's new run, by report ID. */
     runs: Readonly<Record<string, string>>;
+    /** Each report read by its new run, by report ID. */
+    reports: Readonly<Record<string, V2ReportItem>>;
   }
 ): void {
   for (const [reportId, runId] of Object.entries(runs)) {
-    const report = queryClient.getQueryData<V2ReportItem>(
-      v2ReportQueryKeys.report(countryId, reportId, runId)
-    );
+    const report = reports[reportId];
     if (report?.kind === 'budget_window' && span) {
       queryClient.setQueryData(
         v2ReportQueryKeys.budgetWindow(comparison, span, runId),

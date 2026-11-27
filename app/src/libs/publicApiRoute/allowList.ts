@@ -159,6 +159,11 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // sends here can change them.
   operation('admin user saved items', ['GET'], `/v2/admin/users/${UUID}/saved-items`),
 
+  // A detailed-save report's runs: its run history, and a re-run, which
+  // carries the reader's credential so API v1 records it for them
+  // (api/v2ReportRuns.ts).
+  operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
+
   // Shared reports, read by anyone with the link (api/sharedReport.ts).
   operation('shared report', ['GET'], `/v2/shared-reports/${UUID}`),
 

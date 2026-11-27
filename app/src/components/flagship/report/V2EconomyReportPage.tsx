@@ -276,6 +276,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     {
       enabled: !!budgetWindow && windowYears.length > 1 && recordKnown,
       keptReportId: keptWindowReportId,
+      shownRuns,
     }
   );
   // A window this browser's record lacked, or replaced, is kept on it once found.
@@ -321,6 +322,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     region,
     years: recordKnown ? requestedYears : [],
     keptYearReports: yearReports,
+    shownRuns,
   });
   // Each year asked for is kept with the report it became.
   const knownYearReports = comparison
@@ -360,9 +362,9 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     countryId,
     reportIds: shownReportIds,
     currentVersions: report?.current_versions,
-    onRerunSucceeded: (runs) => {
+    onRerunSucceeded: (runs, reports) => {
       if (comparison) {
-        seedRerunReads(queryClient, { countryId, comparison, span: budgetWindow, runs });
+        seedRerunReads(queryClient, { comparison, span: budgetWindow, runs, reports });
       }
       setShownRuns((current) => ({ ...current, ...runs }));
     },
