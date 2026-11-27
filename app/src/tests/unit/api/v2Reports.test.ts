@@ -298,15 +298,17 @@ describe('economyReportState', () => {
     });
   });
 
-  test('given a report the read could not start then it fails, saying so', () => {
-    // When
+  test('given a report with no run then it says it has not been calculated, not that a start failed', () => {
+    // When: reading starts no run, so nothing tried to start it
     const state = economyReportState(
       v2EconomyReport({ status: 'not_run', run: null, result: null })
     );
 
     // Then
     expect(state.status).toBe('error');
-    expect(state.message).toMatch(/could not start/);
+    expect(state.message).toBe(
+      'This report has not been calculated yet, on this or any earlier model version.'
+    );
   });
 });
 
