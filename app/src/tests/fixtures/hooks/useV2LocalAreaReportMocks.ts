@@ -125,3 +125,18 @@ export function pageRerun(
 ): ReportRerun {
   return { state, rerun: vi.fn(rerun) };
 }
+
+/** The page's re-run while its reports calculate. */
+export function runningPageRerunState(): ReportRerunState {
+  return { status: 'running', force: false, startedAt: Date.now() };
+}
+
+/** An earlier page re-run that failed, before the reader asked again. */
+export const EARLIER_PAGE_RERUN_FAILURE: ReportRerunState = {
+  status: 'failed',
+  force: false,
+  message: 'An earlier re-run failed.',
+};
+
+/** API v1 refusing the page's re-run request. */
+export const PAGE_RERUN_REFUSAL_MESSAGE = 'The report could not be run again.';

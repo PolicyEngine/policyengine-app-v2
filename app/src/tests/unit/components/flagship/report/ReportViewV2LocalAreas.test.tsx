@@ -73,9 +73,7 @@ function renderV2UKReport(shown: V2EconomyReportItem = ukNationalReport()) {
   vi.stubGlobal('fetch', fetchStub);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
-    <QueryClientProvider client={queryClient}>
-      {reportView(shown)}
-    </QueryClientProvider>,
+    <QueryClientProvider client={queryClient}>{reportView(shown)}</QueryClientProvider>,
     'uk'
   );
   const showYear = (shown: V2EconomyReportItem, year: string) =>

@@ -22,8 +22,10 @@ import {
   ukNationalReport,
   WITHHELD_CONSTITUENCY_CODES,
 } from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
+import { v2BudgetWindowReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   calculatingLocalAreaReport,
+  EARLIER_PAGE_RERUN_FAILURE,
   failedLocalAreaReport,
   failedOlderLocalAreaReport,
   LOCAL_AREA_FAILURE_MESSAGE,
@@ -34,8 +36,10 @@ import {
   NEW_LOCAL_AREA_RUN_ID,
   olderNationalReport,
   PAGE_RERUN_FAILURE_MESSAGE,
+  PAGE_RERUN_REFUSAL_MESSAGE,
   pageRerun,
   runListOf,
+  runningPageRerunState,
   SEARCH_FAILURE_MESSAGE,
   UK_NEWER_VERSIONS,
   UK_OLDER_VERSIONS,
@@ -81,6 +85,16 @@ function wrapperFor(queryClient: QueryClient) {
   return function QueryWrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   };
+}
+
+/** Presses the older-versions notice's button, which re-runs the page and then the local areas. */
+async function clickRerunBoth(result: { current: ReturnType<typeof useV2LocalAreaReport> }) {
+  await act(async () => {
+    const blocked = result.current.blocked;
+    if (blocked?.reason === 'older_versions') {
+      blocked.rerun?.();
+    }
+  });
 }
 
 /** The search finds the local-area report, whose run succeeded on the national run's versions. */
@@ -266,18 +280,21 @@ describe('useV2LocalAreaReport', () => {
       return calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID);
     });
     const national = olderNationalReport();
-    const { result } = renderHook(
-      () => useV2LocalAreaReport({ national, enabled: true, nationalRerun }),
-      { wrapper: wrapperFor(createQueryClient()) }
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national, enabled: true, nationalRerun },
+        wrapper: wrapperFor(createQueryClient()),
+      }
     );
     await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
 
     // When
-    await act(async () => {
-      const blocked = result.current.blocked;
-      if (blocked?.reason === 'older_versions') {
-        blocked.rerun?.();
-      }
+    await clickRerunBoth(result);
+    rerender({
+      national,
+      enabled: true,
+      nationalRerun: { ...nationalRerun, state: runningPageRerunState() },
     });
 
     // Then
@@ -661,5 +678,178 @@ describe('useV2LocalAreaReport', () => {
       result.current.breakdown.retry();
     });
     await waitFor(() => expect(startedRerun.rerun).toHaveBeenCalledTimes(2));
+  });
+
+  test('given the page visited again after its re-run stopped then the older-versions notice shows again', async () => {
+    // Given: the re-run of both was asked for on an earlier visit.
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    const national = olderNationalReport();
+    const queryClient = createQueryClient();
+    const nationalRerun = pageRerun();
+    const firstVisit = renderHook((input: V2LocalAreaReportInput) => useV2LocalAreaReport(input), {
+      initialProps: { national, enabled: true, nationalRerun },
+      wrapper: wrapperFor(queryClient),
+    });
+    await waitFor(() => expect(firstVisit.result.current.blocked?.reason).toBe('older_versions'));
+    await clickRerunBoth(firstVisit.result);
+    firstVisit.rerender({
+      national,
+      enabled: true,
+      nationalRerun: { ...nationalRerun, state: runningPageRerunState() },
+    });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    firstVisit.unmount();
+
+    // When: the page opens again on the same older run, with no re-run under way.
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national, enabled: true, nationalRerun: pageRerun() }),
+      { wrapper: wrapperFor(queryClient) }
+    );
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.blocked).toMatchObject({
+        reason: 'older_versions',
+        rerun: expect.any(Function),
+      })
+    );
+  });
+
+  test('given the page’s re-run still calculates then the tab’s bar moves with the clock', async () => {
+    // Given
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    const national = olderNationalReport();
+    const nationalRerun = pageRerun();
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national, enabled: true, nationalRerun },
+        wrapper: wrapperFor(createQueryClient()),
+      }
+    );
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+    await clickRerunBoth(result);
+    rerender({
+      national,
+      enabled: true,
+      nationalRerun: { ...nationalRerun, state: runningPageRerunState() },
+    });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    const progressBefore = result.current.breakdown.progress ?? 0;
+
+    // When
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+
+    // Then
+    expect(result.current.breakdown.status).toBe('computing');
+    expect(result.current.breakdown.progress ?? 0).toBeGreaterThan(progressBefore);
+  });
+
+  test('given the page’s re-run calculates past the time limit then the tab shows the time limit’s error, and Retry asks again', async () => {
+    // Given
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    const national = olderNationalReport();
+    const nationalRerun = pageRerun();
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national, enabled: true, nationalRerun },
+        wrapper: wrapperFor(createQueryClient()),
+      }
+    );
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+    await clickRerunBoth(result);
+    rerender({
+      national,
+      enabled: true,
+      nationalRerun: { ...nationalRerun, state: runningPageRerunState() },
+    });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+
+    // When
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(
+        UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS + LOCAL_AREA_POLL_INTERVAL_MS
+      );
+    });
+
+    // Then
+    expect(result.current.breakdown.status).toBe('error');
+    expect(result.current.breakdown.error).toBe(LOCAL_AREA_TIME_LIMIT_MESSAGE);
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+    await waitFor(() => expect(nationalRerun.rerun).toHaveBeenCalledTimes(2));
+  });
+
+  test('given an earlier page re-run failed then asking again shows the new re-run’s progress, not the old failure', async () => {
+    // Given: the page's last re-run failed, and the new one has not answered yet.
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    const national = olderNationalReport();
+    const nationalRerun = pageRerun(() => new Promise<void>(() => {}), EARLIER_PAGE_RERUN_FAILURE);
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national, enabled: true, nationalRerun }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+
+    // When
+    await clickRerunBoth(result);
+
+    // Then
+    await waitFor(() => expect(result.current.breakdown.status).toBe('computing'));
+    expect(result.current.breakdown.error).toBeUndefined();
+  });
+
+  test('given API v1 refuses the page’s re-run then the tab shows its message, and Retry asks again', async () => {
+    // Given
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    const national = olderNationalReport();
+    const nationalRerun = pageRerun(async () => {
+      throw new V2ApiError(409, PAGE_RERUN_REFUSAL_MESSAGE);
+    });
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national, enabled: true, nationalRerun }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+
+    // When
+    await clickRerunBoth(result);
+
+    // Then
+    await waitFor(() => expect(result.current.breakdown.error).toBe(PAGE_RERUN_REFUSAL_MESSAGE));
+    expect(mockSubmit).not.toHaveBeenCalled();
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+    await waitFor(() => expect(nationalRerun.rerun).toHaveBeenCalledTimes(2));
+  });
+
+  test('given API v1 answers a local-area run of another kind then Retry reads it again', async () => {
+    // Given
+    localAreaRunFound();
+    mockFetchReport.mockResolvedValue(v2BudgetWindowReport());
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: ukNationalReport(), enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('error'));
+    const readsBeforeRetry = mockFetchReport.mock.calls.length;
+
+    // When
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+
+    // Then
+    await waitFor(() =>
+      expect(mockFetchReport.mock.calls.length).toBeGreaterThan(readsBeforeRetry)
+    );
   });
 });
