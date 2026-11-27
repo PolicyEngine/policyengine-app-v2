@@ -26,7 +26,7 @@ import type { RunStage } from '@/types/calculation';
  *
  * Reports never choose a dataset: each simulation uses its region's
  * default dataset in the catalog version it runs on, which comes from
- * PolicyEngine.py's release.
+ * .py's release.
  */
 
 type Schemas = components['schemas'];

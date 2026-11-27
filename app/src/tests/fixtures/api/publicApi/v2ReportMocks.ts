@@ -25,7 +25,7 @@ export const V2_BUDGET_WINDOW_RUN_ID = '6b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0d';
 /** The simulation runs the report's run compared. */
 export const V2_BASELINE_SIMULATION_RUN_ID = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
 export const V2_REFORM_SIMULATION_RUN_ID = '0b1c2d3e-4f5a-4b6c-9d8e-9f0a1b2c3d4e';
-/** The PolicyEngine.py version the report ran on. */
+/** The .py version the report ran on. */
 export const V2_POLICYENGINE_VERSION = '4.18.11';
 /** The country package version the report ran on. */
 export const V2_COUNTRY_PACKAGE_VERSION = '1.420.0';

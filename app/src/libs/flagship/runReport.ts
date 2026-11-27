@@ -215,7 +215,7 @@ export interface RunReportBaseline {
 
 /** What a run on the v2 routes needs from the model catalog v3 loads on demand. */
 export interface V2ReportRunContext {
-  /** The loaded catalog version (its PolicyEngine.py version and model); null until it loads. */
+  /** The loaded catalog version (its .py version and model); null until it loads. */
   catalog: V2CatalogReference | null | undefined;
   /** The country's regions as the catalog lists them (`economy_options.region`). */
   regions: readonly Pick<MetadataRegionEntry, 'name' | 'label' | 'type'>[];

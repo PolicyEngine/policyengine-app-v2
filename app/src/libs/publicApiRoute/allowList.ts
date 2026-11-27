@@ -75,9 +75,10 @@ function operation(
 }
 
 /**
- * Every Public API operation the calculator sends (app/src/api/), checked
- * against the code on 2026-11-09. Add an operation here when the
- * calculator starts calling a new one.
+ * Every API v1 operation the calculator sends (app/src/api/), checked
+ * against the code on 2026-11-09, with the v2 report operations added on
+ * 2026-11-28. Add an operation here when the calculator starts calling a
+ * new one.
  */
 export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Country metadata (api/metadata.ts).
