@@ -49,7 +49,7 @@ describe('rerunV2Report', () => {
     const [request] = requestsTo(fetchStub, runsPath(RERUN_REPORT_ID));
     expect(request.searchParams.get('country_id')).toBe('us');
     expect((fetchStub.mock.calls[0][0] as Request).method).toBe('POST');
-    expect(await onlyRequestBody(fetchStub)).toEqual({});
+    expect(await onlyRequestBody(fetchStub)).toEqual({ force: false, include_cliffs: false });
     expect(report.kind).toBe('economy');
     expect(report.run?.id).toBe(CURRENT_RUN_ID);
   });
@@ -65,7 +65,7 @@ describe('rerunV2Report', () => {
     await rerunV2Report('us', RERUN_REPORT_ID, { force: true });
 
     // Then
-    expect(await onlyRequestBody(fetchStub)).toEqual({ force: true });
+    expect(await onlyRequestBody(fetchStub)).toEqual({ force: true, include_cliffs: false });
   });
 
   test('given a budget-window report then it answers the window with its new run', async () => {
