@@ -8,10 +8,10 @@ import {
   fetchV2Report,
   type V2ReportItem,
 } from '@/api/v2Reports';
-import type { ReportRerunState } from '@/components/flagship/report/ReportRerunNotice';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
-import { useV2Credentials } from '@/libs/auth/useV2UserClient';
+import { useV2SessionCredentials } from '@/libs/auth/useV2UserClient';
+import type { RunStage } from '@/types/calculation';
 
 /** How often a re-run's new runs are read again while they calculate. */
 const RERUN_POLL_MS = 3000;
@@ -70,6 +70,25 @@ function progressDetail(progress: readonly RunProgress[]): string | undefined {
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
+/** Where the page's re-run stands. */
+export type ReportRerunState =
+  /** None asked for, or the last one finished and its results show. */
+  | { status: 'idle' }
+  /** Its runs calculate; the earlier results stay on the page meanwhile. */
+  | {
+      status: 'running';
+      force: boolean;
+      /** The versions it calculates on; unknown until API v1 answers, if the page never read them. */
+      versions?: V2PackageVersions;
+      /** One line under the bar, for example how many of a budget window's years are done. */
+      detail?: string;
+      runStage?: RunStage;
+      /** When its run started (epoch ms). */
+      startedAt?: number;
+    }
+  /** One of its runs failed, or could not start; the earlier results stay. */
+  | { status: 'failed'; force: boolean; message: string };
+
 interface PendingRerun {
   force: boolean;
   /** Each report's new run, by report ID. */
@@ -115,7 +134,7 @@ export function useV2PageRerun({
   state: ReportRerunState;
   rerun: (options: { force: boolean }) => Promise<void>;
 } {
-  const credentials = useV2Credentials();
+  const credentials = useV2SessionCredentials();
   const client = useMemo(() => createPublicApiClient({ credentials }), [credentials]);
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState<{ force: boolean } | null>(null);
@@ -160,7 +179,7 @@ export function useV2PageRerun({
         setStarting(null);
       }
     },
-    [reportIds, countryId, client, queryClient, currentVersions]
+    [reportIds, countryId, client, queryClient]
   );
 
   const pendingRuns = pending ? Object.entries(pending.runs) : [];

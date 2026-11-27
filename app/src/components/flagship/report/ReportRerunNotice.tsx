@@ -1,31 +1,11 @@
 import { useId } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
-import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import type { ReportRerunState } from '@/hooks/useV2PageRerun';
 import { runVersionsText, type RerunOffer } from '@/libs/flagship/reportRunVersions';
-import type { RunStage } from '@/types/calculation';
-
-/** Where the page's re-run stands. */
-export type ReportRerunState =
-  /** None asked for, or the last one finished and its results show. */
-  | { status: 'idle' }
-  /** Its runs calculate; the earlier results stay on the page meanwhile. */
-  | {
-      status: 'running';
-      force: boolean;
-      /** The versions it calculates on; unknown until API v1 answers, if the page never read them. */
-      versions?: V2PackageVersions;
-      /** One line under the bar, e.g. how many of a budget window's years are done. */
-      detail?: string;
-      runStage?: RunStage;
-      /** When its run started (epoch ms). */
-      startedAt?: number;
-    }
-  /** One of its runs failed, or could not start; the earlier results stay. */
-  | { status: 'failed'; force: boolean; message: string };
 
 interface ReportRerunNoticeProps {
   countryId: string;

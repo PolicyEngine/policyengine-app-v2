@@ -5,7 +5,7 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
-import { useV2Credentials } from '@/libs/auth/useV2UserClient';
+import { useV2SessionCredentials } from '@/libs/auth/useV2UserClient';
 import {
   jsonResponse,
   requestsTo,
@@ -128,10 +128,10 @@ describe('useIsAdminUser', () => {
   });
 });
 
-describe('useV2Credentials', () => {
+describe('useV2SessionCredentials', () => {
   test('given a signed-in session then requests carry its access token', async () => {
     // When
-    const { result } = renderHook(() => useV2Credentials(), {
+    const { result } = renderHook(() => useV2SessionCredentials(), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
@@ -144,7 +144,7 @@ describe('useV2Credentials', () => {
 
   test('given a signed-out reader in the US then requests name this browser’s user', () => {
     // When
-    const { result } = renderHook(() => useV2Credentials(), {
+    const { result } = renderHook(() => useV2SessionCredentials(), {
       wrapper: wrapperFor(makeAuthValue()),
     });
 
@@ -154,7 +154,7 @@ describe('useV2Credentials', () => {
 
   test('given sign-in turned off then requests carry no credential', () => {
     // When
-    const { result } = renderHook(() => useV2Credentials(), {
+    const { result } = renderHook(() => useV2SessionCredentials(), {
       wrapper: wrapperFor(makeAuthValue({ status: 'disabled' })),
     });
 

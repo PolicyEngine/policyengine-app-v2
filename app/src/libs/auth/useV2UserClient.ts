@@ -12,7 +12,7 @@ import { getBrowserUserId } from './browserUser';
  * nothing is saved to the API, so no browser user is made and requests
  * carry no credential.
  */
-export function useV2Credentials(): V2Credentials {
+export function useV2SessionCredentials(): V2Credentials {
   const { status, getAccessToken } = useAuthStatus();
   const countryId = useCountryContext();
   const browserUserId =
@@ -28,8 +28,8 @@ export function useV2Credentials(): V2Credentials {
   );
 }
 
-/** A PolicyEngine API client for this session, sent with useV2Credentials' credential. */
+/** A PolicyEngine API client for this session, sent with useV2SessionCredentials' credential. */
 export function useV2UserClient(): V2UserClient {
-  const credentials = useV2Credentials();
+  const credentials = useV2SessionCredentials();
   return useMemo(() => createV2UserClient({ credentials }), [credentials]);
 }
