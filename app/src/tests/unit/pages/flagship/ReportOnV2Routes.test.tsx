@@ -181,6 +181,22 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     ).not.toBeInTheDocument();
   });
 
+  test("given a nationwide v2 report then its district card promises no state's run", async () => {
+    // Given: a nationwide US report, whose result holds no districts
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2EconomyReport({ region_code: 'us' }))),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then: v2 reports run no state for their districts, so the card says nothing of it
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.queryByText(/Each state.s districts come from a run/)).not.toBeInTheDocument();
+  });
+
   test('given a link to no report then it says the report is not found', async () => {
     // Given
     stubPublicApiFetch({
