@@ -3,6 +3,7 @@ import { districtsOf } from '@/adapters/congressional-district/congressionalDist
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CongressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { useCongressionalDistrictData } from '@/contexts/CongressionalDistrictDataContext';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useStateDistrictRuns, type StateDistrictRuns } from '@/hooks/useStateDistrictRuns';
 import type { USCongressionalDistrictBreakdownItem } from '@/types/metadata/ReportOutputSocietyWideByCongressionalDistrict';
 
@@ -33,20 +34,27 @@ const NO_STATES: string[] = [];
  * on the nationwide result, so a district reads the same as in its state's
  * report. Any other scope has none. Reads the report's scope, policies
  * and year from the CongressionalDistrictDataProvider around it.
+ *
+ * On a v2 report (ReportCalculationRoutesContext 'v2') the policies are v2
+ * policies, which the states' v1 runs cannot take: a nationwide report
+ * maps the districts its own result holds, as a state report does, and
+ * runs no state.
  */
 export function useCongressionalDistrictImpacts(
   output: SocietyWideReportOutput | null | undefined
 ): CongressionalDistrictImpacts {
   const { scope, reformPolicyId, baselinePolicyId, year } = useCongressionalDistrictData();
-  const nationwide = scope === 'nationwide';
-  // Only a nationwide report looks its states up; any other sends nothing.
-  const runs = useStateDistrictRuns(nationwide ? { reformPolicyId, baselinePolicyId, year } : {});
+  const routes = useReportCalculationRoutes();
+  // Only a nationwide v1 report looks its states up; any other sends nothing.
+  const runsStates = scope === 'nationwide' && routes === 'v1';
+  const runs = useStateDistrictRuns(runsStates ? { reformPolicyId, baselinePolicyId, year } : {});
   const ownDistricts = useMemo(
-    () => (scope === 'state' ? districtsOf(output) : null),
-    [scope, output]
+    () =>
+      scope === 'state' || (scope === 'nationwide' && !runsStates) ? districtsOf(output) : null,
+    [scope, runsStates, output]
   );
 
-  if (nationwide) {
+  if (runsStates) {
     return {
       scope,
       districts: runs.completedCount > 0 ? runs.districts : null,
