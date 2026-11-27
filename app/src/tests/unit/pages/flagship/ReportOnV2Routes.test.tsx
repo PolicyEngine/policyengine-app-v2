@@ -155,6 +155,32 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(await screen.findByText(/The policy changes an unknown parameter/)).toBeInTheDocument();
   });
 
+  test('given a v2 report with no run then it says it has not been calculated, not that something went wrong', async () => {
+    // Given: a report the one-time migration created, which no run has calculated
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(v2EconomyReport({ status: 'not_run', run: null, result: null }))
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'This report has not been calculated yet, on this or any earlier model version.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Something went wrong/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /try again|run the report/i })
+    ).not.toBeInTheDocument();
+  });
+
   test('given a link to no report then it says the report is not found', async () => {
     // Given
     stubPublicApiFetch({
