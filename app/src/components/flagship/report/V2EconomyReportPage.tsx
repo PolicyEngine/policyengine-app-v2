@@ -48,7 +48,11 @@ import {
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { comparisonReports, sessionYearReports } from '@/libs/flagship/comparisonReports';
+import {
+  comparisonReports,
+  sessionShownRuns,
+  sessionYearReports,
+} from '@/libs/flagship/comparisonReports';
 import {
   isUntitledReform,
   reportYearLabel,
@@ -142,9 +146,18 @@ interface V2EconomyReportPageProps {
  */
 export default function V2EconomyReportPage({ link, reportId, shared }: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
-  // The run each report on the page is read by once the reader has run
-  // them again; until then, API v1's default run.
-  const [shownRuns, setShownRuns] = useState<Record<string, string>>({});
+  // The run each report on the page is read by: the run its first read
+  // answered, or the one a re-run switched it to (useV2ReportPageRerun);
+  // until then, API v1's default run. They last the session, so the page
+  // opened again reads the same runs.
+  const [shownRuns, setShownRuns] = useState<Record<string, string>>(
+    () => sessionShownRuns.get(reportId) ?? {}
+  );
+  useEffect(() => {
+    if (Object.keys(shownRuns).length > 0) {
+      sessionShownRuns.set(reportId, shownRuns);
+    }
+  }, [reportId, shownRuns]);
   const economy = useV2EconomyReport(countryId, reportId, { runId: shownRuns[reportId] });
   const report = economy.report;
   const state = economy.state;
@@ -431,7 +444,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           alignItems: 'center',
         }}
       >
-        {state?.status === 'pending' || rerunState.status === 'running' ? (
+        {!choosingRun && (state?.status === 'pending' || rerunState.status === 'running') ? (
           <RunProgress
             title={
               regionLabel

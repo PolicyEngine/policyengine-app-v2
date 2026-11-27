@@ -91,6 +91,12 @@ export type ReportRerunState =
   /** One of its runs failed, or could not start; the earlier results stay. */
   | { status: 'failed'; force: boolean; message: string };
 
+/** When a run started, for the progress clock: a joined run's own start, not the request's. */
+function runStart(run: { started_at: string | null; created_at: string } | null): number {
+  const started = Date.parse(run?.started_at ?? run?.created_at ?? '');
+  return Number.isFinite(started) ? started : Date.now();
+}
+
 interface PendingRerun {
   force: boolean;
   /** Each report's new run, by report ID. */
@@ -139,6 +145,12 @@ export function useV2PageRerun({
 }: UseV2PageRerunInput): {
   state: ReportRerunState;
   rerun: (options: { force: boolean }) => Promise<void>;
+  /**
+   * Follows runs already under way, by report ID, as a re-run's, with each
+   * report read by its run: the reader's own newest run, still calculating
+   * when the page opens.
+   */
+  follow: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
 } {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
@@ -147,6 +159,9 @@ export function useV2PageRerun({
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
   succeeded.current = onRerunSucceeded;
+  // One re-run at a time: a second call while one starts or calculates
+  // would post again, and its outcome could outrank the first's.
+  const inFlight = useRef(false);
   // The run history lists the new runs as soon as they exist, and again
   // once they end, whether they succeeded or failed.
   const refreshRunLists = useCallback(
@@ -160,9 +175,10 @@ export function useV2PageRerun({
 
   const rerun = useCallback(
     async ({ force }: { force: boolean }) => {
-      if (reportIds.length === 0) {
+      if (reportIds.length === 0 || inFlight.current) {
         return;
       }
+      inFlight.current = true;
       setFailure(null);
       setPending(null);
       setStarting({ force });
@@ -184,9 +200,15 @@ export function useV2PageRerun({
             answer
           );
         });
-        setPending({ force, runs, versions: answers[0].current_versions, startedAt: Date.now() });
+        setPending({
+          force,
+          runs,
+          versions: answers[0].current_versions,
+          startedAt: runStart(answers[0].run),
+        });
         refreshRunLists(reportIds);
       } catch (error) {
+        inFlight.current = false;
         // Some requests may have started runs before one was refused.
         refreshRunLists(reportIds);
         setFailure({
@@ -199,6 +221,30 @@ export function useV2PageRerun({
       }
     },
     [reportIds, countryId, client, queryClient, refreshRunLists]
+  );
+
+  const follow = useCallback(
+    (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => {
+      const [firstReport] = Object.values(reports);
+      if (inFlight.current || !firstReport) {
+        return;
+      }
+      inFlight.current = true;
+      for (const [reportId, runId] of Object.entries(runs)) {
+        const key = v2ReportQueryKeys.report(countryId, reportId, runId);
+        if (reports[reportId] && !queryClient.getQueryData(key)) {
+          queryClient.setQueryData(key, reports[reportId]);
+        }
+      }
+      setFailure(null);
+      setPending({
+        force: false,
+        runs,
+        versions: firstReport.current_versions,
+        startedAt: runStart(firstReport.run),
+      });
+    },
+    [countryId, queryClient]
   );
 
   const pendingRuns = pending ? Object.entries(pending.runs) : [];
@@ -234,6 +280,7 @@ export function useV2PageRerun({
       return;
     }
     if (failedRun) {
+      inFlight.current = false;
       setFailure({ force: pending.force, message: failedRun.message });
       setPending(null);
       refreshRunLists(Object.keys(pending.runs));
@@ -245,6 +292,7 @@ export function useV2PageRerun({
           reports[reportId] = report;
         }
       });
+      inFlight.current = false;
       setPending(null);
       refreshRunLists(Object.keys(pending.runs));
       succeeded.current(pending.runs, reports);
@@ -273,5 +321,5 @@ export function useV2PageRerun({
             : { status: 'idle' },
     [failure, pending, detail, starting, currentVersions]
   );
-  return { state, rerun };
+  return { state, rerun, follow };
 }

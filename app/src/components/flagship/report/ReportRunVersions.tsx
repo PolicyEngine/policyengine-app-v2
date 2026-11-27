@@ -43,7 +43,7 @@ function RunHistoryEntry({
   countryId: string;
 }) {
   const parts = [
-    runDateText(run.created_at, countryId),
+    runDateText(run.completed_at ?? run.created_at, countryId),
     runStatusLabel(run.status),
     runVersionsText(run, countryId) ?? 'Versions not recorded',
   ];

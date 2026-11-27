@@ -44,8 +44,8 @@ export interface V2ReportPageRerun {
    */
   reportRerun: ReportRerun;
   /**
-   * The reader's newest run failed and the page is still finding whether
-   * an earlier one succeeded; it shows that instead of the failure.
+   * The reader's newest run hasn't succeeded, and the page is still
+   * choosing which run to show: an earlier one that succeeded, if any.
    */
   choosingRun: boolean;
 }
@@ -60,7 +60,8 @@ const FAILED_RUN_MESSAGE = 'The calculation failed.';
  * report it shows, which, once all have succeeded, hands the window's and
  * other years' new reads to their views and switches the page's reads.
  * It also pins the page to the run its first read answered, or, when the
- * reader's newest run failed, to their newest succeeded run.
+ * reader's newest run hasn't succeeded, to their newest earlier run that
+ * did, following the newest one if it is still calculating.
  */
 export function useV2ReportPageRerun({
   countryId,
@@ -96,41 +97,55 @@ export function useV2ReportPageRerun({
   // run that read answered. A later read without a run would answer the
   // reader's newest requested run, which a re-run's request changes to the
   // pending one, and move the page away from the results it shows. When
-  // that newest run failed, the page reads the reader's newest succeeded
-  // run instead, with the failure above it.
+  // that newest run hasn't succeeded, the page reads the reader's newest
+  // run from before it that did, if any: with the failure above it, or,
+  // for a run still calculating, following it as a re-run until it ends.
   const answeredRun = report?.run ?? null;
-  const answeredFailed = answeredRun?.status === 'failed';
+  const answeredUnfinished = !!answeredRun && answeredRun.status !== 'succeeded';
   const runListSettled = !!runList.data || runList.isError;
+  const { follow } = pageRerun;
   useEffect(() => {
     if (shownRunId || !report || !answeredRun) {
       return;
     }
-    if (answeredFailed) {
+    if (answeredUnfinished) {
       if (!runListSettled) {
         return;
       }
-      const succeededRun = runList.data?.items.find((run) => run.status === 'succeeded');
-      if (succeededRun) {
-        setNewestRunFailure(answeredRun.error_message || FAILED_RUN_MESSAGE);
-        setShownRuns((current) => ({ ...current, [reportId]: succeededRun.id }));
+      const runs = runList.data?.items ?? [];
+      const answeredIndex = runs.findIndex((run) => run.id === answeredRun.id);
+      const earlierRun = runs.slice(answeredIndex + 1).find((run) => run.status === 'succeeded');
+      if (earlierRun) {
+        setShownRuns((current) => ({ ...current, [reportId]: earlierRun.id }));
+        if (answeredRun.status === 'failed') {
+          setNewestRunFailure(answeredRun.error_message || FAILED_RUN_MESSAGE);
+        } else {
+          follow({ [reportId]: answeredRun.id }, { [reportId]: report });
+        }
         return;
       }
     }
-    queryClient.setQueryData(v2ReportQueryKeys.report(countryId, reportId, answeredRun.id), report);
+    // The read by its run starts from this answer, unless it holds a newer one.
+    const byRunKey = v2ReportQueryKeys.report(countryId, reportId, answeredRun.id);
+    if (!queryClient.getQueryData(byRunKey)) {
+      queryClient.setQueryData(byRunKey, report);
+    }
     setShownRuns((current) => ({ ...current, [reportId]: answeredRun.id }));
   }, [
     shownRunId,
     report,
     answeredRun,
-    answeredFailed,
+    answeredUnfinished,
     runListSettled,
     runList.data,
+    follow,
     queryClient,
     countryId,
     reportId,
     setShownRuns,
   ]);
-  const choosingRun = !shownRunId && answeredFailed && !runListSettled;
+  // Until it has chosen, the page shows it is loading, not the unfinished run.
+  const choosingRun = !shownRunId && answeredUnfinished;
 
   const { state: pageRerunState, rerun: pageRerunCall } = pageRerun;
   const rerun = useCallback(

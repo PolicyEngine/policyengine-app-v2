@@ -112,10 +112,27 @@ export const sessionYearReports = {
   },
 };
 
+const shownRunsByPage = new Map<string, Record<string, string>>();
+
+/**
+ * The runs a report page reads its reports by, by report ID, kept by the
+ * page's own report for this session: the page opened again reads them,
+ * not the first visit's cached reads, which a re-run has moved on from.
+ */
+export const sessionShownRuns = {
+  get(pageReportId: string): Record<string, string> | undefined {
+    return shownRunsByPage.get(pageReportId);
+  },
+  set(pageReportId: string, shownRuns: Record<string, string>): void {
+    shownRunsByPage.set(pageReportId, shownRuns);
+  },
+};
+
 /** Forgets every comparison's reports: when a signed-in session ends, and between tests. */
 export function forgetComparisonReports(): void {
   budgetWindows.clear();
   years.clear();
   replacedReports.clear();
   keptYearReports.clear();
+  shownRunsByPage.clear();
 }
