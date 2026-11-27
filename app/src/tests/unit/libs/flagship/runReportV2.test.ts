@@ -27,6 +27,7 @@ import {
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import type { MetadataRegionEntry } from '@/types/metadata';
 
 const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
@@ -124,7 +125,7 @@ async function bodiesTo(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: 
   const requests = fetchStub.mock.calls
     .map(([input]) => input)
     .filter((input): input is Request => input instanceof Request)
-    .filter((request) => new URL(request.url).pathname === path);
+    .filter((request) => publicApiPathOf(new URL(request.url)) === path);
   return Promise.all(requests.map((request) => request.clone().json()));
 }
 
@@ -172,6 +173,7 @@ describe('runFlagshipReport on the v2 routes', () => {
         region_code: 'state/ca',
         baseline: {},
         reform: { policy_id: V2_REFORM_POLICY_ID },
+        include_cliffs: false,
       },
     ]);
     expect(store.create).toHaveBeenCalledWith(
@@ -235,8 +237,8 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(bodies.find((body) => body.kind === 'budget_window')).toEqual({
       kind: 'budget_window',
       country_id: 'us',
-      start_year: 2026,
-      window_size: 10,
+      year: 2026,
+      budget_window_size: 10,
       region_code: 'state/ca',
       baseline: {},
       reform: { policy_id: V2_REFORM_POLICY_ID },

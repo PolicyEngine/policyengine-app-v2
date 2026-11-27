@@ -20,6 +20,7 @@ import {
   v2ErrorBody,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2', so parameters load on demand from the catalog. */
@@ -47,7 +48,7 @@ const parametersRoute = (url: URL) =>
 async function bodiesTo(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: string) {
   const requests = fetchStub.mock.calls
     .map(([input]) => input as Request)
-    .filter((request) => new URL(request.url).pathname === path);
+    .filter((request) => publicApiPathOf(new URL(request.url)) === path);
   return Promise.all(requests.map((request) => request.clone().json()));
 }
 
@@ -85,6 +86,7 @@ describe('useV2BillEconomy', () => {
         region_code: 'state/ca',
         baseline: {},
         reform: { policy_id: V2_REFORM_POLICY_ID },
+        include_cliffs: false,
       },
     ]);
     const [policyBody] = await bodiesTo(fetchStub, '/v2/policies');
