@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
 import {
@@ -9,7 +9,6 @@ import {
 } from '@/api/v2Reports';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { useV2ReportClient, v2ReportQueryKeys } from '@/hooks/useV2Reports';
-import type { RunStage } from '@/types/calculation';
 
 /** How often a re-run's new runs are read again while they calculate. */
 const RERUN_POLL_MS = 3000;
@@ -86,7 +85,6 @@ export type ReportRerunState =
       versions?: V2PackageVersions;
       /** One line under the bar, for example how many of a budget window's years are done. */
       detail?: string;
-      runStage?: RunStage;
       /** When its run started (epoch ms). */
       startedAt?: number;
     }
@@ -243,18 +241,25 @@ export function useV2PageRerun({
     // allSucceeded turns true, and only once, since it clears pending.
   }, [pending, failedRun, allSucceeded, queryClient, countryId]);
 
-  const state: ReportRerunState = failure
-    ? { status: 'failed', ...failure }
-    : pending
-      ? {
-          status: 'running',
-          force: pending.force,
-          versions: pending.versions,
-          detail: progressDetail(progress),
-          startedAt: pending.startedAt,
-        }
-      : starting
-        ? { status: 'running', force: starting.force, versions: currentVersions }
-        : { status: 'idle' };
+  const detail = pending ? progressDetail(progress) : undefined;
+  // One object while nothing changes, so the views reading the page's
+  // ReportRerunContext re-render only when the re-run moves.
+  const state = useMemo<ReportRerunState>(
+    () =>
+      failure
+        ? { status: 'failed', ...failure }
+        : pending
+          ? {
+              status: 'running',
+              force: pending.force,
+              versions: pending.versions,
+              detail,
+              startedAt: pending.startedAt,
+            }
+          : starting
+            ? { status: 'running', force: starting.force, versions: currentVersions }
+            : { status: 'idle' },
+    [failure, pending, detail, starting, currentVersions]
+  );
   return { state, rerun };
 }

@@ -77,7 +77,7 @@ export const v2ReportQueryKeys = {
 };
 
 /**
- * The Public API client for `/v2/reports` reads, sent as the session's
+ * The API v1 client for `/v2/reports` reads, sent as the session's
  * user. API v1 answers a read without a run ID with the requesting user's
  * newest recorded run, so a reader keeps seeing their own run rather than
  * a newer one someone else started; a read that names nobody would get the

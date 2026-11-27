@@ -26,7 +26,7 @@ import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { KeptBudgetWindowContext, type KeptBudgetWindow } from '@/contexts/KeptBudgetWindowContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
-import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
+import { ReportRerunContext } from '@/contexts/ReportRerunContext';
 import { ShownReportRunsContext } from '@/contexts/ShownReportRunsContext';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -37,11 +37,9 @@ import {
   type SharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
-import { useV2PageRerun } from '@/hooks/useV2PageRerun';
+import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
-import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import {
-  seedRerunReads,
   useV2BudgetWindow,
   useV2EconomyReport,
   useV2ReportYearEconomies,
@@ -58,7 +56,6 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
-import { rerunOffer } from '@/libs/flagship/reportRunVersions';
 import {
   readReportMeta,
   reportMetaFromRecord,
@@ -349,40 +346,18 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     comparison && budgetWindow && windowYears.length > 1
       ? comparisonReports.budgetWindow(comparison, budgetWindow, keptWindowReportId)
       : undefined;
-  const shownReportIds = useMemo(
-    () => [
-      reportId,
-      ...(windowReportId ? [windowReportId] : []),
-      ...Object.values(JSON.parse(knownYearKey) as Record<string, string>).filter(Boolean),
-    ],
-    [reportId, windowReportId, knownYearKey]
-  );
-  const runList = useV2ReportRuns(countryId, report ? reportId : undefined);
-  const isAdmin = useIsAdminUser();
-  const pageRerun = useV2PageRerun({
+  const { runList, offer, reportRerun } = useV2ReportPageRerun({
     countryId,
-    reportIds: shownReportIds,
-    currentVersions: report?.current_versions,
-    onRerunSucceeded: (runs, reports) => {
-      if (comparison) {
-        seedRerunReads(queryClient, { comparison, span: budgetWindow, runs, reports });
-      }
-      setShownRuns((current) => ({ ...current, ...runs }));
-    },
+    reportId,
+    report,
+    otherReportIds: [
+      ...(windowReportId ? [windowReportId] : []),
+      ...Object.values(knownYearReports).filter(Boolean),
+    ],
+    comparison,
+    budgetWindow,
+    setShownRuns,
   });
-  const { state: rerunState, rerun } = pageRerun;
-  const reportRerun = useMemo<ReportRerun>(
-    () => ({ state: rerunState, rerun }),
-    [rerunState, rerun]
-  );
-  const offer = report
-    ? rerunOffer({
-        shownRun: report.run,
-        runs: runList.data?.items,
-        currentVersions: report.current_versions,
-        isAdmin,
-      })
-    : ({ kind: 'none' } as const);
 
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
@@ -630,10 +605,10 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
                 <ReportRerunNotice
                   countryId={countryId}
                   offer={offer}
-                  rerun={pageRerun.state}
+                  rerun={reportRerun.state}
                   expectedMs={getDurationForRegion(countryId, region)}
                   // A refusal shows in the notice, from the re-run's state.
-                  onRerun={(options) => void pageRerun.rerun(options).catch(() => undefined)}
+                  onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
                 />
               }
               calibration={calibration}

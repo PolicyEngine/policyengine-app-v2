@@ -98,7 +98,6 @@ export default function ReportRerunNotice({
               : 'Recalculating on the current version of the model'
           }
           detail={rerun.detail}
-          runStage={rerun.runStage}
           expectedMs={expectedMs}
           startedAt={rerun.startedAt}
         />
