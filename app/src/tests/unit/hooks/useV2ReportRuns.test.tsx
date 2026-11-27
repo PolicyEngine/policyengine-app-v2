@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
+import { LocationProvider } from '@/contexts/LocationContext';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
@@ -27,12 +28,14 @@ import {
 
 const RUNS_PATH = `/v2/reports/${RERUN_REPORT_ID}/runs`;
 
-function wrapperFor(auth: AuthContextValue, countryId = 'us') {
+function wrapperFor(auth: AuthContextValue, countryId = 'us', pathname = '/us/report/1') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
-        <CountryProvider value={countryId as 'us'}>{children}</CountryProvider>
+        <LocationProvider value={{ pathname, search: '' }}>
+          <CountryProvider value={countryId as 'us'}>{children}</CountryProvider>
+        </LocationProvider>
       </AuthTestProvider>
     </QueryClientProvider>
   );
@@ -113,6 +116,22 @@ describe('useIsAdminUser', () => {
     // Then
     await waitFor(() => expect(requestsTo(fetchStub, '/v2/me')).toHaveLength(1));
     expect(result.current).toBe(false);
+  });
+
+  test('given the sign-in callback page then /v2/me is not asked, so the account is not made there', async () => {
+    // Given
+    const fetchStub = stubMeAs('admin');
+
+    // When
+    const { result } = renderHook(() => useIsAdminUser(), {
+      wrapper: wrapperFor(signedInAuthValue(), 'us', '/us/callback'),
+    });
+    // Long enough for a query to have sent its request.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Then
+    expect(result.current).toBe(false);
+    expect(requestsTo(fetchStub, '/v2/me')).toHaveLength(0);
   });
 
   test('given a signed-out reader then nobody is asked and the reader is not an admin', () => {

@@ -2,9 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
+import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { getBrowserUserId } from '@/libs/auth/browserUser';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
@@ -199,7 +201,15 @@ function renderPage(auth: AuthContextValue = makeAuthValue()) {
       </AuthTestProvider>
     </QueryClientProvider>
   );
+  return queryClient;
 }
+
+/** The keys of the queries a view is reading now, of one kind. */
+const activeQueryKeys = (queryClient: QueryClient, kind: string) =>
+  queryClient
+    .getQueryCache()
+    .findAll({ queryKey: [kind], type: 'active' })
+    .map((query) => query.queryKey);
 
 describe('FlagshipReportPage re-runs on the v2 routes', () => {
   beforeEach(async () => {
@@ -354,7 +364,7 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
       }),
     });
     // With sign-in off, the page reads this browser's own record, which keeps the window.
-    renderPage(makeAuthValue({ status: 'disabled' }));
+    const queryClient = renderPage(makeAuthValue({ status: 'disabled' }));
     const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
     await waitFor(() =>
       expect(requestsTo(fetchStub, reportPath(V2_SECOND_YEAR_REPORT_ID)).length).toBeGreaterThan(0)
@@ -376,6 +386,45 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
     expect(
       await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`)
     ).toBeInTheDocument();
+    // Every read of the window and of 2027, the page's own and its views', is by the new runs.
+    await waitFor(() => {
+      const windowKeys = activeQueryKeys(queryClient, 'v2-budget-window');
+      const yearKeys = activeQueryKeys(queryClient, 'v2-report-year');
+      expect(windowKeys.length).toBeGreaterThan(0);
+      expect(yearKeys.length).toBeGreaterThan(0);
+      expect(windowKeys.map((key) => key[key.length - 1])).toEqual(
+        windowKeys.map(() => NEW_WINDOW_RUN_ID)
+      );
+      expect(yearKeys.map((key) => key[key.length - 1])).toEqual(
+        yearKeys.map(() => NEW_YEAR_RUN_ID)
+      );
+    });
+  });
+
+  test("given someone else's newer run beside the reader's own then the reader's run shows, the newer one offered", async () => {
+    // Given
+    const answeredAsReader = (request: Request) =>
+      request.headers.get(UNAUTHENTICATED_USER_HEADER) === getBrowserUserId();
+    stubPublicApiFetch({
+      ...baseRoutes,
+      // API v1 answers the reader's newest recorded run to the reader, and
+      // its newest succeeded run to a request that names nobody.
+      [reportPath(V2_ECONOMY_REPORT_ID)]: (_url, request) =>
+        jsonResponse(
+          v2ItemEnvelope(answeredAsReader(request) ? outOfDateReport() : succeededNewReport())
+        ),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () => runList([newRun(), v2EconomyRun()]),
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+    await waitFor(() =>
+      expect(notice).toHaveTextContent(`Results on ${NEW_VERSIONS_TEXT} are ready.`)
+    );
+    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
   });
 
   test('given an admin reader and a run on the current versions then a forced recalculation is offered', async () => {

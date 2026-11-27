@@ -158,10 +158,16 @@ describe('useV2PageRerun', () => {
 
     // Then
     await waitFor(() => expect(onRerunSucceeded).toHaveBeenCalledTimes(1));
-    expect(onRerunSucceeded).toHaveBeenCalledWith({
-      [RERUN_REPORT_ID]: CURRENT_RUN_ID,
-      [RERUN_BUDGET_WINDOW_REPORT_ID]: CURRENT_WINDOW_RUN_ID,
-    });
+    expect(onRerunSucceeded).toHaveBeenCalledWith(
+      {
+        [RERUN_REPORT_ID]: CURRENT_RUN_ID,
+        [RERUN_BUDGET_WINDOW_REPORT_ID]: CURRENT_WINDOW_RUN_ID,
+      },
+      {
+        [RERUN_REPORT_ID]: succeededEconomyReport(),
+        [RERUN_BUDGET_WINDOW_REPORT_ID]: succeededBudgetWindowReport(),
+      }
+    );
     expect(result.current.state).toEqual({ status: 'idle' });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
@@ -180,7 +186,10 @@ describe('useV2PageRerun', () => {
 
     // Then
     await waitFor(() =>
-      expect(onRerunSucceeded).toHaveBeenCalledWith({ [RERUN_REPORT_ID]: CURRENT_RUN_ID })
+      expect(onRerunSucceeded).toHaveBeenCalledWith(
+        { [RERUN_REPORT_ID]: CURRENT_RUN_ID },
+        { [RERUN_REPORT_ID]: succeededEconomyReport() }
+      )
     );
     expect(requestsTo(fetchStub, reportPath(RERUN_REPORT_ID))).toHaveLength(0);
   });
@@ -205,6 +214,51 @@ describe('useV2PageRerun', () => {
       })
     );
     expect(onRerunSucceeded).not.toHaveBeenCalled();
+  });
+
+  test('given the new run’s reads keep failing then the re-run fails with the read’s message', async () => {
+    // Given
+    stubPublicApiFetch({
+      [runsPath(RERUN_REPORT_ID)]: postedItem(pendingEconomy()),
+      [reportPath(RERUN_REPORT_ID)]: () =>
+        jsonResponse({ status: 'error', message: 'The stored result could not be read.' }, 500),
+    });
+    const { result, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: 'failed',
+        force: false,
+        message: 'The stored result could not be read.',
+      })
+    );
+    expect(onRerunSucceeded).not.toHaveBeenCalled();
+  });
+
+  test('given one read of the new run fails then the next one is still followed to the switch', async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      [runsPath(RERUN_REPORT_ID)]: postedItem(pendingEconomy()),
+      [reportPath(RERUN_REPORT_ID)]: () => {
+        reads += 1;
+        return reads === 1
+          ? jsonResponse({ status: 'error', message: 'Temporarily unavailable.' }, 503)
+          : jsonResponse(resultEnvelope({ item: succeededEconomyReport() }));
+      },
+    });
+    const { result, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() => expect(onRerunSucceeded).toHaveBeenCalledTimes(1));
+    expect(result.current.state).toEqual({ status: 'idle' });
   });
 
   test('given API v1 refuses a forced re-run then it fails with API v1’s message, still forced', async () => {
