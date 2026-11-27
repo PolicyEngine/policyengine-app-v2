@@ -129,7 +129,8 @@ export interface UseV2PageRerunInput {
  * succeeded tells the page each report's new run, so the page switches
  * all its results at once. Until then the page keeps showing its earlier
  * runs. When a request is refused or a run fails, the re-run fails with
- * that message, the page keeps its runs, and `rerun` tries again.
+ * that message, the page keeps its runs, and `rerun` tries again. A
+ * refused request also rejects `rerun`'s promise, with the same error.
  */
 export function useV2PageRerun({
   countryId,
@@ -181,6 +182,7 @@ export function useV2PageRerun({
           force,
           message: error instanceof Error ? error.message : 'The re-run could not start.',
         });
+        throw error;
       } finally {
         setStarting(null);
       }
