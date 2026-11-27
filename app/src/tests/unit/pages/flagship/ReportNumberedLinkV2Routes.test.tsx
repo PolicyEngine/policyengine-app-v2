@@ -8,11 +8,7 @@ import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import {
-  jsonResponse,
-  stubPublicApiFetch,
-} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { v2ErrorBody } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { LEGACY_IDS } from '@/tests/fixtures/api/v2UserMocks';
 import {
   EXISTING_REPORT,
@@ -118,10 +114,7 @@ describe('FlagshipReportPage on the v2 routes, a numbered link not yet migrated'
         ? reportData({ report: EXISTING_REPORT, simulations: EXISTING_SIMULATIONS })
         : reportData()
     );
-    stubPublicApiFetch({
-      [`/v2/reports/by-legacy-number/${NUMBERED_LINK}`]: () =>
-        jsonResponse(v2ErrorBody('Not found'), 404),
-    });
+    stubPublicApiFetch();
     // The report was run in this browser with a three-year window.
     saveReportMeta(NUMBERED_LINK, {
       title: 'Bigger CTC',

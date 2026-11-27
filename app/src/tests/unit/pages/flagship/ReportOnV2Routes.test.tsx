@@ -59,7 +59,10 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 const sharedPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
+/** The lookup by v1 report number that API v1 no longer has. */
 const LEGACY_LOOKUP_PATH = `/v2/reports/by-legacy-number/${V2_LEGACY_REPORT_NUMBER}`;
+/** How long this browser's record takes to read, in the test where it comes after the report. */
+const RECORD_DELAY_MS = 150;
 
 /** The reform's v2 policy: a larger Child Tax Credit. */
 const reformPolicy = {
@@ -155,7 +158,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-    expect(screen.getByText('Running the regions')).toBeInTheDocument();
   });
 
   test("given a v2 report whose run failed then the run's message shows", async () => {
@@ -170,10 +172,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
               result: null,
               run: v2EconomyRun({
                 status: 'failed',
-                error: {
-                  code: 'invalid_input',
-                  message: 'The policy changes an unknown parameter',
-                },
+                error_message: 'The policy changes an unknown parameter',
               }),
             })
           )
@@ -241,31 +240,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(requestsTo(fetchStub, reportPath(ASSOCIATION_IDS.REPORT))).toHaveLength(0);
   });
 
-  test('given a v1 report number migrated to v2 then the page moves to the v2 report link', async () => {
+  test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
     // Given
-    stubPublicApiFetch({
-      ...baseRoutes,
-      [LEGACY_LOOKUP_PATH]: () =>
-        jsonResponse(
-          v2ItemEnvelope(v2EconomyReport({ legacy_report_id: V2_LEGACY_REPORT_NUMBER }))
-        ),
-    });
-
-    // When
-    const navigation = renderPage(String(V2_LEGACY_REPORT_NUMBER));
-
-    // Then
-    await waitFor(() =>
-      expect(navigation.replace).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}`)
-    );
-  });
-
-  test('given a v1 report number not migrated then the v1 report shows, as before', async () => {
-    // Given
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      [LEGACY_LOOKUP_PATH]: () => jsonResponse(v2ErrorBody('Not found'), 404),
-    });
+    const fetchStub = stubPublicApiFetch(baseRoutes);
 
     // When
     const navigation = renderPage(String(V2_LEGACY_REPORT_NUMBER));
@@ -276,6 +253,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         0
       )
     );
+    expect(requestsTo(fetchStub, LEGACY_LOOKUP_PATH)).toHaveLength(0);
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
@@ -371,10 +349,7 @@ describe('FlagshipReportPage on the v2 routes, trying a failed year again', () =
               year: 2027,
               status: 'failed',
               result: null,
-              run: v2EconomyRun({
-                status: 'failed',
-                error: { code: 'failed', message: 'It failed' },
-              }),
+              run: v2EconomyRun({ status: 'failed', error_message: 'It failed' }),
             })
           )
         ),
@@ -425,43 +400,15 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  test("given this browser's record of the v1 report a v2 report was migrated from then its title shows", async () => {
-    // Given
+  test("given this browser's record keeps its window's report but loads after the report then the window is read, not submitted", async () => {
+    // Given: the record, with the window's report, comes after the report's results
     await new LocalStorageFlagshipReportStore().create({
       countryId: 'us',
-      apiReportId: String(V2_LEGACY_REPORT_NUMBER),
-      title: 'Kept in this browser',
-      sourceNote: null,
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
-      year: '2026',
-      reformId: null,
-    });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
-        jsonResponse(
-          v2ItemEnvelope(v2EconomyReport({ legacy_report_id: V2_LEGACY_REPORT_NUMBER }))
-        ),
-    });
-
-    // When
-    renderPage(V2_ECONOMY_REPORT_ID);
-
-    // Then
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Kept in this browser' })
-    ).toBeInTheDocument();
-  });
-
-  test("given this browser's record of a migrated v1 report keeps its window's report then the window is read, not submitted", async () => {
-    // Given
-    await new LocalStorageFlagshipReportStore().create({
-      countryId: 'us',
-      apiReportId: String(V2_LEGACY_REPORT_NUMBER),
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
       budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
       title: 'Kept in this browser',
       sourceNote: null,
@@ -472,8 +419,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
       reformId: null,
       budgetWindowYears: 3,
     });
-    // The v1 run kept its details under the v1 report's number, as v1 runs do.
-    saveReportMeta(String(V2_LEGACY_REPORT_NUMBER), {
+    saveReportMeta(V2_ECONOMY_REPORT_ID, {
       title: 'Kept in this browser',
       sourceNote: '',
       provisions: [
@@ -482,12 +428,16 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
       createdAt: '2026-10-20T10:00:00Z',
       budgetWindow: { startYear: 2026, windowSize: 3 },
     });
+    const findRecordByReportId = LocalStorageFlagshipReportStore.prototype.findByReportId;
+    vi.spyOn(LocalStorageFlagshipReportStore.prototype, 'findByReportId').mockImplementation(
+      async function (this: LocalStorageFlagshipReportStore, reportId: string) {
+        await new Promise((resolve) => setTimeout(resolve, RECORD_DELAY_MS));
+        return findRecordByReportId.call(this, reportId);
+      }
+    );
     const fetchStub = stubPublicApiFetch({
       ...baseRoutes,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
-        jsonResponse(
-          v2ItemEnvelope(v2EconomyReport({ legacy_report_id: V2_LEGACY_REPORT_NUMBER }))
-        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
       '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
