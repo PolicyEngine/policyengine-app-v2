@@ -1,11 +1,6 @@
 import type { YearStatus } from '@/components/flagship/report/ReportYearSwitcher';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
-
-/** A report's budget window: its first year and how many years it spans. */
-export interface BudgetWindowSpan {
-  startYear: number;
-  windowSize: number;
-}
+import type { BudgetWindowSpan } from '@/libs/flagship/comparisonReports';
 
 /**
  * A report's budget-window years, from the first: none for a window of
