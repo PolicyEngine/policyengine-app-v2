@@ -5,7 +5,7 @@ import {
   type PublicApiClient,
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
-import type { V2ReportItem } from '@/api/v2Reports';
+import type { V2BudgetWindowReportItem, V2EconomyReportItem } from '@/api/v2Reports';
 
 /**
  * A report's runs on API v1's detailed-save routes
@@ -45,7 +45,7 @@ export async function rerunV2Report(
   reportId: string,
   { force = false }: RerunOptions = {},
   client: PublicApiClient = createPublicApiClient()
-): Promise<V2ReportItem> {
+): Promise<V2EconomyReportItem | V2BudgetWindowReportItem> {
   const result = await requireResult(
     client.POST('/v2/reports/{report_id}/runs', {
       params: {
