@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
+import { KeptBudgetWindowContext, type KeptBudgetWindow } from '@/contexts/KeptBudgetWindowContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -249,25 +250,15 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       : null;
   // This browser's own record keeps its window's report and other years.
   const browserRecord = !!reportRecord && !isAccountId(reportRecord.id);
-  // The window is asked for once the session's record is known, so a
-  // report this browser kept is read rather than submitted again.
+  // The window and the other years are asked for once the session's
+  // record is known, so a report this browser kept is read rather than
+  // submitted again; each lookup is given what the record kept.
   const recordKnown = !recordQuery.isLoading && !legacyRecordQuery.isLoading;
-  // What this browser kept is told to the session's reports once, before
-  // the views that read them render; after that the session's reports are
-  // the only copy, so a failed report tried again stays replaced.
-  const seededReports = useRef(new Set<string>());
-  const seedOnce = (seedKey: string, seed: () => void) => {
-    if (!seededReports.current.has(seedKey)) {
-      seededReports.current.add(seedKey);
-      seed();
-    }
-  };
-  if (comparison && budgetWindow && reportRecord?.budgetWindowReportId) {
-    const keptWindowReportId = reportRecord.budgetWindowReportId;
-    seedOnce(`window:${keptWindowReportId}`, () =>
-      comparisonReports.rememberBudgetWindow(comparison, budgetWindow, keptWindowReportId)
-    );
-  }
+  const keptWindowReportId = reportRecord?.budgetWindowReportId ?? null;
+  const keptWindow = useMemo<KeptBudgetWindow>(
+    () => ({ recordKnown, reportId: keptWindowReportId }),
+    [recordKnown, keptWindowReportId]
+  );
   const windowRequest = {
     region: region ?? nationalRegion,
     startYear: budgetWindow?.startYear ?? 0,
@@ -281,12 +272,15 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     reformPolicyId,
     baselinePolicyId,
     windowRequest,
-    { enabled: !!budgetWindow && windowYears.length > 1 && recordKnown }
+    {
+      enabled: !!budgetWindow && windowYears.length > 1 && recordKnown,
+      keptReportId: keptWindowReportId,
+    }
   );
-  // A window this browser's record lacked is kept on it once found.
+  // A window this browser's record lacked, or replaced, is kept on it once found.
   const foundWindowReport =
     comparison && budgetWindow && budgetWindowQuery.data
-      ? comparisonReports.budgetWindow(comparison, budgetWindow)
+      ? comparisonReports.budgetWindow(comparison, budgetWindow, keptWindowReportId)
       : undefined;
   useEffect(() => {
     if (
@@ -318,15 +312,6 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       setYearReports((current) => ({ ...readYearReports(reportId, true), ...current }));
     }
   }, [browserRecord, reportId]);
-  if (comparison) {
-    for (const [requestedYear, keptYearReportId] of Object.entries(yearReports)) {
-      if (keptYearReportId) {
-        seedOnce(`year:${requestedYear}:${keptYearReportId}`, () =>
-          comparisonReports.rememberYear(comparison, Number(requestedYear), keptYearReportId)
-        );
-      }
-    }
-  }
   const requestedYears = Object.keys(yearReports).filter((requested) => requested !== year);
   const yearEconomies = useV2ReportYearEconomies({
     countryId,
@@ -334,13 +319,14 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     baselinePolicyId,
     region,
     years: recordKnown ? requestedYears : [],
+    keptYearReports: yearReports,
   });
   // Each year asked for is kept with the report it became.
   const knownYearReports = comparison
     ? Object.fromEntries(
         requestedYears.map((requested) => [
           requested,
-          comparisonReports.year(comparison, Number(requested)) ?? '',
+          comparisonReports.year(comparison, Number(requested), yearReports[requested]) ?? '',
         ])
       )
     : {};
@@ -493,93 +479,95 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
-      <ReportView
-        title={title}
-        sourceNote={meta?.sourceNote || ''}
-        populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
-        budgetWindow={budgetWindow}
-        provisions={meta?.provisions ?? []}
-        overviewLead={
-          <>
-            {!meta && reportParameters.status === 'error' && (
-              <LeadError>
-                <ErrorState
-                  compact
-                  title="Could not load the parameters"
-                  onRetry={reportParameters.retry}
-                />
-              </LeadError>
-            )}
-            {!meta && reformPolicyFailed && (
-              <LeadError>
-                <ErrorState
-                  compact
-                  title="Could not load the reform policy"
-                  description="The results show, but the changes it makes are missing."
-                  onRetry={reportPolicies.retry}
-                />
-              </LeadError>
-            )}
-            {baselineUnknown && (
-              <LeadError>
-                <ErrorState
-                  compact
-                  title="Could not load the baseline policy"
-                  description="The results compare with it, but its name and values are missing."
-                  onRetry={reportPolicies.retry}
-                />
-              </LeadError>
-            )}
-          </>
-        }
-        customBaselineLabel={customBaselineLabel}
-        baselineUnknown={baselineUnknown}
-        baseline={runBaseline}
-        year={shownYear}
-        region={region}
-        reformPolicyId={reformPolicyId}
-        baselinePolicyId={baselinePolicyId}
-        output={shownOutput}
-        pending={yearPending}
-        coverYear={
-          allYears
-            ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
-            : reportYearLabel(shownYear, countryId)
-        }
-        yearSwitcher={
-          windowYears.length > 1 ? (
-            <ReportYearSwitcher
-              years={windowYears}
-              value={shownView}
-              onChange={selectView}
-              statusByYear={statusByYear}
-              countryId={countryId}
-            />
-          ) : undefined
-        }
-        sectionsOverride={
-          allYears ? (
-            <AllYearsView
-              countryId={countryId}
-              reformPolicyId={reformPolicyId}
-              baselinePolicyId={baselinePolicyId}
-              region={region}
-              years={windowYears}
-              outputs={Object.fromEntries(
-                windowYears.map((windowYear) => [
-                  windowYear,
-                  windowYear === year ? output : (yearEconomies[windowYear]?.output ?? null),
-                ])
+      <KeptBudgetWindowContext.Provider value={keptWindow}>
+        <ReportView
+          title={title}
+          sourceNote={meta?.sourceNote || ''}
+          populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
+          budgetWindow={budgetWindow}
+          provisions={meta?.provisions ?? []}
+          overviewLead={
+            <>
+              {!meta && reportParameters.status === 'error' && (
+                <LeadError>
+                  <ErrorState
+                    compact
+                    title="Could not load the parameters"
+                    onRetry={reportParameters.retry}
+                  />
+                </LeadError>
               )}
-              statusByYear={statusByYear}
-              onCalculateAll={() => requestYears(windowYears)}
-            />
-          ) : undefined
-        }
-        calibration={calibration}
-        calibrationPin={pin}
-        trackRecord={trackRecord}
-      />
+              {!meta && reformPolicyFailed && (
+                <LeadError>
+                  <ErrorState
+                    compact
+                    title="Could not load the reform policy"
+                    description="The results show, but the changes it makes are missing."
+                    onRetry={reportPolicies.retry}
+                  />
+                </LeadError>
+              )}
+              {baselineUnknown && (
+                <LeadError>
+                  <ErrorState
+                    compact
+                    title="Could not load the baseline policy"
+                    description="The results compare with it, but its name and values are missing."
+                    onRetry={reportPolicies.retry}
+                  />
+                </LeadError>
+              )}
+            </>
+          }
+          customBaselineLabel={customBaselineLabel}
+          baselineUnknown={baselineUnknown}
+          baseline={runBaseline}
+          year={shownYear}
+          region={region}
+          reformPolicyId={reformPolicyId}
+          baselinePolicyId={baselinePolicyId}
+          output={shownOutput}
+          pending={yearPending}
+          coverYear={
+            allYears
+              ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
+              : reportYearLabel(shownYear, countryId)
+          }
+          yearSwitcher={
+            windowYears.length > 1 ? (
+              <ReportYearSwitcher
+                years={windowYears}
+                value={shownView}
+                onChange={selectView}
+                statusByYear={statusByYear}
+                countryId={countryId}
+              />
+            ) : undefined
+          }
+          sectionsOverride={
+            allYears ? (
+              <AllYearsView
+                countryId={countryId}
+                reformPolicyId={reformPolicyId}
+                baselinePolicyId={baselinePolicyId}
+                region={region}
+                years={windowYears}
+                outputs={Object.fromEntries(
+                  windowYears.map((windowYear) => [
+                    windowYear,
+                    windowYear === year ? output : (yearEconomies[windowYear]?.output ?? null),
+                  ])
+                )}
+                statusByYear={statusByYear}
+                onCalculateAll={() => requestYears(windowYears)}
+              />
+            ) : undefined
+          }
+          calibration={calibration}
+          calibrationPin={pin}
+          trackRecord={trackRecord}
+        />
+      </KeptBudgetWindowContext.Provider>
     </ReportCalculationRoutesContext.Provider>
   );
 }

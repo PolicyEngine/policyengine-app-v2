@@ -39,6 +39,7 @@ import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
+import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import {
   isUntitledReform,
@@ -53,6 +54,7 @@ import {
 } from '@/libs/flagship/reportBaseline';
 import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
 import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
+import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
@@ -81,6 +83,12 @@ function LeadError({ children }: { children: React.ReactNode }) {
  */
 const sharedLinkRequestedYears = new Map<string, string[]>();
 
+/** Where a link's requested years are kept, when not in this browser's storage. */
+interface RequestedYearsStore {
+  get: (link: string) => string[] | undefined;
+  set: (link: string, years: string[]) => void;
+}
+
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
@@ -108,6 +116,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // accounts exist, such a link is an old one and no longer opens, nor does
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
+  const signedIn = useAuthStatus().status === 'signed_in';
   const sharedLink = isAccountId(userReportId);
   const browserLink = (!isAccount || !!openNumberedLink) && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
@@ -293,11 +302,18 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // The years asked for keep running on the server after the page closes,
   // so the browser remembers them: back on the report, they show where they
   // stand rather than as never run. A saved report's link keeps them for
-  // this page session only (see sharedLinkRequestedYears).
+  // this page session only (see sharedLinkRequestedYears); a signed-in
+  // session, which writes nothing to this browser's storage, keeps a
+  // numbered link's until it ends (see signedInRequestedYears).
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
+  const yearsInMemory: RequestedYearsStore | null = sharedLink
+    ? sharedLinkRequestedYears
+    : signedIn
+      ? signedInRequestedYears
+      : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
-    if (sharedLink) {
-      return sharedLinkRequestedYears.get(userReportId) ?? [];
+    if (yearsInMemory) {
+      return yearsInMemory.get(userReportId) ?? [];
     }
     try {
       const stored = JSON.parse(localStorage.getItem(yearsKey) ?? '[]');
@@ -309,8 +325,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const setRequestedYears = (update: (current: string[]) => string[]) =>
     setRequestedYearsState((current) => {
       const next = update(current);
-      if (sharedLink) {
-        sharedLinkRequestedYears.set(userReportId, next);
+      if (yearsInMemory) {
+        yearsInMemory.set(userReportId, next);
         return next;
       }
       try {

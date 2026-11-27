@@ -10,7 +10,11 @@
  * report, so this page session keeps the reports it submitted or read,
  * keyed by the comparison: a budget window or a year opened again reads
  * the same report instead of submitting another. A browser record keeps
- * its budget window's report itself (`budgetWindowReportId`).
+ * its budget window's report itself (`budgetWindowReportId`), and the
+ * report page its other years: a lookup is given what was kept, which
+ * counts until this session has a report of its own for the comparison,
+ * and never once this session replaced it (its run failed and the
+ * reader asked again).
  *
  * Nothing here is written to storage: reports open for anyone holding
  * their ID, and what a session opened is not left for the next person on
@@ -35,6 +39,21 @@ const comparisonKey = ({ countryId, regionCode, baselinePolicyId, reformPolicyId
 
 const budgetWindows = new Map<string, string>();
 const years = new Map<string, string>();
+/** Reports this session replaced: kept elsewhere, they are not read again. */
+const replacedReports = new Set<string>();
+
+/** A report kept outside this session, unless this session replaced it. */
+const unlessReplaced = (keptReportId: string | null | undefined) =>
+  keptReportId && !replacedReports.has(keptReportId) ? keptReportId : undefined;
+
+/** Forgets a comparison's report under `key`, and that it was ever this comparison's. */
+function replace(reports: Map<string, string>, key: string): void {
+  const replacedReportId = reports.get(key);
+  if (replacedReportId) {
+    replacedReports.add(replacedReportId);
+  }
+  reports.delete(key);
+}
 
 const budgetWindowKey = (comparison: V2Comparison, span: BudgetWindowSpan) =>
   `${comparisonKey(comparison)}|${span.startYear}+${span.windowSize}`;
@@ -42,27 +61,38 @@ const budgetWindowKey = (comparison: V2Comparison, span: BudgetWindowSpan) =>
 const yearKey = (comparison: V2Comparison, year: number) => `${comparisonKey(comparison)}|${year}`;
 
 export const comparisonReports = {
-  /** The budget-window report of this comparison and window, when this session knows it. */
-  budgetWindow(comparison: V2Comparison, span: BudgetWindowSpan): string | undefined {
-    return budgetWindows.get(budgetWindowKey(comparison, span));
+  /**
+   * The budget-window report of this comparison and window: this
+   * session's, else the one kept elsewhere (a browser record's) when
+   * given and not replaced.
+   */
+  budgetWindow(
+    comparison: V2Comparison,
+    span: BudgetWindowSpan,
+    keptReportId?: string | null
+  ): string | undefined {
+    return budgetWindows.get(budgetWindowKey(comparison, span)) ?? unlessReplaced(keptReportId);
   },
   rememberBudgetWindow(comparison: V2Comparison, span: BudgetWindowSpan, reportId: string): void {
     budgetWindows.set(budgetWindowKey(comparison, span), reportId);
   },
   /** Forgets a window's report, so the window is submitted again (its run failed). */
   forgetBudgetWindow(comparison: V2Comparison, span: BudgetWindowSpan): void {
-    budgetWindows.delete(budgetWindowKey(comparison, span));
+    replace(budgetWindows, budgetWindowKey(comparison, span));
   },
-  /** The economy report of this comparison for one year, when this session knows it. */
-  year(comparison: V2Comparison, year: number): string | undefined {
-    return years.get(yearKey(comparison, year));
+  /**
+   * The economy report of this comparison for one year: this session's,
+   * else the one kept elsewhere when given and not replaced.
+   */
+  year(comparison: V2Comparison, year: number, keptReportId?: string | null): string | undefined {
+    return years.get(yearKey(comparison, year)) ?? unlessReplaced(keptReportId);
   },
   rememberYear(comparison: V2Comparison, year: number, reportId: string): void {
     years.set(yearKey(comparison, year), reportId);
   },
   /** Forgets a year's report, so the year is submitted again (its run failed). */
   forgetYear(comparison: V2Comparison, year: number): void {
-    years.delete(yearKey(comparison, year));
+    replace(years, yearKey(comparison, year));
   },
 };
 
@@ -86,5 +116,6 @@ export const sessionYearReports = {
 export function forgetComparisonReports(): void {
   budgetWindows.clear();
   years.clear();
+  replacedReports.clear();
   keptYearReports.clear();
 }

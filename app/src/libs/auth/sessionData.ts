@@ -6,6 +6,7 @@ import {
 } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetAccountReportMeta } from '@/libs/flagship/runReport';
+import { forgetSignedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 
 /**
  * What a signed-in session leaves in this browser beyond its account, and
@@ -14,6 +15,7 @@ import { forgetAccountReportMeta } from '@/libs/flagship/runReport';
  *
  * - The report provenance stash from signed-in runs (kept in memory only).
  * - The v2 reports the session opened, by what they compare (in memory only).
+ * - The budget-window years it asked for on the v1 report page (in memory only).
  * - The draft reform, which may hold an account reform loaded for editing,
  *   and any draft set aside for another country. A fingerprint of the
  *   account that last had them signed in marks whose drafts they are.
@@ -59,6 +61,7 @@ function writeDraftOwner(owner: string | null): void {
 export function clearSignedInSessionData(): void {
   forgetAccountReportMeta();
   forgetComparisonReports();
+  forgetSignedInRequestedYears();
   clearAllDraftReforms();
   dropHeldDraftReforms();
   writeDraftOwner(null);
@@ -73,6 +76,7 @@ export function clearSignedInSessionData(): void {
 export function endSignedInSession(): void {
   forgetAccountReportMeta();
   forgetComparisonReports();
+  forgetSignedInRequestedYears();
 }
 
 /**

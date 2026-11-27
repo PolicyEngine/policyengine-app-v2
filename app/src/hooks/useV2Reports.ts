@@ -131,23 +131,24 @@ export function useV2EconomyReport(
  * A v2 report's budget window: the budget-window report of the same
  * comparison over the window's years, in the response shape the
  * budget-window views read. This session's report of the comparison and
- * window is read when it knows one (submitted with the run, or kept by a
- * browser record); otherwise one is submitted, once for every view on the
- * page, and kept for the session. Read again while its years calculate.
+ * window is read when it knows one (submitted with the run), else the
+ * one a browser record kept (`keptReportId`); otherwise one is
+ * submitted, once for every view on the page, and kept for the session.
+ * Read again while its years calculate.
  */
 export function useV2BudgetWindow(
   countryId: string,
   reformPolicyId: string | undefined,
   baselinePolicyId: string | undefined,
   params: BudgetWindowParams,
-  { enabled }: { enabled: boolean }
+  { enabled, keptReportId }: { enabled: boolean; keptReportId?: string | null }
 ) {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, params.region);
   const span = { startYear: params.startYear, windowSize: params.windowSize };
   const query = useQuery({
     queryKey: v2ReportQueryKeys.budgetWindow(comparison, span),
     queryFn: async () => {
-      const known = comparisonReports.budgetWindow(comparison, span);
+      const known = comparisonReports.budgetWindow(comparison, span, keptReportId);
       const report = known
         ? await fetchV2Report(countryId, known)
         : await submitV2BudgetWindowReport({ ...comparison, ...span });
@@ -164,7 +165,7 @@ export function useV2BudgetWindow(
     // Only a read is tried again: a failed submission may have reached the
     // API, and a second one would make a second report.
     retry: (failureCount, error) =>
-      !!comparisonReports.budgetWindow(comparison, span) &&
+      !!comparisonReports.budgetWindow(comparison, span, keptReportId) &&
       retryUnlessRefused(2)(failureCount, error),
   });
   return {
@@ -184,9 +185,10 @@ export function useV2BudgetWindow(
  * Other years of a v2 report's budget window, in full: for each year
  * asked for, an economy report of the same comparison for that year,
  * read again while it runs. This session's report of a year is read when
- * it knows one; otherwise one is submitted and kept for the session.
- * Years not asked for do not run. Trying a failed year again submits a
- * new report of it; a year that could not be read is read again.
+ * it knows one, else the one the page kept for it (`keptYearReports`);
+ * otherwise one is submitted and kept for the session. Years not asked
+ * for do not run. Trying a failed year again submits a new report of it;
+ * a year that could not be read is read again.
  */
 export function useV2ReportYearEconomies({
   countryId,
@@ -194,6 +196,7 @@ export function useV2ReportYearEconomies({
   baselinePolicyId,
   region,
   years,
+  keptYearReports = {},
 }: {
   countryId: string;
   reformPolicyId?: string;
@@ -201,6 +204,8 @@ export function useV2ReportYearEconomies({
   /** The report's region, by catalog code. */
   region?: string;
   years: string[];
+  /** The report each year became, as the page kept it, by year; '' or absent for none. */
+  keptYearReports?: Record<string, string>;
 }): Record<string, ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
@@ -208,7 +213,7 @@ export function useV2ReportYearEconomies({
     queries: years.map((year) => ({
       queryKey: v2ReportQueryKeys.year(comparison, Number(year)),
       queryFn: async (): Promise<V2EconomyReportItem> => {
-        const known = comparisonReports.year(comparison, Number(year));
+        const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
         const report = known
           ? await fetchV2Report(countryId, known)
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
@@ -223,7 +228,7 @@ export function useV2ReportYearEconomies({
       staleTime: Infinity,
       // Only a read is tried again, as for a budget window.
       retry: (failureCount: number, error: Error) =>
-        !!comparisonReports.year(comparison, Number(year)) &&
+        !!comparisonReports.year(comparison, Number(year), keptYearReports[year]) &&
         retryUnlessRefused(1)(failureCount, error),
     })),
   });
