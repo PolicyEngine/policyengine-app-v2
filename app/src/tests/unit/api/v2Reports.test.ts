@@ -3,9 +3,8 @@ import {
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
-  fetchV2ReportByLegacyNumber,
   listV2Reports,
-  simulationChoice,
+  policyChoice,
   simulationPolicyId,
   submitV2BudgetWindowReport,
   submitV2EconomyReport,
@@ -20,9 +19,9 @@ import {
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_ECONOMY_REPORT_ID,
-  V2_LEGACY_REPORT_NUMBER,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
+  V2_REPORT_RUN_ID,
   V2_REPORT_YEAR,
   V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
@@ -35,6 +34,7 @@ import {
   v2ItemsEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 
 const REPORTS_PATH = '/v2/reports';
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
@@ -42,7 +42,7 @@ const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 /** The JSON body of the first request the stub received for a path. */
 async function firstBody(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: string) {
   const call = fetchStub.mock.calls.find(
-    ([input]) => new URL((input as Request).url).pathname === path
+    ([input]) => publicApiPathOf(new URL((input as Request).url)) === path
   );
   return (call![0] as Request).json();
 }
@@ -51,19 +51,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('simulationChoice', () => {
+describe('policyChoice', () => {
   test('given a v2 policy then the side names it', () => {
-    expect(simulationChoice(V2_REFORM_POLICY_ID)).toEqual({ policy_id: V2_REFORM_POLICY_ID });
+    expect(policyChoice(V2_REFORM_POLICY_ID)).toEqual({ policy_id: V2_REFORM_POLICY_ID });
   });
 
   test('given current law then the side names no policy', () => {
-    expect(simulationChoice(V2_CURRENT_LAW_POLICY_ID)).toEqual({});
-    expect(simulationChoice(null)).toEqual({});
+    expect(policyChoice(V2_CURRENT_LAW_POLICY_ID)).toEqual({});
+    expect(policyChoice(null)).toEqual({});
   });
 
   test('given a simulation without a policy then the app holds it as current law', () => {
     expect(simulationPolicyId({ policy_id: null })).toBe(V2_CURRENT_LAW_POLICY_ID);
     expect(simulationPolicyId({ policy_id: V2_REFORM_POLICY_ID })).toBe(V2_REFORM_POLICY_ID);
+  });
+
+  test('given a report that names no simulation for a side then the app holds it as current law', () => {
+    expect(simulationPolicyId(null)).toBe(V2_CURRENT_LAW_POLICY_ID);
   });
 });
 
@@ -93,6 +97,7 @@ describe('submitV2EconomyReport', () => {
       region_code: V2_REPORT_REGION,
       baseline: {},
       reform: { policy_id: V2_REFORM_POLICY_ID },
+      include_cliffs: false,
     });
   });
 
@@ -140,8 +145,8 @@ describe('submitV2BudgetWindowReport', () => {
     expect(await firstBody(fetchStub, REPORTS_PATH)).toEqual({
       kind: 'budget_window',
       country_id: 'us',
-      start_year: V2_REPORT_YEAR,
-      window_size: 10,
+      year: V2_REPORT_YEAR,
+      budget_window_size: 10,
       region_code: V2_REPORT_REGION,
       baseline: { policy_id: V2_SAVED_BASELINE_POLICY_ID },
       reform: { policy_id: V2_REFORM_POLICY_ID },
@@ -166,6 +171,36 @@ describe('fetchV2Report', () => {
     ).toBe('us');
   });
 
+  test('given a run ID then it reads the report at that run', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    await fetchV2Report('us', V2_ECONOMY_REPORT_ID, { runId: V2_REPORT_RUN_ID });
+
+    // Then
+    expect(
+      requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))[0].searchParams.get('run_id')
+    ).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test('given no run ID then it reads the report as API v1 chooses its run', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    await fetchV2Report('us', V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(
+      requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))[0].searchParams.has('run_id')
+    ).toBe(false);
+  });
+
   test('given a budget-window report ID then it answers the budget-window kind', async () => {
     // Given
     stubPublicApiFetch({
@@ -178,48 +213,6 @@ describe('fetchV2Report', () => {
 
     // Then
     expect(report.kind).toBe('budget_window');
-  });
-});
-
-describe('fetchV2ReportByLegacyNumber', () => {
-  const legacyPath = `/v2/reports/by-legacy-number/${V2_LEGACY_REPORT_NUMBER}`;
-
-  test('given a migrated v1 report number then it answers the economy report', async () => {
-    // Given
-    stubPublicApiFetch({
-      [legacyPath]: () =>
-        jsonResponse(
-          v2ItemEnvelope(v2EconomyReport({ legacy_report_id: V2_LEGACY_REPORT_NUMBER }))
-        ),
-    });
-
-    // When
-    const report = await fetchV2ReportByLegacyNumber('us', V2_LEGACY_REPORT_NUMBER);
-
-    // Then
-    expect(report?.id).toBe(V2_ECONOMY_REPORT_ID);
-  });
-
-  test('given a number no report was migrated from then it answers null', async () => {
-    // Given
-    stubPublicApiFetch({ [legacyPath]: () => jsonResponse(v2ErrorBody('Not found'), 404) });
-
-    // When
-    const report = await fetchV2ReportByLegacyNumber('us', V2_LEGACY_REPORT_NUMBER);
-
-    // Then
-    expect(report).toBeNull();
-  });
-
-  test('given the API is unavailable then the lookup fails', async () => {
-    // Given
-    stubPublicApiFetch({ [legacyPath]: () => jsonResponse(v2ErrorBody('Unavailable'), 503) });
-
-    // When
-    const lookup = fetchV2ReportByLegacyNumber('us', V2_LEGACY_REPORT_NUMBER);
-
-    // Then
-    await expect(lookup).rejects.toMatchObject({ status: 503 });
   });
 });
 
@@ -276,12 +269,13 @@ describe('economyReportState', () => {
     expect(state.output?.budget).toBeDefined();
   });
 
-  test('given a running report then it is pending at its stage', () => {
+  test('given a running report then it is pending, with no stage to show', () => {
     // When
     const state = economyReportState(v2RunningEconomyReport());
 
     // Then
-    expect(state).toMatchObject({ status: 'pending', runStage: { stage: 'simulating' } });
+    expect(state.status).toBe('pending');
+    expect(state.runStage).toBeUndefined();
   });
 
   test('given a failed run then it fails with the run error message', () => {
@@ -292,7 +286,7 @@ describe('economyReportState', () => {
         result: null,
         run: v2EconomyRun({
           status: 'failed',
-          error: { code: 'invalid_input', message: 'The policy changes an unknown parameter' },
+          error_message: 'The policy changes an unknown parameter',
         }),
       })
     );
@@ -324,7 +318,7 @@ describe('budgetWindowResponse', () => {
     // Then
     expect(response).toMatchObject({
       status: 'computing',
-      progress: 30,
+      progress: 33,
       message: 'Scoring 2027 (1 of 3 complete)',
       completed_years: ['2026'],
       computing_years: ['2027'],
@@ -348,7 +342,7 @@ describe('budgetWindowResponse', () => {
         status: 'failed',
         run: v2BudgetWindowRun({
           status: 'failed',
-          error: { code: 'year_failed', message: '2027 could not be calculated' },
+          error_message: '2027 could not be calculated',
         }),
       })
     );
