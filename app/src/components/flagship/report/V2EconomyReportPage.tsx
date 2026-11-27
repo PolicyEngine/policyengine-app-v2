@@ -27,7 +27,7 @@ import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRout
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import {
-  FLAGSHIP_REPORT_RECORD_QUERY_KEY,
+  savedReportQueryKeys,
   useFlagshipReportStore,
   useReportRecordQuery,
   type SharedReport,
@@ -293,7 +293,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
       // The record as this session holds it keeps the window too, so the
       // page opened again tells the session the new report, not the old.
       queryClient.setQueriesData<FlagshipReportRecord | null>(
-        { queryKey: FLAGSHIP_REPORT_RECORD_QUERY_KEY },
+        { queryKey: savedReportQueryKeys.record },
         (cached) =>
           cached?.id === reportRecord.id
             ? { ...cached, budgetWindowReportId: foundWindowReport }

@@ -86,6 +86,7 @@ function accountStore(): FlagshipReportStore & { create: ReturnType<typeof vi.fn
     findByApiReportId: vi.fn(),
     findByReportId: vi.fn(),
     saveValidation: vi.fn(),
+    update: vi.fn(),
   };
 }
 

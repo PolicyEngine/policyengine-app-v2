@@ -4,6 +4,7 @@ import { useParams } from 'react-router-dom';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -19,8 +20,10 @@ import ReportYearSwitcher, {
   type YearStatus,
 } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
+import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
+import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
@@ -30,6 +33,7 @@ import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
   useFlagshipReportStore,
+  useReformStore,
   useReportRecord,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
@@ -39,8 +43,10 @@ import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
+import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { describeCalculationError } from '@/libs/flagship/calculationError';
 import {
   isUntitledReform,
   reportYearLabel,
@@ -58,6 +64,7 @@ import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
+import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { allSimulationsLoaded } from '@/utils/reportSimulations';
 
 /** A failed load at the top of the overview, in a dashed box. */
@@ -110,6 +117,8 @@ interface FlagshipReportPageProps {
 function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
   const userReportId = propId ?? params.userReportId ?? '';
+  // On v2, the variables (household builder, breakdown, programme names) start loading at once.
+  useV3VariablesInBackground();
   // A report's link is its saved report's ID, which anyone can open with its
   // owner's details. Without accounts (sign-in off, or outside the US and
   // UK) nothing is shared, so the link is the v1 report's number; where
@@ -130,6 +139,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     error: reportLoadError,
     notFound: reportNotFound,
     failedPolicyIds,
+    policiesChecked,
+    missingParameters,
     retry: retryReport,
   } = useFlagshipReport(
     (sharedLink ? shared?.record.apiReportId : browserLink ? userReportId : undefined) ?? ''
@@ -190,6 +201,18 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       report?.year || undefined,
       report?.countryId
     );
+
+  // The report's policies set parameters the model no longer has: its
+  // stored results may show, but nothing on the page may calculate.
+  const runsBlocked = missingParameters.length > 0;
+  // Anything on the page may calculate only once the policies are checked
+  // and none sets a parameter the model no longer has.
+  const runsAllowed = policiesChecked && !runsBlocked;
+  // The user's own saved report offers, as the page opens, to run again
+  // without those parameters, until "Not now" puts it off; a report
+  // someone else saved only says why it cannot run.
+  const reformStore = useReformStore();
+  const [transferPutOffFor, setTransferPutOffFor] = useState<string | null>(null);
 
   const calcStatus = useCalculationStatus(report?.id || '', 'report');
   // Stored provenance that can't be read: readReportMeta answers none for it.
@@ -264,7 +287,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   });
 
   useStartCalculationOnLoad({
-    enabled: !!report && !!calcConfigs,
+    // Not before the policies are checked, and never with missing parameters.
+    enabled: !!report && !!calcConfigs && runsAllowed,
     configs: calcConfigs || [],
     isComplete: calcStatus.isComplete,
   });
@@ -289,10 +313,17 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     region && report && region !== report.countryId
       ? populationLabel(region, economyRegions)
       : undefined;
+  // Where the reform ran, as a failed calculation's message says it.
+  const calculationScope = regionLabel
+    ? `for ${regionLabel}`
+    : report?.countryId === 'uk'
+      ? 'UK-wide'
+      : 'nationwide';
   // A budget window's years. The run scored the first in full; another
   // year runs once it is opened, or with the rest from the All years view.
+  // Blocked, the report shows its own year only: another would need a run.
   const windowYears =
-    meta?.budgetWindow && meta.budgetWindow.windowSize > 1 && report?.year
+    runsAllowed && meta?.budgetWindow && meta.budgetWindow.windowSize > 1 && report?.year
       ? Array.from({ length: meta.budgetWindow.windowSize }, (_, index) =>
           String(meta.budgetWindow!.startYear + index)
         )
@@ -341,7 +372,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     reformPolicyId: reformPolicyId ? String(reformPolicyId) : undefined,
     baselinePolicyId: baselinePolicyId ? String(baselinePolicyId) : undefined,
     region,
-    years: requestedYears.filter((year) => year !== reportYear),
+    years: runsAllowed ? requestedYears.filter((year) => year !== reportYear) : [],
   });
   const provisionPaths = meta?.provisions.map((p) => p.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, report?.countryId);
@@ -352,7 +383,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       calibration,
       programs: trackRecordPrograms(trackRecord),
     },
-    shared?.record.validation ?? null
+    shared?.record.validation ?? null,
+    report?.id
   );
 
   const title = meta?.title || report?.label || 'Impact report';
@@ -362,6 +394,22 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // against, so the side panel comes with the finished report.
   const layout = (main: React.ReactNode) => (
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
+  );
+
+  const transferDialog = reportRecord && runsBlocked && (
+    <SavedReportTransferDialog
+      open={transferPutOffFor !== userReportId}
+      onOpenChange={(open) => !open && setTransferPutOffFor(userReportId)}
+      report={reportRecord}
+      missingParameters={missingParameters}
+      keepsLink={isAccount}
+      findReform={(reformId) => reformStore.findById(reformId)}
+      title={reportRecord.title || title}
+      sourceNote={reportRecord.sourceNote || meta?.sourceNote || ''}
+      currentLink={userReportId}
+      // The saved report now points at the new run, which is not blocked.
+      onTransferred={() => setTransferPutOffFor(userReportId)}
+    />
   );
 
   // Unreadable stored provenance says so, until the report is opened without it.
@@ -387,7 +435,22 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     );
   }
 
-  if (!output || isLoading || awaitingProvisions) {
+  // Without stored results there is nothing to show but why.
+  if (runsBlocked && !output) {
+    return layout(
+      <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+        <Title order={1} style={{ margin: 0 }}>
+          {title}
+        </Title>
+        <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        {transferDialog}
+      </Stack>
+    );
+  }
+
+  // Until the policies are checked, nothing on the page may calculate: the
+  // results wait, as they wait for the policies' details.
+  if (!output || isLoading || awaitingProvisions || !policiesChecked) {
     if (unresolvable) {
       return layout(
         <Stack
@@ -427,13 +490,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
           </Title>
           <ReportCalculationError
             message={calcStatus.error?.message}
-            scope={
-              regionLabel
-                ? `for ${regionLabel}`
-                : report?.countryId === 'uk'
-                  ? 'UK-wide'
-                  : 'nationwide'
-            }
+            scope={calculationScope}
             // The reform comes back as a draft to edit; without it, Build starts blank.
             onEdit={
               meta?.provisions.length && report
@@ -464,6 +521,21 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
           alignItems: 'center',
         }}
       >
+        {/* A UK report's local areas calculate alongside its national run, once runs are allowed. */}
+        {runsAllowed &&
+          report?.countryId === 'uk' &&
+          report.status !== 'complete' &&
+          !householdReport &&
+          !isUKLocalLevelRegion(region) && (
+            <UKLocalAreaAutoStart
+              output={null}
+              resultsRunning
+              region={region}
+              year={reportYear}
+              reformPolicyId={reformPolicyId}
+              baselinePolicyId={baselinePolicyId}
+            />
+          )}
         {calcStatus.status === 'pending' ? (
           <RunProgress
             title={
@@ -533,14 +605,21 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     }
   };
   const shownOutput = otherYear ? (yearEconomy?.output ?? null) : output;
+  // A failed year, said plainly: the API's error as a reader can act on it
+  // (a year outside the model's data in the API's own words), not the raw
+  // response, and a retry only where one can help.
+  const yearError =
+    yearEconomy?.status === 'error'
+      ? describeCalculationError(yearEconomy.message, calculationScope)
+      : null;
   const yearPending =
     otherYear && yearEconomy?.status !== 'complete' ? (
-      yearEconomy?.status === 'error' ? (
+      yearError ? (
         <ErrorState
           compact
           title={`Could not calculate ${reportYearLabel(year, report?.countryId)}`}
-          description={yearEconomy.message}
-          onRetry={yearEconomy.retry}
+          description={yearError.body}
+          onRetry={yearError.retryable ? yearEconomy?.retry : undefined}
         />
       ) : (
         <RunProgress
@@ -552,17 +631,22 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       )
     ) : undefined;
 
-  return (
+  const reportView = (
     <ReportView
       title={title}
       heading={coverTitle}
       sourceNote={meta?.sourceNote || ''}
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}
       // A window asked for in Build opens running.
-      budgetWindow={meta?.budgetWindow}
+      budgetWindow={runsAllowed ? meta?.budgetWindow : undefined}
       provisions={meta?.provisions ?? []}
       overviewLead={
         <>
+          {runsBlocked && (
+            <MissingParametersNotice subject="This report" parameterPaths={missingParameters}>
+              Its stored results are shown as they were calculated.
+            </MissingParametersNotice>
+          )}
           {!meta && metadata.status === 'error' && (
             <LeadError>
               <ErrorState compact title="Could not load the parameters" onRetry={metadata.retry} />
@@ -579,7 +663,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
               />
             </LeadError>
           )}
-          {baselineUnknown && (
+          {baselineUnknown && !runsBlocked && (
             <LeadError>
               <ErrorState
                 compact
@@ -594,6 +678,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       customBaselineLabel={customBaselineLabel}
       baselineUnknown={baselineUnknown}
       baseline={runBaseline}
+      runsBlocked={runsBlocked}
       year={year}
       region={region}
       reformPolicyId={reformPolicyId}
@@ -643,6 +728,16 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       calibrationPin={pin}
       trackRecord={trackRecord}
     />
+  );
+  // Beside the report, not in one of its sections: it opens on whichever
+  // section the link names.
+  return transferDialog ? (
+    <>
+      {transferDialog}
+      {reportView}
+    </>
+  ) : (
+    reportView
   );
 }
 

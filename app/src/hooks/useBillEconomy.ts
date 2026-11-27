@@ -8,15 +8,16 @@ import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
 import { useV2ReportYearEconomies } from '@/hooks/useV2Reports';
-import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { createReformPolicy, provisionParameters } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { calculationQueries } from '@/libs/queries/calculationQueries';
 import { selectV2Catalog } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
-import type { CalcStatus, RunStage } from '@/types/calculation';
+import type { RunStage } from '@/types/calculation';
 
-const strategy = new SocietyWideCalcStrategy();
+/** How often a bill's run still computing is checked on. */
+const POLL_MS = 2000;
 
 export interface BillEconomy {
   output: SocietyWideReportOutput | null;
@@ -90,25 +91,29 @@ export function useV1BillEconomy(
   );
 
   const economy = useQuery({
-    queryKey: ['flagship-bill-economy', countryId, reformPolicyId, baselinePolicyId, region, year],
-    queryFn: () =>
-      strategy.execute(
-        {
-          countryId,
-          calcType: 'societyWide',
-          policyIds: { baseline: baselinePolicyId!, reform: reformPolicyId },
-          populationId: region,
-          region,
-          year,
-          calcId: metadata.calcId,
-          estimateByRegion: true,
-        },
-        metadata
-      ),
+    ...calculationQueries.forEconomyRun({
+      queryKey: [
+        'flagship-bill-economy',
+        countryId,
+        reformPolicyId,
+        baselinePolicyId,
+        region,
+        year,
+      ],
+      params: {
+        countryId,
+        calcType: 'societyWide',
+        policyIds: { baseline: baselinePolicyId!, reform: reformPolicyId },
+        populationId: region,
+        region,
+        year,
+        calcId: metadata.calcId,
+        estimateByRegion: true,
+      },
+      metadata,
+      pollIntervalMs: POLL_MS,
+    }),
     enabled: enabled && !!reformPolicyId && !!baselinePolicyId,
-    refetchInterval: (query) =>
-      (query.state.data as CalcStatus | undefined)?.status === 'pending' ? 2000 : false,
-    staleTime: Infinity,
   });
 
   const status: BillEconomy['status'] =

@@ -21,6 +21,7 @@ import {
   blogTypography,
 } from "./blogStyles";
 import { LazyBlogChart } from "./LazyBlogChart";
+import { LazyBlogHousehold } from "./LazyBlogHousehold";
 import { LazyPlot } from "./LazyPlot";
 import { isSafeHref } from "./safeHref";
 import { useDisplayCategory } from "./useDisplayCategory";
@@ -91,6 +92,49 @@ function Tr({ children }: { children?: React.ReactNode }) {
     >
       {children}
     </tr>
+  );
+}
+
+/**
+ * Horizontal scroll container for a markdown table, so a table wider than
+ * the column scrolls on its own instead of widening the page. It carries the
+ * table's vertical margins (so they still collapse with neighbouring
+ * paragraphs) and its shadow (which a scroll container would otherwise clip).
+ */
+export function TableScroll({ children }: { children?: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => setOverflowing(el.scrollWidth > el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      data-table-scroll=""
+      // Only a table that scrolls needs a tab stop, so keyboard users can
+      // reach its hidden columns.
+      tabIndex={overflowing ? 0 : undefined}
+      role={overflowing ? "region" : undefined}
+      aria-label={overflowing ? "Scrollable table" : undefined}
+      style={{
+        overflowX: "auto",
+        maxWidth: "100%",
+        marginTop: blogSpacing.marginTop.table,
+        marginBottom: blogSpacing.marginBottom.table,
+        boxShadow: blogShadows.table,
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -868,20 +912,19 @@ export function MarkdownFormatter({
     },
 
     table: ({ children }) => (
-      <table
-        style={{
-          marginTop: blogSpacing.marginTop.table,
-          marginBottom: blogSpacing.marginBottom.table,
-          display: "table",
-          width: "100%",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-          overflow: "hidden",
-          boxShadow: blogShadows.table,
-        }}
-      >
-        {children}
-      </table>
+      <TableScroll>
+        <table
+          style={{
+            display: "table",
+            width: "100%",
+            borderCollapse: "separate",
+            borderSpacing: 0,
+            overflow: "hidden",
+          }}
+        >
+          {children}
+        </table>
+      </TableScroll>
     ),
 
     th: Th,
@@ -897,6 +940,9 @@ export function MarkdownFormatter({
       }
       if (className === "language-chart") {
         return <LazyBlogChart data={childText} />;
+      }
+      if (className === "language-household") {
+        return <LazyBlogHousehold data={childText} />;
       }
       if (className === "language-plotly") {
         return <PlotlyChartCode data={childText} />;
@@ -930,8 +976,9 @@ export function MarkdownFormatter({
         codeChild as React.ReactElement<{ className?: string }>
       )?.props?.className?.replace("language-", "");
 
-      // Chart blocks render their own figure, without the code-block frame.
-      if (language === "chart") {
+      // Chart and household blocks render their own figure, without the
+      // code-block frame.
+      if (language === "chart" || language === "household") {
         return <>{children}</>;
       }
 

@@ -22,6 +22,11 @@ function withDeepRoute(route: AppZoneRoute): AppZoneRoute[] {
 
 export const appZoneRoutes: AppZoneRoute[] = [
   {
+    source: "/us/rent-and-property-taxes",
+    destination:
+      "https://property-tax-relief.vercel.app/us/rent-and-property-taxes/",
+  },
+  {
     source: "/uk/energy-autumn-budget",
     destination:
       "https://uk-energy-autumn-budget.vercel.app/uk/energy-autumn-budget",
@@ -175,6 +180,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
       "https://futa-wage-base-dashboard.vercel.app/us/futa-wage-base-dashboard",
   },
   {
+    source: "/us/ballot-measures-2026",
+    destination:
+      "https://ballot-measures-2026.vercel.app/us/ballot-measures-2026",
+  },
+  {
     source: "/ai-beliefs",
     destination: "https://ai-beliefs.vercel.app/ai-beliefs",
   },
@@ -237,6 +247,15 @@ export const appZoneRoutes: AppZoneRoute[] = [
     source: "/uk/autumn-budget-2025",
     destination:
       "https://uk-autumn-budget-dashboard.vercel.app/uk/autumn-budget-2025",
+  },
+  {
+    source: "/uk/autumn-budget-2026",
+    destination:
+      "https://uk-autumn-budget-2026.vercel.app/uk/autumn-budget-2026",
+  },
+  {
+    source: "/uk/milburn-review",
+    destination: "https://uk-milburn-review.vercel.app/uk/milburn-review",
   },
   {
     source: "/uk/public-services-spending",
@@ -332,6 +351,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
 
 export const appZoneAssetRoutes: AppZoneRoute[] = [
   {
+    source: "/_zones/property-tax-relief/:path*",
+    destination:
+      "https://property-tax-relief.vercel.app/_zones/property-tax-relief/:path*",
+  },
+  {
     source: "/2025-year-in-review/:path*",
     destination:
       "https://policyengine-2025-year-in-review.vercel.app/2025-year-in-review/:path*",
@@ -348,6 +372,23 @@ export const appZoneRewrites: AppZoneRoute[] = [
     source: "/uk/2025-year-in-review",
     destination:
       "https://policyengine-2025-year-in-review.vercel.app/2025-year-in-review/uk",
+  },
+  // This static-export zone uses trailing slashes for pages. Keep these exact
+  // page destinations ahead of its broad route, which also serves files.
+  {
+    source: "/us/rent-and-property-taxes/report",
+    destination:
+      "https://property-tax-relief.vercel.app/us/rent-and-property-taxes/report/",
+  },
+  {
+    source: "/us/rent-and-property-taxes/methods",
+    destination:
+      "https://property-tax-relief.vercel.app/us/rent-and-property-taxes/methods/",
+  },
+  {
+    source: "/us/rent-and-property-taxes/calculator",
+    destination:
+      "https://property-tax-relief.vercel.app/us/rent-and-property-taxes/calculator/",
   },
   ...appZoneRoutes.flatMap(withDeepRoute),
   ...appZoneAssetRoutes,

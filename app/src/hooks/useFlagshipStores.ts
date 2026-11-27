@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useStore } from 'react-redux';
 import {
   findReportRecordByLink,
@@ -8,12 +8,7 @@ import {
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
-import {
-  fetchV1PolicyJson,
-  fetchV2PolicyItem,
-  getReformStore,
-  type ReformStore,
-} from '@/api/reformStore';
+import { fetchV2PolicyItem, getReformStore, type ReformStore } from '@/api/reformStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import { isAccountId, type ApiStoreContext } from '@/api/v2Associations';
 import { useCountryContext } from '@/contexts/CountryContext';
@@ -22,7 +17,9 @@ import { useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
 import { useV2UserClient } from '@/libs/auth/useV2UserClient';
+import { readV1Policy } from '@/libs/flagship/policyChecks';
 import { unwrapReport } from '@/libs/flagship/reportSchema';
+import { V2_POLICY_GC_TIME, v2PolicyKey } from '@/libs/queryKeys';
 import { selectV2Catalog, selectV2ParameterIds } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
 import { isAssociationCountry } from '@/types/v2User';
@@ -41,8 +38,9 @@ export interface V3SavedWork {
   /**
    * Scopes cached saved work to whose it is: the Auth0 subject when signed
    * in, this browser's unauthenticated user when signed out, 'browser'
-   * otherwise. A session that ends without a reload moves every query to
-   * new keys.
+   * otherwise. A session that ends without a reload moves every query keyed
+   * by it to new keys. (A calculated household's save is not keyed by it:
+   * see useSaveCalculatedHousehold.)
    */
   scope: string;
 }
@@ -67,17 +65,6 @@ export function useV3SavedWork(): V3SavedWork {
     return { account: null, scope: 'browser' };
   }, [status, subject, browserUserId, countryId, client]);
 }
-
-/** A v1 policy's raw parameter map (`policy_json`), per country. */
-const v1PolicyJsonKey = (countryId: string, policyId: string) =>
-  ['v1-policy-json', countryId, policyId] as const;
-
-/** A v2 policy (`GET /v2/policies/{id}`), per country. */
-const v2PolicyKey = (countryId: string, policyId: string) =>
-  ['v2-policy', countryId, policyId] as const;
-
-/** How long a fetched policy (v1 or v2) stays cached without a reader. */
-const SAVED_POLICY_GC_TIME = 30 * 60 * 1000;
 
 /**
  * The catalog IDs of named parameters on the v2 routes, loading any not
@@ -122,28 +109,33 @@ export function useReformStore(): ReformStore {
         resolveParameterIds,
         // Policies never change, so each is fetched once per session
         // rather than on every list of the account's reforms.
-        fetchPolicyJson: (countryId, policyId) =>
-          queryClient.fetchQuery({
-            queryKey: v1PolicyJsonKey(countryId, policyId),
-            queryFn: () => fetchV1PolicyJson(countryId, policyId),
-            staleTime: Infinity,
-            gcTime: SAVED_POLICY_GC_TIME,
-          }),
+        fetchPolicy: (countryId, policyId) => readV1Policy(queryClient, countryId, policyId),
         fetchV2Policy: (countryId, policyId) =>
           queryClient.fetchQuery({
             queryKey: v2PolicyKey(countryId, policyId),
             queryFn: () => fetchV2PolicyItem(countryId, policyId),
             staleTime: Infinity,
-            gcTime: SAVED_POLICY_GC_TIME,
+            gcTime: V2_POLICY_GC_TIME,
           }),
       }),
     [account, resolveParameterIds, queryClient, reduxStore]
   );
 }
 
+/** The query keys a saved report's page reads it under, without the session and link. */
+export const savedReportQueryKeys = {
+  /** This session's record a report link names. */
+  record: ['flagship-report-record'] as const,
+  /** A saved report as anyone holding its link reads it. */
+  shared: ['shared-report'] as const,
+};
+
 export interface FlagshipReportStoreSelection {
   store: FlagshipReportStore;
-  /** True when records go to the account (one `/v2/user-reports` row per run). */
+  /**
+   * True when records go to the account: one `/v2/user-reports` row per
+   * saved report, which a transfer repoints at its new run.
+   */
   isAccount: boolean;
   /** The session scope for cached records (see V3SavedWork). */
   scope: string;
@@ -171,14 +163,11 @@ export function useReportRecord(link: string | undefined) {
   return useReportRecordQuery(link).data ?? null;
 }
 
-/** The start of every useReportRecordQuery key, to update the records a session holds. */
-export const FLAGSHIP_REPORT_RECORD_QUERY_KEY = ['flagship-report-record'] as const;
-
 /** useReportRecord's query, for a reader that waits until the session's record is known. */
 export function useReportRecordQuery(link: string | undefined) {
   const { store, scope } = useFlagshipReportStore();
   return useQuery({
-    queryKey: [...FLAGSHIP_REPORT_RECORD_QUERY_KEY, scope, link ?? ''],
+    queryKey: [...savedReportQueryKeys.record, scope, link ?? ''],
     queryFn: () => findReportRecordByLink(store, link!),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,
@@ -194,6 +183,31 @@ export interface SharedReport {
   baselineReform: { name: string | null } | null;
 }
 
+const sharedReportKey = (countryId: string, link: string) =>
+  [...savedReportQueryKeys.shared, countryId, link] as const;
+
+/**
+ * Puts the account's saved report, as the account answered the run's
+ * write of it, where useSharedReport reads it, in the shape that read
+ * gives: the row without the links to its owner's saved reforms. A report
+ * compared with a saved reform is left for the page to read, since the
+ * shared read names that reform as stored and the row does not carry it.
+ */
+export function cacheSharedReport(
+  queryClient: QueryClient,
+  countryId: string,
+  record: FlagshipReportRecord
+): void {
+  if (!isAccountId(record.id) || record.baselineReformId) {
+    return;
+  }
+  const shared: SharedReport = {
+    record: { ...record, reformId: null, baselineReformId: null },
+    baselineReform: null,
+  };
+  queryClient.setQueryData(sharedReportKey(countryId, record.id), shared);
+}
+
 /**
  * The saved report a link names (an account row's ID), read with no
  * credential, so whoever opens the link sees the report as its owner ran
@@ -203,7 +217,7 @@ export interface SharedReport {
 export function useSharedReport(link: string | undefined) {
   const countryId = useCurrentCountry();
   return useQuery({
-    queryKey: ['shared-report', countryId, link ?? ''],
+    queryKey: sharedReportKey(countryId, link ?? ''),
     queryFn: async (): Promise<SharedReport | null> => {
       const item = await fetchSharedReport(countryId, link!);
       return item

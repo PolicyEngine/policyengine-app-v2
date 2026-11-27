@@ -22,6 +22,12 @@ export interface RerunSettingsOptions {
   savedReform?: (reformId: string) => Reform | undefined;
   /** The current-law policy, to tell a report compared with a reform from one against current law. */
   currentLawPolicyId?: number;
+  /**
+   * Fail, rather than fall back, when the API's record of the report or
+   * its baseline simulation cannot be read or no year is known: a
+   * transfer replaces the saved report's run, so it must not guess them.
+   */
+  requireRun?: boolean;
 }
 
 /**
@@ -44,7 +50,7 @@ export async function rerunSettings(
   if (readsV2Report(report)) {
     return v2RerunSettings(countryId, report, report.reportId, options);
   }
-  const { savedReform, currentLawPolicyId } = options;
+  const { savedReform, currentLawPolicyId, requireRun = false } = options;
   const meta = readReportMeta(reportLink(report));
   let year = report.year;
   let region: string | undefined;
@@ -59,8 +65,14 @@ export async function rerunSettings(
     const population = simulation.population_type === 'geography' ? simulation.population_id : '';
     region = population && population !== countryId ? population : undefined;
     baselinePolicyId = Number(simulation.policy_id) || undefined;
-  } catch {
+  } catch (error) {
+    if (requireRun) {
+      throw error;
+    }
     region = undefined;
+  }
+  if (requireRun && !Number(year)) {
+    throw new Error('The report’s year could not be read');
   }
   const recordWindow =
     report.budgetWindowYears && report.budgetWindowYears > 1 ? report.budgetWindowYears : undefined;
@@ -119,27 +131,35 @@ function savedBaseline(
  * names, run as the baseline policy the report ran (or, when that cannot
  * be read, from its parameters); a baseline policy the record no longer
  * names keeps the comparison. A summary that cannot be read runs
- * nationwide in the record's year, as the v1 path does.
+ * nationwide in the record's year, as the v1 path does, unless
+ * `requireRun` asks for a failure instead.
  */
 async function v2RerunSettings(
   countryId: CountryId,
   report: FlagshipReportRecord,
   reportId: string,
-  { savedReform }: RerunSettingsOptions
+  { savedReform, requireRun = false }: RerunSettingsOptions
 ): Promise<RerunSettings> {
   const meta = readReportMeta(reportLink(report));
   let summary: V2ReportSummary | null = null;
   try {
     summary = await fetchV2ReportSummary(countryId, reportId);
-  } catch {
+  } catch (error) {
+    if (requireRun) {
+      throw error;
+    }
     summary = null;
   }
   const regionCode = summary?.baseline_simulation.region_code;
   const baselinePolicyId = summary?.baseline_simulation.policy_id ?? undefined;
+  const year = Number(report.year) || (summary ? v2ReportYear(summary) : undefined);
+  if (requireRun && !year) {
+    throw new Error('The report’s year could not be read');
+  }
   const recordWindow =
     report.budgetWindowYears && report.budgetWindowYears > 1 ? report.budgetWindowYears : undefined;
   return {
-    year: Number(report.year) || (summary ? v2ReportYear(summary) : undefined),
+    year,
     region: regionCode && regionCode !== countryId ? regionCode : undefined,
     windowYears: meta?.budgetWindow?.windowSize ?? recordWindow,
     baseline: meta?.baseline

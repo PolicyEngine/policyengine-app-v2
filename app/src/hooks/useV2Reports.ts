@@ -14,6 +14,7 @@ import {
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
+import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
 import {
   comparisonReports,
@@ -147,7 +148,9 @@ export function useV2BudgetWindow(
   const span = { startYear: params.startYear, windowSize: params.windowSize };
   const query = useQuery({
     queryKey: v2ReportQueryKeys.budgetWindow(comparison, span),
-    queryFn: async () => {
+    // The v1 window's answer shape, so either serves the same views; a v2
+    // window never counts failed checks (see retry).
+    queryFn: async (): Promise<PolledBudgetWindow> => {
       const known = comparisonReports.budgetWindow(comparison, span, keptReportId);
       const report = known
         ? await fetchV2Report(countryId, known)
