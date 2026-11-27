@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   findV2ReportsByDatasetIndependentKey,
   isNoLocalAreaDatasetRefusal,
-  listV2ReportRuns,
   localAreaBreakdownOfReport,
   localAreaReportsOf,
   submitV2LocalAreaReport,
@@ -24,7 +23,6 @@ import {
   UK_DATASET_INDEPENDENT_KEY,
   UK_LOCAL_AREA_DATASET,
   UK_LOCAL_AREA_REPORT_ID,
-  UK_LOCAL_AREA_RUN_ID,
   UK_REPORT_DYNAMIC_ID,
   UK_REPORT_YEAR,
   ukLocalAreaReport,
@@ -44,7 +42,6 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 
 const REPORTS_PATH = '/v2/reports';
-const runsPath = (reportId: string) => `/v2/reports/${reportId}/runs`;
 
 const firstBody = async (
   fetchStub: ReturnType<typeof stubPublicApiFetch>,
@@ -56,12 +53,6 @@ const firstBody = async (
   const request = call?.[0];
   return request instanceof Request ? request.clone().json() : null;
 };
-
-const runListEnvelope = (reportId: string, items: unknown[]) => ({
-  status: 'ok',
-  message: null,
-  result: { report_id: reportId, kind: 'economy', items, current_versions: UK_CURRENT_VERSIONS },
-});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -109,29 +100,6 @@ describe('localAreaReportsOf', () => {
       NEWER_UK_LOCAL_AREA_REPORT_ID,
       UK_LOCAL_AREA_REPORT_ID,
     ]);
-  });
-});
-
-describe('listV2ReportRuns', () => {
-  test('given a report then it answers every run, newest first', async () => {
-    // Given
-    const runs = [
-      v2EconomyRun({ id: UK_LOCAL_AREA_RUN_ID, status: 'failed' }),
-      v2EconomyRun({ status: 'succeeded' }),
-    ];
-    const fetchStub = stubPublicApiFetch({
-      [runsPath(UK_LOCAL_AREA_REPORT_ID)]: () =>
-        jsonResponse(runListEnvelope(UK_LOCAL_AREA_REPORT_ID, runs)),
-    });
-
-    // When
-    const listed = await listV2ReportRuns('uk', UK_LOCAL_AREA_REPORT_ID);
-
-    // Then
-    expect(listed).toEqual(runs);
-    expect(
-      requestsTo(fetchStub, runsPath(UK_LOCAL_AREA_REPORT_ID))[0].searchParams.get('country_id')
-    ).toBe('uk');
   });
 });
 

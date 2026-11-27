@@ -23,7 +23,6 @@ import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 type Schemas = components['schemas'];
 type EconomyReportItem = Schemas['ReportItem'];
 type EconomyReportSummary = Schemas['ReportSummaryItem'];
-type ReportRun = Schemas['ReportRunItem'];
 type ReportSimulation = Schemas['ReportSimulationItem'];
 type PolicyChoice = Schemas['PolicyChoice'];
 /** A report as the list route answers it: any kind, without its result. */
@@ -68,29 +67,6 @@ export function isLocalAreaReport(report: ListedReport): report is EconomyReport
 /** The local-area reports among those a search found, in the order found. */
 export function localAreaReportsOf(reports: readonly ListedReport[]): EconomyReportSummary[] {
   return reports.filter(isLocalAreaReport);
-}
-
-/**
- * Every run of an economy report, newest first, whatever its status and
- * versions. Listing starts no run.
- */
-export async function listV2ReportRuns(
-  countryId: string,
-  reportId: string,
-  client: PublicApiClient = createPublicApiClient()
-): Promise<ReportRun[]> {
-  const result = await requireResult(
-    client.GET('/v2/reports/{report_id}/runs', {
-      params: {
-        path: { report_id: reportId },
-        query: { country_id: publicApiCountryId(countryId) },
-      },
-    })
-  );
-  if (result.kind === 'budget_window') {
-    throw new Error('API v1 listed a budget window’s runs for an economy report.');
-  }
-  return result.items;
 }
 
 /** A side of a report as a create request names it: its policy and dynamic, either left out for none. */
