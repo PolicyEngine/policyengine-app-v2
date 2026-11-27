@@ -1052,7 +1052,11 @@ export default function ReformsPage() {
               );
               if (missing.length > 0) {
                 setRerunMissingParameters(missing);
-                setReportToTransfer({ report, missingParameters: missing });
+                // Only a saved item that names a v1 report has one to transfer;
+                // a report run on the v2 routes shows the notice alone.
+                if (!readsV2Report(report)) {
+                  setReportToTransfer({ report, missingParameters: missing });
+                }
                 return;
               }
               // The same report on today's model: its reform as it ran, its
