@@ -15,6 +15,7 @@ import { describeCalculationError } from '@/libs/flagship/calculationError';
 export default function ReportCalculationError({
   message,
   onEdit,
+  onRetry,
   scope,
 }: {
   message?: string | null;
@@ -22,6 +23,8 @@ export default function ReportCalculationError({
   scope?: string;
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
   onEdit?: () => void;
+  /** What "Try again" does, such as running the report again; absent, it reloads the page. */
+  onRetry?: () => void;
 }) {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
@@ -44,7 +47,7 @@ export default function ReportCalculationError({
     <ErrorState
       title={summary.title}
       description={summary.body}
-      onRetry={summary.retryable ? () => window.location.reload() : undefined}
+      onRetry={summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined}
       actions={
         <Button
           variant={summary.retryable ? 'outline' : 'default'}

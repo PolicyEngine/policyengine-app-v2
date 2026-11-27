@@ -73,6 +73,8 @@ vi.mock('@/components/flagship/report/ReportView', () => ({
 }));
 
 const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version: '4.20.0' };
+/** The run a re-run starts: never the run the page shows. */
+const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 const reportPath = `/v2/reports/${V2_ECONOMY_REPORT_ID}`;
 const runsPath = `${reportPath}/runs`;
 
@@ -142,7 +144,12 @@ describe('ReportRerunContext', () => {
               current_versions: { ...NEW_VERSIONS },
               status: 'pending',
               result: null,
-              run: { ...v2EconomyReport().run!, ...NEW_VERSIONS, status: 'pending' },
+              run: {
+                ...v2EconomyReport().run!,
+                id: NEW_RUN_ID,
+                ...NEW_VERSIONS,
+                status: 'pending',
+              },
             })
           ),
           201

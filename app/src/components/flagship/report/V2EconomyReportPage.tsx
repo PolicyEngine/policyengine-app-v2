@@ -346,10 +346,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     comparison && budgetWindow && windowYears.length > 1
       ? comparisonReports.budgetWindow(comparison, budgetWindow, keptWindowReportId)
       : undefined;
-  const { runList, offer, reportRerun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun, choosingRun } = useV2ReportPageRerun({
     countryId,
     reportId,
     report,
+    shownRunId: shownRuns[reportId],
     otherReportIds: [
       ...(windowReportId ? [windowReportId] : []),
       ...Object.values(knownYearReports).filter(Boolean),
@@ -388,16 +389,21 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     );
 
   const output = state?.status === 'complete' ? state.output : null;
+  const rerunState = reportRerun.state;
+  const runAgain = () => void reportRerun.rerun({ force: false }).catch(() => undefined);
   if (!output || awaitingProvisions) {
     if (economy.error || economy.notFound) {
       return withTitle(
         <ReportLoadError notFound={economy.notFound} onRetry={() => economy.refetch()} />
       );
     }
-    if (state?.status === 'error') {
+    // A run that failed with nothing earlier to show: "Try again" re-runs
+    // the report, and its progress shows here until it switches.
+    if (state?.status === 'error' && !choosingRun && rerunState.status !== 'running') {
       return withTitle(
         <ReportCalculationError
-          message={state.message}
+          message={rerunState.status === 'failed' ? rerunState.message : state.message}
+          onRetry={runAgain}
           scope={scopeLabel}
           // The reform comes back as a draft to edit; without it, Build starts blank.
           onEdit={
@@ -425,7 +431,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           alignItems: 'center',
         }}
       >
-        {state?.status === 'pending' ? (
+        {state?.status === 'pending' || rerunState.status === 'running' ? (
           <RunProgress
             title={
               regionLabel
@@ -434,9 +440,14 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
                   ? 'Calculating the UK-wide results'
                   : 'Calculating the nationwide results'
             }
-            runStage={state.runStage}
+            runStage={state?.runStage}
+            detail={rerunState.status === 'running' ? rerunState.detail : undefined}
             expectedMs={getDurationForRegion(countryId, region)}
-            startedAt={runStartedAt(meta?.createdAt, state.startedAt)}
+            startedAt={
+              rerunState.status === 'running'
+                ? rerunState.startedAt
+                : runStartedAt(meta?.createdAt, state?.startedAt)
+            }
           />
         ) : (
           <RunLoading label="Loading report" />

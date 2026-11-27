@@ -147,6 +147,16 @@ export function useV2PageRerun({
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
   succeeded.current = onRerunSucceeded;
+  // The run history lists the new runs as soon as they exist, and again
+  // once they end, whether they succeeded or failed.
+  const refreshRunLists = useCallback(
+    (rerunReportIds: readonly string[]) => {
+      for (const reportId of rerunReportIds) {
+        void queryClient.invalidateQueries({ queryKey: v2ReportRunsQueryKey(countryId, reportId) });
+      }
+    },
+    [queryClient, countryId]
+  );
 
   const rerun = useCallback(
     async ({ force }: { force: boolean }) => {
@@ -175,7 +185,10 @@ export function useV2PageRerun({
           );
         });
         setPending({ force, runs, versions: answers[0].current_versions, startedAt: Date.now() });
+        refreshRunLists(reportIds);
       } catch (error) {
+        // Some requests may have started runs before one was refused.
+        refreshRunLists(reportIds);
         setFailure({
           force,
           message: error instanceof Error ? error.message : 'The re-run could not start.',
@@ -185,7 +198,7 @@ export function useV2PageRerun({
         setStarting(null);
       }
     },
-    [reportIds, countryId, client, queryClient]
+    [reportIds, countryId, client, queryClient, refreshRunLists]
   );
 
   const pendingRuns = pending ? Object.entries(pending.runs) : [];
@@ -223,6 +236,7 @@ export function useV2PageRerun({
     if (failedRun) {
       setFailure({ force: pending.force, message: failedRun.message });
       setPending(null);
+      refreshRunLists(Object.keys(pending.runs));
     } else if (allSucceeded) {
       const reports: Record<string, V2ReportItem> = {};
       pendingRuns.forEach(([reportId], index) => {
@@ -232,14 +246,12 @@ export function useV2PageRerun({
         }
       });
       setPending(null);
-      for (const reportId of Object.keys(pending.runs)) {
-        void queryClient.invalidateQueries({ queryKey: v2ReportRunsQueryKey(countryId, reportId) });
-      }
+      refreshRunLists(Object.keys(pending.runs));
       succeeded.current(pending.runs, reports);
     }
     // The reads it hands on are this render's: the effect runs when
     // allSucceeded turns true, and only once, since it clears pending.
-  }, [pending, failedRun, allSucceeded, queryClient, countryId]);
+  }, [pending, failedRun, allSucceeded, refreshRunLists]);
 
   const detail = pending ? progressDetail(progress) : undefined;
   // One object while nothing changes, so the views reading the page's
