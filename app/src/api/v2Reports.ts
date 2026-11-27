@@ -10,16 +10,19 @@ import {
   societyWideOutputFromResult,
   type SocietyWideReportOutput,
 } from '@/api/societyWideCalculation';
-import { isV2ApiError } from '@/api/v2UserClient';
 import type { RunStage } from '@/types/calculation';
 
 /**
  * API v1's economy and budget-window reports (`/v2/reports`). A report
- * compares a baseline and a reform simulation of one region; API v1
- * creates both simulations, the report and its first run on
- * the country's current catalog version, and its runs calculate in the
- * simulation service. These routes need no credential: a user keeps a
- * report through `/v2/user-reports`.
+ * compares a baseline and a reform simulation of one region. Asked for,
+ * the simulation service finds or creates the report and its two
+ * simulations by what they compare, and its run on the versions API v1
+ * runs now: an identical request ends on the same report and joins its
+ * run, unless that run failed. A report keeps each run; a read names the
+ * run it answers (`run_id`), or API v1 chooses. With the session's
+ * credential, API v1 records each request for that user and answers the
+ * user's own newest run and saved report's name; a user keeps a report
+ * through `/v2/user-reports`.
  *
  * Reports never choose a dataset: each simulation uses its region's
  * default dataset in the catalog version it runs on, which comes from
@@ -28,22 +31,21 @@ import type { RunStage } from '@/types/calculation';
 
 type Schemas = components['schemas'];
 
-export type V2ReportStatus = Schemas['ReportStatus'];
-export type V2SimulationItem = Schemas['SimulationItem'];
-export type V2RunError = Schemas['RunErrorItem'];
 export type V2EconomyReportItem = Schemas['ReportItem'];
+export type V2ReportStatus = V2EconomyReportItem['status'];
+export type V2ReportSimulation = Schemas['ReportSimulationItem'];
 export type V2EconomyReportSummary = Schemas['ReportSummaryItem'];
 export type V2EconomyReportRun = Schemas['ReportRunItem'];
-type SimulationChoice = Schemas['SimulationChoice'];
+type PolicyChoice = Schemas['PolicyChoice'];
 export type V2BudgetWindowReportItem = Schemas['BudgetWindowReportItem'];
 export type V2BudgetWindowReportSummary = Schemas['BudgetWindowReportSummaryItem'];
 export type V2BudgetWindowRun = Schemas['BudgetWindowRunItem'];
 export type V2BudgetWindowYear = Schemas['BudgetWindowYearItem'];
 
-/** A report as `GET /v2/reports/{id}` answers it: either kind. */
-export type V2ReportItem = V2EconomyReportItem | V2BudgetWindowReportItem;
-/** A report as the list route answers it: either kind, without its result. */
-export type V2ReportSummary = V2EconomyReportSummary | V2BudgetWindowReportSummary;
+/** A report as `GET /v2/reports/{id}` answers it: any kind, household reports included. */
+export type V2ReportItem = Schemas['ReportDetailResult']['item'];
+/** A report as the list route answers it: any kind, without its result. */
+export type V2ReportSummary = Schemas['ReportListResult']['items'][number];
 
 /** A submission answered with a report of the other kind: the API broke its contract. */
 class UnexpectedReportKindError extends Error {
@@ -61,13 +63,19 @@ class UnexpectedReportKindError extends Error {
 export const V2_CURRENT_LAW_POLICY_ID = 'current-law';
 
 /** A side of a report as the API takes it: a v2 policy, or `{}` for current law. */
-export function simulationChoice(policyId: string | null | undefined): SimulationChoice {
+export function policyChoice(policyId: string | null | undefined): PolicyChoice {
   return policyId && policyId !== V2_CURRENT_LAW_POLICY_ID ? { policy_id: policyId } : {};
 }
 
-/** A simulation's policy as the app holds it: its v2 policy ID, or current law. */
-export function simulationPolicyId(simulation: Pick<V2SimulationItem, 'policy_id'>): string {
-  return simulation.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
+/**
+ * A simulation's policy as the app holds it: its v2 policy ID, or current
+ * law. An economy report names both of its simulations; one it does not
+ * name runs no policy, so it is held as current law too.
+ */
+export function simulationPolicyId(
+  simulation: Pick<V2ReportSimulation, 'policy_id'> | null | undefined
+): string {
+  return simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
 }
 
 export function isBudgetWindowReport(
@@ -108,8 +116,9 @@ export async function submitV2EconomyReport(
         country_id: country,
         year,
         region_code: regionCode,
-        baseline: simulationChoice(baselinePolicyId),
-        reform: simulationChoice(reformPolicyId),
+        baseline: policyChoice(baselinePolicyId),
+        reform: policyChoice(reformPolicyId),
+        include_cliffs: false,
       },
     })
   );
@@ -121,7 +130,7 @@ export async function submitV2EconomyReport(
 
 /**
  * Submits a budget-window report: the same comparison calculated for each
- * year from `startYear`, `windowSize` years in all.
+ * year from `startYear` (the request's `year`), `windowSize` years in all.
  */
 export async function submitV2BudgetWindowReport(
   {
@@ -141,11 +150,11 @@ export async function submitV2BudgetWindowReport(
       body: {
         kind: 'budget_window',
         country_id: country,
-        start_year: startYear,
-        window_size: windowSize,
+        year: startYear,
+        budget_window_size: windowSize,
         region_code: regionCode,
-        baseline: simulationChoice(baselinePolicyId),
-        reform: simulationChoice(reformPolicyId),
+        baseline: policyChoice(baselinePolicyId),
+        reform: policyChoice(reformPolicyId),
       },
     })
   );
@@ -156,48 +165,32 @@ export async function submitV2BudgetWindowReport(
 }
 
 /**
- * A report of either kind, with its newest run and, once that run
- * succeeded, its result. Reading a report that has no run (one migrated
- * from v1) starts its first run.
+ * A report of any kind at one of its runs and, once that run succeeded,
+ * its result. `runId` names the run; without one, API v1 answers the
+ * requesting user's newest run of it, else its newest succeeded run, else
+ * its newest run. A report with no run (one migrated from v1) answers
+ * with none: reading starts no run.
  */
 export async function fetchV2Report(
   countryId: string,
   reportId: string,
-  client: PublicApiClient = createPublicApiClient()
+  {
+    runId,
+    client = createPublicApiClient(),
+  }: { runId?: string | null; client?: PublicApiClient } = {}
 ): Promise<V2ReportItem> {
   const result = await requireResult(
     client.GET('/v2/reports/{report_id}', {
       params: {
         path: { report_id: reportId },
-        query: { country_id: publicApiCountryId(countryId) },
+        query: {
+          country_id: publicApiCountryId(countryId),
+          ...(runId ? { run_id: runId } : {}),
+        },
       },
     })
   );
   return result.item;
-}
-
-/** The economy report migrated from a v1 report output; null when none was. */
-export async function fetchV2ReportByLegacyNumber(
-  countryId: string,
-  legacyReportNumber: number,
-  client: PublicApiClient = createPublicApiClient()
-): Promise<V2EconomyReportItem | null> {
-  try {
-    const result = await requireResult(
-      client.GET('/v2/reports/by-legacy-number/{legacy_report_id}', {
-        params: {
-          path: { legacy_report_id: legacyReportNumber },
-          query: { country_id: publicApiCountryId(countryId) },
-        },
-      })
-    );
-    return result.item;
-  } catch (error) {
-    if (isV2ApiError(error, 404)) {
-      return null;
-    }
-    throw error;
-  }
 }
 
 /** The most reports the list route answers in one request. */
@@ -241,9 +234,9 @@ export async function fetchV2ReportSummary(
   return summary ?? null;
 }
 
-/** The year a report is for: an economy report's, or a budget window's first. */
-export function v2ReportYear(report: V2ReportSummary): number {
-  return isBudgetWindowReport(report) ? report.start_year : report.year;
+/** The year a report is for: an economy report's, or a budget window's first; unknown when it names none. */
+export function v2ReportYear(report: Pick<V2ReportSummary, 'year'>): number | undefined {
+  return report.year ?? undefined;
 }
 
 /** Where an economy report stands, as the report's page shows it. */
@@ -251,17 +244,12 @@ export interface V2EconomyReportState {
   status: 'pending' | 'complete' | 'error';
   /** The result in the shape the report's charts read, once complete. */
   output: SocietyWideReportOutput | null;
-  /** The newest run's stage while it runs. */
+  /** The run's stage while it runs; API v1 reports none, so the bar shows no stage. */
   runStage?: RunStage;
   /** Why it failed, or could not start. */
   message?: string;
   /** When the newest run was created. */
   startedAt?: string;
-}
-
-/** Why a run failed, in words; its code when it gave no message. */
-function runFailure(error: V2RunError | null | undefined): string {
-  return error?.message || (error?.code ? `The calculation failed (${error.code}).` : '');
 }
 
 const NOT_RUN_MESSAGE =
@@ -290,18 +278,13 @@ export function economyReportState(
       return {
         status: 'error',
         output: null,
-        message: runFailure(report.run?.error) || FAILED_MESSAGE,
+        message: report.run?.error_message || FAILED_MESSAGE,
         startedAt,
       };
     case 'not_run':
       return { status: 'error', output: null, message: NOT_RUN_MESSAGE };
     default:
-      return {
-        status: 'pending',
-        output: null,
-        runStage: report.run?.stage ? { stage: report.run.stage } : undefined,
-        startedAt,
-      };
+      return { status: 'pending', output: null, startedAt };
   }
 }
 
@@ -311,13 +294,18 @@ export function isV2ReportRunning(report: Pick<V2ReportSummary, 'status'>): bool
 }
 
 /** "2026, 2027 (3 of 10 complete)": the years running, and how many are done. */
-function budgetWindowProgressMessage(run: V2BudgetWindowRun): string {
+function budgetWindowProgressMessage(run: V2BudgetWindowRun, total: number): string {
   const running = run.years.filter((year) => year.status === 'running').map((year) => year.year);
   const done = run.years.filter((year) => year.status === 'succeeded').length;
-  const total = run.years.length;
   return running.length > 0
     ? `Scoring ${running.join(', ')} (${done} of ${total} complete)`
     : `${done} of ${total} years complete`;
+}
+
+/** The share of a window's years that succeeded, 0–100. */
+function budgetWindowProgress(run: V2BudgetWindowRun | null, total: number): number {
+  const done = (run?.years ?? []).filter((year) => year.status === 'succeeded').length;
+  return total > 0 ? Math.round((done / total) * 100) : 0;
 }
 
 const yearsWith = (run: V2BudgetWindowRun | null, status: V2ReportStatus) =>
@@ -336,22 +324,28 @@ export function budgetWindowResponse(report: V2BudgetWindowReportItem): BudgetWi
     queued_years: yearsWith(run, 'pending'),
   };
   if (report.status === 'succeeded' && report.result) {
-    return { status: 'ok', result: report.result, progress: 100, ...years };
+    return {
+      status: 'ok',
+      result: { ...report.result, kind: 'budgetWindow' },
+      progress: 100,
+      ...years,
+    };
   }
   if (report.status === 'failed' || report.status === 'not_run' || report.status === 'succeeded') {
     const message =
       report.status === 'failed'
-        ? runFailure(run?.error) || FAILED_MESSAGE
+        ? run?.error_message || FAILED_MESSAGE
         : report.status === 'not_run'
           ? NOT_RUN_MESSAGE
           : MISSING_RESULT_MESSAGE;
     return { status: 'error', result: null, error: message, message, ...years };
   }
+  const total = report.budget_window_size || run?.years.length || 0;
   return {
     status: 'computing',
     result: null,
-    progress: run?.progress ?? 0,
-    message: run ? budgetWindowProgressMessage(run) : null,
+    progress: budgetWindowProgress(run, total),
+    message: run ? budgetWindowProgressMessage(run, total) : null,
     ...years,
   };
 }
