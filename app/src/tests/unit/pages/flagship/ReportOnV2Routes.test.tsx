@@ -7,7 +7,6 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
-import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
   requestsTo,
@@ -30,6 +29,14 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  CTC_PROVISION,
+  LEGACY_LOOKUP_PATH,
+  RECORD_DELAY_MS,
+  reportPath,
+  sharedReportPath,
+  V2_REPORT_PAGE_ROUTES,
+} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -55,44 +62,6 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/flagship/ValidationPanel')>()),
   useModelTrackRecord: () => null,
 }));
-
-const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
-const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
-const sharedPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
-/** The lookup by v1 report number that API v1 no longer has. */
-const LEGACY_LOOKUP_PATH = `/v2/reports/by-legacy-number/${V2_LEGACY_REPORT_NUMBER}`;
-/** How long this browser's record takes to read, in the test where it comes after the report. */
-const RECORD_DELAY_MS = 150;
-
-/** The reform's v2 policy: a larger Child Tax Credit. */
-const reformPolicy = {
-  id: V2_REFORM_POLICY_ID,
-  country_id: 'us',
-  tax_benefit_model_id: 'd0000000-0000-4000-8000-000000000001',
-  created_at: '2026-10-20T10:00:00Z',
-  updated_at: '2026-10-20T10:00:00Z',
-  parameter_values: [
-    {
-      id: 'b0000000-0000-4000-8000-000000000001',
-      parameter_id: 'c0000000-0000-4000-8000-000000000001',
-      parameter_name: CTC_AMOUNT,
-      value: 2500,
-      start_date: '2026-01-01T00:00:00Z',
-      end_date: null,
-    },
-  ],
-};
-
-const baseRoutes = {
-  [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(reformPolicy)),
-  '/v2/model-catalog/parameters': (url: URL) =>
-    jsonResponse({
-      status: 'ok',
-      message: null,
-      result: catalogParametersResult(url.searchParams.getAll('name')),
-    }),
-  [sharedPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Not found'), 404),
-};
 
 /** The query client the last rendered page used, to read what the session holds. */
 let renderedQueryClient: QueryClient | null = null;
@@ -132,7 +101,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test("given a v2 report's link then its results show, read from the report", async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
 
@@ -148,7 +117,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test('given a v2 report still running then its run shows, with the region', async () => {
     // Given
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2RunningEconomyReport())),
     });
@@ -163,7 +132,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test("given a v2 report whose run failed then the run's message shows", async () => {
     // Given
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
         jsonResponse(
           v2ItemEnvelope(
@@ -189,7 +158,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test('given a link to no report then it says the report is not found', async () => {
     // Given
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Report not found'), 404),
     });
 
@@ -203,8 +172,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test("given a saved report's link naming a v2 report then the owner's title shows on its results", async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      [sharedPath(ASSOCIATION_IDS.REPORT)]: () =>
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
         jsonResponse(
           v2ItemEnvelope(
             sharedReportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })
@@ -226,8 +195,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   test('given a saved report not yet migrated then it opens through its v1 report', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      [sharedPath(ASSOCIATION_IDS.REPORT)]: () => jsonResponse(v2ItemEnvelope(sharedReportItem())),
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(v2ItemEnvelope(sharedReportItem())),
     });
 
     // When
@@ -242,7 +212,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
   test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
     // Given
-    const fetchStub = stubPublicApiFetch(baseRoutes);
+    const fetchStub = stubPublicApiFetch(V2_REPORT_PAGE_ROUTES);
 
     // When
     const navigation = renderPage(String(V2_LEGACY_REPORT_NUMBER));
@@ -266,15 +236,13 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
       title: 'CTC to $2,500',
       sourceNote: null,
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
+      provisions: [CTC_PROVISION],
       year: '2026',
       reformId: null,
       budgetWindowYears: 3,
     });
     const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
@@ -326,9 +294,7 @@ describe('FlagshipReportPage on the v2 routes, trying a failed year again', () =
       reportId: V2_ECONOMY_REPORT_ID,
       title: 'CTC to $2,500',
       sourceNote: null,
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
+      provisions: [CTC_PROVISION],
       year: '2026',
       reformId: null,
       budgetWindowYears: 3,
@@ -338,7 +304,7 @@ describe('FlagshipReportPage on the v2 routes, trying a failed year again', () =
       JSON.stringify({ '2027': FAILED_YEAR_REPORT_ID })
     );
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
       [reportPath(FAILED_YEAR_REPORT_ID)]: () =>
@@ -366,7 +332,7 @@ describe('FlagshipReportPage on the v2 routes, trying a failed year again', () =
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
     await screen.findByText('Could not calculate 2027');
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       '/v2/reports': () =>
         jsonResponse(
@@ -412,9 +378,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
       budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
       title: 'Kept in this browser',
       sourceNote: null,
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
+      provisions: [CTC_PROVISION],
       year: '2026',
       reformId: null,
       budgetWindowYears: 3,
@@ -422,9 +386,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
     saveReportMeta(V2_ECONOMY_REPORT_ID, {
       title: 'Kept in this browser',
       sourceNote: '',
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
+      provisions: [CTC_PROVISION],
       createdAt: '2026-10-20T10:00:00Z',
       budgetWindow: { startYear: 2026, windowSize: 3 },
     });
@@ -436,7 +398,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
       }
     );
     const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
@@ -461,7 +423,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
   test('given a v2 report whose reform simulation runs current law then its results show', async () => {
     // Given
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
         jsonResponse(
           v2ItemEnvelope(
@@ -505,15 +467,13 @@ describe('FlagshipReportPage on the v2 routes, trying a failed budget window aga
       budgetWindowReportId: FAILED_WINDOW_ID,
       title: 'CTC to $2,500',
       sourceNote: null,
-      provisions: [
-        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
-      ],
+      provisions: [CTC_PROVISION],
       year: '2026',
       reformId: null,
       budgetWindowYears: 3,
     });
     stubPublicApiFetch({
-      ...baseRoutes,
+      ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
       [reportPath(FAILED_WINDOW_ID)]: () =>
         jsonResponse(
