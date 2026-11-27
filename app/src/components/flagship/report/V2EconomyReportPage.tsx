@@ -141,16 +141,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const report = economy.report;
   const state = economy.state;
   const recordQuery = useReportRecordQuery(link);
-  // A record this browser kept of the v1 report the v2 report was migrated
-  // from names the v1 report's number, and its details are kept under it.
-  const legacyNumber =
-    report?.legacy_report_id !== null && report?.legacy_report_id !== undefined
-      ? String(report.legacy_report_id)
-      : undefined;
-  const legacyRecordQuery = useReportRecordQuery(
-    recordQuery.isSuccess && !recordQuery.data ? legacyNumber : undefined
-  );
-  const reportRecord = recordQuery.data ?? legacyRecordQuery.data ?? null;
+  const reportRecord = recordQuery.data ?? null;
   const queryClient = useQueryClient();
   const { store } = useFlagshipReportStore();
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
@@ -162,11 +153,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const reportPolicies = useV2ReportPolicies(countryId, [reformPolicyId, baselinePolicyId]);
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
-  const year = report ? String(report.year) : '';
-  const region = report?.baseline_simulation.region_code ?? undefined;
+  const year = report?.year ? String(report.year) : '';
+  const region = report?.region_code ?? undefined;
   const nationalRegion = catalogRegionCode(undefined, countryId, economyRegions);
 
-  const storedMeta = readReportMeta(link) ?? (legacyNumber ? readReportMeta(legacyNumber) : null);
+  const storedMeta = readReportMeta(link);
   const parameterNames = useMemo(
     () => [
       ...new Set([
@@ -253,7 +244,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // The window and the other years are asked for once the session's
   // record is known, so a report this browser kept is read rather than
   // submitted again; each lookup is given what the record kept.
-  const recordKnown = !recordQuery.isLoading && !legacyRecordQuery.isLoading;
+  const recordKnown = !recordQuery.isLoading;
   const keptWindowReportId = reportRecord?.budgetWindowReportId ?? null;
   const keptWindow = useMemo<KeptBudgetWindow>(
     () => ({ recordKnown, reportId: keptWindowReportId }),
