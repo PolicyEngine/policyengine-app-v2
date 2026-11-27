@@ -120,7 +120,7 @@ export interface UserReportItem extends AssociationItemBase {
 export interface SharedReportItem {
   id: string;
   country_id: AssociationCountryId;
-  /** The v2 report it shows; absent from a Public API older than the v2 report routes. */
+  /** The v2 report it shows; absent from an API v1 older than the v2 report routes. */
   report_id?: string | null;
   legacy_report_id: number | null;
   name: string | null;

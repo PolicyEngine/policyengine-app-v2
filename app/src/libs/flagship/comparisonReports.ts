@@ -5,7 +5,7 @@
  * budget window is a second report, a budget-window report of the same
  * comparison (the same two policies in the same region) over the window's
  * years, and each other year of the window the reader opens is an economy
- * report of its own. The Public API cannot find a report by what it
+ * report of its own. API v1 cannot find a report by what it
  * compares, and a saved report's `/v2/user-reports` row names only one
  * report, so this page session keeps the reports it submitted or read,
  * keyed by the comparison: a budget window or a year opened again reads

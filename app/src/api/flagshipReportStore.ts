@@ -45,7 +45,7 @@ export interface FlagshipReportRecord {
    */
   apiReportId: string | null;
   /**
-   * The Public API's v2 economy report (`/v2/reports`), for a report run on
+   * API v1's v2 economy report (`/v2/reports`), for a report run on
    * the v2 routes or migrated from v1. Absent on a v1 record.
    */
   reportId?: string | null;

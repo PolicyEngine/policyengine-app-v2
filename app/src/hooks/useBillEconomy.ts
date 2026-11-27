@@ -147,8 +147,8 @@ export function useV1BillEconomy(
 
 /**
  * A tracked bill's full results on the v2 routes: its provisions become a
- * `/v2/policies` policy of the loaded catalog version (deduplicated by the
- * Public API), scored against current law in a v2 economy report for the
+ * `/v2/policies` policy of the loaded catalog version (deduplicated by
+ * API v1), scored against current law in a v2 economy report for the
  * bill's run year, in its region by catalog code. The report is submitted
  * once a page session and read again while it runs (as another year of a
  * report is, useV2ReportYearEconomies); a v2 report is not shared between

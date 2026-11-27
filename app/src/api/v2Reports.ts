@@ -14,9 +14,9 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import type { RunStage } from '@/types/calculation';
 
 /**
- * The Public API's economy and budget-window reports (`/v2/reports`). A
- * report compares a baseline and a reform simulation of one region; the
- * Public API creates both simulations, the report and its first run on
+ * API v1's economy and budget-window reports (`/v2/reports`). A report
+ * compares a baseline and a reform simulation of one region; API v1
+ * creates both simulations, the report and its first run on
  * the country's current catalog version, and its runs calculate in the
  * simulation service. These routes need no credential: a user keeps a
  * report through `/v2/user-reports`.
@@ -48,7 +48,7 @@ export type V2ReportSummary = V2EconomyReportSummary | V2BudgetWindowReportSumma
 /** A submission answered with a report of the other kind: the API broke its contract. */
 class UnexpectedReportKindError extends Error {
   constructor(expected: V2ReportItem['kind']) {
-    super(`The Public API answered a report that is not of the ${expected} kind.`);
+    super(`API v1 answered a report that is not of the ${expected} kind.`);
     this.name = 'UnexpectedReportKindError';
   }
 }

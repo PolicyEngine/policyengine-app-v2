@@ -133,7 +133,7 @@ export async function fetchSocietyWideCalculation(
 }
 
 /**
- * An economy result as the Public API stores it (`SingleYearMacroOutput`,
+ * An economy result as API v1 stores it (`SingleYearMacroOutput`,
  * the v1 economy route's `result` and the v2 report routes' alike) in the
  * shape the report's charts read: UK geography impacts keyed by name, and
  * the version fields filled from its bundle.

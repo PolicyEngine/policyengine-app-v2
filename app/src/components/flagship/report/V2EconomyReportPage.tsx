@@ -274,7 +274,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     windowSize: budgetWindow?.windowSize ?? 0,
   };
   // The query every budget-window view on the page shares (they read it
-  // under ReportCalculationRoutesContext 'v2'), so the page learns the
+  // under ReportCalculationRoutesContext 'v2'), so the page receives the
   // window's report when it is found.
   const budgetWindowQuery = useV2BudgetWindow(
     countryId,

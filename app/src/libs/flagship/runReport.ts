@@ -522,7 +522,7 @@ async function v2CustomBaseline(
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
- * version; the Public API deduplicates identical ones. The report is a v2
+ * version; API v1 deduplicates identical ones. The report is a v2
  * economy report for the year, in the region the catalog names by its
  * code, and a budget window asked for with the run is a budget-window
  * report of the same comparison, submitted after it. The window's
