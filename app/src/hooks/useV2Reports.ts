@@ -65,6 +65,9 @@ export const v2ReportQueryKeys = {
     ] as const,
   year: (comparison: V2Comparison, year: number) =>
     ['v2-report-year', ...comparisonKeyParts(comparison), year] as const,
+  /** A report's summary, as the list route answers it (useV2ReportSummary). */
+  summary: (countryId: string, reportId: string) =>
+    ['v2-report-summary', countryId, reportId] as const,
 };
 
 const isMissing = (error: unknown) => isV2ApiError(error, 404);
@@ -274,7 +277,7 @@ export function useV2ReportYearEconomies({
  */
 export function useV2ReportSummary(countryId: string, reportId: string | null | undefined) {
   return useQuery({
-    queryKey: ['v2-report-summary', countryId, reportId ?? ''],
+    queryKey: v2ReportQueryKeys.summary(countryId, reportId ?? ''),
     queryFn: () => fetchV2ReportSummary(countryId, reportId!),
     enabled: !!reportId,
     staleTime: 60_000,
