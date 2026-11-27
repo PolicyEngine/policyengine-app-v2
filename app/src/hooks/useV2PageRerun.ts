@@ -10,14 +10,11 @@ import {
 } from '@/api/v2Reports';
 import type { ReportRerunState } from '@/components/flagship/report/ReportRerunNotice';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useV2Credentials } from '@/libs/auth/useV2UserClient';
 
 /** How often a re-run's new runs are read again while they calculate. */
 const RERUN_POLL_MS = 3000;
-
-/** One report read by one of its runs. */
-export const v2ReportRunQueryKey = (countryId: string, reportId: string, runId: string) =>
-  ['v2-report-run', countryId, reportId, runId] as const;
 
 /** Where one report's new run stands. */
 type RunProgress =
@@ -88,8 +85,11 @@ export interface UseV2PageRerunInput {
    * report, its budget window's report and each other year opened.
    */
   reportIds: readonly string[];
-  /** The versions API v1 runs now, as the page's report says, until a re-run answers them. */
-  currentVersions: V2PackageVersions;
+  /**
+   * The versions API v1 runs now, as the page's report says, until a
+   * re-run answers them; unknown before the report is read.
+   */
+  currentVersions: V2PackageVersions | undefined;
   /** Told each report's new run, by report ID, once every one has succeeded. */
   onRerunSucceeded: (runs: Record<string, string>) => void;
   pollIntervalMs?: number;
@@ -143,15 +143,14 @@ export function useV2PageRerun({
           }
           const reportId = reportIds[index];
           runs[reportId] = answer.run.id;
-          // The answer is the report read by its new run: no need to read it again.
-          queryClient.setQueryData(v2ReportRunQueryKey(countryId, reportId, answer.run.id), answer);
+          // The answer is the report read by its new run, under the key the
+          // page reads it by once it switches: no need to read it again.
+          queryClient.setQueryData(
+            v2ReportQueryKeys.report(countryId, reportId, answer.run.id),
+            answer
+          );
         });
-        setPending({
-          force,
-          runs,
-          versions: answers[0].current_versions ?? currentVersions,
-          startedAt: Date.now(),
-        });
+        setPending({ force, runs, versions: answers[0].current_versions, startedAt: Date.now() });
       } catch (error) {
         setFailure({
           force,
@@ -167,7 +166,7 @@ export function useV2PageRerun({
   const pendingRuns = pending ? Object.entries(pending.runs) : [];
   const reads = useQueries({
     queries: pendingRuns.map(([reportId, runId]) => ({
-      queryKey: v2ReportRunQueryKey(countryId, reportId, runId),
+      queryKey: v2ReportQueryKeys.report(countryId, reportId, runId),
       queryFn: () => fetchV2Report(countryId, reportId, { runId, client }),
       staleTime: Infinity,
       refetchInterval: (query: { state: { data?: V2ReportItem } }) =>

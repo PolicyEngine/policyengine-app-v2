@@ -16,8 +16,8 @@ export type ReportRerunState =
   | {
       status: 'running';
       force: boolean;
-      /** The versions it calculates on. */
-      versions: V2PackageVersions;
+      /** The versions it calculates on; unknown until API v1 answers, if the page never read them. */
+      versions?: V2PackageVersions;
       /** One line under the bar, e.g. how many of a budget window's years are done. */
       detail?: string;
       runStage?: RunStage;
@@ -112,7 +112,11 @@ export default function ReportRerunNotice({
     return (
       <Stack style={{ gap: spacing.sm }}>
         <RunProgress
-          title={`Recalculating on ${runVersionsText(rerun.versions, countryId)}`}
+          title={
+            rerun.versions
+              ? `Recalculating on ${runVersionsText(rerun.versions, countryId)}`
+              : 'Recalculating on the current version of the model'
+          }
           detail={rerun.detail}
           runStage={rerun.runStage}
           expectedMs={expectedMs}

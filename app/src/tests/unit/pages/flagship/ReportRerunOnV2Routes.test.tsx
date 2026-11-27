@@ -10,6 +10,7 @@ import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
+  requestsTo,
   stubPublicApiFetch,
   type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -27,6 +28,7 @@ import {
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { mockMeItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -170,11 +172,19 @@ function reportRoutes(
   };
 }
 
-const posts = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+/** The POST requests the stub received, in order. */
+const postRequests = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
   fetchStub.mock.calls
-    .map(([input]) => input as Request)
-    .filter((request) => request.method === 'POST')
-    .map((request) => new URL(request.url).pathname);
+    .map(([input, init]) =>
+      input instanceof Request
+        ? input
+        : new Request(new URL(String(input), 'http://localhost'), init)
+    )
+    .filter((request) => request.method === 'POST');
+
+/** The API paths of the POST requests the stub received, in order. */
+const posts = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+  postRequests(fetchStub).map((request) => publicApiPathOf(new URL(request.url)));
 
 function renderPage(auth: AuthContextValue = makeAuthValue()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -343,15 +353,11 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
         rerun: () => yearReport(NEW_YEAR_RUN_ID),
       }),
     });
-    renderPage();
+    // With sign-in off, the page reads this browser's own record, which keeps the window.
+    renderPage(makeAuthValue({ status: 'disabled' }));
     const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
     await waitFor(() =>
-      expect(
-        fetchStub.mock.calls.some(
-          ([input]) =>
-            new URL((input as Request).url).pathname === reportPath(V2_SECOND_YEAR_REPORT_ID)
-        )
-      ).toBe(true)
+      expect(requestsTo(fetchStub, reportPath(V2_SECOND_YEAR_REPORT_ID)).length).toBeGreaterThan(0)
     );
 
     // When
@@ -398,9 +404,7 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
     // Then
     expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
     await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
-    const [forced] = fetchStub.mock.calls
-      .map(([input]) => input as Request)
-      .filter((request) => request.method === 'POST');
+    const [forced] = postRequests(fetchStub);
     expect(await forced.clone().json()).toEqual({ force: true, include_cliffs: false });
   });
 

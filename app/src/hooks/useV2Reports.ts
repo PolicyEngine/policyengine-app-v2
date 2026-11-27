@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { BudgetWindowParams } from '@/api/budgetWindow';
 import {
   budgetWindowResponse,
@@ -14,6 +14,7 @@ import {
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
+import { useShownReportRuns } from '@/contexts/ShownReportRunsContext';
 import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
 import {
@@ -54,17 +55,22 @@ const comparisonKeyParts = (comparison: V2Comparison) =>
     comparison.reformPolicyId,
   ] as const;
 
+/** A read by a named run is its own query; a read by API v1's default run keeps its key. */
+const byRun = (runId: string | undefined) => (runId ? [runId] : []);
+
 export const v2ReportQueryKeys = {
-  report: (countryId: string, reportId: string) => ['v2-report', countryId, reportId] as const,
-  budgetWindow: (comparison: V2Comparison, span: BudgetWindowSpan) =>
+  report: (countryId: string, reportId: string, runId?: string) =>
+    ['v2-report', countryId, reportId, ...byRun(runId)] as const,
+  budgetWindow: (comparison: V2Comparison, span: BudgetWindowSpan, runId?: string) =>
     [
       'v2-budget-window',
       ...comparisonKeyParts(comparison),
       span.startYear,
       span.windowSize,
+      ...byRun(runId),
     ] as const,
-  year: (comparison: V2Comparison, year: number) =>
-    ['v2-report-year', ...comparisonKeyParts(comparison), year] as const,
+  year: (comparison: V2Comparison, year: number, runId?: string) =>
+    ['v2-report-year', ...comparisonKeyParts(comparison), year, ...byRun(runId)] as const,
 };
 
 const isMissing = (error: unknown) => isV2ApiError(error, 404);
@@ -104,11 +110,18 @@ export interface V2EconomyReportData {
 export function useV2EconomyReport(
   countryId: string,
   reportId: string | undefined,
-  { pollIntervalMs = ECONOMY_POLL_MS }: { pollIntervalMs?: number } = {}
+  {
+    pollIntervalMs = ECONOMY_POLL_MS,
+    runId,
+  }: {
+    pollIntervalMs?: number;
+    /** The run to read, once the reader has run the report again; else API v1's default. */
+    runId?: string;
+  } = {}
 ): V2EconomyReportData {
   const query = useQuery({
-    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? ''),
-    queryFn: () => fetchV2Report(countryId, reportId!),
+    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', runId),
+    queryFn: () => fetchV2Report(countryId, reportId!, { runId }),
     enabled: !!reportId,
     refetchInterval: pollWhileRunning(pollIntervalMs),
     retry: retryUnlessMissing,
@@ -146,14 +159,18 @@ export function useV2BudgetWindow(
 ) {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, params.region);
   const span = { startYear: params.startYear, windowSize: params.windowSize };
+  // The run the page shows for the window's report, once the reader has run it again.
+  const shownRuns = useShownReportRuns();
+  const knownReportId = comparisonReports.budgetWindow(comparison, span, keptReportId);
+  const runId = knownReportId ? shownRuns[knownReportId] : undefined;
   const query = useQuery({
-    queryKey: v2ReportQueryKeys.budgetWindow(comparison, span),
+    queryKey: v2ReportQueryKeys.budgetWindow(comparison, span, runId),
     // The v1 window's answer shape, so either serves the same views; a v2
     // window never counts failed checks (see retry).
     queryFn: async (): Promise<PolledBudgetWindow> => {
       const known = comparisonReports.budgetWindow(comparison, span, keptReportId);
       const report = known
-        ? await fetchV2Report(countryId, known)
+        ? await fetchV2Report(countryId, known, { runId: shownRuns[known] })
         : await submitV2BudgetWindowReport({ ...comparison, ...span });
       if (report.kind !== 'budget_window') {
         throw new Error('The budget window’s report is not a budget-window report.');
@@ -212,13 +229,19 @@ export function useV2ReportYearEconomies({
 }): Record<string, ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
+  // The run the page shows for each year's report, once the reader has run it again.
+  const shownRuns = useShownReportRuns();
+  const yearRunId = (year: string) => {
+    const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
+    return known ? shownRuns[known] : undefined;
+  };
   const results = useQueries({
     queries: years.map((year) => ({
-      queryKey: v2ReportQueryKeys.year(comparison, Number(year)),
+      queryKey: v2ReportQueryKeys.year(comparison, Number(year), yearRunId(year)),
       queryFn: async (): Promise<V2EconomyReportItem> => {
         const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
         const report = known
-          ? await fetchV2Report(countryId, known)
+          ? await fetchV2Report(countryId, known, { runId: shownRuns[known] })
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
         if (report.kind !== 'economy') {
           throw new Error('The year’s report is not an economy report.');
@@ -264,6 +287,42 @@ export function useV2ReportYearEconomies({
       ];
     })
   );
+}
+
+/**
+ * After a page's re-run, each report read by its new run, under the keys
+ * the page's budget-window views and other years read it by: they switch
+ * with the page rather than read their reports again. The page's own
+ * report is already under its key (useV2PageRerun reads it there).
+ */
+export function seedRerunReads(
+  queryClient: QueryClient,
+  {
+    countryId,
+    comparison,
+    span,
+    runs,
+  }: {
+    countryId: string;
+    comparison: V2Comparison;
+    span: BudgetWindowSpan | undefined;
+    /** Each report's new run, by report ID. */
+    runs: Readonly<Record<string, string>>;
+  }
+): void {
+  for (const [reportId, runId] of Object.entries(runs)) {
+    const report = queryClient.getQueryData<V2ReportItem>(
+      v2ReportQueryKeys.report(countryId, reportId, runId)
+    );
+    if (report?.kind === 'budget_window' && span) {
+      queryClient.setQueryData(
+        v2ReportQueryKeys.budgetWindow(comparison, span, runId),
+        budgetWindowResponse(report)
+      );
+    } else if (report?.kind === 'economy' && report.year) {
+      queryClient.setQueryData(v2ReportQueryKeys.year(comparison, report.year, runId), report);
+    }
+  }
 }
 
 /**
