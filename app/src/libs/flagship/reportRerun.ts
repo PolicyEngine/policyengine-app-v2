@@ -150,8 +150,9 @@ async function v2RerunSettings(
     }
     summary = null;
   }
-  const regionCode = summary?.baseline_simulation.region_code;
-  const baselinePolicyId = summary?.baseline_simulation.policy_id ?? undefined;
+  // A household report has no region; v3's records name economy reports and windows.
+  const regionCode = summary && summary.kind !== 'household' ? summary.region_code : undefined;
+  const baselinePolicyId = summary?.baseline_simulation?.policy_id ?? undefined;
   const year = Number(report.year) || (summary ? v2ReportYear(summary) : undefined);
   if (requireRun && !year) {
     throw new Error('The report’s year could not be read');

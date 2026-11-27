@@ -14,7 +14,12 @@ import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
-import { fetchV2ReportSummary, v2ReportYear } from '@/api/v2Reports';
+import {
+  fetchV2ReportSummary,
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  v2ReportYear,
+} from '@/api/v2Reports';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -440,8 +445,9 @@ export default function ReformsPage() {
       });
       return summary
         ? {
-            year: String(v2ReportYear(summary)),
-            baselineRanReform: summary.baseline_simulation.policy_id !== null,
+            year: v2ReportYear(summary) === undefined ? undefined : String(v2ReportYear(summary)),
+            baselineRanReform:
+              simulationPolicyId(summary.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID,
           }
         : {};
     } catch {

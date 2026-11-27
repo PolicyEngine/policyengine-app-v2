@@ -5,7 +5,12 @@ import { useSelector } from 'react-redux';
 import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
-import { isBudgetWindowReport, v2ReportYear, type V2ReportSummary } from '@/api/v2Reports';
+import {
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  v2ReportYear,
+  type V2ReportSummary,
+} from '@/api/v2Reports';
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -79,15 +84,17 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     return {
       known: !!v2Report,
       status: v2ReportOutcome(v2Report),
-      year: v2Report ? String(v2ReportYear(v2Report)) : undefined,
+      year:
+        v2Report && v2ReportYear(v2Report) !== undefined
+          ? String(v2ReportYear(v2Report))
+          : undefined,
       ranModel: done ? (v2Report?.run?.policyengine_version ?? null) : null,
-      finishedAt:
-        done && v2Report && !isBudgetWindowReport(v2Report)
-          ? (v2Report.run?.comparison.completed_at ?? null)
-          : null,
+      finishedAt: done ? (v2Report?.run?.completed_at ?? null) : null,
       baselineSimulationId: undefined,
       // Current law runs no policy; any other baseline is a reform's.
-      baselineRanReform: v2Report ? v2Report.baseline_simulation.policy_id !== null : undefined,
+      baselineRanReform: v2Report
+        ? simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID
+        : undefined,
     };
   }
   const done = v1Report?.status === 'complete';
