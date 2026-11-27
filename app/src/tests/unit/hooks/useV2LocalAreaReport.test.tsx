@@ -299,11 +299,13 @@ describe('useV2LocalAreaReport', () => {
     });
 
     // Then
-    await waitFor(() => expect(result.current.breakdown.status).toBe('computing'));
+    await waitFor(() =>
+      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+        runId: NEW_LOCAL_AREA_RUN_ID,
+      })
+    );
     expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID);
-    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-      runId: NEW_LOCAL_AREA_RUN_ID,
-    });
+    expect(result.current.breakdown.status).toBe('computing');
   });
 
   test('given the local-area run calculates past the time limit then it fails with Retry', async () => {
