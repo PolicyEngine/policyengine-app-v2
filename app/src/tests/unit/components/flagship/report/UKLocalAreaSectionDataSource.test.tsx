@@ -11,6 +11,7 @@ import { fetchV2Report } from '@/api/v2Reports';
 import { V2ApiError } from '@/api/v2UserClient';
 import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
 import { V2ShownReportContext, type V2ShownReport } from '@/contexts/V2ShownReportContext';
 import {
   NO_LOCAL_AREA_DATASET_MESSAGE,
@@ -43,6 +44,8 @@ import {
   localAreaRunOn,
   NEW_LOCAL_AREA_RUN_ID,
   olderNationalReport,
+  PAGE_RERUN_FAILURE_MESSAGE,
+  pageRerun,
   runListOf,
 } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
 
@@ -77,24 +80,45 @@ const mockFetchReport = vi.mocked(fetchV2Report);
 /** A detailed-save national result without local areas: API v1's results name no .py version. */
 const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
 
-function renderV2Section({
-  output = V2_OUTPUT_WITHOUT_AREAS,
-  shown = { report: ukNationalReport() },
-}: {
+interface V2SectionSetup {
   output?: typeof V2_OUTPUT_WITHOUT_AREAS;
   shown?: V2ShownReport | null;
-} = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ReportCalculationRoutesContext.Provider value="v2">
+  /** The page's re-run, as ReportRerunContext gives it; none outside a page that offers one. */
+  reportRerun?: ReportRerun | null;
+  open?: boolean;
+}
+
+function sectionTree({
+  output = V2_OUTPUT_WITHOUT_AREAS,
+  shown = { report: ukNationalReport() },
+  reportRerun = null,
+  open = true,
+}: V2SectionSetup) {
+  return (
+    <ReportCalculationRoutesContext.Provider value="v2">
+      <ReportRerunContext.Provider value={reportRerun}>
         <V2ShownReportContext.Provider value={shown}>
-          <UKLocalAreaSection output={output} {...UK_SECTION_PROPS} />
+          <UKLocalAreaSection output={output} open={open} {...UK_SECTION_PROPS} />
         </V2ShownReportContext.Provider>
-      </ReportCalculationRoutesContext.Provider>
-    </QueryClientProvider>,
+      </ReportRerunContext.Provider>
+    </ReportCalculationRoutesContext.Provider>
+  );
+}
+
+function renderV2Section(setup: V2SectionSetup = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={queryClient}>{sectionTree(setup)}</QueryClientProvider>,
     'uk'
   );
+  /** Draws the section again with other props, as ReportView does when the tab or page changes. */
+  const redraw = (next: V2SectionSetup) =>
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        {sectionTree({ ...setup, ...next })}
+      </QueryClientProvider>
+    );
+  return { ...view, redraw };
 }
 
 /** The search finds the national report and its local-area report, whose run is the given one. */
@@ -137,7 +161,7 @@ describe('UKLocalAreaSection on the detailed-save routes', () => {
     // Then
     expect(await screen.findByText(COMPUTING_MESSAGE)).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    expect(mockSubmit).toHaveBeenCalledWith(ukNationalReport());
+    expect(mockSubmit).toHaveBeenCalledWith(ukNationalReport(), expect.anything());
     expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
   });
 
@@ -154,17 +178,19 @@ describe('UKLocalAreaSection on the detailed-save routes', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     // Then
-    await waitFor(() => expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID));
+    await waitFor(() =>
+      expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {}, expect.anything())
+    );
   });
 
   test('given a national run on an older version with no local-area run on it then the tab explains, and its button re-runs the report and then its local areas', async () => {
     // Given
     const user = userEvent.setup();
     localAreaReportFound();
-    const rerunReport = vi.fn(async () => undefined);
+    const reportRerun = pageRerun();
     mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
     const national = olderNationalReport();
-    renderV2Section({ shown: { report: national, rerunReport } });
+    renderV2Section({ shown: { report: national }, reportRerun });
     expect(await screen.findByText(OLDER_VERSIONS_TEXT)).toBeInTheDocument();
     expect(mockSubmit).not.toHaveBeenCalled();
 
@@ -172,9 +198,49 @@ describe('UKLocalAreaSection on the detailed-save routes', () => {
     await user.click(screen.getByRole('button', { name: RERUN_WITH_LOCAL_AREAS_LABEL }));
 
     // Then
-    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(national));
-    expect(rerunReport).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(national, expect.anything()));
+    expect(reportRerun.rerun).toHaveBeenCalledWith({ force: false });
     expect(await screen.findByText(COMPUTING_MESSAGE)).toBeInTheDocument();
+  });
+
+  test('given the page’s re-run fails after it started then the tab shows its error with Retry', async () => {
+    // Given
+    const user = userEvent.setup();
+    localAreaReportFound();
+    const reportRerun = pageRerun();
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    const shown = { report: olderNationalReport() };
+    const { redraw } = renderV2Section({ shown, reportRerun });
+    await user.click(await screen.findByRole('button', { name: RERUN_WITH_LOCAL_AREAS_LABEL }));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+
+    // When
+    redraw({
+      reportRerun: {
+        rerun: reportRerun.rerun,
+        state: { status: 'failed', force: false, message: PAGE_RERUN_FAILURE_MESSAGE },
+      },
+    });
+
+    // Then
+    expect(await screen.findByText(PAGE_RERUN_FAILURE_MESSAGE)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(reportRerun.rerun).toHaveBeenCalledTimes(2));
+  });
+
+  test('given the tab hidden after its maps showed then the maps stay drawn', async () => {
+    // Given
+    localAreaReportFound();
+    mockFetchReport.mockResolvedValue(ukLocalAreaReport());
+    const { redraw } = renderV2Section();
+    expect(await screen.findByText(CONSTITUENCY_MAP_TITLE)).toBeInTheDocument();
+
+    // When
+    redraw({ open: false });
+
+    // Then
+    expect(screen.getByText(CONSTITUENCY_MAP_TITLE)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   test('given a national run on an older version and a page with no re-run then the tab explains with no button', async () => {
@@ -182,7 +248,7 @@ describe('UKLocalAreaSection on the detailed-save routes', () => {
     localAreaReportFound();
 
     // When
-    renderV2Section({ shown: { report: olderNationalReport() } });
+    renderV2Section({ shown: { report: olderNationalReport() }, reportRerun: null });
 
     // Then
     expect(await screen.findByText(OLDER_VERSIONS_TEXT)).toBeInTheDocument();

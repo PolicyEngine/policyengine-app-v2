@@ -10,10 +10,12 @@ import { listV2ReportRuns, rerunV2Report } from '@/api/v2ReportRuns';
 import { fetchV2Report } from '@/api/v2Reports';
 import { V2ApiError } from '@/api/v2UserClient';
 import { UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS } from '@/constants/calculationDurations';
-import { useV2LocalAreaReport } from '@/hooks/useV2LocalAreaReport';
+import type { ReportRerun } from '@/contexts/ReportRerunContext';
+import { useV2LocalAreaReport, type V2LocalAreaReportInput } from '@/hooks/useV2LocalAreaReport';
 import {
   NO_LOCAL_AREA_DATASET_MESSAGE,
   UK_CURRENT_VERSIONS,
+  UK_DATASET_INDEPENDENT_KEY,
   UK_LOCAL_AREA_REPORT_ID,
   UK_LOCAL_AREA_RUN_ID,
   ukLocalAreaReport,
@@ -31,6 +33,9 @@ import {
   localAreaRunOn,
   NEW_LOCAL_AREA_RUN_ID,
   olderNationalReport,
+  PAGE_RERUN_FAILURE_MESSAGE,
+  pageRerun,
+  READER_CLIENT,
   runListOf,
   SEARCH_FAILURE_MESSAGE,
   UK_NEWER_VERSIONS,
@@ -48,6 +53,14 @@ vi.mock('@/api/v2ReportRuns', async (importOriginal) => ({
   listV2ReportRuns: vi.fn(),
   rerunV2Report: vi.fn(),
 }));
+
+vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
+  const { READER_CLIENT } = await import('@/tests/fixtures/hooks/useV2LocalAreaReportMocks');
+  return {
+    ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
+    useV2ReportClient: () => READER_CLIENT,
+  };
+});
 
 vi.mock('@/api/v2Reports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Reports')>()),
@@ -68,6 +81,15 @@ function wrapperFor(queryClient: QueryClient) {
   return function QueryWrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   };
+}
+
+/** The search finds the local-area report, whose run succeeded on the national run's versions. */
+function localAreaRunFound() {
+  searchFinds(ukLocalAreaReport());
+  mockListRuns.mockResolvedValue(
+    runListOf(UK_LOCAL_AREA_REPORT_ID, [localAreaRunOn(UK_CURRENT_VERSIONS)])
+  );
+  mockFetchReport.mockResolvedValue(ukLocalAreaReport());
 }
 
 /** The search finds the national report and the given local-area reports. */
@@ -117,9 +139,12 @@ describe('useV2LocalAreaReport', () => {
     expect(result.current.breakdown.breakdown?.constituency_withheld_codes).toEqual(
       WITHHELD_CONSTITUENCY_CODES
     );
-    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-      runId: UK_LOCAL_AREA_RUN_ID,
-    });
+    expect(mockFetchReport).toHaveBeenCalledWith(
+      'uk',
+      UK_LOCAL_AREA_REPORT_ID,
+      { runId: UK_LOCAL_AREA_RUN_ID },
+      READER_CLIENT
+    );
     expect(mockSubmit).not.toHaveBeenCalled();
   });
 
@@ -139,7 +164,7 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() => expect(result.current.breakdown.status).toBe('computing'));
-    expect(mockSubmit).toHaveBeenCalledWith(ukNationalReport());
+    expect(mockSubmit).toHaveBeenCalledWith(ukNationalReport(), READER_CLIENT);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LOCAL_AREA_POLL_INTERVAL_MS);
     });
@@ -162,9 +187,12 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() =>
-      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-        runId: NEW_LOCAL_AREA_RUN_ID,
-      })
+      expect(mockFetchReport).toHaveBeenCalledWith(
+        'uk',
+        UK_LOCAL_AREA_REPORT_ID,
+        { runId: NEW_LOCAL_AREA_RUN_ID },
+        READER_CLIENT
+      )
     );
     expect(mockSubmit).toHaveBeenCalledTimes(1);
   });
@@ -181,7 +209,7 @@ describe('useV2LocalAreaReport', () => {
     });
 
     // Then
-    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(national));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(national, READER_CLIENT));
     expect(mockFind).not.toHaveBeenCalled();
   });
 
@@ -224,16 +252,19 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() => expect(result.current.breakdown.status).toBe('complete'));
-    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-      runId: UK_LOCAL_AREA_RUN_ID,
-    });
+    expect(mockFetchReport).toHaveBeenCalledWith(
+      'uk',
+      UK_LOCAL_AREA_REPORT_ID,
+      { runId: UK_LOCAL_AREA_RUN_ID },
+      READER_CLIENT
+    );
   });
 
   test('given the older-versions notice and the page’s re-run then the national report and then its local-area report run again', async () => {
     // Given
     mockFind.mockResolvedValue([ukNationalReport()]);
     const calls: string[] = [];
-    const rerunNationalReport = vi.fn(async () => {
+    const nationalRerun = pageRerun(async () => {
       calls.push('national');
     });
     mockSubmit.mockImplementation(async () => {
@@ -242,7 +273,7 @@ describe('useV2LocalAreaReport', () => {
     });
     const national = olderNationalReport();
     const { result } = renderHook(
-      () => useV2LocalAreaReport({ national, enabled: true, rerunNationalReport }),
+      () => useV2LocalAreaReport({ national, enabled: true, nationalRerun }),
       { wrapper: wrapperFor(createQueryClient()) }
     );
     await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
@@ -257,7 +288,8 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() => expect(calls).toEqual(['national', 'local areas']));
-    expect(mockSubmit).toHaveBeenCalledWith(national);
+    expect(nationalRerun.rerun).toHaveBeenCalledWith({ force: false });
+    expect(mockSubmit).toHaveBeenCalledWith(national, READER_CLIENT);
     expect(result.current.blocked).toBeNull();
     expect(result.current.breakdown.status).toBe('computing');
   });
@@ -303,15 +335,18 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() =>
-      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-        runId: NEW_LOCAL_AREA_RUN_ID,
-      })
+      expect(mockFetchReport).toHaveBeenCalledWith(
+        'uk',
+        UK_LOCAL_AREA_REPORT_ID,
+        { runId: NEW_LOCAL_AREA_RUN_ID },
+        READER_CLIENT
+      )
     );
-    expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID);
+    expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {}, READER_CLIENT);
     expect(result.current.breakdown.status).toBe('computing');
   });
 
-  test('given the local-area run calculates past the time limit then it fails with Retry', async () => {
+  test('given the local-area run calculates past the time limit then it shows the time limit’s error', async () => {
     // Given
     searchFinds(ukLocalAreaReport());
     mockListRuns.mockResolvedValue(
@@ -388,7 +423,7 @@ describe('useV2LocalAreaReport', () => {
     expect(mockSubmit).toHaveBeenCalledTimes(1);
   });
 
-  test('given the page left and came back after the time limit then the run is read again and fails with Retry', async () => {
+  test('given the page left and came back after the time limit then the run is read again and shows the time limit’s error', async () => {
     // Given: the run is followed, then the page is left while it calculates.
     searchFinds(ukLocalAreaReport());
     mockListRuns.mockResolvedValue(
@@ -471,13 +506,12 @@ describe('useV2LocalAreaReport', () => {
     // Given
     mockFind.mockResolvedValue([ukNationalReport()]);
     mockSubmit.mockRejectedValue(new V2ApiError(422, NO_LOCAL_AREA_DATASET_MESSAGE));
-    const rerunNationalReport = vi.fn(async () => undefined);
     const { result } = renderHook(
       () =>
         useV2LocalAreaReport({
           national: olderNationalReport(),
           enabled: true,
-          rerunNationalReport,
+          nationalRerun: pageRerun(),
         }),
       { wrapper: wrapperFor(createQueryClient()) }
     );
@@ -495,7 +529,7 @@ describe('useV2LocalAreaReport', () => {
     await waitFor(() => expect(result.current.blocked?.reason).toBe('no_local_area_dataset'));
   });
 
-  test('given a failed local-area run beside a national run on older versions then Retry offers to re-run both', async () => {
+  test('given a failed local-area run beside a national run on older versions then Retry shows the older-versions notice with its re-run', async () => {
     // Given
     searchFinds(ukLocalAreaReport());
     mockListRuns.mockResolvedValue(
@@ -503,7 +537,12 @@ describe('useV2LocalAreaReport', () => {
     );
     mockFetchReport.mockResolvedValue(failedOlderLocalAreaReport());
     const { result } = renderHook(
-      () => useV2LocalAreaReport({ national: olderNationalReport(), enabled: true }),
+      () =>
+        useV2LocalAreaReport({
+          national: olderNationalReport(),
+          enabled: true,
+          nationalRerun: pageRerun(),
+        }),
       { wrapper: wrapperFor(createQueryClient()) }
     );
     await waitFor(() => expect(result.current.breakdown.status).toBe('error'));
@@ -514,7 +553,121 @@ describe('useV2LocalAreaReport', () => {
     });
 
     // Then
-    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+    await waitFor(() =>
+      expect(result.current.blocked).toMatchObject({
+        reason: 'older_versions',
+        rerun: expect.any(Function),
+      })
+    );
     expect(mockRerun).not.toHaveBeenCalled();
+  });
+
+  test('given the tab opens then the search and the run list go as the reader', async () => {
+    // Given
+    localAreaRunFound();
+
+    // When
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: ukNationalReport(), enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.breakdown.status).toBe('complete'));
+    expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY, READER_CLIENT);
+    expect(mockListRuns).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, READER_CLIENT);
+  });
+
+  test('given the tab hidden after its maps showed then the hook keeps them and reads nothing more', async () => {
+    // Given
+    localAreaRunFound();
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national: ukNationalReport(), enabled: true },
+        wrapper: wrapperFor(createQueryClient()),
+      }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('complete'));
+    const readsWhileOpen = mockFetchReport.mock.calls.length;
+
+    // When
+    rerender({ national: ukNationalReport(), enabled: false });
+
+    // Then
+    expect(result.current.breakdown.status).toBe('complete');
+    expect(result.current.breakdown.breakdown).not.toBeNull();
+    expect(mockFetchReport.mock.calls.length).toBe(readsWhileOpen);
+  });
+
+  test('given the tab hidden while its run calculates then polling stops until the tab opens again', async () => {
+    // Given
+    searchFinds(ukLocalAreaReport());
+    mockListRuns.mockResolvedValue(
+      runListOf(UK_LOCAL_AREA_REPORT_ID, [calculatingLocalAreaReport().run!])
+    );
+    mockFetchReport.mockResolvedValue(calculatingLocalAreaReport());
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national: ukNationalReport(), enabled: true },
+        wrapper: wrapperFor(createQueryClient()),
+      }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('computing'));
+
+    // When
+    rerender({ national: ukNationalReport(), enabled: false });
+    const readsWhenHidden = mockFetchReport.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LOCAL_AREA_POLL_INTERVAL_MS * 3);
+    });
+
+    // Then
+    expect(mockFetchReport.mock.calls.length).toBe(readsWhenHidden);
+    expect(result.current.breakdown.status).toBe('computing');
+    rerender({ national: ukNationalReport(), enabled: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LOCAL_AREA_POLL_INTERVAL_MS);
+    });
+    expect(mockFetchReport.mock.calls.length).toBeGreaterThan(readsWhenHidden);
+  });
+
+  test('given the page’s re-run fails after it started then the tab shows its error, and Retry re-runs the page again', async () => {
+    // Given
+    mockFind.mockResolvedValue([ukNationalReport()]);
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    const national = olderNationalReport();
+    const startedRerun = pageRerun();
+    const { result, rerender } = renderHook(
+      (input: V2LocalAreaReportInput) => useV2LocalAreaReport(input),
+      {
+        initialProps: { national, enabled: true, nationalRerun: startedRerun },
+        wrapper: wrapperFor(createQueryClient()),
+      }
+    );
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+    await act(async () => {
+      const blocked = result.current.blocked;
+      if (blocked?.reason === 'older_versions') {
+        blocked.rerun?.();
+      }
+    });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+
+    // When
+    const failedRerun: ReportRerun = {
+      rerun: startedRerun.rerun,
+      state: { status: 'failed', force: false, message: PAGE_RERUN_FAILURE_MESSAGE },
+    };
+    rerender({ national, enabled: true, nationalRerun: failedRerun });
+
+    // Then
+    expect(result.current.breakdown.status).toBe('error');
+    expect(result.current.breakdown.error).toBe(PAGE_RERUN_FAILURE_MESSAGE);
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+    await waitFor(() => expect(startedRerun.rerun).toHaveBeenCalledTimes(2));
   });
 });

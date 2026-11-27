@@ -13,8 +13,12 @@ import {
   UK_DATASET_INDEPENDENT_KEY,
   ukNationalReport,
 } from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
-import { V2_SECOND_YEAR_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { ON_OPEN_CARD_COPY } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
+import {
+  NEXT_YEAR_KEY,
+  nextYearReport,
+  ON_OPEN_CARD_COPY,
+  PLAIN_CARD_COPY,
+} from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
   UK_REPORT_SOURCE_NOTE,
   UK_REPORT_TITLE,
@@ -22,7 +26,10 @@ import {
   UNVERSIONED_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
 import { mockUKBoundaryFetch } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
-import { calculatingLocalAreaReport } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
+import {
+  calculatingLocalAreaReport,
+  olderNationalReport,
+} from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
 
 /** A detailed-save national result without local areas: API v1's results name no .py version. */
 const V2_OUTPUT_WITHOUT_AREAS = UNVERSIONED_OUTPUT_WITHOUT_AREAS;
@@ -39,15 +46,6 @@ vi.mock('@/api/v2Reports', async (importOriginal) => ({
 }));
 
 const mockFind = vi.mocked(findV2ReportsByDatasetIndependentKey);
-
-/** The UK-wide report's next year, as a budget window's year switcher shows it. */
-const NEXT_YEAR_KEY = 'b'.repeat(64);
-const nextYearReport = () =>
-  ukNationalReport({
-    id: V2_SECOND_YEAR_REPORT_ID,
-    year: 2027,
-    dataset_independent_key: NEXT_YEAR_KEY,
-  });
 
 function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
   return (
@@ -132,7 +130,9 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
     await user.click(screen.getByRole('tab', { name: 'Local areas' }));
 
     // Then
-    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY));
+    await waitFor(() =>
+      expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY, expect.anything())
+    );
     expect(economyRequestsOf(fetchStub)).toEqual([]);
   });
 
@@ -141,7 +141,9 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
     const user = userEvent.setup();
     const { showYear } = renderV2UKReport();
     await user.click(screen.getByRole('tab', { name: 'Local areas' }));
-    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY));
+    await waitFor(() =>
+      expect(mockFind).toHaveBeenCalledWith('uk', UK_DATASET_INDEPENDENT_KEY, expect.anything())
+    );
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
 
     // When
@@ -149,8 +151,23 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
 
     // Then
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible());
-    expect(mockFind).not.toHaveBeenCalledWith('uk', NEXT_YEAR_KEY);
+    expect(mockFind).not.toHaveBeenCalledWith('uk', NEXT_YEAR_KEY, expect.anything());
     await user.click(screen.getByRole('tab', { name: 'Local areas' }));
-    await waitFor(() => expect(mockFind).toHaveBeenCalledWith('uk', NEXT_YEAR_KEY));
+    await waitFor(() =>
+      expect(mockFind).toHaveBeenCalledWith('uk', NEXT_YEAR_KEY, expect.anything())
+    );
+  });
+
+  test('given a national run on an older version then the overview card promises no calculation', () => {
+    // When
+    renderV2UKReport(olderNationalReport());
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).toHaveTextContent(
+      PLAIN_CARD_COPY
+    );
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).not.toHaveTextContent(
+      /when you open the tab/
+    );
   });
 });

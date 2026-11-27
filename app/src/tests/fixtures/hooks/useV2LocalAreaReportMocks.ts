@@ -1,4 +1,8 @@
+import { vi } from 'vitest';
+import type { PublicApiClient } from '@/api/publicApi/client';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
+import type { ReportRerun } from '@/contexts/ReportRerunContext';
+import type { ReportRerunState } from '@/hooks/useV2PageRerun';
 import {
   UK_CURRENT_VERSIONS,
   UK_LOCAL_AREA_RUN_ID,
@@ -111,4 +115,18 @@ export function failedOlderLocalAreaReport(): V2EconomyReportItem {
     }),
     result: null,
   });
+}
+
+/** The client the page sends report requests with, as its reader (useV2ReportClient). */
+export const READER_CLIENT = { sentAs: 'the reader' } as unknown as PublicApiClient;
+
+/** Why the page's re-run of the national report failed after it started. */
+export const PAGE_RERUN_FAILURE_MESSAGE = 'The re-run of the national report failed.';
+
+/** The page's re-run, as ReportRerunContext gives it, with the given re-run and state. */
+export function pageRerun(
+  rerun: () => Promise<void> = async () => undefined,
+  state: ReportRerunState = { status: 'idle' }
+): ReportRerun {
+  return { state, rerun: vi.fn(rerun) };
 }

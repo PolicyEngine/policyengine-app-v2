@@ -1,3 +1,6 @@
+import { ukNationalReport } from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
+import { V2_SECOND_YEAR_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+
 /** What the Local areas tab says when the national run is on an older version of the model. */
 export const OLDER_VERSIONS_TEXT =
   /local-area impacts are calculated only on the current version of the model/i;
@@ -18,3 +21,16 @@ export const TWO_WITHHELD_CONSTITUENCIES_NOTE = /^2 of 650 constituencies are no
 /** The overview card's copy on the detailed-save routes, for results without local areas. */
 export const ON_OPEN_CARD_COPY =
   'Compare income changes across constituencies and local authorities on a map. They calculate when you open the tab, in a few minutes.';
+
+/** The overview card's copy for results without local areas that promises nothing. */
+export const PLAIN_CARD_COPY =
+  'Compare income changes across constituencies and local authorities on a map.';
+
+/** The UK-wide report's next year, as a budget window's year switcher shows it. */
+export const NEXT_YEAR_KEY = 'b'.repeat(64);
+export const nextYearReport = () =>
+  ukNationalReport({
+    id: V2_SECOND_YEAR_REPORT_ID,
+    year: 2027,
+    dataset_independent_key: NEXT_YEAR_KEY,
+  });
