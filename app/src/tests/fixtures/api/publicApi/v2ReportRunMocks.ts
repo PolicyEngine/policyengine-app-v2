@@ -1,4 +1,6 @@
 import type { components } from '@/api/publicApi/schema';
+import { v2FinishedBudgetWindowReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 type Schemas = components['schemas'];
 
@@ -174,6 +176,26 @@ export function rerunBudgetWindowReport(
     ...overrides,
     run,
   };
+}
+
+/** An economy report whose run on the current versions succeeded, with its result. */
+export function succeededEconomyReport(): Schemas['ReportItem'] {
+  return rerunEconomyReport({
+    run: currentReportRunItem(),
+    result: createMockSocietyWideOutput() as unknown as Schemas['ReportItem']['result'],
+  });
+}
+
+/** A budget window whose run on the current versions succeeded, with its result. */
+export function succeededBudgetWindowReport(): Schemas['BudgetWindowReportItem'] {
+  return rerunBudgetWindowReport({
+    run: budgetWindowRunItem({
+      id: CURRENT_WINDOW_RUN_ID,
+      country_package_version: CURRENT_COUNTRY_PACKAGE_VERSION,
+      policyengine_version: CURRENT_POLICYENGINE_VERSION,
+    }),
+    result: v2FinishedBudgetWindowReport().result,
+  });
 }
 
 /** API v1's success envelope around a result. */
