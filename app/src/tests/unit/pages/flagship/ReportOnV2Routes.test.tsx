@@ -5,6 +5,7 @@ import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
@@ -454,6 +455,57 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Kept in this browser' })
     ).toBeInTheDocument();
+  });
+
+  test("given this browser's record of a migrated v1 report keeps its window's report then the window is read, not submitted", async () => {
+    // Given
+    await new LocalStorageFlagshipReportStore().create({
+      countryId: 'us',
+      apiReportId: String(V2_LEGACY_REPORT_NUMBER),
+      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+      title: 'Kept in this browser',
+      sourceNote: null,
+      provisions: [
+        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
+      ],
+      year: '2026',
+      reformId: null,
+      budgetWindowYears: 3,
+    });
+    // The v1 run kept its details under the v1 report's number, as v1 runs do.
+    saveReportMeta(String(V2_LEGACY_REPORT_NUMBER), {
+      title: 'Kept in this browser',
+      sourceNote: '',
+      provisions: [
+        { path: CTC_AMOUNT, breadcrumb: 'CTC', unit: null, baselineValue: 2000, value: 2500 },
+      ],
+      createdAt: '2026-10-20T10:00:00Z',
+      budgetWindow: { startYear: 2026, windowSize: 3 },
+    });
+    const fetchStub = stubPublicApiFetch({
+      ...baseRoutes,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(v2EconomyReport({ legacy_report_id: V2_LEGACY_REPORT_NUMBER }))
+        ),
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    await waitFor(() =>
+      expect(requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID)).length).toBeGreaterThan(
+        0
+      )
+    );
+    const submissions = fetchStub.mock.calls.filter(
+      ([input]) => (input as Request).method === 'POST'
+    );
+    expect(submissions).toHaveLength(0);
   });
 
   test('given a v2 report whose reform simulation runs current law then its results show', async () => {
