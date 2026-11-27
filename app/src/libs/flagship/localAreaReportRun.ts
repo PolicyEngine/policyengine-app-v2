@@ -1,4 +1,5 @@
 import type { V2PackageVersions } from '@/api/v2ReportRuns';
+import type { RunVersions } from '@/libs/flagship/reportRunVersions';
 
 /**
  * Which local-area report run the Local areas tab of a detailed-save report
@@ -31,10 +32,7 @@ export interface LocalAreaRunChoice<Run extends VersionedRun> {
  * Whether a run calculated on exactly these versions. A budget-window run
  * that names no versions is on none.
  */
-export function onVersions(
-  run: { country_package_version: string | null; policyengine_version: string | null },
-  versions: V2PackageVersions
-): boolean {
+export function onVersions(run: RunVersions, versions: V2PackageVersions): boolean {
   return (
     run.country_package_version === versions.country_package_version &&
     run.policyengine_version === versions.policyengine_version

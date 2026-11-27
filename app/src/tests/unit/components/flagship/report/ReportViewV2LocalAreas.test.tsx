@@ -68,13 +68,13 @@ function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
   );
 }
 
-function renderV2UKReport() {
+function renderV2UKReport(shown: V2EconomyReportItem = ukNationalReport()) {
   const fetchStub = mockUKBoundaryFetch();
   vi.stubGlobal('fetch', fetchStub);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={queryClient}>
-      {reportView(ukNationalReport())}
+      {reportView(shown)}
     </QueryClientProvider>,
     'uk'
   );

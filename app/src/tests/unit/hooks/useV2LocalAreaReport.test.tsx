@@ -35,12 +35,12 @@ import {
   olderNationalReport,
   PAGE_RERUN_FAILURE_MESSAGE,
   pageRerun,
-  READER_CLIENT,
   runListOf,
   SEARCH_FAILURE_MESSAGE,
   UK_NEWER_VERSIONS,
   UK_OLDER_VERSIONS,
 } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
+import { READER_CLIENT } from '@/tests/fixtures/hooks/v2ReportClientMocks';
 
 vi.mock('@/api/v2LocalAreaReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2LocalAreaReports')>()),
@@ -55,7 +55,7 @@ vi.mock('@/api/v2ReportRuns', async (importOriginal) => ({
 }));
 
 vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
-  const { READER_CLIENT } = await import('@/tests/fixtures/hooks/useV2LocalAreaReportMocks');
+  const { READER_CLIENT } = await import('@/tests/fixtures/hooks/v2ReportClientMocks');
   return {
     ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
     useV2ReportClient: () => READER_CLIENT,
@@ -139,12 +139,10 @@ describe('useV2LocalAreaReport', () => {
     expect(result.current.breakdown.breakdown?.constituency_withheld_codes).toEqual(
       WITHHELD_CONSTITUENCY_CODES
     );
-    expect(mockFetchReport).toHaveBeenCalledWith(
-      'uk',
-      UK_LOCAL_AREA_REPORT_ID,
-      { runId: UK_LOCAL_AREA_RUN_ID },
-      READER_CLIENT
-    );
+    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+      runId: UK_LOCAL_AREA_RUN_ID,
+      client: READER_CLIENT,
+    });
     expect(mockSubmit).not.toHaveBeenCalled();
   });
 
@@ -187,12 +185,10 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() =>
-      expect(mockFetchReport).toHaveBeenCalledWith(
-        'uk',
-        UK_LOCAL_AREA_REPORT_ID,
-        { runId: NEW_LOCAL_AREA_RUN_ID },
-        READER_CLIENT
-      )
+      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+        runId: NEW_LOCAL_AREA_RUN_ID,
+        client: READER_CLIENT,
+      })
     );
     expect(mockSubmit).toHaveBeenCalledTimes(1);
   });
@@ -252,12 +248,10 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() => expect(result.current.breakdown.status).toBe('complete'));
-    expect(mockFetchReport).toHaveBeenCalledWith(
-      'uk',
-      UK_LOCAL_AREA_REPORT_ID,
-      { runId: UK_LOCAL_AREA_RUN_ID },
-      READER_CLIENT
-    );
+    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+      runId: UK_LOCAL_AREA_RUN_ID,
+      client: READER_CLIENT,
+    });
   });
 
   test('given the older-versions notice and the page’s re-run then the national report and then its local-area report run again', async () => {
@@ -335,12 +329,10 @@ describe('useV2LocalAreaReport', () => {
 
     // Then
     await waitFor(() =>
-      expect(mockFetchReport).toHaveBeenCalledWith(
-        'uk',
-        UK_LOCAL_AREA_REPORT_ID,
-        { runId: NEW_LOCAL_AREA_RUN_ID },
-        READER_CLIENT
-      )
+      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+        runId: NEW_LOCAL_AREA_RUN_ID,
+        client: READER_CLIENT,
+      })
     );
     expect(mockRerun).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {}, READER_CLIENT);
     expect(result.current.breakdown.status).toBe('computing');

@@ -8,6 +8,7 @@ import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaComputePanel from '@/components/report/UKLocalAreaComputePanel';
 import { Button, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { useReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useLocalAreaBreakdownAreas, useUKLocalAreaOutput } from '@/hooks/useUKLocalAreaOutput';
@@ -121,8 +122,8 @@ function V1UKLocalAreaSection({
  * is found or created (useV2LocalAreaReport) and its progress, error with
  * Retry, or maps with the withheld areas show. A national run on an
  * older version with no local-area run on it explains that local areas
- * calculate only on the current version, and offers the page's re-run of
- * the report and then its local areas. Outside a v2 report page, nothing
+ * calculate only on the current version, and offers the page's re-run
+ * (ReportRerunContext) of the report and then its local areas. Outside a v2 report page, nothing
  * is searched for, and the result shows what it holds.
  */
 function V2UKLocalAreaSection({
@@ -131,11 +132,12 @@ function V2UKLocalAreaSection({
   open,
 }: Pick<UKLocalAreaSectionProps, 'output' | 'region'> & { open: boolean }) {
   const shown = useV2ShownReport();
+  const reportRerun = useReportRerun();
   const holdsBothLevels = hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output);
   const { breakdown, blocked } = useV2LocalAreaReport({
-    national: shown?.report ?? null,
-    enabled: open && !!shown && !holdsBothLevels,
-    rerunNationalReport: shown?.rerunReport,
+    national: holdsBothLevels ? null : (shown?.report ?? null),
+    enabled: open,
+    nationalRerun: reportRerun,
   });
   const { areaOutput, withheld } = useLocalAreaBreakdownAreas(output, breakdown.breakdown, region);
 

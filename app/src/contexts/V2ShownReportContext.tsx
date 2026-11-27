@@ -9,11 +9,6 @@ import type { V2EconomyReportItem } from '@/api/v2Reports';
 export interface V2ShownReport {
   /** The economy report shown: the report itself, or the year of its budget window on view. */
   report: V2EconomyReportItem;
-  /**
-   * Runs the shown report again on the versions API v1 runs now, and has
-   * the page follow its new run; absent where the page offers no re-run.
-   */
-  rerunReport?: () => Promise<unknown>;
 }
 
 export const V2ShownReportContext = createContext<V2ShownReport | null>(null);

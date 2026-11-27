@@ -1,5 +1,4 @@
 import { vi } from 'vitest';
-import type { PublicApiClient } from '@/api/publicApi/client';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import type { ReportRerunState } from '@/hooks/useV2PageRerun';
@@ -17,8 +16,11 @@ export const UK_OLDER_VERSIONS = {
   policyengine_version: '6.16.0',
 };
 
-/** How often a calculating local-area report is read again. */
-export const LOCAL_AREA_POLL_INTERVAL_MS = 3000;
+/** How often a calculating local-area report is read again, and the error past the time limit. */
+export {
+  V2_LOCAL_AREA_POLL_INTERVAL_MS as LOCAL_AREA_POLL_INTERVAL_MS,
+  V2_LOCAL_AREA_TIME_LIMIT_MESSAGE as LOCAL_AREA_TIME_LIMIT_MESSAGE,
+} from '@/hooks/useV2LocalAreaReport';
 
 /** The local-area run a Retry or a create starts on the current versions. */
 export const NEW_LOCAL_AREA_RUN_ID = '7d8e9f0a-1b2c-4d3e-b5f0-5b6c7d8e9f0a';
@@ -78,10 +80,6 @@ export function runListOf(reportId: string, items: ReturnType<typeof v2EconomyRu
 /** The search failing: API v1 unreachable. */
 export const SEARCH_FAILURE_MESSAGE = 'Network error: Failed to fetch';
 
-/** The message once a local-area run calculates past the time limit. */
-export const LOCAL_AREA_TIME_LIMIT_MESSAGE =
-  'The local-area impacts are taking much longer than expected. They may still finish on the server: retry to check again.';
-
 /** A newer release's versions, which API v1 moved to after the page read the national report. */
 export const UK_NEWER_VERSIONS = {
   country_package_version: '2.63.0',
@@ -116,9 +114,6 @@ export function failedOlderLocalAreaReport(): V2EconomyReportItem {
     result: null,
   });
 }
-
-/** The client the page sends report requests with, as its reader (useV2ReportClient). */
-export const READER_CLIENT = { sentAs: 'the reader' } as unknown as PublicApiClient;
 
 /** Why the page's re-run of the national report failed after it started. */
 export const PAGE_RERUN_FAILURE_MESSAGE = 'The re-run of the national report failed.';
