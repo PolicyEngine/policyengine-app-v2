@@ -311,8 +311,17 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
   const calibration = useCalibrationMatches(provisionPaths, region, countryId);
+  // The pin looks up only the record the page found: an account row by its
+  // own ID (one read, where the page's lookup by report listed the rows),
+  // this browser's by the link. Without one there is nothing to pin.
+  const pinLink =
+    recordKnown && reportRecord
+      ? isAccountId(reportRecord.id)
+        ? reportRecord.id
+        : link
+      : undefined;
   const pin = useReportValidationSnapshot(
-    link,
+    pinLink,
     { calibration, programs: trackRecordPrograms(trackRecord) },
     shared?.record.validation ?? null
   );
