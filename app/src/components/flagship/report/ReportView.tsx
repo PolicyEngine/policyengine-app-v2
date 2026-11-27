@@ -64,6 +64,16 @@ const UK_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
   preview:
     'Compare income changes across constituencies and local authorities on a map. They calculate in the background, in a few minutes.',
 };
+/**
+ * The same card on the detailed-save routes, where the Local areas tab
+ * finds or creates the report's local-area report when it opens, and
+ * nothing calculates in the background.
+ */
+const UK_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
+  ...UK_DISTRICTS_CARD_COPY,
+  preview:
+    'Compare income changes across constituencies and local authorities on a map. They calculate when you open the tab, in a few minutes.',
+};
 
 /**
  * The card for a nationwide US report's results: its congressional
@@ -225,6 +235,9 @@ export default function ReportView({
   // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
   const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
+  // On the detailed-save routes the Local areas tab finds or creates the
+  // report's local-area report when it opens: nothing starts before.
+  const localAreasOnOpen = useReportCalculationRoutes() === 'v2';
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
@@ -476,7 +489,9 @@ export default function ReportView({
                             !runsBlocked &&
                             !hasUKLocalAreaImpacts(output) &&
                             outputServesLocalAreaBreakdowns(output)
-                            ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                            ? localAreasOnOpen
+                              ? UK_DISTRICTS_ON_OPEN_CARD_COPY
+                              : UK_DISTRICTS_COMPUTE_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
@@ -502,16 +517,21 @@ export default function ReportView({
                     {overviewFooter}
                   </Stack>
                 )}
-                {/* The local-area run starts with the results, not when its tab opens; never when blocked. */}
-                {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
-                  <UKLocalAreaAutoStart
-                    output={output}
-                    region={region}
-                    year={year}
-                    reformPolicyId={reformPolicyId}
-                    baselinePolicyId={baselinePolicyId}
-                  />
-                )}
+                {/* On the v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {output &&
+                  isUK &&
+                  showDistrictsSection &&
+                  !showUSDistricts &&
+                  !runsBlocked &&
+                  !localAreasOnOpen && (
+                    <UKLocalAreaAutoStart
+                      output={output}
+                      region={region}
+                      year={year}
+                      reformPolicyId={reformPolicyId}
+                      baselinePolicyId={baselinePolicyId}
+                    />
+                  )}
                 {tabPanel(
                   'economy',
                   <Stack style={{ gap: spacing.md }}>

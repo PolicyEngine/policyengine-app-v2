@@ -12,6 +12,7 @@ import {
   type UKLocalAreaBreakdownState,
   type UKReportLocalAreaRequest,
 } from '@/hooks/useUKLocalAreaBreakdown';
+import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 
 export interface UKLocalAreaOutput {
   /**
@@ -40,7 +41,7 @@ export interface UKLocalAreaOutput {
  * What a UK local-area view shows: the report's breakdown run
  * (useUKLocalAreaBreakdown), the result with the breakdown's areas merged
  * in level by level, and the breakdown levels' withheld areas. Shared by
- * the v3 Local areas tab, and the v2 sections and tabs.
+ * the v3 Local areas tab on the v1 routes, and the v2 sections and tabs.
  */
 export function useUKLocalAreaOutput(
   output: SocietyWideReportOutput,
@@ -49,17 +50,30 @@ export function useUKLocalAreaOutput(
   const canCompute = !!request && outputServesLocalAreaBreakdowns(output);
   // An older release's result sends no request, even with a cached run.
   const breakdown = useUKLocalAreaBreakdown({ countryId: 'uk', ...(canCompute ? request : null) });
-  const region = request?.region;
-  const areaOutput = useMemo(
-    () => localAreaOutput(output, breakdown.breakdown),
-    [output, breakdown.breakdown]
-  );
-  const withheld = useMemo(
-    () =>
-      breakdown.breakdown
-        ? breakdownLevelsWithheld(output, withheldUKAreasOf(breakdown.breakdown, region))
-        : undefined,
-    [output, breakdown.breakdown, region]
+  const { areaOutput, withheld } = useLocalAreaBreakdownAreas(
+    output,
+    breakdown.breakdown,
+    request?.region
   );
   return { canCompute: canCompute && breakdown.canStart, breakdown, areaOutput, withheld };
+}
+
+/**
+ * The result a UK local-area view draws from a completed breakdown, from
+ * either routes' run: the result with the breakdown's areas merged in
+ * level by level (localAreaOutput), and the withheld areas of the levels
+ * the breakdown supplied, counted against the region's hex layout.
+ */
+export function useLocalAreaBreakdownAreas(
+  output: SocietyWideReportOutput,
+  breakdown: LocalAreaBreakdown | null,
+  region: string | undefined
+): Pick<UKLocalAreaOutput, 'areaOutput' | 'withheld'> {
+  const areaOutput = useMemo(() => localAreaOutput(output, breakdown), [output, breakdown]);
+  const withheld = useMemo(
+    () =>
+      breakdown ? breakdownLevelsWithheld(output, withheldUKAreasOf(breakdown, region)) : undefined,
+    [output, breakdown, region]
+  );
+  return { areaOutput, withheld };
 }
