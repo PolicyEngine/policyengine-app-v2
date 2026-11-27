@@ -1,0 +1,79 @@
+import type { V2EconomyReportItem } from '@/api/v2Reports';
+import {
+  UK_CURRENT_VERSIONS,
+  UK_LOCAL_AREA_RUN_ID,
+  ukLocalAreaReport,
+  ukNationalReport,
+} from '@/tests/fixtures/api/publicApi/v2LocalAreaReportMocks';
+import { v2EconomyRun } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+
+/** An older release's versions, which a national run may have used. */
+export const UK_OLDER_VERSIONS = {
+  country_package_version: '2.58.0',
+  policyengine_version: '6.16.0',
+};
+
+/** How often a calculating local-area report is read again. */
+export const LOCAL_AREA_POLL_INTERVAL_MS = 3000;
+
+/** The local-area run a Retry or a create starts on the current versions. */
+export const NEW_LOCAL_AREA_RUN_ID = '7d8e9f0a-1b2c-4d3e-b5f0-5b6c7d8e9f0a';
+
+/** The local-area report's run while it calculates. */
+export function calculatingLocalAreaReport(runId = UK_LOCAL_AREA_RUN_ID): V2EconomyReportItem {
+  return ukLocalAreaReport({
+    status: 'running',
+    run: v2EconomyRun({
+      id: runId,
+      status: 'running',
+      ...UK_CURRENT_VERSIONS,
+      created_at: new Date().toISOString(),
+      completed_at: null,
+    }),
+    result: null,
+  });
+}
+
+/** The local-area report whose run failed, with its error message. */
+export const LOCAL_AREA_FAILURE_MESSAGE = 'The worker ran out of memory.';
+export function failedLocalAreaReport(): V2EconomyReportItem {
+  return ukLocalAreaReport({
+    status: 'failed',
+    run: v2EconomyRun({
+      id: UK_LOCAL_AREA_RUN_ID,
+      status: 'failed',
+      ...UK_CURRENT_VERSIONS,
+      error_message: LOCAL_AREA_FAILURE_MESSAGE,
+    }),
+    result: null,
+  });
+}
+
+/** A local-area report's succeeded run on the given versions. */
+export function localAreaRunOn(versions: typeof UK_CURRENT_VERSIONS, id = UK_LOCAL_AREA_RUN_ID) {
+  return v2EconomyRun({ id, status: 'succeeded', ...versions });
+}
+
+/** The national report read on an older release: its run used older versions than API v1 runs now. */
+export function olderNationalReport(): V2EconomyReportItem {
+  return ukNationalReport({
+    run: v2EconomyRun({ status: 'succeeded', ...UK_OLDER_VERSIONS }),
+  });
+}
+
+/** A run list as `GET /v2/reports/{id}/runs` answers it. */
+export function runListOf(reportId: string, items: ReturnType<typeof v2EconomyRun>[]) {
+  return {
+    report_id: reportId,
+    kind: 'economy' as const,
+    items,
+    current_versions: { ...UK_CURRENT_VERSIONS },
+  };
+}
+
+/** The search failing: API v1 unreachable. */
+export const SEARCH_FAILURE_MESSAGE = 'Network error: Failed to fetch';
+
+/** The message once a local-area run calculates past the time limit. */
+export const LOCAL_AREA_TIME_LIMIT_MESSAGE =
+  'The local-area impacts are taking much longer than expected. They may still finish on the server: retry to check again.';
