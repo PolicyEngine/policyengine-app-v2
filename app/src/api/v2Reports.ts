@@ -246,22 +246,22 @@ export interface V2EconomyReportState {
   output: SocietyWideReportOutput | null;
   /** The run's stage while it runs; API v1 reports none, so the bar shows no stage. */
   runStage?: RunStage;
-  /** Why it failed, or could not start. */
+  /** Why it failed, or that it has not been calculated. */
   message?: string;
   /** When the newest run was created. */
   startedAt?: string;
 }
 
 const NOT_RUN_MESSAGE =
-  'The simulation service could not start this report on the current model version.';
+  'This report has not been calculated yet, on this or any earlier model version.';
 const MISSING_RESULT_MESSAGE = 'The report finished without a result.';
 const FAILED_MESSAGE = 'The calculation failed.';
 
 /**
- * An economy report read by its ID, as the report's page shows it. Read
- * that way, a report with no run is one the simulation service could not
- * start (the read starts the first run of any other), so it reads as
- * failed.
+ * An economy report read by its ID, as the report's page shows it. A
+ * report with no run (one the one-time migration created) has not been
+ * calculated, since reading starts no run: it reads as an error that says
+ * so.
  */
 export function economyReportState(
   report: Pick<V2EconomyReportItem, 'status' | 'run' | 'result'>
@@ -314,7 +314,7 @@ const yearsWith = (run: V2BudgetWindowRun | null, status: V2ReportStatus) =>
 /**
  * A budget-window report in the shape the budget-window views read (the
  * v1 route's response): computing until every year has succeeded, then
- * its result; failed when its run failed, or could not start.
+ * its result; an error when its run failed, or it has not been calculated.
  */
 export function budgetWindowResponse(report: V2BudgetWindowReportItem): BudgetWindowResponse {
   const { run } = report;

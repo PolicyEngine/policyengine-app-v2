@@ -99,7 +99,8 @@ export interface V2EconomyReportData {
 
 /**
  * A v2 economy report by its ID, read again while its run calculates.
- * Reading a report that has no run (one migrated from v1) starts it.
+ * Reading starts no run: a report with none (one migrated from v1) reads
+ * as not calculated yet.
  */
 export function useV2EconomyReport(
   countryId: string,
