@@ -127,6 +127,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('v2 policy creation', ['POST'], '/v2/policies'),
   operation('v2 policy', ['GET'], `/v2/policies/${OPAQUE_ID}`),
 
+  // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
+  // reports, create one, read one at a run. Never cached: a report's run
+  // and result change while it calculates.
+  operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
+  operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
+
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
   operation('account export', ['GET'], '/v2/me/export'),
