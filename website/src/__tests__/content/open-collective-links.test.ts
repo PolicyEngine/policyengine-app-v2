@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { describe, expect, test } from "vitest";
 
 // PolicyEngine is leaving Open Collective, so a link to its collective or to
-// PSL's would send donors to the wrong place.
-const COLLECTIVE_LINK = /opencollective\.com\/(policyengine|psl)\b/i;
+// PSL's would send donors to the wrong place. The slug must be the whole first
+// path segment, so other collectives such as /pslmodels or /psl-other pass.
+const COLLECTIVE_LINK =
+  /opencollective\.com(?::\d+)?\/(?:policyengine|psl)(?![\w-])/i;
 
 const REPO_ROOT = join(__dirname, "../../../..");
 const TEXT_EXTENSIONS = new Set([
@@ -24,8 +26,10 @@ const TEXT_EXTENSIONS = new Set([
   ".yml",
 ]);
 
-// This file holds sample links.
-const ALLOWED_FILES = new Set([relative(REPO_ROOT, __filename)]);
+// This file holds sample links. git ls-files uses forward slashes on every OS.
+const ALLOWED_FILES = new Set([
+  relative(REPO_ROOT, __filename).split(sep).join("/"),
+]);
 
 // Tracked files only, so build output, ignored files and nested worktrees in a
 // local checkout don't count. Symlinks are skipped; their targets are tracked.
@@ -59,16 +63,30 @@ describe("Open Collective links", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("the pattern catches the links this repo used to carry", () => {
-    expect(
-      COLLECTIVE_LINK.test("https://opencollective.com/policyengine"),
-    ).toBe(true);
-    expect(COLLECTIVE_LINK.test("(https://opencollective.com/psl)")).toBe(true);
-    expect(COLLECTIVE_LINK.test("https://opencollective.com/pslmodels")).toBe(
-      false,
-    );
-    expect(COLLECTIVE_LINK.test("https://opencollective.com/webpack")).toBe(
-      false,
-    );
+  test("this file is the only allowed file, named as git lists it", () => {
+    expect([...ALLOWED_FILES]).toEqual([
+      "website/src/__tests__/content/open-collective-links.test.ts",
+    ]);
+  });
+
+  test.each([
+    "https://opencollective.com/policyengine",
+    "(https://opencollective.com/psl)",
+    "https://opencollective.com/psl/donate",
+    "https://opencollective.com/policyengine?interval=month",
+    "https://www.opencollective.com/policyengine",
+    "https://opencollective.com:443/policyengine",
+    "https://OpenCollective.com/PSL",
+  ])("the pattern catches %s", (link) => {
+    expect(COLLECTIVE_LINK.test(link)).toBe(true);
+  });
+
+  test.each([
+    "https://opencollective.com/pslmodels",
+    "https://opencollective.com/psl-other",
+    "https://opencollective.com/policyengine_old",
+    "https://opencollective.com/webpack",
+  ])("the pattern allows %s", (link) => {
+    expect(COLLECTIVE_LINK.test(link)).toBe(false);
   });
 });

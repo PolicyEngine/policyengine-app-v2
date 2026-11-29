@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import DonatePage from "../../app/[countryId]/donate/page";
+import { VALID_COUNTRIES } from "../../lib/countries";
 
+const COUNTRY_IDS = [...VALID_COUNTRIES];
 const PSL_EIN = "86-3092437";
 const US_DEDUCTION_LINE =
   "US taxpayers can deduct donations to the extent the law allows.";
@@ -43,29 +45,41 @@ describe("donate page giving details", () => {
     ).toHaveAttribute("href", "mailto:hello@policyengine.org");
   });
 
-  test("given any country then the donate button emails PolicyEngine", async () => {
-    await renderDonate("uk");
-    expect(
-      screen.getByRole("link", { name: /email us to donate/i }),
-    ).toHaveAttribute(
-      "href",
-      "mailto:hello@policyengine.org?subject=Donation%20to%20PolicyEngine",
-    );
-  });
+  test.each(COUNTRY_IDS)(
+    "given %s then the donate button emails PolicyEngine in the same tab",
+    async (countryId) => {
+      await renderDonate(countryId);
+      const button = screen.getByRole("link", { name: "Email us to donate" });
+      expect(button).toHaveAttribute(
+        "href",
+        "mailto:hello@policyengine.org?subject=Donation%20to%20PolicyEngine",
+      );
+      expect(button).not.toHaveAttribute("target");
+      expect(
+        within(button.parentElement as HTMLElement).getByText(
+          "hello@policyengine.org",
+        ),
+      ).toBeInTheDocument();
+    },
+  );
 
-  test.each(["us", "uk", "ca", "ng", "il"])(
+  test.each(COUNTRY_IDS)(
     "given %s then nothing on the page points to Open Collective or offers a card route",
     async (countryId) => {
       const { container } = await renderDonate(countryId);
       const hrefs = [...container.querySelectorAll("a")].map(
         (a) => a.getAttribute("href") ?? "",
       );
-      expect(hrefs.length).toBeGreaterThan(0);
       expect(hrefs.filter((href) => /opencollective\.com/i.test(href))).toEqual(
         [],
       );
-      expect(container.textContent).not.toMatch(/open collective/i);
+      expect(container.textContent).not.toMatch(/open\s*collective/i);
       expect(container.textContent).not.toMatch(/credit card/i);
+      expect(
+        screen.getByText(/fiscally sponsors PolicyEngine/),
+      ).toHaveTextContent(
+        "We accept bank transfers, checks, and grants from donor-advised funds.",
+      );
     },
   );
 
