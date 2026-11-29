@@ -1,3 +1,5 @@
+import type { paths } from '@/api/publicApi/schema';
+
 /**
  * Wire types for the PolicyEngine API's saved-work routes (`/v2/me*` and
  * `/v2/user-*`). Field names are snake_case, as on the wire. The server
@@ -17,11 +19,15 @@ export function isAssociationCountry(countryId: unknown): countryId is Associati
   );
 }
 
-/** `{"status": "ok", "message": null, "result": <R>}` or `{"status": "error", "message": "…"}`. */
+/**
+ * `{"status": "ok", "message": null, "result": <R>}` or
+ * `{"status": "error", "message": "…"}`, where some errors add a `code`.
+ */
 export interface V2Envelope<R> {
   status: 'ok' | 'error';
   message: string | null;
   result?: R;
+  code?: unknown;
 }
 
 export interface V2ItemResult<T> {
@@ -70,7 +76,18 @@ export interface MeItem {
   last_name: string | null;
   email: string | null;
   created_at: string;
+  /**
+   * The signed-in user's latest type change until they dismiss it, else
+   * null. `GET /v2/me` sends it beside the user, and `fetchMe` copies it
+   * here; absent from other answers, and from an API that does not send it.
+   */
+  latest_type_change?: LatestUserTypeChange | null;
 }
+
+/** A signed-in user's type change, as `GET /v2/me` names it until the user dismisses it. */
+export type LatestUserTypeChange = NonNullable<
+  paths['/v2/me']['get']['responses'][200]['content']['application/json']['result']['latest_type_change']
+>;
 
 export interface ProvenanceWire {
   source: 'manual' | 'chat' | 'bill' | 'tool';
@@ -193,7 +210,10 @@ export type UserReportPatchBody = Partial<Omit<UserReportCreateBody, 'country_id
 
 /* /v2/me/export */
 
-/** Everything saved to the account, in every country; downloaded as is. */
+/**
+ * Everything saved to the account, in every country. The downloaded file
+ * leaves out `user` and each record's `user_id` (see DownloadMyData).
+ */
 export interface MeExportResult {
   /** Null for a signed-out browser that has saved nothing yet. */
   user: MeItem | null;
