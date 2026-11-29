@@ -2,7 +2,7 @@ On 24 November 2026 the Department for Work and Pensions (DWP) [published](https
 
 The change with the clearest effect on incomes is one the report discusses rather than recommends: the government's plan, set out in the [Pathways to Work Green Paper](https://www.gov.uk/government/consultations/pathways-to-work-reforming-benefits-and-support-to-get-britain-working-green-paper), to make the PIP daily living component the single route to the [Universal Credit (UC) health element](https://www.gov.uk/health-conditions-disability-universal-credit). The report says "not all of the steering group endorse this commitment" ([p. 119](https://assets.publishing.service.gov.uk/media/6b0453255d1e916c0914591b/print-ready-main-report.pdf#page=123)). The Green Paper says existing claimants' entitlement should be [protected](https://www.gov.uk/government/consultations/pathways-to-work-reforming-benefits-and-support-to-get-britain-working-green-paper/pathways-to-work-reforming-benefits-and-support-to-get-britain-working-green-paper#rebalancing-between-the-uc-health-element-and-the-standard-allowance) but gives no rules for the move to a single route, so we model three versions for 2029-30 with [PolicyEngine UK](https://www.policyengine.org/uk/model)'s static microsimulation.
 
-Key findings:
+PolicyEngine's static estimates for 2029-30:
 
 - **Every award:** UC spending falls by £3.2 billion; 703,000 claimants lose the health element and see UC fall, and 188,000 gain it and are better off.
 - **New claims only (awards at the rate for claims made from April 2026):** UC spending rises by £0.1 billion; 134,000 claimants with these awards lose the element, and 188,000 gain it and are better off.
