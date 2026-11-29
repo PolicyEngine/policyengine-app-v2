@@ -1,13 +1,42 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
+import { extname, join, posix, relative, sep, win32 } from "node:path";
 import { describe, expect, test } from "vitest";
 
 // PolicyEngine is leaving Open Collective, so a link to its collective or to
-// PSL's would send donors to the wrong place. The slug must be the whole first
-// path segment, so other collectives such as /pslmodels or /psl-other pass.
-const COLLECTIVE_LINK =
-  /opencollective\.com(?::\d+)?\/(?:policyengine|psl)(?![\w-])/i;
+// PSL's would send donors to the wrong place.
+const BANNED_COLLECTIVES = new Set(["policyengine", "psl"]);
+
+// A link to opencollective.com or a subdomain, with or without a scheme, up to
+// whitespace, a quote or a bracket.
+const OPEN_COLLECTIVE_LINK =
+  /(?<![\w.-])(?:https?:\/\/)?(?:[\w-]+\.)*opencollective\.com(?::\d+)?(?:\/[^\s"'`<>()[\]{}]*)?/gi;
+
+// The collective a link leads to, the way Open Collective resolves it: the
+// first path segment, or the one after /embed. Its router trims hyphens from
+// the ends of that segment and redirects, so /psl- leads to /psl.
+function collectiveSlug(link: string): string | undefined {
+  const url = new URL(/^https?:\/\//i.test(link) ? link : `https://${link}`);
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments[0]?.toLowerCase() === "embed") {
+    segments.shift();
+  }
+  return segments[0]
+    ?.toLowerCase()
+    .replace(/[.,;:!?]+$/, "")
+    .replace(/^-+|-+$/g, "");
+}
+
+function bannedCollectiveLinks(text: string): string[] {
+  return [...text.matchAll(OPEN_COLLECTIVE_LINK)]
+    .map((match) => match[0])
+    .filter((link) => BANNED_COLLECTIVES.has(collectiveSlug(link) ?? ""));
+}
+
+// git ls-files names paths with forward slashes on every OS.
+function toGitPath(path: string, separator: string): string {
+  return path.split(separator).join(posix.sep);
+}
 
 const REPO_ROOT = join(__dirname, "../../../..");
 const TEXT_EXTENSIONS = new Set([
@@ -26,9 +55,9 @@ const TEXT_EXTENSIONS = new Set([
   ".yml",
 ]);
 
-// This file holds sample links. git ls-files uses forward slashes on every OS.
+// This file holds sample links.
 const ALLOWED_FILES = new Set([
-  relative(REPO_ROOT, __filename).split(sep).join("/"),
+  toGitPath(relative(REPO_ROOT, __filename), sep),
 ]);
 
 // Tracked files only, so build output, ignored files and nested worktrees in a
@@ -58,7 +87,8 @@ describe("Open Collective links", () => {
     const offenders = files.filter(
       (path) =>
         !ALLOWED_FILES.has(path) &&
-        COLLECTIVE_LINK.test(readFileSync(join(REPO_ROOT, path), "utf8")),
+        bannedCollectiveLinks(readFileSync(join(REPO_ROOT, path), "utf8"))
+          .length > 0,
     );
     expect(offenders).toEqual([]);
   });
@@ -69,16 +99,31 @@ describe("Open Collective links", () => {
     ]);
   });
 
+  test("Windows paths become git paths", () => {
+    expect(
+      toGitPath(
+        win32.relative("C:\\repo", "C:\\repo\\website\\src\\x.test.ts"),
+        win32.sep,
+      ),
+    ).toBe("website/src/x.test.ts");
+  });
+
   test.each([
     "https://opencollective.com/policyengine",
-    "(https://opencollective.com/psl)",
+    "[donate](https://opencollective.com/psl)",
+    '<a href="https://opencollective.com/policyengine">',
     "https://opencollective.com/psl/donate",
     "https://opencollective.com/policyengine?interval=month",
-    "https://www.opencollective.com/policyengine",
+    "https://opencollective.com/policyengine#contribute",
+    "http://www.opencollective.com/policyengine",
     "https://opencollective.com:443/policyengine",
     "https://OpenCollective.com/PSL",
-  ])("the pattern catches %s", (link) => {
-    expect(COLLECTIVE_LINK.test(link)).toBe(true);
+    "https://opencollective.com/psl-",
+    "https://opencollective.com/-policyengine",
+    "https://opencollective.com/embed/policyengine/donate",
+    "see opencollective.com/psl.",
+  ])("flags %s", (text) => {
+    expect(bannedCollectiveLinks(text)).toHaveLength(1);
   });
 
   test.each([
@@ -86,7 +131,12 @@ describe("Open Collective links", () => {
     "https://opencollective.com/psl-other",
     "https://opencollective.com/policyengine_old",
     "https://opencollective.com/webpack",
-  ])("the pattern allows %s", (link) => {
-    expect(COLLECTIVE_LINK.test(link)).toBe(false);
+    "https://opencollective.com/webpack#opencollective.com:443/psl",
+    "https://opencollective.com/webpack?ref=opencollective.com/psl",
+    "https://notopencollective.com/psl",
+    "https://opencollective.com",
+    "We left Open Collective in 2026.",
+  ])("allows %s", (text) => {
+    expect(bannedCollectiveLinks(text)).toEqual([]);
   });
 });

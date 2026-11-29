@@ -53,7 +53,7 @@ export default function ActionButton({
 
   const buttonStyle = styles[variant];
   // A mailto link opens the mail app; in a new tab it can leave a blank tab.
-  const opensNewTab = !href.startsWith("mailto:");
+  const opensNewTab = !/^\s*mailto:/i.test(href);
 
   return (
     <div className="tw:flex tw:flex-col tw:items-center tw:text-center">

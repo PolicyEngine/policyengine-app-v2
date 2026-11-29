@@ -10,6 +10,8 @@ const US_DEDUCTION_LINE =
 const US_CHARITY_LINE =
   "The PSL Foundation is a US charity, and US taxpayers can deduct donations to the extent US law allows.";
 const GIFT_AID_LINE = "Donations do not qualify for UK Gift Aid.";
+// #1589's approved paragraph, less "credit cards" now that no card route exists.
+const SPONSOR_PARAGRAPH = `The PSL Foundation, a 501(c)(3) public charity (EIN ${PSL_EIN}), fiscally sponsors PolicyEngine and receives donations on our behalf. We accept bank transfers, checks, and grants from donor-advised funds.`;
 
 async function renderDonate(countryId: string) {
   const el = await DonatePage({ params: Promise.resolve({ countryId }) });
@@ -73,13 +75,11 @@ describe("donate page giving details", () => {
       expect(hrefs.filter((href) => /opencollective\.com/i.test(href))).toEqual(
         [],
       );
-      expect(container.textContent).not.toMatch(/open\s*collective/i);
+      expect(container.textContent).not.toMatch(/open[\s-]*collective/i);
       expect(container.textContent).not.toMatch(/credit card/i);
       expect(
         screen.getByText(/fiscally sponsors PolicyEngine/),
-      ).toHaveTextContent(
-        "We accept bank transfers, checks, and grants from donor-advised funds.",
-      );
+      ).toHaveTextContent(new RegExp(`^${escapeRegExp(SPONSOR_PARAGRAPH)}$`));
     },
   );
 
