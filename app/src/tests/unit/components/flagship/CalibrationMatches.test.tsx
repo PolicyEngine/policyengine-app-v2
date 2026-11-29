@@ -4,25 +4,58 @@ import {
   CalibrationMatchSection,
   useCalibrationMatches,
 } from '@/components/flagship/CalibrationMatches';
-import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import {
+  summarizeGeographyFit,
+  type CalibrationMatches,
+  type GeographyCalibrationFit,
+} from '@/libs/flagship/calibrationMatching';
+import {
+  MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
   mockCtcLimitingMatch,
-  POPULACE_RELEASE_ID,
+  mockDcFitRows,
+  mockDcIncomeTaxRow,
 } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   mockReportValidationSnapshot,
   NEWER_RELEASE_ID,
 } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
+import {
+  mockWalesCalibrationMatches,
+  mockWalesIncomeTaxRow,
+  mockWalesTotalIncomeRow,
+  UK_BASIC_RATE_PATH,
+  UK_RELEASE_ID,
+  WALES_REGION,
+} from '@/tests/fixtures/libs/flagship/ukCalibrationMocks';
 
 const mockCalibrationMatchesForPaths =
   vi.fn<(paths: string[], geography: string) => Promise<CalibrationMatches | null>>();
+
+const mockUkCalibrationMatchesForPaths =
+  vi.fn<(paths: string[], geography: string) => Promise<CalibrationMatches | null>>();
+
+const mockCalibrationFitForGeography =
+  vi.fn<(geography: string, countryId?: string) => Promise<GeographyCalibrationFit | null>>();
 
 vi.mock('@/libs/flagship/calibrationMatching', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/calibrationMatching')>()),
   calibrationMatchesForPaths: (paths: string[], geography: string) =>
     mockCalibrationMatchesForPaths(paths, geography),
+  ukCalibrationMatchesForPaths: (paths: string[], geography: string) =>
+    mockUkCalibrationMatchesForPaths(paths, geography),
+  calibrationFitForGeography: (geography: string, countryId?: string) =>
+    mockCalibrationFitForGeography(geography, countryId),
 }));
+
+/** DC's overall fit over its five fixture targets, the three worst listed. */
+const dcFit = (): GeographyCalibrationFit =>
+  summarizeGeographyFit('DC', MICROCOSM_RELEASE_ID, mockDcFitRows, 3);
+
+beforeEach(() => {
+  mockCalibrationFitForGeography.mockReset();
+  mockCalibrationFitForGeography.mockResolvedValue(dcFit());
+});
 
 /** A UK parameter that is also in the US dependency map. */
 const UK_ELASTICITY_PATH = 'gov.simulation.capital_gains_responses.elasticity';
@@ -46,7 +79,7 @@ describe('CalibrationMatchSection', () => {
     ).toBeInTheDocument();
   });
 
-  test('given no target of a changed program then one plain line says so', () => {
+  test('given no target of a changed program then one plain line says so', async () => {
     render(
       <CalibrationMatchSection
         matches={{ ...mockCalibrationMatches, geography: 'CA', reachedCount: 33, matches: [] }}
@@ -57,7 +90,10 @@ describe('CalibrationMatchSection', () => {
     expect(
       screen.getByText('No calibration target measures the programs this reform changes.')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    // Only the state's overall fit has a table; the reform has none.
+    await screen.findByRole('heading', { name: 'California data fit' });
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.queryByRole('table', { name: /^(Related )?calibration targets$/i })).toBeNull();
   });
 
   test('given the map traces nothing the reform changes then it says so, not "no target"', () => {
@@ -73,7 +109,7 @@ describe('CalibrationMatchSection', () => {
     expect(screen.queryByText(/No calibration target measures/)).not.toBeInTheDocument();
   });
 
-  test('given nothing measures the change but related targets do then they show as related', () => {
+  test('given nothing measures the change but related targets do then they show as related', async () => {
     render(
       <CalibrationMatchSection
         matches={{
@@ -85,10 +121,111 @@ describe('CalibrationMatchSection', () => {
       />
     );
 
+    // Related targets are measured, so the card must not say no target measures anything.
+    expect(screen.queryByText(/No calibration target measures/)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/No calibration target measures the programs this reform changes/)
-    ).toHaveTextContent('Related targets in VT');
+      screen.getByText(/These targets in Vermont do not measure a program this reform changes/)
+    ).toHaveTextContent('the change reaches them through the model');
     expect(screen.getByRole('table', { name: 'Related calibration targets' })).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Vermont data fit' });
+  });
+
+  test('given a DC CTC reform matching the DC income tax target then it shows as a direct match', async () => {
+    render(
+      <CalibrationMatchSection
+        matches={{
+          ...mockCalibrationMatches,
+          geography: 'DC',
+          matches: [
+            {
+              variable: 'state_income_tax',
+              depth: 3,
+              via: 'dc_income_tax',
+              ring: 'mechanism',
+              targets: [mockDcIncomeTaxRow],
+              targetCount: 1,
+              meanAbsRelativeError: 0.0646,
+              worst: mockDcIncomeTaxRow,
+            },
+          ],
+        }}
+      />
+    );
+
+    const table = screen.getByRole('table', { name: 'Calibration targets' });
+    expect(within(table).getByText('State income tax')).toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Collections · t40' })).toBeInTheDocument();
+    expect(within(table).getByText('6.5%')).toBeInTheDocument();
+    expect(screen.queryByText(/No calibration target measures/)).not.toBeInTheDocument();
+    await screen.findByRole('table', {
+      name: 'Worst-fit calibration targets in District of Columbia',
+    });
+  });
+
+  test('given a state report then the state’s overall data fit follows, as context', async () => {
+    render(
+      <CalibrationMatchSection
+        matches={{ ...mockCalibrationMatches, geography: 'DC', matches: [], related: [] }}
+      />
+    );
+
+    // The reform-specific line comes first, then the state summary.
+    expect(
+      screen.getByText('No calibration target measures the programs this reform changes.')
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'District of Columbia data fit' })
+    ).toBeInTheDocument();
+    expect(mockCalibrationFitForGeography).toHaveBeenCalledWith('DC', 'us');
+    expect(
+      screen.getByText(
+        /How well the data fits District of Columbia overall, whatever the reform changes\./
+      )
+    ).toHaveTextContent('5 targets, 60.0% within 10.0% of the official value');
+    const table = screen.getByRole('table', {
+      name: 'Worst-fit calibration targets in District of Columbia',
+    });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('Rental income');
+    expect(rows[0]).toHaveTextContent('9739%');
+    expect(rows[1]).toHaveTextContent('TANF');
+    expect(rows[1]).toHaveTextContent('-79.3%');
+    expect(rows[2]).toHaveTextContent('State income tax');
+    expect(within(rows[2]).getByRole('button', { name: 'Collections · t40' })).toBeInTheDocument();
+    // Dollar targets carry the currency: $3.0bn of DC income tax reads "$3B".
+    expect(rows[2]).toHaveTextContent('$3B');
+    expect(rows[2]).toHaveTextContent('$3.2B');
+    // The dashboard reads no geography from its URL, so the link says where to pick it.
+    const link = screen.getByRole('link', { name: 'View state targets in dashboard' });
+    expect(link).toHaveAttribute('href', expect.stringMatching(/\?level=state$/));
+    expect(
+      screen.getByText('Choose DC under Geography there to see only District of Columbia.')
+    ).toBeInTheDocument();
+  });
+
+  test('given the state fit is unavailable then the summary says so', async () => {
+    mockCalibrationFitForGeography.mockResolvedValue(null);
+    render(
+      <CalibrationMatchSection
+        matches={{ ...mockCalibrationMatches, geography: 'DC', matches: [], related: [] }}
+      />
+    );
+
+    expect(
+      await screen.findByText(
+        'The District of Columbia calibration targets are temporarily unavailable.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given a national report then no state summary is fetched or shown', async () => {
+    render(<CalibrationMatchSection matches={mockCalibrationMatches} />);
+
+    await act(async () => {});
+    expect(mockCalibrationFitForGeography).not.toHaveBeenCalled();
+    expect(screen.queryByText(/data fit/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 
   test('given direct matches then related targets do not show', () => {
@@ -116,8 +253,11 @@ describe('CalibrationMatchSection', () => {
     ).toEqual(['Target', 'Period', 'Official', 'PolicyEngine', 'Gap']);
     expect(screen.getByText('Refundable Child Tax Credit')).toBeInTheDocument();
     expect(screen.getAllByText('IRS Statistics of Income · US')).toHaveLength(2);
+    // Returns are counts; amounts are dollars.
     expect(screen.getByText('940K')).toBeInTheDocument();
     expect(screen.getAllByText('1M')[0]).toBeInTheDocument();
+    expect(screen.getAllByText('$1M').length).toBeGreaterThan(0);
+    expect(screen.getByText('$1.3M')).toBeInTheDocument();
     expect(screen.getByText('-6.0%')).toBeInTheDocument();
     expect(screen.getAllByText('2024')).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Returns' })).toHaveAttribute(
@@ -145,6 +285,15 @@ describe('CalibrationMatchSection', () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByText('940,000')).toBeInTheDocument();
     expect(within(dialog).getByText('1,000,000')).toBeInTheDocument();
+  });
+
+  test('given a dollar target then its exact values carry the currency', () => {
+    render(<CalibrationMatchSection matches={mockCalibrationMatches} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Amount' })[0]);
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('$1,000,000')).toBeInTheDocument();
+    expect(within(dialog).getByText('$1,020,000')).toBeInTheDocument();
   });
 
   test('given a group named for a raw model variable then it reads as words', () => {
@@ -195,7 +344,7 @@ describe('CalibrationMatchSection', () => {
     render(<CalibrationMatchSection matches={mockCalibrationMatches} />);
 
     expect(screen.getByText('Data release')).toBeInTheDocument();
-    expect(screen.getByText(`${POPULACE_RELEASE_ID} · policyengine-us 1.808.0`)).not.toBeVisible();
+    expect(screen.getByText(`${MICROCOSM_RELEASE_ID} · policyengine-us 1.808.0`)).not.toBeVisible();
   });
 });
 
@@ -205,8 +354,21 @@ describe('useCalibrationMatches', () => {
     mockCalibrationMatchesForPaths.mockResolvedValue(mockCalibrationMatches);
   });
 
-  test('given a UK report then no US calibration target is fetched', async () => {
-    const { result } = renderHook(() => useCalibrationMatches([UK_ELASTICITY_PATH], 'uk', 'uk'));
+  test('given a UK nation report then the UK targets of that nation are fetched, not US ones', async () => {
+    mockUkCalibrationMatchesForPaths.mockReset();
+    mockUkCalibrationMatchesForPaths.mockResolvedValue(mockWalesCalibrationMatches);
+
+    const { result } = renderHook(() =>
+      useCalibrationMatches([UK_BASIC_RATE_PATH], WALES_REGION, 'uk')
+    );
+
+    await waitFor(() => expect(result.current).toEqual(mockWalesCalibrationMatches));
+    expect(mockUkCalibrationMatchesForPaths).toHaveBeenCalledWith([UK_BASIC_RATE_PATH], 'Wales');
+    expect(mockCalibrationMatchesForPaths).not.toHaveBeenCalled();
+  });
+
+  test('given a country without diagnostics then nothing is fetched', async () => {
+    const { result } = renderHook(() => useCalibrationMatches([UK_ELASTICITY_PATH], 'ca', 'ca'));
 
     await waitFor(() => expect(result.current).toBeNull());
     expect(mockCalibrationMatchesForPaths).not.toHaveBeenCalled();
@@ -229,5 +391,80 @@ describe('useCalibrationMatches', () => {
 
     await waitFor(() => expect(result.current).toEqual(mockCalibrationMatches));
     expect(mockCalibrationMatchesForPaths).toHaveBeenCalledWith([UK_ELASTICITY_PATH], 'CA');
+  });
+});
+
+describe('CalibrationMatchSection for a UK report', () => {
+  beforeEach(() => {
+    mockCalibrationFitForGeography.mockResolvedValue(
+      summarizeGeographyFit('Wales', UK_RELEASE_ID, [
+        mockWalesIncomeTaxRow,
+        mockWalesTotalIncomeRow,
+      ])
+    );
+  });
+
+  test('given a Wales Income Tax match then Wales’s and the UK’s targets show in pounds', async () => {
+    render(<CalibrationMatchSection matches={mockWalesCalibrationMatches} />);
+
+    const table = screen.getByRole('table', { name: 'Calibration targets' });
+    expect(within(table).getByText('Income Tax')).toBeInTheDocument();
+    expect(
+      within(table).getByText('HM Revenue and Customs · Wales, United Kingdom')
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByRole('button', {
+        name: 'Income Tax liabilities by region, total income 50,000 to 70,000',
+      })
+    ).toBeInTheDocument();
+    expect(within(table).getByText('£1.2B')).toBeInTheDocument();
+    expect(within(table).getByText('-5.0%')).toBeInTheDocument();
+    // The dashboard opens on its UK view.
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?country=uk&level=country$/)
+    );
+    expect(within(table).getByRole('link', { name: 'View targets' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?country=uk&source=hmrc&level=country$/)
+    );
+    // The release names no US model.
+    expect(screen.getByText(UK_RELEASE_ID)).not.toBeVisible();
+    expect(screen.queryByText(/policyengine-us/)).not.toBeInTheDocument();
+    // A nation report follows with the nation's overall fit.
+    expect(await screen.findByRole('heading', { name: 'Wales data fit' })).toBeInTheDocument();
+    expect(mockCalibrationFitForGeography).toHaveBeenCalledWith('Wales', 'uk');
+    // The fit's rows read as their programme, else the dashboard's table name.
+    const fitRows = within(
+      screen.getByRole('table', { name: 'Worst-fit calibration targets in Wales' })
+    )
+      .getAllByRole('row')
+      .slice(1);
+    expect(fitRows[0]).toHaveTextContent('Income Tax');
+    expect(fitRows[1]).toHaveTextContent('Survey of Personal Incomes');
+    expect(screen.getByRole('link', { name: 'View UK targets in dashboard' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?country=uk&level=country$/)
+    );
+  });
+
+  test('given a UK-wide report with no matched programme then one line says so, in UK wording', () => {
+    render(
+      <CalibrationMatchSection
+        matches={{
+          ...mockWalesCalibrationMatches,
+          geography: 'United Kingdom',
+          reachedCount: 0,
+          matches: [],
+        }}
+      />
+    );
+
+    expect(
+      screen.getByText('No calibration target measures the programmes this reform changes.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/dependency map/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/data fit/)).not.toBeInTheDocument();
+    expect(mockCalibrationFitForGeography).not.toHaveBeenCalledWith('United Kingdom', 'uk');
   });
 });

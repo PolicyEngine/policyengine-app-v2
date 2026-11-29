@@ -23,9 +23,20 @@ import {
 } from '@/libs/parameterSearch';
 import ScopePicker from './ScopePicker';
 
+/** Where a picked result sat, for analytics: never the query text. */
+export interface ParameterSearchPick {
+  /** Its place in the list shown, from 1. */
+  rank: number;
+  /** A breakdown row (one parameter per state, say), not one parameter. */
+  isBreakdown: boolean;
+  /** Picked from an opened folder rather than from the search's results. */
+  inFolder: boolean;
+  queryLength: number;
+}
+
 interface ParameterSearchBoxProps {
   entries: ParameterSearchEntry[];
-  onSelect: (entry: ParameterSearchEntry) => void;
+  onSelect: (entry: ParameterSearchEntry, pick: ParameterSearchPick) => void;
   /** Prebuilt index (e.g. the store-memoized one); skips a rebuild per mount */
   index?: ParameterSearchIndex;
   placeholder?: string;
@@ -51,6 +62,8 @@ interface ParameterSearchBoxProps {
   backgroundSearch?: boolean;
   /** Told whether anything is typed or a folder is open, so the page can make room. */
   onActiveChange?: (active: boolean) => void;
+  /** Told each time the user changes the query by typing. */
+  onQueryChange?: (query: string) => void;
   /**
    * Opens a result's folder somewhere else — the page's own browser —
    * instead of in place. The query stays, so coming back to search
@@ -326,6 +339,7 @@ export default function ParameterSearchBox({
   index: providedIndex,
   labelFor,
   onActiveChange,
+  onQueryChange,
   onOpenFolder,
   keepResultsOnSelect = false,
   inDraft,
@@ -438,7 +452,12 @@ export default function ParameterSearchBox({
     if (!browsing && search.stale) {
       return;
     }
-    onSelect(entry);
+    onSelect(entry, {
+      rank: flatEntries.indexOf(entry) + 1,
+      isBreakdown: !!entry.breakdownPath,
+      inFolder: browsing !== null,
+      queryLength: query.trim().length,
+    });
     if (keepResultsOnSelect) {
       return;
     }
@@ -585,6 +604,7 @@ export default function ParameterSearchBox({
             setQuery(event.target.value);
             setBrowsing(null);
             setHighlighted(0);
+            onQueryChange?.(event.target.value);
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}

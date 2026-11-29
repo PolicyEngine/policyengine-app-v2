@@ -1,12 +1,59 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ReportView from '@/components/flagship/report/ReportView';
 import { BillExternalEstimates } from '@/components/flagship/ValidationPanel';
+import { LocationProvider } from '@/contexts/LocationContext';
+import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import {
+  NATIONAL_UK_BODY_FROM_BREAKDOWN_RELEASE,
+  nationalResultFromBody,
+} from '@/tests/fixtures/api/localAreaBreakdownMocks';
+import { requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { COMPUTE_DISTRICTS_LABEL } from '@/tests/fixtures/components/flagship/report/stateDistrictComputePanelMocks';
+import {
+  NATIONAL_OUTPUT_WITHOUT_AREAS,
+  SAVED_OUTPUT_WITH_VERSION_IN_BUNDLE_ONLY,
+  STORED_OUTPUT_WITH_AREAS,
+  UK_REPORT_SOURCE_NOTE,
+  UK_REPORT_TITLE,
+  UK_SECTION_PROPS,
+  UNVERSIONED_OUTPUT_WITHOUT_AREAS,
+} from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionMocks';
+import { COMPUTE_BUTTON_LABEL } from '@/tests/fixtures/components/report/UKLocalAreaComputePanelMocks';
+import {
+  economyWhere,
+  fakeStateDistrictApi,
+  NATIONWIDE_OUTPUT_WITH_DISTRICTS,
+  OTHER_STATE_RUNS_YEAR,
+  STATE_COMPUTING,
+  STATE_COUNT,
+  STATE_RUNS_BASELINE_POLICY_ID,
+  STATE_RUNS_REFORM_POLICY_ID,
+  STATE_RUNS_YEAR,
+  stateOk,
+  UTAH,
+  UTAH_REPORT_OUTPUT,
+  type FakeStateApi,
+} from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
+import { OTHER_BREAKDOWN_YEAR } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+
+// US reports read the 50 states and DC; other countries read their own regions as before.
+vi.mock('@/hooks/useRegions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/hooks/useRegions')>();
+  const { US_STATE_REGIONS } = await import('@/tests/fixtures/hooks/useStateDistrictRunsMocks');
+  return {
+    useRegions: (...args: Parameters<typeof actual.useRegions>) =>
+      args[0] === 'us'
+        ? { ...actual.useRegions(...args), data: US_STATE_REGIONS }
+        : actual.useRegions(...args),
+  };
+});
 
 vi.mock('@/utils/isSocietyWideReportNoOp', () => ({
   isSocietyWideReportNoOp: () => true,
@@ -168,6 +215,37 @@ describe('ReportView cover', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Bigger CTC' })).toBeInTheDocument();
     expect(screen.getByText('Delaware · 2026')).toBeInTheDocument();
     expect(screen.queryByText(/Hand-built/)).not.toBeInTheDocument();
+  });
+
+  test('given a UK report then the cover reads the fiscal year and says so', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportView
+          title="Higher personal allowance"
+          sourceNote="Hand-built"
+          populationLabel="United Kingdom"
+          provisions={[]}
+          year="2026"
+          output={null}
+          calibration={null}
+          trackRecord={null}
+        />
+      </QueryClientProvider>,
+      'uk'
+    );
+
+    expect(screen.getByText('United Kingdom · 2026-27')).toBeInTheDocument();
+    expect(
+      screen.getByText('UK figures are for fiscal years, April to March.')
+    ).toBeInTheDocument();
+  });
+
+  test('given a US report then the cover reads the calendar year, with no fiscal-year note', () => {
+    renderCover('Delaware');
+
+    expect(screen.getByText('Delaware · 2026')).toBeInTheDocument();
+    expect(screen.queryByText(/fiscal years/)).not.toBeInTheDocument();
   });
 
   test('given no population then the cover has no line under the title', () => {
@@ -335,4 +413,628 @@ describe('ReportView districts by country', () => {
       expect(screen.getByRole('tab', { name: 'Household' })).toBeInTheDocument();
     }
   );
+});
+
+describe('ReportView UK local areas', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const renderUKReport = (
+    output: Parameters<typeof ReportView>[0]['output'],
+    {
+      fetchImpl = async () =>
+        Response.json({ status: 'computing', queue_position: 1, result: null }),
+      runsBlocked = false,
+    }: { fetchImpl?: () => Promise<Response>; runsBlocked?: boolean } = {}
+  ) => {
+    vi.stubGlobal('fetch', vi.fn(fetchImpl));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <ReportView
+          title={UK_REPORT_TITLE}
+          sourceNote={UK_REPORT_SOURCE_NOTE}
+          provisions={[]}
+          year={UK_SECTION_PROPS.year}
+          region={UK_SECTION_PROPS.region}
+          reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
+          baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
+          output={output}
+          runsBlocked={runsBlocked}
+          calibration={null}
+          trackRecord={null}
+        />
+      </QueryClientProvider>,
+      'uk'
+    );
+  };
+
+  const economyRequests = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([url]) => String(url))
+      .filter((url) => url.includes('/economy/'));
+
+  test('given results without area impacts then the card says they calculate in the background', () => {
+    // When
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).toHaveTextContent(
+      'Compare income changes across constituencies and local authorities on a map. They calculate in the background, in a few minutes.'
+    );
+  });
+
+  test('given results without area impacts then one breakdown request goes for the report region and year before the tab opens', async () => {
+    // When
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS);
+
+    // Then
+    await waitFor(() => expect(economyRequests()).toHaveLength(1));
+    expect(economyRequests()[0]).toContain(
+      `/uk/economy/${UK_SECTION_PROPS.reformPolicyId}/over/${UK_SECTION_PROPS.baselinePolicyId}?region=uk&time_period=${UK_SECTION_PROPS.year}&breakdown=local_areas`
+    );
+  });
+
+  test('given the background run computing then the local areas tab shows its progress with no compute button', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS);
+    await waitFor(() => expect(economyRequests()).toHaveLength(1));
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
+    expect(economyRequests()).toHaveLength(1);
+  });
+
+  test('given the background run failed then the tab offers Retry and no second request goes by itself', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS, {
+      fetchImpl: async () => {
+        throw new Error('Network down');
+      },
+    });
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // When
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+
+    // Then
+    expect(retry).toBeInTheDocument();
+    expect(economyRequests()).toHaveLength(1);
+  });
+
+  test('given the Public API body for a .py 6.10.0 national result then the local areas tab shows the background run', async () => {
+    // Given
+    const user = userEvent.setup();
+    const output = await nationalResultFromBody(NATIONAL_UK_BODY_FROM_BREAKDOWN_RELEASE);
+    renderUKReport(output);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(screen.queryByText('No constituency data available')).not.toBeInTheDocument();
+  });
+
+  test('given a saved .py 6.10.0 result with the version only in its bundle then the local areas tab shows the background run', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(SAVED_OUTPUT_WITH_VERSION_IN_BUNDLE_ONLY);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+  });
+
+  test('given runs are blocked then the local areas tab says why, offers no compute and sends nothing', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS, { runsBlocked: true });
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(
+      screen.getByText(/local-area results cannot be calculated for this report/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
+    expect(economyRequests()).toEqual([]);
+  });
+
+  test('given runs are blocked then the overview card does not say local areas calculate in the background', () => {
+    renderUKReport(NATIONAL_OUTPUT_WITHOUT_AREAS, { runsBlocked: true });
+
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).not.toHaveTextContent(
+      /calculate in the background/i
+    );
+  });
+
+  test('given the report switched to another year then the breakdown request for that year goes too', async () => {
+    // Given
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ status: 'computing', queue_position: 1, result: null }))
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reportForYear = (year: string) => (
+      <QueryClientProvider client={queryClient}>
+        <ReportView
+          title={UK_REPORT_TITLE}
+          sourceNote={UK_REPORT_SOURCE_NOTE}
+          provisions={[]}
+          year={year}
+          region={UK_SECTION_PROPS.region}
+          reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
+          baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
+          output={NATIONAL_OUTPUT_WITHOUT_AREAS}
+          calibration={null}
+          trackRecord={null}
+        />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(reportForYear(UK_SECTION_PROPS.year), 'uk');
+    await waitFor(() => expect(economyRequests()).toHaveLength(1));
+
+    // When
+    rerender(reportForYear(OTHER_BREAKDOWN_YEAR));
+
+    // Then
+    await waitFor(() => expect(economyRequests()).toHaveLength(2));
+    expect(economyRequests()[1]).toContain(
+      `time_period=${OTHER_BREAKDOWN_YEAR}&breakdown=local_areas`
+    );
+  });
+
+  test('given stored results with no version and no area data then the card and the tab read as before, with no compute', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(UNVERSIONED_OUTPUT_WITHOUT_AREAS);
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).toHaveTextContent(
+      'Compare income changes across constituencies and local authorities on a map.'
+    );
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(screen.getByText('No constituency data available')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
+    expect(economyRequests()).toEqual([]);
+  });
+
+  test('given saved results with area impacts then the tab shows the maps with no button', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderUKReport(STORED_OUTPUT_WITH_AREAS);
+    expect(screen.getByRole('button', { name: 'Explore local areas' })).toHaveTextContent(
+      'Compare income changes across constituencies and local authorities on a map.'
+    );
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Local areas' }));
+
+    // Then
+    expect(
+      screen.getByText('Absolute household income change by constituency')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
+    expect(economyRequests()).toEqual([]);
+  });
+});
+
+describe('ReportView US districts from state runs', () => {
+  let api: FakeStateApi;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const reportFor = (
+    queryClient: QueryClient,
+    {
+      region = 'us',
+      year = STATE_RUNS_YEAR,
+      output = NATIONWIDE_OUTPUT_WITH_DISTRICTS,
+    }: {
+      region?: string;
+      year?: string;
+      output?: Parameters<typeof ReportView>[0]['output'];
+    } = {}
+  ) => (
+    <QueryClientProvider client={queryClient}>
+      <ReportView
+        title="Higher CTC"
+        sourceNote="Hand-built"
+        provisions={[]}
+        year={year}
+        region={region}
+        reformPolicyId={STATE_RUNS_REFORM_POLICY_ID}
+        baselinePolicyId={STATE_RUNS_BASELINE_POLICY_ID}
+        output={output}
+        calibration={null}
+        trackRecord={null}
+      />
+    </QueryClientProvider>
+  );
+
+  const openDistricts = async (
+    options: Parameters<typeof reportFor>[1] = {},
+    economy = economyWhere({ [UTAH]: () => stateOk(UTAH) }, () => STATE_COMPUTING)
+  ) => {
+    api = fakeStateDistrictApi({ economy });
+    vi.stubGlobal('fetch', api.fetch);
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(reportFor(queryClient, options));
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+    return { ...view, user, queryClient };
+  };
+
+  const economyRequestsFor = (year: string) =>
+    api
+      .economyRequests()
+      .filter((url) => requestUrlOf(url).searchParams.get('time_period') === year);
+
+  test('given a nationwide report then its districts tab offers Compute and maps none of the result’s districts', async () => {
+    // When
+    await openDistricts();
+
+    // Then
+    const panel = screen.getByRole('tabpanel');
+    expect(
+      await within(panel).findByRole('button', { name: COMPUTE_DISTRICTS_LABEL })
+    ).toBeInTheDocument();
+    expect(within(panel).queryByText('$999')).not.toBeInTheDocument();
+    expect(within(panel).queryByText('AL-01')).not.toBeInTheDocument();
+  });
+
+  test('given the districts tab opened then every state is looked up and nothing is computed', async () => {
+    // When
+    await openDistricts();
+    await screen.findByRole('button', { name: COMPUTE_DISTRICTS_LABEL });
+
+    // Then
+    expect(api.reportRequests()).toHaveLength(STATE_COUNT);
+    expect(api.economyRequests()).toHaveLength(0);
+  });
+
+  test('given Compute then the states fill in the map, with how many are in', async () => {
+    // Given
+    const { user } = await openDistricts();
+
+    // When
+    await user.click(await screen.findByRole('button', { name: COMPUTE_DISTRICTS_LABEL }));
+
+    // Then
+    expect(await screen.findByText('1 of 51 states')).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getAllByText('UT-01').length).toBeGreaterThan(0);
+    await waitFor(() => expect(api.economyRequests()).toHaveLength(STATE_COUNT));
+  });
+
+  test('given a state report then its districts tab maps its own districts and computes nothing', async () => {
+    // When
+    await openDistricts({ region: UTAH, output: UTAH_REPORT_OUTPUT });
+
+    // Then
+    const panel = screen.getByRole('tabpanel');
+    expect((await within(panel).findAllByText('UT-01')).length).toBeGreaterThan(0);
+    expect(
+      within(panel).queryByRole('button', { name: COMPUTE_DISTRICTS_LABEL })
+    ).not.toBeInTheDocument();
+    expect(api.requests().filter((request) => !request.url.endsWith('.json'))).toEqual(
+      api.requests().filter((request) => !request.url.includes('/us/'))
+    );
+  });
+
+  test('given a nationwide report then the overview card says each state runs on its own data', () => {
+    // When
+    api = fakeStateDistrictApi();
+    vi.stubGlobal('fetch', api.fetch);
+    render(reportFor(new QueryClient({ defaultOptions: { queries: { retry: false } } })));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore districts' })).toHaveTextContent(
+      'Compare income changes across districts on a map. Each state’s districts come from a run on its own data, which takes a few minutes.'
+    );
+  });
+
+  test('given a state report then the overview card reads as before', () => {
+    // When
+    api = fakeStateDistrictApi();
+    vi.stubGlobal('fetch', api.fetch);
+    render(
+      reportFor(new QueryClient({ defaultOptions: { queries: { retry: false } } }), {
+        region: UTAH,
+        output: UTAH_REPORT_OUTPUT,
+      })
+    );
+
+    // Then
+    expect(
+      within(screen.getByRole('button', { name: 'Explore districts' })).getByText(
+        'Compare income changes across districts on a map.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given the report switched to another year then nothing is computed for it until its own Compute', async () => {
+    // Given
+    const { user, queryClient, rerender } = await openDistricts();
+    await user.click(await screen.findByRole('button', { name: COMPUTE_DISTRICTS_LABEL }));
+    await waitFor(() => expect(economyRequestsFor(STATE_RUNS_YEAR)).toHaveLength(STATE_COUNT));
+
+    // When
+    rerender(reportFor(queryClient, { year: OTHER_STATE_RUNS_YEAR }));
+
+    // Then
+    expect(
+      await screen.findByRole('button', { name: COMPUTE_DISTRICTS_LABEL })
+    ).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(economyRequestsFor(OTHER_STATE_RUNS_YEAR)).toHaveLength(0);
+  });
+});
+
+describe('ReportView analytics', () => {
+  afterEach(() => {
+    delete window.gtag;
+  });
+
+  test('given tabs opened then each sends one event with its tab and the region kind only', async () => {
+    const user = userEvent.setup();
+    const gtag = vi.fn();
+    window.gtag = gtag;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportView
+          title="Higher CTC"
+          sourceNote="Hand-built"
+          provisions={[]}
+          year="2026"
+          region="state/ca"
+          output={null}
+          calibration={null}
+          trackRecord={null}
+        />
+      </QueryClientProvider>
+    );
+
+    // The open tab again sends nothing.
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await user.click(screen.getByRole('tab', { name: 'Household' }));
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'report_tab_viewed', { country_id: 'us', tab: 'household', region_kind: 'state' }],
+      ['event', 'report_tab_viewed', { country_id: 'us', tab: 'districts', region_kind: 'state' }],
+    ]);
+  });
+});
+
+describe('ReportView section history', () => {
+  let historyNavigate: NavigateFunction;
+
+  /** Shows the address's query, and keeps the router's navigate for Back and Forward. */
+  function AddressProbe() {
+    historyNavigate = useNavigate();
+    const location = useLocation();
+    return <output aria-label="Address query">{location.search}</output>;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete window.gtag;
+  });
+
+  const reportView = (extra: Partial<Parameters<typeof ReportView>[0]> = {}) => (
+    <ReportView
+      title="Smaller refundable CTC"
+      sourceNote="Hand-built"
+      provisions={[]}
+      year="2026"
+      region="state/ca"
+      output={null}
+      calibration={null}
+      trackRecord={null}
+      {...extra}
+    />
+  );
+
+  const renderWithHistory = () => {
+    // Validation asks for its comparisons when it opens.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ built: null, rows: [], unmappedCount: 0 }))
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AddressProbe />
+        {reportView()}
+      </QueryClientProvider>
+    );
+  };
+
+  /** Renders the report at a fixed address, with navigation recorded rather than followed. */
+  const renderAtAddressRecordingNavigation = (
+    search: string,
+    countryId = 'us',
+    region?: string
+  ) => {
+    const push = vi.fn();
+    const replace = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LocationProvider value={{ pathname: '/us/report/3741', search }}>
+          <NavigationProvider value={{ push, replace, back: vi.fn() }}>
+            {reportView({ region })}
+          </NavigationProvider>
+        </LocationProvider>
+      </QueryClientProvider>,
+      countryId
+    );
+    return { push, replace };
+  };
+
+  const renderAtAddress = (search: string, countryId = 'us', region?: string) =>
+    renderAtAddressRecordingNavigation(search, countryId, region).push;
+
+  const selectedTab = () => screen.getByRole('tab', { selected: true });
+  const addressQuery = () => screen.getByLabelText('Address query');
+  const goBack = () =>
+    act(async () => {
+      await historyNavigate(-1);
+    });
+  const goForward = () =>
+    act(async () => {
+      await historyNavigate(1);
+    });
+
+  test('given validation opened from its overview card then Back returns to the overview', async () => {
+    const user = userEvent.setup();
+    renderWithHistory();
+
+    await user.click(screen.getByRole('button', { name: 'Review validation' }));
+
+    expect(selectedTab()).toHaveAccessibleName('Validation');
+    expect(addressQuery()).toHaveTextContent('?tab=validation');
+
+    await goBack();
+
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Overview'));
+    expect(addressQuery()).toBeEmptyDOMElement();
+
+    await goForward();
+
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Validation'));
+  });
+
+  test('given tabs opened in turn then Back steps through each to the overview', async () => {
+    const user = userEvent.setup();
+    renderWithHistory();
+
+    await user.click(screen.getByRole('tab', { name: 'Household' }));
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+    await goBack();
+
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Household'));
+
+    await goBack();
+
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Overview'));
+  });
+
+  test('given the open tab clicked again then no history entry is added', async () => {
+    const user = userEvent.setup();
+    const push = renderAtAddress('');
+
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  test('given the address updating after the click then each section opened adds one entry', async () => {
+    // A tab asks to open on press and again on focus; Next.js can update
+    // the address after both, as this fixed address never does.
+    const user = userEvent.setup();
+    const push = renderAtAddress('?tab=household');
+
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+
+    expect(push.mock.calls).toEqual([['/us/report/3741'], ['/us/report/3741?tab=districts']]);
+  });
+
+  test('given arrow keys moving across several tabs then Back returns to the overview', async () => {
+    const user = userEvent.setup();
+    renderWithHistory();
+
+    // Clicking the open tab only focuses it.
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    for (const tabName of ['Economic impacts', 'Districts', 'Household']) {
+      await user.keyboard('{ArrowRight}');
+      await waitFor(() => expect(selectedTab()).toHaveAccessibleName(tabName));
+    }
+
+    await goBack();
+
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Overview'));
+    expect(addressQuery()).toBeEmptyDOMElement();
+  });
+
+  test('given an arrow key leaving the overview then the section is a new history entry', async () => {
+    const user = userEvent.setup();
+    const { push, replace } = renderAtAddressRecordingNavigation('');
+
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await user.keyboard('{ArrowRight}');
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/us/report/3741?tab=economy'));
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  test('given an arrow key moving from one section to another then it replaces the entry', async () => {
+    const user = userEvent.setup();
+    const { push, replace } = renderAtAddressRecordingNavigation('?tab=economy');
+
+    await user.click(screen.getByRole('tab', { name: 'Economic impacts' }));
+    await user.keyboard('{ArrowRight}');
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/us/report/3741?tab=districts'));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  test('given a click after an arrow key move then the clicked section is a new entry', async () => {
+    const user = userEvent.setup();
+    const { push, replace } = renderAtAddressRecordingNavigation('?tab=economy');
+
+    await user.click(screen.getByRole('tab', { name: 'Economic impacts' }));
+    await user.keyboard('{ArrowRight}');
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('tab', { name: 'Validation' }));
+
+    expect(push.mock.calls).toEqual([['/us/report/3741?tab=validation']]);
+  });
+
+  test('given an address naming a section then that section opens', () => {
+    renderAtAddress('?tab=economy');
+
+    expect(selectedTab()).toHaveAccessibleName('Economic impacts');
+  });
+
+  test('given an address naming a section the report does not have then the overview opens', () => {
+    renderAtAddress('?tab=districts', 'uk', 'constituency/Bedford');
+
+    expect(selectedTab()).toHaveAccessibleName('Overview');
+  });
+
+  test('given Back and Forward restore sections then no tab events are sent', async () => {
+    const user = userEvent.setup();
+    const gtag = vi.fn();
+    window.gtag = gtag;
+    renderWithHistory();
+
+    await user.click(screen.getByRole('tab', { name: 'Household' }));
+    await goBack();
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Overview'));
+    await goForward();
+    await waitFor(() => expect(selectedTab()).toHaveAccessibleName('Household'));
+
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'report_tab_viewed', { country_id: 'us', tab: 'household', region_kind: 'state' }],
+    ]);
+  });
 });

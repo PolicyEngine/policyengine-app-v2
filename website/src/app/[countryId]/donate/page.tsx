@@ -9,8 +9,6 @@ export const metadata: Metadata = {
   title: "Donate",
 };
 
-// PSL Foundation's EIN, from its IRS determination letter (psl-foundation.org/legal).
-const PSL_EIN = "86-3092437";
 const DONATE_EMAIL = "hello@policyengine.org";
 const DONATE_MAILTO = `mailto:${DONATE_EMAIL}?subject=${encodeURIComponent(
   "Donation to PolicyEngine",
@@ -39,7 +37,29 @@ const differenceItems: BulletItem[] = [
   },
 ];
 
-export default function DonatePage() {
+function TaxNote({ countryId }: { countryId: string }) {
+  if (countryId === "us") {
+    return (
+      <p>US taxpayers can deduct donations to the extent the law allows.</p>
+    );
+  }
+
+  return (
+    <p>
+      The PSL Foundation is a US charity, and US taxpayers can deduct donations
+      to the extent US law allows.
+      {countryId === "uk" && " Donations do not qualify for UK Gift Aid."}
+    </p>
+  );
+}
+
+export default async function DonatePage({
+  params,
+}: {
+  params: Promise<{ countryId: string }>;
+}) {
+  const { countryId } = await params;
+
   return (
     <>
       <HeroSection
@@ -60,33 +80,31 @@ export default function DonatePage() {
         content={
           <RichTextBlock variant="inverted">
             <p>
-              Our fiscal sponsor, PSL Foundation, receives donations for
-              PolicyEngine. The IRS recognizes PSL Foundation as a 501(c)(3)
-              public charity (EIN{" "}
-              <span className="tw:whitespace-nowrap">{PSL_EIN}</span>), and
-              gifts are tax-deductible in the US to the extent the law allows.
+              The PSL Foundation, a 501(c)(3) public charity (EIN 86-3092437),
+              fiscally sponsors PolicyEngine and receives donations on our
+              behalf. We accept bank transfers, checks, and grants from
+              donor-advised funds.
             </p>
             <p>
-              To give by check, make it payable to PSL Foundation, write
-              PolicyEngine on the memo line, and mail it to PolicyEngine, c/o
-              PSL Foundation, 2108 Greene St., PO Box 50932, Columbia, SC 29250,
-              USA.
+              Make checks payable to PSL Foundation, write
+              &quot;PolicyEngine&quot; on the memo line, and mail them to
+              PolicyEngine, c/o PSL Foundation, 2108 Greene St., PO Box 50932,
+              Columbia, SC 29250, USA.
             </p>
             <p>
               To give from a donor-advised fund, recommend a grant to PSL
-              Foundation and name PolicyEngine as its purpose.
+              Foundation (EIN 86-3092437) with &quot;PolicyEngine&quot; as its
+              purpose or designation.
             </p>
             <p>
-              For a bank transfer or another kind of gift, email us at{" "}
-              <a href={DONATE_MAILTO}>{DONATE_EMAIL}</a> and we&apos;ll help you
-              set it up.
+              For bank transfer instructions, email{" "}
+              <a href="mailto:hello@policyengine.org">hello@policyengine.org</a>
+              .
             </p>
+            <TaxNote countryId={countryId} />
           </RichTextBlock>
         }
-        cta={{
-          text: "Email us to donate",
-          href: DONATE_MAILTO,
-        }}
+        cta={{ text: "Email us to donate", href: DONATE_MAILTO }}
         caption={DONATE_EMAIL}
       />
     </>

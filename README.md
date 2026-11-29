@@ -1,6 +1,6 @@
 # PolicyEngine app v2
 
-A modern web application for policy analysis and simulation, built with React, TypeScript, and Mantine.
+A modern web application for policy analysis and simulation, built with React, TypeScript, and Next.js.
 
 ## Getting started
 
@@ -16,20 +16,26 @@ make install
 
 ### Development
 
-Start the development server:
+Start the website and calculator dev servers:
 
 ```bash
 make dev
 ```
 
-The application will be available at http://localhost:5173
+The website runs on the first free port from 3000 (http://localhost:3000) and the calculator on the next free port after it. Set `WEBSITE_PORT` or `CALCULATOR_PORT` to pin either one.
 
 ### Building
 
-Build for production:
+Build the website and the calculator:
 
 ```bash
 make build
+```
+
+### Storybook
+
+```bash
+cd app && bun run storybook
 ```
 
 ### Testing
@@ -44,6 +50,12 @@ Run linters:
 
 ```bash
 make lint
+```
+
+Type-check:
+
+```bash
+make typecheck
 ```
 
 Format code:
@@ -67,7 +79,13 @@ build time (see `calculator-app/.env.example`), alongside
 | `NEXT_PUBLIC_AUTH0_DOMAIN` | Auth0 (custom) domain |
 | `NEXT_PUBLIC_AUTH0_CLIENT_ID` | SPA application for the environment |
 | `NEXT_PUBLIC_AUTH0_AUDIENCE` | PolicyEngine API resource server identifier |
-| `NEXT_PUBLIC_API_URL` | PolicyEngine API origin (default `https://api.policyengine.org`); set to the staging API on staging |
+
+The browser sends every PolicyEngine API request, with the user's token or
+unauthenticated user, to the calculator's own route,
+`/api/policyengine/{API path}`. The route adds the calculator's server
+credential and calls the API that `POLICYENGINE_API_URL` names: production
+on production deployments, the staging service on previews and in local
+work (see `calculator-app/.env.example`).
 
 - On the US and UK workspace, saved reforms and reports always go to the
   PolicyEngine API. Signed in, they belong to the account. Signed out, they
@@ -93,23 +111,24 @@ build time (see `calculator-app/.env.example`), alongside
 
 ```
 .
-├── app/                  # Main application code
-│   ├── src/             # Source files
-│   ├── public/          # Static assets
-│   └── package.json     # Dependencies
+├── website/             # Next.js website (policyengine.org)
+├── calculator-app/      # Next.js calculator (app.policyengine.org)
+├── app/                 # Calculator source shared by calculator-app, Storybook and Vitest
+│   ├── src/             # Source files and the data files the website reads
+│   └── public/          # Static files (calculator-app/public links here)
 ├── .github/             # GitHub Actions workflows
-└── Makefile            # Build commands
+└── Makefile             # Build commands
 ```
 
 ## Deployment
 
-The application automatically deploys to GitHub Pages when changes are pushed to the main branch.
+Vercel builds and deploys two projects from this repository: `policyengine-website` (root `website/`, serving policyengine.org) and `policyengine-calculator-next` (root `calculator-app/`, serving app.policyengine.org). Pushes to main deploy to production, and pull requests get preview deployments.
 
 ## Development workflow
 
 1. Create a new branch from main
 2. Make your changes
-3. Run tests and linting: `make test && make lint`
+3. Format with `make format`, then run `make lint`, `make typecheck` and `make test`. CI checks formatting and runs the same linters, type checks and tests, plus a build (see "Before committing" in `docs/engineering/skills/repository-guidance.md`)
 4. Create a pull request
 5. Once approved and merged, changes deploy automatically
 
@@ -117,8 +136,8 @@ The application automatically deploys to GitHub Pages when changes are pushed to
 
 - React 19
 - TypeScript
-- Mantine UI
-- Vite
+- Next.js
+- Vite (Storybook and Vitest only)
 - Redux Toolkit
 - React Query
 - React Router

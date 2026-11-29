@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@test-utils';
+import { fireEvent, render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdBuilderForm, {
+  PEOPLE_GRID_CLASSES,
   rankVariablesBySearch,
 } from '@/components/household/HouseholdBuilderForm';
 import { Household } from '@/models/Household';
@@ -66,7 +67,115 @@ describe('HouseholdBuilderForm', () => {
     expect(container.firstElementChild).toHaveClass('tw:lg:flex-row');
     expect(screen.queryByRole('separator', { hidden: true })).not.toBeInTheDocument();
     expect(screen.getByText('Individuals')).toBeInTheDocument();
-    expect(screen.getByText('Household')).toBeInTheDocument();
+    // Under the report tab's own "Household" heading, the section names its details.
+    expect(screen.getByText('Household details')).toBeInTheDocument();
+  });
+
+  test('given the columns layout then the people sit at most four to a row, fewer as the section narrows', () => {
+    renderForm({ layout: 'columns' });
+
+    const peopleGrid = screen.getByText('You').closest('[data-slot="accordion"]');
+    expect(peopleGrid).toHaveClass(...PEOPLE_GRID_CLASSES.split(' '));
+    expect(peopleGrid?.className).not.toContain('auto-fill');
+    // The column counts follow the Individuals section's width, not the window's.
+    const individualsSection = screen
+      .getByText('Individuals')
+      .closest('[data-slot="accordion-item"]');
+    expect(individualsSection).toHaveClass('tw:@container');
+  });
+
+  test('given each width step of the people grid then it holds at most four cards of at least 260px', () => {
+    const minimumCardWidthPx = 260;
+    const gapPx = 12; // tw:gap-3
+    expect(PEOPLE_GRID_CLASSES).toContain('tw:gap-3');
+
+    const columnCounts = [...PEOPLE_GRID_CLASSES.matchAll(/grid-cols-(\d+)/g)].map((match) =>
+      Number(match[1])
+    );
+    expect(Math.max(...columnCounts)).toBe(4);
+
+    const widthSteps = [...PEOPLE_GRID_CLASSES.matchAll(/@min-\[(\d+)px\]:grid-cols-(\d+)/g)];
+    expect(widthSteps.length).toBeGreaterThan(0);
+    for (const [, sectionWidth, columnCount] of widthSteps) {
+      const columns = Number(columnCount);
+      const cardWidthPx = (Number(sectionWidth) - (columns - 1) * gapPx) / columns;
+      expect(cardWidthPx).toBeGreaterThanOrEqual(minimumCardWidthPx);
+    }
+  });
+
+  describe('input names', () => {
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        employment_income: {
+          name: 'employment_income',
+          label: 'employment income',
+          entity: 'person',
+          isInputVariable: true,
+          valueType: 'float',
+          defaultValue: 0,
+        },
+        rent: {
+          name: 'rent',
+          label: 'rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          defaultValue: 0,
+        },
+      },
+    };
+    const props = {
+      metadata,
+      basicPersonFields: ['employment_income'],
+      basicNonPersonFields: ['rent'],
+    };
+
+    test('given labelInputs then each input is named by its label, and whose it is', () => {
+      renderForm({ ...props, labelInputs: true });
+
+      expect(screen.getByRole('textbox', { name: 'Employment income, you' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Rent' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Marital status' })).toBeInTheDocument();
+    });
+
+    test('given no labelInputs then the inputs have no names of their own, as before', () => {
+      renderForm(props);
+
+      for (const input of screen.getAllByRole('textbox')) {
+        expect(input).not.toHaveAttribute('aria-label');
+      }
+    });
+  });
+
+  test('given personDisplayNameOf then a person shows by that name, and keeps their key', () => {
+    const household = Household.starter('uk', YEAR).withBuilderChildCount(YEAR, 1);
+    const onChange = vi.fn();
+    renderForm({
+      household,
+      onChange,
+      personDisplayNameOf: (key) => key.replace('dependent', 'child'),
+    });
+
+    expect(screen.getByText('Your first child')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add variable to your first child/ })).toBeVisible();
+    expect(household.personNames).toContain('your first dependent');
+  });
+
+  test('given no personDisplayNameOf then a dependent keeps the name, as before', () => {
+    renderForm({ household: Household.starter('uk', YEAR).withBuilderChildCount(YEAR, 1) });
+
+    expect(screen.getByText('Your first dependent')).toBeInTheDocument();
+  });
+
+  test('given the stacked layout then the people are not laid out as a grid of cards', () => {
+    renderForm();
+
+    const peopleList = screen.getByText('You').closest('[data-slot="accordion"]');
+    expect(peopleList?.className ?? '').not.toContain('tw:grid');
   });
 });
 
@@ -121,6 +230,46 @@ describe('rankVariablesBySearch', () => {
     expect(optionsIn().sort()).toEqual(['Childcare', 'Rent']);
   });
 
+  test('given a picker opened and an input added then it says so once, by entity and source', () => {
+    const variable = (name: string, label: string, entity: string) => ({
+      name,
+      label,
+      entity,
+      isInputVariable: true,
+      valueType: 'float',
+      defaultValue: 0,
+      moduleName: 'household.income.person.misc',
+    });
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        tip_income: variable('tip_income', 'Tip income', 'person'),
+        rent: variable('rent', 'Rent', 'household'),
+      },
+    };
+    const onVariablePickerOpen = vi.fn();
+    const onVariableAdd = vi.fn();
+    renderForm({
+      metadata,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+      onVariablePickerOpen,
+      onVariableAdd,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add variable to your household' }));
+    fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Rent' }));
+
+    expect(onVariablePickerOpen.mock.calls).toEqual([['group']]);
+    expect(onVariableAdd.mock.calls).toEqual([
+      [{ variable: 'rent', source: 'topic', entity: 'group' }],
+    ]);
+  });
+
   test('given the columns layout then the number of children steps up and down and takes no decimals', () => {
     const onNumChildrenChange = vi.fn();
     renderForm({ layout: 'columns', numChildren: 2, onNumChildrenChange });
@@ -169,6 +318,68 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: '3.7' } });
     expect(input).toHaveValue('37');
+  });
+
+  test.each([
+    ['columns', '45,000'],
+    ['stacked', '45,000.00'],
+  ] as const)('given the %s layout then a whole amount of money shows as %s', (layout, shown) => {
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        rent: {
+          name: 'rent',
+          label: 'Rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          unit: 'currency-USD',
+          defaultValue: 0,
+        },
+      },
+    };
+    const household = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setEntityVariableAtYear('households', 'your household', 'rent', YEAR, 45000);
+    renderForm({ layout, metadata, household, basicNonPersonFields: ['rent'] });
+
+    expect(screen.getByPlaceholderText(/^Enter/)).toHaveValue(shown);
+  });
+
+  test.each([
+    ['columns', 1],
+    ['stacked', 0],
+  ] as const)('given the %s layout then a described field has %i tip', async (layout, tips) => {
+    const metadata = {
+      entities: { household: { plural: 'households', label: 'Household' } },
+      variables: {
+        rent: {
+          name: 'rent',
+          label: 'Rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          unit: 'currency-USD',
+          defaultValue: 0,
+          // Defined per month in the model, but entered, like every amount, for the year.
+          definition_period: 'month',
+          description: 'Rent paid for the home.',
+        },
+      },
+    };
+    renderForm({ layout, metadata, basicNonPersonFields: ['rent'] });
+
+    const tip = screen.queryAllByRole('button', { name: 'About Rent' });
+    expect(tip).toHaveLength(tips);
+    if (tips) {
+      await userEvent.setup().click(tip[0]);
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'Per year: enter the total for the yearRent paid for the home.'
+      );
+    }
   });
 
   test('given the stacked layout then whole-number inputs keep no step buttons, as before', () => {

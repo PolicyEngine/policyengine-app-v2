@@ -5,7 +5,9 @@
  * from app load to report output. Uses the browser Performance API to generate
  * marks visible in Chrome DevTools Performance panel (Timings lane).
  *
- * Dev-only tool: disabled in production builds via import.meta.env.DEV.
+ * Dev-only tool: disabled in production builds via import.meta.env.DEV. In
+ * development, calculator-app's CalculatorProviders imports this module, which
+ * exposes it as window.__journeyProfiler.
  */
 
 import { BASE_URL } from '@/constants';
@@ -59,7 +61,7 @@ class JourneyProfiler {
   /**
    * Initialize the journey profiler.
    * Installs the global fetch interceptor and marks app initialization.
-   * Should be called once at app startup (module level in CalculatorApp.tsx).
+   * Should be called once at app startup.
    */
   init(): void {
     if (!this.config.enabled || this.initialized) {
@@ -324,8 +326,9 @@ class JourneyProfiler {
   }
 
   /**
-   * Install a global fetch interceptor that wraps calls to api.policyengine.org
-   * with performance marks. Non-API calls pass through unmodified.
+   * Install a global fetch interceptor that wraps calls to the Public API,
+   * through the calculator's own route, with performance marks. Other calls
+   * pass through unmodified.
    */
   private installFetchInterceptor(): void {
     const origFetch = window.fetch.bind(window);
@@ -336,12 +339,18 @@ class JourneyProfiler {
 
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      // The Public API is reached through the calculator's own route, by a
+      // path or by the same URL on the page's origin.
+      const requestUrl = new URL(url, window.location.href);
+      const isPublicApiCall =
+        requestUrl.origin === window.location.origin &&
+        requestUrl.pathname.startsWith(`${BASE_URL}/`);
 
-      if (!url.startsWith(BASE_URL)) {
+      if (!isPublicApiCall) {
         return origFetch(input, init);
       }
 
-      const urlPath = new URL(url).pathname;
+      const urlPath = requestUrl.pathname;
       const method = init?.method?.toUpperCase() || 'GET';
       const markName = `journey:api:${method}:${urlPath}`;
       const startTime = performance.now();

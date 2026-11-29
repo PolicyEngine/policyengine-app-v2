@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { IconArrowRight, IconRefresh } from '@tabler/icons-react';
+import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
@@ -9,6 +9,7 @@ import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
+import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
@@ -108,10 +109,19 @@ function ReportBaseline({
   const namedLabel =
     readReportMeta(reportLink(report))?.baseline?.label ??
     (report.baselineReformId ? reformName?.(report.baselineReformId) || UNNAMED_COMPARISON : null);
-  const currentLawPolicyId = useSelector((state: RootState) => state.metadata.currentLawId);
+  // Current law is the loaded metadata's, which is the page's country's,
+  // read while it loads. A list of another country's reports (the admin
+  // page shows them) can't be judged against it, so their baselines are
+  // neither read nor named.
+  const inMetadataCountry = useSelector(
+    (state: RootState) => state.metadata.currentCountry === countryId
+  );
+  const currentLawPolicyId = useSelector((state: RootState) =>
+    inMetadataCountry ? state.metadata.currentLawId : undefined
+  );
   const baselinePolicyId = useBaselinePolicyId(
     countryId,
-    namedLabel ? undefined : baselineSimulationId
+    namedLabel || !inMetadataCountry ? undefined : baselineSimulationId
   );
   const label =
     namedLabel ??
@@ -130,6 +140,40 @@ function ReportBaseline({
 }
 
 /**
+ * How a report row opens its report: in this tab, at its page in a new
+ * tab, or not at all.
+ */
+type ReportOpening =
+  | { kind: 'thisTab'; open: () => void }
+  | { kind: 'newTab'; href: string }
+  | { kind: 'nowhere' };
+
+/** A report row's way to its report, labelled for how far the report got. */
+function OpenReport({ opening, done }: { opening: ReportOpening; done: boolean }) {
+  const label = done ? 'View results' : 'Open';
+  if (opening.kind === 'thisTab') {
+    return (
+      <Button size="sm" variant="outline" onClick={opening.open} style={{ width: '100%' }}>
+        {label}
+        <IconArrowRight size={14} />
+      </Button>
+    );
+  }
+  if (opening.kind === 'newTab') {
+    return (
+      <Button asChild size="sm" variant="outline" style={{ width: '100%' }}>
+        <a href={opening.href} target="_blank" rel="noopener noreferrer">
+          {label}
+          <IconExternalLink size={14} aria-hidden />
+          <span className="tw:sr-only"> (opens in a new tab)</span>
+        </a>
+      </Button>
+    );
+  }
+  return null;
+}
+
+/**
  * One report: what it scored, when its results are from, and the two ways
  * on — its stored results as of that run, or a fresh run of the same
  * report on today's model.
@@ -138,7 +182,7 @@ function ReportRow({
   countryId,
   report,
   first,
-  onOpen,
+  opening,
   onRerun,
   rerunning,
   reformName,
@@ -146,7 +190,7 @@ function ReportRow({
   countryId: CountryId;
   report: FlagshipReportRecord;
   first: boolean;
-  onOpen: () => void;
+  opening: ReportOpening;
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
@@ -183,7 +227,7 @@ function ReportRow({
             color: colors.text.primary,
           }}
         >
-          {year ? `${year} report` : 'Report'}
+          {year ? `${reportYearLabel(year, countryId)} report` : 'Report'}
         </span>
         <span
           className="tw:truncate"
@@ -220,10 +264,7 @@ function ReportRow({
         )}
       </span>
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button size="sm" variant="outline" onClick={onOpen} style={{ width: '100%' }}>
-          {done ? 'View results' : 'Open'}
-          <IconArrowRight size={14} />
-        </Button>
+        <OpenReport opening={opening} done={done} />
       </span>
     </div>
   );
@@ -241,6 +282,9 @@ export default function ReformReports({
   onRerun,
   rerunning = false,
   reformName,
+  openIn = 'thisTab',
+  cannotOpenReason,
+  emptyNote = 'No reports yet. Run one with “View full impact report”.',
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -250,9 +294,26 @@ export default function ReformReports({
   rerunning?: boolean;
   /** A saved reform's name, for the reform a report was compared with. */
   reformName?: (reformId: string) => string | null | undefined;
+  /** Where a report opens: in this tab, or at its page in a new one. */
+  openIn?: 'thisTab' | 'newTab';
+  /** Why the reports can't be opened: shown once above them, and no report has a way to open it. */
+  cannotOpenReason?: string;
+  /** What the list says when no report was run from the reform. */
+  emptyNote?: string;
 }) {
   const nav = useAppNavigate();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A report opens at its link: the account row's ID, which anyone can
+  // open, or in this browser the v1 report's number.
+  const openingFor = (report: FlagshipReportRecord): ReportOpening => {
+    if (cannotOpenReason) {
+      return { kind: 'nowhere' };
+    }
+    const path = `/${countryId}/report/${reportLink(report)}`;
+    return openIn === 'newTab'
+      ? { kind: 'newTab', href: path }
+      : { kind: 'thisTab', open: () => nav.push(path) };
+  };
 
   return (
     <section
@@ -271,25 +332,32 @@ export default function ReformReports({
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          No reports yet. Run one with “View full impact report”.
+          {emptyNote}
         </Text>
       ) : (
-        <Stack style={{ gap: 0 }}>
-          {sorted.map((report, index) => (
-            <ReportRow
-              key={report.id}
-              countryId={countryId}
-              report={report}
-              first={index === 0}
-              // A report opens at its link: the account row's ID, which anyone
-              // can open, or in this browser the v1 report's number.
-              onOpen={() => nav.push(`/${countryId}/report/${reportLink(report)}`)}
-              onRerun={onRerun && (() => onRerun(report))}
-              rerunning={rerunning}
-              reformName={reformName}
-            />
-          ))}
-        </Stack>
+        <>
+          {cannotOpenReason && (
+            <Text
+              style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+            >
+              {cannotOpenReason}
+            </Text>
+          )}
+          <Stack style={{ gap: 0 }}>
+            {sorted.map((report, index) => (
+              <ReportRow
+                key={report.id}
+                countryId={countryId}
+                report={report}
+                first={index === 0}
+                opening={openingFor(report)}
+                onRerun={onRerun && (() => onRerun(report))}
+                rerunning={rerunning}
+                reformName={reformName}
+              />
+            ))}
+          </Stack>
+        </>
       )}
     </section>
   );

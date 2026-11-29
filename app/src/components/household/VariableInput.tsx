@@ -39,6 +39,11 @@ export interface VariableInputProps {
   wholeNumbers?: boolean;
   /** The input's name for its step buttons, when its label is shown elsewhere. */
   stepLabel?: string;
+  /**
+   * The input's accessible name, when its label is shown elsewhere and not
+   * tied to it. Unset, the input has none of its own, as before.
+   */
+  ariaLabel?: string;
 }
 
 export default function VariableInput({
@@ -51,6 +56,7 @@ export default function VariableInput({
   disabled = false,
   wholeNumbers = false,
   stepLabel,
+  ariaLabel,
 }: VariableInputProps) {
   const resolvedVariable = {
     ...variable,
@@ -62,6 +68,12 @@ export default function VariableInput({
   };
   const currentValue = getValue(household, resolvedVariable.name, metadata, year, entityName);
   const numericFormatting = getInputFormattingProps(resolvedVariable);
+  // A whole-number input shows a whole amount without cents ("45,000", not
+  // "45,000.00"); cents typed in still show.
+  const displayFormatting =
+    wholeNumbers && numericFormatting.decimalScale
+      ? { ...numericFormatting, decimalScale: undefined }
+      : numericFormatting;
   const isPercentage = resolvedVariable.unit === '/1';
   const rawNumericValue =
     typeof currentValue === 'number'
@@ -87,9 +99,9 @@ export default function VariableInput({
     }
 
     if (!isEditingNumericValue) {
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, numericFormatting));
+      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
     }
-  }, [editableNumericValue, isEditingNumericValue, numericFormatting, resolvedVariable.valueType]);
+  }, [editableNumericValue, isEditingNumericValue, displayFormatting, resolvedVariable.valueType]);
 
   useEffect(() => {
     if (resolvedVariable.valueType === 'float' || resolvedVariable.valueType === 'int') {
@@ -122,7 +134,7 @@ export default function VariableInput({
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);
     if (parsedValue === null) {
       setIsEditingNumericValue(false);
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, numericFormatting));
+      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
       return;
     }
 
@@ -130,7 +142,7 @@ export default function VariableInput({
     const coercedValue = coerceByValueType(normalizedValue, resolvedVariable.valueType);
 
     setIsEditingNumericValue(false);
-    setNumericInputValue(formatNumericDisplay(parsedValue, numericFormatting));
+    setNumericInputValue(formatNumericDisplay(parsedValue, displayFormatting));
 
     if (isClearedNumericInput && currentValue === 0) {
       return;
@@ -173,6 +185,7 @@ export default function VariableInput({
             checked={isChecked}
             onCheckedChange={(checked) => handleChange(checked)}
             disabled={disabled}
+            aria-label={ariaLabel}
           />
           <Text
             size="sm"
@@ -196,7 +209,7 @@ export default function VariableInput({
               onValueChange={(val) => handleChange(val)}
               disabled={disabled}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label={ariaLabel}>
                 <SelectValue placeholder={`Select ${resolvedVariable.label}`} />
               </SelectTrigger>
               <SelectContent>
@@ -217,6 +230,7 @@ export default function VariableInput({
             value={currentValue?.toString() || ''}
             onChange={(e) => handleChange(e.currentTarget.value)}
             placeholder={`Enter ${resolvedVariable.label}`}
+            aria-label={ariaLabel}
             disabled={disabled}
           />
         </div>
@@ -256,6 +270,7 @@ export default function VariableInput({
               }}
               onChange={(e) => handleNumericInputChange(e.currentTarget.value)}
               placeholder={`Enter ${resolvedVariable.label}`}
+              aria-label={ariaLabel}
               disabled={disabled}
               className={[
                 numericFormatting.prefix ? 'tw:pl-8' : '',
@@ -301,6 +316,7 @@ export default function VariableInput({
             }}
             onChange={(e) => setTextInputValue(e.currentTarget.value)}
             placeholder={`Enter ${resolvedVariable.label}`}
+            aria-label={ariaLabel}
             disabled={disabled}
           />
         </div>

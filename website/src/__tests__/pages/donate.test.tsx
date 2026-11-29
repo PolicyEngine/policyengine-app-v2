@@ -2,58 +2,101 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import DonatePage from "../../app/[countryId]/donate/page";
 
-describe("Donate page", () => {
-  test("the donate button emails PolicyEngine", () => {
-    render(<DonatePage />);
+const PSL_EIN = "86-3092437";
+const US_DEDUCTION_LINE =
+  "US taxpayers can deduct donations to the extent the law allows.";
+const US_CHARITY_LINE =
+  "The PSL Foundation is a US charity, and US taxpayers can deduct donations to the extent US law allows.";
+const GIFT_AID_LINE = "Donations do not qualify for UK Gift Aid.";
 
-    const button = screen.getByRole("link", { name: /email us to donate/i });
-    expect(button).toHaveAttribute(
+async function renderDonate(countryId: string) {
+  const el = await DonatePage({ params: Promise.resolve({ countryId }) });
+  return render(el);
+}
+
+describe("donate page giving details", () => {
+  test("given any country then it names the fiscal sponsor and its EIN", async () => {
+    await renderDonate("us");
+    expect(
+      screen.getByText(/fiscally sponsors PolicyEngine/),
+    ).toHaveTextContent(`501(c)(3) public charity (EIN ${PSL_EIN})`);
+  });
+
+  test("given any country then checks go to PSL Foundation with a memo", async () => {
+    await renderDonate("uk");
+    expect(screen.getByText(/^Make checks payable/)).toHaveTextContent(
+      'Make checks payable to PSL Foundation, write "PolicyEngine" on the memo line, and mail them to PolicyEngine, c/o PSL Foundation, 2108 Greene St., PO Box 50932, Columbia, SC 29250, USA.',
+    );
+  });
+
+  test("given any country then donor-advised fund grants name PSL and PolicyEngine", async () => {
+    await renderDonate("ca");
+    expect(screen.getByText(/donor-advised fund, recommend/)).toHaveTextContent(
+      `recommend a grant to PSL Foundation (EIN ${PSL_EIN}) with "PolicyEngine" as its purpose or designation.`,
+    );
+  });
+
+  test("given any country then bank transfers route to the team's email", async () => {
+    await renderDonate("us");
+    expect(
+      screen.getByRole("link", { name: "hello@policyengine.org" }),
+    ).toHaveAttribute("href", "mailto:hello@policyengine.org");
+  });
+
+  test("given any country then the donate button emails PolicyEngine", async () => {
+    await renderDonate("uk");
+    expect(
+      screen.getByRole("link", { name: /email us to donate/i }),
+    ).toHaveAttribute(
       "href",
       "mailto:hello@policyengine.org?subject=Donation%20to%20PolicyEngine",
     );
   });
 
-  test("no link on the page goes to Open Collective", () => {
-    const { container } = render(<DonatePage />);
+  test.each(["us", "uk", "ca", "ng", "il"])(
+    "given %s then nothing on the page points to Open Collective or offers a card route",
+    async (countryId) => {
+      const { container } = await renderDonate(countryId);
+      const hrefs = [...container.querySelectorAll("a")].map(
+        (a) => a.getAttribute("href") ?? "",
+      );
+      expect(hrefs.length).toBeGreaterThan(0);
+      expect(hrefs.filter((href) => /opencollective\.com/i.test(href))).toEqual(
+        [],
+      );
+      expect(container.textContent).not.toMatch(/open collective/i);
+      expect(container.textContent).not.toMatch(/credit card/i);
+    },
+  );
 
-    const hrefs = [...container.querySelectorAll("a")].map(
-      (a) => a.getAttribute("href") ?? "",
-    );
-    expect(hrefs.length).toBeGreaterThan(0);
-    expect(hrefs.filter((href) => /opencollective\.com/i.test(href))).toEqual(
-      [],
-    );
-    expect(container.textContent).not.toMatch(/open collective/i);
+  test("given US then the tax line covers US deductions only", async () => {
+    const { container } = await renderDonate("us");
+    expect(screen.getByText(US_DEDUCTION_LINE)).toBeInTheDocument();
+    expect(container.textContent).not.toContain("is a US charity");
+    expect(container.textContent).not.toContain("Gift Aid");
   });
 
-  test("checks go to PSL Foundation, earmarked for PolicyEngine", () => {
-    render(<DonatePage />);
-
-    expect(screen.getByText(/payable to PSL Foundation/)).toHaveTextContent(
-      "write PolicyEngine on the memo line",
+  test("given UK then the tax line says gifts miss Gift Aid", async () => {
+    const { container } = await renderDonate("uk");
+    expect(screen.getByText(/is a US charity/)).toHaveTextContent(
+      `${US_CHARITY_LINE} ${GIFT_AID_LINE}`,
     );
-    expect(screen.getByText(/2108 Greene St\./)).toHaveTextContent(
-      "PolicyEngine, c/o PSL Foundation, 2108 Greene St., PO Box 50932, Columbia, SC 29250, USA.",
-    );
+    expect(container.textContent).not.toContain(US_DEDUCTION_LINE);
   });
 
-  test("the page names the sponsor's EIN and tax status", () => {
-    render(<DonatePage />);
-
-    const status = screen.getByText(/501\(c\)\(3\) public charity/);
-    expect(status).toHaveTextContent(
-      "501(c)(3) public charity (EIN 86-3092437)",
-    );
-    expect(status).toHaveTextContent(
-      "gifts are tax-deductible in the US to the extent the law allows",
-    );
-  });
-
-  test("donor-advised fund grants name PolicyEngine as their purpose", () => {
-    render(<DonatePage />);
-
-    expect(screen.getByText(/donor-advised fund/)).toHaveTextContent(
-      "recommend a grant to PSL Foundation and name PolicyEngine as its purpose",
-    );
-  });
+  test.each(["ca", "ng", "il"])(
+    "given %s then the tax line names a US charity without Gift Aid",
+    async (countryId) => {
+      const { container } = await renderDonate(countryId);
+      expect(screen.getByText(/is a US charity/)).toHaveTextContent(
+        new RegExp(`^${escapeRegExp(US_CHARITY_LINE)}$`),
+      );
+      expect(container.textContent).not.toContain("Gift Aid");
+      expect(container.textContent).not.toContain(US_DEDUCTION_LINE);
+    },
+  );
 });
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

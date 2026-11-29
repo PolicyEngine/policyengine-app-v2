@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconX } from '@tabler/icons-react';
-import { normalizeDistrictId } from '@/adapters/congressional-district/congressionalDistrictDataAdapter';
+import {
+  districtErrorSummary,
+  normalizeDistrictId,
+} from '@/adapters/congressional-district/congressionalDistrictDataAdapter';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { DistrictChoroplethMap } from '@/components/flagship/report/DistrictChoroplethMap';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
@@ -155,7 +158,7 @@ function RankedRow({
  * For the "bottom" column (ascending order): losses header is "Biggest losses",
  * gains header is "Smallest gains".
  */
-function DistrictRankColumn({
+export function DistrictRankColumn({
   items,
   gainHeader,
   lossHeader,
@@ -372,8 +375,33 @@ function DistrictDetails({
   onClose: () => void;
 }) {
   return (
+    <AreaDetails
+      title={label}
+      subtitle={row.district}
+      figures={districtDetailFigures(row)}
+      closeLabel="Close district details"
+      onClose={onClose}
+    />
+  );
+}
+
+/** A selected area's name and figures, in a panel with a close button. */
+export function AreaDetails({
+  title,
+  subtitle,
+  figures,
+  closeLabel,
+  onClose,
+}: {
+  title: string;
+  subtitle?: string;
+  figures: { label: string; value: string }[];
+  closeLabel: string;
+  onClose: () => void;
+}) {
+  return (
     <section
-      aria-label={`${label} details`}
+      aria-label={`${title} details`}
       style={{
         padding: spacing.md,
         border: `1px solid ${colors.border.light}`,
@@ -392,18 +420,15 @@ function DistrictDetails({
       >
         <div style={{ minWidth: 0 }}>
           <Text fw={typography.fontWeight.semibold} c={colors.text.primary}>
-            {label}
+            {title}
           </Text>
-          <Text size="xs" c={colors.text.tertiary}>
-            {row.district}
-          </Text>
+          {subtitle && (
+            <Text size="xs" c={colors.text.tertiary}>
+              {subtitle}
+            </Text>
+          )}
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Close district details"
-          onClick={onClose}
-        >
+        <Button variant="ghost" size="icon-xs" aria-label={closeLabel} onClick={onClose}>
           <IconX size={14} />
         </Button>
       </div>
@@ -415,7 +440,7 @@ function DistrictDetails({
           margin: 0,
         }}
       >
-        {districtDetailFigures(row).map((figure) => (
+        {figures.map((figure) => (
           <div key={figure.label} style={{ minWidth: 0 }}>
             <dt>
               <Text size="xs" c={colors.text.secondary}>
@@ -438,6 +463,8 @@ export default function DistrictImpactCard({
   output,
   districts,
   modes,
+  pendingStates,
+  failedStates,
 }: {
   /** The full results, whose district breakdown the card maps. */
   output?: SocietyWideReportOutput;
@@ -445,6 +472,13 @@ export default function DistrictImpactCard({
   districts?: DistrictImpactRow[];
   /** The views to offer, e.g. without "Relative" where the data lacks it. */
   modes?: CongressionalMode[];
+  /**
+   * With districts from each state's own run: the states (`state/ca`) still
+   * to come, whose districts are not called missing or marked on the map.
+   */
+  pendingStates?: string[];
+  /** With districts from each state's own run: the states that failed, which are marked. */
+  failedStates?: string[];
 }) {
   const { labelLookup, stateCode } = useCongressionalDistrictData();
   const modeOptions = modes
@@ -615,23 +649,15 @@ export default function DistrictImpactCard({
   );
 
   // Detect districts that are expected from metadata but missing from the saved report output.
-  const savedErrorSummary = useMemo(() => {
-    if (!savedDistricts) {
-      return { errorDistrictCount: 0, errorStateAbbrs: [] as string[] };
-    }
-
-    const savedSet = new Set(savedDistricts.map((d) => d.district));
-    const missingStates = new Set<string>();
-    let count = 0;
-    const expectedDistrictIds = savedDistrictAvailability?.expectedDistrictIds ?? [];
-    expectedDistrictIds.forEach((districtId) => {
-      if (!savedSet.has(districtId)) {
-        count++;
-        missingStates.add(districtId.split('-')[0]);
-      }
-    });
-    return { errorDistrictCount: count, errorStateAbbrs: Array.from(missingStates) };
-  }, [labelLookup, savedDistrictAvailability, savedDistricts, stateCode]);
+  const savedErrorSummary = useMemo(
+    () =>
+      districtErrorSummary(
+        savedDistricts,
+        savedDistrictAvailability?.expectedDistrictIds ?? [],
+        pendingStates || failedStates ? { pendingStates, failedStates } : undefined
+      ),
+    [failedStates, pendingStates, savedDistrictAvailability, savedDistricts]
+  );
 
   const visibleErrorCount =
     savedErrorSummary.errorDistrictCount + (isOutcomeMode ? payloadOutcomeData.missingCount : 0);

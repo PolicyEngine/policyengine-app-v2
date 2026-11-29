@@ -1,22 +1,35 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  calibrationFitForGeography,
   calibrationMatchesForPaths,
+  calibrationPreviewTargets,
   calibrationTargetLabel,
+  calibrationValueKind,
   calibrationVariableLabel,
   dashboardTargetsUrl,
   fetchCalibrationTargets,
+  fetchGeographyCalibrationTargets,
+  formatCalibrationValue,
   geographyForRegion,
   relevantCalibrationMatches,
   ringForDepth,
+  summarizeGeographyFit,
   summarizeMatches,
+  ukCalibrationGeographies,
+  ukCalibrationMatchesForPaths,
   weightedMeanAbsError,
 } from '@/libs/flagship/calibrationMatching';
 import {
+  MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
   mockCalibrationRows,
   mockCtcLimitingMatch,
+  mockDcFitRows,
   mockEitcCalibrationRow,
-  POPULACE_RELEASE_ID,
+  UC_BAND_ROWS,
+  UC_HOUSEHOLDS_ROW,
+  UC_SPENDING_ROW,
+  UC_TARGETS_BY_GAP,
 } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   NATIONWIDE,
@@ -29,6 +42,17 @@ import {
   mockParameterDependencyMap,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/parameterDependenciesMocks';
+import {
+  mockGbCarersAllowanceRow,
+  mockScotlandHigherRateRow,
+  mockUkItlRow,
+  mockWalesIncomeTaxRow,
+  UK_BASIC_RATE_PATH,
+  UK_CARERS_EARNINGS_LIMIT_PATH,
+  UK_ELASTICITY_PATH,
+  UK_RELEASE_ID,
+  UK_RELIEF_AGE_PATH,
+} from '@/tests/fixtures/libs/flagship/ukCalibrationMocks';
 
 vi.mock('@/libs/flagship/parameterDependencies', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/libs/flagship/parameterDependencies')>();
@@ -44,6 +68,31 @@ const okResponse = (body: unknown) => ({ ok: true, json: async () => body }) as 
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('calibrationPreviewTargets', () => {
+  test('given a programme sorted by gap then its spending and caseload lead, then the largest gaps', () => {
+    // When
+    const { ordered, previewCount } = calibrationPreviewTargets(UC_TARGETS_BY_GAP);
+
+    // Then
+    expect(previewCount).toBe(6);
+    expect(ordered.slice(0, previewCount)).toEqual([
+      UC_SPENDING_ROW,
+      UC_HOUSEHOLDS_ROW,
+      ...UC_BAND_ROWS.slice(0, 4),
+    ]);
+    expect(ordered).toHaveLength(UC_TARGETS_BY_GAP.length);
+  });
+
+  test('given fewer targets than the preview then all show', () => {
+    // When
+    const { ordered, previewCount } = calibrationPreviewTargets([UC_HOUSEHOLDS_ROW]);
+
+    // Then
+    expect(ordered).toEqual([UC_HOUSEHOLDS_ROW]);
+    expect(previewCount).toBe(1);
+  });
 });
 
 describe('geographyForRegion', () => {
@@ -71,6 +120,89 @@ describe('dashboardTargetsUrl', () => {
     expect(dashboardTargetsUrl({})).toBe(
       'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets'
     );
+  });
+
+  test('given only a level then the targets page is filtered to it', () => {
+    expect(dashboardTargetsUrl({ level: 'state' })).toBe(
+      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
+    );
+  });
+});
+
+describe('formatCalibrationValue', () => {
+  test('given a total target then its values read as dollars', () => {
+    expect(formatCalibrationValue(3_048_229_000, { measure: 'total' })).toBe('$3B');
+    expect(formatCalibrationValue(3_245_012_820, { measure: 'total' })).toBe('$3.2B');
+    expect(formatCalibrationValue(279_800_000, { measure: 'total' })).toBe('$279.8M');
+    expect(formatCalibrationValue(3_212_345.678, { measure: 'total' }, 'exact')).toBe(
+      '$3,212,345.68'
+    );
+  });
+
+  test('given a count target then its values stay counts', () => {
+    expect(formatCalibrationValue(20_600, { measure: 'count' })).toBe('20.6K');
+    expect(formatCalibrationValue(20_601, { measure: 'count' }, 'exact')).toBe('20,601');
+  });
+
+  test('given no measure or no value then a plain number or a dash returns', () => {
+    expect(calibrationValueKind({ measure: null })).toBe('number');
+    expect(formatCalibrationValue(1_500, { measure: null })).toBe('1.5K');
+    expect(formatCalibrationValue(null, { measure: 'total' })).toBe('—');
+  });
+});
+
+describe('fetchGeographyCalibrationTargets', () => {
+  test('given a state then the route is asked for all its targets', async () => {
+    const fetchMock = vi.fn(async () =>
+      okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockDcFitRows })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchGeographyCalibrationTargets('DC');
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/calibration-targets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: [], geography: 'DC', all: true }),
+    });
+    expect(result).toEqual({ releaseId: MICROCOSM_RELEASE_ID, rows: mockDcFitRows });
+  });
+
+  test('given the route fails then null returns', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false }) as Response)
+    );
+
+    await expect(calibrationFitForGeography('DC')).resolves.toBeNull();
+  });
+});
+
+describe('summarizeGeographyFit', () => {
+  test('given a state’s targets then it counts them, the close fits, the weighted gap and the worst', () => {
+    const fit = summarizeGeographyFit('DC', MICROCOSM_RELEASE_ID, [...mockDcFitRows].reverse(), 3);
+
+    expect(fit.targetCount).toBe(5);
+    // DC income tax (6.5%), returns (2%) and population (0.1%) are within 10%.
+    expect(fit.closeFitShare).toBeCloseTo(3 / 5);
+    expect(fit.meanAbsRelativeError).toBeCloseTo(weightedMeanAbsError(mockDcFitRows));
+    expect(fit.worst).toEqual(mockDcFitRows.slice(0, 3));
+  });
+
+  test('given targets of other places or without a fit then they are left out', () => {
+    const fit = summarizeGeographyFit('DC', null, [
+      ...mockCalibrationRows,
+      { ...mockDcFitRows[0], relativeError: null },
+    ]);
+
+    expect(fit).toEqual({
+      releaseId: null,
+      geography: 'DC',
+      targetCount: 0,
+      closeFitShare: 0,
+      meanAbsRelativeError: 0,
+      worst: [],
+    });
   });
 });
 
@@ -127,7 +259,7 @@ describe('summarizeMatches', () => {
 describe('fetchCalibrationTargets', () => {
   test('given variables then the route is posted the variables and geography', async () => {
     const fetchMock = vi.fn(async () =>
-      okResponse({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows })
+      okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows })
     );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -138,7 +270,7 @@ describe('fetchCalibrationTargets', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ variables: ['ctc', 'refundable_ctc'], geography: 'CA' }),
     });
-    expect(result).toEqual({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows });
+    expect(result).toEqual({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows });
   });
 
   test('given no variables then nothing is fetched', async () => {
@@ -166,13 +298,13 @@ describe('calibrationMatchesForPaths', () => {
   test('given a CTC path then the reached calibrated variables come back with the release', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => okResponse({ releaseId: POPULACE_RELEASE_ID, rows: mockCalibrationRows }))
+      vi.fn(async () => okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: mockCalibrationRows }))
     );
 
     const result = await calibrationMatchesForPaths([CTC_BASE_AMOUNT_PATH], 'US');
 
     expect(result).toMatchObject({
-      releaseId: POPULACE_RELEASE_ID,
+      releaseId: MICROCOSM_RELEASE_ID,
       geography: 'US',
       modelVersion: mockParameterDependencyMap.model.version,
     });
@@ -183,7 +315,7 @@ describe('calibrationMatchesForPaths', () => {
   });
 
   test('given a path reaching nothing calibrated then matches are empty', async () => {
-    const fetchMock = vi.fn(async () => okResponse({ releaseId: POPULACE_RELEASE_ID, rows: [] }));
+    const fetchMock = vi.fn(async () => okResponse({ releaseId: MICROCOSM_RELEASE_ID, rows: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await calibrationMatchesForPaths([STANDARD_DEDUCTION_PATH], 'US');
@@ -197,7 +329,7 @@ describe('calibrationMatchesForPaths', () => {
       'fetch',
       vi.fn(async () =>
         okResponse({
-          releaseId: POPULACE_RELEASE_ID,
+          releaseId: MICROCOSM_RELEASE_ID,
           rows: [...mockCalibrationRows, mockEitcCalibrationRow],
         })
       )
@@ -305,5 +437,163 @@ describe('calibrationVariableLabel', () => {
     expect(calibrationVariableLabel('ctc_limiting_tax_liability')).toBe(
       'CTC limiting tax liability'
     );
+  });
+});
+
+describe('UK calibration matching', () => {
+  test('given UK report regions then the dashboard’s area names return', () => {
+    expect(geographyForRegion('uk', 'uk')).toBe('United Kingdom');
+    expect(geographyForRegion(undefined, 'uk')).toBe('United Kingdom');
+    expect(geographyForRegion('country/wales', 'uk')).toBe('Wales');
+    expect(geographyForRegion('country/england', 'uk')).toBe('England');
+    expect(geographyForRegion('country/scotland', 'uk')).toBe('Scotland');
+    expect(geographyForRegion('country/northern_ireland', 'uk')).toBe('Northern Ireland');
+    expect(geographyForRegion('wales', 'uk')).toBe('Wales');
+  });
+
+  test('given a constituency or local authority then the UK returns, its nation unknown', () => {
+    expect(geographyForRegion('constituency/Cardiff West', 'uk')).toBe('United Kingdom');
+    expect(geographyForRegion('local_authority/Cardiff', 'uk')).toBe('United Kingdom');
+  });
+
+  test('given a US region without a country then the US reading is unchanged', () => {
+    expect(geographyForRegion('country/wales')).toBe('US');
+    expect(geographyForRegion('state/ca', 'us')).toBe('CA');
+  });
+
+  test('given a nation then its targets and the wider areas that contain it are read', () => {
+    expect(ukCalibrationGeographies('Wales')).toEqual([
+      'Wales',
+      'England and Wales',
+      'Great Britain',
+      'United Kingdom',
+    ]);
+    expect(ukCalibrationGeographies('Scotland')).toEqual([
+      'Scotland',
+      'Great Britain',
+      'United Kingdom',
+    ]);
+    expect(ukCalibrationGeographies('Northern Ireland')).toEqual([
+      'Northern Ireland',
+      'United Kingdom',
+    ]);
+    expect(ukCalibrationGeographies('United Kingdom')).toEqual([
+      'United Kingdom',
+      'Great Britain',
+      'England and Wales',
+    ]);
+  });
+
+  test('given the UK then the dashboard link opens its UK view', () => {
+    expect(dashboardTargetsUrl({ source: 'hmrc', level: 'country', country: 'uk' })).toBe(
+      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?country=uk&source=hmrc&level=country'
+    );
+    expect(dashboardTargetsUrl({ level: 'state', country: 'us' })).toBe(
+      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
+    );
+  });
+
+  test('given a sterling target then its values read as pounds', () => {
+    expect(formatCalibrationValue(3_245_012_820, mockUkItlRow)).toBe('£3.2B');
+    expect(formatCalibrationValue(1_000_000, mockUkItlRow, 'exact')).toBe('£1,000,000');
+    expect(formatCalibrationValue(20_600, mockScotlandHigherRateRow)).toBe('20.6K');
+  });
+
+  test('given a UK target then its label is the dashboard’s, with the band when the label names none', () => {
+    expect(calibrationTargetLabel(mockWalesIncomeTaxRow)).toBe(
+      'Income Tax liabilities by region, total income 50,000 to 70,000'
+    );
+    expect(calibrationTargetLabel(mockUkItlRow)).toBe(
+      'Income Tax liabilities by total income band · Total income from GBP 200 000 to GBP 500 000'
+    );
+    expect(calibrationTargetLabel(mockGbCarersAllowanceRow)).toBe('Carers allowance');
+  });
+
+  test('report 4684: a basic-rate change in Wales matches Wales’s and the UK’s Income Tax targets', async () => {
+    const fetchMock = vi.fn(async () =>
+      okResponse({
+        releaseId: UK_RELEASE_ID,
+        // As the route answers: the asked geographies' targets of the asked programmes.
+        rows: [mockUkItlRow, mockWalesIncomeTaxRow],
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await ukCalibrationMatchesForPaths([UK_BASIC_RATE_PATH], 'Wales');
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/calibration-targets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        variables: ['income_tax'],
+        geography: 'Wales',
+        country: 'uk',
+        geographies: ['Wales', 'England and Wales', 'Great Britain', 'United Kingdom'],
+      }),
+    });
+    expect(result).toMatchObject({
+      releaseId: UK_RELEASE_ID,
+      geography: 'Wales',
+      countryId: 'uk',
+      reachedCount: 1,
+      related: [],
+    });
+    expect(result!.matches.map((match) => match.variable)).toEqual(['income_tax']);
+    // Wales first, then the UK, whatever the fit.
+    expect(result!.matches[0].targets).toEqual([mockWalesIncomeTaxRow, mockUkItlRow]);
+  });
+
+  test('report 4686: a UK-wide change matches Carer’s Allowance and Income Tax', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        okResponse({ releaseId: UK_RELEASE_ID, rows: [mockUkItlRow, mockGbCarersAllowanceRow] })
+      )
+    );
+
+    const result = await ukCalibrationMatchesForPaths(
+      [UK_CARERS_EARNINGS_LIMIT_PATH, UK_RELIEF_AGE_PATH],
+      'United Kingdom'
+    );
+
+    expect(result!.matches.map((match) => match.variable).sort()).toEqual([
+      'carers_allowance',
+      'income_tax',
+    ]);
+  });
+
+  test('given a parameter no programme covers then nothing is fetched and nothing matches', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await ukCalibrationMatchesForPaths([UK_ELASTICITY_PATH], 'United Kingdom');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ reachedCount: 0, matches: [], countryId: 'uk' });
+  });
+
+  test('given the route fails then null returns', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false }) as Response)
+    );
+
+    await expect(ukCalibrationMatchesForPaths([UK_BASIC_RATE_PATH], 'Wales')).resolves.toBeNull();
+  });
+
+  test('given a nation then its overall fit is asked of the UK dashboard', async () => {
+    const fetchMock = vi.fn(async () =>
+      okResponse({ releaseId: UK_RELEASE_ID, rows: [mockWalesIncomeTaxRow] })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const fit = await calibrationFitForGeography('Wales', 'uk');
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/calibration-targets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ variables: [], geography: 'Wales', all: true, country: 'uk' }),
+    });
+    expect(fit).toMatchObject({ geography: 'Wales', targetCount: 1 });
   });
 });

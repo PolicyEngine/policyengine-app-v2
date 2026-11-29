@@ -2,6 +2,7 @@ import { fireEvent, render, renderHook, screen, userEvent, waitFor, within } fro
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   differenceNotes,
+  RELATED_REFORM_PREVIEW,
   RelatedReformEstimates,
   ScorecardClaimTable,
   splitScorecardRows,
@@ -17,6 +18,7 @@ import {
   jctCtcClaim,
   scorecardClaim,
   stackedJctCtcClaim,
+  twoChildLimitClaim,
   utahBaselineClaim,
 } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import {
@@ -28,13 +30,86 @@ describe('scorecard evidence presentation', () => {
   test('given a related reform then shows source-policy counterparts, periods and baseline caveats', () => {
     render(<RelatedReformEstimates rows={[{ ...scorecardClaim(), matchBasis: 'parameter' }]} />);
     expect(screen.getByText(/do not score this exact reform/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 related reform score' }));
     expect(screen.getByRole('columnheader', { name: 'PolicyEngine' })).toBeInTheDocument();
     expect(screen.getByText(/2026 · fiscal year/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole('button', { name: 'CTC extension' }));
     expect(screen.getByText('Different stacking baseline')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Find external estimates/ })
     ).not.toBeInTheDocument();
+  });
+
+  test('given many related reforms then shows computed ones first and the rest on request', async () => {
+    const rows = Array.from({ length: RELATED_REFORM_PREVIEW + 2 }, (_, index) => ({
+      ...scorecardClaim({
+        claim_id: `claim-${index}`,
+        name: `Claim ${String(index).padStart(2, '0')}`,
+        // Only the last claim has a PolicyEngine value.
+        latest: index === RELATED_REFORM_PREVIEW + 1 ? scorecardClaim().latest : null,
+      }),
+      matchBasis: 'parameter' as const,
+    }));
+    render(<RelatedReformEstimates rows={rows} />);
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: `Show ${RELATED_REFORM_PREVIEW + 2} related reform scores`,
+      })
+    );
+    const table = screen.getByRole('table', { name: 'Related reforms' });
+    const titles = () =>
+      within(table)
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent);
+    expect(titles()).toHaveLength(RELATED_REFORM_PREVIEW);
+    expect(titles()[0]).toContain(`Claim ${RELATED_REFORM_PREVIEW + 1}`);
+    await userEvent.click(
+      screen.getByRole('button', { name: `Show all ${RELATED_REFORM_PREVIEW + 2} related reforms` })
+    );
+    expect(titles()).toHaveLength(RELATED_REFORM_PREVIEW + 2);
+  });
+
+  test('given related reforms then they stay closed until the reader opens them', () => {
+    render(<RelatedReformEstimates rows={[{ ...scorecardClaim(), matchBasis: 'parameter' }]} />);
+
+    expect(screen.queryByRole('table', { name: 'Related reforms' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show 1 related reform score' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+  });
+
+  test('given a costing with static and post-behavioural legs then one row per year shows, the static one, under the measure name', async () => {
+    const rows = [
+      twoChildLimitClaim(2026, 'static', 0, 0),
+      twoChildLimitClaim(2026, 'post_behavioural', 0, 0),
+      twoChildLimitClaim(2027, 'static', -2_055_000_000, -2_308_547_892),
+      twoChildLimitClaim(2027, 'post_behavioural', -2_400_000_000, -2_308_547_892),
+    ].map((row) => ({ ...row, matchBasis: 'variable' as const }));
+    render(<RelatedReformEstimates rows={rows} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show 1 related reform score' }));
+
+    const table = screen.getByRole('table', { name: 'Related reforms' });
+    const titles = within(table)
+      .getAllByRole('rowheader')
+      .map((cell) => cell.textContent);
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toContain(
+      'Universal Credit Child Element: Remove the two child limit from April 2026'
+    );
+    expect(within(table).getByText('-£2.1B')).toBeInTheDocument();
+    expect(within(table).queryByText(/Different baselines/)).not.toBeInTheDocument();
+  });
+
+  test('given only years in which both sides score zero then no related reforms show', () => {
+    const rows = [twoChildLimitClaim(2026, 'static', 0, 0)].map((row) => ({
+      ...row,
+      matchBasis: 'variable' as const,
+    }));
+    render(<RelatedReformEstimates rows={rows} />);
+
+    expect(screen.queryByText('Related reforms')).not.toBeInTheDocument();
   });
 
   test('given several claims then one table holds them so their numbers line up', () => {
@@ -185,7 +260,7 @@ describe('scorecard evidence presentation', () => {
       .getAllByRole('cell')
       .map((cell) => cell.textContent);
     // The published figure shows as published; the gap is +13.1%, not -213%.
-    expect(cells).toEqual(['£1.0B2026', '-£1.1B', '13.1%']);
+    expect(cells).toEqual(['£1B2026', '-£1.1B', '13.1%']);
     expect(screen.getByText(/The gap compares magnitudes\./)).toBeInTheDocument();
   });
 
@@ -201,7 +276,7 @@ describe('scorecard evidence presentation', () => {
     const cells = within(screen.getByRole('row', { name: /^UK claim/ }))
       .getAllByRole('cell')
       .map((cell) => cell.textContent);
-    expect(cells).toEqual(['£2.0B2026', '-£1.8B', '10.0%']);
+    expect(cells).toEqual(['£2B2026', '-£1.8B', '10.0%']);
     expect(
       screen.getByText(/the source counts this change with the opposite sign/)
     ).toBeInTheDocument();
@@ -260,6 +335,27 @@ describe('useScorecardComparisons', () => {
 
     expect(result.current).toBeUndefined();
     await waitFor(() => expect(result.current).toEqual(feed));
+  });
+
+  test('given a UK reform then it sends the scorecard programmes its paths change', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ built: null, rows: [], unmappedCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderHook(() =>
+      useScorecardComparisons('uk', [
+        'gov.hmrc.income_tax.allowances.personal_allowance.amount',
+        'gov.dwp.universal_credit.elements.child.limit.child_count',
+      ])
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables).toEqual([
+      'income_tax',
+      'universal_credit',
+      'universal_credit_child_element',
+    ]);
   });
 
   test('given the feed fails then it resolves to null', async () => {

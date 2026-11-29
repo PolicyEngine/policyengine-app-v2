@@ -1,16 +1,20 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
+import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { BillChange } from '@/api/billFeed';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
-import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
+import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
+import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
+import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import ReportContents, {
   leadsWithStateRevenue,
@@ -18,14 +22,19 @@ import ReportContents, {
   type DistrictsCardCopy,
   type ReportMetric,
 } from '@/components/flagship/ReportContents';
+import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Tabs, TabsContent, TabsList, TabsTrigger, Text, Title } from '@/components/ui';
+import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useReportTabHistory } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
+import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
+import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { isSocietyWideReportNoOp } from '@/utils/isSocietyWideReportNoOp';
 
@@ -44,6 +53,27 @@ const UK_DISTRICTS_CARD_COPY: DistrictsCardCopy = {
   title: 'Local area impacts',
   action: 'Explore local areas',
   preview: 'Compare income changes across constituencies and local authorities on a map.',
+};
+/**
+ * The card for results without area impacts, which a separate run
+ * calculates in the background (UKLocalAreaAutoStart).
+ */
+const UK_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
+  ...UK_DISTRICTS_CARD_COPY,
+  preview:
+    'Compare income changes across constituencies and local authorities on a map. They calculate in the background, in a few minutes.',
+};
+
+/**
+ * The card for a nationwide US report's results: its congressional
+ * districts come from each state's own run, on request
+ * (CongressionalDistrictSection), not from the nationwide result.
+ */
+const US_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
+  title: 'District impacts',
+  action: 'Explore districts',
+  preview:
+    'Compare income changes across districts on a map. Each state’s districts come from a run on its own data, which takes a few minutes.',
 };
 
 function SectionHeading({ id, title }: { id: string; title: string }) {
@@ -102,6 +132,12 @@ export interface ReportViewProps {
   baselineUnknown?: boolean;
   /** What the adjust panel's runs compare with; current law when unset. */
   baseline?: RunReportBaseline;
+  /**
+   * The report's policies set parameters the model no longer has. Its
+   * stored results show, but nothing on the page starts a calculation: no
+   * household, no local-area breakdown, and no recompute.
+   */
+  runsBlocked?: boolean;
   year: string;
   region?: string;
   reformPolicyId?: string;
@@ -123,7 +159,7 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /** In place of the section tabs, e.g. a budget window's all-years view. */
   sectionsOverride?: ReactNode;
-  /** The cover's year, when it differs from `year` (a window's span). */
+  /** The cover's year as written, when it differs from `year` (a window's span). */
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
@@ -157,6 +193,7 @@ export default function ReportView({
   customBaselineLabel,
   baselineUnknown = false,
   baseline,
+  runsBlocked = false,
   year,
   region,
   reformPolicyId,
@@ -179,44 +216,6 @@ export default function ReportView({
   externalEstimatesNote,
 }: ReportViewProps) {
   const countryId = useCurrentCountry();
-  const [activeTab, setActiveTab] = useState('policy');
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set(['policy']));
-  function selectTab(section: string) {
-    setVisitedTabs((visited) => (visited.has(section) ? visited : new Set([...visited, section])));
-    setActiveTab(section);
-  }
-  /** The Economic impacts tab, at its Budget window section. */
-  function openBudgetWindow() {
-    selectTab('economy');
-    // The tab draws its content on first visit: scroll once it is there.
-    window.setTimeout(() => {
-      document
-        .getElementById('budget-window-heading')
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }, 60);
-  }
-
-  function openReportSection(section: string) {
-    selectTab(section);
-    requestAnimationFrame(() => {
-      const tab = document.querySelector<HTMLButtonElement>('[role="tab"][data-state="active"]');
-      tab?.focus();
-      tab?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    });
-  }
-
-  // Whether the report's scope has districts at all, results loaded or not:
-  // nationwide or one state. showUSDistricts also needs the run's policies.
-  const districtScope =
-    countryId === 'us' &&
-    (!region || region.toLowerCase() === 'us' || region.toLowerCase().startsWith('state/'));
-  const showUSDistricts = canShowCongressionalDistrictImpactCard({
-    countryId,
-    reformPolicyId,
-    baselinePolicyId,
-    year,
-    region,
-  });
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
@@ -226,12 +225,104 @@ export default function ReportView({
   ).map((section) =>
     isUK && section.id === 'districts' ? { ...section, label: UK_DISTRICTS_TAB_LABEL } : section
   );
+  // The open section is in the URL, so Back and Forward move between the
+  // sections opened. One this report doesn't have opens the Overview.
+  const { activeTab, openTab } = useReportTabHistory(sections.map((section) => section.id));
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set([activeTab]));
+  // A section opened by the URL (Back, Forward or a link) draws its
+  // content like one opened by a click, and keeps it.
+  useEffect(() => {
+    setVisitedTabs((visited) =>
+      visited.has(activeTab) ? visited : new Set([...visited, activeTab])
+    );
+  }, [activeTab]);
+  // What to bring into view once a section opened from the overview shows.
+  // The URL can update after the click's frame, so this waits for the tab.
+  const [pendingReveal, setPendingReveal] = useState<{
+    tab: string;
+    reveal: () => void;
+  } | null>(null);
+  useEffect(() => {
+    if (pendingReveal && pendingReveal.tab === activeTab) {
+      setPendingReveal(null);
+      pendingReveal.reveal();
+    }
+  }, [pendingReveal, activeTab]);
+  // Radix Tabs opens the tab that takes focus, which is how the arrow,
+  // Home and End keys move between tabs. A click opens its tab on press,
+  // before focus arrives, so a tab opening on focus was reached by keyboard.
+  const openingOnFocusRef = useRef(false);
+  function markTabFocused() {
+    openingOnFocusRef.current = true;
+    // Radix opens the tab in the same focus event, right after this.
+    queueMicrotask(() => {
+      openingOnFocusRef.current = false;
+    });
+  }
+  function selectTab(section: string) {
+    const keyboardMove = openingOnFocusRef.current;
+    openingOnFocusRef.current = false;
+    // Sent per tab opened, from the click: the open tab again sends
+    // nothing and adds no history entry.
+    if (openTab(section, { keyboardMove })) {
+      trackReportTabViewed({
+        countryId,
+        tab: section,
+        regionKind: regionKindOf(region, countryId),
+      });
+    }
+  }
+  /** The Economic impacts tab, at its Budget window section. */
+  function openBudgetWindow() {
+    setPendingReveal({
+      tab: 'economy',
+      reveal: () => {
+        // The tab draws its content on first visit: scroll once it is there.
+        window.setTimeout(() => {
+          document
+            .getElementById('budget-window-heading')
+            ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }, 60);
+      },
+    });
+    selectTab('economy');
+  }
+
+  function openReportSection(section: string) {
+    setPendingReveal({
+      tab: section,
+      reveal: () => {
+        requestAnimationFrame(() => {
+          const tab = document.querySelector<HTMLButtonElement>(
+            '[role="tab"][data-state="active"]'
+          );
+          tab?.focus();
+          tab?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+      },
+    });
+    selectTab(section);
+  }
+
+  // Whether the report's scope has districts at all, results loaded or not:
+  // nationwide or one state. showUSDistricts also needs the run's policies.
+  const districtScope = countryId === 'us' && congressionalDistrictScope(region) !== null;
+  const showUSDistricts = canShowCongressionalDistrictImpactCard({
+    countryId,
+    reformPolicyId,
+    baselinePolicyId,
+    year,
+    region,
+  });
   const metrics = output
     ? reportMetrics(output, countryId, {
         stateRevenue: leadsWithStateRevenue(region, provisions),
       })
     : (storedMetrics ?? []);
 
+  // One heading for the household tab's states that draw one: waiting for
+  // the variables, the section itself, and the policies not known yet.
+  const householdHeading = <SectionHeading id="household" title="Household" />;
   const tabPanel = (id: string, content: ReactNode) => (
     <TabsContent
       value={id}
@@ -241,7 +332,7 @@ export default function ReportView({
       className="tw:motion-safe:fade-in-soft"
       style={{ display: activeTab === id ? undefined : 'none' }}
     >
-      {visitedTabs.has(id) && content}
+      {(visitedTabs.has(id) || activeTab === id) && content}
     </TabsContent>
   );
 
@@ -294,7 +385,20 @@ export default function ReportView({
                       fontSize: typography.fontSize.sm,
                     }}
                   >
-                    {[populationLabel, coverYear ?? year].filter(Boolean).join(' · ')}
+                    {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                )}
+                {isUK && (
+                  <Text
+                    style={{
+                      margin: 0,
+                      color: colors.primary[100],
+                      fontSize: typography.fontSize.xs,
+                    }}
+                  >
+                    {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
               </Stack>
@@ -320,6 +424,7 @@ export default function ReportView({
                     <TabsTrigger
                       key={section.id}
                       value={section.id}
+                      onFocus={markTabFocused}
                       style={{
                         flex: '0 0 auto',
                         padding: `${spacing.sm} ${spacing.md}`,
@@ -353,7 +458,20 @@ export default function ReportView({
                       metrics={metrics}
                       metricsNote={output ? undefined : storedMetricsNote}
                       districtAvailable={districtScope || isUK}
-                      districtsCopy={isUK ? UK_DISTRICTS_CARD_COPY : undefined}
+                      districtsCopy={
+                        isUK
+                          ? output &&
+                            !runsBlocked &&
+                            !hasUKLocalAreaImpacts(output) &&
+                            outputServesLocalAreaBreakdowns(output)
+                            ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                            : UK_DISTRICTS_CARD_COPY
+                          : output &&
+                              showUSDistricts &&
+                              congressionalDistrictScope(region) === 'nationwide'
+                            ? US_DISTRICTS_COMPUTE_CARD_COPY
+                            : undefined
+                      }
                       showDistricts={showDistrictsSection}
                       onOpen={openReportSection}
                     />
@@ -370,6 +488,16 @@ export default function ReportView({
                     )}
                     {overviewFooter}
                   </Stack>
+                )}
+                {/* The local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
+                  <UKLocalAreaAutoStart
+                    output={output}
+                    region={region}
+                    year={year}
+                    reformPolicyId={reformPolicyId}
+                    baselinePolicyId={baselinePolicyId}
+                  />
                 )}
                 {tabPanel(
                   'economy',
@@ -403,10 +531,36 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <DistrictImpactCard output={output} />
+                          <CongressionalDistrictSection output={output} />
                         </CongressionalDistrictDataProvider>
                       )}
-                      {output && !showUSDistricts && isUK && <UKLocalAreaMaps output={output} />}
+                      {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
+                      {output &&
+                        !showUSDistricts &&
+                        isUK &&
+                        (runsBlocked ? (
+                          <>
+                            <Text
+                              style={{
+                                fontSize: typography.fontSize.sm,
+                                color: colors.text.secondary,
+                              }}
+                            >
+                              Local-area results cannot be calculated for this report, because it
+                              uses parameters the model no longer has. Only results it already holds
+                              are shown.
+                            </Text>
+                            <UKLocalAreaMaps output={output} region={region} />
+                          </>
+                        ) : (
+                          <UKLocalAreaSection
+                            output={output}
+                            region={region}
+                            year={year}
+                            reformPolicyId={reformPolicyId}
+                            baselinePolicyId={baselinePolicyId}
+                          />
+                        ))}
                       {output && !showUSDistricts && !isUK && (
                         <Text
                           style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}
@@ -419,22 +573,39 @@ export default function ReportView({
                 {tabPanel(
                   'household',
                   <Stack style={{ gap: spacing.md }}>
-                    <SectionHeading id="household" title="Household" />
                     {/* A household runs on the report's own policies, once they exist. */}
-                    {reformPolicyId && baselinePolicyId ? (
-                      <HouseholdImpactSection
-                        // New policies, year or region start a new form, with nothing run.
-                        key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}`}
-                        countryId={countryId}
-                        year={year}
-                        region={region}
-                        baselinePolicyId={baselinePolicyId}
-                        reformPolicyId={reformPolicyId}
-                        reformPaths={provisions.map((provision) => provision.path)}
-                        reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
-                      />
+                    {runsBlocked ? (
+                      <Text
+                        style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+                      >
+                        Households cannot be calculated for this report, because it uses parameters
+                        the model no longer has.
+                      </Text>
+                    ) : reformPolicyId && baselinePolicyId ? (
+                      // The builder and breakdown read every variable (v2 loads them in the
+                      // background). The section draws its own heading once it shows; until
+                      // then the gate shows it, above the placeholder or a failure.
+                      <V3VariablesGate
+                        label="Loading the household builder"
+                        heading={householdHeading}
+                      >
+                        <HouseholdImpactSection
+                          // The section sets its heading's line, with "Compare all" at the right.
+                          heading={householdHeading}
+                          // New policies, year or region start a new form, with nothing run.
+                          key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}`}
+                          countryId={countryId}
+                          year={year}
+                          region={region}
+                          baselinePolicyId={baselinePolicyId}
+                          reformPolicyId={reformPolicyId}
+                          reformPaths={provisions.map((provision) => provision.path)}
+                          reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
+                        />
+                      </V3VariablesGate>
                     ) : (
                       <>
+                        {householdHeading}
                         <Text
                           style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}
                         >
@@ -475,6 +646,7 @@ export default function ReportView({
           year={year}
           baseline={baseline}
           baselineUnknown={baselineUnknown}
+          runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
         />
       </div>

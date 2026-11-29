@@ -1,9 +1,11 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { winnerShareMetric } from '@/components/flagship/ReportContents';
+import { ErrorState } from '@/components/flagship/states';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
-import { formatCurrencyAbbr } from '@/utils/formatters';
+import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
+import { currencySymbol, formatCurrencyAbbr } from '@/utils/formatters';
 import type { YearStatus } from './ReportYearSwitcher';
 
 /** A signed relative change, "−2.1%", or "No change". */
@@ -27,7 +29,7 @@ function money(value: number, countryId: string): string {
     return '—';
   }
   if (Math.abs(value) < 1000) {
-    return '$0';
+    return `${currencySymbol(countryId as 'us')}0`;
   }
   const amount = formatCurrencyAbbr(Math.abs(value), countryId as 'us', {
     maximumFractionDigits: 1,
@@ -101,9 +103,13 @@ export default function AllYearsView({
   const budget = window.data?.status === 'ok' ? window.data.result : null;
   const budgetFor = (year: string) =>
     budget?.annualImpacts.find((impact) => String(impact.year) === year)?.budgetaryImpact;
-  const budgetPending = !budget && !window.isError && window.data?.status !== 'error';
+  // As the Budget window card has it: a window being requested again is
+  // calculating, and one that failed shows its error with a retry.
+  const budgetFailed =
+    !budget && !window.isFetching && (window.isError || window.data?.status === 'error');
+  const budgetPending = !budget && !budgetFailed;
   const notRun = years.filter((year) => statusByYear[year] === 'not-run');
-  const span = `${years[0]}–${years[years.length - 1]}`;
+  const span = reportYearSpanLabel(years[0], years[years.length - 1], countryId);
 
   const pendingCell = (year: string) =>
     statusByYear[year] === 'computing'
@@ -147,25 +153,34 @@ export default function AllYearsView({
           >
             Budgetary impact, {span}
           </Text>
-          <Text
-            style={{
-              margin: 0,
-              fontSize: typography.fontSize['2xl'],
-              fontWeight: typography.fontWeight.semibold,
-              fontVariantNumeric: 'tabular-nums',
-              color: colors.text.primary,
-            }}
-          >
-            {budget
-              ? money(budget.totals.budgetaryImpact, countryId)
-              : budgetPending
-                ? 'Calculating…'
-                : '—'}
-          </Text>
+          {budgetFailed ? (
+            <ErrorState
+              compact
+              title="The budget window could not be calculated"
+              // The latest request's failure, else the window's own error.
+              description={window.error?.message || window.data?.error}
+              onRetry={() => window.refetch()}
+            />
+          ) : (
+            <Text
+              style={{
+                margin: 0,
+                fontSize: typography.fontSize['2xl'],
+                fontWeight: typography.fontWeight.semibold,
+                fontVariantNumeric: 'tabular-nums',
+                color: colors.text.primary,
+              }}
+            >
+              {budget ? money(budget.totals.budgetaryImpact, countryId) : 'Calculating…'}
+            </Text>
+          )}
         </div>
         {notRun.length > 0 && (
           <Button size="sm" variant="outline" onClick={onCalculateAll}>
-            Calculate {notRun.length === 1 ? notRun[0] : `the other ${notRun.length} years`}
+            Calculate{' '}
+            {notRun.length === 1
+              ? reportYearLabel(notRun[0], countryId)
+              : `the other ${notRun.length} years`}
           </Button>
         )}
       </div>
@@ -205,7 +220,7 @@ export default function AllYearsView({
                     fontWeight: typography.fontWeight.medium,
                   }}
                 >
-                  {year}
+                  {reportYearLabel(year, countryId)}
                 </th>
               ))}
               <th

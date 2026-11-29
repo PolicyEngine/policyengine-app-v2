@@ -24,25 +24,15 @@ import {
   locationLabels,
   topicLabels,
 } from "@/data/posts/postTransformers";
+import { getAuthorName } from "@/lib/authors";
 import { extractMarkdownFromNotebook } from "@/lib/notebookUtils";
 import { formatPostDate } from "@/lib/postDate";
 import authorsData from "@/data/posts/authors.json";
-import {
-  colors,
-  spacing,
-  typography,
-} from "@/designTokens";
+import { colors, spacing, typography } from "@/designTokens";
 
 const authors = authorsData as AuthorsCollection;
 
 const SCROLL_OFFSET_PX = 72;
-
-function formatAuthorName(authorId: string): string {
-  return authorId
-    .split("-")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}
 
 interface ArticleClientProps {
   post: BlogPost;
@@ -229,11 +219,7 @@ function PostHeading({
       >
         {post.title}
       </Text>
-      <Text
-        size="lg"
-        className="tw:mb-lg"
-        style={{ color: colors.gray[500] }}
-      >
+      <Text size="lg" className="tw:mb-lg" style={{ color: colors.gray[500] }}>
         {post.description}
       </Text>
       <div
@@ -364,7 +350,7 @@ function PostBody({
             <MoreOn post={post} countryId={countryId} />
           </div>
         </div>
-        <div style={{ flex: 3 }}>
+        <div style={{ flex: 3, minWidth: 0 }}>
           {bodyContent}
           <AuthorSection post={post} countryId={countryId} />
         </div>
@@ -415,7 +401,7 @@ function Authorship({
           textDecoration: "none",
         }}
       >
-        {formatAuthorName(id)}
+        {getAuthorName(id)}
       </Link>
     </span>
   ));
@@ -484,7 +470,7 @@ function AuthorSection({
           >
             {author.headshot && (
               <OptimisedImage
-                alt={author.name}
+                alt={getAuthorName(authorId)}
                 src={`/assets/authors/${author.headshot}`}
                 width={70}
                 height={70}
@@ -508,7 +494,7 @@ function AuthorSection({
                     textDecoration: "none",
                   }}
                 >
-                  {formatAuthorName(authorId)}
+                  {getAuthorName(authorId)}
                 </Link>
               </Text>
               <Text size="xs" style={{ color: colors.gray[500] }}>
@@ -584,8 +570,7 @@ function ShareLinks({
   post: BlogPost;
   displayCategory: string;
 }) {
-  const currentUrl =
-    typeof window !== "undefined" ? window.location.href : "";
+  const currentUrl = typeof window !== "undefined" ? window.location.href : "";
   const desktop = displayCategory === "desktop";
 
   const links = [
@@ -654,9 +639,7 @@ function ShareLinks({
               justifyContent: "center",
               backgroundColor: desktop ? colors.gray[500] : "transparent",
               color: desktop ? colors.white : colors.gray[600],
-              border: desktop
-                ? "none"
-                : `1px solid ${colors.gray[400]}`,
+              border: desktop ? "none" : `1px solid ${colors.gray[400]}`,
               fontSize: typography.fontSize.xs,
               fontWeight: typography.fontWeight.semibold,
             }}
