@@ -1,3 +1,4 @@
+import type { Query } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   UK_REGION_SOCIETY_WIDE_DURATION_MS,
@@ -6,18 +7,30 @@ import {
   US_STATE_SOCIETY_WIDE_DURATION_MS,
 } from '@/constants/calculationDurations';
 import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
+import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 import {
+  FAILED_CALCULATION_ERROR,
+  FAILED_REQUEST_ERRORS,
+  mockComputingSocietyWideStatus,
   mockSocietyWideCompleteResponse,
   mockSocietyWideComputingResponse,
   mockSocietyWideErrorResponse,
+  NETWORK_ERROR_MESSAGE,
+  REFUSED_REQUEST_ERRORS,
   STRATEGY_TEST_CONSTANTS,
 } from '@/tests/fixtures/libs/calculations/strategyFixtures';
 import { mockSocietyWideCalcParams } from '@/tests/fixtures/types/calculationFixtures';
-import type { CalcParams } from '@/types/calculation';
+import type { CalcParams, CalcStatus } from '@/types/calculation';
+
+/** The highest value a queued run's bar can reach. */
+const QUEUED_STAGE_MAX = 24;
 
 // The country estimates that legacy (v2) progress bars use
 const THREE_MINUTES_MS = 3 * 60 * 1000;
 const SIX_MINUTES_MS = 6 * 60 * 1000;
+
+// The bar's clock reaches 85% at the typical time, so half of it is 42.5%.
+const CLOCK_PROGRESS_AT_HALF_THE_TYPICAL_TIME = 42.5;
 
 /** Metadata for a society-wide report run that started `elapsedMs` ago. */
 const startedAgo = (elapsedMs: number) => ({
@@ -27,11 +40,10 @@ const startedAgo = (elapsedMs: number) => ({
   startedAt: Date.now() - elapsedMs,
 });
 
-// Mock the societyWide API
-vi.mock('@/api/societyWideCalculation', () => ({
+// Mock the societyWide API's request; its error class and readers stay real
+vi.mock('@/api/societyWideCalculation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/societyWideCalculation')>()),
   fetchSocietyWideCalculation: vi.fn(),
-  SocietyWideCalculationParams: {},
-  SocietyWideCalculationResponse: {},
 }));
 
 describe('SocietyWideCalcStrategy', () => {
@@ -242,6 +254,114 @@ describe('SocietyWideCalcStrategy', () => {
     });
   });
 
+  describe('failed polls', () => {
+    const metadata = startedAgo(STRATEGY_TEST_CONSTANTS.TEST_PROGRESS_TIME_MS);
+
+    /** Whether the report's query polls again after this status. */
+    const pollsAgain = (status: CalcStatus) =>
+      (strategy.getRefetchConfig().refetchInterval as (query: Query) => number | false)({
+        state: { data: status },
+      } as Query) !== false;
+
+    it.each(FAILED_REQUEST_ERRORS)(
+      'given %s after a computing response then keeps the computing status and polls again',
+      async (_kind, error) => {
+        // Given
+        const previous = mockComputingSocietyWideStatus();
+        mockFetchSocietyWideCalculation.mockRejectedValue(error);
+
+        // When
+        const status = await strategy.execute(mockSocietyWideCalcParams(), metadata, previous);
+
+        // Then
+        expect(status).toEqual({ ...previous, failedPolls: 1 });
+        expect(pollsAgain(status)).toBe(true);
+      }
+    );
+
+    it('given failed polls in a row then the one after MAX_FAILED_POLLS ends with an error', async () => {
+      // Given
+      mockFetchSocietyWideCalculation.mockRejectedValue(new TypeError(NETWORK_ERROR_MESSAGE));
+      let status: CalcStatus = mockComputingSocietyWideStatus();
+      const statuses: CalcStatus['status'][] = [];
+
+      // When
+      for (let poll = 0; poll <= MAX_FAILED_POLLS; poll++) {
+        status = await strategy.execute(mockSocietyWideCalcParams(), metadata, status);
+        statuses.push(status.status);
+      }
+
+      // Then
+      expect(statuses).toEqual(['pending', 'pending', 'pending', 'error']);
+      expect(status.error?.message).toBe(NETWORK_ERROR_MESSAGE);
+      expect(pollsAgain(status)).toBe(false);
+    });
+
+    it('given a computing response after failed polls then the count starts again', async () => {
+      // Given
+      const previous = mockComputingSocietyWideStatus({ failedPolls: MAX_FAILED_POLLS });
+      mockFetchSocietyWideCalculation
+        .mockResolvedValueOnce(mockSocietyWideComputingResponse())
+        .mockRejectedValueOnce(new TypeError(NETWORK_ERROR_MESSAGE));
+
+      // When
+      const computing = await strategy.execute(mockSocietyWideCalcParams(), metadata, previous);
+      const afterFailure = await strategy.execute(mockSocietyWideCalcParams(), metadata, computing);
+
+      // Then
+      expect(computing.failedPolls).toBeUndefined();
+      expect(afterFailure.status).toBe('pending');
+      expect(afterFailure.failedPolls).toBe(1);
+    });
+
+    it('given the first request fails then ends with an error at once', async () => {
+      // Given
+      mockFetchSocietyWideCalculation.mockRejectedValue(new TypeError(NETWORK_ERROR_MESSAGE));
+
+      // When
+      const status = await strategy.execute(mockSocietyWideCalcParams(), metadata);
+
+      // Then
+      expect(status.status).toBe('error');
+      expect(status.error?.message).toBe(NETWORK_ERROR_MESSAGE);
+    });
+
+    it('given the API reports the calculation failed then ends with an error at once', async () => {
+      // Given
+      mockFetchSocietyWideCalculation.mockRejectedValue(FAILED_CALCULATION_ERROR);
+
+      // When
+      const status = await strategy.execute(
+        mockSocietyWideCalcParams(),
+        metadata,
+        mockComputingSocietyWideStatus()
+      );
+
+      // Then
+      expect(status.status).toBe('error');
+      expect(status.error?.message).toBe(FAILED_CALCULATION_ERROR.message);
+    });
+
+    it.each(REFUSED_REQUEST_ERRORS)(
+      'given the API answers %s then ends with an error at once',
+      async (_kind, error) => {
+        // Given
+        mockFetchSocietyWideCalculation.mockRejectedValue(error);
+
+        // When
+        const status = await strategy.execute(
+          mockSocietyWideCalcParams(),
+          metadata,
+          mockComputingSocietyWideStatus()
+        );
+
+        // Then
+        expect(status.status).toBe('error');
+        expect(status.error?.message).toBe(error.message);
+      }
+    );
+  });
+
   describe('duration estimate', () => {
     it.each<[CalcParams['countryId'], string, number]>([
       ['uk', 'uk', THREE_MINUTES_MS],
@@ -250,7 +370,7 @@ describe('SocietyWideCalcStrategy', () => {
       ['us', 'state/ca', SIX_MINUTES_MS],
       ['us', 'congressional_district/CA-46', SIX_MINUTES_MS],
     ])(
-      'given the default and a %s run on %s then progress follows the %i ms country estimate',
+      'given the default and a %s run on %s then progress follows the clock for the %i ms country estimate',
       async (countryId, region, countryEstimateMs) => {
         // Given - half of the country estimate has passed
         const params = mockSocietyWideCalcParams({ countryId, region, populationId: region });
@@ -259,9 +379,9 @@ describe('SocietyWideCalcStrategy', () => {
         // When
         const result = await strategy.execute(params, startedAgo(countryEstimateMs / 2));
 
-        // Then - unchanged from before region estimates, with no estimate attached
+        // Then - no estimate attached
         expect(result.status).toBe('pending');
-        expect(result.progress).toBeCloseTo(50, 0);
+        expect(result.progress).toBeCloseTo(CLOCK_PROGRESS_AT_HALF_THE_TYPICAL_TIME, 1);
         expect(result).not.toHaveProperty('estimatedDurationMs');
       }
     );
@@ -273,7 +393,7 @@ describe('SocietyWideCalcStrategy', () => {
       ['us', 'state/ca', US_STATE_SOCIETY_WIDE_DURATION_MS],
       ['us', 'congressional_district/CA-46', US_DISTRICT_SOCIETY_WIDE_DURATION_MS],
     ])(
-      'given estimateByRegion and a %s run on %s then progress follows the %i ms region estimate',
+      'given estimateByRegion and a %s run on %s then progress follows the clock for the %i ms region estimate',
       async (countryId, region, regionEstimateMs) => {
         // Given - half of the region estimate has passed
         const params = mockSocietyWideCalcParams({
@@ -289,7 +409,7 @@ describe('SocietyWideCalcStrategy', () => {
 
         // Then
         expect(result.status).toBe('pending');
-        expect(result.progress).toBeCloseTo(50, 0);
+        expect(result.progress).toBeCloseTo(CLOCK_PROGRESS_AT_HALF_THE_TYPICAL_TIME, 1);
         expect(result.estimatedDurationMs).toBe(regionEstimateMs);
       }
     );
@@ -316,7 +436,7 @@ describe('SocietyWideCalcStrategy', () => {
       );
 
       // Then
-      expect(result.progress).toBeCloseTo(50, 0);
+      expect(result.progress).toBeCloseTo(CLOCK_PROGRESS_AT_HALF_THE_TYPICAL_TIME, 1);
       expect(result).not.toHaveProperty('estimatedDurationMs');
     });
 
@@ -354,6 +474,45 @@ describe('SocietyWideCalcStrategy', () => {
 
       // Then
       expect(result).not.toHaveProperty('runStage');
+    });
+
+    it('given the last poll went past the new stage then progress keeps the value shown', async () => {
+      // Given - a US nationwide run held at the queued stage's 24% ceiling, a minute in
+      const params = mockSocietyWideCalcParams({ estimateByRegion: true });
+      const metadata = startedAgo(60_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: QUEUED_STAGE_MAX,
+        runStage: { stage: 'queued', floor: 0, max: QUEUED_STAGE_MAX },
+        metadata,
+      });
+      mockFetchSocietyWideCalculation.mockResolvedValue({
+        ...mockSocietyWideComputingResponse(),
+        stage: 'loading_data',
+        progress: 3,
+        progress_max: 4,
+      });
+
+      // When - this poll reports the data loading, at 3–4%
+      const result = await strategy.execute(params, metadata, previous);
+
+      // Then
+      expect(result.progress).toBe(QUEUED_STAGE_MAX);
+    });
+
+    it('given the last poll is of another run then its progress does not carry over', async () => {
+      // Given - the run failed and was tried again a second ago
+      const params = mockSocietyWideCalcParams({ estimateByRegion: true });
+      const previous = mockComputingSocietyWideStatus({
+        progress: 80,
+        metadata: startedAgo(60_000),
+      });
+      mockFetchSocietyWideCalculation.mockResolvedValue(mockSocietyWideComputingResponse());
+
+      // When
+      const result = await strategy.execute(params, startedAgo(1_000), previous);
+
+      // Then
+      expect(result.progress).toBeLessThan(1);
     });
 
     it('given estimateByRegion and no API stage fields then there is no run stage', () => {
@@ -460,7 +619,7 @@ describe('SocietyWideCalcStrategy', () => {
   });
 
   describe('transformResponseWithMetadata', () => {
-    it('given computing response with US country then includes synthetic progress', () => {
+    it('given computing response with US country then progress follows the clock', () => {
       // Given
       const apiResponse = mockSocietyWideComputingResponse();
       const metadata = {
@@ -477,8 +636,8 @@ describe('SocietyWideCalcStrategy', () => {
       expect(result.status).toBe('pending');
       expect(result.progress).toBeDefined();
       expect(result.progress).toBeGreaterThan(0);
-      // 1 minute elapsed / 6 minute estimate = 16.67%
-      expect(result.progress).toBeCloseTo(16.67, 0);
+      // 1 minute of a 6-minute estimate: a sixth of 85%
+      expect(result.progress).toBeCloseTo(14.17, 1);
     });
 
     it('given computing response with UK country then uses UK duration estimate', () => {
@@ -497,8 +656,8 @@ describe('SocietyWideCalcStrategy', () => {
       // Then
       expect(result.status).toBe('pending');
       expect(result.progress).toBeDefined();
-      // 1.5 minutes elapsed / 3 minute estimate = 50%
-      expect(result.progress).toBeCloseTo(50, 0);
+      // 1.5 minutes of a 3-minute estimate: half of 85%
+      expect(result.progress).toBeCloseTo(CLOCK_PROGRESS_AT_HALF_THE_TYPICAL_TIME, 1);
     });
 
     it('given computing response with unknown country then uses default duration', () => {
@@ -517,8 +676,8 @@ describe('SocietyWideCalcStrategy', () => {
       // Then
       expect(result.status).toBe('pending');
       expect(result.progress).toBeDefined();
-      // Uses default (6 minutes for US): 1 minute / 6 minutes = 16.67%
-      expect(result.progress).toBeCloseTo(16.67, 0);
+      // Uses default (6 minutes for US): a sixth of 85%
+      expect(result.progress).toBeCloseTo(14.17, 1);
     });
 
     it('given computing response with no country then uses default duration', () => {
@@ -537,11 +696,11 @@ describe('SocietyWideCalcStrategy', () => {
       // Then
       expect(result.status).toBe('pending');
       expect(result.progress).toBeDefined();
-      // Uses default (6 minutes for US): 2.5 minutes / 6 minutes = 41.67%
-      expect(result.progress).toBeCloseTo(41.67, 0);
+      // Uses default (6 minutes for US): 2.5 minutes of 6 is 35.42% on the clock
+      expect(result.progress).toBeCloseTo(35.42, 1);
     });
 
-    it('given long-running calculation then caps progress at 95%', () => {
+    it('given long-running calculation then progress slows toward 95% without reaching it', () => {
       // Given
       const apiResponse = mockSocietyWideComputingResponse();
       const metadata = {
@@ -554,9 +713,9 @@ describe('SocietyWideCalcStrategy', () => {
       // When
       const result = strategy.transformResponseWithMetadata(apiResponse, metadata, 'us');
 
-      // Then
+      // Then - 85% at 6 minutes, then easing toward 95%
       expect(result.status).toBe('pending');
-      expect(result.progress).toBe(95);
+      expect(result.progress).toBeCloseTo(89.87, 1);
     });
 
     it('given just-started calculation then shows low progress', () => {

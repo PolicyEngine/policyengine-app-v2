@@ -108,6 +108,19 @@ export function v1ShapedVariable(variable: Schemas['MetadataVariable']): V1Shape
 const CATALOG_FORMAT_WITH_VARIABLE_FIELDS = 2;
 
 /**
+ * The catalog version was published before catalog format 2, so its
+ * variables lack the fields v3 needs. Asking again gives the same answer.
+ */
+export class UnsupportedCatalogFormatError extends Error {
+  constructor(policyengineVersion: string) {
+    super(
+      `The catalog version ${policyengineVersion} was published before catalog format 2, so it has no variable details v3 can use.`
+    );
+    this.name = 'UnsupportedCatalogFormatError';
+  }
+}
+
+/**
  * All of a catalog version's variables, with the values their
  * parameter-named parts read. A version published before catalog format 2
  * fails, rather than giving variables without what v3 reads.
@@ -130,9 +143,7 @@ export async function fetchCatalogVariables(
   if (result.catalog_format !== CATALOG_FORMAT_WITH_VARIABLE_FIELDS) {
     // Without format 2's fields there are no input flags, enum labels or
     // parameter-named parts, so v3's builder and breakdown cannot use them.
-    throw new Error(
-      `The catalog version ${result.policyengine_version} was published before catalog format 2, so it has no variable details v3 can use.`
-    );
+    throw new UnsupportedCatalogFormatError(result.policyengine_version);
   }
   return {
     variables: Object.fromEntries(
