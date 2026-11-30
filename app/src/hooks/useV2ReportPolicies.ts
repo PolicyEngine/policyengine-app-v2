@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { fetchV2PolicyItem, parametersFromV2Policy } from '@/api/reformStore';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { V2_POLICY_GC_TIME, v2PolicyKey } from '@/libs/queryKeys';
 import type { Policy } from '@/types/ingredients/Policy';
 
 export interface V2ReportPolicies {
@@ -33,9 +34,10 @@ export function useV2ReportPolicies(
   ];
   const stored = useQueries({
     queries: ids.map((policyId) => ({
-      queryKey: ['v2-policy', countryId, policyId] as const,
+      queryKey: v2PolicyKey(countryId, policyId),
       queryFn: () => fetchV2PolicyItem(countryId, policyId),
       staleTime: Infinity,
+      gcTime: V2_POLICY_GC_TIME,
     })),
     // Kept by the query library while nothing changes (it compares this
     // result deeply), so the policies keep their identity between renders.

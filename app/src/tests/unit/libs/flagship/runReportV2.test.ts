@@ -378,3 +378,80 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
   });
 });
+
+describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
+  /** A saved report that names its v1 report, as a transfer finds it. */
+  const SAVED_V1_ROW: FlagshipReportRecord = {
+    id: REPORT_ROW_ID,
+    countryId: 'us',
+    apiReportId: '615',
+    title: 'Saved before the switch',
+    sourceNote: null,
+    provisions: [PROVISION],
+    year: '2026',
+    createdAt: '2026-10-01T09:00:00Z',
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    forgetAccountReportMeta();
+    forgetComparisonReports();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a saved row to move then it is repointed at the v2 report and no new row is saved', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then: the row keeps its link, now naming the v2 report
+    expect(link).toBe(REPORT_ROW_ID);
+    expect(store.create).not.toHaveBeenCalled();
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        provisions: [PROVISION],
+        year: '2026',
+      })
+    );
+  });
+
+  test('given a browser record to move then it names the v2 report and no second record is kept', async () => {
+    // Given
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
+    const saved = await browserStore.create(savedFields);
+    stubRunRoutes();
+
+    // When
+    const link = await runFlagshipReport({ ...baseArgs, savedReportId: saved.id, v2: v2Context() });
+
+    // Then
+    const records = await browserStore.findMine('us');
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      id: saved.id,
+      reportId: V2_ECONOMY_REPORT_ID,
+      apiReportId: null,
+    });
+    expect(link).toBe(V2_ECONOMY_REPORT_ID);
+  });
+});

@@ -121,8 +121,8 @@ export function LatestReportBadge({
   report: FlagshipReportRecord;
 }) {
   const standing = useReportStanding(countryId, report);
-  // A v2 report not run yet (one migrated from v1 that no one has opened)
-  // has nothing to say until it is opened, which starts it.
+  // A v2 report with no run (one migrated from v1) has no result to report.
+  // Opening it starts no run either.
   if (!standing.known || standing.status === 'not_run') {
     return null;
   }
@@ -268,7 +268,7 @@ function ReportRow({
   const currentModel = useSelector((state: RootState) => state.metadata.version);
   // The same reform on the same model gives the same results: a re-run
   // is offered only once the model has moved on from the one that ran it.
-  // A v2 report names the PolicyEngine.py version it ran on, which the v2
+  // A v2 report names the .py version it ran on, which the v2
   // catalog's version is.
   const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;

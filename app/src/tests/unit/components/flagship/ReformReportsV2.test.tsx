@@ -127,7 +127,7 @@ describe('ReformReports with reports on the v2 routes', () => {
     expect(await screen.findByText('Compared with a saved reform')).toBeInTheDocument();
   });
 
-  test('given a v2 report run on the loaded PolicyEngine.py version then it is up to date', async () => {
+  test('given a v2 report run on the loaded .py version then it is up to date', async () => {
     // Given: the seeded metadata's version is "test".
     stubSummary({
       ...v2EconomyReport({ run: v2EconomyRun({ policyengine_version: 'test' }) }),

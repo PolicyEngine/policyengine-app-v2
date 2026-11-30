@@ -13,20 +13,20 @@ import {
 import type { RunStage } from '@/types/calculation';
 
 /**
- * API v1's economy and budget-window reports (`/v2/reports`). A report
+ * API v2's economy and budget-window reports (`/v2/reports`). A report
  * compares a baseline and a reform simulation of one region. Asked for,
  * the simulation service finds or creates the report and its two
- * simulations by what they compare, and its run on the versions API v1
+ * simulations by what they compare, and its run on the versions API v2
  * runs now: an identical request ends on the same report and joins its
  * run, unless that run failed. A report keeps each run; a read names the
- * run it answers (`run_id`), or API v1 chooses. With the session's
- * credential, API v1 records each request for that user and answers the
+ * run it answers (`run_id`), or API v2 chooses. With the session's
+ * credential, API v2 records each request for that user and answers the
  * user's own newest run and saved report's name; a user keeps a report
  * through `/v2/user-reports`.
  *
  * Reports never choose a dataset: each simulation uses its region's
  * default dataset in the catalog version it runs on, which comes from
- * PolicyEngine.py's release.
+ * .py's release.
  */
 
 type Schemas = components['schemas'];
@@ -50,7 +50,7 @@ export type V2ReportSummary = Schemas['ReportListResult']['items'][number];
 /** A submission answered with a report of the other kind: the API broke its contract. */
 class UnexpectedReportKindError extends Error {
   constructor(expected: V2ReportItem['kind']) {
-    super(`API v1 answered a report that is not of the ${expected} kind.`);
+    super(`API v2 answered a report that is not of the ${expected} kind.`);
     this.name = 'UnexpectedReportKindError';
   }
 }
@@ -166,7 +166,7 @@ export async function submitV2BudgetWindowReport(
 
 /**
  * A report of any kind at one of its runs and, once that run succeeded,
- * its result. `runId` names the run; without one, API v1 answers the
+ * its result. `runId` names the run; without one, API v2 answers the
  * requesting user's newest run of it, else its newest succeeded run, else
  * its newest run. A report with no run (one migrated from v1) answers
  * with none: reading starts no run.
@@ -244,24 +244,25 @@ export interface V2EconomyReportState {
   status: 'pending' | 'complete' | 'error';
   /** The result in the shape the report's charts read, once complete. */
   output: SocietyWideReportOutput | null;
-  /** The run's stage while it runs; API v1 reports none, so the bar shows no stage. */
+  /** The run's stage while it runs; API v2 reports none, so the bar shows no stage. */
   runStage?: RunStage;
-  /** Why it failed, or could not start. */
+  /** Why it failed, or that it has not been calculated. */
   message?: string;
   /** When the newest run was created. */
   startedAt?: string;
 }
 
-const NOT_RUN_MESSAGE =
-  'The simulation service could not start this report on the current model version.';
+/** What a report with no run says: nothing has calculated it, so nothing failed. */
+export const NOT_RUN_MESSAGE =
+  'This report has not been calculated yet, on this or any earlier model version.';
 const MISSING_RESULT_MESSAGE = 'The report finished without a result.';
 const FAILED_MESSAGE = 'The calculation failed.';
 
 /**
- * An economy report read by its ID, as the report's page shows it. Read
- * that way, a report with no run is one the simulation service could not
- * start (the read starts the first run of any other), so it reads as
- * failed.
+ * An economy report read by its ID, as the report's page shows it. A
+ * report with no run (one the one-time migration created) has not been
+ * calculated, since reading starts no run: it reads as an error that says
+ * so.
  */
 export function economyReportState(
   report: Pick<V2EconomyReportItem, 'status' | 'run' | 'result'>
@@ -314,7 +315,7 @@ const yearsWith = (run: V2BudgetWindowRun | null, status: V2ReportStatus) =>
 /**
  * A budget-window report in the shape the budget-window views read (the
  * v1 route's response): computing until every year has succeeded, then
- * its result; failed when its run failed, or could not start.
+ * its result; an error when its run failed, or it has not been calculated.
  */
 export function budgetWindowResponse(report: V2BudgetWindowReportItem): BudgetWindowResponse {
   const { run } = report;

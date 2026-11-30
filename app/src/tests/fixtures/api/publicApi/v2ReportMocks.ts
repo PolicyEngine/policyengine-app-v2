@@ -8,7 +8,7 @@ import type {
 } from '@/api/v2Reports';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
-/** An API v1 economy report, run for 2026 in California. */
+/** An API v2 economy report, run for 2026 in California. */
 export const V2_ECONOMY_REPORT_ID = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 /** The budget window of the same comparison, 2026 to 2028. */
 export const V2_BUDGET_WINDOW_REPORT_ID = '7a2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e';
@@ -25,7 +25,7 @@ export const V2_BUDGET_WINDOW_RUN_ID = '6b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0d';
 /** The simulation runs the report's run compared. */
 export const V2_BASELINE_SIMULATION_RUN_ID = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
 export const V2_REFORM_SIMULATION_RUN_ID = '0b1c2d3e-4f5a-4b6c-9d8e-9f0a1b2c3d4e';
-/** The PolicyEngine.py version the report ran on. */
+/** The .py version the report ran on. */
 export const V2_POLICYENGINE_VERSION = '4.18.11';
 /** The country package version the report ran on. */
 export const V2_COUNTRY_PACKAGE_VERSION = '1.420.0';

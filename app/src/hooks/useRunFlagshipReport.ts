@@ -98,8 +98,8 @@ export function useRunFlagshipReport() {
        * made, as the reform store answered them. The run reuses
        * `policyId`, the v1 policy, rather than creating it again; without
        * one (a reform saved only as a v2 policy) it creates it. Only
-       * `policyId` is passed on: `v2PolicyId` is accepted for a run on the
-       * v2 routes, which does not exist yet.
+       * `policyId` is passed on so far: the run on the v2 routes still
+       * creates its reform's v2 policy rather than reuse `v2PolicyId`.
        */
       reformPolicies?: Pick<Reform, 'policyId' | 'v2PolicyId'>;
       /** A state or congressional district ("state/ca"); the whole country when unset. */

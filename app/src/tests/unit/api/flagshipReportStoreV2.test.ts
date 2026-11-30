@@ -92,6 +92,34 @@ describe('ApiV2FlagshipReportStore', () => {
     });
   });
 
+  test('given a saved report moved onto a v2 report then the row names it and no v1 report', async () => {
+    // Given: a row that named its v1 report, as a transfer finds it
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      provisions: newV2Report.provisions,
+      year: '2026',
+    });
+
+    // Then: API v2 refuses a row naming both, so the v1 report is cleared
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(call.body).toEqual({
+      report_id: V2_ECONOMY_REPORT_ID,
+      legacy_report_id: null,
+      validation: null,
+      last_run_at: expect.any(String),
+      provisions: provisionsToWire(newV2Report.provisions),
+    });
+    expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
   test('given rows of both kinds then findMine lists both, v2 and not yet migrated', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();

@@ -213,9 +213,9 @@ export interface RunReportBaseline {
   v2PolicyId?: string;
 }
 
-/** What a run on the v2 routes needs from the model catalog v3 loads on demand. */
+/** What a run on the v2 routes needs from the model catalog app v3 loads on demand. */
 export interface V2ReportRunContext {
-  /** The loaded catalog version (its PolicyEngine.py version and model); null until it loads. */
+  /** The loaded catalog version (its .py version and model); null until it loads. */
   catalog: V2CatalogReference | null | undefined;
   /** The country's regions as the catalog lists them (`economy_options.region`). */
   regions: readonly Pick<MetadataRegionEntry, 'name' | 'label' | 'type'>[];
@@ -470,6 +470,7 @@ export async function runFlagshipReport({
         baseline: requestedBaseline,
         accountReportStore,
         parameters,
+        savedReportId,
       },
       v2
     );
@@ -633,7 +634,7 @@ async function v2CustomBaseline(
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
- * version; API v1 deduplicates identical ones. The report is a v2
+ * version; API v2 deduplicates identical ones. The report is a v2
  * economy report for the year, in the region the catalog names by its
  * code, and a budget window asked for with the run is a budget-window
  * report of the same comparison, submitted after it. The window's
@@ -654,6 +655,7 @@ async function runV2FlagshipReport(
     baseline: requestedBaseline,
     accountReportStore,
     parameters,
+    savedReportId,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -729,11 +731,25 @@ async function runV2FlagshipReport(
     baselineReformId: comparison?.reformId ?? null,
   };
 
+  // A saved report moved onto this run (a transfer) keeps its record and
+  // its account link, now naming the v2 report and no v1 report.
+  const repointed = {
+    apiReportId: null,
+    reportId: economyReport.id,
+    provisions,
+    year: String(year),
+  };
   let link = economyReport.id;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
-    link = (await accountReportStore.create(record)).id;
+    link = savedReportId
+      ? (await accountReportStore.update(savedReportId, repointed)).id
+      : (await accountReportStore.create(record)).id;
     rememberAccountReportMeta(link, meta);
+  } else if (savedReportId) {
+    // The saved record must move, or it would still point at the old run.
+    await new LocalStorageFlagshipReportStore().update(savedReportId, repointed);
+    saveReportMeta(link, meta);
   } else {
     saveReportMeta(link, meta);
     // Best-effort: the run already succeeded, and the link opens without it.

@@ -30,7 +30,7 @@ function Loading() {
  * A report link on the v2 routes, opened by what it names:
  *
  * - `/{c}/report/{number}`, a v1 report output's number: the v1 report, as
- *   it shows today. API v1 keeps no record of which v2 report a v1 report
+ *   it shows today. API v2 keeps no record of which of its reports an API v1 report
  *   became, so a numbered link always opens its v1 report.
  * - A UUID that is a saved report's (`/v2/shared-reports`): the v2 report
  *   it names, with its owner's title and changes; one that names only a v1

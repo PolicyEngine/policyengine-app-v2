@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, type TrackedBill } from '@/api/billFeed';
@@ -8,13 +7,14 @@ import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
 import { useV2ReportYearEconomies } from '@/hooks/useV2Reports';
+import { economyRunStartedAt, runProgressStateOf } from '@/libs/calculations/runProgress';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { createReformPolicy, provisionParameters } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { calculationQueries } from '@/libs/queries/calculationQueries';
 import { selectV2Catalog } from '@/reducers/metadataReducer';
 import type { RootState } from '@/store';
-import type { RunStage } from '@/types/calculation';
+import type { CalcStatus, RunStage } from '@/types/calculation';
 
 /** How often a bill's run still computing is checked on. */
 const POLL_MS = 2000;
@@ -24,10 +24,12 @@ export interface BillEconomy {
   status: 'pending' | 'complete' | 'error';
   message?: string;
   queuePosition?: number;
-  /** 0–100 while pending: the calculation strategy's estimate from typical run times. */
+  /** 0–100 while pending: the highest value the run's bar reached at a poll. */
   progress?: number;
   /** The run's stage from the API while pending, when it reports one. */
   runStage?: RunStage;
+  /** When the run was first requested (epoch ms), while it computes. */
+  startedAt?: number;
   reformPolicyId?: string;
   baselinePolicyId?: string;
   year: string;
@@ -79,16 +81,7 @@ export function useV1BillEconomy(
 
   const reformPolicyId = policy.data === undefined ? undefined : String(policy.data);
   const baselinePolicyId = currentLawId ? String(currentLawId) : undefined;
-  // Progress is measured from when this page began waiting on the run.
-  const metadata = useMemo(
-    () => ({
-      calcId: `bill-${bill?.id}`,
-      calcType: 'societyWide' as const,
-      targetType: 'report' as const,
-      startedAt: Date.now(),
-    }),
-    [bill?.id, reformPolicyId]
-  );
+  const calcId = `bill-${bill?.id}`;
 
   const economy = useQuery({
     ...calculationQueries.forEconomyRun({
@@ -107,10 +100,19 @@ export function useV1BillEconomy(
         populationId: region,
         region,
         year,
-        calcId: metadata.calcId,
+        calcId,
         estimateByRegion: true,
       },
-      metadata,
+      // Built when each request is sent, from the run's cached status: a run
+      // still computing keeps its first request's start time, which its bar
+      // measures from, across polls and visits to the page; a new run, or one
+      // tried again after it failed, starts now.
+      metadata: (cached: CalcStatus | undefined) => ({
+        calcId,
+        calcType: 'societyWide' as const,
+        targetType: 'report' as const,
+        startedAt: economyRunStartedAt(cached),
+      }),
       pollIntervalMs: POLL_MS,
     }),
     enabled: enabled && !!reformPolicyId && !!baselinePolicyId,
@@ -136,6 +138,7 @@ export function useV1BillEconomy(
     queuePosition: economy.data?.queuePosition,
     progress: economy.data?.progress,
     runStage: economy.data?.runStage,
+    startedAt: runProgressStateOf(economy.data)?.startedAt,
     reformPolicyId,
     baselinePolicyId,
     year,
@@ -153,7 +156,7 @@ export function useV1BillEconomy(
 /**
  * A tracked bill's full results on the v2 routes: its provisions become a
  * `/v2/policies` policy of the loaded catalog version (deduplicated by
- * API v1), scored against current law in a v2 economy report for the
+ * API v2), scored against current law in a v2 economy report for the
  * bill's run year, in its region by catalog code. The report is submitted
  * once a page session and read again while it runs (as another year of a
  * report is, useV2ReportYearEconomies); a v2 report is not shared between

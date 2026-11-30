@@ -51,6 +51,7 @@ import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/
 import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import {
   loadProvisionsIntoDraft,
@@ -439,7 +440,7 @@ export default function ReformsPage() {
   ): Promise<{ year?: string; baselineRanReform?: boolean }> => {
     try {
       const summary = await queryClient.fetchQuery({
-        queryKey: ['v2-report-summary', countryId, reportId],
+        queryKey: v2ReportQueryKeys.summary(countryId, reportId),
         queryFn: () => fetchV2ReportSummary(countryId, reportId),
         staleTime: 60_000,
       });
@@ -1051,7 +1052,11 @@ export default function ReformsPage() {
               );
               if (missing.length > 0) {
                 setRerunMissingParameters(missing);
-                setReportToTransfer({ report, missingParameters: missing });
+                // Only a saved item that names a v1 report has one to transfer;
+                // a report run on the v2 routes shows the notice alone.
+                if (!readsV2Report(report)) {
+                  setReportToTransfer({ report, missingParameters: missing });
+                }
                 return;
               }
               // The same report on today's model: its reform as it ran, its

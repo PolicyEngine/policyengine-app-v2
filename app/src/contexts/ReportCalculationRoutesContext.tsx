@@ -3,9 +3,11 @@ import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 
 /**
  * Which routes the shown report's calculations are on, for the report's
- * sections that calculate more on their own (its budget window). A v2
- * report's page provides 'v2': its policies are v2 policies and its
- * region a catalog code, so its window is a v2 budget-window report.
+ * sections that calculate more on their own: its budget window, a
+ * nationwide report's districts and UK local areas. A v2 report's page,
+ * and the bill page on the v2 routes, provide 'v2': the policies are v2
+ * policies and the region a catalog code, so the window is a v2
+ * budget-window report, and no section sends them to a v1 calculation.
  * Everything else, including a v1 report shown on the v2 routes until it
  * is migrated, is 'v1', the default, and calculates as before.
  */

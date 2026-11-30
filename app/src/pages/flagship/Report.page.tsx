@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
+import { readsV2Report } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
@@ -10,15 +11,13 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
 import ReportView from '@/components/flagship/report/ReportView';
-import ReportYearSwitcher, {
-  ALL_YEARS,
-  type YearStatus,
-} from '@/components/flagship/report/ReportYearSwitcher';
+import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
@@ -46,6 +45,7 @@ import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import {
   isUntitledReform,
@@ -67,21 +67,6 @@ import type { CalcStartConfig } from '@/types/calculation';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { allSimulationsLoaded } from '@/utils/reportSimulations';
 
-/** A failed load at the top of the overview, in a dashed box. */
-function LeadError({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px dashed ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 /**
  * The budget-window years asked for on reports opened by a saved report's
  * link, kept for this page session only: the link opens the report for
@@ -100,8 +85,11 @@ interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
   /**
-   * On the v2 routes, a numbered link no v2 report was migrated from opens
-   * its v1 report with accounts too, until the one-time migration.
+   * On the v2 routes, a numbered link opens its API v1 report here with
+   * accounts too: API v2 keeps no record of which of its reports an API v1
+   * report became. A reader's saved row it finds may also name an API v2
+   * report, which the one-time migration linked; that row is offered no
+   * transfer (readsV2Report).
    */
   openNumberedLink?: boolean;
 }
@@ -267,6 +255,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
         estimateByRegion: true,
         // A failed run says so on its record, so Your reforms can say Failed.
         recordReportErrors: true,
+        // A run begun from Build, then opened again (or reloaded), keeps its clock.
+        startedAt: runStartedAt(meta?.createdAt, report.requestedAt),
         populations: {
           household1: null,
           household2: null,
@@ -275,7 +265,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
         },
       } as CalcStartConfig,
     ];
-  }, [report, simulations, householdReport]);
+  }, [report, simulations, householdReport, meta?.createdAt]);
 
   // A report whose record is complete opens from the results stored on
   // it: run again, each open would ask for the economy once more and
@@ -322,12 +312,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // A budget window's years. The run scored the first in full; another
   // year runs once it is opened, or with the rest from the All years view.
   // Blocked, the report shows its own year only: another would need a run.
-  const windowYears =
-    runsAllowed && meta?.budgetWindow && meta.budgetWindow.windowSize > 1 && report?.year
-      ? Array.from({ length: meta.budgetWindow.windowSize }, (_, index) =>
-          String(meta.budgetWindow!.startYear + index)
-        )
-      : [];
+  const windowYears = runsAllowed ? budgetWindowYears(meta?.budgetWindow, report?.year) : [];
   const reportYear = report?.year ?? '';
   const [view, setView] = useState<string | null>(null);
   // The years asked for keep running on the server after the page closes,
@@ -396,7 +381,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
 
-  const transferDialog = reportRecord && runsBlocked && (
+  // The transfer moves a saved item that names only a v1 report; a row the
+  // one-time migration linked to a v2 report is read through that report.
+  const transferDialog = reportRecord && runsBlocked && !readsV2Report(reportRecord) && (
     <SavedReportTransferDialog
       open={transferPutOffFor !== userReportId}
       onOpenChange={(open) => !open && setTransferPutOffFor(userReportId)}
@@ -553,8 +540,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
                 : undefined
             }
             expectedMs={getDurationForRegion(report?.countryId ?? 'us', region)}
-            // A run begun from Build, then opened again, keeps its clock.
-            startedAt={runStartedAt(meta?.createdAt, report?.requestedAt)}
+            // The run's start time as its cached status keeps it, which its
+            // progress at each poll is measured from.
+            startedAt={'metadata' in calcStatus ? calcStatus.metadata?.startedAt : undefined}
           />
         ) : (
           <RunLoading label="Loading report" />
@@ -578,24 +566,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const year = allYears || !windowYears.includes(shownView) ? reportYear : shownView;
   const otherYear = year !== reportYear;
   const yearEconomy = yearEconomies[year];
-  const statusByYear: Record<string, YearStatus> = Object.fromEntries(
-    windowYears.map((windowYear) => {
-      if (windowYear === reportYear) {
-        return [windowYear, output ? 'done' : 'computing'];
-      }
-      const economy = yearEconomies[windowYear];
-      return [
-        windowYear,
-        !economy
-          ? 'not-run'
-          : economy.status === 'complete'
-            ? 'done'
-            : economy.status === 'error'
-              ? 'error'
-              : 'computing',
-      ];
-    })
-  );
+  const statusByYear = windowYearStatuses(windowYears, reportYear, !!output, yearEconomies);
   const requestYears = (years: string[]) =>
     setRequestedYears((current) => [...new Set([...current, ...years])]);
   const selectView = (next: string) => {
@@ -623,10 +594,13 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
         />
       ) : (
         <RunProgress
+          // Each year's own bar, so one year's highest value never shows on another's.
+          key={year}
           title={`Calculating ${reportYearLabel(year, report?.countryId)}`}
           progress={yearEconomy?.progress}
           runStage={yearEconomy?.runStage}
           expectedMs={getDurationForRegion(report?.countryId ?? 'us', region)}
+          startedAt={yearEconomy?.startedAt}
         />
       )
     ) : undefined;

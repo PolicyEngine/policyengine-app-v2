@@ -27,6 +27,7 @@ import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Tabs, TabsContent, TabsList, TabsTrigger, Text, Title } from '@/components/ui';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportTabHistory } from '@/hooks/useReportTabHistory';
@@ -221,6 +222,8 @@ export default function ReportView({
   externalEstimates,
   externalEstimatesNote,
 }: ReportViewProps) {
+  // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
+  const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
@@ -477,6 +480,7 @@ export default function ReportView({
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
+                              calculationRoutes === 'v1' &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? US_DISTRICTS_COMPUTE_CARD_COPY
                             : undefined
