@@ -1854,4 +1854,122 @@ describe("calculateHousehold's year and plain values", () => {
       Object.getOwnPropertyDescriptor(body.household, "__proto__")?.value,
     ).toEqual({ group: { members: ["you"] } });
   });
+  /** A success whose household is `household`, as sim answers it. */
+  function succeededWith(household: Record<string, unknown>): Response {
+    return calculationAnswer("succeeded", {
+      result: {
+        household,
+        warnings: [],
+        spm_config: null,
+        spm_provenance: null,
+      },
+    });
+  }
+
+  async function calculatedHouseholdFor(
+    household: Record<string, unknown>,
+    answeredHousehold: Record<string, unknown>,
+  ) {
+    const api = fakeApiV2(
+      inOrder([submittedAnswer(), succeededWith(answeredHousehold)]),
+    );
+    const calculated = await api.calculator.calculateHousehold({
+      country: "us",
+      household,
+    });
+    return calculated.household;
+  }
+
+  test.each([["ETERNITY"], ["eternity"]])(
+    "given a value keyed by %s then the result keys it the same way, as /calculate did",
+    async (eternityKey) => {
+      // Given sim keys every plain value it is sent by the request's year
+      const household = situationWithPersonValues({
+        age: { 2026: 40 },
+        is_household_head: { [eternityKey]: true },
+      });
+      const answeredHousehold = {
+        people: {
+          you: { age: { 2026: 40 }, is_household_head: { 2026: true } },
+        },
+        households: {
+          your_household: {
+            members: ["you"],
+            household_net_income: { 2026: 44_210.5 },
+          },
+        },
+      };
+
+      // When
+      const calculatedHousehold = await calculatedHouseholdFor(
+        household,
+        answeredHousehold,
+      );
+
+      // Then
+      expect(calculatedHousehold).toEqual({
+        people: {
+          you: {
+            age: { 2026: 40 },
+            is_household_head: { [eternityKey]: true },
+          },
+        },
+        households: {
+          your_household: {
+            members: ["you"],
+            household_net_income: { 2026: 44_210.5 },
+          },
+        },
+      });
+    },
+  );
+
+  test("given a plain value then the result gives it plain, as /calculate did", async () => {
+    // Given
+    const household = situationWithPersonValues({ age: 40 });
+    const answeredHousehold = {
+      people: { you: { age: { 2026: 40 } } },
+      households: {
+        your_household: {
+          members: ["you"],
+          household_net_income: { 2026: 44_210.5 },
+        },
+      },
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(
+      (calculatedHousehold.people as Record<string, Record<string, unknown>>)
+        .you,
+    ).toEqual({ age: 40 });
+  });
+
+  test("given a result value not keyed by the request's year alone then it is left as sim answered it", async () => {
+    // Given
+    const household = situationWithPersonValues({
+      age: { 2026: 40 },
+      is_household_head: { ETERNITY: true },
+    });
+    const unexpectedlyKeyed = { 2026: true, 2027: true };
+    const answeredHousehold = {
+      people: {
+        you: { age: { 2026: 40 }, is_household_head: unexpectedlyKeyed },
+      },
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual(answeredHousehold);
+  });
 });
