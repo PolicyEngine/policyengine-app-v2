@@ -425,6 +425,29 @@ describe("POST /api/household/calculate", () => {
     });
   });
 
+  test("given a household whose values name several years then it answers 400 without calling API v2", async () => {
+    // Given
+    const householdOverTwoYears = {
+      people: { you: { age: { 2025: 40, 2026: 41 } } },
+      households: { your_household: { members: ["you"] } },
+    };
+
+    // When
+    const response = await householdCalculateRoute.POST(
+      dashboardRequest("/api/household/calculate", {
+        method: "POST",
+        body: { country: "us", household: householdOverTwoYears },
+      }),
+    );
+
+    // Then
+    expect(response.status).toBe(400);
+    const answer = await response.json();
+    expect(answer).toMatchObject({ status: "error", result: null });
+    expect(answer.message).toContain("several years");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test("given a browser request then API v2 gets the calculation as the website server's own request, without the browser's token or address", async () => {
     // When
     await householdCalculateRoute.POST(

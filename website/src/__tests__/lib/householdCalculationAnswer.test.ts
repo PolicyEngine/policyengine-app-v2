@@ -3,6 +3,7 @@ import {
   HouseholdCalculationFailedError,
   HouseholdCalculationRefusedError,
   HouseholdCalculationTimeoutError,
+  HouseholdSituationError,
   PublicApiUnavailableError,
   ROUTE_ERROR_HEADER,
   type CalculatedHousehold,
@@ -653,6 +654,42 @@ describe("householdCalculationAnswer", () => {
       expect.stringContaining(CALCULATION_ID),
     );
   });
+
+  test.each([
+    [
+      "values naming several years",
+      new HouseholdSituationError(
+        "The household's values and axes name several years (2025, 2026); a calculation covers one year.",
+        null,
+      ),
+    ],
+    [
+      "a value keyed by a day",
+      new HouseholdSituationError(
+        "people.you.employment_income is keyed by 2026-01-01, a period API v2 can't take.",
+        "people.you.employment_income",
+      ),
+    ],
+  ])(
+    "given a household the helper can't send as one year, with %s, then it answers 400 with the helper's message as the route's own error, without logging",
+    async (_label, situationError) => {
+      // When
+      const { response, logger } = await answerFor(situationError);
+
+      // Then
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        status: "error",
+        message: situationError.message,
+        result: null,
+      });
+      expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
+      expect(response.headers.get("access-control-allow-origin")).toBe(
+        DASHBOARD_ORIGIN,
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
 
   test("given API v2 can't be called then it answers with the forwarder's status and message", async () => {
     // Given
