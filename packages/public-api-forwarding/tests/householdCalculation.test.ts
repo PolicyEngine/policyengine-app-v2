@@ -1543,6 +1543,7 @@ describe("calculateHousehold's year and plain values", () => {
     ["a year whose value is an object", { 2026: { "2026-01": 4_000 } }],
     ["a year whose value is a list", { 2026: [1, 2] }],
     ["the eternity period whose value is an object", { ETERNITY: { a: 1 } }],
+    ["the eternity period whose value is a list", { ETERNITY: [true] }],
   ])(
     "given a value keyed by %s then it throws HouseholdSituationError naming the value",
     async (_description, employmentIncome) => {
@@ -1828,9 +1829,21 @@ describe("calculateHousehold's year and plain values", () => {
     },
   );
 
-  test("given axes of null then the request has no axes", async () => {
-    // Given
+  test("given axes of null then the request sends empty axes, so the household is calculated with axes as /calculate did", async () => {
+    // Given API v1's /calculate counted a household with an axes key,
+    // even null, as one with axes, and so does sim
     const household = { ...US_SITUATION, axes: null };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect((body as Record<string, unknown>).axes).toEqual([]);
+  });
+
+  test("given axes of undefined then the request has no axes", async () => {
+    // Given
+    const household = { ...US_SITUATION, axes: undefined };
 
     // When
     const body = await submittedBodyFor(household);
@@ -2404,5 +2417,86 @@ describe("calculateHousehold's year and plain values", () => {
 
     // Then
     expect(resultAxes).toBe("not a list");
+  });
+  test("given null under a month and under the eternity period then they are sent", async () => {
+    // Given
+    const household = situationWithPersonValues({
+      age: { 2026: 40 },
+      employment_income: { "2026-01": null, "2026-02": 4_000 },
+      is_blind: { ETERNITY: null },
+    });
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(
+      (body.household.people as Record<string, Record<string, unknown>>).you,
+    ).toEqual({
+      age: 40,
+      employment_income: { "2026-01": null, "2026-02": 4_000 },
+      is_blind: null,
+    });
+  });
+
+  test.each([
+    ["an axis that isn't an object", [["not an axis"]]],
+    ["a group that isn't a list", ["not a group"]],
+  ])(
+    "given sim answers %s then it is left as sim answered it",
+    async (_description, answeredAxes) => {
+      // When
+      const resultAxes = await resultAxesFor(
+        [[twoPointAxis("employment_income")]],
+        answeredAxes,
+      );
+
+      // Then
+      expect(resultAxes).toEqual(answeredAxes);
+    },
+  );
+
+  test("given axes that can't be written as JSON then the calculation still resolves", async () => {
+    // Given axes only a JavaScript caller can give
+    const household = { ...US_SITUATION, axes: () => [] };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      CALCULATED_US_SITUATION,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual(CALCULATED_US_SITUATION);
+  });
+
+  test("given the caller changes an axis period during the calculation then the result has the period it was sent with", async () => {
+    // Given a caller that changes its axes while the calculation runs
+    const callerAxis: Record<string, unknown> = twoPointAxis(
+      "employment_income",
+      { period: 2026 },
+    );
+    const household = { ...US_SITUATION, axes: [[callerAxis]] };
+    const api = fakeApiV2((request) => {
+      if (request.method === "POST") {
+        return submittedAnswer();
+      }
+      callerAxis.period = 1999;
+      return succeededWith({
+        ...CALCULATED_US_SITUATION,
+        axes: [[twoPointAxis("employment_income", { period: "2026" })]],
+      });
+    });
+
+    // When
+    const calculated = await api.calculator.calculateHousehold({
+      country: "us",
+      household,
+    });
+
+    // Then
+    expect(calculated.household.axes).toEqual([
+      [twoPointAxis("employment_income", { period: 2026 })],
+    ]);
   });
 });
