@@ -1538,6 +1538,8 @@ describe("calculateHousehold's year and plain values", () => {
     ["a year after 2200", { 2300: 50_000 }],
     ["a year before 1900", { 1850: 50_000 }],
     ["a month after 2200", { "2300-01": 4_000 }],
+    ["a month whose value is an object", { "2026-01": { amount: 4_000 } }],
+    ["a month whose value is a list", { "2026-01": [4_000] }],
   ])(
     "given a value keyed by %s then it throws HouseholdSituationError naming the value",
     async (_description, employmentIncome) => {
@@ -2124,7 +2126,7 @@ describe("calculateHousehold's year and plain values", () => {
     expect(calculatedHousehold).toEqual(answeredHousehold);
   });
 
-  test("given only plain values then the result gives them back under the current year's keys", async () => {
+  test("given only plain values that sim keyed by the current year then the result gives them back plain", async () => {
     // Given the request's year is the current one, 2027
     const api = fakeApiV2(
       inOrder([
@@ -2171,5 +2173,128 @@ describe("calculateHousehold's year and plain values", () => {
     expect(Object.getOwnPropertyDescriptor(people, "__proto__")?.value).toEqual(
       { age: { 2026: 40 }, is_household_head: { ETERNITY: true } },
     );
+  });
+  test("given an axis sim dropped as deprecated then the result has no axes, as /calculate did", async () => {
+    // Given sim drops an axis naming a deprecated variable, and the axes
+    // with it when no group is left
+    const household = {
+      ...US_SITUATION,
+      axes: [
+        [
+          {
+            name: "medical_out_of_pocket_expenses",
+            count: 3,
+            min: 0,
+            max: 2,
+            period: 2026,
+          },
+        ],
+      ],
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      CALCULATED_US_SITUATION,
+    );
+
+    // Then
+    expect(calculatedHousehold).not.toHaveProperty("axes");
+  });
+
+  test("given sim dropped one axis group then the result has the groups sim kept, in the caller's form", async () => {
+    // Given
+    const household = {
+      ...US_SITUATION,
+      axes: [
+        [{ name: "employment_income", count: 2, min: 0, max: 1, period: 2026 }],
+        [{ name: "medical_out_of_pocket_expenses", count: 5, min: 0, max: 4 }],
+        [{ name: "age", count: 2, min: 30, max: 31 }],
+      ],
+    };
+    const answeredHousehold = {
+      ...CALCULATED_US_SITUATION,
+      axes: [
+        [
+          {
+            max: 1,
+            min: 0,
+            name: "employment_income",
+            count: 2,
+            period: "2026",
+          },
+        ],
+        [{ name: "age", count: 2, min: 30, max: 31, period: "2026" }],
+      ],
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold.axes).toEqual([
+      [{ name: "employment_income", count: 2, min: 0, max: 1, period: 2026 }],
+      [{ name: "age", count: 2, min: 30, max: 31 }],
+    ]);
+  });
+
+  test("given the caller's axes are null then the result's axes are null, as /calculate did", async () => {
+    // Given
+    const household = { ...US_SITUATION, axes: null };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      CALCULATED_US_SITUATION,
+    );
+
+    // Then
+    expect(calculatedHousehold.axes).toBeNull();
+  });
+
+  test("given an axis with a function in it then the finished calculation still resolves", async () => {
+    // Given an axis only a JavaScript caller can build
+    const household = {
+      ...US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 2,
+            min: 0,
+            max: 1,
+            label: () => "income",
+          },
+        ],
+      ],
+    };
+    const answeredHousehold = {
+      ...CALCULATED_US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 2,
+            min: 0,
+            max: 1,
+            period: "2026",
+          },
+        ],
+      ],
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold.axes).toEqual([
+      [{ name: "employment_income", count: 2, min: 0, max: 1 }],
+    ]);
   });
 });
