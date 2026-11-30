@@ -879,6 +879,72 @@ describe('SocietyWideCalcStrategy', () => {
       expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_000);
     });
 
+    it('given a poll that reports no stage then the bar stays on the run’s last measured stage', () => {
+      // Given - a poll 200 s into the measured stage; this browser asked a second ago
+      const metadata = requestedBeforeAnswer(1_000);
+      const measuredPoll = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+          elapsed_seconds: 280,
+          stage_elapsed_seconds: 200,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next answer has the server's times but not the stage or its range
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: 282,
+          stage_elapsed_seconds: 202,
+          stage_expected_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        measuredPoll
+      );
+
+      // Then - 10 + 79 × (202 / 240 × 85) / 95 ≈ 69.5, not the whole run's clock
+      // (282 of 300 s, about 80%)
+      expect(result.progress).toBeCloseTo(69.49, 1);
+    });
+
+    it('given a poll without the plan’s figures then the run keeps its 90th percentile', () => {
+      // Given - a poll in the measured stage
+      const metadata = requestedBeforeAnswer(1_000);
+      const measuredPoll = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_SIMULATING_RESPONSE_FIELDS },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the worker reports a stage the plan lacks: the stage and elapsed times alone
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'outputs',
+          elapsed_seconds: 152,
+          stage_elapsed_seconds: 1,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        measuredPoll
+      );
+
+      // Then
+      expect(result.runStage?.expectedDurationP90Ms).toBe(MEASURED_RUN_P90_MS);
+    });
+
     it('given the last poll is of another run then its submission time does not carry over', () => {
       // Given - the run failed and was tried again
       const previous = mockComputingSocietyWideStatus({

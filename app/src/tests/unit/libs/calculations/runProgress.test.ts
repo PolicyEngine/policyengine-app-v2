@@ -5,6 +5,7 @@ import {
   highestProgressAtPoll,
   runElapsedMs,
   runProgressAt,
+  runStageAtPoll,
   serverRunTimingOf,
 } from '@/libs/calculations/runProgress';
 import {
@@ -359,5 +360,55 @@ describe('runElapsedMs', () => {
 
     // Then
     expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(5_000);
+  });
+});
+
+describe('runStageAtPoll', () => {
+  const LAST_STAGE_STARTED_AT = runTimeAfter(30_000);
+  const SUBMITTED_AT = runTimeAfter(1_000);
+  const lastMeasuredStage = measuredSimulatingStage(LAST_STAGE_STARTED_AT, SUBMITTED_AT);
+
+  test('given a poll in the same stage without its measured times then the stage keeps them', () => {
+    // When - the answer carries the stage and its range alone
+    const runStage = runStageAtPoll(
+      { stage: 'simulating', floor: lastMeasuredStage.floor, max: lastMeasuredStage.max },
+      lastMeasuredStage
+    );
+
+    // Then
+    expect(runStage).toEqual(lastMeasuredStage);
+  });
+
+  test('given a poll in a new stage then the last stage’s range and times do not carry over', () => {
+    // Given
+    const outputsStage = {
+      stage: 'outputs',
+      floor: 90,
+      max: 99,
+      stageStartedAt: runTimeAfter(200_000),
+      stageExpectedMs: 20_000,
+    };
+
+    // When
+    const runStage = runStageAtPoll(outputsStage, lastMeasuredStage);
+
+    // Then - the new stage, with the run's submission and typical lengths
+    expect(runStage).toEqual({
+      ...outputsStage,
+      submittedAt: SUBMITTED_AT,
+      expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+      expectedDurationP90Ms: MEASURED_RUN_P90_MS,
+    });
+  });
+
+  test('given a last stage without measured times then a poll without a stage keeps nothing of it', () => {
+    // Given - a default plan's stage, as before the server measured anything
+    const lastStage = { stage: 'simulating', floor: 5, max: 96 };
+
+    // When
+    const runStage = runStageAtPoll(undefined, lastStage);
+
+    // Then
+    expect(runStage).toBeUndefined();
   });
 });
