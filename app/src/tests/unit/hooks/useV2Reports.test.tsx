@@ -62,8 +62,11 @@ const windowStartedAgain = () =>
  * Wraps a hook in a query client and, when given, the routes the shown
  * report is on and the budget-window report the page shows.
  */
-function wrapperFor(routes?: 'v1' | 'v2', windowReportId: string | null = null) {
-  const queryClient = testQueryClient();
+function wrapperFor(
+  routes?: 'v1' | 'v2',
+  windowReportId: string | null = null,
+  queryClient = testQueryClient()
+) {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <V2BudgetWindowContext.Provider value={windowReportId}>
@@ -518,6 +521,89 @@ describe('trying failed v2 reports again', () => {
         reform: { policy_id: V2_REFORM_POLICY_ID },
       },
     ]);
+  });
+
+  test("given trying again answers another report then the page's window is left as it was", async () => {
+    // Given: API v2 finds or makes another report for the same request (its key changed)
+    const OTHER_WINDOW_ID = '9c4e5f6a-7b8c-4d9e-a0f1-2b3c4d5e6f7a';
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(failedWindow())),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemEnvelope(v2BudgetWindowReport({ id: OTHER_WINDOW_ID })), 201),
+    });
+    const statusesShown: Array<string | undefined> = [];
+    const { result } = renderHook(
+      () => {
+        const window = useBudgetWindow(
+          'us',
+          V2_REFORM_POLICY_ID,
+          V2_CURRENT_LAW_POLICY_ID,
+          WINDOW,
+          { enabled: true }
+        );
+        statusesShown.push(window.data?.status);
+        return window;
+      },
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When
+    await act(() => result.current.refetch());
+
+    // Then: the other report is never shown as the page's window
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+    expect(result.current.data?.status).toBe('error');
+    expect(statusesShown).not.toContain('computing');
+  });
+
+  test('given a failed window still read while its years finish then it reads as failed throughout, not as calculating', async () => {
+    // Given: 2028 failed while 2026 still runs, so the window is read again
+    let reads = 0;
+    let finishRead = () => {};
+    const failedWhileRunning = v2BudgetWindowReport({
+      status: 'failed',
+      run: v2BudgetWindowRun({
+        status: 'failed',
+        error_message: '2028 failed',
+        years: [
+          v2BudgetWindowYear(2026, { status: 'running', completed_at: null }),
+          v2BudgetWindowYear(2027),
+          v2BudgetWindowYear(2028, { status: 'failed', error_message: '2028 failed' }),
+        ],
+      }),
+    });
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: async () => {
+        reads += 1;
+        if (reads > 1) {
+          await new Promise<void>((resolve) => {
+            finishRead = resolve;
+          });
+        }
+        return jsonResponse(v2ItemEnvelope(failedWhileRunning));
+      },
+    });
+    const queryClient = testQueryClient();
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID, queryClient) }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When: the next read is under way
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: ['v2-report'] });
+    });
+    await waitFor(() => expect(reads).toBe(2));
+
+    // Then
+    expect(result.current.isFetching).toBe(false);
+    expect(result.current.data?.status).toBe('error');
+    act(() => finishRead());
   });
 
   test('given trying a failed window again fails on the server then it is sent once and the failure still shows', async () => {

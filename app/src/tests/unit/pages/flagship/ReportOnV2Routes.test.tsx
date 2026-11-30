@@ -500,6 +500,66 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(await screen.findByText('People gaining income')).toBeInTheDocument();
   });
 
+  test('given a finished year whose result cannot be read then it says the year could not be loaded, not calculated', async () => {
+    // Given
+    const user = userEvent.setup();
+    let readsOf2027 = 0;
+    const routes = budgetWindowPageRoutes(v2FinishedBudgetWindowReport);
+    stubPublicApiFetch({
+      ...routes,
+      [windowReportPath]: (url: URL) => {
+        if (url.searchParams.get('year') === '2027') {
+          readsOf2027 += 1;
+          if (readsOf2027 === 1) {
+            return jsonResponse(v2ErrorBody('Not found'), 404);
+          }
+        }
+        return routes[windowReportPath](url);
+      },
+    });
+    renderPage(
+      V2_BUDGET_WINDOW_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
+    );
+    await waitFor(() => expect(readsOf2027).toBe(1));
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
+
+    // Then
+    expect(await screen.findByText('Could not load 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Could not calculate 2027')).not.toBeInTheDocument();
+  });
+
+  test('given a window whose first year failed for a reason trying again cannot fix then it offers no Try again', async () => {
+    // Given
+    const refused = 'Economy failed (422): The reform sets a parameter the model does not have';
+    stubPublicApiFetch(
+      budgetWindowPageRoutes(() =>
+        v2BudgetWindowReport({
+          status: 'failed',
+          run: v2BudgetWindowRun({
+            status: 'failed',
+            error_message: refused,
+            years: [
+              v2BudgetWindowYear(2026, { status: 'failed', error_message: refused }),
+              v2BudgetWindowYear(2027, { status: 'failed', error_message: null }),
+              v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+            ],
+          }),
+        })
+      )
+    );
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('The reform could not be run')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   test('given a budget window with no run then it says it has not been calculated', async () => {
     // Given
     stubPublicApiFetch(
