@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
 import type { FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
+import {
+  MEASURED_STAGE_EXPECTED_MS,
+  measuredSimulatingStage,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 import type { RunStage } from '@/types/calculation';
 
@@ -150,6 +154,28 @@ describe('FlagshipReportPage, the bars of a budget window’s other years', () =
     // Then - 85% at the typical time, so about 43% at half of it
     expect(
       screen.getByRole('progressbar', { name: 'Calculating 2027, about 43%' })
+    ).toBeInTheDocument();
+  });
+
+  test('given another year in a measured stage then its bar follows the stage’s typical length', async () => {
+    // Given - the stage has run for its typical length; the year was first requested a second ago
+    const user = userEvent.setup();
+    const now = Date.now();
+    mockYearEconomies.mockReturnValue({
+      '2027': computingYear({
+        progress: 10,
+        runStage: measuredSimulatingStage(now - MEASURED_STAGE_EXPECTED_MS, now - 270_000),
+        startedAt: now - 1_000,
+      }),
+    });
+    renderPage();
+
+    // When
+    await openYear(user, '2027');
+
+    // Then - 10 + 79 × 85 / 95 ≈ 81%
+    expect(
+      screen.getByRole('progressbar', { name: 'Calculating 2027, about 81%' })
     ).toBeInTheDocument();
   });
 

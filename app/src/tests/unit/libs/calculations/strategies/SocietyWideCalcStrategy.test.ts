@@ -9,6 +9,16 @@ import {
 import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 import {
+  DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_RUN_EXPECTED_MS,
+  MEASURED_RUN_P90_MS,
+  MEASURED_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_STAGE_EXPECTED_MS,
+  MEASURED_STAGE_FLOOR,
+  MEASURED_STAGE_MAX,
+  MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
+import {
   FAILED_CALCULATION_ERROR,
   FAILED_REQUEST_ERRORS,
   mockComputingSocietyWideStatus,
@@ -754,6 +764,140 @@ describe('SocietyWideCalcStrategy', () => {
       expect(result.status).toBe('complete');
       expect(result.progress).toBeUndefined();
       expect(result.result).toBeDefined();
+    });
+  });
+
+  describe('the server’s measured times', () => {
+    /** When the browser receives the tests' answers. */
+    const ANSWER_RECEIVED_AT = Date.UTC(2026, 11, 1, 12, 0, 0);
+
+    /** A run first requested from this browser `elapsedMs` before the answer. */
+    const requestedBeforeAnswer = (elapsedMs: number) => ({
+      calcId: 'test-report',
+      calcType: 'societyWide' as const,
+      targetType: 'report' as const,
+      startedAt: ANSWER_RECEIVED_AT - elapsedMs,
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(ANSWER_RECEIVED_AT);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('given estimateByRegion and a measured plan then the run stage carries its times by the browser clock', () => {
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_SIMULATING_RESPONSE_FIELDS },
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.runStage).toEqual({
+        stage: 'simulating',
+        floor: MEASURED_STAGE_FLOOR,
+        max: MEASURED_STAGE_MAX,
+        submittedAt: ANSWER_RECEIVED_AT - 150_000,
+        stageStartedAt: ANSWER_RECEIVED_AT - 120_000,
+        stageExpectedMs: MEASURED_STAGE_EXPECTED_MS,
+        expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+        expectedDurationP90Ms: MEASURED_RUN_P90_MS,
+      });
+    });
+
+    it('given a measured stage then progress at the poll follows the stage’s typical length', () => {
+      // Given - the stage has run for its typical length; this browser asked a second ago
+      const response = {
+        ...mockSocietyWideComputingResponse(),
+        ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+        stage_elapsed_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+      };
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        response,
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH, 1);
+    });
+
+    it('given an earlier poll of the run measured an earlier submission then it is kept', () => {
+      // Given - the last poll's answer arrived sooner after the server sent it
+      const metadata = requestedBeforeAnswer(1_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: MEASURED_STAGE_FLOOR,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 150_400 },
+        metadata,
+      });
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_400);
+    });
+
+    it('given a poll without the server’s elapsed time then the run keeps its submission time', () => {
+      // Given
+      const metadata = requestedBeforeAnswer(1_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: MEASURED_STAGE_FLOOR,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 150_000 },
+        metadata,
+      });
+
+      // When - this answer carries the stage alone
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'simulating',
+          progress: 5,
+          progress_max: 96,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_000);
+    });
+
+    it('given the last poll is of another run then its submission time does not carry over', () => {
+      // Given - the run failed and was tried again
+      const previous = mockComputingSocietyWideStatus({
+        progress: 80,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 600_000 },
+        metadata: requestedBeforeAnswer(700_000),
+      });
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS },
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_000);
     });
   });
 });

@@ -20,6 +20,12 @@ import {
   UNREADABLE_MESSAGE,
   UNREADABLE_RESPONSE,
 } from '@/tests/fixtures/libs/calculations/polledRunMocks';
+import {
+  DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_STAGE_EXPECTED_MS,
+  MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
 
 describe('pollRun', () => {
   beforeEach(() => {
@@ -60,6 +66,34 @@ describe('pollRun', () => {
 
     // Then
     expect(run.progress).toBeCloseTo(clockProgress(elapsed, EXPECTED_MS));
+  });
+
+  test('given a measured stage then the progress follows the stage’s typical length', async () => {
+    // Given - the stage has run for its typical length; the run was sent a second ago
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const response = {
+      ...QUEUED_RESPONSE,
+      ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+      stage_elapsed_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+    };
+
+    // When
+    const run = await pollRun(async () => response, computingRun({ progress: 0 }), POLL_OPTIONS);
+
+    // Then
+    expect(run.progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH, 1);
+  });
+
+  test('given the job submitted before the run was sent then the clock runs from the submission', async () => {
+    // Given - another request submitted the job 150 s before this answer; the run was sent a second ago
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const response = { ...QUEUED_RESPONSE, ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS };
+
+    // When
+    const run = await pollRun(async () => response, computingRun({ progress: 0 }), POLL_OPTIONS);
+
+    // Then - held inside the stage's fixed range
+    expect(run.progress).toBeCloseTo(clockProgress(150_000, EXPECTED_MS));
   });
 
   test('given a reported stage then the clock is held inside it', async () => {

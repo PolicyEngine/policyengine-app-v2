@@ -2,6 +2,11 @@ import { act, render, screen } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import RunProgress, { runStageCaption } from '@/components/flagship/report/RunProgress';
 import { clockProgress, runProgressValue } from '@/libs/calculations/runProgress';
+import {
+  MEASURED_RUN_P90_MS,
+  MEASURED_STAGE_EXPECTED_MS,
+  measuredSimulatingStage,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
 
 describe('runProgressValue', () => {
   test('given no run stage then the time estimate is the value', () => {
@@ -162,5 +167,80 @@ describe('RunProgress', () => {
       />
     );
     expect(screen.getByText('Taking longer than usual; still calculating')).toBeInTheDocument();
+  });
+
+  describe('given the server’s measured times', () => {
+    /** The app's fixed estimate for a US nationwide run, which the server's times replace. */
+    const APP_ESTIMATE_MS = 6 * 60_000;
+
+    test('then the bar moves through the stage over the stage’s typical length', () => {
+      // Given - the stage has run for its typical length; this browser asked a second ago
+      const now = Date.now();
+      render(
+        <RunProgress
+          title="Calculating the nationwide results"
+          expectedMs={APP_ESTIMATE_MS}
+          progress={10}
+          runStage={measuredSimulatingStage(now - MEASURED_STAGE_EXPECTED_MS, now - 270_000)}
+          startedAt={now - 1_000}
+        />
+      );
+
+      // Then - 10 + 79 × 85 / 95 ≈ 81%
+      expect(screen.getByText(/· 81%/)).toBeInTheDocument();
+    });
+
+    test('then the elapsed time counts from the job’s submission', () => {
+      // Given - another reader's request submitted the job 2 minutes before this browser asked
+      const now = Date.now();
+      render(
+        <RunProgress
+          title="Calculating the nationwide results"
+          expectedMs={APP_ESTIMATE_MS}
+          progress={5}
+          runStage={{ stage: 'simulating', floor: 5, max: 96, submittedAt: now - 125_000 }}
+          startedAt={now - 5_000}
+        />
+      );
+
+      // Then
+      expect(screen.getByRole('status')).toHaveTextContent('2m 5s');
+    });
+
+    test('then a run past the app’s typical time but not its 90th percentile does not say it takes longer', () => {
+      // Given - submitted 6.5 minutes ago, in a stage the app has no caption for; the
+      // app's typical run is 6 minutes, the server's 90th percentile 7
+      const now = Date.now();
+      const submittedAt = now - (APP_ESTIMATE_MS + MEASURED_RUN_P90_MS) / 2;
+      render(
+        <RunProgress
+          title="Calculating the nationwide results"
+          expectedMs={APP_ESTIMATE_MS}
+          progress={50}
+          runStage={{ ...measuredSimulatingStage(now - 60_000, submittedAt), stage: undefined }}
+          startedAt={submittedAt}
+        />
+      );
+
+      // Then
+      expect(screen.queryByText(/longer than usual/)).not.toBeInTheDocument();
+    });
+
+    test('then a run past its 90th percentile says it takes longer than usual, with its stage', () => {
+      // Given - submitted 8 minutes ago; typically 5, 7 at the 90th percentile
+      const now = Date.now();
+      render(
+        <RunProgress
+          title="Calculating the nationwide results"
+          expectedMs={APP_ESTIMATE_MS}
+          progress={50}
+          runStage={measuredSimulatingStage(now - 60_000, now - 8 * 60_000)}
+          startedAt={now - 8 * 60_000}
+        />
+      );
+
+      // Then
+      expect(screen.getByText('Running the regions; taking longer than usual')).toBeInTheDocument();
+    });
   });
 });

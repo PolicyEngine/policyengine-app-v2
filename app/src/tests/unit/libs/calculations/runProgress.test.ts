@@ -3,9 +3,20 @@ import {
   clockProgress,
   economyRunStartedAt,
   highestProgressAtPoll,
+  runElapsedMs,
   runProgressAt,
+  serverRunTimingOf,
 } from '@/libs/calculations/runProgress';
 import {
+  DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_RUN_EXPECTED_MS,
+  MEASURED_RUN_P90_MS,
+  MEASURED_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_STAGE_EXPECTED_MS,
+  MEASURED_STAGE_MAX,
+  MEASURED_STAGE_PROGRESS_AT_HALF_ITS_LENGTH,
+  MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
+  measuredSimulatingStage,
   mockFailedEconomyStatus,
   mockPendingEconomyStatus,
   QUEUED_STAGE,
@@ -162,5 +173,191 @@ describe('economyRunStartedAt', () => {
 
   test('given no run yet then it starts now', () => {
     expect(economyRunStartedAt(undefined, NOW)).toBe(NOW);
+  });
+});
+
+describe('serverRunTimingOf', () => {
+  // When the browser received the server's answer.
+  const ANSWER_RECEIVED_AT = runTimeAfter(30_000);
+
+  test('given a measured plan then the server times become times by the browser clock', () => {
+    // When
+    const timing = serverRunTimingOf(MEASURED_SIMULATING_RESPONSE_FIELDS, ANSWER_RECEIVED_AT);
+
+    // Then - the answer's arrival less each elapsed time; durations in milliseconds
+    expect(timing).toEqual({
+      submittedAt: ANSWER_RECEIVED_AT - 150_000,
+      stageStartedAt: ANSWER_RECEIVED_AT - 120_000,
+      stageExpectedMs: MEASURED_STAGE_EXPECTED_MS,
+      expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+      expectedDurationP90Ms: MEASURED_RUN_P90_MS,
+    });
+  });
+
+  test('given a default plan then only the elapsed times are read', () => {
+    // When
+    const timing = serverRunTimingOf(DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS, ANSWER_RECEIVED_AT);
+
+    // Then
+    expect(timing).toEqual({
+      submittedAt: ANSWER_RECEIVED_AT - 150_000,
+      stageStartedAt: ANSWER_RECEIVED_AT - 120_000,
+    });
+  });
+
+  test('given an answer without the server times then there is no timing', () => {
+    expect(serverRunTimingOf({}, ANSWER_RECEIVED_AT)).toEqual({});
+  });
+
+  test('given unusable server times then each is left out', () => {
+    // Given - a negative elapsed time, a typical length of 0, which cannot time
+    // a stage, and values that are not finite numbers
+    const unusable = {
+      elapsed_seconds: -1,
+      stage_elapsed_seconds: Number.POSITIVE_INFINITY,
+      stage_expected_seconds: 0,
+      expected_duration_seconds: Number.NaN,
+      expected_duration_p90_seconds: '420' as unknown as number,
+    };
+
+    // Then
+    expect(serverRunTimingOf(unusable, ANSWER_RECEIVED_AT)).toEqual({});
+  });
+});
+
+describe('runProgressAt in a measured stage', () => {
+  // The stage started 30 s into the run; the job was submitted 1 s into it.
+  const STAGE_STARTED_AT = runTimeAfter(30_000);
+  const SUBMITTED_AT = runTimeAfter(1_000);
+  const measuredRun = {
+    startedAt: RUN_STARTED_AT,
+    runStage: measuredSimulatingStage(STAGE_STARTED_AT, SUBMITTED_AT),
+  };
+
+  test('given half the stage’s typical length then the bar is that far along the stage’s curve', () => {
+    // When
+    const progress = runProgressAt(
+      measuredRun,
+      STAGE_STARTED_AT + MEASURED_STAGE_EXPECTED_MS / 2,
+      TYPICAL_RUN_ESTIMATE
+    );
+
+    // Then
+    expect(progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_HALF_ITS_LENGTH, 1);
+  });
+
+  test('given the stage’s typical length then the bar is near the stage’s ceiling', () => {
+    // When
+    const progress = runProgressAt(
+      measuredRun,
+      STAGE_STARTED_AT + MEASURED_STAGE_EXPECTED_MS,
+      TYPICAL_RUN_ESTIMATE
+    );
+
+    // Then
+    expect(progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH, 1);
+  });
+
+  test('given a stage taking far longer than usual then the bar waits just below its ceiling', () => {
+    // When
+    const progress = runProgressAt(
+      measuredRun,
+      STAGE_STARTED_AT + 10 * MEASURED_STAGE_EXPECTED_MS,
+      TYPICAL_RUN_ESTIMATE
+    );
+
+    // Then
+    expect(progress).toBeGreaterThan(MEASURED_STAGE_MAX - 1);
+    expect(progress).toBeLessThan(MEASURED_STAGE_MAX);
+  });
+
+  test('given a measured stage then the app’s fixed duration does not time the bar', () => {
+    // Given
+    const now = STAGE_STARTED_AT + MEASURED_STAGE_EXPECTED_MS / 2;
+
+    // When
+    const withTheTypicalRun = runProgressAt(measuredRun, now, TYPICAL_RUN_ESTIMATE);
+    const withAMinuteRun = runProgressAt(measuredRun, now, { expectedMs: 60_000 });
+
+    // Then
+    expect(withAMinuteRun).toBe(withTheTypicalRun);
+  });
+
+  test('given a highest value above the measured stage’s position then the bar keeps it', () => {
+    // When
+    const progress = runProgressAt(
+      { ...measuredRun, highestProgress: 60 },
+      STAGE_STARTED_AT + MEASURED_STAGE_EXPECTED_MS / 2,
+      TYPICAL_RUN_ESTIMATE
+    );
+
+    // Then
+    expect(progress).toBe(60);
+  });
+});
+
+describe('runProgressAt with the server’s times and no measured stage', () => {
+  test('given the job submitted before this browser’s first request then the clock runs from the submission', () => {
+    // Given - another reader's request submitted the job half a typical run ago
+    const state = {
+      startedAt: RUN_STARTED_AT,
+      runStage: { ...SIMULATING_STAGE, submittedAt: runTimeAfter(-TYPICAL_RUN_MS / 2) },
+    };
+
+    // When
+    const progress = runProgressAt(state, RUN_STARTED_AT, TYPICAL_RUN_ESTIMATE);
+
+    // Then
+    expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS / 2, TYPICAL_RUN_MS));
+  });
+
+  test('given the job submitted after the first request then the clock runs from the first request', () => {
+    // Given
+    const state = {
+      startedAt: RUN_STARTED_AT,
+      runStage: { ...SIMULATING_STAGE, submittedAt: runTimeAfter(2_000) },
+    };
+
+    // When
+    const progress = runProgressAt(state, runTimeAfter(TYPICAL_RUN_MS / 2), TYPICAL_RUN_ESTIMATE);
+
+    // Then
+    expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS / 2, TYPICAL_RUN_MS));
+  });
+
+  test('given the server’s expected duration without a stage’s then it times the clock in place of the app’s', () => {
+    // Given - the server's typical run is twice the app's
+    const state = {
+      startedAt: RUN_STARTED_AT,
+      runStage: { ...SIMULATING_STAGE, expectedDurationMs: 2 * TYPICAL_RUN_MS },
+    };
+
+    // When
+    const progress = runProgressAt(state, runTimeAfter(TYPICAL_RUN_MS), TYPICAL_RUN_ESTIMATE);
+
+    // Then
+    expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS, 2 * TYPICAL_RUN_MS));
+  });
+});
+
+describe('runElapsedMs', () => {
+  test('given no server times then the elapsed time is since the first request', () => {
+    expect(runElapsedMs({ startedAt: RUN_STARTED_AT }, runTimeAfter(5_000))).toBe(5_000);
+  });
+
+  test('given the job submitted before the first request then the elapsed time is since the submission', () => {
+    // Given
+    const state = { startedAt: RUN_STARTED_AT, runStage: { submittedAt: runTimeAfter(-120_000) } };
+
+    // Then
+    expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(125_000);
+  });
+
+  test('given the job submitted after the first request then the elapsed time is since the first request', () => {
+    // Given
+    const state = { startedAt: RUN_STARTED_AT, runStage: { submittedAt: runTimeAfter(1_500) } };
+
+    // Then
+    expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(5_000);
   });
 });
