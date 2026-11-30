@@ -6,6 +6,7 @@ import {
   fetchV2Report,
   fetchV2ReportSummary,
   fetchV2WindowYear,
+  isV2ReportCalculating,
   isV2ReportRunning,
   submitV2BudgetWindowReport,
   submitV2EconomyReport,
@@ -102,18 +103,21 @@ export interface V2ReportData {
 
 /**
  * The read every view of one report shares (the page, and the
- * budget-window views of a budget window's page): read again while its
- * run calculates, a budget window as often as on v1.
+ * budget-window views of a budget window's page): read again while it
+ * calculates, a budget window as often as on v1 (`pollIntervalMs`
+ * overrides both).
  */
-const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs: number) => ({
+const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: number) => ({
   queryKey: v2ReportQueryKeys.report(countryId, reportId),
   queryFn: () => fetchV2Report(countryId, reportId),
   refetchInterval: (query: { state: { data?: V2ReportItem } }) => {
     const report = query.state.data;
-    if (!report || !isV2ReportRunning(report)) {
+    if (!report || !isV2ReportCalculating(report)) {
       return false;
     }
-    return report.kind === 'budget_window' ? BUDGET_WINDOW_POLL_MS : pollIntervalMs;
+    return (
+      pollIntervalMs ?? (report.kind === 'budget_window' ? BUDGET_WINDOW_POLL_MS : ECONOMY_POLL_MS)
+    );
   },
   retry: retryUnlessMissing,
   staleTime: 30_000,
@@ -128,7 +132,7 @@ const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs: numb
 export function useV2Report(
   countryId: string,
   reportId: string | undefined,
-  { pollIntervalMs = ECONOMY_POLL_MS }: { pollIntervalMs?: number } = {}
+  { pollIntervalMs }: { pollIntervalMs?: number } = {}
 ): V2ReportData {
   const query = useQuery({
     ...v2ReportQuery(countryId, reportId ?? '', pollIntervalMs),
@@ -172,7 +176,7 @@ export function useV2BudgetWindow(
 ) {
   const queryClient = useQueryClient();
   const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
-    ...v2ReportQuery(countryId, windowReportId ?? '', ECONOMY_POLL_MS),
+    ...v2ReportQuery(countryId, windowReportId ?? ''),
     enabled: enabled && !!windowReportId,
     select: windowResponse,
   });
@@ -186,6 +190,9 @@ export function useV2BudgetWindow(
     if (!request) {
       return query.refetch();
     }
+    // A read still under way on the same key would be answered instead of
+    // the submission.
+    await queryClient.cancelQueries({ queryKey });
     try {
       return await queryClient.fetchQuery({
         queryKey,
@@ -199,6 +206,14 @@ export function useV2BudgetWindow(
     }
   };
   return { ...query, refetch };
+}
+
+/** One year of a budget window's report, as the page shows it. */
+export interface V2WindowYearEconomy extends ReportYearEconomy {
+  /** Where the year stands, as the page's own year shows it; none without a window. */
+  state: V2EconomyReportState | undefined;
+  /** Why the year's result could not be read, when its run succeeded but the read failed. */
+  readError: Error | null;
 }
 
 /**
@@ -220,7 +235,7 @@ export function useV2WindowYearEconomies({
   window: V2BudgetWindowReportItem | undefined;
   years: string[];
   retryWindow: () => void;
-}): Record<string, ReportYearEconomy> {
+}): Record<string, V2WindowYearEconomy> {
   const runId = windowReport?.run?.id ?? null;
   const results = useQueries({
     queries: years.map((year) => ({
@@ -242,7 +257,8 @@ export function useV2WindowYearEconomies({
   return Object.fromEntries(
     years.map((year, index) => {
       const query = results[index];
-      const unread = query.isError && !query.data;
+      const readError = query.isError && !query.data ? (query.error as Error) : null;
+      const unread = !!readError;
       const state = windowReport
         ? windowYearState(windowReport, Number(year), query.data)
         : undefined;
@@ -253,8 +269,10 @@ export function useV2WindowYearEconomies({
         {
           output: state?.output ?? null,
           status,
-          message: unread ? (query.error as Error).message : state?.message,
+          message: readError ? readError.message : state?.message,
           startedAt: Number.isFinite(startedAt) ? startedAt : undefined,
+          state,
+          readError,
           retry: () => {
             if (unread) {
               void query.refetch();

@@ -158,10 +158,10 @@ export function useV1BillEconomy(
  * `/v2/policies` policy of the loaded catalog version (deduplicated by
  * API v2), scored against current law in a v2 economy report for the
  * bill's run year, in its region by catalog code. The report is submitted
- * once a page session and read again while it runs (as another year of a
- * report is, useV2ReportYearEconomies); a v2 report is not shared between
- * readers, so each session that asks submits its own, reusing the
- * simulations' runs the simulation service already has.
+ * once a page session and read again while it runs
+ * (useV2ReportYearEconomies); API v2 finds an identical report by what it
+ * compares, so each session that asks joins the same report and its run,
+ * unless that run failed.
  */
 export function useV2BillEconomy(
   bill: BillForEconomy | undefined,

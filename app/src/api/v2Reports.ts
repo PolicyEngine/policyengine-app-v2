@@ -373,6 +373,22 @@ export function windowYearState(
   return { status: 'pending', output: null, startedAt };
 }
 
+/**
+ * Whether a report read by its ID may still change, so it is worth
+ * reading again: its run calculates, or it is a budget window whose run
+ * failed while some of its years still calculate (a failed year fails
+ * only the years still waiting; those running finish).
+ */
+export function isV2ReportCalculating(report: V2ReportItem): boolean {
+  return (
+    isV2ReportRunning(report) ||
+    (report.kind === 'budget_window' &&
+      (report.run?.years ?? []).some(
+        (windowYear) => windowYear.status === 'pending' || windowYear.status === 'running'
+      ))
+  );
+}
+
 /** Whether a report read by its ID is still calculating, so it is worth reading again. */
 export function isV2ReportRunning(report: Pick<V2ReportSummary, 'status'>): boolean {
   return report.status === 'pending' || report.status === 'running';

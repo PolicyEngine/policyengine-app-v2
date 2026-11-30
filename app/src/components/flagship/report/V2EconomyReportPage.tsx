@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { isAccountId } from '@/api/v2Associations';
-import {
-  NOT_RUN_MESSAGE,
-  simulationPolicyId,
-  V2_CURRENT_LAW_POLICY_ID,
-  windowYearRun,
-  type V2EconomyReportState,
-} from '@/api/v2Reports';
+import { NOT_RUN_MESSAGE, simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import {
   nationalPopulationLabel,
@@ -191,20 +185,9 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   });
   // The page's own year: an economy report's, or a budget window's first.
   const firstYear = windowReport ? yearEconomies[year] : undefined;
-  const state: V2EconomyReportState | undefined = windowReport
-    ? firstYear && {
-        status:
-          firstYear.status === 'complete' || firstYear.status === 'error'
-            ? firstYear.status
-            : 'pending',
-        output: firstYear.output,
-        message: firstYear.message,
-        startedAt:
-          windowYearRun(windowReport, Number(year))?.created_at ??
-          windowReport.run?.created_at ??
-          undefined,
-      }
-    : reportRead.state;
+  const state = windowReport ? firstYear?.state : reportRead.state;
+  // Trying a failed window again submits it again: its years run again.
+  const retryWindow = windowReport ? () => budgetWindowQuery.refetch() : undefined;
 
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
@@ -250,6 +233,10 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
       );
     }
+    // A window's first year calculated, but its result could not be read.
+    if (firstYear?.readError) {
+      return withTitle(<ReportLoadError notFound={false} onRetry={firstYear.retry} />);
+    }
     // A report with no run (one the one-time migration created) has not
     // been calculated: nothing failed, and trying again would change nothing.
     if (report?.status === 'not_run') {
@@ -260,6 +247,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
         <ReportCalculationError
           message={state.message}
           scope={scopeLabel}
+          onRetry={retryWindow}
           // The reform comes back as a draft to edit; without it, Build starts blank.
           onEdit={
             meta?.provisions.length

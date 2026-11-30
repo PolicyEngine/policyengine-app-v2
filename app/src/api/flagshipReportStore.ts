@@ -377,11 +377,12 @@ function onlyV1Report(item: UserReportItem): UserReportItem {
 
 /**
  * Flagship report records as the account's `/v2/user-reports` rows on the
- * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 economy report
- * (`report_id`). Rows saved before the switch that name only a v1 report
+ * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 report
+ * (`report_id`): an economy report, or for a report with a budget window
+ * the budget-window report, with the window's size (`budget_window_years`).
+ * Rows saved before the switch that name only a v1 report
  * (`legacy_report_id`) are listed and open too, until the one-time
- * migration links them to v2 reports. A row has no field for the budget
- * window's own report: the report page finds or submits it.
+ * migration links them to v2 reports.
  */
 export class ApiV2FlagshipReportStore implements FlagshipReportStore {
   private readonly routes: AccountAssociationRoutes<UserReportItem>;
