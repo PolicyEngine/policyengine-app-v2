@@ -50,11 +50,16 @@ const REST_COLOR = new THREE.Color(colors.gray[200]);
 const GROUND = colors.gray[100];
 
 interface Slab {
-  mesh: THREE.Mesh<THREE.ExtrudeGeometry, THREE.MeshStandardMaterial>;
   code: string;
+  /** The block's vertices in the one mesh that holds every state. */
+  start: number;
+  count: number;
   height: number;
   toHeight: number;
+  color: THREE.Color;
   toColor: THREE.Color;
+  /** True while the pointer is on the state: the block is drawn a little lighter. */
+  lit: boolean;
   /** The middle of the state on the ground, and its larger side. */
   center: THREE.Vector3;
   size: number;
@@ -150,14 +155,29 @@ function prefersReducedMotion(): boolean {
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
+const WHITE = new THREE.Color(1, 1, 1);
+const LIT = 0.07;
+
+/** Every state's block in one mesh, so a frame is one draw call, not one per state. */
+interface Relief {
+  slabs: Map<string, Slab>;
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  /** Writes a block's height and color into the mesh. */
+  paint: (slab: Slab) => void;
+  /** Sends the written blocks to the GPU. */
+  commit: () => void;
+}
+
 /** One block per state, cut from its outline on an Albers projection. */
-function buildSlabs(shapes: MapShape[], scene: THREE.Scene): Map<string, Slab> {
+function buildRelief(shapes: MapShape[], scene: THREE.Scene): Relief {
   const projection = geoAlbersUsa().fitSize([MAP_WIDTH, MAP_HEIGHT], {
     type: 'FeatureCollection',
     features: shapes,
   });
   const path = geoPath(projection);
   const slabs = new Map<string, Slab>();
+  const blocks: THREE.BufferGeometry[] = [];
+  let total = 0;
   for (const shape of shapes) {
     const { geometry } = shape;
     const polygons =
@@ -199,29 +219,88 @@ function buildSlabs(shapes: MapShape[], scene: THREE.Scene): Map<string, Slab> {
     if (!outlines.length) {
       continue;
     }
-    const mesh = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(outlines, { depth: 1, bevelEnabled: false }),
-      new THREE.MeshStandardMaterial({ color: REST_COLOR.clone(), roughness: 0.82, metalness: 0 })
-    );
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.scale.z = HEIGHT_FLAT;
-    mesh.userData.code = shape.properties.id;
+    // Each block is cut one unit tall; its real height is written into the mesh.
+    const block = new THREE.ExtrudeGeometry(outlines, {
+      depth: 1,
+      bevelEnabled: false,
+    }).toNonIndexed();
+    const count = block.getAttribute('position').count;
+    blocks.push(block);
     const [[x0, y0], [x1, y1]] = path.bounds(shape);
     const [cx, cy] = path.centroid(shape);
-    scene.add(mesh);
     slabs.set(shape.properties.id, {
-      mesh,
       code: shape.properties.id,
+      start: total,
+      count,
       height: HEIGHT_FLAT,
       toHeight: HEIGHT_FLAT,
+      color: REST_COLOR.clone(),
       toColor: REST_COLOR.clone(),
+      lit: false,
       center: new THREE.Vector3(cx - MAP_WIDTH / 2, MAP_HEIGHT / 2 - cy, 0),
       size: Math.max(x1 - x0, y1 - y0),
       footprint,
     });
+    total += count;
   }
-  return slabs;
+
+  const positions = new Float32Array(total * 3);
+  const normals = new Float32Array(total * 3);
+  const colors = new Float32Array(total * 3);
+  /** 1 for a vertex on a block's top, 0 for one on the ground. */
+  const tops = new Uint8Array(total);
+  let offset = 0;
+  for (const block of blocks) {
+    const position = block.getAttribute('position').array;
+    positions.set(position, offset * 3);
+    normals.set(block.getAttribute('normal').array, offset * 3);
+    for (let i = 0; i < position.length / 3; i++) {
+      tops[offset + i] = position[i * 3 + 2] > 0.5 ? 1 : 0;
+    }
+    offset += position.length / 3;
+    block.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  const position = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+  const color = new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage);
+  merged.setAttribute('position', position);
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('color', color);
+  const mesh = new THREE.Mesh(
+    merged,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 })
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  // The blocks change height, so the mesh's first bounds would go stale.
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+
+  const shade = new THREE.Color();
+  const paint = (slab: Slab) => {
+    shade.copy(slab.color);
+    if (slab.lit) {
+      shade.lerp(WHITE, LIT);
+    }
+    for (let i = slab.start; i < slab.start + slab.count; i++) {
+      positions[i * 3 + 2] = tops[i] * slab.height;
+      colors[i * 3] = shade.r;
+      colors[i * 3 + 1] = shade.g;
+      colors[i * 3 + 2] = shade.b;
+    }
+  };
+  for (const slab of slabs.values()) {
+    paint(slab);
+  }
+  return {
+    slabs,
+    mesh,
+    paint,
+    commit: () => {
+      position.needsUpdate = true;
+      color.needsUpdate = true;
+    },
+  };
 }
 
 /**
@@ -268,7 +347,8 @@ export default function ReliefModel({
       setFailed(true);
       return undefined;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Above 1.5 the picture is no sharper to the eye, and each frame costs more.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // The sun does not move: the shadows are drawn again only while a block changes height.
@@ -303,8 +383,8 @@ export default function ReliefModel({
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const slabs = buildSlabs(shapes, scene);
-    const meshes = [...slabs.values()].map((slab) => slab.mesh);
+    const relief = buildRelief(shapes, scene);
+    const { slabs } = relief;
 
     const controls = new OrbitControls(camera, canvas);
     Object.assign(controls, {
@@ -330,6 +410,7 @@ export default function ReliefModel({
       start: number;
     } | null = null;
     let frame = 0;
+    let drawing = false;
     /** The state the pointer is over, as last told to the page. */
     let hovered: string | null = null;
     /** The pointer over the canvas, in the canvas's own pixels; null when it is elsewhere. */
@@ -349,6 +430,8 @@ export default function ReliefModel({
 
     const draw = (now: number) => {
       frame = 0;
+      // The camera says that it moved from inside this frame. That must not ask for a second frame.
+      drawing = true;
       if (glide) {
         const t = Math.min(1, (now - glide.start) / GLIDE_MS);
         controls.target.lerpVectors(glide.from.target, glide.to.target, easeInOut(t));
@@ -363,31 +446,37 @@ export default function ReliefModel({
         stage.awake = Math.max(stage.awake, 2);
       }
       let rising = false;
+      let painted = false;
       for (const slab of slabs.values()) {
         const gap = slab.toHeight - slab.height;
-        const { color } = slab.mesh.material;
-        if (still || Math.abs(gap) < 0.02) {
-          slab.height = slab.toHeight;
-        } else {
-          slab.height += gap * 0.11;
-        }
+        const lit = slab.code === hotRef.current;
+        let changed = lit !== slab.lit;
+        slab.lit = lit;
         if (gap !== 0) {
+          slab.height = still || Math.abs(gap) < 0.02 ? slab.toHeight : slab.height + gap * 0.11;
           rising = true;
-          slab.mesh.scale.z = slab.height;
+          changed = true;
         }
-        if (!color.equals(slab.toColor)) {
+        if (!slab.color.equals(slab.toColor)) {
           const far =
-            Math.abs(color.r - slab.toColor.r) +
-            Math.abs(color.g - slab.toColor.g) +
-            Math.abs(color.b - slab.toColor.b);
+            Math.abs(slab.color.r - slab.toColor.r) +
+            Math.abs(slab.color.g - slab.toColor.g) +
+            Math.abs(slab.color.b - slab.toColor.b);
           if (still || far < 0.004) {
-            color.copy(slab.toColor);
+            slab.color.copy(slab.toColor);
           } else {
-            color.lerp(slab.toColor, 0.12);
+            slab.color.lerp(slab.toColor, 0.12);
           }
+          changed = true;
           stage.awake = Math.max(stage.awake, 2);
         }
-        slab.mesh.material.emissive.setScalar(slab.code === hotRef.current ? 0.014 : 0);
+        if (changed) {
+          relief.paint(slab);
+          painted = true;
+        }
+      }
+      if (painted) {
+        relief.commit();
       }
       if (rising) {
         renderer.shadowMap.needsUpdate = true;
@@ -411,6 +500,7 @@ export default function ReliefModel({
           element.style.transform = `translate(${((projected.x + 1) / 2) * size.width}px, ${((1 - projected.y) / 2) * size.height}px) translate(-50%, -100%)`;
         }
       }
+      drawing = false;
       stage.awake -= 1;
       if (stage.awake > 0) {
         frame = requestAnimationFrame(draw);
@@ -426,7 +516,7 @@ export default function ReliefModel({
       // A few frames: the loop keeps itself awake while anything still moves.
       wake: () => {
         stage.awake = Math.max(stage.awake, 3);
-        if (!frame) {
+        if (!frame && !drawing) {
           frame = requestAnimationFrame(draw);
         }
       },
@@ -469,10 +559,8 @@ export default function ReliefModel({
       dispose: () => {
         cancelAnimationFrame(frame);
         controls.dispose();
-        for (const mesh of meshes) {
-          mesh.geometry.dispose();
-          mesh.material.dispose();
-        }
+        relief.mesh.geometry.dispose();
+        relief.mesh.material.dispose();
         ground.geometry.dispose();
         ground.material.dispose();
         renderer.dispose();
