@@ -5,7 +5,11 @@ import type { Store } from 'redux';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
-import { putUnderCatalogLoad, retryCatalogLoad } from '@/libs/flagship/catalogLoad';
+import {
+  fetchWhileFollowing,
+  putUnderCatalogLoad,
+  retryCatalogLoad,
+} from '@/libs/flagship/catalogLoad';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   catalogParametersLoaded,
@@ -98,8 +102,9 @@ async function loadIntoStore(
 
 /**
  * One request's query. Its retries are set here (retryCatalogLoad), so a
- * request retries alike whether a view or a load started it, and whoever
- * joins it later waits by the same rule.
+ * request retries alike whether a view or a load started it; a load
+ * follows the requests it joins (fetchWhileFollowing), so they keep
+ * retrying if the views that started them go away.
  */
 function catalogParametersQuery(
   store: Store<RootState>,
@@ -244,7 +249,10 @@ function useV2LoadParameters(): LoadV3Parameters {
       const load = { countryId, policyengineVersion, loadId };
       return Promise.all(
         requestsFor(queryClient, load, toLoad).map((requestNames) =>
-          queryClient.fetchQuery(catalogParametersQuery(store, queryClient, load, requestNames))
+          fetchWhileFollowing(
+            queryClient,
+            catalogParametersQuery(store, queryClient, load, requestNames)
+          )
         )
       ).then(() => undefined);
     },

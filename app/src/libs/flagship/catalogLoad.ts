@@ -1,4 +1,9 @@
-import type { QueryClient } from '@tanstack/react-query';
+import {
+  QueryObserver,
+  type FetchQueryOptions,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
 import type { Store, UnknownAction } from 'redux';
 import { UnsupportedCatalogFormatError } from '@/api/publicApi/catalogVariables';
 import { holdsCatalogLoad } from '@/reducers/metadataReducer';
@@ -51,10 +56,9 @@ const REACT_QUERY_DEFAULT_RETRIES = 3;
  * before catalog format 2); otherwise as often as the query client's
  * default says, or react-query's own three times when it sets none. Set on
  * the query itself, so a request runs by the same rule whether a view
- * (`useQuery`, which retries by default) or a load (`fetchQuery`, which
- * otherwise never retries) started it, and whoever joins it later waits by
- * that rule too. A client that retries nothing (as tests use) still
- * retries nothing.
+ * (`useQuery` or `useQueries`, which retry by default) or a load
+ * (`fetchQuery`, which otherwise never retries) started it. A client that
+ * retries nothing (as tests use) still retries nothing.
  */
 export function retryCatalogLoad(queryClient: QueryClient) {
   const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
@@ -73,4 +77,21 @@ export function retryCatalogLoad(queryClient: QueryClient) {
     }
     return failureCount < REACT_QUERY_DEFAULT_RETRIES;
   };
+}
+
+/**
+ * Fetches a query, or joins its request if one is out, and follows the
+ * query until the request settles. react-query stops a request's retries
+ * once the last view following it goes away, and a `fetchQuery` call does
+ * not count as one: a load that joined a request a view started, or a
+ * background download that readers joined, would lose its retries when
+ * they unmount. Following the query keeps them to retryCatalogLoad's rule.
+ */
+export function fetchWhileFollowing<Data, Key extends QueryKey>(
+  queryClient: QueryClient,
+  options: FetchQueryOptions<Data, Error, Data, Key>
+): Promise<Data> {
+  const observer = new QueryObserver<Data, Error, Data, Data, Key>(queryClient, options);
+  const stopFollowing = observer.subscribe(() => undefined);
+  return queryClient.fetchQuery(options).finally(stopFollowing);
 }

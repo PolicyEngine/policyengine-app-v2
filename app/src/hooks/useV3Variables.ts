@@ -5,7 +5,11 @@ import type { Store } from 'redux';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
-import { putUnderCatalogLoad, retryCatalogLoad } from '@/libs/flagship/catalogLoad';
+import {
+  fetchWhileFollowing,
+  putUnderCatalogLoad,
+  retryCatalogLoad,
+} from '@/libs/flagship/catalogLoad';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   catalogVariablesLoaded,
@@ -90,8 +94,9 @@ function useV2VariablesTarget(): VariablesTarget {
  * meanwhile, the store drops them and the query fails
  * (CatalogReloadedError), so its cached entry is never a success whose
  * variables are not in the store. A failed download is retried by
- * retryCatalogLoad's rule, set here so the background load (`fetchQuery`)
- * and the readers sharing its request retry alike. A catalog version's variables never
+ * retryCatalogLoad's rule, set here so the background load and the readers
+ * sharing its request retry alike; the background load follows the query
+ * (fetchWhileFollowing), so the retries go on when readers go away. A catalog version's variables never
  * change, so it is never stale, and the current load's entry is kept for
  * the session (`gcTime: Infinity`); an earlier load's entry is removed when
  * a new load starts (see useV2VariablesInBackground), so only one load's
@@ -181,17 +186,16 @@ function useV2VariablesInBackground(): void {
     // The query retries a failed download (see retryCatalogLoad); a
     // failure that remains stays in the query, where views waiting for the
     // variables report it.
-    queryClient
-      .fetchQuery(
-        catalogVariablesQuery(store, queryClient, {
-          countryId,
-          policyengineVersion,
-          loadId,
-          inStore,
-          enabled,
-        })
-      )
-      .catch(() => undefined);
+    fetchWhileFollowing(
+      queryClient,
+      catalogVariablesQuery(store, queryClient, {
+        countryId,
+        policyengineVersion,
+        loadId,
+        inStore,
+        enabled,
+      })
+    ).catch(() => undefined);
   }, [countryId, policyengineVersion, loadId, inStore, enabled, queryClient, store]);
 }
 
