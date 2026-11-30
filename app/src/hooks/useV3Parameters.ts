@@ -5,11 +5,10 @@ import type { Store } from 'redux';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
-import { CatalogReloadedError } from '@/libs/flagship/catalogReloadedError';
+import { putUnderCatalogLoad, retryCatalogLoad } from '@/libs/flagship/catalogLoad';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   catalogParametersLoaded,
-  holdsCatalogLoad,
   selectV2CatalogVersion,
   selectV2LoadId,
 } from '@/reducers/metadataReducer';
@@ -23,11 +22,12 @@ import type { V2CatalogLoad } from '@/types/metadata';
  * On the v1 routes the whole metadata holds every parameter, so they are
  * ready once it is. On the v2 routes the store starts with none: a view
  * names what it shows (a reform's parameters, a report's changes) and
- * those load in one request, with the labels of the nodes above them; the
- * view shows its loading state until they are in. A name already being
+ * those load together, with the labels of the nodes above them; the view
+ * shows its loading state until they are in. A name already being
  * requested (by this view earlier, another view, or a load) is not asked
- * for again: the view waits on that request too. Names the catalog
- * version does not have count as loaded, so nothing asks for them again.
+ * for again: the view waits on that request too, and asks for the rest in
+ * one new request. Names the catalog version does not have count as
+ * loaded, so nothing asks for them again.
  */
 export interface V3ParametersStatus {
   status: 'loading' | 'error' | 'ready';
@@ -82,9 +82,9 @@ function namesToLoad(
 }
 
 /**
- * Requests the names under `load` and puts them in the store. If the model
- * catalog has loaded again meanwhile, the store drops them, and this fails
- * (CatalogReloadedError) rather than reporting them in.
+ * Requests the names under `load` and puts them in the store. If the
+ * store's model catalog was replaced meanwhile, the store drops them, and
+ * this fails (CatalogReloadedError) rather than reporting them in.
  */
 async function loadIntoStore(
   store: Store<RootState>,
@@ -92,15 +92,18 @@ async function loadIntoStore(
   names: readonly string[]
 ): Promise<true> {
   const loaded = await fetchCatalogParameters(load.countryId, load.policyengineVersion, names);
-  store.dispatch(catalogParametersLoaded({ ...load, ...loaded }));
-  if (!holdsCatalogLoad(store.getState().metadata, load)) {
-    throw new CatalogReloadedError();
-  }
+  putUnderCatalogLoad(store, load, catalogParametersLoaded({ ...load, ...loaded }));
   return true;
 }
 
+/**
+ * One request's query. Its retries are set here (retryCatalogLoad), so a
+ * request retries alike whether a view or a load started it, and whoever
+ * joins it later waits by the same rule.
+ */
 function catalogParametersQuery(
   store: Store<RootState>,
+  queryClient: QueryClient,
   load: V2CatalogLoad,
   names: readonly string[]
 ) {
@@ -109,6 +112,7 @@ function catalogParametersQuery(
     queryFn: () => loadIntoStore(store, load, names),
     staleTime: Infinity,
     gcTime: PARAMETER_QUERY_GC_TIME,
+    retry: retryCatalogLoad(queryClient),
   };
 }
 
@@ -171,11 +175,15 @@ function useV2EnsureParameters(names: readonly string[]): V3ParametersStatus {
       ? { countryId, policyengineVersion, loadId }
       : null;
   // Read from the query cache on each render, so the view also follows
-  // requests other views or loads made since its last render.
-  const requests = load && toLoad.length > 0 ? requestsFor(queryClient, load, toLoad) : [];
-  const queries = useQueries({
-    queries: requests.map((requestNames) => catalogParametersQuery(store, load!, requestNames)),
-  });
+  // requests other views or loads made since its last render. The view
+  // re-renders as the store fills and as the requests it follows change.
+  const requests =
+    load && toLoad.length > 0
+      ? requestsFor(queryClient, load, toLoad).map((requestNames) =>
+          catalogParametersQuery(store, queryClient, load, requestNames)
+        )
+      : [];
+  const queries = useQueries({ queries: requests });
 
   if (toLoad.length === 0) {
     return { status: 'ready', waiting: false, message: null, retry: metadata.retry };
@@ -236,7 +244,7 @@ function useV2LoadParameters(): LoadV3Parameters {
       const load = { countryId, policyengineVersion, loadId };
       return Promise.all(
         requestsFor(queryClient, load, toLoad).map((requestNames) =>
-          queryClient.fetchQuery(catalogParametersQuery(store, load, requestNames))
+          queryClient.fetchQuery(catalogParametersQuery(store, queryClient, load, requestNames))
         )
       ).then(() => undefined);
     },

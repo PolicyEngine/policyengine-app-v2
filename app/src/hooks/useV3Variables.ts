@@ -5,11 +5,10 @@ import type { Store } from 'redux';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
-import { CatalogReloadedError } from '@/libs/flagship/catalogReloadedError';
+import { putUnderCatalogLoad, retryCatalogLoad } from '@/libs/flagship/catalogLoad';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   catalogVariablesLoaded,
-  holdsCatalogLoad,
   selectV2CatalogVersion,
   selectV2LoadId,
 } from '@/reducers/metadataReducer';
@@ -84,39 +83,15 @@ function useV2VariablesTarget(): VariablesTarget {
   };
 }
 
-/** react-query's own number of retries, when the query client sets none. */
-const REACT_QUERY_DEFAULT_RETRIES = 3;
-
-/**
- * How often a failed download is tried again: as often as the query
- * client's default says, or react-query's own three times when it sets
- * none. Set on the query itself, so the background load (`fetchQuery`,
- * which otherwise never retries) and the readers sharing its request retry
- * alike; a client that retries nothing (as tests use) still retries nothing.
- */
-function retryAsTheClientDefault(queryClient: QueryClient) {
-  const defaultRetry = queryClient.getDefaultOptions().queries?.retry;
-  return (failureCount: number, error: Error): boolean => {
-    if (typeof defaultRetry === 'function') {
-      return defaultRetry(failureCount, error);
-    }
-    if (typeof defaultRetry === 'number') {
-      return failureCount < defaultRetry;
-    }
-    if (typeof defaultRetry === 'boolean') {
-      return defaultRetry;
-    }
-    return failureCount < REACT_QUERY_DEFAULT_RETRIES;
-  };
-}
-
 /**
  * The one query both the readers and the background load use: it fetches
  * the catalog version's variables and puts them in the store, under the
- * load they were asked for. If the model catalog has loaded again
+ * load they were asked for. If the store's model catalog was replaced
  * meanwhile, the store drops them and the query fails
  * (CatalogReloadedError), so its cached entry is never a success whose
- * variables are not in the store. A catalog version's variables never
+ * variables are not in the store. A failed download is retried by
+ * retryCatalogLoad's rule, set here so the background load (`fetchQuery`)
+ * and the readers sharing its request retry alike. A catalog version's variables never
  * change, so it is never stale, and the current load's entry is kept for
  * the session (`gcTime: Infinity`); an earlier load's entry is removed when
  * a new load starts (see useV2VariablesInBackground), so only one load's
@@ -133,15 +108,12 @@ function catalogVariablesQuery(
     queryFn: async () => {
       const load = { countryId, policyengineVersion: policyengineVersion!, loadId: loadId! };
       const loaded = await fetchCatalogVariables(countryId, load.policyengineVersion);
-      store.dispatch(catalogVariablesLoaded({ ...load, ...loaded }));
-      if (!holdsCatalogLoad(store.getState().metadata, load)) {
-        throw new CatalogReloadedError();
-      }
+      putUnderCatalogLoad(store, load, catalogVariablesLoaded({ ...load, ...loaded }));
       return loaded;
     },
     staleTime: Infinity,
     gcTime: Infinity,
-    retry: retryAsTheClientDefault(queryClient),
+    retry: retryCatalogLoad(queryClient),
   };
 }
 
@@ -206,7 +178,7 @@ function useV2VariablesInBackground(): void {
       queryKey: [V2_CATALOG_VARIABLES],
       predicate: (cached) => cached.queryKey[3] !== loadId,
     });
-    // The query retries a failed download (see retryAsTheClientDefault); a
+    // The query retries a failed download (see retryCatalogLoad); a
     // failure that remains stays in the query, where views waiting for the
     // variables report it.
     queryClient
