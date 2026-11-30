@@ -9,7 +9,7 @@ import {
 import { getDurationForCountry, getDurationForRegion } from '@/constants/calculationDurations';
 import { CalcMetadata, CalcParams, CalcStatus, RunStage } from '@/types/calculation';
 import { MAX_FAILED_POLLS } from '../polledRun';
-import { highestProgressAtPoll, runProgressStateOf } from '../runProgress';
+import { highestProgressAtPoll, runProgressStateOf, serverRunTimingOf } from '../runProgress';
 import { CalcExecutionStrategy, RefetchConfig } from '../strategies/types';
 
 /** How a caller wants the run's duration estimated. */
@@ -136,9 +136,10 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
    * Transform society-wide API response with provided metadata
    *
    * A computing run's progress is the highest value its bar has reached by
-   * this poll (highestProgressAtPoll): the clock since `metadata.startedAt`,
-   * held inside the stage the API reports, and never below the value
-   * `previous` kept for the same run.
+   * this poll (highestProgressAtPoll): its stage's progress over the
+   * stage's typical length when the server measured it, else the clock
+   * since the run started, held inside the stage the API reports; never
+   * below the value `previous` kept for the same run.
    *
    * @param estimate - Opt-in (v3): with estimateByRegion, progress follows the
    *   region estimate and pending statuses carry estimatedDurationMs. Without
@@ -157,12 +158,20 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
 
     // Map computing status from API to pending status in CalcStatus
     if (response.status === 'computing') {
+      const receivedAt = Date.now();
       const estimatedDuration = this.getEstimatedDuration(countryId, estimate);
-      const runStage = estimate.estimateByRegion ? this.getRunStage(response) : undefined;
+      const previousRun = runProgressStateOf(previous);
+      const runStage = estimate.estimateByRegion
+        ? this.getRunStage(
+            response,
+            receivedAt,
+            previousRun?.startedAt === metadata.startedAt ? previousRun.runStage : undefined
+          )
+        : undefined;
       const progress = highestProgressAtPoll(
         { startedAt: metadata.startedAt, runStage },
-        runProgressStateOf(previous),
-        Date.now(),
+        previousRun,
+        receivedAt,
         { expectedMs: estimatedDuration }
       );
 
@@ -212,10 +221,25 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
   }
 
   /**
-   * The API's stage fields, when it reports any
+   * The API's stage fields and the server's measured times, when it reports
+   * any, for an answer that arrived at `receivedAt`. The job's submission
+   * time is the earliest measured for the run (`previous`, the same run's
+   * last stage): each answer's arrival less the server's elapsed time
+   * differs by how long the answer took to arrive, and a poll may come
+   * without it, so the run's elapsed time never steps back.
    */
-  private getRunStage(response: SocietyWideCalculationResponse): RunStage | undefined {
-    const runStage: RunStage = {};
+  private getRunStage(
+    response: SocietyWideCalculationResponse,
+    receivedAt: number,
+    previous?: RunStage
+  ): RunStage | undefined {
+    const runStage: RunStage = serverRunTimingOf(response, receivedAt);
+    const submissionTimes = [previous?.submittedAt, runStage.submittedAt].filter(
+      (time): time is number => typeof time === 'number'
+    );
+    if (submissionTimes.length > 0) {
+      runStage.submittedAt = Math.min(...submissionTimes);
+    }
     if (typeof response.stage === 'string') {
       runStage.stage = response.stage;
     }

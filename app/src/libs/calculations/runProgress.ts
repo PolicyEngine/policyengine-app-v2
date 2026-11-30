@@ -1,3 +1,4 @@
+import type { EconomyCalculationResponse } from '@/api/societyWideCalculation';
 import type { CalcStatus, RunStage } from '@/types/calculation';
 
 /**
@@ -6,6 +7,10 @@ import type { CalcStatus, RunStage } from '@/types/calculation';
  * state district runs. A run's query cache entry keeps its start time and
  * the highest value its bar reached at a poll; the bar's value at any
  * moment comes from those, its stage and the clock.
+ *
+ * When the server measured the run's kind from earlier runs, the bar moves
+ * through each stage over that stage's typical length, timed by the
+ * server; elsewhere the app's fixed durations time it.
  */
 
 /**
@@ -21,7 +26,7 @@ export interface RunProgressState {
   runStage?: RunStage;
 }
 
-/** How long a run like this one is expected to take. */
+/** How long a run like this one is expected to take, by the app's fixed durations. */
 export interface RunDurationEstimate {
   /** The typical duration from the first request, in milliseconds. */
   expectedMs: number;
@@ -38,6 +43,107 @@ export function clockProgress(elapsed: number, expectedMs: number): number {
   return 85 + 10 * (1 - Math.exp(-(elapsed - expectedMs) / expectedMs));
 }
 
+/** The value clockProgress approaches and never reaches. */
+const CLOCK_PROGRESS_LIMIT = 95;
+
+/** The server's measured times on a computing answer, as API v1 relays them. */
+export type ServerRunTimes = Pick<
+  EconomyCalculationResponse<unknown>,
+  | 'elapsed_seconds'
+  | 'stage_elapsed_seconds'
+  | 'stage_expected_seconds'
+  | 'expected_duration_seconds'
+  | 'expected_duration_p90_seconds'
+>;
+
+/** The server's measured times as a run's stage keeps them. */
+export type RunStageTimes = Pick<
+  RunStage,
+  | 'submittedAt'
+  | 'stageStartedAt'
+  | 'stageExpectedMs'
+  | 'expectedDurationMs'
+  | 'expectedDurationP90Ms'
+>;
+
+/** An elapsed time in seconds as milliseconds, when it is a finite number of at least 0. */
+function elapsedMs(seconds: unknown): number | undefined {
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0
+    ? seconds * 1000
+    : undefined;
+}
+
+/**
+ * A typical length in seconds as milliseconds, when it is a finite number
+ * above 0: a length of 0 cannot time a bar.
+ */
+function typicalLengthMs(seconds: unknown): number | undefined {
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds * 1000
+    : undefined;
+}
+
+/**
+ * The server's measured times on an answer that arrived at `receivedAt`,
+ * by the browser's clock: the job's submission and its stage's start are
+ * the answer's arrival less the server's elapsed times, so the browser's
+ * clock is never compared with the server's. Only the times the server
+ * sent, each a usable number.
+ */
+export function serverRunTimingOf(response: ServerRunTimes, receivedAt: number): RunStageTimes {
+  const sinceSubmission = elapsedMs(response.elapsed_seconds);
+  const sinceStageStart = elapsedMs(response.stage_elapsed_seconds);
+  const times: RunStageTimes = {
+    submittedAt: sinceSubmission === undefined ? undefined : receivedAt - sinceSubmission,
+    stageStartedAt: sinceStageStart === undefined ? undefined : receivedAt - sinceStageStart,
+    stageExpectedMs: typicalLengthMs(response.stage_expected_seconds),
+    expectedDurationMs: typicalLengthMs(response.expected_duration_seconds),
+    expectedDurationP90Ms: typicalLengthMs(response.expected_duration_p90_seconds),
+  };
+  return Object.fromEntries(
+    Object.entries(times).filter(([, time]) => time !== undefined)
+  ) as RunStageTimes;
+}
+
+/**
+ * How long a run has taken by `now`: since its first request, or since its
+ * job's submission as the server measured it when that is earlier, such as
+ * a job another reader's request submitted. A submission later than the
+ * first request (by the request's own delay) leaves the clock on the
+ * request, so the elapsed time never steps back when the server's times
+ * arrive.
+ */
+export function runElapsedMs(
+  state: Pick<RunProgressState, 'startedAt' | 'runStage'>,
+  now: number
+): number {
+  const submittedAt = state.runStage?.submittedAt;
+  const clockStartedAt =
+    typeof submittedAt === 'number' ? Math.min(state.startedAt, submittedAt) : state.startedAt;
+  return Math.max(0, now - clockStartedAt);
+}
+
+/**
+ * The bar inside a stage the server measured: from where the stage starts
+ * toward its ceiling over the stage's typical length, on the clock's curve
+ * (its 95% limit stands for the ceiling), so a stage taking longer than
+ * usual slows and waits near its ceiling. None for a stage without its
+ * range or measured times.
+ */
+function measuredStageProgress(runStage: RunStage | undefined, now: number): number | undefined {
+  const { floor, max, stageStartedAt, stageExpectedMs } = runStage ?? {};
+  if (
+    typeof floor !== 'number' ||
+    typeof max !== 'number' ||
+    typeof stageStartedAt !== 'number' ||
+    typeof stageExpectedMs !== 'number'
+  ) {
+    return undefined;
+  }
+  const inStage = Math.max(0, now - stageStartedAt);
+  return floor + ((max - floor) * clockProgress(inStage, stageExpectedMs)) / CLOCK_PROGRESS_LIMIT;
+}
+
 /**
  * The bar's value: the time estimate, held inside the stage the API reports
  * (from where the stage starts to just before the next one), else the
@@ -51,19 +157,29 @@ export function runProgressValue(estimate: number, runStage?: RunStage): number 
 }
 
 /**
- * A computing run's bar at `now`: the clock since its first request, held
- * inside its current stage, and never below the highest value it reached
- * at a poll. For a given state it never decreases as time passes, so a bar
- * computed again, after the reader leaves the run and returns, is never
- * lower than the one shown before.
+ * A computing run's bar at `now`, never below the highest value it reached
+ * at a poll: in a stage the server measured, the stage's own progress over
+ * its typical length (measuredStageProgress); otherwise the clock since the
+ * run started (runElapsedMs), over the server's typical run when it sent
+ * one and the app's `estimate` when not, held inside its current stage.
+ * For a given state it never decreases as time passes, so a bar computed
+ * again, after the reader leaves the run and returns, is never lower than
+ * the one shown before.
  */
 export function runProgressAt(
   state: RunProgressState,
   now: number,
   estimate: RunDurationEstimate
 ): number {
-  const elapsed = Math.max(0, now - state.startedAt);
-  const byStage = runProgressValue(clockProgress(elapsed, estimate.expectedMs), state.runStage);
+  const byStage =
+    measuredStageProgress(state.runStage, now) ??
+    runProgressValue(
+      clockProgress(
+        runElapsedMs(state, now),
+        state.runStage?.expectedDurationMs ?? estimate.expectedMs
+      ),
+      state.runStage
+    );
   return Math.max(state.highestProgress ?? 0, byStage);
 }
 
