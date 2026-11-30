@@ -85,8 +85,11 @@ interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
   /**
-   * On the v2 routes, a numbered link no v2 report was migrated from opens
-   * its v1 report with accounts too, until the one-time migration.
+   * On the v2 routes, a numbered link opens its API v1 report here with
+   * accounts too: API v2 keeps no record of which of its reports an API v1
+   * report became. A reader's saved row it finds may also name an API v2
+   * report, which the one-time migration linked; that row is offered no
+   * transfer (readsV2Report).
    */
   openNumberedLink?: boolean;
 }
