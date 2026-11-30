@@ -5,7 +5,7 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
-import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -225,52 +225,81 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
   });
 
-  test('given a budget window then its report is submitted with the run and kept with the comparison', async () => {
+  test('given a budget window then only its budget-window report is submitted, and the record names it', async () => {
     // Given
     const fetchStub = stubRunRoutes();
 
     // When
-    await runFlagshipReport({ ...baseArgs, region: 'state/ca', windowYears: 10, v2: v2Context() });
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      region: 'state/ca',
+      windowYears: 10,
+      v2: v2Context(),
+    });
 
     // Then
-    const bodies = await bodiesTo(fetchStub, '/v2/reports');
-    expect(bodies.find((body) => body.kind === 'budget_window')).toEqual({
-      kind: 'budget_window',
-      country_id: 'us',
-      year: 2026,
-      budget_window_size: 10,
-      region_code: 'state/ca',
-      baseline: {},
-      reform: { policy_id: V2_REFORM_POLICY_ID },
-    });
-    const comparison = {
-      countryId: 'us',
-      regionCode: 'state/ca',
-      baselinePolicyId: null,
-      reformPolicyId: V2_REFORM_POLICY_ID,
-    };
-    expect(comparisonReports.budgetWindow(comparison, { startYear: 2026, windowSize: 10 })).toBe(
+    expect(await bodiesTo(fetchStub, '/v2/reports')).toEqual([
+      {
+        kind: 'budget_window',
+        country_id: 'us',
+        year: 2026,
+        budget_window_size: 10,
+        region_code: 'state/ca',
+        baseline: {},
+        reform: { policy_id: V2_REFORM_POLICY_ID },
+      },
+    ]);
+    expect(link).toBe(V2_BUDGET_WINDOW_REPORT_ID);
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(
       V2_BUDGET_WINDOW_REPORT_ID
     );
-    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
     expect(record).toMatchObject({
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      year: '2026',
       budgetWindowYears: 10,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
     });
   });
 
-  test('given the budget window cannot be submitted then the run still opens its report', async () => {
+  test('given a budget window with accounts then the row names the budget-window report with its window size', async () => {
     // Given
-    stubRunRoutes({ budgetWindow: () => jsonResponse(v2ErrorBody('Unavailable'), 503) });
+    stubRunRoutes();
+    const store = accountStore();
 
     // When
-    const link = await runFlagshipReport({ ...baseArgs, windowYears: 10, v2: v2Context() });
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      accountReportStore: store,
+      v2: v2Context(),
+    });
 
     // Then
-    expect(link).toBe(V2_ECONOMY_REPORT_ID);
-    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
-    expect(record?.budgetWindowYears).toBe(10);
-    expect(record?.budgetWindowReportId).toBeUndefined();
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        apiReportId: null,
+        reportId: V2_BUDGET_WINDOW_REPORT_ID,
+        budgetWindowYears: 10,
+      })
+    );
+  });
+
+  test('given the budget-window report is refused then the run fails and saves nothing', async () => {
+    // Given
+    stubRunRoutes({ budgetWindow: () => jsonResponse(v2ErrorBody('No such region'), 422) });
+    const store = accountStore();
+
+    // When
+    const run = runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      accountReportStore: store,
+      v2: v2Context(),
+    });
+
+    // Then
+    await expect(run).rejects.toMatchObject({ status: 422 });
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   test('given the economy report is refused then the run fails and saves nothing', async () => {

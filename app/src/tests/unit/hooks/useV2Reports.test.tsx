@@ -4,8 +4,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
-import { useV2EconomyReport, useV2ReportYearEconomies } from '@/hooks/useV2Reports';
+import {
+  useV2Report,
+  useV2ReportYearEconomies,
+  useV2WindowYearEconomies,
+} from '@/hooks/useV2Reports';
 import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import {
   jsonResponse,
@@ -14,12 +19,14 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
   V2_SECOND_YEAR_REPORT_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
+  v2BudgetWindowYear,
   v2EconomyReport,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
@@ -37,18 +44,23 @@ const COMPARISON = {
 };
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 
-/** Wraps a hook in a query client and, when given, the routes the shown report is on. */
-function wrapperFor(routes?: 'v1' | 'v2') {
+/**
+ * Wraps a hook in a query client and, when given, the routes the shown
+ * report is on and the budget-window report the page shows.
+ */
+function wrapperFor(routes?: 'v1' | 'v2', windowReportId: string | null = null) {
   const queryClient = testQueryClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      {routes ? (
-        <ReportCalculationRoutesContext.Provider value={routes}>
-          {children}
-        </ReportCalculationRoutesContext.Provider>
-      ) : (
-        children
-      )}
+      <V2BudgetWindowContext.Provider value={windowReportId}>
+        {routes ? (
+          <ReportCalculationRoutesContext.Provider value={routes}>
+            {children}
+          </ReportCalculationRoutesContext.Provider>
+        ) : (
+          children
+        )}
+      </V2BudgetWindowContext.Provider>
     </QueryClientProvider>
   );
 }
@@ -73,40 +85,8 @@ afterEach(() => {
 });
 
 describe('useBudgetWindow on a v2 report', () => {
-  test('given no report of the window yet then it submits one for the comparison and shows it', async () => {
+  test("given the page's budget-window report then the window is read from it, and nothing is submitted", async () => {
     // Given
-    const fetchStub = stubPublicApiFetch({
-      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
-    });
-
-    // When
-    const { result } = renderHook(
-      () =>
-        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
-          enabled: true,
-        }),
-      { wrapper: wrapperFor('v2') }
-    );
-
-    // Then
-    await waitFor(() => expect(result.current.data?.status).toBe('computing'));
-    expect(await submittedBodies(fetchStub)).toEqual([
-      {
-        kind: 'budget_window',
-        country_id: 'us',
-        year: 2026,
-        budget_window_size: 3,
-        region_code: V2_REPORT_REGION,
-        baseline: {},
-        reform: { policy_id: V2_REFORM_POLICY_ID },
-      },
-    ]);
-    expect(comparisonReports.budgetWindow(COMPARISON, WINDOW)).toBe(V2_BUDGET_WINDOW_REPORT_ID);
-  });
-
-  test('given the window report is known then it is read, not submitted again', async () => {
-    // Given
-    comparisonReports.rememberBudgetWindow(COMPARISON, WINDOW, V2_BUDGET_WINDOW_REPORT_ID);
     const fetchStub = stubPublicApiFetch({
       [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2FinishedBudgetWindowReport())),
@@ -118,13 +98,32 @@ describe('useBudgetWindow on a v2 report', () => {
         useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
           enabled: true,
         }),
-      { wrapper: wrapperFor('v2') }
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
     );
 
     // Then
     await waitFor(() => expect(result.current.data?.status).toBe('ok'));
     expect(result.current.data?.result?.totals.budgetaryImpact).toBe(-6e9);
     expect(await submittedBodies(fetchStub)).toEqual([]);
+  });
+
+  test('given no budget-window report on the page then nothing is read or submitted', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch();
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2') }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.fetchStatus).toBe('idle'));
+    expect(result.current.data).toBeUndefined();
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 
   test('given a v1 report then the v1 budget-window route is asked, as before', async () => {
@@ -146,7 +145,7 @@ describe('useBudgetWindow on a v2 report', () => {
   });
 });
 
-describe('useV2EconomyReport', () => {
+describe('useV2Report', () => {
   test('given a running report then it is read again until its run succeeds', async () => {
     // Given
     let reads = 0;
@@ -161,7 +160,7 @@ describe('useV2EconomyReport', () => {
 
     // When
     const { result } = renderHook(
-      () => useV2EconomyReport('us', V2_ECONOMY_REPORT_ID, { pollIntervalMs: 10 }),
+      () => useV2Report('us', V2_ECONOMY_REPORT_ID, { pollIntervalMs: 10 }),
       { wrapper: wrapperFor() }
     );
 
@@ -182,13 +181,131 @@ describe('useV2EconomyReport', () => {
     });
 
     // When
-    const { result } = renderHook(() => useV2EconomyReport('us', V2_ECONOMY_REPORT_ID), {
+    const { result } = renderHook(() => useV2Report('us', V2_ECONOMY_REPORT_ID), {
       wrapper: wrapperFor(),
     });
 
     // Then
     await waitFor(() => expect(result.current.notFound).toBe(true));
     expect(reads).toBe(1);
+  });
+
+  test('given a budget-window report then it is read as one, not taken for a missing report', async () => {
+    // Given
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2FinishedBudgetWindowReport())),
+    });
+
+    // When
+    const { result } = renderHook(() => useV2Report('us', V2_BUDGET_WINDOW_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.report?.kind).toBe('budget_window'));
+    expect(result.current.notFound).toBe(false);
+  });
+});
+
+describe('useV2WindowYearEconomies', () => {
+  const yearPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+  const yearReads = (fetchStub: ReturnType<typeof stubPublicApiFetch>, year: string) =>
+    requestsTo(fetchStub, yearPath).filter((url) => url.searchParams.get('year') === year);
+
+  test("given a year that succeeded then its full result is read for that year at the window's run", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [yearPath]: (url: URL) =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              id: V2_BUDGET_WINDOW_REPORT_ID,
+              year: Number(url.searchParams.get('year')),
+            })
+          )
+        ),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window: v2BudgetWindowReport(),
+          years: ['2026'],
+          retryWindow: vi.fn(),
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current['2026']?.status).toBe('complete'));
+    expect(result.current['2026']?.output).not.toBeNull();
+    const [read] = yearReads(fetchStub, '2026');
+    expect(read.searchParams.get('run_id')).toBe(V2_BUDGET_WINDOW_RUN_ID);
+  });
+
+  test('given years still calculating then nothing is read for them, and they show as calculating', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch();
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window: v2BudgetWindowReport(),
+          years: ['2027', '2028'],
+          retryWindow: vi.fn(),
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    expect(result.current['2027']?.status).toBe('pending');
+    expect(result.current['2028']?.status).toBe('pending');
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  test("given a failed year then it shows that year's error, reads nothing, and trying again retries the window", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch();
+    const retryWindow = vi.fn();
+    const window = v2BudgetWindowReport({
+      status: 'failed',
+      run: v2BudgetWindowRun({
+        status: 'failed',
+        error_message: 'The window failed',
+        years: [
+          v2BudgetWindowYear(2026),
+          v2BudgetWindowYear(2027, { status: 'failed', error_message: '2027 ran out of memory' }),
+          v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+        ],
+      }),
+    });
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window,
+          years: ['2027', '2028'],
+          retryWindow,
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // When
+    act(() => result.current['2027']?.retry());
+
+    // Then
+    expect(result.current['2027']).toMatchObject({
+      status: 'error',
+      message: '2027 ran out of memory',
+    });
+    expect(result.current['2028']).toMatchObject({ status: 'error', message: 'The window failed' });
+    expect(retryWindow).toHaveBeenCalledTimes(1);
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 });
 
@@ -281,27 +398,28 @@ describe('useV2ReportYearEconomies', () => {
 });
 
 describe('trying failed v2 reports again', () => {
-  const FAILED_WINDOW_ID = '9c4e5f6a-7b8c-4d9e-a0f1-2b3c4d5e6f7a';
   const failedWindow = () =>
     v2BudgetWindowReport({
-      id: FAILED_WINDOW_ID,
       status: 'failed',
       run: v2BudgetWindowRun({ status: 'failed', error_message: '2027 could not be calculated' }),
     });
 
-  test('given a failed budget window then trying again submits a new window', async () => {
+  test("given a failed budget window then trying again submits the window's own comparison again and shows its new run", async () => {
     // Given
-    comparisonReports.rememberBudgetWindow(COMPARISON, WINDOW, FAILED_WINDOW_ID);
+    let windowRead = failedWindow();
     const fetchStub = stubPublicApiFetch({
-      [reportPath(FAILED_WINDOW_ID)]: () => jsonResponse(v2ItemEnvelope(failedWindow())),
-      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(windowRead)),
+      '/v2/reports': () => {
+        windowRead = v2BudgetWindowReport();
+        return jsonResponse(v2ItemEnvelope(windowRead), 201);
+      },
     });
     const { result } = renderHook(
       () =>
         useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
           enabled: true,
         }),
-      { wrapper: wrapperFor('v2') }
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
     );
     await waitFor(() => expect(result.current.data?.status).toBe('error'));
 
@@ -310,28 +428,41 @@ describe('trying failed v2 reports again', () => {
 
     // Then
     await waitFor(() => expect(result.current.data?.status).toBe('computing'));
-    expect(await submittedBodies(fetchStub)).toHaveLength(1);
-    expect(comparisonReports.budgetWindow(COMPARISON, WINDOW)).toBe(V2_BUDGET_WINDOW_REPORT_ID);
+    expect(await submittedBodies(fetchStub)).toEqual([
+      {
+        kind: 'budget_window',
+        country_id: 'us',
+        year: 2026,
+        budget_window_size: 3,
+        region_code: V2_REPORT_REGION,
+        baseline: {},
+        reform: { policy_id: V2_REFORM_POLICY_ID },
+      },
+    ]);
   });
 
-  test('given a budget window submission fails on the server then it is not sent again', async () => {
+  test('given trying a failed window again fails on the server then it is sent once and the failure still shows', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(failedWindow())),
       '/v2/reports': () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
     });
-
-    // When
     const { result } = renderHook(
       () =>
         useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
           enabled: true,
         }),
-      { wrapper: wrapperFor('v2') }
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
     );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When
+    await act(() => result.current.refetch());
 
     // Then
-    await waitFor(() => expect(result.current.isError).toBe(true));
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
     expect(await submittedBodies(fetchStub)).toHaveLength(1);
+    expect(result.current.data?.status).toBe('error');
   });
 
   test("given a year's submission fails on the server then it is not sent again", async () => {

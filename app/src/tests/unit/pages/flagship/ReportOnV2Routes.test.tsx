@@ -1,11 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
-import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
-import { saveReportMeta } from '@/libs/flagship/runReport';
+import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
   jsonResponse,
@@ -14,15 +12,18 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
-  V2_SECOND_YEAR_REPORT_ID,
   v2BudgetWindowReport,
+  v2BudgetWindowRun,
+  v2BudgetWindowYear,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
+  v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
   v2RunningEconomyReport,
   v2Simulation,
@@ -30,9 +31,8 @@ import {
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
-  CTC_PROVISION,
+  budgetWindowPageRoutes,
   LEGACY_LOOKUP_PATH,
-  RECORD_DELAY_MS,
   reportPath,
   sharedReportPath,
   V2_REPORT_PAGE_ROUTES,
@@ -63,16 +63,12 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
   useModelTrackRecord: () => null,
 }));
 
-/** The query client the last rendered page used, to read what the session holds. */
-let renderedQueryClient: QueryClient | null = null;
-
 function renderPage(
   link: string,
   navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
   search = ''
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderedQueryClient = queryClient;
   render(
     <QueryClientProvider client={queryClient}>
       <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
@@ -273,52 +269,29 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(requestsTo(fetchStub, LEGACY_LOOKUP_PATH)).toHaveLength(0);
     expect(navigation.replace).not.toHaveBeenCalled();
   });
-
-  test("given this browser's record keeps the budget window's report then the window is read, not submitted", async () => {
-    // Given
-    await new LocalStorageFlagshipReportStore().create({
-      countryId: 'us',
-      apiReportId: null,
-      reportId: V2_ECONOMY_REPORT_ID,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
-      title: 'CTC to $2,500',
-      sourceNote: null,
-      provisions: [CTC_PROVISION],
-      year: '2026',
-      reformId: null,
-      budgetWindowYears: 3,
-    });
-    const fetchStub = stubPublicApiFetch({
-      ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
-        jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
-    });
-
-    // When
-    renderPage(V2_ECONOMY_REPORT_ID);
-
-    // Then
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID)).length).toBeGreaterThan(
-        0
-      )
-    );
-    const submissions = fetchStub.mock.calls.filter(
-      ([input]) => (input as Request).method === 'POST'
-    );
-    expect(submissions).toHaveLength(0);
-  });
 });
 
-describe('FlagshipReportPage on the v2 routes, trying a failed year again', () => {
-  const FAILED_YEAR_REPORT_ID = '9d5f6a7b-8c9d-4e0f-a1b2-3c4d5e6f7a8b';
-  const COMPARISON = {
-    countryId: 'us',
-    regionCode: V2_REPORT_REGION,
-    baselinePolicyId: null,
-    reformPolicyId: V2_REFORM_POLICY_ID,
-  };
+describe("FlagshipReportPage on the v2 routes, a budget window's report", () => {
+  const windowReportPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+  /** Each year read, as [year, run ID]. */
+  const yearReads = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+    [
+      ...new Set(
+        requestsTo(fetchStub, windowReportPath)
+          .filter((url) => url.searchParams.has('year'))
+          .map((url) =>
+            JSON.stringify([url.searchParams.get('year'), url.searchParams.get('run_id')])
+          )
+      ),
+    ].map((read) => JSON.parse(read));
+  /** The POST /v2/reports bodies the stub received. */
+  const submittedBodies = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+    Promise.all(
+      fetchStub.mock.calls
+        .map(([input]) => input as Request)
+        .filter((request) => request.method === 'POST')
+        .map((request) => request.clone().json())
+    );
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -332,73 +305,123 @@ describe('FlagshipReportPage on the v2 routes, trying a failed year again', () =
     vi.unstubAllGlobals();
   });
 
-  test("given this browser kept a year's failed report then trying again keeps the new report, not the failed one", async () => {
+  test("given a budget window's report then its first year's full results show, read for that year at the window's run, and nothing is submitted", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(yearReads(fetchStub)).toEqual([['2026', V2_BUDGET_WINDOW_RUN_ID]]);
+    expect(await submittedBodies(fetchStub)).toEqual([]);
+  });
+
+  test("given a window still calculating its first year then that year's run shows, and nothing is read for it", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(
+      budgetWindowPageRoutes(() =>
+        v2BudgetWindowReport({
+          run: v2BudgetWindowRun({
+            years: [
+              v2BudgetWindowYear(2026, { status: 'running', completed_at: null }),
+              v2BudgetWindowYear(2027, { status: 'pending', started_at: null, completed_at: null }),
+              v2BudgetWindowYear(2028, { status: 'pending', started_at: null, completed_at: null }),
+            ],
+          }),
+        })
+      )
+    );
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+    expect(yearReads(fetchStub)).toEqual([]);
+  });
+
+  test("given the reader picks a finished year then its results are read for that year at the window's run", async () => {
     // Given
     const user = userEvent.setup();
-    await new LocalStorageFlagshipReportStore().create({
-      countryId: 'us',
-      apiReportId: null,
-      reportId: V2_ECONOMY_REPORT_ID,
-      title: 'CTC to $2,500',
-      sourceNote: null,
-      provisions: [CTC_PROVISION],
-      year: '2026',
-      reformId: null,
-      budgetWindowYears: 3,
-    });
-    localStorage.setItem(
-      `pe-flagship-v2-report-years-${V2_ECONOMY_REPORT_ID}`,
-      JSON.stringify({ '2027': FAILED_YEAR_REPORT_ID })
+    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(v2FinishedBudgetWindowReport));
+    renderPage(
+      V2_BUDGET_WINDOW_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
     );
-    stubPublicApiFetch({
-      ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
-      [reportPath(FAILED_YEAR_REPORT_ID)]: () =>
-        jsonResponse(
-          v2ItemEnvelope(
-            v2EconomyReport({
-              id: FAILED_YEAR_REPORT_ID,
-              year: 2027,
-              status: 'failed',
-              result: null,
-              run: v2EconomyRun({ status: 'failed', error_message: 'It failed' }),
-            })
-          )
-        ),
-      [reportPath(V2_SECOND_YEAR_REPORT_ID)]: () =>
-        jsonResponse(
-          v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID, year: 2027 }))
-        ),
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
+
+    // Then
+    await waitFor(() =>
+      expect(yearReads(fetchStub)).toContainEqual(['2027', V2_BUDGET_WINDOW_RUN_ID])
+    );
+    expect(yearReads(fetchStub)).not.toContainEqual(['2028', V2_BUDGET_WINDOW_RUN_ID]);
+  });
+
+  test('given a failed year then its error shows, and trying again submits the window again', async () => {
+    // Given
+    const user = userEvent.setup();
+    let windowRead = v2BudgetWindowReport({
+      status: 'failed',
+      run: v2BudgetWindowRun({
+        status: 'failed',
+        error_message: 'A year failed',
+        years: [
+          v2BudgetWindowYear(2026),
+          v2BudgetWindowYear(2027, { status: 'failed', error_message: 'It failed' }),
+          v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+        ],
+      }),
+    });
+    const fetchStub = stubPublicApiFetch({
+      ...budgetWindowPageRoutes(() => windowRead),
+      '/v2/reports': () => {
+        windowRead = v2BudgetWindowReport();
+        return jsonResponse(v2ItemEnvelope(windowRead), 201);
+      },
     });
     renderPage(
-      V2_ECONOMY_REPORT_ID,
+      V2_BUDGET_WINDOW_REPORT_ID,
       { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
       '?tab=economy'
     );
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
-    await screen.findByText('Could not calculate 2027');
-    stubPublicApiFetch({
-      ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      '/v2/reports': () =>
-        jsonResponse(
-          v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID, year: 2027 })),
-          201
-        ),
-    });
+    expect(await screen.findByText('Could not calculate 2027')).toBeInTheDocument();
+    expect(screen.getByText('It failed')).toBeInTheDocument();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
 
     // Then
-    await screen.findByText('Calculating 2027');
-    await waitFor(() =>
-      expect(
-        JSON.parse(localStorage.getItem(`pe-flagship-v2-report-years-${V2_ECONOMY_REPORT_ID}`)!)
-      ).toEqual({ '2027': V2_SECOND_YEAR_REPORT_ID })
+    expect(await screen.findByText('Calculating 2027')).toBeInTheDocument();
+    expect(await submittedBodies(fetchStub)).toEqual([
+      {
+        kind: 'budget_window',
+        country_id: 'us',
+        year: 2026,
+        budget_window_size: 3,
+        region_code: V2_REPORT_REGION,
+        baseline: {},
+        reform: { policy_id: V2_REFORM_POLICY_ID },
+      },
+    ]);
+  });
+
+  test('given a budget window with no run then it says it has not been calculated', async () => {
+    // Given
+    stubPublicApiFetch(
+      budgetWindowPageRoutes(() => v2BudgetWindowReport({ status: 'not_run', run: null }))
     );
-    expect(comparisonReports.year(COMPARISON, 2027)).toBe(V2_SECOND_YEAR_REPORT_ID);
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
   });
 });
 
@@ -413,60 +436,6 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  test("given this browser's record keeps its window's report but loads after the report then the window is read, not submitted", async () => {
-    // Given: the record, with the window's report, comes after the report's results
-    await new LocalStorageFlagshipReportStore().create({
-      countryId: 'us',
-      apiReportId: null,
-      reportId: V2_ECONOMY_REPORT_ID,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
-      title: 'Kept in this browser',
-      sourceNote: null,
-      provisions: [CTC_PROVISION],
-      year: '2026',
-      reformId: null,
-      budgetWindowYears: 3,
-    });
-    saveReportMeta(V2_ECONOMY_REPORT_ID, {
-      title: 'Kept in this browser',
-      sourceNote: '',
-      provisions: [CTC_PROVISION],
-      createdAt: '2026-10-20T10:00:00Z',
-      budgetWindow: { startYear: 2026, windowSize: 3 },
-    });
-    const findRecordByReportId = LocalStorageFlagshipReportStore.prototype.findByReportId;
-    const delayedRecordLookup = vi
-      .spyOn(LocalStorageFlagshipReportStore.prototype, 'findByReportId')
-      .mockImplementation(async function (this: LocalStorageFlagshipReportStore, reportId: string) {
-        await new Promise((resolve) => setTimeout(resolve, RECORD_DELAY_MS));
-        return findRecordByReportId.call(this, reportId);
-      });
-    // Restore only this spy: vi.restoreAllMocks() would also reset the
-    // setup file's window.matchMedia mock, and break later tests' pages.
-    onTestFinished(() => delayedRecordLookup.mockRestore());
-    const fetchStub = stubPublicApiFetch({
-      ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
-        jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
-      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
-    });
-
-    // When
-    renderPage(V2_ECONOMY_REPORT_ID);
-
-    // Then
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID)).length).toBeGreaterThan(
-        0
-      )
-    );
-    const submissions = fetchStub.mock.calls.filter(
-      ([input]) => (input as Request).method === 'POST'
-    );
-    expect(submissions).toHaveLength(0);
   });
 
   test('given a v2 report whose reform simulation runs current law then its results show', async () => {
@@ -488,73 +457,5 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-  });
-});
-
-describe('FlagshipReportPage on the v2 routes, trying a failed budget window again', () => {
-  const FAILED_WINDOW_ID = '9c4e5f6a-7b8c-4d9e-a0f1-2b3c4d5e6f7a';
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    localStorage.clear();
-    forgetComparisonReports();
-    stubPublicApiFetch();
-    await seedV2ModelCatalog();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  test("given this browser's record kept a failed window then trying again keeps the new window on the record the session holds", async () => {
-    // Given
-    const user = userEvent.setup();
-    await new LocalStorageFlagshipReportStore().create({
-      countryId: 'us',
-      apiReportId: null,
-      reportId: V2_ECONOMY_REPORT_ID,
-      budgetWindowReportId: FAILED_WINDOW_ID,
-      title: 'CTC to $2,500',
-      sourceNote: null,
-      provisions: [CTC_PROVISION],
-      year: '2026',
-      reformId: null,
-      budgetWindowYears: 3,
-    });
-    stubPublicApiFetch({
-      ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      [reportPath(FAILED_WINDOW_ID)]: () =>
-        jsonResponse(
-          v2ItemEnvelope(
-            v2BudgetWindowReport({
-              id: FAILED_WINDOW_ID,
-              status: 'failed',
-              run: null,
-            })
-          )
-        ),
-      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
-    });
-    renderPage(
-      V2_ECONOMY_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
-    await user.click(await screen.findByRole('tab', { name: /^2026,/ }));
-
-    // When
-    await user.click(await screen.findByRole('button', { name: 'Try again' }));
-
-    // Then
-    await waitFor(() => {
-      const held = renderedQueryClient!
-        .getQueriesData<{ budgetWindowReportId?: string } | null>({
-          queryKey: ['flagship-report-record'],
-        })
-        .map(([, record]) => record?.budgetWindowReportId)
-        .filter(Boolean);
-      expect(held).toEqual([V2_BUDGET_WINDOW_REPORT_ID]);
-    });
   });
 });

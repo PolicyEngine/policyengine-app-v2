@@ -1,9 +1,11 @@
+import type { V2BudgetWindowReportItem } from '@/api/v2Reports';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
   V2_REFORM_POLICY_ID,
+  v2EconomyReport,
   v2ErrorBody,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -11,23 +13,11 @@ import {
 /** The parameter the report's reform changes: the Child Tax Credit's base amount. */
 export const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
 
-/** The reform's one change, as a run's details and a saved record keep it. */
-export const CTC_PROVISION = {
-  path: CTC_AMOUNT,
-  breadcrumb: 'CTC',
-  unit: null,
-  baselineValue: 2000,
-  value: 2500,
-};
-
 export const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 export const sharedReportPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
 
 /** A lookup by API v1 report number, which API v2 doesn't have. */
 export const LEGACY_LOOKUP_PATH = `/v2/reports/by-legacy-number/${V2_LEGACY_REPORT_NUMBER}`;
-
-/** How long this browser's record takes to read, in the test where it comes after the report. */
-export const RECORD_DELAY_MS = 150;
 
 /** The reform's v2 policy: a larger Child Tax Credit. */
 export const V2_REFORM_POLICY = {
@@ -62,3 +52,23 @@ export const V2_REPORT_PAGE_ROUTES = {
     }),
   [sharedReportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Not found'), 404),
 };
+
+/**
+ * The routes of a budget window's report page: the window as `windowRead`
+ * answers it at the time, each of its years read with `?year=` as an
+ * economy report under the window's ID, and no saved report under the
+ * window's own ID.
+ */
+export function budgetWindowPageRoutes(windowRead: () => V2BudgetWindowReportItem) {
+  const windowId = windowRead().id;
+  return {
+    ...V2_REPORT_PAGE_ROUTES,
+    [sharedReportPath(windowId)]: () => jsonResponse(v2ErrorBody('Not found'), 404),
+    [reportPath(windowId)]: (url: URL) => {
+      const year = url.searchParams.get('year');
+      return jsonResponse(
+        v2ItemEnvelope(year ? v2EconomyReport({ id: windowId, year: Number(year) }) : windowRead())
+      );
+    },
+  };
+}
