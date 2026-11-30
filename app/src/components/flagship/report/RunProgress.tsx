@@ -3,6 +3,7 @@ import { Progress, Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   clockProgress,
+  hasServerTime,
   runElapsedMs,
   runProgressAt,
   runProgressValue,
@@ -100,11 +101,15 @@ export function runStageCaption(runStage?: RunStage): string | undefined {
  * the run started, held inside the stage the API reports; never below
  * `progress`, the highest value the run reached at a poll. Without one, the
  * bar is `progress` (or the clock since the bar appeared), held inside the
- * stage. The time taken counts from the job's submission when the server
- * measured an earlier one (runElapsedMs). The stage names the line under
- * the title; past the 90th percentile of runs like this one, when the
- * server sent it, the line also says the run takes longer than usual. The
- * bar never moves backwards.
+ * stage. The time taken counts from the job's submission once the server's
+ * time has arrived (runElapsedMs). The stage names the line under the
+ * title; past the 90th percentile of runs like this one, when the server
+ * sent it, the line also says the run takes longer than usual. The bar
+ * never moves backwards.
+ *
+ * An economy run's card (`waitsForServerTime`) shows no bar, time or
+ * percentage until the server's time arrives: a spinner stands in their
+ * place, and nothing the browser's clock gave before counts after.
  *
  * Give each run its own instance (`key`), so one run's highest value does
  * not carry over to another's bar.
@@ -117,6 +122,7 @@ export default function RunProgress({
   expectedMs,
   note,
   startedAt,
+  waitsForServerTime = false,
 }: {
   /** e.g. "Calculating the nationwide results" */
   title: string;
@@ -138,6 +144,8 @@ export default function RunProgress({
    * opened again, picks up where its clock is rather than at 0.
    */
   startedAt?: number;
+  /** An economy run: no bar, time or percentage until `runStage` has the server's time. */
+  waitsForServerTime?: boolean;
 }) {
   const { started, now } = useRunClock(startedAt);
   const elapsed = runElapsedMs({ startedAt: started, runStage }, now);
@@ -150,7 +158,10 @@ export default function RunProgress({
   // The highest value shown so far: a stage's range can start lower than an
   // earlier estimate (a queued run's path is not known yet).
   const shown = useRef(0);
-  shown.current = Math.max(shown.current, estimate);
+  const waiting = waitsForServerTime && !hasServerTime(runStage);
+  if (!waiting) {
+    shown.current = Math.max(shown.current, estimate);
+  }
   const value = shown.current;
   const percent = Math.max(0, Math.min(Math.round(value), 99));
   const stageLine = runStageCaption(runStage);
@@ -158,7 +169,8 @@ export default function RunProgress({
   // Past the server's 90th percentile, when it sent one; else, as without
   // the server's times, past the typical time with no stage to name.
   const takingLonger =
-    typeof slowRunMs === 'number' ? elapsed > slowRunMs : !stageLine && elapsed > expectedMs;
+    !waiting &&
+    (typeof slowRunMs === 'number' ? elapsed > slowRunMs : !stageLine && elapsed > expectedMs);
   const line =
     detail ??
     (takingLonger
@@ -180,20 +192,26 @@ export default function RunProgress({
         >
           {title}
         </Text>
-        <Text
-          style={{
-            margin: 0,
-            marginLeft: 'auto',
-            fontSize: typography.fontSize.xs,
-            color: colors.text.secondary,
-            fontVariantNumeric: 'tabular-nums',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {formatElapsed(elapsed)} · {percent}%
-        </Text>
+        {!waiting && (
+          <Text
+            style={{
+              margin: 0,
+              marginLeft: 'auto',
+              fontSize: typography.fontSize.xs,
+              color: colors.text.secondary,
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {formatElapsed(elapsed)} · {percent}%
+          </Text>
+        )}
       </Stack>
-      <Progress value={value} aria-label={`${title}, about ${percent}%`} className="tw:h-2" />
+      {waiting ? (
+        <Spinner size="sm" aria-hidden />
+      ) : (
+        <Progress value={value} aria-label={`${title}, about ${percent}%`} className="tw:h-2" />
+      )}
       {line && (
         <Text style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.primary }}>
           {line}

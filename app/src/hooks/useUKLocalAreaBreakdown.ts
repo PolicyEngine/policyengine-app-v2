@@ -10,6 +10,7 @@ import {
   UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS,
 } from '@/constants/calculationDurations';
 import { pollRun, type PolledRun, type PollRunOptions } from '@/libs/calculations/polledRun';
+import { hasServerTime } from '@/libs/calculations/runProgress';
 import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 
 export { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
@@ -41,7 +42,10 @@ export interface UKLocalAreaBreakdownState {
   status: UKLocalAreaBreakdownStatus;
   /** The constituency and local authority impacts, once the run is complete. */
   breakdown: LocalAreaBreakdown | null;
-  /** 0–100 while computing: the time estimate, held inside the stage the API reports. */
+  /**
+   * 0–100 while computing, once the server's time has arrived: the run's
+   * progress (pollRun); none before, so the panel shows no bar.
+   */
   progress?: number;
   /** The run's stage from the API, e.g. `loading_data`, when it reports one. */
   stage?: string;
@@ -155,7 +159,8 @@ export function useUKLocalAreaBreakdown(
   return {
     status,
     breakdown: run?.status === 'complete' ? run.result : null,
-    progress: run?.status === 'computing' ? run.progress : undefined,
+    // No bar until the server's time arrives, as for the report's own bars.
+    progress: run?.status === 'computing' && hasServerTime(run.runStage) ? run.progress : undefined,
     stage: run?.status === 'computing' ? run.stage : undefined,
     queuePosition: run?.status === 'computing' ? run.queuePosition : undefined,
     error: status === 'error' ? run?.error : undefined,

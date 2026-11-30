@@ -545,6 +545,7 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
             // The run's start time as its cached status keeps it, which its
             // progress at each poll is measured from.
             startedAt={'metadata' in calcStatus ? calcStatus.metadata?.startedAt : undefined}
+            waitsForServerTime
           />
         ) : (
           <RunLoading label="Loading report" />
@@ -620,6 +621,7 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
           runStage={yearEconomy?.runStage}
           expectedMs={getDurationForRegion(report?.countryId ?? 'us', region)}
           startedAt={yearEconomy?.startedAt}
+          waitsForServerTime
         />
       )
     ) : undefined;

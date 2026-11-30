@@ -8,8 +8,10 @@ import type { CalcStatus, RunStage } from '@/types/calculation';
  * the highest value its bar reached at a poll; the bar's value at any
  * moment comes from those, its stage and the clock.
  *
- * When the server measured the run's kind from earlier runs, the bar moves
- * through each stage over that stage's typical length, timed by the
+ * Once the server's times arrive, the run's clock is the server's: its
+ * elapsed time counts from the job's submission as the server measured
+ * it. When the server measured the run's kind from earlier runs, the bar
+ * moves through each stage over that stage's typical length, timed by the
  * server; elsewhere the app's fixed durations time it.
  */
 
@@ -159,22 +161,22 @@ export function runStageAtPoll(
   return Object.keys(runStage).length > 0 ? runStage : undefined;
 }
 
+/** Whether a run's stage carries the server's time: when its job was submitted. */
+export function hasServerTime(runStage: RunStage | undefined): boolean {
+  return typeof runStage?.submittedAt === 'number';
+}
+
 /**
- * How long a run has taken by `now`: since its first request, or since its
- * job's submission as the server measured it when that is earlier, such as
- * a job another reader's request submitted. A submission later than the
- * first request (by the request's own delay) leaves the clock on the
- * request, so the elapsed time never steps back when the server's times
- * arrive.
+ * How long a run has taken by `now`: since its job's submission as the
+ * server measured it, once the server's time has arrived, so every tab
+ * and a page opened again show the same time; before that, since the run
+ * was first requested.
  */
 export function runElapsedMs(
   state: Pick<RunProgressState, 'startedAt' | 'runStage'>,
   now: number
 ): number {
-  const submittedAt = state.runStage?.submittedAt;
-  const clockStartedAt =
-    typeof submittedAt === 'number' ? Math.min(state.startedAt, submittedAt) : state.startedAt;
-  return Math.max(0, now - clockStartedAt);
+  return Math.max(0, now - (state.runStage?.submittedAt ?? state.startedAt));
 }
 
 /**

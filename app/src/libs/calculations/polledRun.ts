@@ -1,6 +1,11 @@
 import type { EconomyCalculationResponse } from '@/api/societyWideCalculation';
 import type { RunStage } from '@/types/calculation';
-import { runProgressAt, serverRunTimingOf, type ServerRunTimes } from './runProgress';
+import {
+  runProgressAt,
+  runStageAtPoll,
+  serverRunTimingOf,
+  type ServerRunTimes,
+} from './runProgress';
 
 /**
  * Failed polls in a row (for example a 502 from a gateway) that a computing
@@ -28,6 +33,11 @@ export interface PolledRun<Result> {
   progress?: number;
   /** The run's stage from the API, e.g. `loading_data`, when it reports one. */
   stage?: string;
+  /**
+   * While computing: the run's stage, its range and the server's times, as
+   * the last poll left them (runStageAtPoll), when the API reports any.
+   */
+  runStage?: RunStage;
   queuePosition?: number;
   error?: string;
   /** Failed polls in a row while computing, up to MAX_FAILED_POLLS. */
@@ -50,15 +60,19 @@ export interface PollRunOptions<Result, Kept> {
 }
 
 /**
- * The API's stage range and the server's measured times, for an answer
- * that arrived at `receivedAt`, as a RunStage, as SocietyWideCalcStrategy
- * reads them; none when the answer has neither.
+ * The API's stage, its range and the server's measured times, for an
+ * answer that arrived at `receivedAt`, as a RunStage, as
+ * SocietyWideCalcStrategy reads them; none when the answer has none.
  */
 export function runStageOf(
-  response: Pick<EconomyCalculationResponse<unknown>, 'progress' | 'progress_max'> & ServerRunTimes,
+  response: Pick<EconomyCalculationResponse<unknown>, 'stage' | 'progress' | 'progress_max'> &
+    ServerRunTimes,
   receivedAt = Date.now()
 ): RunStage | undefined {
   const runStage: RunStage = serverRunTimingOf(response, receivedAt);
+  if (typeof response.stage === 'string') {
+    runStage.stage = response.stage;
+  }
   if (typeof response.progress === 'number' && typeof response.progress_max === 'number') {
     runStage.floor = response.progress;
     runStage.max = Math.max(response.progress, response.progress_max);
@@ -86,6 +100,10 @@ function runFromResponse<Result, Kept>(
     if (now - startedAt > options.timeLimitMs) {
       return { status: 'error', startedAt, result: null, error: options.timeLimitMessage };
     }
+    const runStage = runStageAtPoll(
+      runStageOf(response, now),
+      previous?.status === 'computing' ? previous.runStage : undefined
+    );
     return {
       status: 'computing',
       startedAt,
@@ -96,12 +114,13 @@ function runFromResponse<Result, Kept>(
         {
           startedAt,
           highestProgress: previous?.status === 'computing' ? previous.progress : undefined,
-          runStage: runStageOf(response, now),
+          runStage,
         },
         now,
         { expectedMs: options.expectedMs }
       ),
       stage: typeof response.stage === 'string' ? response.stage : undefined,
+      runStage,
       queuePosition: response.queue_position,
     };
   }
