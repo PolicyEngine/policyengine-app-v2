@@ -17,7 +17,6 @@ import {
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
-import { clockProgress } from '@/components/flagship/report/RunProgress';
 import {
   UK_LOCAL_AREA_BREAKDOWN_DURATION_MS,
   UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS,
@@ -25,6 +24,7 @@ import {
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import type { UKLocalAreaBreakdownState } from '@/hooks/useUKLocalAreaBreakdown';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
+import { clockProgress } from '@/libs/calculations/runProgress';
 import { localAreaRunToShow, onVersions } from '@/libs/flagship/localAreaReportRun';
 import { isRunOutOfDate, type RunVersions } from '@/libs/flagship/reportRunVersions';
 

@@ -238,8 +238,9 @@ export default function ReportView({
   const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
-  // report's local-area report when it opens: nothing starts before.
-  const localAreasOnOpen = useReportCalculationRoutes() === 'v2';
+  // report's local-area report when it opens: nothing starts before
+  // (UKLocalAreaAutoStart starts nothing on them).
+  const localAreasOnOpen = calculationRoutes === 'v2';
   // A national run on older versions gets no local areas until it is run
   // again, so the card promises none.
   const shownV2Report = useV2ShownReport()?.report;
@@ -526,21 +527,16 @@ export default function ReportView({
                     {overviewFooter}
                   </Stack>
                 )}
-                {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. */}
-                {output &&
-                  isUK &&
-                  showDistrictsSection &&
-                  !showUSDistricts &&
-                  !runsBlocked &&
-                  !localAreasOnOpen && (
-                    <UKLocalAreaAutoStart
-                      output={output}
-                      region={region}
-                      year={year}
-                      reformPolicyId={reformPolicyId}
-                      baselinePolicyId={baselinePolicyId}
-                    />
-                  )}
+                {/* The local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
+                  <UKLocalAreaAutoStart
+                    output={output}
+                    region={region}
+                    year={year}
+                    reformPolicyId={reformPolicyId}
+                    baselinePolicyId={baselinePolicyId}
+                  />
+                )}
                 {tabPanel(
                   'economy',
                   <Stack style={{ gap: spacing.md }}>
