@@ -1,8 +1,8 @@
-// Calculates a household on API v1 without storing it. The household, in
-// the situation shape POST /{country}/calculate takes, goes to
+// Calculates a household on API v2 without storing it. The household, in
+// the situation shape API v1's POST /{country}/calculate takes, goes to
 // POST /v2/household-calculations; the helper then reads
 // GET /v2/household-calculations/{calculation_id} until the calculation
-// succeeds or fails. API v1 keeps the calculation as a household job only,
+// succeeds or fails. API v2 keeps the calculation as a household job only,
 // with no stored household, policy or user association.
 //
 // For server code: every request goes through the forwarder's
@@ -21,7 +21,7 @@ export const HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS = 2_000;
 /** How long after it starts the helper gives up on a calculation. */
 export const HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS = 10 * 60_000;
 /**
- * How long brief outages are retried without a good answer from API v1
+ * How long brief outages are retried without a good answer from API v2
  * before the helper gives up and throws the last failure.
  */
 export const HOUSEHOLD_CALCULATION_OUTAGE_LIMIT_MILLISECONDS = 90_000;
@@ -30,11 +30,11 @@ const SUBMISSION_PATH = "/v2/household-calculations";
 /** Read answers that a brief outage or a rate limit explains. */
 const RETRIED_READ_STATUSES = new Set([429, 502, 503, 504]);
 /**
- * The submission answer after which API v1 says no job will run, so
- * submitting again cannot create a second one. It counts only with API v1's
- * own error body: Cloud Run, in front of API v1, also answers 503 when its
+ * The submission answer after which API v2 says no job will run, so
+ * submitting again cannot create a second one. It counts only with API v2's
+ * own error body: Cloud Run, which serves the API, also answers 503 when its
  * connection to an instance fails mid-request, after which the job may
- * exist. A 502 is never retried: API v1 answers it when the job may exist.
+ * exist. A 502 is never retried: API v2 answers it when the job may exist.
  */
 const RETRIED_SUBMISSION_STATUSES = new Set([503]);
 /** Answers whose Retry-After the helper waits out. */
@@ -62,7 +62,7 @@ export interface InlineHouseholdCalculationRequest {
   readonly country: HouseholdCalculationCountry;
   /**
    * The household in the situation shape. Its `axes`, if any, are sent as
-   * the request's own `axes` field, which is where API v1 takes them.
+   * the request's own `axes` field, which is where API v2 takes them.
    */
   readonly household: Readonly<Record<string, unknown>>;
   /**
@@ -122,8 +122,8 @@ export interface HouseholdCalculator {
    * Resolves with the calculated household. Throws
    * HouseholdCalculationFailedError when the calculation fails,
    * HouseholdCalculationTimeoutError when the time limit passes,
-   * HouseholdCalculationRefusedError when API v1 refuses a request or its
-   * answer cannot be read, and PublicApiUnavailableError when API v1 cannot
+   * HouseholdCalculationRefusedError when API v2 refuses a request or its
+   * answer cannot be read, and PublicApiUnavailableError when API v2 cannot
    * be called.
    */
   calculateHousehold(
@@ -155,7 +155,7 @@ export class HouseholdCalculationFailedError extends Error {
 }
 
 /**
- * The time limit passed before the calculation finished. API v1 may still
+ * The time limit passed before the calculation finished. API v2 may still
  * finish it; GET /v2/household-calculations/{calculationId} reads it.
  */
 export class HouseholdCalculationTimeoutError extends Error {
@@ -177,11 +177,11 @@ export class HouseholdCalculationTimeoutError extends Error {
 }
 
 export interface HouseholdCalculationRefusal {
-  /** The HTTP status of API v1's answer. */
+  /** The HTTP status of API v2's answer. */
   readonly statusCode: number;
   /** The answer's parsed body, or null when it was empty or not JSON. */
   readonly body: unknown;
-  /** API v1's error code, such as "missing_parameters", when it gave one. */
+  /** API v2's error code, such as "missing_parameters", when it gave one. */
   readonly code: string | null;
   /** Seconds from the answer's Retry-After, when it had one. */
   readonly retryAfterSeconds: number | null;
@@ -192,8 +192,8 @@ export interface HouseholdCalculationRefusal {
 }
 
 /**
- * API v1 refused a request, failed with an error status, or answered in a
- * shape the helper cannot read. The message is API v1's, when it gave one.
+ * API v2 refused a request, failed with an error status, or answered in a
+ * shape the helper cannot read. The message is API v2's, when it gave one.
  */
 export class HouseholdCalculationRefusedError
   extends Error
@@ -220,7 +220,7 @@ export class HouseholdCalculationRefusedError
   }
 }
 
-interface ApiV1Answer {
+interface ApiV2Answer {
   readonly response: Response;
   readonly body: unknown;
 }
@@ -302,7 +302,7 @@ function waitWithTimer(
 }
 
 /**
- * API v1's inline request: the situation without its axes, which go in the
+ * API v2's inline request: the situation without its axes, which go in the
  * request's own `axes` field.
  */
 function submissionBody(
@@ -322,9 +322,9 @@ function submissionBody(
 }
 
 function refusal(
-  answer: ApiV1Answer,
+  answer: ApiV2Answer,
   calculationId: string | null,
-  fallbackMessage = `API v1 answered HTTP ${answer.response.status}.`,
+  fallbackMessage = `API v2 answered HTTP ${answer.response.status}.`,
 ): HouseholdCalculationRefusedError {
   const fields = isJsonObject(answer.body) ? answer.body : {};
   const message =
@@ -347,7 +347,7 @@ function refusal(
  * message, if any, is not the reason, so `message` replaces it.
  */
 function unreadable(
-  answer: ApiV1Answer,
+  answer: ApiV2Answer,
   calculationId: string | null,
   message: string,
 ): HouseholdCalculationRefusedError {
@@ -364,8 +364,8 @@ function resultItem(body: unknown): JsonObject | undefined {
   return isJsonObject(item) ? item : undefined;
 }
 
-/** Whether a body is API v1's own error answer: `{status: "error", message}`. */
-function isApiV1ErrorBody(body: unknown): boolean {
+/** Whether a body is API v2's own error answer: `{status: "error", message}`. */
+function isApiV2ErrorBody(body: unknown): boolean {
   return (
     isJsonObject(body) &&
     body.status === "error" &&
@@ -374,7 +374,7 @@ function isApiV1ErrorBody(body: unknown): boolean {
 }
 
 /** The accepted calculation in a submission's answer. */
-function readSubmitted(answer: ApiV1Answer): SubmittedCalculation {
+function readSubmitted(answer: ApiV2Answer): SubmittedCalculation {
   const item = resultItem(answer.body);
   const calculationId = item?.calculation_id;
   const status = item?.status;
@@ -386,7 +386,7 @@ function readSubmitted(answer: ApiV1Answer): SubmittedCalculation {
     throw unreadable(
       answer,
       null,
-      "API v1 accepted the household calculation, but its answer has no calculation ID the helper can read, so the calculation, if one started, cannot be read.",
+      "API v2 accepted the household calculation, but its answer has no calculation ID the helper can read, so the calculation, if one started, cannot be read.",
     );
   }
   return { calculationId, status };
@@ -402,14 +402,14 @@ type CalculationRead =
 
 /** The calculation in a read's answer, or a refusal when it cannot be read. */
 function readCalculation(
-  answer: ApiV1Answer,
+  answer: ApiV2Answer,
   calculationId: string,
 ): CalculationRead {
   const cannotRead = () =>
     unreadable(
       answer,
       calculationId,
-      `API v1's answer for household calculation ${calculationId} cannot be read.`,
+      `API v2's answer for household calculation ${calculationId} cannot be read.`,
     );
   const item = resultItem(answer.body);
   if (item === undefined || item.calculation_id !== calculationId) {
@@ -503,9 +503,9 @@ const BRIEF_OUTAGE_REASONS: ReadonlySet<PublicApiUnavailableReason> = new Set([
 
 /**
  * A failure of fetchFromServer that a brief outage explains: the credential
- * could not be obtained, or API v1 could not be reached, did not answer in
+ * could not be obtained, or API v2 could not be reached, did not answer in
  * time, or its answer was lost. An unknown route or a deployment with no
- * API v1 configured is not one.
+ * API v2 configured is not one.
  */
 function isBriefOutage(error: unknown): boolean {
   return (
@@ -525,7 +525,7 @@ export function createHouseholdCalculator(
     request: PublicApiRequest,
     signal: AbortSignal | undefined,
     timeoutMilliseconds: number,
-  ): Promise<ApiV1Answer> {
+  ): Promise<ApiV2Answer> {
     const response = await forwarder.fetchFromServer(request, {
       signal,
       timeoutMilliseconds,
@@ -539,7 +539,7 @@ export function createHouseholdCalculator(
       }
       // The answer was lost after the request arrived.
       throw new PublicApiUnavailableError(
-        "API v1's answer was lost before it could be read.",
+        "API v2's answer was lost before it could be read.",
         502,
         "answer_lost",
       );
@@ -600,11 +600,11 @@ export function createHouseholdCalculator(
 
     for (;;) {
       signal?.throwIfAborted();
-      // A submission may wait for an API v1 instance to start, which can
+      // A submission may wait for a `policyengine-api` instance to start, which can
       // take minutes, so its timeout is the time left before the deadline
       // (at least the forwarder's usual 30 seconds). Timing it out sooner
       // would leave a job that may exist, which the helper must not submit
-      // again. Node's fetch and API v1's Cloud Run service each end a
+      // again. Node's fetch and the API's Cloud Run service each end a
       // request after 300 seconds anyway.
       // AbortSignal.timeout takes whole milliseconds only.
       const timeoutMilliseconds = Math.ceil(
@@ -616,7 +616,7 @@ export function createHouseholdCalculator(
           LONGEST_TIMER_MILLISECONDS,
         ),
       );
-      let answer: ApiV1Answer;
+      let answer: ApiV2Answer;
       try {
         answer = await send(
           { method: "POST", path: SUBMISSION_PATH, body },
@@ -644,7 +644,7 @@ export function createHouseholdCalculator(
       const failure = refusal(answer, null);
       if (
         !RETRIED_SUBMISSION_STATUSES.has(answer.response.status) ||
-        !isApiV1ErrorBody(answer.body) ||
+        !isApiV2ErrorBody(answer.body) ||
         !canRetry() ||
         !(await waitToResubmit(
           retryWaitMilliseconds(answer.response),
@@ -697,7 +697,7 @@ export function createHouseholdCalculator(
       signal?.throwIfAborted();
       nextWaitMilliseconds = HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS;
 
-      let answer: ApiV1Answer;
+      let answer: ApiV2Answer;
       try {
         answer = await send(
           { method: "GET", path },

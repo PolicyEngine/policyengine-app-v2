@@ -166,7 +166,7 @@ function lostBodyAnswer(statusCode: number): Response {
   );
 }
 
-/** A 503 from Cloud Run in front of API v1: plain text, not API v1's envelope. */
+/** A 503 from Cloud Run in front of API v2: plain text, not API v2's envelope. */
 function cloudRunUnavailableAnswer(): Response {
   return new Response("Service Unavailable", {
     status: 503,
@@ -183,10 +183,10 @@ interface RecordedRequest {
 }
 
 /**
- * A fake API v1 on a fake clock: each request gets the next answer that
+ * A fake API v2 on a fake clock: each request gets the next answer that
  * `answerFor` gives, and each wait moves the clock on instead of sleeping.
  */
-function fakeApiV1(
+function fakeApiV2(
   answerFor: (request: PublicApiRequest) => ScriptedAnswer,
   overrides: Partial<HouseholdCalculatorDependencies> = {},
 ) {
@@ -264,7 +264,7 @@ function submittedBody(recorded: RecordedRequest): unknown {
 describe("calculateHousehold", () => {
   test("given a calculation that finishes after several reads then it resolves with the calculated household", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         calculationAnswer("pending"),
@@ -311,7 +311,7 @@ describe("calculateHousehold", () => {
 
   test("given no policy and the missing-variable and SPM options then the submission sends the options and leaves policy out", async () => {
     // Given
-    const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
     // When
     await api.calculator.calculateHousehold({
@@ -332,7 +332,7 @@ describe("calculateHousehold", () => {
 
   test("given a calculation that fails then it throws HouseholdCalculationFailedError with the job's error", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         calculationAnswer("running"),
@@ -366,7 +366,7 @@ describe("calculateHousehold", () => {
 
   test("given a calculation still running at its time limit then it reads once more at the deadline and throws HouseholdCalculationTimeoutError", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () =>
         calculationAnswer("running"),
       ),
@@ -393,7 +393,7 @@ describe("calculateHousehold", () => {
 
   test("given the default settings then it reads every 2 seconds and gives up 10 minutes after it starts", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () =>
         calculationAnswer("pending"),
       ),
@@ -417,7 +417,7 @@ describe("calculateHousehold", () => {
     "given a read answers %i then it waits one interval and reads again",
     async (statusCode) => {
       // Given
-      const api = fakeApiV1(
+      const api = fakeApiV2(
         inOrder([
           submittedAnswer(),
           errorAnswer(statusCode, "Try again shortly"),
@@ -438,7 +438,7 @@ describe("calculateHousehold", () => {
 
   test("given a read answers 503 with Retry-After then it waits that many seconds before reading again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         errorAnswer(503, "Storage is unavailable", {}, { "Retry-After": "7" }),
@@ -453,9 +453,9 @@ describe("calculateHousehold", () => {
     expect(api.waits).toEqual([2_000, 7_000]);
   });
 
-  test("given a read cannot reach API v1 then it reads again", async () => {
+  test("given a read cannot reach API v2 then it reads again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         new PublicApiUnavailableError(
@@ -478,7 +478,7 @@ describe("calculateHousehold", () => {
 
   test("given reads fail for 90 seconds without a good answer then it throws the last failure", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () =>
         errorAnswer(502, "Bad gateway"),
       ),
@@ -501,7 +501,7 @@ describe("calculateHousehold", () => {
 
   test("given a read answers 404 then it throws HouseholdCalculationRefusedError without reading again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         errorAnswer(404, `Household calculation ${CALCULATION_ID} not found.`),
@@ -525,7 +525,7 @@ describe("calculateHousehold", () => {
 
   test("given the submission answers 503 then it submits again after Retry-After", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         errorAnswer(
           503,
@@ -550,7 +550,7 @@ describe("calculateHousehold", () => {
 
   test("given the submission answers 502 then it throws without submitting again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         errorAnswer(
           502,
@@ -570,14 +570,14 @@ describe("calculateHousehold", () => {
     expect(api.submissions()).toHaveLength(1);
   });
 
-  test("given the submission may have reached API v1 before its connection failed then it throws without submitting again", async () => {
+  test("given the submission may have reached API v2 before its connection failed then it throws without submitting again", async () => {
     // Given
     const timedOut = new PublicApiUnavailableError(
-      "The Public API did not answer in time.",
+      "API v2 did not answer in time.",
       504,
       "timed_out",
     );
-    const api = fakeApiV1(inOrder([timedOut]));
+    const api = fakeApiV2(inOrder([timedOut]));
 
     // When
     const failure = await failureOf(
@@ -591,10 +591,10 @@ describe("calculateHousehold", () => {
 
   test("given the credential cannot be obtained before submitting then it submits again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         new PublicApiUnavailableError(
-          "Could not obtain a credential for the Public API.",
+          "Could not obtain a credential for API v2.",
           502,
           "credential_unavailable",
         ),
@@ -612,14 +612,14 @@ describe("calculateHousehold", () => {
     expect(api.submissions()).toHaveLength(2);
   });
 
-  test("given API v1 is not configured on the deployment then it throws without trying again", async () => {
+  test("given API v2 is not configured on the deployment then it throws without trying again", async () => {
     // Given
     const notConfigured = new PublicApiUnavailableError(
-      "The Public API is not configured on this deployment.",
+      "API v2 is not configured on this deployment.",
       503,
       "not_configured",
     );
-    const api = fakeApiV1(inOrder([notConfigured]));
+    const api = fakeApiV2(inOrder([notConfigured]));
 
     // When
     const failure = await failureOf(
@@ -631,7 +631,7 @@ describe("calculateHousehold", () => {
     expect(api.requests).toHaveLength(1);
   });
 
-  test("given API v1 refuses a policy with missing parameters then it throws HouseholdCalculationRefusedError with the code and body", async () => {
+  test("given API v2 refuses a policy with missing parameters then it throws HouseholdCalculationRefusedError with the code and body", async () => {
     // Given
     const refusalBody = {
       status: "error",
@@ -639,7 +639,7 @@ describe("calculateHousehold", () => {
       code: "missing_parameters",
       missing_parameters: ["gov.irs.credits.ctc.amount.base[0].amount"],
     };
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         jsonResponse(refusalBody, 422, {
           "X-PolicyEngine-Observability-Id": OBSERVABILITY_ID,
@@ -667,7 +667,7 @@ describe("calculateHousehold", () => {
 
   test("given an accepted submission without a calculation ID then it throws HouseholdCalculationRefusedError", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         jsonResponse(
           { status: "ok", message: null, result: { item: {} } },
@@ -689,7 +689,7 @@ describe("calculateHousehold", () => {
   test("given a signal then every request carries it", async () => {
     // Given
     const controller = new AbortController();
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         calculationAnswer("running"),
@@ -713,7 +713,7 @@ describe("calculateHousehold", () => {
     // Given
     const controller = new AbortController();
     const callerLeft = new Error("The caller went away.");
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () =>
         calculationAnswer("running"),
       ),
@@ -750,7 +750,7 @@ describe("calculateHousehold", () => {
     "given a time limit that is %s then it rejects with RangeError before submitting",
     async (_description, timeLimitMilliseconds) => {
       // Given
-      const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+      const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
       // When
       const failure = await failureOf(
@@ -767,7 +767,7 @@ describe("calculateHousehold", () => {
 
   test("given an infinite time limit then it keeps reading until the calculation finishes", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         ...Array.from({ length: 400 }, () => calculationAnswer("running")),
@@ -788,7 +788,7 @@ describe("calculateHousehold", () => {
   test("given a household with axes then the submission sends them as a separate axes field", async () => {
     // Given
     const householdWithAxes = { ...US_SITUATION, axes: EMPLOYMENT_INCOME_AXES };
-    const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
     // When
     await api.calculator.calculateHousehold({
@@ -809,7 +809,7 @@ describe("calculateHousehold", () => {
 
   test("given the default time limit then the submission may take until the deadline and each read 30 seconds", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         calculationAnswer("running"),
@@ -829,7 +829,7 @@ describe("calculateHousehold", () => {
 
   test("given a short time limit then the submission still gets 30 seconds", async () => {
     // Given
-    const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
     // When
     await api.calculator.calculateHousehold(US_REFORM_REQUEST, {
@@ -840,9 +840,9 @@ describe("calculateHousehold", () => {
     expect(api.submissions()[0].options?.timeoutMilliseconds).toBe(30_000);
   });
 
-  test("given the submission gets a 503 that is not API v1's own then it throws without submitting again", async () => {
+  test("given the submission gets a 503 that is not API v2's own then it throws without submitting again", async () => {
     // Given
-    const api = fakeApiV1(inOrder([cloudRunUnavailableAnswer()]));
+    const api = fakeApiV2(inOrder([cloudRunUnavailableAnswer()]));
 
     // When
     const failure = await failureOf(
@@ -857,7 +857,7 @@ describe("calculateHousehold", () => {
 
   test("given a submission retry would wait until the deadline then it throws the last failure without submitting again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         errorAnswer(503, "No job will run", {}, { "Retry-After": "10" }),
       ]),
@@ -879,7 +879,7 @@ describe("calculateHousehold", () => {
 
   test("given a time limit of 0 then it submits, reads once and throws HouseholdCalculationTimeoutError", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([submittedAnswer(), calculationAnswer("running")]),
     );
 
@@ -899,11 +899,11 @@ describe("calculateHousehold", () => {
   test("given the submission's connection fails after sending then it throws without submitting again", async () => {
     // Given
     const connectionLost = new PublicApiUnavailableError(
-      "The Public API could not be reached.",
+      "API v2 could not be reached.",
       502,
       "unreachable",
     );
-    const api = fakeApiV1(inOrder([connectionLost]));
+    const api = fakeApiV2(inOrder([connectionLost]));
 
     // When
     const failure = await failureOf(
@@ -917,7 +917,7 @@ describe("calculateHousehold", () => {
 
   test("given the submission's answer is lost while it arrives then it throws without submitting again", async () => {
     // Given
-    const api = fakeApiV1(inOrder([lostBodyAnswer(202)]));
+    const api = fakeApiV2(inOrder([lostBodyAnswer(202)]));
 
     // When
     const failure = await failureOf(
@@ -932,7 +932,7 @@ describe("calculateHousehold", () => {
 
   test("given the submission answers 429 then it throws without submitting again", async () => {
     // Given
-    const api = fakeApiV1(inOrder([errorAnswer(429, "Too many requests")]));
+    const api = fakeApiV2(inOrder([errorAnswer(429, "Too many requests")]));
 
     // When
     const failure = await failureOf(
@@ -946,7 +946,7 @@ describe("calculateHousehold", () => {
 
   test("given the submission answers 503 for 90 seconds then it throws the last answer", async () => {
     // Given
-    const api = fakeApiV1(() => errorAnswer(503, "No job will run"));
+    const api = fakeApiV2(() => errorAnswer(503, "No job will run"));
 
     // When
     const failure = await failureOf(
@@ -962,7 +962,7 @@ describe("calculateHousehold", () => {
 
   test("given a read's answer is lost while it arrives then it reads again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([submittedAnswer(), lostBodyAnswer(200), succeededAnswer()]),
     );
 
@@ -977,11 +977,11 @@ describe("calculateHousehold", () => {
 
   test("given the credential cannot be obtained for a read then it reads again", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         new PublicApiUnavailableError(
-          "Could not obtain a credential for the Public API.",
+          "Could not obtain a credential for API v2.",
           502,
           "credential_unavailable",
         ),
@@ -998,14 +998,14 @@ describe("calculateHousehold", () => {
     expect(api.reads()).toHaveLength(2);
   });
 
-  test("given API v1 is no longer configured when it reads then it throws without reading again", async () => {
+  test("given API v2 is no longer configured when it reads then it throws without reading again", async () => {
     // Given
     const notConfigured = new PublicApiUnavailableError(
-      "The Public API is not configured on this deployment.",
+      "API v2 is not configured on this deployment.",
       503,
       "not_configured",
     );
-    const api = fakeApiV1(inOrder([submittedAnswer(), notConfigured]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), notConfigured]));
 
     // When
     const failure = await failureOf(
@@ -1019,7 +1019,7 @@ describe("calculateHousehold", () => {
 
   test("given a read answers 429 with Retry-After then it waits that many seconds", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         errorAnswer(429, "Too many requests", {}, { "Retry-After": "5" }),
@@ -1036,7 +1036,7 @@ describe("calculateHousehold", () => {
 
   test("given a Retry-After that is a date then it waits one interval", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         errorAnswer(
@@ -1073,7 +1073,7 @@ describe("calculateHousehold", () => {
     "given a read answer with %s then it throws HouseholdCalculationRefusedError",
     async (_description, unreadableAnswer) => {
       // Given
-      const api = fakeApiV1(inOrder([submittedAnswer(), unreadableAnswer()]));
+      const api = fakeApiV2(inOrder([submittedAnswer(), unreadableAnswer()]));
 
       // When
       const failure = await failureOf(
@@ -1092,7 +1092,7 @@ describe("calculateHousehold", () => {
 
   test("given a failure without a code then HouseholdCalculationFailedError has a null code", async () => {
     // Given
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       inOrder([
         submittedAnswer(),
         calculationAnswer("failed", {
@@ -1139,7 +1139,7 @@ describe("calculateHousehold", () => {
         ),
         { status: 202 },
       );
-    const api = fakeApiV1(() => abortingAnswer());
+    const api = fakeApiV2(() => abortingAnswer());
 
     // When
     const failure = await failureOf(
@@ -1183,7 +1183,7 @@ describe("calculateHousehold", () => {
     "given the submission answers that the calculation already %s then it reads it at once",
     async (status, readAnswer, checkOutcome) => {
       // Given
-      const api = fakeApiV1(inOrder([submittedAnswer(status), readAnswer()]));
+      const api = fakeApiV2(inOrder([submittedAnswer(status), readAnswer()]));
 
       // When
       const outcome = api.calculator.calculateHousehold(US_REFORM_REQUEST);
@@ -1197,7 +1197,7 @@ describe("calculateHousehold", () => {
 
   test("given a time limit that is not a whole number then the submission's timeout is whole milliseconds", async () => {
     // Given
-    const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
     // When
     const calculated = await api.calculator.calculateHousehold(
@@ -1212,7 +1212,7 @@ describe("calculateHousehold", () => {
 
   test("given an infinite time limit then the submission's timeout is the longest a timer can wait", async () => {
     // Given
-    const api = fakeApiV1(inOrder([submittedAnswer(), succeededAnswer()]));
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
 
     // When
     await api.calculator.calculateHousehold(US_REFORM_REQUEST, {
@@ -1225,10 +1225,10 @@ describe("calculateHousehold", () => {
   test.each([
     ["answers 503", () => errorAnswer(503, "Storage is unavailable")],
     [
-      "cannot reach API v1",
+      "cannot reach API v2",
       () =>
         new PublicApiUnavailableError(
-          "The Public API could not be reached.",
+          "API v2 could not be reached.",
           502,
           "unreachable",
         ),
@@ -1237,7 +1237,7 @@ describe("calculateHousehold", () => {
     "given a read at the deadline %s then it throws HouseholdCalculationTimeoutError without reading again",
     async (_description, failedRead) => {
       // Given
-      const api = fakeApiV1(inOrder([submittedAnswer(), failedRead()]));
+      const api = fakeApiV2(inOrder([submittedAnswer(), failedRead()]));
 
       // When
       const failure = await failureOf(
@@ -1253,14 +1253,14 @@ describe("calculateHousehold", () => {
     },
   );
 
-  test("given reads cannot reach API v1 for 90 seconds then it throws the last failure", async () => {
+  test("given reads cannot reach API v2 for 90 seconds then it throws the last failure", async () => {
     // Given
     const unreachable = new PublicApiUnavailableError(
-      "The Public API could not be reached.",
+      "API v2 could not be reached.",
       502,
       "unreachable",
     );
-    const api = fakeApiV1(
+    const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () => unreachable),
     );
 
