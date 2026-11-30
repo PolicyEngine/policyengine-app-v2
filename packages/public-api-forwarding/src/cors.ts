@@ -31,17 +31,6 @@ export function isLocalDevelopmentOrigin(origin: URL): boolean {
   );
 }
 
-function ownHosts(request: Request): Set<string> {
-  const hosts = new Set<string>([new URL(request.url).host]);
-  for (const headerName of ["x-forwarded-host", "host"]) {
-    const value = request.headers.get(headerName);
-    if (value) {
-      hosts.add(value.split(",")[0].trim().toLowerCase());
-    }
-  }
-  return hosts;
-}
-
 // Browsers send no Origin on a GET made by an <img>, a <script> or a
 // no-cors fetch, but they do say where it came from in Sec-Fetch-Site.
 const OTHER_SITE_FETCH_SITES = new Set(["cross-site", "same-site"]);
@@ -67,7 +56,8 @@ export function checkOrigin(request: Request, policy: CorsPolicy): OriginCheck {
   if (origin.origin !== originHeader) {
     return { kind: "refused" };
   }
-  if (ownHosts(request).has(origin.host)) {
+  // The request URL identifies the route origin, including its scheme.
+  if (origin.origin === new URL(request.url).origin) {
     return { kind: "same-origin" };
   }
   return policy.isAllowedOrigin(origin)
