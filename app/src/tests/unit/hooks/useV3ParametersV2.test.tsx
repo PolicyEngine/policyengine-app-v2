@@ -9,6 +9,7 @@ import {
   UNKNOWN_PARAMETER,
 } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
+  holdFirstRequest,
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
@@ -219,5 +220,148 @@ describe('useEnsureV3Parameters after the metadata reloads', () => {
     expect(store.getState().metadata.v2ParameterIds?.[STANDARD_DEDUCTION_SINGLE]).toBe(
       STANDARD_DEDUCTION_SINGLE_ID
     );
+  });
+});
+
+/** Every name the parameters route was asked for, in request order, repeats included. */
+function requestedNames(fetchStub: ReturnType<typeof stubPublicApiFetch>): string[] {
+  return requestsTo(fetchStub, PARAMETERS_PATH).flatMap((url) => url.searchParams.getAll('name'));
+}
+
+function unavailable() {
+  return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
+}
+
+describe('v3 parameter loads that overlap on the v2 routes', () => {
+  let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+  beforeEach(async () => {
+    stubPublicApiFetch({ [PARAMETERS_PATH]: answerCatalogParameters });
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given names that arrive while earlier ones are loading then each name is requested once', async () => {
+    // Given: the first request is answered only after more names arrive
+    const firstRequest = holdFirstRequest({
+      first: answerCatalogParameters,
+      later: answerCatalogParameters,
+    });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const { result, rerender } = renderHook(
+      ({ names }: { names: string[] }) => useEnsureV3Parameters(names),
+      { initialProps: { names: [STANDARD_DEDUCTION_SINGLE] }, wrapper: v3Wrapper() }
+    );
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+
+    // When
+    rerender({ names: [STANDARD_DEDUCTION_SINGLE, STANDARD_DEDUCTION_JOINT] });
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2));
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(requestedNames(fetchStub).sort()).toEqual(
+      [STANDARD_DEDUCTION_JOINT, STANDARD_DEDUCTION_SINGLE].sort()
+    );
+  });
+
+  test('given a name a view is already requesting then the load asks only for the others and resolves once all are in', async () => {
+    // Given
+    const firstRequest = holdFirstRequest({
+      first: answerCatalogParameters,
+      later: answerCatalogParameters,
+    });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const queryClient = testQueryClient();
+    renderHook(() => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE]), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+
+    // When
+    let loadFinished = false;
+    const load = result.current([STANDARD_DEDUCTION_SINGLE, STANDARD_DEDUCTION_JOINT])!.then(() => {
+      loadFinished = true;
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2));
+    const finishedBeforeTheFirstAnswer = loadFinished;
+    firstRequest.release();
+    await act(() => load);
+
+    // Then
+    expect(finishedBeforeTheFirstAnswer).toBe(false);
+    expect(requestedNames(fetchStub).sort()).toEqual(
+      [STANDARD_DEDUCTION_JOINT, STANDARD_DEDUCTION_SINGLE].sort()
+    );
+    expect(store.getState().metadata.parameters[STANDARD_DEDUCTION_SINGLE]?.values).toBeDefined();
+  });
+
+  test('given a request another view started fails then a view waiting on it says so, and its retry loads the names', async () => {
+    // Given
+    const firstRequest = holdFirstRequest({ first: unavailable, later: answerCatalogParameters });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const queryClient = testQueryClient();
+    renderHook(() => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE]), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    const { result } = renderHook(
+      () => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE, STANDARD_DEDUCTION_JOINT]),
+      { wrapper: v3Wrapper(queryClient) }
+    );
+
+    // When
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    act(() => {
+      result.current.retry();
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+  });
+});
+
+describe('v3 parameter loads that finish after the model catalog reloads', () => {
+  let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+  beforeEach(async () => {
+    stubPublicApiFetch({ [PARAMETERS_PATH]: answerCatalogParameters });
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the model catalog reloads while names load then the load fails rather than reporting them in', async () => {
+    // Given
+    const firstRequest = holdFirstRequest({
+      first: answerCatalogParameters,
+      later: answerCatalogParameters,
+    });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const { result } = renderHook(() => useLoadV3Parameters(), { wrapper: v3Wrapper() });
+    const load = result.current([STANDARD_DEDUCTION_SINGLE])!;
+    const outcome = load.then(
+      () => 'resolved',
+      (error: unknown) => (error instanceof Error ? error.message : String(error))
+    );
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+
+    // When: another load of the model catalog replaces the store's before the answer arrives
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then
+    expect(await outcome).toMatch(/reloaded/);
+    expect(store.getState().metadata.parameters[STANDARD_DEDUCTION_SINGLE]).toBeUndefined();
   });
 });

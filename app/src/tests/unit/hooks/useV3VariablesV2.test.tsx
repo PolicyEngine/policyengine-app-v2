@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useV3Variables, useV3VariablesInBackground } from '@/hooks/useV3Variables';
+import {
+  useV3Variables,
+  useV3VariablesInBackground,
+  v2CatalogVariablesKey,
+} from '@/hooks/useV3Variables';
 import { clearMetadata, selectV2LoadId } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -14,6 +18,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
+  holdFirstRequest,
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
@@ -226,5 +231,58 @@ describe('useV3Variables before the model catalog has loaded', () => {
     // Then
     expect(result.current.status).toBe('loading');
     expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(0);
+  });
+});
+
+describe('v3 variable loads that fail or finish late on the v2 routes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function answerVariables() {
+    return jsonResponse(catalogVariablesEnvelope());
+  }
+
+  test('given the background download fails once while a reader waits then it is retried and the reader gets the variables', async () => {
+    // Given: a query client like the app's, which sets no retries of its own (here without their back-off)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+      later: answerVariables,
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+
+    // When
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(reader.result.current.status).toBe('ready'));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(2);
+  });
+
+  test('given the model catalog reloads while the variables load then that load does not report success', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const firstRequest = holdFirstRequest({ first: answerVariables, later: answerVariables });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const earlierLoad = selectV2LoadId(store.getState());
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When: another load of the model catalog replaces the store's before the answer arrives
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then: the reader loads under the new catalog load, and the earlier load's
+    // cached entry is not a success that a later read could take without filling the store
+    await waitFor(() => expect(reader.result.current.status).toBe('ready'));
+    const earlierKey = v2CatalogVariablesKey('us', TEST_POLICYENGINE_VERSION, earlierLoad);
+    await waitFor(() => expect(queryClient.getQueryState(earlierKey)?.fetchStatus).toBe('idle'));
+    expect(queryClient.getQueryState(earlierKey)?.status).toBe('error');
   });
 });
