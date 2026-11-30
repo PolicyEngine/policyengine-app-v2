@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import MeasureSentence from '@/components/flagship/explore/MeasureSentence';
 import PlaceMargin from '@/components/flagship/explore/PlaceMargin';
-import type { ReliefPin } from '@/components/flagship/explore/ReliefModel';
 import Skyline, { type SkylineRow } from '@/components/flagship/explore/Skyline';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
 import { Title } from '@/components/ui';
@@ -39,7 +38,7 @@ const linkButton = {
   background: 'none',
   padding: 0,
   color: colors.text.link,
-  fontSize: typography.fontSize.sm,
+  fontSize: 'inherit',
   cursor: 'pointer',
   textDecoration: 'underline',
   textUnderlineOffset: 3,
@@ -49,6 +48,8 @@ const linkButton = {
 // The theme's `lg` breakpoint (75rem), so script and the `tw:lg:` classes agree.
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
+/** The room the header takes over the model on a wide page; the model's labels keep out of it. */
+const HEADER_BOX = { width: 460, height: 330 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
 function shownRegion(file: BaselineFile, region: string): string {
@@ -178,19 +179,14 @@ function ModelAndSkyline({
   onSelect,
 }: ModelAndSkylineProps) {
   const [hot, setHot] = useState<string | null>(null);
-  // The labels on the model: the chosen state, or the three highest, and the one under the pointer.
-  const pins: ReliefPin[] = useMemo(() => {
-    // A phone has no room for three labels: it shows the chosen state's only.
-    const codes = selected ? [selected] : wide ? skyline.slice(0, 3).map((row) => row.code) : [];
-    return [...new Set([...codes, ...(hot ? [hot] : [])])]
-      .map((code) => skyline.find((row) => row.code === code))
-      .filter((row): row is SkylineRow => !!row)
-      .map((row) => ({ code: row.code, name: row.name, value: row.value }));
-  }, [selected, hot, skyline, wide]);
+  const labels = useMemo(
+    () => skyline.map((row) => ({ code: row.code, name: row.name, value: row.value })),
+    [skyline]
+  );
 
   return (
     <>
-      <div className="tw:relative tw:h-[42vh] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
+      <div className="tw:relative tw:h-[46vh] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
         <Suspense fallback={null}>
           <ReliefModel
             shapes={shapes}
@@ -198,8 +194,9 @@ function ModelAndSkyline({
             flat={skyline.length === 0}
             selected={selected}
             hot={hot}
-            pins={pins}
+            labels={labels}
             clearRight={wide ? MARGIN_WIDTH : 0}
+            reserved={wide ? HEADER_BOX : undefined}
             compact={!wide}
             onHover={setHot}
             onSelect={onSelect}
@@ -208,8 +205,10 @@ function ModelAndSkyline({
       </div>
 
       {skyline.length > 0 && (
+        // The model carries the values as labels. The row of bars stays for a keyboard
+        // and a screen reader, and comes into view when one of its bars has the focus.
         <div
-          className="tw:px-lg tw:lg:absolute tw:lg:bottom-lg tw:lg:left-xl tw:lg:z-10 tw:lg:px-0"
+          className="tw:sr-only tw:focus-within:not-sr-only tw:focus-within:px-lg tw:lg:focus-within:absolute tw:lg:focus-within:bottom-lg tw:lg:focus-within:left-xl tw:lg:focus-within:z-10 tw:lg:focus-within:px-0"
           style={{ right: wide ? MARGIN_WIDTH + 12 : undefined }}
         >
           <Skyline
@@ -314,6 +313,7 @@ function ExploreView({
   });
 
   const placeName = file.regions[place]?.label ?? place;
+  const census = file.regions[place]?.benchmarks?.[metric.key];
   const statement = (
     <header style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
       <nav
@@ -323,15 +323,18 @@ function ExploreView({
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: spacing.xs,
-          minHeight: 22,
-          fontSize: typography.fontSize.sm,
+          minHeight: 20,
+          fontSize: typography.fontSize.xs,
+          fontWeight: typography.fontWeight.medium,
           color: colors.text.secondary,
         }}
       >
-        {level === 'nation' ? (
-          <span>Current law, {file.year}</span>
-        ) : (
+        <span>Current law · {file.year}</span>
+        {level !== 'nation' && (
           <>
+            <span aria-hidden style={{ margin: `0 ${spacing.xs}` }}>
+              ·
+            </span>
             <button type="button" style={linkButton} onClick={() => select(NATION_REGION)}>
               United States
             </button>
@@ -374,10 +377,10 @@ function ExploreView({
       <Title
         order={1}
         style={{
-          margin: `0 0 ${spacing.xs}`,
-          fontSize: 'clamp(34px, 4.2vw, 58px)',
-          lineHeight: 1,
-          letterSpacing: '-0.035em',
+          margin: `2px 0 ${spacing.md}`,
+          fontSize: 'clamp(26px, 2.6vw, 36px)',
+          lineHeight: 1.05,
+          letterSpacing: '-0.025em',
         }}
       >
         {level === 'nation' ? 'United States' : placeName}
@@ -387,19 +390,21 @@ function ExploreView({
         value={shown ? metric.format(value) : undefined}
         onChange={setMetric}
       />
+      {/* Secondary: where the figure comes from, the Census figure, and what to know before quoting it. */}
       <p
         style={{
-          margin: `${spacing.xs} 0 0`,
-          maxWidth: '60ch',
+          margin: `${spacing.sm} 0 0`,
+          maxWidth: '46ch',
           fontSize: typography.fontSize.xs,
           lineHeight: 1.5,
           color: colors.text.secondary,
         }}
       >
         {level === 'nation' && combined !== undefined ? 'All states combined. ' : ''}
-        PolicyEngine model, current law.
+        PolicyEngine model.
+        {census && ` Census Bureau: ${metric.format(census.value)}.`}
         {metric.caveat && (
-          <span role="note" style={{ display: 'block', color: colors.text.warning }}>
+          <span role="note" style={{ display: 'block' }}>
             {metric.caveat}
           </span>
         )}
@@ -421,7 +426,18 @@ function ExploreView({
     >
       <div
         className="tw:p-lg tw:lg:absolute tw:lg:top-xl tw:lg:left-xl tw:lg:z-10 tw:lg:p-0"
-        style={{ maxWidth: wide ? `min(640px, calc(100% - ${MARGIN_WIDTH + 80}px))` : undefined }}
+        style={
+          wide
+            ? {
+                maxWidth: `min(460px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
+                // A soft ground under the text, where the model can pass behind it.
+                margin: `-${spacing.lg}`,
+                padding: spacing.lg,
+                borderRadius: spacing.radius.container,
+                background: `radial-gradient(130% 120% at 0% 0%, ${colors.gray[50]}F2 50%, ${colors.gray[50]}00 100%)`,
+              }
+            : undefined
+        }
       >
         {statement}
       </div>

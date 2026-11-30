@@ -56,6 +56,9 @@ describe('ExplorePage', () => {
     // Ohio 10.6% of 11.8M people and California 15.4% of 39M.
     expect(screen.getByText('14.3%')).toBeInTheDocument();
     expect(screen.getByText(/All states combined/)).toBeInTheDocument();
+    // The header: a small line above the place, and the Census figure as secondary text.
+    expect(screen.getByText('Current law · 2026')).toBeInTheDocument();
+    expect(screen.getByText(/Census Bureau: 12.9%/)).toBeInTheDocument();
     expect(screen.getByText(/The Census Bureau measures 12.9%/)).toBeInTheDocument();
     expect(screen.getByText(/placeholders, not model output/)).toBeInTheDocument();
   });

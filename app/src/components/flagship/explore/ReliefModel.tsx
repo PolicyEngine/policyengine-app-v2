@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { IconHandFinger, IconMouse, IconRotate3d } from '@tabler/icons-react';
 import { geoAlbersUsa, geoPath } from 'd3-geo';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -6,12 +7,12 @@ import { colors, spacing, typography } from '@/designTokens';
 import type { MapShape } from '@/hooks/useExploreData';
 import { reliefColor } from '@/libs/flagship/explore/reliefScale';
 
-export interface ReliefPin {
+export interface ReliefLabel {
   /** A state's two-letter code. */
   code: string;
   name: string;
-  /** The formatted value, or none where the measure has no state values. */
-  value?: string;
+  /** The formatted value. */
+  value: string;
 }
 
 interface ReliefModelProps {
@@ -24,11 +25,13 @@ interface ReliefModelProps {
   selected: string | null;
   /** The state under the pointer, here or in the skyline. */
   hot: string | null;
-  /** The states that carry a label. */
-  pins: ReliefPin[];
+  /** Every state with a value, highest first: each gets a label on a leader line. */
+  labels: ReliefLabel[];
   /** Pixels on the right that the page's column covers; the country keeps clear of them. */
   clearRight: number;
-  /** A phone: the model does not turn or zoom, so the page can scroll. */
+  /** The box at the top left that the page's header covers: labels keep out of it. */
+  reserved?: { width: number; height: number };
+  /** A phone: the model does not turn or zoom, so the page can scroll, and few labels show. */
   compact: boolean;
   onHover: (code: string | null) => void;
   onSelect: (code: string | null) => void;
@@ -43,9 +46,27 @@ const HEIGHT_FLAT = 2.5;
 const OTHERS_HEIGHT = 0.45;
 const OTHERS_FADE = 0.45;
 const GLIDE_MS = 1100;
-const HOME_TARGET = new THREE.Vector3(0, 70, 0);
-const HOME_OFFSET = new THREE.Vector3(0, -1230, 1170);
-const VIEW_DIRECTION = HOME_OFFSET.clone().normalize();
+const HOME_TARGET = new THREE.Vector3(-30, 70, 0);
+/** The opening view: tilted, and turned a little, so the heights read without a drag. */
+const HOME_TILT = 0.93;
+const HOME_TURN = -0.3;
+const HOME_DISTANCE = 1400;
+/** Half of the width the opening view must hold, in the model's units. */
+const HOME_HALF_WIDTH = 590;
+const HOME_OFFSET = new THREE.Vector3(
+  Math.sin(HOME_TILT) * Math.sin(HOME_TURN),
+  -Math.sin(HOME_TILT) * Math.cos(HOME_TURN),
+  Math.cos(HOME_TILT)
+).multiplyScalar(HOME_DISTANCE);
+/** How far the block under the pointer rises, and how long that takes. */
+const HOVER_LIFT = 7;
+const HOVER_MS = 180;
+/** A label stands this many pixels above its block, on a thin line. */
+const LEADER = 18;
+/** Small eastern states: their labels stand out at sea, in a column. */
+const CALLOUT_STATES = ['VT', 'NH', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD', 'DC'];
+const CALLOUT_X = MAP_WIDTH / 2 + 8;
+const CALLOUT_GAP = 27;
 const REST_COLOR = new THREE.Color(colors.gray[200]);
 const GROUND = colors.gray[100];
 
@@ -58,8 +79,10 @@ interface Slab {
   toHeight: number;
   color: THREE.Color;
   toColor: THREE.Color;
-  /** True while the pointer is on the state: the block is drawn a little lighter. */
-  lit: boolean;
+  /** 0 to 1: how far the block has risen and lightened under the pointer. */
+  lift: number;
+  /** Where the label of a small eastern state stands, out at sea. */
+  callout?: THREE.Vector3;
   /** The middle of the state on the ground, and its larger side. */
   center: THREE.Vector3;
   size: number;
@@ -143,6 +166,8 @@ interface Stage {
   /** Moves the camera to look at a point from an offset: a glide, or at once. */
   flyTo: (target: THREE.Vector3, offset: THREE.Vector3, atOnce?: boolean) => void;
   fit: (clearRight: number, compact: boolean) => void;
+  /** The direction the camera looks from now; a flight to a state keeps it. */
+  direction: () => THREE.Vector3;
   dispose: () => void;
 }
 
@@ -153,10 +178,13 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+const hintPart = { display: 'inline-flex', alignItems: 'center', gap: 4 } as const;
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 const WHITE = new THREE.Color(1, 1, 1);
-const LIT = 0.07;
+const LIT = 0.05;
 
 /** Every state's block in one mesh, so a frame is one draw call, not one per state. */
 interface Relief {
@@ -236,7 +264,7 @@ function buildRelief(shapes: MapShape[], scene: THREE.Scene): Relief {
       toHeight: HEIGHT_FLAT,
       color: REST_COLOR.clone(),
       toColor: REST_COLOR.clone(),
-      lit: false,
+      lift: 0,
       center: new THREE.Vector3(cx - MAP_WIDTH / 2, MAP_HEIGHT / 2 - cy, 0),
       size: Math.max(x1 - x0, y1 - y0),
       footprint,
@@ -276,14 +304,22 @@ function buildRelief(shapes: MapShape[], scene: THREE.Scene): Relief {
   mesh.frustumCulled = false;
   scene.add(mesh);
 
+  // The callouts stand in a column east of the coast, north to south.
+  let calloutY = Infinity;
+  for (const slab of CALLOUT_STATES.map((code) => slabs.get(code))
+    .filter((slab): slab is Slab => !!slab)
+    .sort((a, b) => b.center.y - a.center.y)) {
+    calloutY = Math.min(slab.center.y + 30, calloutY - CALLOUT_GAP);
+    slab.callout = new THREE.Vector3(CALLOUT_X, calloutY, 0);
+  }
+
   const shade = new THREE.Color();
   const paint = (slab: Slab) => {
-    shade.copy(slab.color);
-    if (slab.lit) {
-      shade.lerp(WHITE, LIT);
-    }
+    const lift = easeOut(slab.lift);
+    shade.copy(slab.color).lerp(WHITE, LIT * lift);
+    const top = slab.height + HOVER_LIFT * lift;
     for (let i = slab.start; i < slab.start + slab.count; i++) {
-      positions[i * 3 + 2] = tops[i] * slab.height;
+      positions[i * 3 + 2] = tops[i] * top;
       colors[i * 3] = shade.r;
       colors[i * 3 + 1] = shade.g;
       colors[i * 3 + 2] = shade.b;
@@ -303,6 +339,39 @@ function buildRelief(shapes: MapShape[], scene: THREE.Scene): Relief {
   };
 }
 
+interface LabelPlan {
+  /** The order in which labels claim room: the first keeps its place. */
+  order: string[];
+  /** Each label's width in pixels, from its text. */
+  width: Map<string, number>;
+  /** The labels a phone shows without a hover: the two highest and the two lowest. */
+  keep: Set<string>;
+}
+
+/** Which label comes first, and how wide each is. */
+function planLabels(labels: ReliefLabel[], selected: string | null, hot: string | null): LabelPlan {
+  const ends: string[] = [];
+  for (let i = 0, j = labels.length - 1; i <= j; i++, j--) {
+    ends.push(labels[i].code);
+    if (j > i) {
+      ends.push(labels[j].code);
+    }
+  }
+  const first = [selected, hot].filter((code): code is string => !!code);
+  return {
+    order: [...new Set([...first, ...ends])],
+    width: new Map(
+      labels.map((label) => [
+        label.code,
+        first.includes(label.code)
+          ? (label.name.length + label.value.length + 1) * 7.4
+          : (label.value.length + (CALLOUT_STATES.includes(label.code) ? 3 : 0)) * 6.8,
+      ])
+    ),
+    keep: new Set([...labels.slice(0, 2), ...labels.slice(-2)].map((label) => label.code)),
+  };
+}
+
 /**
  * The Explore page's relief model: the country as blocks on a table,
  * each state as tall and as dark as its value. The camera glides to a
@@ -316,20 +385,29 @@ export default function ReliefModel({
   flat,
   selected,
   hot,
-  pins,
+  labels,
   clearRight,
+  reserved,
   compact,
   onHover,
   onSelect,
 }: ReliefModelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
-  const pinRefs = useRef(new Map<string, HTMLDivElement>());
+  const labelRefs = useRef(new Map<string, SVGGElement>());
+  /** What the frame loop needs to place the labels; no frame reads React state. */
+  const labelPlan = useRef<LabelPlan>({ order: [], width: new Map(), keep: new Set() });
+  const view = useRef({ selected, compact, reserved });
   const hotRef = useRef(hot);
   /** The place the camera last went to; undefined before a stage's first move. */
   const flown = useRef<string | null | undefined>(undefined);
   const handlers = useRef({ onHover, onSelect });
   const [failed, setFailed] = useState(false);
+  /** True after the first turn, zoom or tap: the hint has done its work. */
+  const [touched, setTouched] = useState(false);
+  const touch = useRef(() => setTouched(true));
+  view.current = { selected, compact, reserved };
+  labelPlan.current = planLabels(labels, selected, hot);
   hotRef.current = hot;
   handlers.current = { onHover, onSelect };
 
@@ -357,7 +435,7 @@ export default function ReliefModel({
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(GROUND, 2600, 5600);
-    const camera = new THREE.PerspectiveCamera(26, 1, 10, 6000);
+    const camera = new THREE.PerspectiveCamera(27, 1, 10, 6000);
     camera.up.set(0, 0, 1);
     scene.add(new THREE.HemisphereLight(colors.white, colors.gray[200], 2.1));
     const sun = new THREE.DirectionalLight(colors.white, 1.5);
@@ -394,11 +472,9 @@ export default function ReliefModel({
       rotateSpeed: 0.5,
       zoomSpeed: 0.7,
       minDistance: 240,
-      maxDistance: 2300,
-      minPolarAngle: 0.25,
-      maxPolarAngle: 1.22,
-      minAzimuthAngle: -0.75,
-      maxAzimuthAngle: 0.75,
+      maxDistance: 2600,
+      minPolarAngle: 0.15,
+      maxPolarAngle: 1.3,
     });
     controls.target.copy(HOME_TARGET);
     camera.position.copy(HOME_TARGET).add(HOME_OFFSET);
@@ -411,13 +487,14 @@ export default function ReliefModel({
     } | null = null;
     let frame = 0;
     let drawing = false;
+    let lastFrame = 0;
     /** The state the pointer is over, as last told to the page. */
     let hovered: string | null = null;
     /** The pointer over the canvas, in the canvas's own pixels; null when it is elsewhere. */
     let pointer: [number, number] | null = null;
     let pressedAt: [number, number] | null = null;
     /** The canvas's size on the page, kept from the last fit, so no frame measures the layout. */
-    const size = { width: 1, height: 1 };
+    const size = { width: 1, height: 1, usable: 1 };
     const raycaster = new THREE.Raycaster();
     const point = new THREE.Vector2();
     const projected = new THREE.Vector3();
@@ -428,10 +505,94 @@ export default function ReliefModel({
       return pickSlab(slabs.values(), raycaster.ray);
     };
 
+    const rects: [number, number, number, number][] = [];
+    const hide = (element: SVGGElement) => {
+      if (element.style.opacity !== '0') {
+        element.style.opacity = '0';
+      }
+    };
+    /**
+     * Puts each label over its block, in this frame, with no React render.
+     * The chosen and hovered states come first, then the highest and lowest;
+     * a label that would cover one already placed, or whose block is behind
+     * another, fades out.
+     */
+    const placeLabels = () => {
+      const { order, width, keep } = labelPlan.current;
+      const { selected: chosen, compact: phone, reserved: header } = view.current;
+      rects.length = 0;
+      if (header) {
+        rects.push([0, 0, header.width, header.height]);
+      }
+      for (const code of order) {
+        const element = labelRefs.current.get(code);
+        const slab = slabs.get(code);
+        if (!element || !slab) {
+          continue;
+        }
+        const strong = code === chosen || code === hotRef.current;
+        if (phone && !strong && !keep.has(code)) {
+          hide(element);
+          continue;
+        }
+        projected
+          .copy(slab.center)
+          .setZ(slab.height + HOVER_LIFT * easeOut(slab.lift))
+          .project(camera);
+        if (projected.z > 1) {
+          hide(element);
+          continue;
+        }
+        const x = ((projected.x + 1) / 2) * size.width;
+        const y = ((1 - projected.y) / 2) * size.height;
+        let dx = 0;
+        let dy = -LEADER;
+        if (slab.callout) {
+          projected.copy(slab.callout).project(camera);
+          dx = ((projected.x + 1) / 2) * size.width - x;
+          dy = ((1 - projected.y) / 2) * size.height - y;
+        }
+        const wide = (width.get(code) ?? 30) + 6;
+        // A label at sea starts at its point; the others stand centered on theirs.
+        const left = x + dx - (slab.callout ? 0 : wide / 2);
+        const box: [number, number, number, number] = [left, y + dy - 17, left + wide, y + dy + 2];
+        const outside = box[2] < 0 || box[2] > size.usable || box[3] < 0 || box[1] > size.height;
+        const covered =
+          !strong &&
+          (rects.some((r) => box[0] < r[2] && box[2] > r[0] && box[1] < r[3] && box[3] > r[1]) ||
+            isBehind(slab, x, y));
+        if (outside || covered) {
+          hide(element);
+          continue;
+        }
+        rects.push(box);
+        element.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+        if (slab.callout) {
+          const line = element.firstElementChild as SVGLineElement;
+          const text = element.lastElementChild as SVGTextElement;
+          line.setAttribute('x2', dx.toFixed(1));
+          line.setAttribute('y2', dy.toFixed(1));
+          text.setAttribute('x', (dx + 4).toFixed(1));
+          text.setAttribute('y', (dy + 4).toFixed(1));
+        }
+        if (element.style.opacity !== '1') {
+          element.style.opacity = '1';
+        }
+      }
+    };
+    /** True where another block stands between the camera and the top of this one. */
+    const isBehind = (slab: Slab, x: number, y: number): boolean => {
+      const front = pick([x, y]);
+      return !!front && front !== slab.code;
+    };
+
     const draw = (now: number) => {
       frame = 0;
       // The camera says that it moved from inside this frame. That must not ask for a second frame.
       drawing = true;
+      // After a rest the loop starts again: the first step is one frame long, not the whole rest.
+      const elapsed = Math.min(40, now - lastFrame);
+      lastFrame = now;
       if (glide) {
         const t = Math.min(1, (now - glide.start) / GLIDE_MS);
         controls.target.lerpVectors(glide.from.target, glide.to.target, easeInOut(t));
@@ -449,9 +610,14 @@ export default function ReliefModel({
       let painted = false;
       for (const slab of slabs.values()) {
         const gap = slab.toHeight - slab.height;
-        const lit = slab.code === hotRef.current;
-        let changed = lit !== slab.lit;
-        slab.lit = lit;
+        const lift = slab.code === hotRef.current ? 1 : 0;
+        let changed = false;
+        if (slab.lift !== lift) {
+          const step = still ? 1 : elapsed / HOVER_MS;
+          slab.lift = lift ? Math.min(1, slab.lift + step) : Math.max(0, slab.lift - step);
+          rising = true;
+          changed = true;
+        }
         if (gap !== 0) {
           slab.height = still || Math.abs(gap) < 0.02 ? slab.toHeight : slab.height + gap * 0.11;
           rising = true;
@@ -492,14 +658,7 @@ export default function ReliefModel({
         }
       }
       renderer.render(scene, camera);
-      // The labels stand on their blocks.
-      for (const [code, element] of pinRefs.current) {
-        const slab = slabs.get(code);
-        if (slab) {
-          projected.copy(slab.center).setZ(slab.height).project(camera);
-          element.style.transform = `translate(${((projected.x + 1) / 2) * size.width}px, ${((1 - projected.y) / 2) * size.height}px) translate(-50%, -100%)`;
-        }
-      }
+      placeLabels();
       drawing = false;
       stage.awake -= 1;
       if (stage.awake > 0) {
@@ -535,6 +694,7 @@ export default function ReliefModel({
         }
         stage.wake();
       },
+      direction: () => camera.position.clone().sub(controls.target).normalize(),
       fit: (right, phone) => {
         const width = canvas.clientWidth;
         const height = canvas.clientHeight;
@@ -547,10 +707,16 @@ export default function ReliefModel({
         renderer.shadowMap.needsUpdate = true;
         camera.aspect = width / height;
         // Shift the country left of the page's column, and widen the view on a narrow box.
-        camera.setViewOffset(width, height, right / 2, 0, width, height);
-        camera.fov = phone
-          ? 37
-          : THREE.MathUtils.clamp(26 * (1.55 / Math.max(1, (width - right) / height)), 26, 40);
+        // On a phone the country also moves up, into the middle of its box.
+        camera.setViewOffset(width, height, right / 2, phone ? height * 0.13 : 0, width, height);
+        // The view is as wide as the country needs, whatever the shape of the box.
+        const aspect = Math.max(0.5, (width - right) / height);
+        camera.fov = THREE.MathUtils.clamp(
+          THREE.MathUtils.radToDeg(2 * Math.atan(HOME_HALF_WIDTH / HOME_DISTANCE / aspect)),
+          24,
+          62
+        );
+        size.usable = width - right;
         camera.updateProjectionMatrix();
         controls.enableRotate = !phone;
         controls.enableZoom = !phone;
@@ -582,7 +748,9 @@ export default function ReliefModel({
     const onDown = (event: PointerEvent) => {
       pressedAt = [event.clientX, event.clientY];
       glide = null;
+      touch.current();
     };
+    const onWheel = () => touch.current();
     const onUp = (event: PointerEvent) => {
       // A press that moved was a turn of the model, not a choice.
       if (
@@ -597,6 +765,7 @@ export default function ReliefModel({
     canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('wheel', onWheel, { passive: true });
     controls.addEventListener('change', stage.wake);
 
     return () => {
@@ -604,6 +773,7 @@ export default function ReliefModel({
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('wheel', onWheel);
       stage.dispose();
       stageRef.current = null;
       flown.current = undefined;
@@ -659,16 +829,17 @@ export default function ReliefModel({
     flown.current = selected;
     const slab = selected ? stage.slabs.get(selected) : null;
     if (slab) {
-      const distance = THREE.MathUtils.clamp(slab.size * 6.5, 760, 1300);
-      stage.flyTo(slab.center, VIEW_DIRECTION.clone().multiplyScalar(distance), atOnce);
+      // A phone's view is wider, so the camera goes nearer there.
+      const distance = THREE.MathUtils.clamp(slab.size * 6.5, 900, 1200) * (compact ? 0.62 : 1);
+      stage.flyTo(slab.center, stage.direction().multiplyScalar(distance), atOnce);
     } else {
       stage.flyTo(HOME_TARGET, HOME_OFFSET, atOnce);
     }
-  }, [selected, shapes, failed]);
+  }, [selected, compact, shapes, failed]);
 
   useEffect(() => {
     stageRef.current?.wake();
-  }, [hot, pins]);
+  }, [hot, labels, compact]);
 
   if (failed) {
     return (
@@ -691,7 +862,7 @@ export default function ReliefModel({
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="A relief model of the United States. Each state stands as tall as its value. The row of states below lists the values."
+        aria-label="A 3D model of the United States. Each state stands as tall as its value. The list of states after it gives the same values."
         style={{
           display: 'block',
           width: '100%',
@@ -701,61 +872,103 @@ export default function ReliefModel({
         }}
         data-testid="relief-model"
       />
-      {pins.map((pin) => {
-        const isHot = pin.code === hot;
-        return (
-          <div
-            key={pin.code}
-            ref={(element) => {
-              if (element) {
-                pinRefs.current.set(pin.code, element);
-              } else {
-                pinRefs.current.delete(pin.code);
-              }
-            }}
-            aria-hidden
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              zIndex: isHot ? 2 : 1,
-              paddingBottom: 14,
-              pointerEvents: 'none',
-              whiteSpace: 'nowrap',
-              willChange: 'transform',
-            }}
-          >
-            <span
-              style={{
-                display: 'block',
-                padding: '5px 8px',
-                borderRadius: spacing.radius.element,
-                background: isHot ? colors.white : colors.gray[900],
-                color: isHot ? colors.gray[900] : colors.white,
-                boxShadow: isHot ? `0 0 0 1px ${colors.border.light}` : undefined,
-                fontSize: typography.fontSize.xs,
-                fontWeight: typography.fontWeight.semibold,
-                lineHeight: 1,
+      <svg
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          overflow: 'visible',
+          pointerEvents: 'none',
+        }}
+      >
+        {labels.map((label) => {
+          const strong = label.code === hot || label.code === selected;
+          const atSea = CALLOUT_STATES.includes(label.code);
+          return (
+            <g
+              key={label.code}
+              ref={(element) => {
+                if (element) {
+                  labelRefs.current.set(label.code, element);
+                } else {
+                  labelRefs.current.delete(label.code);
+                }
               }}
+              style={{ opacity: 0, transition: 'opacity 160ms ease-out' }}
             >
-              {pin.name}
-              {pin.value && (
-                <span style={{ marginLeft: 4, opacity: 0.72, fontWeight: 500 }}>{pin.value}</span>
-              )}
+              <line
+                x1={0}
+                y1={0}
+                x2={0}
+                y2={-LEADER + 3}
+                stroke={colors.gray[900]}
+                strokeOpacity={strong ? 0.9 : 0.45}
+                strokeWidth={1}
+              />
+              <text
+                x={0}
+                y={-LEADER}
+                textAnchor={atSea ? 'start' : 'middle'}
+                style={{
+                  fontSize: strong ? 12.5 : 11,
+                  fontWeight: strong ? 700 : 600,
+                  fill: colors.gray[900],
+                  paintOrder: 'stroke',
+                  stroke: 'rgba(255, 255, 255, 0.9)',
+                  strokeWidth: strong ? 4 : 3,
+                  strokeLinejoin: 'round',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {strong
+                  ? `${label.name} ${label.value}`
+                  : atSea
+                    ? `${label.code} ${label.value}`
+                    : label.value}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <p
+        role="note"
+        aria-hidden={touched}
+        style={{
+          position: 'absolute',
+          left: compact ? spacing.lg : spacing.xl,
+          bottom: compact ? spacing.sm : spacing.lg,
+          display: 'flex',
+          alignItems: 'center',
+          gap: spacing.md,
+          margin: 0,
+          padding: '6px 12px',
+          borderRadius: 999,
+          background: `${colors.white}CC`,
+          border: `1px solid ${colors.border.light}`,
+          color: colors.text.secondary,
+          fontSize: typography.fontSize.xs,
+          pointerEvents: 'none',
+          opacity: touched ? 0 : 1,
+          transition: 'opacity 500ms ease-out',
+        }}
+      >
+        {compact ? (
+          <span style={hintPart}>
+            <IconHandFinger size={14} aria-hidden /> Tap a state
+          </span>
+        ) : (
+          <>
+            <span style={hintPart}>
+              <IconRotate3d size={14} aria-hidden /> Drag to turn and tilt
             </span>
-            <span
-              style={{
-                position: 'absolute',
-                left: '50%',
-                bottom: 2,
-                width: 1,
-                height: 12,
-                background: colors.gray[900],
-              }}
-            />
-          </div>
-        );
-      })}
+            <span style={hintPart}>
+              <IconMouse size={14} aria-hidden /> Scroll to zoom
+            </span>
+          </>
+        )}
+      </p>
     </div>
   );
 }

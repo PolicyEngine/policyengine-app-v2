@@ -30,14 +30,29 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
   return (
     <p
       style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: spacing.xs,
         margin: 0,
-        fontSize: 'clamp(20px, 2vw, 27px)',
+        fontSize: 'clamp(16px, 1.4vw, 19px)',
         lineHeight: 1.25,
-        letterSpacing: '-0.015em',
         fontWeight: typography.fontWeight.medium,
       }}
     >
-      {value && <strong style={{ fontWeight: typography.fontWeight.bold }}>{value} </strong>}
+      {value && (
+        <strong
+          style={{
+            fontSize: 'clamp(44px, 5vw, 68px)',
+            fontWeight: typography.fontWeight.bold,
+            lineHeight: 0.95,
+            letterSpacing: '-0.04em',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {value}
+        </strong>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -48,7 +63,7 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
               display: 'inline',
               padding: 0,
               border: 0,
-              borderBottom: '2px solid currentColor',
+              borderBottom: '1.5px solid currentColor',
               background: 'none',
               color: colors.primary[700],
               font: 'inherit',
@@ -59,7 +74,7 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
           >
             {metric.valueLabel}
             <IconChevronDown
-              size={20}
+              size={16}
               aria-hidden
               style={{ display: 'inline', marginLeft: 6, verticalAlign: '-0.1em' }}
             />
