@@ -1540,6 +1540,9 @@ describe("calculateHousehold's year and plain values", () => {
     ["a month after 2200", { "2300-01": 4_000 }],
     ["a month whose value is an object", { "2026-01": { amount: 4_000 } }],
     ["a month whose value is a list", { "2026-01": [4_000] }],
+    ["a year whose value is an object", { 2026: { "2026-01": 4_000 } }],
+    ["a year whose value is a list", { 2026: [1, 2] }],
+    ["the eternity period whose value is an object", { ETERNITY: { a: 1 } }],
   ])(
     "given a value keyed by %s then it throws HouseholdSituationError naming the value",
     async (_description, employmentIncome) => {
@@ -2296,5 +2299,110 @@ describe("calculateHousehold's year and plain values", () => {
     expect(calculatedHousehold.axes).toEqual([
       [{ name: "employment_income", count: 2, min: 0, max: 1 }],
     ]);
+  });
+  /** One axis of a test group: `name` varied over two points. */
+  function twoPointAxis(
+    name: string,
+    extraFields: Record<string, unknown> = {},
+  ) {
+    return { name, count: 2, min: 0, max: 1, ...extraFields };
+  }
+
+  async function resultAxesFor(callerAxes: unknown, answeredAxes: unknown) {
+    const calculatedHousehold = await calculatedHouseholdFor(
+      { ...US_SITUATION, axes: callerAxes },
+      { ...CALCULATED_US_SITUATION, axes: answeredAxes },
+    );
+    return calculatedHousehold.axes as Record<string, unknown>[][];
+  }
+
+  test("given sim dropped a middle axis of a group then the kept axes get their own periods back", async () => {
+    // When
+    const resultAxes = await resultAxesFor(
+      [
+        [
+          twoPointAxis("employment_income", { period: 2026 }),
+          twoPointAxis("medical_out_of_pocket_expenses"),
+          twoPointAxis("self_employment_income"),
+        ],
+      ],
+      [
+        [
+          twoPointAxis("employment_income", { period: "2026" }),
+          twoPointAxis("self_employment_income", { period: "2026" }),
+        ],
+      ],
+    );
+
+    // Then
+    expect(resultAxes).toEqual([
+      [
+        twoPointAxis("employment_income", { period: 2026 }),
+        twoPointAxis("self_employment_income"),
+      ],
+    ]);
+    expect(resultAxes[0][1]).not.toHaveProperty("period");
+  });
+
+  test("given two identical axes in one group then each gets its own period back", async () => {
+    // When
+    const resultAxes = await resultAxesFor(
+      [
+        [
+          twoPointAxis("employment_income", { period: 2026 }),
+          twoPointAxis("employment_income"),
+        ],
+      ],
+      [
+        [
+          twoPointAxis("employment_income", { period: "2026" }),
+          twoPointAxis("employment_income", { period: "2026" }),
+        ],
+      ],
+    );
+
+    // Then
+    expect(resultAxes[0][0]).toEqual(
+      twoPointAxis("employment_income", { period: 2026 }),
+    );
+    expect(resultAxes[0][1]).not.toHaveProperty("period");
+  });
+
+  test("given a caller's axis period of null then it comes back null", async () => {
+    // When
+    const resultAxes = await resultAxesFor(
+      [[twoPointAxis("employment_income", { period: null })]],
+      [[twoPointAxis("employment_income", { period: "2026" })]],
+    );
+
+    // Then
+    expect(resultAxes).toEqual([
+      [twoPointAxis("employment_income", { period: null })],
+    ]);
+  });
+
+  test("given a group sim answers that matches none sent then it is left as sim answered it", async () => {
+    // Given
+    const answeredAxes = [[twoPointAxis("age", { period: "2026" })]];
+
+    // When
+    const resultAxes = await resultAxesFor(
+      [[twoPointAxis("employment_income")]],
+      answeredAxes,
+    );
+
+    // Then
+    expect(resultAxes).toEqual(answeredAxes);
+  });
+
+  test("given sim's axes aren't a list then they are left as sim answered them", async () => {
+    // When
+    const resultAxes = await resultAxesFor(
+      [[twoPointAxis("employment_income")]],
+      "not a list",
+    );
+
+    // Then
+    expect(resultAxes).toBe("not a list");
   });
 });
