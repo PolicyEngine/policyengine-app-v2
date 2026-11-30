@@ -463,6 +463,58 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     );
   });
 
+  test("given a saved row moved onto a shorter budget window then the row is repointed with that window's size", async () => {
+    // Given: the window the row kept is shortened to the years the model covers
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 6,
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({ reportId: V2_BUDGET_WINDOW_REPORT_ID, budgetWindowYears: 6 })
+    );
+  });
+
+  test('given a saved row moved onto a single year then the row is repointed with no window', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 1,
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID, budgetWindowYears: null })
+    );
+  });
+
   test('given a browser record to move then it names the v2 report and no second record is kept', async () => {
     // Given
     const browserStore = new LocalStorageFlagshipReportStore('v2');

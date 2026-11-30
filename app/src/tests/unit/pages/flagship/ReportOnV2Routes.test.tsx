@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -558,6 +558,42 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // Then
     expect(await screen.findByText('The reform could not be run')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  test('given a later year that failed for a reason trying again cannot fix then its error offers no Try again', async () => {
+    // Given
+    const user = userEvent.setup();
+    const refused = 'Economy failed (422): The reform sets a parameter the model does not have';
+    stubPublicApiFetch(
+      budgetWindowPageRoutes(() =>
+        v2BudgetWindowReport({
+          status: 'failed',
+          run: v2BudgetWindowRun({
+            status: 'failed',
+            error_message: refused,
+            years: [
+              v2BudgetWindowYear(2026),
+              v2BudgetWindowYear(2027, { status: 'failed', error_message: refused }),
+              v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+            ],
+          }),
+        })
+      )
+    );
+    renderPage(
+      V2_BUDGET_WINDOW_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
+    );
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
+
+    // Then
+    const yearError = (await screen.findByText('Could not calculate 2027')).closest(
+      '[role="alert"]'
+    ) as HTMLElement;
+    expect(within(yearError).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   test('given a budget window with no run then it says it has not been calculated', async () => {

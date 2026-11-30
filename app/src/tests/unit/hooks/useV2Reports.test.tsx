@@ -608,6 +608,108 @@ describe('trying failed v2 reports again', () => {
     act(() => finishRead());
   });
 
+  test('given a window that failed for a reason trying again cannot fix then trying again reads it again and submits nothing', async () => {
+    // Given
+    let reads = 0;
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => {
+        reads += 1;
+        return jsonResponse(
+          v2ItemEnvelope(
+            v2BudgetWindowReport({
+              status: 'failed',
+              run: v2BudgetWindowRun({
+                status: 'failed',
+                error_message:
+                  'Economy failed (422): The reform sets a parameter the model does not have',
+              }),
+            })
+          )
+        );
+      },
+    });
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When
+    await act(() => result.current.refetch());
+
+    // Then
+    expect(reads).toBe(2);
+    expect(await submittedBodies(fetchStub)).toEqual([]);
+  });
+
+  test('given trying again from two views at once then the window is submitted once', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(failedWindow())),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(windowStartedAgain()), 201),
+    });
+    const { result } = renderHook(
+      () => [
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      ],
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
+    );
+    await waitFor(() => expect(result.current[0].data?.status).toBe('error'));
+
+    // When
+    await act(async () => {
+      await Promise.all([result.current[0].refetch(), result.current[1].refetch()]);
+    });
+
+    // Then
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
+
+  test('given a finished window whose read again fails then it still reads as finished, not failed', async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => {
+        reads += 1;
+        return reads === 1
+          ? jsonResponse(v2ItemEnvelope(v2FinishedBudgetWindowReport()))
+          : jsonResponse({ status: 'error', message: 'Not found' }, 404);
+      },
+    });
+    const queryClient = testQueryClient();
+    const { result } = renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID, queryClient) }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('ok'));
+
+    // When
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['v2-report'] });
+    });
+
+    // Then: the read failed, but the window keeps what it read
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(['v2-report', 'us', V2_BUDGET_WINDOW_REPORT_ID])?.status
+      ).toBe('error')
+    );
+    expect(reads).toBe(2);
+    expect(result.current.isError).toBe(false);
+    expect(result.current.data?.status).toBe('ok');
+  });
+
   test('given trying a failed window again fails on the server then it is sent once and the failure still shows', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({

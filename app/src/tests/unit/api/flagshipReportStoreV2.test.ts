@@ -120,6 +120,46 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
   });
 
+  test("given a saved report moved onto a budget window then the row names it with the window's size", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      budgetWindowYears: 6,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_BUDGET_WINDOW_REPORT_ID,
+      budget_window_years: 6,
+    });
+  });
+
+  test('given a saved report moved onto a single year then the row keeps no window', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      budgetWindowYears: null,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      budget_window_years: null,
+    });
+  });
+
   test('given rows of both kinds then findMine lists both, v2 and not yet migrated', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
