@@ -4,7 +4,11 @@ import { renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useV3Variables, useV3VariablesInBackground } from '@/hooks/useV3Variables';
+import {
+  useV3Variables,
+  useV3VariablesInBackground,
+  v2CatalogVariablesKey,
+} from '@/hooks/useV3Variables';
 import { clearMetadata, selectV2LoadId } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -12,13 +16,16 @@ import {
   catalogVariablesEnvelope,
   VARIABLES_PATH,
 } from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import { PRE_FORMAT_2_VARIABLES_RESULT } from '@/tests/fixtures/api/publicApi/catalogVariablesRealShape';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
+  holdFirstRequest,
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
+  retryingTestQueryClient,
   seedV2ModelCatalog,
   testQueryClient,
   v3Wrapper,
@@ -226,5 +233,189 @@ describe('useV3Variables before the model catalog has loaded', () => {
     // Then
     expect(result.current.status).toBe('loading');
     expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(0);
+  });
+});
+
+describe('v3 variable loads that fail or finish late on the v2 routes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function answerVariables() {
+    return jsonResponse(catalogVariablesEnvelope());
+  }
+
+  test('given the background download fails once while a reader waits then it is retried and the reader gets the variables', async () => {
+    // Given: a query client like the app's, which sets no retries of its own (here without their back-off)
+    const queryClient = retryingTestQueryClient();
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+      later: answerVariables,
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+
+    // When
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(reader.result.current.status).toBe('ready'));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(2);
+  });
+
+  test('given the model catalog reloads while the variables load then that load does not report success', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const firstRequest = holdFirstRequest({ first: answerVariables, later: answerVariables });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const earlierLoad = selectV2LoadId(store.getState());
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When: another load of the model catalog replaces the store's before the answer arrives
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then: the reader loads under the new catalog load, and the earlier load's
+    // cached entry is not a success that a later read could take without filling the store
+    await waitFor(() => expect(reader.result.current.status).toBe('ready'));
+    const earlierKey = v2CatalogVariablesKey('us', TEST_POLICYENGINE_VERSION, earlierLoad);
+    await waitFor(() => expect(queryClient.getQueryState(earlierKey)?.fetchStatus).toBe('idle'));
+    expect(queryClient.getQueryState(earlierKey)?.status).toBe('error');
+  });
+});
+
+describe('v3 variable downloads that cannot succeed by asking again', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the model catalog reloads after the page that started the download has gone then the dropped download is not repeated', async () => {
+    // Given
+    const queryClient = retryingTestQueryClient();
+    const answerVariables = () => jsonResponse(catalogVariablesEnvelope());
+    const firstRequest = holdFirstRequest({ first: answerVariables, later: answerVariables });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const page = renderHook(() => useV3VariablesInBackground(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When: the page goes, and the model catalog loads again before the answer arrives
+    page.unmount();
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1);
+  });
+
+  test('given a catalog version published before catalog format 2 then the background load asks once', async () => {
+    // Given
+    const queryClient = retryingTestQueryClient();
+    const fetchStub = stubPublicApiFetch({
+      [VARIABLES_PATH]: () =>
+        jsonResponse({ status: 'ok', message: null, result: PRE_FORMAT_2_VARIABLES_RESULT }),
+    });
+    await seedV2ModelCatalog();
+
+    // When
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+
+    // Then
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1);
+  });
+});
+
+describe('v3 variable downloads that readers join and leave', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a reader that joined the background download goes away then the download keeps retrying and fills the store', async () => {
+    // Given: the page's background download, which will fail once, and a reader that joins it
+    const queryClient = retryingTestQueryClient();
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+      later: () => jsonResponse(catalogVariablesEnvelope()),
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+
+    // When: the reader goes away while the page stays, then the download fails once
+    reader.unmount();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() =>
+      expect(store.getState().metadata.variables.employment_income?.label).toBe('Employment income')
+    );
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(2);
+  });
+});
+
+describe('the background variables download once it settles', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the page that started the download has gone then it finishes, and nothing follows it any more', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse(catalogVariablesEnvelope()),
+      later: () => jsonResponse(catalogVariablesEnvelope()),
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const page = renderHook(() => useV3VariablesInBackground(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When
+    page.unmount();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() =>
+      expect(store.getState().metadata.variables.employment_income?.label).toBe('Employment income')
+    );
+    const [download] = queryClient.getQueryCache().findAll({ queryKey: ['v2-catalog-variables'] });
+    await waitFor(() => expect(download.state.fetchStatus).toBe('idle'));
+    expect(download.getObserversCount()).toBe(0);
+  });
+
+  test('given the download fails then nothing follows it any more', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    stubPublicApiFetch({
+      [VARIABLES_PATH]: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+    });
+    await seedV2ModelCatalog();
+
+    // When
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+
+    // Then
+    await waitFor(() => {
+      const [download] = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['v2-catalog-variables'] });
+      expect(download?.state.status).toBe('error');
+    });
+    const [download] = queryClient.getQueryCache().findAll({ queryKey: ['v2-catalog-variables'] });
+    expect(download.getObserversCount()).toBe(0);
   });
 });
