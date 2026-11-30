@@ -7,6 +7,7 @@ import {
   HouseholdCalculationFailedError,
   HouseholdCalculationRefusedError,
   HouseholdCalculationTimeoutError,
+  HouseholdSituationError,
   PublicApiUnavailableError,
   errorResponse,
   type CalculatedHousehold,
@@ -275,6 +276,12 @@ export async function householdCalculationAnswer(
         "The browser closed the request.",
         responseHeaders,
       );
+    }
+    if (error instanceof HouseholdSituationError) {
+      // The caller's household names several years, or a period API v2
+      // can't take; nothing was sent. /calculate answered a household it
+      // couldn't read with 400.
+      return errorResponse(400, error.message, responseHeaders);
     }
     if (error instanceof HouseholdCalculationFailedError) {
       return failedAnswer(error, submissionAnswerHeaders(), logger);
