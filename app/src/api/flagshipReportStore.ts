@@ -50,11 +50,6 @@ export interface FlagshipReportRecord {
    * the v2 routes or migrated from v1. Absent on a v1 record.
    */
   reportId?: string | null;
-  /**
-   * The v2 budget-window report of the same comparison, when this browser
-   * keeps the record (an account row has no field for it).
-   */
-  budgetWindowReportId?: string | null;
   title: string | null;
   sourceNote: string | null;
   provisions: RunReportProvision[];
@@ -106,11 +101,6 @@ export interface FlagshipReportStore {
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at a v2 report, when this session has one. */
   findByReportId: (reportId: string) => Promise<FlagshipReportRecord | null>;
-  /**
-   * Keeps the budget-window report found for a record, where the store
-   * can (this browser's records).
-   */
-  saveBudgetWindowReport?: (id: string, budgetWindowReportId: string) => Promise<void>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
   /**
@@ -580,15 +570,6 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
     return this.findStored('reportId', reportId)?.record ?? null;
-  }
-
-  async saveBudgetWindowReport(id: string, budgetWindowReportId: string): Promise<void> {
-    const found = this.findStored('id', id);
-    if (!found) {
-      return;
-    }
-    found.entries[found.index] = stampReportRecord({ ...found.record, budgetWindowReportId });
-    this.write(found.entries);
   }
 
   async saveValidation(

@@ -1,14 +1,18 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
-import type { BudgetWindowParams } from '@/api/budgetWindow';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  budgetWindowRequest,
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
   fetchV2ReportSummary,
+  fetchV2WindowYear,
   isV2ReportRunning,
   submitV2BudgetWindowReport,
   submitV2EconomyReport,
   V2_CURRENT_LAW_POLICY_ID,
+  windowYearRun,
+  windowYearState,
+  type V2BudgetWindowReportItem,
   type V2EconomyReportItem,
   type V2EconomyReportState,
   type V2ReportItem,
@@ -16,11 +20,7 @@ import {
 import { isV2ApiError } from '@/api/v2UserClient';
 import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
-import {
-  comparisonReports,
-  type BudgetWindowSpan,
-  type V2Comparison,
-} from '@/libs/flagship/comparisonReports';
+import { comparisonReports, type V2Comparison } from '@/libs/flagship/comparisonReports';
 
 /** How often a running economy report is read again. */
 const ECONOMY_POLL_MS = 3000;
@@ -56,13 +56,10 @@ const comparisonKeyParts = (comparison: V2Comparison) =>
 
 export const v2ReportQueryKeys = {
   report: (countryId: string, reportId: string) => ['v2-report', countryId, reportId] as const,
-  budgetWindow: (comparison: V2Comparison, span: BudgetWindowSpan) =>
-    [
-      'v2-budget-window',
-      ...comparisonKeyParts(comparison),
-      span.startYear,
-      span.windowSize,
-    ] as const,
+  /** One year of a budget window's report, in full, at one window run. */
+  windowYear: (countryId: string, reportId: string, runId: string | null, year: number) =>
+    ['v2-report-window-year', countryId, reportId, runId, year] as const,
+  /** A comparison's economy report for one year, as a bill's page submits it. */
   year: (comparison: V2Comparison, year: number) =>
     ['v2-report-year', ...comparisonKeyParts(comparison), year] as const,
   /** A report's summary, as the list route answers it (useV2ReportSummary). */
@@ -87,44 +84,63 @@ const pollWhileRunning =
   (query: { state: { data?: Pick<V2ReportItem, 'status'> } }): number | false =>
     query.state.data && isV2ReportRunning(query.state.data) ? intervalMs : false;
 
-export interface V2EconomyReportData {
-  /** The economy report, once read. */
-  report: V2EconomyReportItem | undefined;
-  /** Where it stands, as the page shows it. */
+/** A report the page shows: an economy report, or a budget window's. */
+export type V2PageReport = V2EconomyReportItem | V2BudgetWindowReportItem;
+
+export interface V2ReportData {
+  /** The report, once read. */
+  report: V2PageReport | undefined;
+  /** Where an economy report stands, as the page shows it; none for a budget window. */
   state: V2EconomyReportState | undefined;
   isLoading: boolean;
   /** Why it could not be read, while nothing has been. */
   error: Error | null;
-  /** No economy report has this ID in the country (or the ID is a budget window's). */
+  /** No economy or budget-window report has this ID in the country. */
   notFound: boolean;
   refetch: () => Promise<unknown>;
 }
 
 /**
- * A v2 economy report by its ID, read again while its run calculates.
- * Reading starts no run: a report with none (one migrated from v1) reads
- * as not calculated yet.
+ * The read every view of one report shares (the page, and the
+ * budget-window views of a budget window's page): read again while its
+ * run calculates, a budget window as often as on v1.
  */
-export function useV2EconomyReport(
+const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs: number) => ({
+  queryKey: v2ReportQueryKeys.report(countryId, reportId),
+  queryFn: () => fetchV2Report(countryId, reportId),
+  refetchInterval: (query: { state: { data?: V2ReportItem } }) => {
+    const report = query.state.data;
+    if (!report || !isV2ReportRunning(report)) {
+      return false;
+    }
+    return report.kind === 'budget_window' ? BUDGET_WINDOW_POLL_MS : pollIntervalMs;
+  },
+  retry: retryUnlessMissing,
+  staleTime: 30_000,
+});
+
+/**
+ * A v2 report by its ID, read again while its run calculates: an economy
+ * report, or a budget window's (whose years the page reads in full with
+ * useV2WindowYearEconomies). Reading starts no run: a report with none
+ * (one migrated from v1) reads as not calculated yet.
+ */
+export function useV2Report(
   countryId: string,
   reportId: string | undefined,
   { pollIntervalMs = ECONOMY_POLL_MS }: { pollIntervalMs?: number } = {}
-): V2EconomyReportData {
+): V2ReportData {
   const query = useQuery({
-    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? ''),
-    queryFn: () => fetchV2Report(countryId, reportId!),
+    ...v2ReportQuery(countryId, reportId ?? '', pollIntervalMs),
     enabled: !!reportId,
-    refetchInterval: pollWhileRunning(pollIntervalMs),
-    retry: retryUnlessMissing,
-    staleTime: 30_000,
   });
   const read = query.data;
-  const report = read?.kind === 'economy' ? read : undefined;
+  const report = read?.kind === 'economy' || read?.kind === 'budget_window' ? read : undefined;
   // A failed refetch keeps what was read: only a report with nothing read counts as failed.
   const unloadedError = read ? null : (query.error as Error | null);
   return {
     report,
-    state: report ? economyReportState(report) : undefined,
+    state: report?.kind === 'economy' ? economyReportState(report) : undefined,
     isLoading: query.isLoading,
     error: unloadedError,
     notFound: (!!unloadedError && isMissing(unloadedError)) || (!!read && !report),
@@ -132,70 +148,133 @@ export function useV2EconomyReport(
   };
 }
 
+/** What the budget-window views show for a report that is not a budget window. */
+const NOT_A_WINDOW_MESSAGE = 'This report has no budget window.';
+
+const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
+  report.kind === 'budget_window'
+    ? budgetWindowResponse(report)
+    : { status: 'error', result: null, error: NOT_A_WINDOW_MESSAGE, message: NOT_A_WINDOW_MESSAGE };
+
 /**
- * A v2 report's budget window: the budget-window report of the same
- * comparison over the window's years, in the response shape the
- * budget-window views read. This session's report of the comparison and
- * window is read when it knows one (submitted with the run), else the
- * one a browser record kept (`keptReportId`); otherwise one is
- * submitted, once for every view on the page, and kept for the session.
- * Read again while its years calculate.
+ * A budget window's report (`windowReportId`, the page's own), in the
+ * response shape the budget-window views read, from the read the page
+ * shares. Nothing is read without one. Trying a failed window again
+ * submits its own comparison and years again: API v2 finds the same
+ * report and, as its run failed, starts a new run, which the page then
+ * shows. A failed submission is not sent again; the failure still shows.
+ * A window that could not be read is read again.
  */
 export function useV2BudgetWindow(
   countryId: string,
-  reformPolicyId: string | undefined,
-  baselinePolicyId: string | undefined,
-  params: BudgetWindowParams,
-  { enabled, keptReportId }: { enabled: boolean; keptReportId?: string | null }
+  windowReportId: string | null,
+  { enabled }: { enabled: boolean }
 ) {
-  const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, params.region);
-  const span = { startYear: params.startYear, windowSize: params.windowSize };
-  const query = useQuery({
-    queryKey: v2ReportQueryKeys.budgetWindow(comparison, span),
-    // The v1 window's answer shape, so either serves the same views; a v2
-    // window never counts failed checks (see retry).
-    queryFn: async (): Promise<PolledBudgetWindow> => {
-      const known = comparisonReports.budgetWindow(comparison, span, keptReportId);
-      const report = known
-        ? await fetchV2Report(countryId, known)
-        : await submitV2BudgetWindowReport({ ...comparison, ...span });
-      if (report.kind !== 'budget_window') {
-        throw new Error('The budget window’s report is not a budget-window report.');
-      }
-      comparisonReports.rememberBudgetWindow(comparison, span, report.id);
-      return budgetWindowResponse(report);
-    },
-    enabled: enabled && !!reformPolicyId && !!baselinePolicyId,
-    refetchInterval: (windowQuery) =>
-      windowQuery.state.data?.status === 'computing' ? BUDGET_WINDOW_POLL_MS : false,
-    staleTime: Infinity,
-    // Only a read is tried again: a failed submission may have reached the
-    // API, and a second one would make a second report.
-    retry: (failureCount, error) =>
-      !!comparisonReports.budgetWindow(comparison, span, keptReportId) &&
-      retryUnlessRefused(2)(failureCount, error),
+  const queryClient = useQueryClient();
+  const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
+    ...v2ReportQuery(countryId, windowReportId ?? '', ECONOMY_POLL_MS),
+    enabled: enabled && !!windowReportId,
+    select: windowResponse,
   });
-  return {
-    ...query,
-    // Trying a failed window again submits a new one; a window that could
-    // not be read is read again.
-    refetch: (options?: Parameters<typeof query.refetch>[0]) => {
-      if (query.data?.status === 'error') {
-        comparisonReports.forgetBudgetWindow(comparison, span);
-      }
-      return query.refetch(options);
-    },
+  const refetch = async (): Promise<unknown> => {
+    const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '');
+    const report = queryClient.getQueryData<V2ReportItem>(queryKey);
+    const request =
+      report?.kind === 'budget_window' && report.status === 'failed'
+        ? budgetWindowRequest(report)
+        : undefined;
+    if (!request) {
+      return query.refetch();
+    }
+    try {
+      return await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => submitV2BudgetWindowReport(request),
+        staleTime: 0,
+        retry: false,
+      });
+    } catch {
+      // The failed window still shows, with its retry.
+      return undefined;
+    }
   };
+  return { ...query, refetch };
 }
 
 /**
- * Other years of a v2 report's budget window, in full: for each year
- * asked for, an economy report of the same comparison for that year,
- * read again while it runs. This session's report of a year is read when
- * it knows one, else the one the page kept for it (`keptYearReports`);
- * otherwise one is submitted and kept for the session. Years not asked
- * for do not run. Trying a failed year again submits a new report of it;
- * a year that could not be read is read again.
+ * Years of a budget window's report, in full: each year asked for is
+ * read (fetchV2WindowYear) at the window's run once that run says the
+ * year succeeded, and kept, as a finished year does not change. Nothing
+ * is read for a year still calculating or failed: the window's own read,
+ * polled while it runs, says where each stands. A single year is not run
+ * again on its own, so trying a failed year again tries the whole window
+ * again (`retryWindow`); a year that could not be read is read again.
+ */
+export function useV2WindowYearEconomies({
+  countryId,
+  window: windowReport,
+  years,
+  retryWindow,
+}: {
+  countryId: string;
+  window: V2BudgetWindowReportItem | undefined;
+  years: string[];
+  retryWindow: () => void;
+}): Record<string, ReportYearEconomy> {
+  const runId = windowReport?.run?.id ?? null;
+  const results = useQueries({
+    queries: years.map((year) => ({
+      queryKey: v2ReportQueryKeys.windowYear(
+        countryId,
+        windowReport?.id ?? '',
+        runId,
+        Number(year)
+      ),
+      queryFn: () => fetchV2WindowYear(countryId, windowReport!.id, Number(year), runId),
+      enabled:
+        !!windowReport &&
+        !!runId &&
+        windowYearRun(windowReport, Number(year))?.status === 'succeeded',
+      staleTime: Infinity,
+      retry: retryUnlessMissing,
+    })),
+  });
+  return Object.fromEntries(
+    years.map((year, index) => {
+      const query = results[index];
+      const unread = query.isError && !query.data;
+      const state = windowReport
+        ? windowYearState(windowReport, Number(year), query.data)
+        : undefined;
+      const status: ReportYearEconomy['status'] = !state ? 'idle' : unread ? 'error' : state.status;
+      const startedAt = state?.startedAt ? Date.parse(state.startedAt) : undefined;
+      return [
+        year,
+        {
+          output: state?.output ?? null,
+          status,
+          message: unread ? (query.error as Error).message : state?.message,
+          startedAt: Number.isFinite(startedAt) ? startedAt : undefined,
+          retry: () => {
+            if (unread) {
+              void query.refetch();
+            } else {
+              retryWindow();
+            }
+          },
+        },
+      ];
+    })
+  );
+}
+
+/**
+ * A comparison's economy report for each year asked for, in full, read
+ * again while it runs (a bill's page asks for its run year). This
+ * session's report of a year is read when it knows one; otherwise one is
+ * submitted and kept for the session. Years not asked for do not run.
+ * Trying a failed year again submits a new report of it; a year that
+ * could not be read is read again.
  */
 export function useV2ReportYearEconomies({
   countryId,
@@ -203,7 +282,6 @@ export function useV2ReportYearEconomies({
   baselinePolicyId,
   region,
   years,
-  keptYearReports = {},
 }: {
   countryId: string;
   reformPolicyId?: string;
@@ -211,8 +289,6 @@ export function useV2ReportYearEconomies({
   /** The report's region, by catalog code. */
   region?: string;
   years: string[];
-  /** The report each year became, as the page kept it, by year; '' or absent for none. */
-  keptYearReports?: Record<string, string>;
 }): Record<string, ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
@@ -220,7 +296,7 @@ export function useV2ReportYearEconomies({
     queries: years.map((year) => ({
       queryKey: v2ReportQueryKeys.year(comparison, Number(year)),
       queryFn: async (): Promise<V2EconomyReportItem> => {
-        const known = comparisonReports.year(comparison, Number(year), keptYearReports[year]);
+        const known = comparisonReports.year(comparison, Number(year));
         const report = known
           ? await fetchV2Report(countryId, known)
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
@@ -233,9 +309,10 @@ export function useV2ReportYearEconomies({
       enabled: ready,
       refetchInterval: pollWhileRunning(ECONOMY_POLL_MS),
       staleTime: Infinity,
-      // Only a read is tried again, as for a budget window.
+      // Only a read is tried again: a failed submission may have reached
+      // the API, and a second one would make a second report.
       retry: (failureCount: number, error: Error) =>
-        !!comparisonReports.year(comparison, Number(year), keptYearReports[year]) &&
+        !!comparisonReports.year(comparison, Number(year)) &&
         retryUnlessRefused(1)(failureCount, error),
     })),
   });

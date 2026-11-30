@@ -1,6 +1,12 @@
+import { windowYearRun, type V2BudgetWindowReportItem } from '@/api/v2Reports';
 import type { YearStatus } from '@/components/flagship/report/ReportYearSwitcher';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
-import type { BudgetWindowSpan } from '@/libs/flagship/comparisonReports';
+
+/** A budget window: `windowSize` years from `startYear`. */
+export interface BudgetWindowSpan {
+  startYear: number;
+  windowSize: number;
+}
 
 /**
  * A report's budget-window years, from the first: none for a window of
@@ -45,6 +51,43 @@ export function windowYearStatuses(
             : economy.status === 'error'
               ? 'error'
               : 'computing',
+      ];
+    })
+  );
+}
+
+const yearStatus = (economy: Pick<ReportYearEconomy, 'status'>): YearStatus =>
+  economy.status === 'complete' ? 'done' : economy.status === 'error' ? 'error' : 'computing';
+
+/**
+ * Where each year of an API v2 budget window's report stands, for the
+ * year switcher and the All years view: a year the page reads in full
+ * stands as that read does; any other as the window's run has it. Every
+ * year runs with the window, so none is "not run" once the window has a
+ * run.
+ */
+export function v2WindowYearStatuses(
+  windowReport: V2BudgetWindowReportItem,
+  windowYears: readonly string[],
+  yearEconomies: Readonly<Record<string, Pick<ReportYearEconomy, 'status'> | undefined>>
+): Record<string, YearStatus> {
+  return Object.fromEntries(
+    windowYears.map((windowYear): [string, YearStatus] => {
+      const economy = yearEconomies[windowYear];
+      if (economy) {
+        return [windowYear, yearStatus(economy)];
+      }
+      const yearRun = windowYearRun(windowReport, Number(windowYear));
+      if (!windowReport.run) {
+        return [windowYear, 'not-run'];
+      }
+      return [
+        windowYear,
+        yearRun?.status === 'succeeded'
+          ? 'done'
+          : yearRun?.status === 'failed'
+            ? 'error'
+            : 'computing',
       ];
     })
   );

@@ -10849,6 +10849,8 @@ export interface operations {
         country_id: 'us' | 'uk';
         /** @description The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced. */
         run_id?: string | null;
+        /** @description One year of a budget window, as an economy report with that year's full result: the window's report run for the year in the window run that run_id names (or the read picks), and its result once that run has succeeded. Refused for a year outside the window, or a report that is not a budget window. */
+        year?: number | null;
       };
       header?: never;
       path: {

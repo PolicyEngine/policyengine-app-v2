@@ -169,15 +169,17 @@ export async function submitV2BudgetWindowReport(
  * its result. `runId` names the run; without one, API v2 answers the
  * requesting user's newest run of it, else its newest succeeded run, else
  * its newest run. A report with no run (one migrated from v1) answers
- * with none: reading starts no run.
+ * with none: reading starts no run. `year` reads one year of a budget
+ * window instead (fetchV2WindowYear).
  */
 export async function fetchV2Report(
   countryId: string,
   reportId: string,
   {
     runId,
+    year,
     client = createPublicApiClient(),
-  }: { runId?: string | null; client?: PublicApiClient } = {}
+  }: { runId?: string | null; year?: number; client?: PublicApiClient } = {}
 ): Promise<V2ReportItem> {
   const result = await requireResult(
     client.GET('/v2/reports/{report_id}', {
@@ -186,11 +188,61 @@ export async function fetchV2Report(
         query: {
           country_id: publicApiCountryId(countryId),
           ...(runId ? { run_id: runId } : {}),
+          ...(year !== undefined ? { year } : {}),
         },
       },
     })
   );
   return result.item;
+}
+
+/**
+ * One year of a budget window's report, in full: the window's report run
+ * for that year in the window run `runId` names (or, without one, the
+ * window run API v2 chooses as for any read), as an economy report under
+ * the window's ID, with the year's result once that run has succeeded.
+ */
+export async function fetchV2WindowYear(
+  countryId: string,
+  windowReportId: string,
+  year: number,
+  runId: string | null | undefined,
+  client: PublicApiClient = createPublicApiClient()
+): Promise<V2EconomyReportItem> {
+  const report = await fetchV2Report(countryId, windowReportId, { runId, year, client });
+  if (report.kind !== 'economy') {
+    throw new UnexpectedReportKindError('economy');
+  }
+  return report;
+}
+
+/** A budget window's report run for one of its years, if its run has one. */
+export function windowYearRun(
+  windowReport: Pick<V2BudgetWindowReportItem, 'run'>,
+  year: number
+): V2BudgetWindowYear | undefined {
+  return windowReport.run?.years.find((windowYear) => windowYear.year === year);
+}
+
+/**
+ * What submits a budget window's report again: its own comparison and
+ * years. API v2 finds the same report, and starts a new run when its last
+ * one failed. None for a window that names no year or region.
+ */
+export function budgetWindowRequest(
+  windowReport: V2BudgetWindowReportItem
+): (V2ReportRequest & { startYear: number; windowSize: number }) | undefined {
+  if (windowReport.year === null || !windowReport.region_code) {
+    return undefined;
+  }
+  return {
+    countryId: windowReport.country_id,
+    regionCode: windowReport.region_code,
+    baselinePolicyId: simulationPolicyId(windowReport.baseline_simulation),
+    reformPolicyId: simulationPolicyId(windowReport.reform_simulation),
+    startYear: windowReport.year,
+    windowSize: windowReport.budget_window_size,
+  };
 }
 
 /** The most reports the list route answers in one request. */
@@ -287,6 +339,38 @@ export function economyReportState(
     default:
       return { status: 'pending', output: null, startedAt };
   }
+}
+
+/**
+ * Where one year of a budget window's report stands, as the report's page
+ * shows it: the window's run for that year says whether it calculates,
+ * failed or succeeded, and a succeeded year is complete once its result
+ * has been read (`read`, fetchV2WindowYear's answer). A year the run has
+ * not reached yet calculates; a window with no run has not been
+ * calculated.
+ */
+export function windowYearState(
+  windowReport: V2BudgetWindowReportItem,
+  year: number,
+  read: V2EconomyReportItem | undefined
+): V2EconomyReportState {
+  if (windowReport.status === 'not_run' || !windowReport.run) {
+    return { status: 'error', output: null, message: NOT_RUN_MESSAGE };
+  }
+  const yearRun = windowYearRun(windowReport, year);
+  const startedAt = yearRun?.created_at ?? windowReport.run.created_at;
+  if (yearRun?.status === 'failed') {
+    return {
+      status: 'error',
+      output: null,
+      message: yearRun.error_message || windowReport.run.error_message || FAILED_MESSAGE,
+      startedAt,
+    };
+  }
+  if (yearRun?.status === 'succeeded' && read) {
+    return economyReportState(read);
+  }
+  return { status: 'pending', output: null, startedAt };
 }
 
 /** Whether a report read by its ID is still calculating, so it is worth reading again. */

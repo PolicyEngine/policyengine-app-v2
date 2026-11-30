@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
-import { NOT_RUN_MESSAGE, simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import {
+  NOT_RUN_MESSAGE,
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  windowYearRun,
+  type V2EconomyReportState,
+} from '@/api/v2Reports';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import {
   nationalPopulationLabel,
@@ -20,29 +24,18 @@ import { EmptyState, ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
-import { KeptBudgetWindowContext, type KeptBudgetWindow } from '@/contexts/KeptBudgetWindowContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import {
-  savedReportQueryKeys,
-  useFlagshipReportStore,
-  useReportRecordQuery,
-  type SharedReport,
-} from '@/hooks/useFlagshipStores';
+import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
-import {
-  useV2BudgetWindow,
-  useV2EconomyReport,
-  useV2ReportYearEconomies,
-  v2Comparison,
-} from '@/hooks/useV2Reports';
+import { useV2BudgetWindow, useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
-import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
+import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { comparisonReports, sessionYearReports } from '@/libs/flagship/comparisonReports';
 import {
   isUntitledReform,
   reportYearLabel,
@@ -57,78 +50,36 @@ import {
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
-/**
- * The other years of a report's budget window this browser asked for, by
- * the v2 report each one is. Kept in this browser only for its own
- * records (a report saved here while signed out of the account routes);
- * for any other link they last the page session, as the v1 page keeps a
- * shared link's years.
- */
-const yearReportsKey = (reportId: string) => `pe-flagship-v2-report-years-${reportId}`;
-
-function readYearReports(reportId: string, persisted: boolean): Record<string, string> {
-  if (!persisted) {
-    return sessionYearReports.get(reportId) ?? {};
-  }
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(yearReportsKey(reportId)) ?? '{}');
-    return stored && typeof stored === 'object' && !Array.isArray(stored)
-      ? Object.fromEntries(
-          Object.entries(stored).filter(
-            (entry): entry is [string, string] => typeof entry[1] === 'string'
-          )
-        )
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeYearReports(
-  reportId: string,
-  persisted: boolean,
-  yearReports: Record<string, string>
-): void {
-  if (!persisted) {
-    sessionYearReports.set(reportId, yearReports);
-    return;
-  }
-  try {
-    localStorage.setItem(yearReportsKey(reportId), JSON.stringify(yearReports));
-  } catch {
-    // A private window keeps them for this visit only.
-  }
-}
-
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
   link: string;
-  /** The v2 economy report the link opens. */
+  /** The v2 report the link opens: an economy report, or a budget window's. */
   reportId: string;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
   shared?: SharedReport | null;
 }
 
 /**
- * An app v3 report on the v2 routes: an API v2 economy report, read (and read
- * again while its run calculates) from `/v2/reports`, shown in the same
- * views as a v1 report. Its title, source note, changes and budget window
- * come from the run's details in this session, else from the saved
- * report (the owner's, for a shared link, or this session's record),
- * else from the reform's v2 policy. The budget window is the budget-window
- * report of the same comparison, and each other year of the window an
- * economy report of its own (useV2BudgetWindow, useV2ReportYearEconomies).
+ * An app v3 report on the v2 routes, read (and read again while its run
+ * calculates) from `/v2/reports` and shown in the same views as a v1
+ * report: an API v2 economy report, or, for a report with a budget
+ * window, the budget-window report, which calculates every year of the
+ * window in full. A window's page shows its first year, and each other
+ * year the reader picks, read for that year at the window's run
+ * (useV2WindowYearEconomies); its budget-window views read the window
+ * itself (V2BudgetWindowContext). Its title, source note and changes come
+ * from the run's details in this session, else from the saved report
+ * (the owner's, for a shared link, or this session's record), else from
+ * the reform's v2 policy.
  */
 export default function V2EconomyReportPage({ link, reportId, shared }: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
-  const economy = useV2EconomyReport(countryId, reportId);
-  const report = economy.report;
-  const state = economy.state;
+  const reportRead = useV2Report(countryId, reportId);
+  const report = reportRead.report;
+  const windowReport = report?.kind === 'budget_window' ? report : undefined;
   // A saved report's link (`shared`) is that row's ID: only the row is read.
   const recordQuery = useReportRecordQuery(link, { savedRowLink: !!shared });
   const reportRecord = recordQuery.data ?? null;
-  const queryClient = useQueryClient();
-  const { store } = useFlagshipReportStore();
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
@@ -212,102 +163,48 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     clearDraftAfterRun(link);
   }, [link]);
 
-  // A budget window's years; the report itself is the first year.
-  const budgetWindow = meta?.budgetWindow;
-  const windowYears = budgetWindowYears(budgetWindow, year);
-  const comparison =
-    reformPolicyId && region
-      ? v2Comparison(countryId, reformPolicyId, baselinePolicyId, region)
-      : null;
-  // This browser's own record keeps its window's report and other years.
-  const browserRecord = !!reportRecord && !isAccountId(reportRecord.id);
-  // The window and the other years are asked for once the session's
-  // record is known, so a report this browser kept is read rather than
-  // submitted again; each lookup is given what the record kept.
-  const recordKnown = !recordQuery.isLoading;
-  const keptWindowReportId = reportRecord?.budgetWindowReportId ?? null;
-  const keptWindow = useMemo<KeptBudgetWindow>(
-    () => ({ recordKnown, reportId: keptWindowReportId }),
-    [recordKnown, keptWindowReportId]
-  );
-  const windowRequest = {
-    region: region ?? nationalRegion,
-    startYear: budgetWindow?.startYear ?? 0,
-    windowSize: budgetWindow?.windowSize ?? 0,
-  };
-  // The query every budget-window view on the page shares (they read it
-  // under ReportCalculationRoutesContext 'v2'), so the page receives the
-  // window's report when it is found.
-  const budgetWindowQuery = useV2BudgetWindow(
-    countryId,
-    reformPolicyId,
-    baselinePolicyId,
-    windowRequest,
-    {
-      enabled: !!budgetWindow && windowYears.length > 1 && recordKnown,
-      keptReportId: keptWindowReportId,
-    }
-  );
-  // A window this browser's record lacked, or replaced, is kept on it once found.
-  const foundWindowReport =
-    comparison && budgetWindow && budgetWindowQuery.data
-      ? comparisonReports.budgetWindow(comparison, budgetWindow, keptWindowReportId)
+  // A budget window's report is its years, from its own first year.
+  const budgetWindow =
+    windowReport && windowReport.year !== null
+      ? { startYear: windowReport.year, windowSize: windowReport.budget_window_size }
       : undefined;
-  useEffect(() => {
-    if (
-      browserRecord &&
-      reportRecord &&
-      foundWindowReport &&
-      foundWindowReport !== reportRecord.budgetWindowReportId
-    ) {
-      void store.saveBudgetWindowReport?.(reportRecord.id, foundWindowReport);
-      // The record as this session holds it keeps the window too, so the
-      // page opened again tells the session the new report, not the old.
-      queryClient.setQueriesData<FlagshipReportRecord | null>(
-        { queryKey: savedReportQueryKeys.record },
-        (cached) =>
-          cached?.id === reportRecord.id
-            ? { ...cached, budgetWindowReportId: foundWindowReport }
-            : cached
-      );
-    }
-  }, [browserRecord, reportRecord, foundWindowReport, store, queryClient]);
+  const windowYears = budgetWindowYears(budgetWindow, year);
+  // The read every budget-window view on the page shares; trying a failed
+  // window (or year) again submits the window again.
+  const budgetWindowQuery = useV2BudgetWindow(countryId, windowReport?.id ?? null, {
+    enabled: !!windowReport,
+  });
 
   const [view, setView] = useState<string | null>(null);
-  const [yearReports, setYearReports] = useState<Record<string, string>>(() =>
-    readYearReports(reportId, false)
-  );
-  // This browser's record keeps the years it asked for, once it is known to be one.
-  useEffect(() => {
-    if (browserRecord) {
-      setYearReports((current) => ({ ...readYearReports(reportId, true), ...current }));
-    }
-  }, [browserRecord, reportId]);
-  const requestedYears = Object.keys(yearReports).filter((requested) => requested !== year);
-  const yearEconomies = useV2ReportYearEconomies({
+  const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : year);
+  const allYears = shownView === ALL_YEARS;
+  const shownYear = allYears || !windowYears.includes(shownView) ? year : shownView;
+  // The window's first year always; the year shown, or every year in the All years view.
+  const readYears = windowReport
+    ? [...new Set([year, ...(allYears ? windowYears : [shownYear])])].filter(Boolean)
+    : [];
+  const yearEconomies = useV2WindowYearEconomies({
     countryId,
-    reformPolicyId,
-    baselinePolicyId,
-    region,
-    years: recordKnown ? requestedYears : [],
-    keptYearReports: yearReports,
+    window: windowReport,
+    years: readYears,
+    retryWindow: () => void budgetWindowQuery.refetch(),
   });
-  // Each year asked for is kept with the report it became.
-  const knownYearReports = comparison
-    ? Object.fromEntries(
-        requestedYears.map((requested) => [
-          requested,
-          comparisonReports.year(comparison, Number(requested), yearReports[requested]) ?? '',
-        ])
-      )
-    : {};
-  const knownYearKey = JSON.stringify(knownYearReports);
-  useEffect(() => {
-    const known: Record<string, string> = JSON.parse(knownYearKey);
-    if (recordKnown && Object.keys(known).length > 0) {
-      writeYearReports(reportId, browserRecord, known);
-    }
-  }, [knownYearKey, recordKnown, browserRecord, reportId]);
+  // The page's own year: an economy report's, or a budget window's first.
+  const firstYear = windowReport ? yearEconomies[year] : undefined;
+  const state: V2EconomyReportState | undefined = windowReport
+    ? firstYear && {
+        status:
+          firstYear.status === 'complete' || firstYear.status === 'error'
+            ? firstYear.status
+            : 'pending',
+        output: firstYear.output,
+        message: firstYear.message,
+        startedAt:
+          windowYearRun(windowReport, Number(year))?.created_at ??
+          windowReport.run?.created_at ??
+          undefined,
+      }
+    : reportRead.state;
 
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
@@ -316,7 +213,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // own ID (one read, where the page's lookup by report listed the rows),
   // this browser's by the link. Without one there is nothing to pin.
   const pinLink =
-    recordKnown && reportRecord
+    !recordQuery.isLoading && reportRecord
       ? isAccountId(reportRecord.id)
         ? reportRecord.id
         : link
@@ -348,9 +245,9 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   const output = state?.status === 'complete' ? state.output : null;
   if (!output || awaitingProvisions) {
-    if (economy.error || economy.notFound) {
+    if (reportRead.error || reportRead.notFound) {
       return withTitle(
-        <ReportLoadError notFound={economy.notFound} onRetry={() => economy.refetch()} />
+        <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
       );
     }
     // A report with no run (one the one-time migration created) has not
@@ -409,24 +306,12 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     );
   }
 
-  const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : year);
-  const allYears = shownView === ALL_YEARS;
-  const shownYear = allYears || !windowYears.includes(shownView) ? year : shownView;
   const otherYear = shownYear !== year;
   const yearEconomy = yearEconomies[shownYear];
-  // The report's own year is in: the page shows it only once its results are.
-  const statusByYear = windowYearStatuses(windowYears, year, true, yearEconomies);
-  const requestYears = (years: string[]) =>
-    setYearReports((current) => ({
-      ...Object.fromEntries(years.filter((requested) => requested !== year).map((y) => [y, ''])),
-      ...current,
-    }));
-  const selectView = (next: string) => {
-    setView(next);
-    if (next !== ALL_YEARS && next !== year) {
-      requestYears([next]);
-    }
-  };
+  const statusByYear = windowReport
+    ? v2WindowYearStatuses(windowReport, windowYears, yearEconomies)
+    : {};
+  const selectView = (next: string) => setView(next);
   const yearPending =
     otherYear && yearEconomy?.status !== 'complete' ? (
       yearEconomy?.status === 'error' ? (
@@ -448,7 +333,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
-      <KeptBudgetWindowContext.Provider value={keptWindow}>
+      <V2BudgetWindowContext.Provider value={windowReport?.id ?? null}>
         <ReportView
           title={title}
           sourceNote={meta?.sourceNote || ''}
@@ -528,7 +413,6 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
                   ])
                 )}
                 statusByYear={statusByYear}
-                onCalculateAll={() => requestYears(windowYears)}
               />
             ) : undefined
           }
@@ -536,7 +420,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           calibrationPin={pin}
           trackRecord={trackRecord}
         />
-      </KeptBudgetWindowContext.Provider>
+      </V2BudgetWindowContext.Provider>
     </ReportCalculationRoutesContext.Provider>
   );
 }

@@ -312,10 +312,27 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // When
     renderPage(V2_BUDGET_WINDOW_REPORT_ID);
 
-    // Then
-    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    // Then: the All years view, once the first year is in; the years still running are not read
+    expect(await screen.findByText('People gaining income')).toBeInTheDocument();
     expect(yearReads(fetchStub)).toEqual([['2026', V2_BUDGET_WINDOW_RUN_ID]]);
     expect(await submittedBodies(fetchStub)).toEqual([]);
+  });
+
+  test("given a finished window then the All years view reads every year at the window's run", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(v2FinishedBudgetWindowReport));
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then
+    await waitFor(() =>
+      expect(yearReads(fetchStub).sort()).toEqual([
+        ['2026', V2_BUDGET_WINDOW_RUN_ID],
+        ['2027', V2_BUDGET_WINDOW_RUN_ID],
+        ['2028', V2_BUDGET_WINDOW_RUN_ID],
+      ])
+    );
   });
 
   test("given a window still calculating its first year then that year's run shows, and nothing is read for it", async () => {
@@ -342,10 +359,10 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(yearReads(fetchStub)).toEqual([]);
   });
 
-  test("given the reader picks a finished year then its results are read for that year at the window's run", async () => {
+  test("given the reader picks a year still calculating then that year's run shows, and nothing is read for it", async () => {
     // Given
     const user = userEvent.setup();
-    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(v2FinishedBudgetWindowReport));
+    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
     renderPage(
       V2_BUDGET_WINDOW_REPORT_ID,
       { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
@@ -356,10 +373,8 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
 
     // Then
-    await waitFor(() =>
-      expect(yearReads(fetchStub)).toContainEqual(['2027', V2_BUDGET_WINDOW_RUN_ID])
-    );
-    expect(yearReads(fetchStub)).not.toContainEqual(['2028', V2_BUDGET_WINDOW_RUN_ID]);
+    expect(await screen.findByText('Calculating 2027')).toBeInTheDocument();
+    expect(yearReads(fetchStub)).toEqual([['2026', V2_BUDGET_WINDOW_RUN_ID]]);
   });
 
   test('given a failed year then its error shows, and trying again submits the window again', async () => {
