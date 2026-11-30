@@ -9,7 +9,12 @@ import {
 import { getDurationForCountry, getDurationForRegion } from '@/constants/calculationDurations';
 import { CalcMetadata, CalcParams, CalcStatus, RunStage } from '@/types/calculation';
 import { MAX_FAILED_POLLS } from '../polledRun';
-import { highestProgressAtPoll, runProgressStateOf, serverRunTimingOf } from '../runProgress';
+import {
+  highestProgressAtPoll,
+  runProgressStateOf,
+  runStageAtPoll,
+  serverRunTimingOf,
+} from '../runProgress';
 import { CalcExecutionStrategy, RefetchConfig } from '../strategies/types';
 
 /** How a caller wants the run's duration estimated. */
@@ -161,10 +166,10 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
       const receivedAt = Date.now();
       const estimatedDuration = this.getEstimatedDuration(countryId, estimate);
       const previousRun = runProgressStateOf(previous);
+      // The stage this poll reports, completed from the same run's last poll.
       const runStage = estimate.estimateByRegion
-        ? this.getRunStage(
-            response,
-            receivedAt,
+        ? runStageAtPoll(
+            this.getRunStage(response, receivedAt),
             previousRun?.startedAt === metadata.startedAt ? previousRun.runStage : undefined
           )
         : undefined;
@@ -222,24 +227,13 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
 
   /**
    * The API's stage fields and the server's measured times, when it reports
-   * any, for an answer that arrived at `receivedAt`. The job's submission
-   * time is the earliest measured for the run (`previous`, the same run's
-   * last stage): each answer's arrival less the server's elapsed time
-   * differs by how long the answer took to arrive, and a poll may come
-   * without it, so the run's elapsed time never steps back.
+   * any, for an answer that arrived at `receivedAt`
    */
   private getRunStage(
     response: SocietyWideCalculationResponse,
-    receivedAt: number,
-    previous?: RunStage
+    receivedAt: number
   ): RunStage | undefined {
     const runStage: RunStage = serverRunTimingOf(response, receivedAt);
-    const submissionTimes = [previous?.submittedAt, runStage.submittedAt].filter(
-      (time): time is number => typeof time === 'number'
-    );
-    if (submissionTimes.length > 0) {
-      runStage.submittedAt = Math.min(...submissionTimes);
-    }
     if (typeof response.stage === 'string') {
       runStage.stage = response.stage;
     }

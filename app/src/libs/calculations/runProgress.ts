@@ -100,9 +100,63 @@ export function serverRunTimingOf(response: ServerRunTimes, receivedAt: number):
     expectedDurationMs: typicalLengthMs(response.expected_duration_seconds),
     expectedDurationP90Ms: typicalLengthMs(response.expected_duration_p90_seconds),
   };
+  return withoutMissingFields(times);
+}
+
+/** An object without its fields that are undefined, so a run stage keeps only what it has. */
+function withoutMissingFields<Fields extends object>(fields: Fields): Fields {
   return Object.fromEntries(
-    Object.entries(times).filter(([, time]) => time !== undefined)
-  ) as RunStageTimes;
+    Object.entries(fields).filter(([, value]) => value !== undefined)
+  ) as Fields;
+}
+
+/**
+ * A poll's run stage, completed from the same run's last one (`previous`)
+ * with the server's figures a poll can come without:
+ * - The job's progress plan is fixed at submission, so its typical run and
+ *   90th percentile hold for every poll of the run.
+ * - A poll that reports the last stage, or no stage, stays in it, keeping
+ *   its range and times, when the server measured that stage.
+ * - The job's submission is the earliest the run measured: each answer's
+ *   arrival less the server's elapsed time differs by how long the answer
+ *   took to arrive, so the run's elapsed time never steps back.
+ * A last stage the server did not measure lends nothing but its submission
+ * time, so runs without measured plans behave as they did before.
+ */
+export function runStageAtPoll(
+  current: RunStage | undefined,
+  previous: RunStage | undefined
+): RunStage | undefined {
+  if (!previous) {
+    return current;
+  }
+  const answered = current ?? {};
+  const reportsLastStage =
+    answered.stage === undefined ? answered.floor === undefined : answered.stage === previous.stage;
+  const lastMeasuredStage =
+    reportsLastStage && previous.stageExpectedMs !== undefined
+      ? {
+          stage: previous.stage,
+          floor: previous.floor,
+          max: previous.max,
+          segments: previous.segments,
+          stageStartedAt: previous.stageStartedAt,
+          stageExpectedMs: previous.stageExpectedMs,
+        }
+      : {};
+  const runStage: RunStage = withoutMissingFields({
+    expectedDurationMs: previous.expectedDurationMs,
+    expectedDurationP90Ms: previous.expectedDurationP90Ms,
+    ...lastMeasuredStage,
+    ...answered,
+  });
+  const submissionTimes = [previous.submittedAt, answered.submittedAt].filter(
+    (time): time is number => typeof time === 'number'
+  );
+  if (submissionTimes.length > 0) {
+    runStage.submittedAt = Math.min(...submissionTimes);
+  }
+  return Object.keys(runStage).length > 0 ? runStage : undefined;
 }
 
 /**
