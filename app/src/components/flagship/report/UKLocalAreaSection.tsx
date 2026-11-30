@@ -23,7 +23,7 @@ interface UKLocalAreaSectionProps {
   baselinePolicyId?: string;
   /**
    * Whether the tab is open now. Its content stays drawn once it has
-   * opened; while it is hidden, the detailed-save section searches for and
+   * opened; while it is hidden, the API v2 section searches for and
    * creates nothing, for example when a budget window shows another year.
    */
   open?: boolean;
@@ -31,8 +31,8 @@ interface UKLocalAreaSectionProps {
 
 /**
  * A UK report's "Local areas" tab content, drawn only once the tab opens.
- * On the v1 routes the areas come from v1's breakdown request
- * (V1UKLocalAreaSection); on the detailed-save routes, from the shown
+ * On the API v1 routes the areas come from API v1's breakdown request
+ * (V1UKLocalAreaSection); on the API v2 routes, from the shown
  * report's local-area report (V2UKLocalAreaSection).
  */
 export default function UKLocalAreaSection(props: UKLocalAreaSectionProps) {
@@ -67,7 +67,7 @@ const NOTE_STYLE = {
 } as const;
 
 /**
- * On the v1 routes: a result that holds its area impacts (an older saved
+ * On the API v1 routes: a result that holds its area impacts (an older saved
  * report) shows them at once, and a result from a release before .py
  * 6.10.0 shows what it holds as before. A national result without them
  * (.py 6.10.0 on) shows the compute panel; its button sends one breakdown
@@ -116,14 +116,14 @@ function V1UKLocalAreaSection({
 }
 
 /**
- * On the detailed-save routes: a national result that holds both levels
+ * On the API v2 routes: a national result that holds both levels
  * (a release that calculates local areas in national results) shows them.
  * Otherwise, while the tab is open, the shown report's local-area report
  * is found or created (useV2LocalAreaReport) and its progress, error with
  * Retry, or maps with the withheld areas show. A national run on an
  * older version with no local-area run on it explains that local areas
  * calculate only on the current version, and offers the page's re-run
- * (ReportRerunContext) of the report and then its local areas. Outside a v2 report page, nothing
+ * (ReportRerunContext) of the report and then its local areas. Outside an API v2 report page, nothing
  * is searched for, and the result shows what it holds.
  */
 function V2UKLocalAreaSection({

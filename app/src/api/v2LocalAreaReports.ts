@@ -10,7 +10,7 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 
 /**
- * A UK report's local-area report on API v1's `/v2/reports`. A UK-wide or
+ * A UK report's local-area report on API v2's `/v2/reports`. A UK-wide or
  * nation report created with `data_source: "local_area_dataset"`
  * calculates on the dataset the catalog version gives local areas, and its
  * result also has each constituency's and local authority's impact and the
@@ -28,9 +28,9 @@ type PolicyChoice = Schemas['PolicyChoice'];
 /** A report as the list route answers it: any kind, without its result. */
 type ListedReport = Schemas['ReportListResult']['items'][number];
 
-/** The error when API v1 answers a local-area report of another kind than economy. */
+/** The error when API v2 answers a local-area report of another kind than economy. */
 export const NOT_ECONOMY_LOCAL_AREA_MESSAGE =
-  'API v1 answered a local-area report that is not an economy report.';
+  'API v2 answered a local-area report that is not an economy report.';
 
 /** The `data_source` that asks for a local-area report: the only value. */
 export const LOCAL_AREA_DATA_SOURCE = 'local_area_dataset' as const;
@@ -38,7 +38,7 @@ export const LOCAL_AREA_DATA_SOURCE = 'local_area_dataset' as const;
 /**
  * The simulation service's code when the release routes local areas to no
  * dataset of their own, so its national results hold both area levels.
- * API v1 answers it with 422, naming the code in its message.
+ * API v2 answers it with 422, naming the code in its message.
  */
 const NO_LOCAL_AREA_DATASET_CODE = 'no_local_area_dataset';
 
@@ -90,10 +90,10 @@ export type NationalReportDefinition = Pick<
 /**
  * Creates the local-area report of a national report: the same policies,
  * dynamics, region and year, with `data_source: "local_area_dataset"`, and
- * no options (API v1 stores none for an economy report the app creates).
+ * no options (API v2 stores none for an economy report the app creates).
  * The simulation service finds or creates it by its definition, and its
  * run on the current versions, so asking twice joins one report and run.
- * API v1 answers 422 on a release that gives local areas no dataset of
+ * API v2 answers 422 on a release that gives local areas no dataset of
  * their own (isNoLocalAreaDatasetRefusal).
  */
 export async function submitV2LocalAreaReport(

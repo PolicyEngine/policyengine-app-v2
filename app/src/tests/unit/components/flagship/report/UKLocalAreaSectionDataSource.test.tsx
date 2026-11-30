@@ -125,7 +125,7 @@ function localAreaReportFound(run = localAreaRunOn(UK_CURRENT_VERSIONS)) {
   mockListRuns.mockResolvedValue(runListOf(UK_LOCAL_AREA_REPORT_ID, [run]));
 }
 
-describe('UKLocalAreaSection on the detailed-save routes', () => {
+describe('UKLocalAreaSection on the API v2 routes', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', mockUKBoundaryFetch());
     vi.clearAllMocks();

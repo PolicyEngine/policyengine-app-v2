@@ -41,7 +41,7 @@ export interface UKLocalAreaOutput {
  * What a UK local-area view shows: the report's breakdown run
  * (useUKLocalAreaBreakdown), the result with the breakdown's areas merged
  * in level by level, and the breakdown levels' withheld areas. Shared by
- * the v3 Local areas tab on the v1 routes, and the v2 sections and tabs.
+ * the app v3 Local areas tab on the API v1 routes, and the app v2 sections and tabs.
  */
 export function useUKLocalAreaOutput(
   output: SocietyWideReportOutput,

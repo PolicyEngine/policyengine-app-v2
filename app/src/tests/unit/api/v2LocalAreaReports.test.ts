@@ -171,7 +171,7 @@ describe('submitV2LocalAreaReport', () => {
 });
 
 describe('isNoLocalAreaDatasetRefusal', () => {
-  test('given API v1’s 422 for a release without a local-area dataset then it is that refusal', () => {
+  test('given API v2’s 422 for a release without a local-area dataset then it is that refusal', () => {
     expect(isNoLocalAreaDatasetRefusal(new V2ApiError(422, NO_LOCAL_AREA_DATASET_MESSAGE))).toBe(
       true
     );

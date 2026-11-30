@@ -305,7 +305,7 @@ describe('useV2LocalAreaReport', () => {
     expect(result.current.breakdown.status).toBe('computing');
   });
 
-  test('given API v1 refuses the data source on this release then the local areas are unavailable', async () => {
+  test('given API v2 refuses the data source on this release then the local areas are unavailable', async () => {
     // Given
     mockFind.mockResolvedValue([ukNationalReport()]);
     mockSubmit.mockRejectedValue(new V2ApiError(422, NO_LOCAL_AREA_DATASET_MESSAGE));
@@ -496,7 +496,7 @@ describe('useV2LocalAreaReport', () => {
   });
 
   test('given the create answers a run on newer versions than the national run then the tab offers the older-versions notice', async () => {
-    // Given: API v1 moved to a newer release after the page read the national report.
+    // Given: API v2 moved to a newer release after the page read the national report.
     mockFind.mockResolvedValue([ukNationalReport()]);
     mockSubmit.mockResolvedValue(localAreaReportCalculatingOn(UK_NEWER_VERSIONS));
 
@@ -806,7 +806,7 @@ describe('useV2LocalAreaReport', () => {
     expect(result.current.breakdown.error).toBeUndefined();
   });
 
-  test('given API v1 refuses the page’s re-run then the tab shows its message, and Retry asks again', async () => {
+  test('given API v2 refuses the page’s re-run then the tab shows its message, and Retry asks again', async () => {
     // Given
     mockFind.mockResolvedValue([ukNationalReport()]);
     const national = olderNationalReport();
@@ -831,7 +831,7 @@ describe('useV2LocalAreaReport', () => {
     await waitFor(() => expect(nationalRerun.rerun).toHaveBeenCalledTimes(2));
   });
 
-  test('given API v1 answers a local-area run of another kind then Retry reads it again', async () => {
+  test('given API v2 answers a local-area run of another kind then Retry reads it again', async () => {
     // Given
     localAreaRunFound();
     mockFetchReport.mockResolvedValue(v2BudgetWindowReport());

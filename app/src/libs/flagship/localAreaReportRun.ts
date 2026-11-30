@@ -2,7 +2,7 @@ import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import type { RunVersions } from '@/libs/flagship/reportRunVersions';
 
 /**
- * Which local-area report run the Local areas tab of a detailed-save report
+ * Which local-area report run the Local areas tab of an API v2 report
  * shows. A national report and its local-area report (one created with
  * `data_source: "local_area_dataset"`) are separate reports that share a
  * `dataset_independent_key`, and the tab shows the local-area run on the

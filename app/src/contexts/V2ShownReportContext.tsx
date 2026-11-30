@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 
 /**
- * The detailed-save economy report whose results a v2 report page shows,
+ * The API v2 economy report whose results an API v2 report page shows,
  * for the page's sections that read more about it: its Local areas tab
  * finds or creates the report's local-area report from it.
  */
@@ -13,7 +13,7 @@ export interface V2ShownReport {
 
 export const V2ShownReportContext = createContext<V2ShownReport | null>(null);
 
-/** The detailed-save report the page shows; null outside a v2 report page. */
+/** The API v2 report the page shows; null outside an API v2 report page. */
 export function useV2ShownReport(): V2ShownReport | null {
   return useContext(V2ShownReportContext);
 }

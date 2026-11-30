@@ -32,7 +32,7 @@ export const UK_REPORT_REGION = 'uk';
 export const WALES_REPORT_REGION = 'country/wales';
 export const UK_REPORT_YEAR = 2026;
 
-/** The versions API v1 runs now, which the UK reports' runs used. */
+/** The versions API v2 runs now, which the UK reports' runs used. */
 export const UK_CURRENT_VERSIONS = {
   country_package_version: '2.62.0',
   policyengine_version: '6.17.1',
@@ -105,8 +105,8 @@ export function ukLocalAreaReport(
 }
 
 /**
- * API v1's 422 when the release routes local areas to no dataset of their
- * own: the simulation service's code and reason, as API v1 words them.
+ * API v2's 422 when the release routes local areas to no dataset of their
+ * own: the simulation service's code and reason, as API v2 words them.
  */
 export const NO_LOCAL_AREA_DATASET_MESSAGE =
   'The simulation service cannot run this request (no_local_area_dataset): This release calculates local areas in national reports.';

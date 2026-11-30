@@ -236,7 +236,7 @@ export function useV2BudgetWindow(
   };
 }
 
-/** A year of a v2 report's budget window: its results, and the economy report they come from. */
+/** A year of an API v2 report's budget window: its results, and the economy report they come from. */
 export interface V2ReportYearEconomy extends ReportYearEconomy {
   /** The year's economy report, once read; the Local areas tab finds its local-area report from it. */
   report?: V2EconomyReportItem;

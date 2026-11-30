@@ -83,7 +83,7 @@ function renderV2UKReport(shown: V2EconomyReportItem = ukNationalReport()) {
 const economyRequestsOf = (fetchStub: ReturnType<typeof mockUKBoundaryFetch>) =>
   fetchStub.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/economy/'));
 
-describe('ReportView UK local areas on the detailed-save routes', () => {
+describe('ReportView UK local areas on the API v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFind.mockResolvedValue([ukNationalReport()]);
@@ -99,7 +99,7 @@ describe('ReportView UK local areas on the detailed-save routes', () => {
     // When
     const { fetchStub } = renderV2UKReport();
 
-    // Then: wait out a render's effects; no v1 breakdown and no local-area report goes.
+    // Then: wait out a render's effects; no API v1 breakdown and no local-area report goes.
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Local areas' })).toBeVisible());
     expect(economyRequestsOf(fetchStub)).toEqual([]);
     expect(mockFind).not.toHaveBeenCalled();

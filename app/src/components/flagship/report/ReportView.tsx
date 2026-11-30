@@ -67,7 +67,7 @@ const UK_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
     'Compare income changes across constituencies and local authorities on a map. They calculate in the background, in a few minutes.',
 };
 /**
- * The same card on the detailed-save routes, where the Local areas tab
+ * The same card on the API v2 routes, where the Local areas tab
  * finds or creates the report's local-area report when it opens, and
  * nothing calculates in the background.
  */
@@ -237,7 +237,7 @@ export default function ReportView({
   // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
   const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
-  // On the detailed-save routes the Local areas tab finds or creates the
+  // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before.
   const localAreasOnOpen = useReportCalculationRoutes() === 'v2';
   // A national run on older versions gets no local areas until it is run
@@ -493,7 +493,7 @@ export default function ReportView({
                       districtsCopy={
                         isUK
                           ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
-                            ? // Detailed-save results name no .py version: their tab finds or creates the areas.
+                            ? // API v2 results name no .py version: their tab finds or creates the areas.
                               localAreasOnOpen
                               ? localAreasNeedRerun
                                 ? UK_DISTRICTS_CARD_COPY
@@ -526,7 +526,7 @@ export default function ReportView({
                     {overviewFooter}
                   </Stack>
                 )}
-                {/* On the v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. */}
                 {output &&
                   isUK &&
                   showDistrictsSection &&

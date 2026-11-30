@@ -37,7 +37,7 @@ export const V2_LOCAL_AREA_TIME_LIMIT_MESSAGE =
 const FAILED_MESSAGE = 'The calculation failed.';
 const MISSING_AREAS_MESSAGE =
   'The local-area report finished without its constituency and local authority impacts.';
-const NO_RUN_MESSAGE = 'API v1 answered the local-area report without a run.';
+const NO_RUN_MESSAGE = 'API v2 answered the local-area report without a run.';
 
 /** Something the tab does for the reader, which fails with Retry. */
 type LocalAreaAction =
@@ -54,7 +54,7 @@ type LocalAreaAction =
 type LocalAreaLocation =
   /** This local-area report's run, followed since `followedSince` (epoch ms), for the time limit. */
   | { kind: 'run'; reportId: string; runId: string; followedSince: number }
-  /** The national run is on older versions than API v1 runs now, and no local-area run is on them. */
+  /** The national run is on older versions than API v2 runs now, and no local-area run is on them. */
   | { kind: 'older_versions' }
   /** The release gives local areas no dataset of their own, so the national result holds them. */
   | { kind: 'no_local_area_dataset' }
@@ -70,7 +70,7 @@ type LocalAreaLocation =
 /** Why the tab shows no local-area run, and what it offers instead. */
 export type V2LocalAreaBlock =
   /**
-   * The national run is on older versions than API v1 runs now, and no
+   * The national run is on older versions than API v2 runs now, and no
    * local-area run is on them: local areas are calculated only on the
    * current versions. `rerun` runs the page's reports and then the
    * local-area report again on them; null where the page offers no re-run.
@@ -110,7 +110,7 @@ type AnsweredReport = Pick<V2ReportItem, 'id'> & { run: (RunVersions & { id: str
 
 /**
  * Follows the run a create or re-run answered, when it is on the national
- * run's versions. A run on other versions means API v1 moved to a newer
+ * run's versions. A run on other versions means API v2 moved to a newer
  * release after the page read the national report, which is then on
  * older versions than local areas now calculate on.
  */
@@ -210,7 +210,7 @@ const NOTHING_FOLLOWED = { reportId: '', runId: '', followedSince: 0 };
 const doNothing = () => {};
 
 /**
- * A UK-wide or nation report's local areas on the detailed-save routes,
+ * A UK-wide or nation report's local areas on the API v2 routes,
  * from its local-area report: a separate report created with
  * `data_source: "local_area_dataset"`, which shares the national report's
  * `dataset_independent_key`. Nothing is sent while `enabled` is false (the
@@ -227,7 +227,7 @@ const doNothing = () => {};
  * its way, the bar follows the clock and fails with Retry past the same
  * limit; a re-run of both that the page no longer runs is offered again.
  * Every request goes as the
- * page's reader (useV2ReportClient), so API v1 records the runs as theirs.
+ * page's reader (useV2ReportClient), so API v2 records the runs as theirs.
  * Every view of the national report shares the search, the create and the
  * reads through their query keys.
  */

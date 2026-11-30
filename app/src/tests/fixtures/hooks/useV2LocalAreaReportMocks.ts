@@ -60,7 +60,7 @@ export function localAreaRunOn(versions: typeof UK_CURRENT_VERSIONS, id = UK_LOC
   return v2EconomyRun({ id, status: 'succeeded', ...versions });
 }
 
-/** The national report read on an older release: its run used older versions than API v1 runs now. */
+/** The national report read on an older release: its run used older versions than API v2 runs now. */
 export function olderNationalReport(): V2EconomyReportItem {
   return ukNationalReport({
     run: v2EconomyRun({ status: 'succeeded', ...UK_OLDER_VERSIONS }),
@@ -77,10 +77,10 @@ export function runListOf(reportId: string, items: ReturnType<typeof v2EconomyRu
   };
 }
 
-/** The search failing: API v1 unreachable. */
+/** The search failing: API v2 unreachable. */
 export const SEARCH_FAILURE_MESSAGE = 'Network error: Failed to fetch';
 
-/** A newer release's versions, which API v1 moved to after the page read the national report. */
+/** A newer release's versions, which API v2 moved to after the page read the national report. */
 export const UK_NEWER_VERSIONS = {
   country_package_version: '2.63.0',
   policyengine_version: '6.18.0',
@@ -138,5 +138,5 @@ export const EARLIER_PAGE_RERUN_FAILURE: ReportRerunState = {
   message: 'An earlier re-run failed.',
 };
 
-/** API v1 refusing the page's re-run request. */
+/** API v2 refusing the page's re-run request. */
 export const PAGE_RERUN_REFUSAL_MESSAGE = 'The report could not be run again.';
