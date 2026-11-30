@@ -1972,4 +1972,92 @@ describe("calculateHousehold's year and plain values", () => {
     // Then
     expect(calculatedHousehold).toEqual(answeredHousehold);
   });
+  test("given axes and a plain value then the result gives the caller's value, as /calculate did", async () => {
+    // Given sim calculates every value when there are axes
+    const household = {
+      ...situationWithPersonValues({
+        age: 40,
+        is_household_head: { ETERNITY: true },
+      }),
+      axes: [
+        [{ name: "employment_income", count: 3, min: 0, max: 2, period: 2026 }],
+      ],
+    };
+    const answeredHousehold = {
+      people: {
+        you: {
+          age: { 2026: [40, 40, 40] },
+          is_household_head: { 2026: [true, true, true] },
+        },
+      },
+      households: {
+        your_household: {
+          members: ["you"],
+          household_net_income: { 2026: [1, 2, 3] },
+        },
+      },
+      axes: [[{ name: "employment_income", count: 3, min: 0, max: 2 }]],
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual({
+      people: {
+        you: { age: 40, is_household_head: { ETERNITY: [true, true, true] } },
+      },
+      households: {
+        your_household: {
+          members: ["you"],
+          household_net_income: { 2026: [1, 2, 3] },
+        },
+      },
+      axes: [[{ name: "employment_income", count: 3, min: 0, max: 2 }]],
+    });
+  });
+
+  test("given a plain null then the result gives null, as /calculate did", async () => {
+    // Given
+    const household = {
+      people: { you: { age: { 2026: 40 }, employment_income: null } },
+    };
+    const answeredHousehold = {
+      people: { you: { age: { 2026: 40 }, employment_income: { 2026: 0 } } },
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual({
+      people: { you: { age: { 2026: 40 }, employment_income: null } },
+    });
+  });
+
+  test("given a result value keyed by another year alone then it is left as sim answered it", async () => {
+    // Given
+    const household = situationWithPersonValues({
+      age: { 2026: 40 },
+      is_household_head: { ETERNITY: true },
+    });
+    const answeredHousehold = {
+      people: { you: { age: { 2026: 40 }, is_household_head: { 2027: true } } },
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual(answeredHousehold);
+  });
 });
