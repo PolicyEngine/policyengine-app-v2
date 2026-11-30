@@ -96,6 +96,23 @@ describe('pollRun', () => {
     expect(run.progress).toBeCloseTo(clockProgress(150_000, EXPECTED_MS));
   });
 
+  test('given a poll without the server’s times after one with them then the run keeps its submission time', async () => {
+    // Given - the last poll measured the job's submission 150 s before its answer
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const timedRun = await pollRun(
+      async () => ({ ...QUEUED_RESPONSE, ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS }),
+      computingRun({ progress: 0 }),
+      POLL_OPTIONS
+    );
+    vi.setSystemTime(STARTED_AT + 3_000);
+
+    // When
+    const run = await pollRun(async () => LOADING_DATA_RESPONSE, timedRun, POLL_OPTIONS);
+
+    // Then
+    expect(run.runStage?.submittedAt).toBe(STARTED_AT + 1_000 - 150_000);
+  });
+
   test('given a reported stage then the clock is held inside it', async () => {
     // Given
     vi.setSystemTime(STARTED_AT + EXPECTED_MS);
@@ -286,7 +303,11 @@ describe('pollRun', () => {
 
 describe('runStageOf', () => {
   test('given a response with its stage range then it is the stage', () => {
-    expect(runStageOf(LOADING_DATA_RESPONSE)).toEqual({ floor: 10, max: 40 });
+    expect(runStageOf(LOADING_DATA_RESPONSE)).toEqual({
+      stage: 'loading_data',
+      floor: 10,
+      max: 40,
+    });
   });
 
   test('given a response without a stage range then there is none', () => {

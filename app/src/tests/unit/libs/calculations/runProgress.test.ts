@@ -312,8 +312,8 @@ describe('runProgressAt with the server’s times and no measured stage', () => 
     expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS / 2, TYPICAL_RUN_MS));
   });
 
-  test('given the job submitted after the first request then the clock runs from the first request', () => {
-    // Given
+  test('given the job submitted after the first request then the clock runs from the submission', () => {
+    // Given - the request reached the server 2 seconds after this browser sent it
     const state = {
       startedAt: RUN_STARTED_AT,
       runStage: { ...SIMULATING_STAGE, submittedAt: runTimeAfter(2_000) },
@@ -323,7 +323,7 @@ describe('runProgressAt with the server’s times and no measured stage', () => 
     const progress = runProgressAt(state, runTimeAfter(TYPICAL_RUN_MS / 2), TYPICAL_RUN_ESTIMATE);
 
     // Then
-    expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS / 2, TYPICAL_RUN_MS));
+    expect(progress).toBeCloseTo(clockProgress(TYPICAL_RUN_MS / 2 - 2_000, TYPICAL_RUN_MS));
   });
 
   test('given the server’s expected duration without a stage’s then it times the clock in place of the app’s', () => {
@@ -354,12 +354,12 @@ describe('runElapsedMs', () => {
     expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(125_000);
   });
 
-  test('given the job submitted after the first request then the elapsed time is since the first request', () => {
-    // Given
+  test('given the job submitted after the first request then the elapsed time is since the submission', () => {
+    // Given - a saved request time earlier than the job, such as one stamped before a resubmission
     const state = { startedAt: RUN_STARTED_AT, runStage: { submittedAt: runTimeAfter(1_500) } };
 
     // Then
-    expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(5_000);
+    expect(runElapsedMs(state, runTimeAfter(5_000))).toBe(3_500);
   });
 });
 

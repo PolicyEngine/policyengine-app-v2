@@ -403,19 +403,23 @@ describe('SocietyWideCalcStrategy', () => {
       ['us', 'state/ca', US_STATE_SOCIETY_WIDE_DURATION_MS],
       ['us', 'congressional_district/CA-46', US_DISTRICT_SOCIETY_WIDE_DURATION_MS],
     ])(
-      'given estimateByRegion and a %s run on %s then progress follows the clock for the %i ms region estimate',
+      'given estimateByRegion and a %s run on %s then progress follows the server’s clock for the %i ms region estimate',
       async (countryId, region, regionEstimateMs) => {
-        // Given - half of the region estimate has passed
+        // Given - the server submitted the job half of the region estimate ago; this
+        // browser's saved start time is a whole estimate ago
         const params = mockSocietyWideCalcParams({
           countryId,
           region,
           populationId: region,
           estimateByRegion: true,
         });
-        mockFetchSocietyWideCalculation.mockResolvedValue(mockSocietyWideComputingResponse());
+        mockFetchSocietyWideCalculation.mockResolvedValue({
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: regionEstimateMs / 2 / 1000,
+        });
 
         // When
-        const result = await strategy.execute(params, startedAgo(regionEstimateMs / 2));
+        const result = await strategy.execute(params, startedAgo(regionEstimateMs));
 
         // Then
         expect(result.status).toBe('pending');
@@ -492,7 +496,12 @@ describe('SocietyWideCalcStrategy', () => {
       const metadata = startedAgo(60_000);
       const previous = mockComputingSocietyWideStatus({
         progress: QUEUED_STAGE_MAX,
-        runStage: { stage: 'queued', floor: 0, max: QUEUED_STAGE_MAX },
+        runStage: {
+          stage: 'queued',
+          floor: 0,
+          max: QUEUED_STAGE_MAX,
+          submittedAt: metadata.startedAt,
+        },
         metadata,
       });
       mockFetchSocietyWideCalculation.mockResolvedValue({
@@ -786,6 +795,22 @@ describe('SocietyWideCalcStrategy', () => {
 
     afterEach(() => {
       vi.useRealTimers();
+    });
+
+    it('given estimateByRegion and no server time yet then progress counts nothing from the browser’s clock', () => {
+      // Given - the report's saved request time is an hour old, but the job was just submitted
+      const staleStart = requestedBeforeAnswer(60 * 60_000);
+
+      // When - the answer that submits the job carries no server times
+      const result = strategy.transformResponseWithMetadata(
+        mockSocietyWideComputingResponse(),
+        staleStart,
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.progress).toBe(0);
     });
 
     it('given estimateByRegion and a measured plan then the run stage carries its times by the browser clock', () => {

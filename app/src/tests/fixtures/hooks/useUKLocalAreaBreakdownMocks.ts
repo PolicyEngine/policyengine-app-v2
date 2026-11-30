@@ -58,6 +58,13 @@ export const LOADING_DATA_RESPONSE: LocalAreaBreakdownResponse = {
   result: null,
 };
 
+/** The same stage with the server's elapsed times, as API v1 relays them. */
+export const TIMED_LOADING_DATA_RESPONSE: LocalAreaBreakdownResponse = {
+  ...LOADING_DATA_RESPONSE,
+  elapsed_seconds: 20,
+  stage_elapsed_seconds: 5,
+};
+
 export const COMPLETE_RESPONSE: LocalAreaBreakdownResponse = {
   status: 'ok',
   result: NORMALIZED_BREAKDOWN,
