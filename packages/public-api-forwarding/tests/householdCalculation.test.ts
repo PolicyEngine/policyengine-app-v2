@@ -1537,6 +1537,7 @@ describe("calculateHousehold's year and plain values", () => {
     ["a month that doesn't exist", { "2026-13": 4_000 }],
     ["a year after 2200", { 2300: 50_000 }],
     ["a year before 1900", { 1850: 50_000 }],
+    ["a month after 2200", { "2300-01": 4_000 }],
   ])(
     "given a value keyed by %s then it throws HouseholdSituationError naming the value",
     async (_description, employmentIncome) => {
@@ -1575,26 +1576,49 @@ describe("calculateHousehold's year and plain values", () => {
     // Then
     expect(household).toEqual(before);
   });
+  // Each instant is in the other year in the given time zone, so reading
+  // local time instead of UTC fails whatever zone the tests run in.
   test.each([
-    ["the last minutes of 2026", Date.UTC(2026, 11, 31, 23, 30), 2026],
-    ["the first minutes of 2027", Date.UTC(2027, 0, 1, 0, 30), 2027],
+    [
+      "the last minutes of 2026",
+      Date.UTC(2026, 11, 31, 23, 30),
+      "Pacific/Kiritimati",
+      2026,
+    ],
+    [
+      "the first minutes of 2027",
+      Date.UTC(2027, 0, 1, 0, 30),
+      "America/Los_Angeles",
+      2027,
+    ],
   ])(
     "given only plain values in %s (UTC) then the year is UTC's",
-    async (_description, nowMilliseconds, expectedYear) => {
+    async (_description, nowMilliseconds, localTimeZone, expectedYear) => {
       // Given
-      const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
-      api.clock.milliseconds = nowMilliseconds;
+      const previousTimeZone = process.env.TZ;
+      process.env.TZ = localTimeZone;
+      try {
+        expect(new Date(nowMilliseconds).getFullYear()).not.toBe(expectedYear);
+        const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
+        api.clock.milliseconds = nowMilliseconds;
 
-      // When
-      await api.calculator.calculateHousehold({
-        country: "us",
-        household: PLAIN_US_SITUATION,
-      });
+        // When
+        await api.calculator.calculateHousehold({
+          country: "us",
+          household: PLAIN_US_SITUATION,
+        });
 
-      // Then
-      expect(submittedBody(api.submissions()[0])).toMatchObject({
-        year: expectedYear,
-      });
+        // Then
+        expect(submittedBody(api.submissions()[0])).toMatchObject({
+          year: expectedYear,
+        });
+      } finally {
+        if (previousTimeZone === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = previousTimeZone;
+        }
+      }
     },
   );
 
@@ -1720,5 +1744,114 @@ describe("calculateHousehold's year and plain values", () => {
     expect(failure).toBeInstanceOf(HouseholdSituationError);
     expect(failure).toMatchObject({ path: "axes[0][0].period" });
     expect(api.requests).toHaveLength(0);
+  });
+  /** US_SITUATION with one employment-income axis whose period is given. */
+  function situationWithAxisPeriod(axisPeriod: unknown) {
+    return {
+      ...US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 401,
+            min: 0,
+            max: 200_000,
+            period: axisPeriod,
+          },
+        ],
+      ],
+    };
+  }
+
+  test.each([
+    ["0", 0],
+    ["a year after 2200", 2300],
+    ["a fraction", 2026.5],
+    ["true", true],
+    ["a five-digit string", "02026"],
+    ["an empty string", ""],
+  ])(
+    "given an axis period of %s then it throws HouseholdSituationError naming the axis",
+    async (_description, axisPeriod) => {
+      // Given
+      const api = fakeApiV2(inOrder([]));
+
+      // When
+      const failure = await failureOf(
+        api.calculator.calculateHousehold({
+          country: "us",
+          household: situationWithAxisPeriod(axisPeriod),
+        }),
+      );
+
+      // Then
+      expect(failure).toBeInstanceOf(HouseholdSituationError);
+      expect(failure).toMatchObject({ path: "axes[0][0].period" });
+      expect(api.requests).toHaveLength(0);
+    },
+  );
+
+  test("given an axis period of null then the axis is sent without it", async () => {
+    // Given
+    const household = situationWithAxisPeriod(null);
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2026);
+    expect((body as Record<string, unknown>).axes).toEqual(
+      EMPLOYMENT_INCOME_AXES_AS_SENT,
+    );
+  });
+
+  test.each([
+    ["axes that aren't a list", { name: "employment_income" }],
+    ["a group that isn't a list", [{ name: "employment_income" }]],
+    ["an axis that isn't an object", [["employment_income"]]],
+  ])(
+    "given %s then the axes are sent unchanged for API v2 to check",
+    async (_description, axes) => {
+      // Given
+      const household = { ...US_SITUATION, axes };
+
+      // When
+      const body = await submittedBodyFor(household);
+
+      // Then
+      expect((body as Record<string, unknown>).axes).toEqual(axes);
+    },
+  );
+
+  test("given axes of null then the request has no axes", async () => {
+    // Given
+    const household = { ...US_SITUATION, axes: null };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body).not.toHaveProperty("axes");
+  });
+
+  test("given a collection and a variable named __proto__ then both are sent", async () => {
+    // Given a situation parsed from JSON, as the website route reads it
+    const household = JSON.parse(
+      '{"people": {"you": {"age": {"2026": 40}, "__proto__": {"2026": 1}}},' +
+        ' "__proto__": {"group": {"members": ["you"]}}}',
+    ) as Record<string, unknown>;
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    const you = (body.household.people as Record<string, unknown>)
+      .you as Record<string, unknown>;
+    expect(Object.keys(you)).toEqual(["age", "__proto__"]);
+    expect(Object.getOwnPropertyDescriptor(you, "__proto__")?.value).toBe(1);
+    expect(Object.keys(body.household)).toEqual(["people", "__proto__"]);
+    expect(
+      Object.getOwnPropertyDescriptor(body.household, "__proto__")?.value,
+    ).toEqual({ group: { members: ["you"] } });
   });
 });
