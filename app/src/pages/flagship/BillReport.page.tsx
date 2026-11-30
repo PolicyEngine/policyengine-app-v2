@@ -257,7 +257,8 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // The tracker links here by its bill id; an encoded or upper-case id finds the same bill.
   const bill: TrackedBill | undefined = findTrackedBill(bills, billId);
   // Names and current law for the bill's provisions: with the whole
-  // metadata on the v1 routes; on the v2 routes they load in one request.
+  // metadata on the v1 routes; on the v2 routes they load together (see
+  // useEnsureV3Parameters).
   const billNames = useMemo(
     () => (bill?.provisions ?? []).map((provision) => provision.path),
     [bill]

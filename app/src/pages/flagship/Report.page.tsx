@@ -161,7 +161,8 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   const baselinePolicy = policies.find((policy) => policy.id === baselinePolicyId);
   // Names and current law for what the report changes (and what it is
   // compared with): with the whole metadata on the v1 routes; on the v2
-  // routes they load in one request once the report's policies are in.
+  // routes they load together once the report's policies are in (see
+  // useEnsureV3Parameters).
   const storedMeta = readReportMeta(userReportId);
   const reportParameterNames = useMemo(
     () => [

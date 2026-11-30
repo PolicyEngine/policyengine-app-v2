@@ -47,7 +47,8 @@ export default function BuildPage() {
   // table can't group breakdowns (their members would show apart, then
   // merge), so the page waits on one loader rather than two. On the v2
   // routes it waits for the draft's parameters too (with their groups and
-  // the indexes a value can grow with), which load in one request.
+  // the indexes a value can grow with), which load together (see
+  // useEnsureV3Parameters).
   const catalog = useV3SearchCatalog();
   const provisions = current?.provisions;
   const draftNames = useMemo(
@@ -81,6 +82,7 @@ export default function BuildPage() {
     };
     const pending = loadParameters(groupMemberPaths(entry.path, catalog.addablePaths));
     if (pending) {
+      setPickError(null);
       setPicksLoading((count) => count + 1);
       pending
         .then(add, () => setPickError('Could not load that parameter. Try picking it again.'))

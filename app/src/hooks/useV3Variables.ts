@@ -96,11 +96,11 @@ function useV2VariablesTarget(): VariablesTarget {
  * variables are not in the store. A failed download is retried by
  * retryCatalogLoad's rule, set here so the background load and the readers
  * sharing its request retry alike; the background load follows the query
- * (fetchWhileFollowing), so the retries go on when readers go away. A catalog version's variables never
- * change, so it is never stale, and the current load's entry is kept for
- * the session (`gcTime: Infinity`); an earlier load's entry is removed when
- * a new load starts (see useV2VariablesInBackground), so only one load's
- * variables stay cached.
+ * (fetchWhileFollowing), so the retries go on when readers go away. A
+ * catalog version's variables never change, so it is never stale, and the
+ * current load's entry is kept for the session (`gcTime: Infinity`); an
+ * earlier load's entry is removed when a new load starts (see
+ * useV2VariablesInBackground), so only one load's variables stay cached.
  */
 function catalogVariablesQuery(
   store: Store<RootState>,
