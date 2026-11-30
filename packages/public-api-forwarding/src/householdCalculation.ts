@@ -110,8 +110,9 @@ export interface CalculatedHousehold {
   readonly calculationId: string;
   /**
    * The household with each calculated value filled in by period, in the
-   * shape /calculate answered as `result`: values the caller gave plain, or
-   * keyed by the eternity period, come back in that form.
+   * shape /calculate answered as `result`: a value the caller gave plain
+   * comes back exactly as given, and one keyed by the eternity period comes
+   * back under that key, as /calculate answered them.
    */
   readonly household: Record<string, unknown>;
   /** Inputs the country model ignored. */
@@ -502,28 +503,24 @@ function axesForApiV2(axes: unknown, years: Set<number>): unknown {
 
 /**
  * How the caller gave a value that the helper sent as a plain value, so
- * the result can give it back that way: plain, or keyed by the eternity
- * period under the caller's spelling. API v1's /calculate answered with the
- * caller's own household, filling in only the values it calculated, while
- * sim keys every plain value it is sent by the request's year.
+ * the result can give it back as API v1's /calculate did. /calculate
+ * answered with the caller's own household and calculated only values keyed
+ * by a period, so:
+ * - a plain value (null included) came back exactly as the caller gave it;
+ * - a value keyed by the eternity period came back under that key, with
+ *   its calculated value when /calculate calculated it (a list per axis
+ *   point with axes).
+ * Sim keys every plain value it is sent by the request's year, and with
+ * axes calculates them all.
  */
 type CallerForm =
-  | { readonly kind: "plain" }
+  | { readonly kind: "plain"; readonly value: unknown }
   | { readonly kind: "eternity"; readonly key: string };
-
-/** The key a value's caller form is filed under. */
-function valuePathKey(
-  collectionName: string,
-  recordName: string,
-  variableName: string,
-): string {
-  return JSON.stringify([collectionName, recordName, variableName]);
-}
 
 /** The caller's form of a value the helper sends plain, if it is one. */
 function callerFormOf(value: unknown): CallerForm | undefined {
   if (value === null || (typeof value !== "object" && value !== undefined)) {
-    return { kind: "plain" };
+    return { kind: "plain", value };
   }
   if (isJsonObject(value)) {
     const keys = Object.keys(value);
@@ -534,12 +531,57 @@ function callerFormOf(value: unknown): CallerForm | undefined {
   return undefined;
 }
 
+/** The key a value's caller form is filed under. */
+function valuePathKey(
+  collectionName: string,
+  recordName: string,
+  variableName: string,
+): string {
+  return JSON.stringify([collectionName, recordName, variableName]);
+}
+
+/**
+ * A household with each value replaced by `mapValue`'s answer. Collections
+ * and records that aren't objects are kept as they are. Each level is built
+ * with Object.fromEntries, so a key such as "__proto__" is kept as a key.
+ */
+function mapHouseholdValues(
+  household: Readonly<JsonObject>,
+  mapValue: (
+    value: unknown,
+    collectionName: string,
+    recordName: string,
+    variableName: string,
+  ) => unknown,
+): JsonObject {
+  return Object.fromEntries(
+    Object.entries(household).map(([collectionName, collection]) => {
+      if (!isJsonObject(collection)) {
+        return [collectionName, collection];
+      }
+      const records = Object.fromEntries(
+        Object.entries(collection).map(([recordName, record]) => {
+          if (!isJsonObject(record)) {
+            return [recordName, record];
+          }
+          const values = Object.fromEntries(
+            Object.entries(record).map(([variableName, value]) => [
+              variableName,
+              mapValue(value, collectionName, recordName, variableName),
+            ]),
+          );
+          return [recordName, values];
+        }),
+      );
+      return [collectionName, records];
+    }),
+  );
+}
+
 /**
  * The situation as API v2's inline request takes it: one year, each value
  * plain or keyed by months, and the axes without their periods.
- * `currentYear` is used when neither a value nor an axis names a year. Each
- * level is built with Object.fromEntries, so a key such as "__proto__" is
- * kept as a key.
+ * `currentYear` is used when neither a value nor an axis names a year.
  */
 function situationForApiV2(
   situation: Readonly<JsonObject>,
@@ -553,38 +595,23 @@ function situationForApiV2(
 } {
   const years = new Set<number>();
   const callerForms = new Map<string, CallerForm>();
-  const household = Object.fromEntries(
-    Object.entries(situation).map(([collectionName, collection]) => {
-      if (!isJsonObject(collection)) {
-        return [collectionName, collection];
-      }
-      const records = Object.fromEntries(
-        Object.entries(collection).map(([recordName, record]) => {
-          if (!isJsonObject(record)) {
-            return [recordName, record];
-          }
-          const values = Object.fromEntries(
-            Object.entries(record).map(([variableName, value]) => {
-              const valueSent = valueForApiV2(
-                value,
-                `${collectionName}.${recordName}.${variableName}`,
-                years,
-              );
-              const callerForm = callerFormOf(value);
-              if (callerForm !== undefined) {
-                callerForms.set(
-                  valuePathKey(collectionName, recordName, variableName),
-                  callerForm,
-                );
-              }
-              return [variableName, valueSent];
-            }),
-          );
-          return [recordName, values];
-        }),
+  const household = mapHouseholdValues(
+    situation,
+    (value, collectionName, recordName, variableName) => {
+      const valueSent = valueForApiV2(
+        value,
+        `${collectionName}.${recordName}.${variableName}`,
+        years,
       );
-      return [collectionName, records];
-    }),
+      const callerForm = callerFormOf(value);
+      if (callerForm !== undefined) {
+        callerForms.set(
+          valuePathKey(collectionName, recordName, variableName),
+          callerForm,
+        );
+      }
+      return valueSent;
+    },
   );
   const axesAsSent = axesForApiV2(axes, years);
   if (years.size > 1) {
@@ -605,10 +632,9 @@ function situationForApiV2(
 
 /**
  * The calculated household with each value the caller gave plain, or keyed
- * by the eternity period, given back that way, as /calculate answered it.
- * Only a value sim keyed by the request's year alone is changed; any other
- * is left as sim answered it. Built with Object.fromEntries, so a key such
- * as "__proto__" stays a key.
+ * by the eternity period, given back as /calculate answered it (see
+ * CallerForm). Only a value sim keyed by the request's year alone is
+ * changed; any other is left as sim answered it.
  */
 function householdInCallersForm(
   household: JsonObject,
@@ -619,43 +645,24 @@ function householdInCallersForm(
     return household;
   }
   const yearKey = String(year);
-  return Object.fromEntries(
-    Object.entries(household).map(([collectionName, collection]) => {
-      if (!isJsonObject(collection)) {
-        return [collectionName, collection];
-      }
-      const records = Object.fromEntries(
-        Object.entries(collection).map(([recordName, record]) => {
-          if (!isJsonObject(record)) {
-            return [recordName, record];
-          }
-          const values = Object.fromEntries(
-            Object.entries(record).map(([variableName, value]) => {
-              const callerForm = callerForms.get(
-                valuePathKey(collectionName, recordName, variableName),
-              );
-              if (
-                callerForm === undefined ||
-                !isJsonObject(value) ||
-                Object.keys(value).length !== 1 ||
-                !Object.hasOwn(value, yearKey)
-              ) {
-                return [variableName, value];
-              }
-              const calculatedValue = value[yearKey];
-              return [
-                variableName,
-                callerForm.kind === "plain"
-                  ? calculatedValue
-                  : Object.fromEntries([[callerForm.key, calculatedValue]]),
-              ];
-            }),
-          );
-          return [recordName, values];
-        }),
+  return mapHouseholdValues(
+    household,
+    (value, collectionName, recordName, variableName) => {
+      const callerForm = callerForms.get(
+        valuePathKey(collectionName, recordName, variableName),
       );
-      return [collectionName, records];
-    }),
+      if (
+        callerForm === undefined ||
+        !isJsonObject(value) ||
+        Object.keys(value).length !== 1 ||
+        !Object.hasOwn(value, yearKey)
+      ) {
+        return value;
+      }
+      return callerForm.kind === "plain"
+        ? callerForm.value
+        : Object.fromEntries([[callerForm.key, value[yearKey]]]);
+    },
   );
 }
 

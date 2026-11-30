@@ -93,7 +93,7 @@ The year and the values sent, from `/calculate`'s period-keyed situation:
   - a value keyed by any other period (a day, `year:2026:1`, `"Eternity"`, no period at all), by periods of different kinds together, by the eternity period twice, or by a year outside 1900 to 2200 (`path` names the value, such as `people.you.employment_income`);
   - an axis period that isn't such a year (`path` such as `axes[0][0].period`).
 
-The calculated household comes back keyed by period, as from `/calculate`. Sim keys every plain value it is sent by the request's year, so the helper gives a value the caller sent plain, or keyed by the eternity period, back in that form (`"is_household_head": {"ETERNITY": true}` stays so), as `/calculate`, which answered with the caller's own household, did. A value sim didn't key by the request's year alone is left as sim answered it.
+The calculated household comes back keyed by period, as from `/calculate`. `/calculate` answered with the caller's own household and calculated only values keyed by a period, while sim keys every plain value it is sent by the request's year (and, with axes, calculates them all). So the helper gives back a value the caller sent plain (`null` included) exactly as the caller gave it, and one keyed by the eternity period under that key with sim's calculated value (`"is_household_head": {"ETERNITY": true}` stays so; with axes, a list per axis point, as from `/calculate`). A value sim didn't key by the request's year alone is left as sim answered it.
 
 It resolves with the calculated household, `warnings`, `spmConfig`, `spmProvenance`, the calculation ID and the versions it ran with. It throws:
 
