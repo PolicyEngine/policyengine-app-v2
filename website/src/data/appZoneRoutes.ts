@@ -185,6 +185,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
       "https://ballot-measures-2026.vercel.app/us/ballot-measures-2026",
   },
   {
+    source: "/us/montana-flat-tax-dashboard",
+    destination:
+      "https://montana-flat-tax-dashboard.vercel.app/us/montana-flat-tax-dashboard",
+  },
+  {
     source: "/ai-beliefs",
     destination: "https://ai-beliefs.vercel.app/ai-beliefs",
   },
