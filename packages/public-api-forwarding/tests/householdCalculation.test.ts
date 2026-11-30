@@ -166,7 +166,10 @@ function lostBodyAnswer(statusCode: number): Response {
   );
 }
 
-/** A 503 from Cloud Run in front of API v2: plain text, not API v2's envelope. */
+/**
+ * A 503 from the Cloud Run service that runs `policyengine-api`: plain text,
+ * not API v2's error body.
+ */
 function cloudRunUnavailableAnswer(): Response {
   return new Response("Service Unavailable", {
     status: 503,
@@ -573,7 +576,7 @@ describe("calculateHousehold", () => {
   test("given the submission may have reached API v2 before its connection failed then it throws without submitting again", async () => {
     // Given
     const timedOut = new PublicApiUnavailableError(
-      "API v2 did not answer in time.",
+      "Did not answer in time.",
       504,
       "timed_out",
     );
@@ -594,7 +597,7 @@ describe("calculateHousehold", () => {
     const api = fakeApiV2(
       inOrder([
         new PublicApiUnavailableError(
-          "Could not obtain a credential for API v2.",
+          "Could not obtain a server credential for API v1.",
           502,
           "credential_unavailable",
         ),
@@ -612,10 +615,10 @@ describe("calculateHousehold", () => {
     expect(api.submissions()).toHaveLength(2);
   });
 
-  test("given API v2 is not configured on the deployment then it throws without trying again", async () => {
+  test("given the deployment has no API v1 URL then it throws without trying again", async () => {
     // Given
     const notConfigured = new PublicApiUnavailableError(
-      "API v2 is not configured on this deployment.",
+      "No API v1 URL is configured on this deployment.",
       503,
       "not_configured",
     );
@@ -899,7 +902,7 @@ describe("calculateHousehold", () => {
   test("given the submission's connection fails after sending then it throws without submitting again", async () => {
     // Given
     const connectionLost = new PublicApiUnavailableError(
-      "API v2 could not be reached.",
+      "Could not be reached.",
       502,
       "unreachable",
     );
@@ -981,7 +984,7 @@ describe("calculateHousehold", () => {
       inOrder([
         submittedAnswer(),
         new PublicApiUnavailableError(
-          "Could not obtain a credential for API v2.",
+          "Could not obtain a server credential for API v1.",
           502,
           "credential_unavailable",
         ),
@@ -998,10 +1001,10 @@ describe("calculateHousehold", () => {
     expect(api.reads()).toHaveLength(2);
   });
 
-  test("given API v2 is no longer configured when it reads then it throws without reading again", async () => {
+  test("given the deployment has no API v1 URL when it reads then it throws without reading again", async () => {
     // Given
     const notConfigured = new PublicApiUnavailableError(
-      "API v2 is not configured on this deployment.",
+      "No API v1 URL is configured on this deployment.",
       503,
       "not_configured",
     );
@@ -1228,7 +1231,7 @@ describe("calculateHousehold", () => {
       "cannot reach API v2",
       () =>
         new PublicApiUnavailableError(
-          "API v2 could not be reached.",
+          "Could not be reached.",
           502,
           "unreachable",
         ),
@@ -1256,7 +1259,7 @@ describe("calculateHousehold", () => {
   test("given reads cannot reach API v2 for 90 seconds then it throws the last failure", async () => {
     // Given
     const unreachable = new PublicApiUnavailableError(
-      "API v2 could not be reached.",
+      "Could not be reached.",
       502,
       "unreachable",
     );

@@ -32,7 +32,8 @@ const RETRIED_READ_STATUSES = new Set([429, 502, 503, 504]);
 /**
  * The submission answer after which API v2 says no job will run, so
  * submitting again cannot create a second one. It counts only with API v2's
- * own error body: Cloud Run, which serves the API, also answers 503 when its
+ * own error body: the Cloud Run service that runs `policyengine-api` also
+ * answers 503 when its
  * connection to an instance fails mid-request, after which the job may
  * exist. A 502 is never retried: API v2 answers it when the job may exist.
  */
@@ -504,8 +505,9 @@ const BRIEF_OUTAGE_REASONS: ReadonlySet<PublicApiUnavailableReason> = new Set([
 /**
  * A failure of fetchFromServer that a brief outage explains: the credential
  * could not be obtained, or API v2 could not be reached, did not answer in
- * time, or its answer was lost. An unknown route or a deployment with no
- * API v2 configured is not one.
+ * time, or its answer was lost. An unknown route, or a deployment with no
+ * API v1 URL configured (the forwarder's settings for the whole
+ * `policyengine-api` service), is not one.
  */
 function isBriefOutage(error: unknown): boolean {
   return (
@@ -600,12 +602,12 @@ export function createHouseholdCalculator(
 
     for (;;) {
       signal?.throwIfAborted();
-      // A submission may wait for a `policyengine-api` instance to start, which can
-      // take minutes, so its timeout is the time left before the deadline
-      // (at least the forwarder's usual 30 seconds). Timing it out sooner
-      // would leave a job that may exist, which the helper must not submit
-      // again. Node's fetch and the API's Cloud Run service each end a
-      // request after 300 seconds anyway.
+      // A submission may wait for a `policyengine-api` instance to start,
+      // which can take minutes, so its timeout is the time left before the
+      // deadline (at least the forwarder's usual 30 seconds). Timing it out
+      // sooner would leave a job that may exist, which the helper must not
+      // submit again. Node's fetch and the Cloud Run service that runs
+      // `policyengine-api` each end a request after 300 seconds anyway.
       // AbortSignal.timeout takes whole milliseconds only.
       const timeoutMilliseconds = Math.ceil(
         Math.min(
