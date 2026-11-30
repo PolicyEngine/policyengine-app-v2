@@ -110,7 +110,8 @@ export interface CalculatedHousehold {
   readonly calculationId: string;
   /**
    * The household with each calculated value filled in by period, in the
-   * shape /calculate answered as `result`.
+   * shape /calculate answered as `result`: values the caller gave plain, or
+   * keyed by the eternity period, come back in that form.
    */
   readonly household: Record<string, unknown>;
   /** Inputs the country model ignored. */
@@ -500,6 +501,40 @@ function axesForApiV2(axes: unknown, years: Set<number>): unknown {
 }
 
 /**
+ * How the caller gave a value that the helper sent as a plain value, so
+ * the result can give it back that way: plain, or keyed by the eternity
+ * period under the caller's spelling. API v1's /calculate answered with the
+ * caller's own household, filling in only the values it calculated, while
+ * sim keys every plain value it is sent by the request's year.
+ */
+type CallerForm =
+  | { readonly kind: "plain" }
+  | { readonly kind: "eternity"; readonly key: string };
+
+/** The key a value's caller form is filed under. */
+function valuePathKey(
+  collectionName: string,
+  recordName: string,
+  variableName: string,
+): string {
+  return JSON.stringify([collectionName, recordName, variableName]);
+}
+
+/** The caller's form of a value the helper sends plain, if it is one. */
+function callerFormOf(value: unknown): CallerForm | undefined {
+  if (value === null || (typeof value !== "object" && value !== undefined)) {
+    return { kind: "plain" };
+  }
+  if (isJsonObject(value)) {
+    const keys = Object.keys(value);
+    if (keys.length === 1 && ETERNITY_KEYS.has(keys[0])) {
+      return { kind: "eternity", key: keys[0] };
+    }
+  }
+  return undefined;
+}
+
+/**
  * The situation as API v2's inline request takes it: one year, each value
  * plain or keyed by months, and the axes without their periods.
  * `currentYear` is used when neither a value nor an axis names a year. Each
@@ -514,8 +549,10 @@ function situationForApiV2(
   readonly year: number;
   readonly household: JsonObject;
   readonly axes: unknown;
+  readonly callerForms: ReadonlyMap<string, CallerForm>;
 } {
   const years = new Set<number>();
+  const callerForms = new Map<string, CallerForm>();
   const household = Object.fromEntries(
     Object.entries(situation).map(([collectionName, collection]) => {
       if (!isJsonObject(collection)) {
@@ -527,14 +564,21 @@ function situationForApiV2(
             return [recordName, record];
           }
           const values = Object.fromEntries(
-            Object.entries(record).map(([variableName, value]) => [
-              variableName,
-              valueForApiV2(
+            Object.entries(record).map(([variableName, value]) => {
+              const valueSent = valueForApiV2(
                 value,
                 `${collectionName}.${recordName}.${variableName}`,
                 years,
-              ),
-            ]),
+              );
+              const callerForm = callerFormOf(value);
+              if (callerForm !== undefined) {
+                callerForms.set(
+                  valuePathKey(collectionName, recordName, variableName),
+                  callerForm,
+                );
+              }
+              return [variableName, valueSent];
+            }),
           );
           return [recordName, values];
         }),
@@ -551,7 +595,68 @@ function situationForApiV2(
     );
   }
   const [onlyYear] = years;
-  return { year: onlyYear ?? currentYear, household, axes: axesAsSent };
+  return {
+    year: onlyYear ?? currentYear,
+    household,
+    axes: axesAsSent,
+    callerForms,
+  };
+}
+
+/**
+ * The calculated household with each value the caller gave plain, or keyed
+ * by the eternity period, given back that way, as /calculate answered it.
+ * Only a value sim keyed by the request's year alone is changed; any other
+ * is left as sim answered it. Built with Object.fromEntries, so a key such
+ * as "__proto__" stays a key.
+ */
+function householdInCallersForm(
+  household: JsonObject,
+  callerForms: ReadonlyMap<string, CallerForm>,
+  year: number,
+): JsonObject {
+  if (callerForms.size === 0) {
+    return household;
+  }
+  const yearKey = String(year);
+  return Object.fromEntries(
+    Object.entries(household).map(([collectionName, collection]) => {
+      if (!isJsonObject(collection)) {
+        return [collectionName, collection];
+      }
+      const records = Object.fromEntries(
+        Object.entries(collection).map(([recordName, record]) => {
+          if (!isJsonObject(record)) {
+            return [recordName, record];
+          }
+          const values = Object.fromEntries(
+            Object.entries(record).map(([variableName, value]) => {
+              const callerForm = callerForms.get(
+                valuePathKey(collectionName, recordName, variableName),
+              );
+              if (
+                callerForm === undefined ||
+                !isJsonObject(value) ||
+                Object.keys(value).length !== 1 ||
+                !Object.hasOwn(value, yearKey)
+              ) {
+                return [variableName, value];
+              }
+              const calculatedValue = value[yearKey];
+              return [
+                variableName,
+                callerForm.kind === "plain"
+                  ? calculatedValue
+                  : Object.fromEntries([[callerForm.key, calculatedValue]]),
+              ];
+            }),
+          );
+          return [recordName, values];
+        }),
+      );
+      return [collectionName, records];
+    }),
+  );
 }
 
 /**
@@ -561,14 +666,18 @@ function situationForApiV2(
 function submissionBody(
   request: InlineHouseholdCalculationRequest,
   currentYear: number,
-): JsonObject {
+): {
+  readonly body: JsonObject;
+  readonly year: number;
+  readonly callerForms: ReadonlyMap<string, CallerForm>;
+} {
   const { axes: situationAxes, ...householdWithoutAxes } = request.household;
-  const { year, household, axes } = situationForApiV2(
+  const { year, household, axes, callerForms } = situationForApiV2(
     householdWithoutAxes,
     situationAxes,
     currentYear,
   );
-  return {
+  const body: JsonObject = {
     country_id: request.country,
     year,
     household,
@@ -579,6 +688,7 @@ function submissionBody(
       : { add_missing_variables: request.addMissingVariables }),
     ...(request.spm === undefined ? {} : { spm: request.spm }),
   };
+  return { body, year, callerForms };
 }
 
 function refusal(
@@ -1021,12 +1131,21 @@ export function createHouseholdCalculator(
         );
       }
       // Throws HouseholdSituationError before anything is sent.
-      const body = JSON.stringify(
-        submissionBody(request, new Date(now()).getUTCFullYear()),
+      const { body, year, callerForms } = submissionBody(
+        request,
+        new Date(now()).getUTCFullYear(),
       );
       const deadline = now() + timeLimitMilliseconds;
-      const submitted = await submit(body, deadline, signal);
-      return readUntilFinished(submitted, deadline, signal);
+      const submitted = await submit(JSON.stringify(body), deadline, signal);
+      const calculated = await readUntilFinished(submitted, deadline, signal);
+      return {
+        ...calculated,
+        household: householdInCallersForm(
+          calculated.household,
+          callerForms,
+          year,
+        ),
+      };
     },
   };
 }
