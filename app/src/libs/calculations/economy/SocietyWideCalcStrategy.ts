@@ -175,15 +175,17 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
             previousRun?.startedAt === metadata.startedAt ? previousRun.runStage : undefined
           )
         : undefined;
-      // App v3's bars wait for the server's time (v3 is estimateByRegion's
-      // caller): before it, nothing counts from the browser's clock, whose
-      // start, such as a report's saved request time, can be stale.
+      // App v3's bars (v3 is estimateByRegion's caller) wait for the server's
+      // time. Before it, nothing counts from the browser's clock, whose start,
+      // such as a report's saved request time, can be stale: the progress is
+      // 0, and a poll from before it lends nothing to the highest value.
+      const waitsForServerTime = estimate.estimateByRegion === true;
       const progress =
-        estimate.estimateByRegion && !hasServerTime(runStage)
+        waitsForServerTime && !hasServerTime(runStage)
           ? 0
           : highestProgressAtPoll(
               { startedAt: metadata.startedAt, runStage },
-              previousRun,
+              waitsForServerTime && !hasServerTime(previousRun?.runStage) ? undefined : previousRun,
               receivedAt,
               { expectedMs: estimatedDuration }
             );

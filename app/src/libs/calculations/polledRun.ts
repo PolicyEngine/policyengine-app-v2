@@ -1,6 +1,7 @@
 import type { EconomyCalculationResponse } from '@/api/societyWideCalculation';
 import type { RunStage } from '@/types/calculation';
 import {
+  hasServerTime,
   runProgressAt,
   runStageAtPoll,
   serverRunTimingOf,
@@ -57,6 +58,11 @@ export interface PollRunOptions<Result, Kept> {
   requestFailureMessage?: string;
   /** An ok result as the run keeps it, or why the run cannot use it. */
   readResult: (result: Result) => { result: Kept } | { error: string };
+  /**
+   * A run whose bar waits for the server's time: its progress is 0 until an
+   * answer carries it, so nothing counts from the browser's clock before.
+   */
+  waitsForServerTime?: boolean;
 }
 
 /**
@@ -110,15 +116,18 @@ function runFromResponse<Result, Kept>(
       result: null,
       // The bar is shown only as it stands at each poll, so it never moves
       // backwards as long as it keeps the last poll's value.
-      progress: runProgressAt(
-        {
-          startedAt,
-          highestProgress: previous?.status === 'computing' ? previous.progress : undefined,
-          runStage,
-        },
-        now,
-        { expectedMs: options.expectedMs }
-      ),
+      progress:
+        options.waitsForServerTime && !hasServerTime(runStage)
+          ? 0
+          : runProgressAt(
+              {
+                startedAt,
+                highestProgress: previous?.status === 'computing' ? previous.progress : undefined,
+                runStage,
+              },
+              now,
+              { expectedMs: options.expectedMs }
+            ),
       stage: typeof response.stage === 'string' ? response.stage : undefined,
       runStage,
       queuePosition: response.queue_position,

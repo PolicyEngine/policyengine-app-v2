@@ -93,6 +93,8 @@ const BREAKDOWN_POLL_OPTIONS: PollRunOptions<
   // A deployment that ignores breakdown=local_areas answers with national results.
   readResult: (result) =>
     isLocalAreaBreakdown(result) ? { result } : { error: NOT_A_BREAKDOWN_MESSAGE },
+  // Its bar shows nothing until the server's time arrives.
+  waitsForServerTime: true,
 };
 
 /**
