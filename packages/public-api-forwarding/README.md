@@ -83,11 +83,15 @@ The submission's timeout is the time left before the deadline, and at least 30 s
 
 The year and the values sent, from `/calculate`'s period-keyed situation:
 
-- A value keyed by one year (`"age": {"2026": 40}`) or by the eternity period (`{"ETERNITY": "NY"}`, in either case) is sent as the plain value (`"age": 40`).
+- A value keyed by one year (`"age": {"2026": 40}`) or by the eternity period (`{"ETERNITY": "NY"}` or `{"eternity": "NY"}`, policyengine-core's two spellings) is sent as the plain value (`"age": 40`).
 - A value keyed by months (`{"2026-01": 4000, "2026-02": 4000}`) is sent unchanged; API v2 passes it on, so it is calculated per month as `/calculate` did.
 - A plain value, and a list such as a group's `members`, is sent unchanged.
-- The request's `year` is the one year the keys name (a month names its year). When no value names one, it is the current calendar year in UTC, which is what policyengine-core assumes for a value with no period.
-- Values naming several years, or a value keyed by any other period (a day, `year:2026:1`, no period at all) or by periods of different kinds together, throw `HouseholdSituationError`, with the value's `path` such as `people.you.employment_income`, before anything is sent.
+- An axis's `period`, when it is a year (`2026` or `"2026"`), names that year too, and is left out of the axis sent: API v2 takes an axis with no period as varying a value in the request's year, and refuses an axis whose period is anything else.
+- The request's `year` is the one year the keys and axis periods name (a month names its year). When none does, it is the current calendar year in UTC, which is what policyengine-core assumes for a value with no period. API v2 takes the years 1900 to 2200.
+- These throw `HouseholdSituationError` before anything is sent:
+  - values and axis periods naming several years (`path` is null);
+  - a value keyed by any other period (a day, `year:2026:1`, `"Eternity"`, no period at all), by periods of different kinds together, or by a year outside 1900 to 2200 (`path` names the value, such as `people.you.employment_income`);
+  - an axis period that isn't such a year (`path` such as `axes[0][0].period`).
 
 The calculated household comes back keyed by period, as from `/calculate`.
 

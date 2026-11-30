@@ -131,8 +131,11 @@ export interface HouseholdCalculatorDependencies {
 export interface HouseholdCalculator {
   /**
    * Submits the household and reads the calculation until it finishes.
-   * Resolves with the calculated household. Throws
-   * HouseholdCalculationFailedError when the calculation fails,
+   * Resolves with the calculated household. Throws, before anything is
+   * sent, RangeError for a time limit it can't use and
+   * HouseholdSituationError for a household it can't send as one year and
+   * plain values; then HouseholdCalculationFailedError when the calculation
+   * fails,
    * HouseholdCalculationTimeoutError when the time limit passes,
    * HouseholdCalculationRefusedError when API v2 refuses a request or its
    * answer cannot be read, and PublicApiUnavailableError when API v2 cannot
@@ -339,8 +342,11 @@ function waitWithTimer(
 const YEAR_KEY_PATTERN = /^[0-9]{4}$/;
 /** A period key naming a month, such as "2026-01". */
 const MONTH_KEY_PATTERN = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
-/** The eternity period, which policyengine-core spells either way. */
-const ETERNITY_KEY = "eternity";
+/** The eternity period's two spellings, the only ones policyengine-core takes. */
+const ETERNITY_KEYS: ReadonlySet<string> = new Set(["ETERNITY", "eternity"]);
+/** The years API v2 takes. */
+const FIRST_YEAR = 1900;
+const LAST_YEAR = 2200;
 
 type PeriodKey =
   | { readonly kind: "year" | "month"; readonly year: number }
@@ -354,10 +360,14 @@ function periodKey(key: string): PeriodKey | undefined {
   if (month !== null) {
     return { kind: "month", year: Number(month[1]) };
   }
-  if (key.toLowerCase() === ETERNITY_KEY) {
+  if (ETERNITY_KEYS.has(key)) {
     return { kind: "eternity" };
   }
   return undefined;
+}
+
+function isYearApiV2Takes(year: number): boolean {
+  return Number.isInteger(year) && year >= FIRST_YEAR && year <= LAST_YEAR;
 }
 
 /**
@@ -385,6 +395,12 @@ function valueForApiV2(
     if (period === undefined) {
       throw new HouseholdSituationError(
         `${path} is keyed by "${key}", a period API v2 can't take: use a year ("2026"), months ("2026-01") or the eternity period ("ETERNITY").`,
+        path,
+      );
+    }
+    if (period.kind !== "eternity" && !isYearApiV2Takes(period.year)) {
+      throw new HouseholdSituationError(
+        `${path} is keyed by "${key}", in a year API v2 doesn't take: use ${FIRST_YEAR} to ${LAST_YEAR}.`,
         path,
       );
     }
@@ -419,48 +435,130 @@ function valueForApiV2(
 }
 
 /**
- * The situation as API v2's inline request takes it: one year, and each
- * value plain or keyed by months. `currentYear` is used when no value names
- * a year.
+ * The year an axis's `period` names, added to `years`. API v2 refuses an
+ * axis whose period isn't the request's year, so any other period is
+ * refused here. A missing or null period names no year.
+ */
+function addAxisYear(axis: JsonObject, path: string, years: Set<number>): void {
+  const period = axis.period;
+  if (period === undefined || period === null) {
+    return;
+  }
+  const year =
+    typeof period === "number"
+      ? period
+      : typeof period === "string" && YEAR_KEY_PATTERN.test(period)
+        ? Number(period)
+        : undefined;
+  if (year === undefined || !isYearApiV2Takes(year)) {
+    throw new HouseholdSituationError(
+      `${path} is ${JSON.stringify(period)}, a period API v2 can't take for an axis: an axis varies a value in the request's year (${FIRST_YEAR} to ${LAST_YEAR}).`,
+      path,
+    );
+  }
+  years.add(year);
+}
+
+/** Each axis, as `visit` sees it, with its path; anything else is left alone. */
+function forEachAxis(
+  axes: unknown,
+  visit: (axis: JsonObject, path: string) => void,
+): void {
+  if (!Array.isArray(axes)) {
+    return;
+  }
+  axes.forEach((group: unknown, groupIndex) => {
+    if (!Array.isArray(group)) {
+      return;
+    }
+    group.forEach((axis: unknown, axisIndex) => {
+      if (isJsonObject(axis)) {
+        visit(axis, `axes[${groupIndex}][${axisIndex}].period`);
+      }
+    });
+  });
+}
+
+/**
+ * The axes as sent: each axis without its period, which by now is the
+ * request's year or absent, since API v2 takes an axis with no period as
+ * varying a value in the request's year. Anything that isn't a list of
+ * lists of axes is sent unchanged, for API v2 to check.
+ */
+function axesForApiV2(axes: unknown): unknown {
+  if (!Array.isArray(axes)) {
+    return axes;
+  }
+  return axes.map((group: unknown) =>
+    Array.isArray(group)
+      ? group.map((axis: unknown) => {
+          if (!isJsonObject(axis)) {
+            return axis;
+          }
+          const { period: _period, ...axisWithoutPeriod } = axis;
+          return axisWithoutPeriod;
+        })
+      : group,
+  );
+}
+
+/**
+ * The situation as API v2's inline request takes it: one year, each value
+ * plain or keyed by months, and the axes without their periods.
+ * `currentYear` is used when neither a value nor an axis names a year. Each
+ * level is built with Object.fromEntries, so a key such as "__proto__" is
+ * kept as a key.
  */
 function situationForApiV2(
   situation: Readonly<JsonObject>,
+  axes: unknown,
   currentYear: number,
-): { readonly year: number; readonly household: JsonObject } {
+): {
+  readonly year: number;
+  readonly household: JsonObject;
+  readonly axes: unknown;
+} {
   const years = new Set<number>();
-  const household: JsonObject = {};
-  for (const [collectionName, collection] of Object.entries(situation)) {
-    if (!isJsonObject(collection)) {
-      household[collectionName] = collection;
-      continue;
-    }
-    const records: JsonObject = {};
-    for (const [recordName, record] of Object.entries(collection)) {
-      if (!isJsonObject(record)) {
-        records[recordName] = record;
-        continue;
+  const household = Object.fromEntries(
+    Object.entries(situation).map(([collectionName, collection]) => {
+      if (!isJsonObject(collection)) {
+        return [collectionName, collection];
       }
-      const values: JsonObject = {};
-      for (const [variableName, value] of Object.entries(record)) {
-        values[variableName] = valueForApiV2(
-          value,
-          `${collectionName}.${recordName}.${variableName}`,
-          years,
-        );
-      }
-      records[recordName] = values;
-    }
-    household[collectionName] = records;
-  }
+      const records = Object.fromEntries(
+        Object.entries(collection).map(([recordName, record]) => {
+          if (!isJsonObject(record)) {
+            return [recordName, record];
+          }
+          const values = Object.fromEntries(
+            Object.entries(record).map(([variableName, value]) => [
+              variableName,
+              valueForApiV2(
+                value,
+                `${collectionName}.${recordName}.${variableName}`,
+                years,
+              ),
+            ]),
+          );
+          return [recordName, values];
+        }),
+      );
+      return [collectionName, records];
+    }),
+  );
+  forEachAxis(axes, (axis, path) => addAxisYear(axis, path, years));
   if (years.size > 1) {
     const namedYears = [...years].sort((first, second) => first - second);
     throw new HouseholdSituationError(
-      `The household's values name several years (${namedYears.join(", ")}); a calculation covers one year.`,
+      `The household's values and axes name several years (${namedYears.join(", ")}); a calculation covers one year.`,
       null,
     );
   }
   const [onlyYear] = years;
-  return { year: onlyYear ?? currentYear, household };
+  return {
+    year: onlyYear ?? currentYear,
+    household,
+    axes: axesForApiV2(axes),
+  };
 }
 
 /**
@@ -471,9 +569,10 @@ function submissionBody(
   request: InlineHouseholdCalculationRequest,
   currentYear: number,
 ): JsonObject {
-  const { axes, ...householdWithoutAxes } = request.household;
-  const { year, household } = situationForApiV2(
+  const { axes: situationAxes, ...householdWithoutAxes } = request.household;
+  const { year, household, axes } = situationForApiV2(
     householdWithoutAxes,
+    situationAxes,
     currentYear,
   );
   return {
