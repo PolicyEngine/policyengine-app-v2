@@ -11,6 +11,7 @@ import {
   HouseholdCalculationFailedError,
   HouseholdCalculationRefusedError,
   HouseholdCalculationTimeoutError,
+  HouseholdSituationError,
   createHouseholdCalculator,
   type HouseholdCalculatorDependencies,
   type InlineHouseholdCalculationRequest,
@@ -29,6 +30,17 @@ const US_SITUATION = {
     your_household: {
       members: ["you"],
       household_net_income: { 2026: null },
+    },
+  },
+};
+
+/** US_SITUATION as API v2's inline request takes it: plain values for 2026. */
+const PLAIN_US_SITUATION = {
+  people: { you: { age: 40, employment_income: 50_000 } },
+  households: {
+    your_household: {
+      members: ["you"],
+      household_net_income: null,
     },
   },
 };
@@ -153,6 +165,11 @@ function errorAnswer(
     headers,
   );
 }
+
+/** EMPLOYMENT_INCOME_AXES as sent: the period, the request's year, dropped. */
+const EMPLOYMENT_INCOME_AXES_AS_SENT = [
+  [{ name: "employment_income", count: 401, min: 0, max: 200_000 }],
+];
 
 /** An answer whose body is lost while it arrives: reading it rejects. */
 function lostBodyAnswer(statusCode: number): Response {
@@ -301,7 +318,8 @@ describe("calculateHousehold", () => {
     );
     expect(submittedBody(api.submissions()[0])).toEqual({
       country_id: "us",
-      household: US_SITUATION,
+      year: 2026,
+      household: PLAIN_US_SITUATION,
       policy: CHILD_TAX_CREDIT_REFORM,
     });
     expect(api.reads().map(({ request }) => request.path)).toEqual([
@@ -327,7 +345,8 @@ describe("calculateHousehold", () => {
     // Then
     expect(submittedBody(api.submissions()[0])).toEqual({
       country_id: "us",
-      household: US_SITUATION,
+      year: 2026,
+      household: PLAIN_US_SITUATION,
       add_missing_variables: true,
       spm: { geography_kind: "national" },
     });
@@ -803,11 +822,13 @@ describe("calculateHousehold", () => {
     // Then
     expect(submittedBody(api.submissions()[0])).toEqual({
       country_id: "us",
-      household: US_SITUATION,
+      year: 2026,
+      household: PLAIN_US_SITUATION,
       policy: CHILD_TAX_CREDIT_REFORM,
-      axes: EMPLOYMENT_INCOME_AXES,
+      axes: EMPLOYMENT_INCOME_AXES_AS_SENT,
     });
     expect(householdWithAxes.axes).toBe(EMPLOYMENT_INCOME_AXES);
+    expect(EMPLOYMENT_INCOME_AXES[0][0].period).toBe(2026);
   });
 
   test("given the default time limit then the submission may take until the deadline and each read 30 seconds", async () => {
@@ -1344,5 +1365,493 @@ describe("calculateHousehold with its own timer", () => {
     expect(failure).toBe(callerLeft);
     expect(vi.getTimerCount()).toBe(0);
     expect(fetchFromServer).toHaveBeenCalledTimes(1);
+  });
+});
+describe("calculateHousehold's year and plain values", () => {
+  /** A one-person US situation with the given values for the person. */
+  function situationWithPersonValues(personValues: Record<string, unknown>) {
+    return {
+      people: { you: personValues },
+      households: {
+        your_household: {
+          members: ["you"],
+          household_net_income: { 2026: null },
+        },
+      },
+    };
+  }
+
+  async function submittedBodyFor(household: Record<string, unknown>) {
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
+    await api.calculator.calculateHousehold({ country: "us", household });
+    return submittedBody(api.submissions()[0]) as {
+      year: number;
+      household: Record<string, unknown>;
+    };
+  }
+
+  test("given only plain values then it sends the current calendar year", async () => {
+    // Given
+    const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
+    api.clock.milliseconds = Date.UTC(2027, 2, 15, 12);
+
+    // When
+    await api.calculator.calculateHousehold({
+      country: "us",
+      household: PLAIN_US_SITUATION,
+    });
+
+    // Then
+    expect(submittedBody(api.submissions()[0])).toEqual({
+      country_id: "us",
+      year: 2027,
+      household: PLAIN_US_SITUATION,
+    });
+  });
+
+  test("given values keyed by the eternity period then it sends them as plain values", async () => {
+    // Given
+    const household = {
+      people: {
+        you: { age: { 2026: 40 }, is_blind: { eternity: false } },
+      },
+      households: {
+        your_household: {
+          members: ["you"],
+          state_name: { ETERNITY: "NY" },
+        },
+      },
+    };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2026);
+    expect(body.household).toEqual({
+      people: { you: { age: 40, is_blind: false } },
+      households: { your_household: { members: ["you"], state_name: "NY" } },
+    });
+  });
+
+  test("given values keyed by months then it passes them through unchanged and sends their year", async () => {
+    // Given
+    const monthlyIncome = { "2026-01": 4_000, "2026-02": 4_000 };
+    const household = situationWithPersonValues({
+      age: { 2026: 40 },
+      employment_income: monthlyIncome,
+    });
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2026);
+    expect(body.household).toEqual({
+      people: { you: { age: 40, employment_income: monthlyIncome } },
+      households: {
+        your_household: { members: ["you"], household_net_income: null },
+      },
+    });
+  });
+
+  test("given values keyed only by months then the request's year is theirs", async () => {
+    // Given
+    const household = {
+      people: { you: { employment_income: { "2028-03": 4_000 } } },
+    };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2028);
+  });
+
+  test.each([
+    [
+      "two years",
+      situationWithPersonValues({
+        age: { 2025: 39 },
+        employment_income: { 2026: 50_000 },
+      }),
+    ],
+    [
+      "a year and another year's months",
+      situationWithPersonValues({
+        age: { 2026: 40 },
+        employment_income: { "2025-12": 4_000 },
+      }),
+    ],
+    [
+      "two years in one value",
+      situationWithPersonValues({
+        employment_income: { 2025: 48_000, 2026: 50_000 },
+      }),
+    ],
+    [
+      "a year and another year as an axis period",
+      {
+        ...US_SITUATION,
+        axes: [
+          [
+            {
+              name: "employment_income",
+              count: 3,
+              min: 0,
+              max: 1,
+              period: 2025,
+            },
+          ],
+        ],
+      },
+    ],
+  ])(
+    "given values naming %s then it throws HouseholdSituationError before sending anything",
+    async (_description, household) => {
+      // Given
+      const api = fakeApiV2(inOrder([]));
+
+      // When
+      const failure = await failureOf(
+        api.calculator.calculateHousehold({ country: "us", household }),
+      );
+
+      // Then
+      expect(failure).toBeInstanceOf(HouseholdSituationError);
+      expect(failure).toMatchObject({ path: null });
+      expect((failure as Error).message).toContain("2025");
+      expect((failure as Error).message).toContain("2026");
+      expect(api.requests).toHaveLength(0);
+    },
+  );
+
+  test.each([
+    ["a day", { "2026-01-01": 4_000 }],
+    ["a year written as a period with a size", { "year:2026:1": 50_000 }],
+    ["no period at all", {}],
+    ["a year and its months together", { 2026: 50_000, "2026-01": 4_000 }],
+    ["the eternity period and a year together", { ETERNITY: 1, 2026: 1 }],
+    ["the eternity period in mixed case", { Eternity: 1 }],
+    ["the eternity period twice", { ETERNITY: 1, eternity: 1 }],
+    ["a month that doesn't exist", { "2026-13": 4_000 }],
+    ["a year after 2200", { 2300: 50_000 }],
+    ["a year before 1900", { 1850: 50_000 }],
+    ["a month after 2200", { "2300-01": 4_000 }],
+  ])(
+    "given a value keyed by %s then it throws HouseholdSituationError naming the value",
+    async (_description, employmentIncome) => {
+      // Given
+      const api = fakeApiV2(inOrder([]));
+      const household = situationWithPersonValues({
+        age: { 2026: 40 },
+        employment_income: employmentIncome,
+      });
+
+      // When
+      const failure = await failureOf(
+        api.calculator.calculateHousehold({ country: "us", household }),
+      );
+
+      // Then
+      expect(failure).toBeInstanceOf(HouseholdSituationError);
+      expect(failure).toMatchObject({
+        path: "people.you.employment_income",
+      });
+      expect(api.requests).toHaveLength(0);
+    },
+  );
+
+  test("given a situation then the caller's object is not changed", async () => {
+    // Given
+    const household = situationWithPersonValues({
+      age: { 2026: 40 },
+      employment_income: { "2026-01": 4_000 },
+    });
+    const before = structuredClone(household);
+
+    // When
+    await submittedBodyFor(household);
+
+    // Then
+    expect(household).toEqual(before);
+  });
+  // Each instant is in the other year in the given time zone, so reading
+  // local time instead of UTC fails whatever zone the tests run in.
+  test.each([
+    [
+      "the last minutes of 2026",
+      Date.UTC(2026, 11, 31, 23, 30),
+      "Pacific/Kiritimati",
+      2026,
+    ],
+    [
+      "the first minutes of 2027",
+      Date.UTC(2027, 0, 1, 0, 30),
+      "America/Los_Angeles",
+      2027,
+    ],
+  ])(
+    "given only plain values in %s (UTC) then the year is UTC's",
+    async (_description, nowMilliseconds, localTimeZone, expectedYear) => {
+      // Given
+      const previousTimeZone = process.env.TZ;
+      process.env.TZ = localTimeZone;
+      try {
+        expect(new Date(nowMilliseconds).getFullYear()).not.toBe(expectedYear);
+        const api = fakeApiV2(inOrder([submittedAnswer(), succeededAnswer()]));
+        api.clock.milliseconds = nowMilliseconds;
+
+        // When
+        await api.calculator.calculateHousehold({
+          country: "us",
+          household: PLAIN_US_SITUATION,
+        });
+
+        // Then
+        expect(submittedBody(api.submissions()[0])).toMatchObject({
+          year: expectedYear,
+        });
+      } finally {
+        if (previousTimeZone === undefined) {
+          delete process.env.TZ;
+        } else {
+          process.env.TZ = previousTimeZone;
+        }
+      }
+    },
+  );
+
+  test("given collections and records that aren't objects then they are sent unchanged", async () => {
+    // Given
+    const household = {
+      people: { you: { age: { 2026: 40 } }, nobody: null },
+      notes: ["kept as it is"],
+    };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.household).toEqual({
+      people: { you: { age: 40 }, nobody: null },
+      notes: ["kept as it is"],
+    });
+  });
+
+  test("given a person named __proto__ then the person is sent", async () => {
+    // Given a situation parsed from JSON, as the website route reads it
+    const household = JSON.parse(
+      '{"people": {"__proto__": {"age": {"2026": 40}}, "you": {"age": {"2026": 38}}},' +
+        ' "households": {"home": {"members": ["__proto__", "you"]}}}',
+    ) as Record<string, unknown>;
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    const people = body.household.people as Record<string, unknown>;
+    expect(Object.keys(people)).toEqual(["__proto__", "you"]);
+    expect(Object.getOwnPropertyDescriptor(people, "__proto__")?.value).toEqual(
+      { age: 40 },
+    );
+  });
+
+  test.each([
+    ["a number", 2026],
+    ["a string", "2026"],
+  ])(
+    "given an axis period that is the situation's year as %s then the axis is sent without it",
+    async (_description, axisPeriod) => {
+      // Given
+      const household = {
+        ...US_SITUATION,
+        axes: [
+          [
+            {
+              name: "employment_income",
+              count: 401,
+              min: 0,
+              max: 200_000,
+              period: axisPeriod,
+            },
+          ],
+        ],
+      };
+
+      // When
+      const body = await submittedBodyFor(household);
+
+      // Then
+      expect(body.year).toBe(2026);
+      expect((body as Record<string, unknown>).axes).toEqual(
+        EMPLOYMENT_INCOME_AXES_AS_SENT,
+      );
+    },
+  );
+
+  test("given plain values and an axis period then the request's year is the axis period", async () => {
+    // Given
+    const household = {
+      ...PLAIN_US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 401,
+            min: 0,
+            max: 200_000,
+            period: 2025,
+          },
+        ],
+      ],
+    };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2025);
+    expect((body as Record<string, unknown>).axes).toEqual(
+      EMPLOYMENT_INCOME_AXES_AS_SENT,
+    );
+  });
+
+  test("given an axis period that isn't a year then it throws HouseholdSituationError naming the axis", async () => {
+    // Given
+    const api = fakeApiV2(inOrder([]));
+    const household = {
+      ...US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 401,
+            min: 0,
+            max: 200_000,
+            period: "2026-01",
+          },
+        ],
+      ],
+    };
+
+    // When
+    const failure = await failureOf(
+      api.calculator.calculateHousehold({ country: "us", household }),
+    );
+
+    // Then
+    expect(failure).toBeInstanceOf(HouseholdSituationError);
+    expect(failure).toMatchObject({ path: "axes[0][0].period" });
+    expect(api.requests).toHaveLength(0);
+  });
+  /** US_SITUATION with one employment-income axis whose period is given. */
+  function situationWithAxisPeriod(axisPeriod: unknown) {
+    return {
+      ...US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 401,
+            min: 0,
+            max: 200_000,
+            period: axisPeriod,
+          },
+        ],
+      ],
+    };
+  }
+
+  test.each([
+    ["0", 0],
+    ["a year after 2200", 2300],
+    ["a fraction", 2026.5],
+    ["true", true],
+    ["a five-digit string", "02026"],
+    ["an empty string", ""],
+  ])(
+    "given an axis period of %s then it throws HouseholdSituationError naming the axis",
+    async (_description, axisPeriod) => {
+      // Given
+      const api = fakeApiV2(inOrder([]));
+
+      // When
+      const failure = await failureOf(
+        api.calculator.calculateHousehold({
+          country: "us",
+          household: situationWithAxisPeriod(axisPeriod),
+        }),
+      );
+
+      // Then
+      expect(failure).toBeInstanceOf(HouseholdSituationError);
+      expect(failure).toMatchObject({ path: "axes[0][0].period" });
+      expect(api.requests).toHaveLength(0);
+    },
+  );
+
+  test("given an axis period of null then the axis is sent without it", async () => {
+    // Given
+    const household = situationWithAxisPeriod(null);
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body.year).toBe(2026);
+    expect((body as Record<string, unknown>).axes).toEqual(
+      EMPLOYMENT_INCOME_AXES_AS_SENT,
+    );
+  });
+
+  test.each([
+    ["axes that aren't a list", { name: "employment_income" }],
+    ["a group that isn't a list", [{ name: "employment_income" }]],
+    ["an axis that isn't an object", [["employment_income"]]],
+  ])(
+    "given %s then the axes are sent unchanged for API v2 to check",
+    async (_description, axes) => {
+      // Given
+      const household = { ...US_SITUATION, axes };
+
+      // When
+      const body = await submittedBodyFor(household);
+
+      // Then
+      expect((body as Record<string, unknown>).axes).toEqual(axes);
+    },
+  );
+
+  test("given axes of null then the request has no axes", async () => {
+    // Given
+    const household = { ...US_SITUATION, axes: null };
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    expect(body).not.toHaveProperty("axes");
+  });
+
+  test("given a collection and a variable named __proto__ then both are sent", async () => {
+    // Given a situation parsed from JSON, as the website route reads it
+    const household = JSON.parse(
+      '{"people": {"you": {"age": {"2026": 40}, "__proto__": {"2026": 1}}},' +
+        ' "__proto__": {"group": {"members": ["you"]}}}',
+    ) as Record<string, unknown>;
+
+    // When
+    const body = await submittedBodyFor(household);
+
+    // Then
+    const you = (body.household.people as Record<string, unknown>)
+      .you as Record<string, unknown>;
+    expect(Object.keys(you)).toEqual(["age", "__proto__"]);
+    expect(Object.getOwnPropertyDescriptor(you, "__proto__")?.value).toBe(1);
+    expect(Object.keys(body.household)).toEqual(["people", "__proto__"]);
+    expect(
+      Object.getOwnPropertyDescriptor(body.household, "__proto__")?.value,
+    ).toEqual({ group: { members: ["you"] } });
   });
 });

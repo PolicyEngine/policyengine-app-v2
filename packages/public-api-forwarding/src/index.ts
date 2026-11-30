@@ -39,6 +39,7 @@ export {
   HouseholdCalculationFailedError,
   HouseholdCalculationRefusedError,
   HouseholdCalculationTimeoutError,
+  HouseholdSituationError,
   createHouseholdCalculator,
   type CalculatedHousehold,
   type HouseholdCalculationCountry,
