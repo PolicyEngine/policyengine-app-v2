@@ -157,7 +157,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
   test('given a v2 report with no run then it says it has not been calculated, not that something went wrong', async () => {
     // Given: a report the one-time migration created, which no run has calculated
-    stubPublicApiFetch({
+    const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
         jsonResponse(
@@ -179,6 +179,11 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(
       screen.queryByRole('button', { name: /try again|run the report/i })
     ).not.toBeInTheDocument();
+    // Nothing on the page submits a report for it either
+    const submissions = fetchStub.mock.calls.filter(
+      ([input]) => (input as Request).method === 'POST'
+    );
+    expect(submissions).toHaveLength(0);
   });
 
   test("given a nationwide v2 report then its district card promises no state's run", async () => {
