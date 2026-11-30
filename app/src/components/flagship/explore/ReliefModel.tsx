@@ -183,8 +183,7 @@ const hintPart = { display: 'inline-flex', alignItems: 'center', gap: 4 } as con
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-const WHITE = new THREE.Color(1, 1, 1);
-const LIT = 0.05;
+const LIT = 0.22;
 
 /** Every state's block in one mesh, so a frame is one draw call, not one per state. */
 interface Relief {
@@ -316,7 +315,8 @@ function buildRelief(shapes: MapShape[], scene: THREE.Scene): Relief {
   const shade = new THREE.Color();
   const paint = (slab: Slab) => {
     const lift = easeOut(slab.lift);
-    shade.copy(slab.color).lerp(WHITE, LIT * lift);
+    // Brighter, not whiter: white mixed into a dark teal would turn it grey.
+    shade.copy(slab.color).multiplyScalar(1 + LIT * lift);
     const top = slab.height + HOVER_LIFT * lift;
     for (let i = slab.start; i < slab.start + slab.count; i++) {
       positions[i * 3 + 2] = tops[i] * top;
