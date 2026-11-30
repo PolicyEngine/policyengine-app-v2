@@ -1996,7 +1996,18 @@ describe("calculateHousehold's year and plain values", () => {
           household_net_income: { 2026: [1, 2, 3] },
         },
       },
-      axes: [[{ name: "employment_income", count: 3, min: 0, max: 2 }]],
+      // Sim writes the request's year into each axis it returns.
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 3,
+            min: 0,
+            max: 2,
+            period: "2026",
+          },
+        ],
+      ],
     };
 
     // When
@@ -2016,7 +2027,9 @@ describe("calculateHousehold's year and plain values", () => {
           household_net_income: { 2026: [1, 2, 3] },
         },
       },
-      axes: [[{ name: "employment_income", count: 3, min: 0, max: 2 }]],
+      axes: [
+        [{ name: "employment_income", count: 3, min: 0, max: 2, period: 2026 }],
+      ],
     });
   });
 
@@ -2059,5 +2072,104 @@ describe("calculateHousehold's year and plain values", () => {
 
     // Then
     expect(calculatedHousehold).toEqual(answeredHousehold);
+  });
+  test("given axes then the result's axes are the caller's, as /calculate did", async () => {
+    // Given one axis with the year as its period and one with none
+    const callerAxes = [
+      [{ name: "employment_income", count: 2, min: 0, max: 1, period: 2026 }],
+      [{ name: "age", count: 2, min: 30, max: 31 }],
+    ];
+    const household = { ...US_SITUATION, axes: callerAxes };
+    const answeredHousehold = {
+      ...CALCULATED_US_SITUATION,
+      axes: [
+        [
+          {
+            name: "employment_income",
+            count: 2,
+            min: 0,
+            max: 1,
+            period: "2026",
+          },
+        ],
+        [{ name: "age", count: 2, min: 30, max: 31, period: "2026" }],
+      ],
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold.axes).toEqual(callerAxes);
+    expect(calculatedHousehold.axes).not.toBe(callerAxes);
+  });
+
+  test("given a plain value sim didn't key by the request's year alone then it is left as sim answered it", async () => {
+    // Given
+    const household = situationWithPersonValues({ age: 40 });
+    const answeredHousehold = {
+      people: { you: { age: { 2027: 40 } } },
+    };
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    expect(calculatedHousehold).toEqual(answeredHousehold);
+  });
+
+  test("given only plain values then the result gives them back under the current year's keys", async () => {
+    // Given the request's year is the current one, 2027
+    const api = fakeApiV2(
+      inOrder([
+        submittedAnswer(),
+        succeededWith({
+          people: {
+            you: { age: { 2027: 40 }, employment_income: { 2027: 0 } },
+          },
+        }),
+      ]),
+    );
+    api.clock.milliseconds = Date.UTC(2027, 5, 1);
+
+    // When
+    const calculated = await api.calculator.calculateHousehold({
+      country: "us",
+      household: { people: { you: { age: 40, employment_income: null } } },
+    });
+
+    // Then
+    expect(calculated.household).toEqual({
+      people: { you: { age: 40, employment_income: null } },
+    });
+  });
+
+  test("given a person named __proto__ then the result gives their values back under that key", async () => {
+    // Given a situation and an answer parsed from JSON
+    const household = JSON.parse(
+      '{"people": {"__proto__": {"age": {"2026": 40}, "is_household_head": {"ETERNITY": true}}}}',
+    ) as Record<string, unknown>;
+    const answeredHousehold = JSON.parse(
+      '{"people": {"__proto__": {"age": {"2026": 40}, "is_household_head": {"2026": true}}}}',
+    ) as Record<string, unknown>;
+
+    // When
+    const calculatedHousehold = await calculatedHouseholdFor(
+      household,
+      answeredHousehold,
+    );
+
+    // Then
+    const people = calculatedHousehold.people as Record<string, unknown>;
+    expect(Object.keys(people)).toEqual(["__proto__"]);
+    expect(Object.getOwnPropertyDescriptor(people, "__proto__")?.value).toEqual(
+      { age: { 2026: 40 }, is_household_head: { ETERNITY: true } },
+    );
   });
 });
