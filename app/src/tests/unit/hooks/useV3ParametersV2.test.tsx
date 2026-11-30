@@ -494,3 +494,51 @@ describe("v3 parameter loads that join requests views started, with a query clie
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1);
   });
 });
+
+describe('v3 parameter loads once their requests settle', () => {
+  beforeEach(async () => {
+    stubPublicApiFetch({ [PARAMETERS_PATH]: answerCatalogParameters });
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** How many observers follow the parameter requests in the query cache. */
+  function parameterRequestObservers(queryClient: ReturnType<typeof testQueryClient>): number {
+    return queryClient
+      .getQueryCache()
+      .findAll({ queryKey: ['v2-catalog-parameters'] })
+      .reduce((count, query) => count + query.getObserversCount(), 0);
+  }
+
+  test('given a load succeeds then nothing follows its request any more', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+
+    // When
+    await act(() => result.current([STANDARD_DEDUCTION_SINGLE])!);
+
+    // Then
+    expect(parameterRequestObservers(queryClient)).toBe(0);
+  });
+
+  test('given a load fails then nothing follows its request any more', async () => {
+    // Given
+    stubPublicApiFetch({ [PARAMETERS_PATH]: unavailable });
+    const queryClient = testQueryClient();
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+
+    // When
+    await act(() => result.current([STANDARD_DEDUCTION_SINGLE])!.catch(() => undefined));
+
+    // Then
+    expect(parameterRequestObservers(queryClient)).toBe(0);
+  });
+});

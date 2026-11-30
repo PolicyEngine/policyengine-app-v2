@@ -364,3 +364,58 @@ describe('v3 variable downloads that readers join and leave', () => {
     expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(2);
   });
 });
+
+describe('the background variables download once it settles', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the page that started the download has gone then it finishes, and nothing follows it any more', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse(catalogVariablesEnvelope()),
+      later: () => jsonResponse(catalogVariablesEnvelope()),
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const page = renderHook(() => useV3VariablesInBackground(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When
+    page.unmount();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() =>
+      expect(store.getState().metadata.variables.employment_income?.label).toBe('Employment income')
+    );
+    const [download] = queryClient.getQueryCache().findAll({ queryKey: ['v2-catalog-variables'] });
+    await waitFor(() => expect(download.state.fetchStatus).toBe('idle'));
+    expect(download.getObserversCount()).toBe(0);
+  });
+
+  test('given the download fails then nothing follows it any more', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    stubPublicApiFetch({
+      [VARIABLES_PATH]: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+    });
+    await seedV2ModelCatalog();
+
+    // When
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+
+    // Then
+    await waitFor(() => {
+      const [download] = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ['v2-catalog-variables'] });
+      expect(download?.state.status).toBe('error');
+    });
+    const [download] = queryClient.getQueryCache().findAll({ queryKey: ['v2-catalog-variables'] });
+    expect(download.getObserversCount()).toBe(0);
+  });
+});
