@@ -442,8 +442,8 @@ function valueForApiV2(
     }
   }
   // Each period's value must be one plain value: API v2 takes nothing else,
-  // and policyengine-core, behind API v1's /calculate, couldn't set an
-  // object or a list as an input either.
+  // and sim's household contract takes only a string, a number, a boolean
+  // or null for an input.
   for (const key of keys) {
     const periodValue = value[key];
     if (isJsonObject(periodValue) || Array.isArray(periodValue)) {
@@ -708,14 +708,64 @@ function isSameAxisApartFromPeriod(
   );
 }
 
+/** Whether the caller gave an axis a `period`, and which. */
+interface CallerAxisPeriod {
+  readonly given: boolean;
+  readonly period: unknown;
+}
+
+/**
+ * What the caller gave as `axes`, read when the request is built, so that a
+ * caller changing its axes during the calculation can't change the result:
+ * none (no `axes` key, or undefined), null, or a list whose groups' axes'
+ * periods are recorded by position.
+ */
+type CallerAxes =
+  | { readonly given: "none" }
+  | { readonly given: "null" }
+  | {
+      readonly given: "axes";
+      readonly periods: readonly (
+        | readonly (CallerAxisPeriod | undefined)[]
+        | undefined
+      )[];
+    };
+
+function callerAxesOf(situation: Readonly<JsonObject>): CallerAxes {
+  if (!Object.hasOwn(situation, "axes") || situation.axes === undefined) {
+    return { given: "none" };
+  }
+  const axes = situation.axes;
+  if (axes === null) {
+    return { given: "null" };
+  }
+  return {
+    given: "axes",
+    periods: Array.isArray(axes)
+      ? axes.map((group: unknown) =>
+          Array.isArray(group)
+            ? group.map((axis: unknown) =>
+                isJsonObject(axis)
+                  ? {
+                      given: Object.hasOwn(axis, "period"),
+                      period: axis.period,
+                    }
+                  : undefined,
+              )
+            : undefined,
+        )
+      : [],
+  };
+}
+
 /** Sim's axis with the caller's own period: as given, or none. */
 function axisInCallersForm(
   answeredAxis: JsonObject,
-  callerAxis: unknown,
+  callerPeriod: CallerAxisPeriod | undefined,
 ): JsonObject {
   const { period: _periodSimWrote, ...axisWithoutPeriod } = answeredAxis;
-  if (isJsonObject(callerAxis) && Object.hasOwn(callerAxis, "period")) {
-    return { ...axisWithoutPeriod, period: callerAxis.period };
+  if (callerPeriod?.given === true) {
+    return { ...axisWithoutPeriod, period: callerPeriod.period };
   }
   return axisWithoutPeriod;
 }
@@ -728,9 +778,9 @@ function axisInCallersForm(
 function axisGroupInCallersForm(
   answeredGroup: readonly unknown[],
   sentGroup: unknown,
-  callerGroup: unknown,
+  callerGroupPeriods: readonly (CallerAxisPeriod | undefined)[] | undefined,
 ): unknown[] | undefined {
-  if (!Array.isArray(sentGroup) || !Array.isArray(callerGroup)) {
+  if (!Array.isArray(sentGroup) || callerGroupPeriods === undefined) {
     return undefined;
   }
   const axesInCallersForm: unknown[] = [];
@@ -759,7 +809,7 @@ function axisGroupInCallersForm(
     }
     nextSentIndex = matchedIndex + 1;
     axesInCallersForm.push(
-      axisInCallersForm(answeredAxis, callerGroup[matchedIndex]),
+      axisInCallersForm(answeredAxis, callerGroupPeriods[matchedIndex]),
     );
   }
   return axesInCallersForm;
@@ -770,18 +820,17 @@ function axisGroupInCallersForm(
  * axis that names a deprecated variable, and a group left empty; so each of
  * sim's groups is matched, in order, to the group of the sent axes it came
  * from, and each kept axis gets the caller's own period back. A group that
- * matches none is left as sim answered it.
+ * matches none is left as sim answered it, with the period sim wrote.
  */
 function axesInCallersForm(
   answeredAxes: unknown,
   sentAxes: unknown,
-  callerAxes: unknown,
+  callerPeriods: readonly (
+    | readonly (CallerAxisPeriod | undefined)[]
+    | undefined
+  )[],
 ): unknown {
-  if (
-    !Array.isArray(answeredAxes) ||
-    !Array.isArray(sentAxes) ||
-    !Array.isArray(callerAxes)
-  ) {
+  if (!Array.isArray(answeredAxes) || !Array.isArray(sentAxes)) {
     return answeredAxes;
   }
   let nextSentGroupIndex = 0;
@@ -797,7 +846,7 @@ function axesInCallersForm(
       const groupInCallersForm = axisGroupInCallersForm(
         answeredGroup,
         sentAxes[sentGroupIndex],
-        callerAxes[sentGroupIndex],
+        callerPeriods[sentGroupIndex],
       );
       if (groupInCallersForm !== undefined) {
         nextSentGroupIndex = sentGroupIndex + 1;
@@ -810,8 +859,10 @@ function axesInCallersForm(
 
 /**
  * The calculated household with `axes` as /calculate answered them:
- * - the caller sent no `axes` (or sent them undefined): as sim answered;
- * - the caller's `axes` were null: null, as the caller gave them;
+ * - the caller gave no `axes` (or undefined): as sim answered;
+ * - the caller's `axes` were null: null, as the caller gave them (they
+ *   were sent as an empty list, so that the household was calculated as
+ *   one with axes, as /calculate did);
  * - sim kept no axes (it drops axes naming deprecated variables): none;
  * - otherwise sim's axes, each with the caller's own period.
  * `sentAxes` are the axes as sent, after JSON serialisation, so they match
@@ -819,17 +870,16 @@ function axesInCallersForm(
  */
 function householdWithAxesInCallersForm(
   household: JsonObject,
-  situation: Readonly<JsonObject>,
+  callerAxes: CallerAxes,
   sentAxes: unknown,
 ): JsonObject {
-  const callerAxes = situation.axes;
-  if (!Object.hasOwn(situation, "axes") || callerAxes === undefined) {
+  if (callerAxes.given === "none") {
     return household;
   }
   const householdWithoutAxes = Object.entries(household).filter(
     ([key]) => key !== "axes",
   );
-  if (callerAxes === null) {
+  if (callerAxes.given === "null") {
     return Object.fromEntries([...householdWithoutAxes, ["axes", null]]);
   }
   if (!Object.hasOwn(household, "axes")) {
@@ -837,7 +887,7 @@ function householdWithAxesInCallersForm(
   }
   return Object.fromEntries([
     ...householdWithoutAxes,
-    ["axes", axesInCallersForm(household.axes, sentAxes, callerAxes)],
+    ["axes", axesInCallersForm(household.axes, sentAxes, callerAxes.periods)],
   ]);
 }
 
@@ -864,7 +914,9 @@ function submissionBody(
     year,
     household,
     ...(request.policy === undefined ? {} : { policy: request.policy }),
-    ...(axes === undefined || axes === null ? {} : { axes }),
+    // API v1's /calculate, like sim, counted a household with an axes key,
+    // even null, as one with axes, so null is sent as no axis groups.
+    ...(axes === undefined ? {} : { axes: axes === null ? [] : axes }),
     ...(request.addMissingVariables === undefined
       ? {}
       : { add_missing_variables: request.addMissingVariables }),
@@ -1317,21 +1369,21 @@ export function createHouseholdCalculator(
         request,
         new Date(now()).getUTCFullYear(),
       );
+      const callerAxes = callerAxesOf(request.household);
       const deadline = now() + timeLimitMilliseconds;
       const bodyText = JSON.stringify(body);
       // The axes exactly as sent (after JSON serialisation), to match
-      // against those sim gives back.
+      // against those sim gives back; axes JSON can't hold aren't sent.
+      const serialisedAxes = JSON.stringify(body.axes);
       const sentAxes: unknown =
-        body.axes === undefined
-          ? undefined
-          : JSON.parse(JSON.stringify(body.axes));
+        serialisedAxes === undefined ? undefined : JSON.parse(serialisedAxes);
       const submitted = await submit(bodyText, deadline, signal);
       const calculated = await readUntilFinished(submitted, deadline, signal);
       return {
         ...calculated,
         household: householdWithAxesInCallersForm(
           householdInCallersForm(calculated.household, callerForms, year),
-          request.household,
+          callerAxes,
           sentAxes,
         ),
       };
