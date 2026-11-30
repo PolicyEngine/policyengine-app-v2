@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
@@ -290,7 +291,9 @@ describe('v3 parameter loads that overlap on the v2 routes', () => {
     const load = result.current([STANDARD_DEDUCTION_SINGLE, STANDARD_DEDUCTION_JOINT])!.then(() => {
       loadFinished = true;
     });
-    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2));
+    await waitFor(() =>
+      expect(store.getState().metadata.parameters[STANDARD_DEDUCTION_JOINT]?.values).toBeDefined()
+    );
     const finishedBeforeTheFirstAnswer = loadFinished;
     firstRequest.release();
     await act(() => load);
@@ -363,5 +366,69 @@ describe('v3 parameter loads that finish after the model catalog reloads', () =>
     // Then
     expect(await outcome).toMatch(/reloaded/);
     expect(store.getState().metadata.parameters[STANDARD_DEDUCTION_SINGLE]).toBeUndefined();
+  });
+});
+
+describe("v3 parameter requests that fail with a query client like the app's", () => {
+  let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+  beforeEach(async () => {
+    stubPublicApiFetch({ [PARAMETERS_PATH]: answerCatalogParameters });
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The app's query client sets no retries of its own; here without their back-off. */
+  function appLikeQueryClient(): QueryClient {
+    return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+  }
+
+  test("given a load's request fails once then it is retried, as a view's would be", async () => {
+    // Given
+    const firstRequest = holdFirstRequest({ first: unavailable, later: answerCatalogParameters });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(appLikeQueryClient()),
+    });
+
+    // When
+    const outcome = result.current([STANDARD_DEDUCTION_SINGLE])!.then(
+      () => 'resolved',
+      (error: unknown) => (error instanceof Error ? error.message : String(error))
+    );
+    firstRequest.release();
+
+    // Then
+    expect(await outcome).toBe('resolved');
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
+    expect(store.getState().metadata.parameters[STANDARD_DEDUCTION_SINGLE]?.values).toBeDefined();
+  });
+
+  test('given a request a view started has failed then a load asks for it again and resolves', async () => {
+    // Given
+    const firstRequest = holdFirstRequest({ first: unavailable, later: answerCatalogParameters });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const queryClient = testQueryClient();
+    const view = renderHook(() => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE]), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    firstRequest.release();
+    await waitFor(() => expect(view.result.current.status).toBe('error'));
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+
+    // When
+    await act(() => result.current([STANDARD_DEDUCTION_SINGLE])!);
+
+    // Then
+    expect(requestedNames(fetchStub)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
+    await waitFor(() => expect(view.result.current.status).toBe('ready'));
   });
 });

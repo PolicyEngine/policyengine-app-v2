@@ -16,6 +16,7 @@ import {
   catalogVariablesEnvelope,
   VARIABLES_PATH,
 } from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import { PRE_FORMAT_2_VARIABLES_RESULT } from '@/tests/fixtures/api/publicApi/catalogVariablesRealShape';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   holdFirstRequest,
@@ -284,5 +285,56 @@ describe('v3 variable loads that fail or finish late on the v2 routes', () => {
     const earlierKey = v2CatalogVariablesKey('us', TEST_POLICYENGINE_VERSION, earlierLoad);
     await waitFor(() => expect(queryClient.getQueryState(earlierKey)?.fetchStatus).toBe('idle'));
     expect(queryClient.getQueryState(earlierKey)?.status).toBe('error');
+  });
+});
+
+describe('v3 variable downloads that cannot succeed by asking again', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The app's query client sets no retries of its own; here without their back-off. */
+  function appLikeQueryClient(): QueryClient {
+    return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+  }
+
+  test('given the model catalog reloads after the page that started the download has gone then the dropped download is not repeated', async () => {
+    // Given
+    const queryClient = appLikeQueryClient();
+    const answerVariables = () => jsonResponse(catalogVariablesEnvelope());
+    const firstRequest = holdFirstRequest({ first: answerVariables, later: answerVariables });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    const page = renderHook(() => useV3VariablesInBackground(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+
+    // When: the page goes, and the model catalog loads again before the answer arrives
+    page.unmount();
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1);
+  });
+
+  test('given a catalog version published before catalog format 2 then the background load asks once', async () => {
+    // Given
+    const queryClient = appLikeQueryClient();
+    const fetchStub = stubPublicApiFetch({
+      [VARIABLES_PATH]: () =>
+        jsonResponse({ status: 'ok', message: null, result: PRE_FORMAT_2_VARIABLES_RESULT }),
+    });
+    await seedV2ModelCatalog();
+
+    // When
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+
+    // Then
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1);
   });
 });
