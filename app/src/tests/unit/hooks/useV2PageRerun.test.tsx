@@ -337,7 +337,7 @@ describe('useV2PageRerun', () => {
     expect(result.current.state).toEqual({ status: 'idle' });
   });
 
-  test('given API v1 refuses a forced re-run then the call rejects and the re-run fails, still forced', async () => {
+  test('given API v2 refuses a forced re-run then the call rejects and the re-run fails, still forced', async () => {
     // Given
     const fetchStub = stubReports({
       [RERUN_REPORT_ID]: () =>

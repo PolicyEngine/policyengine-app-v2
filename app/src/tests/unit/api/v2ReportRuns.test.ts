@@ -54,7 +54,7 @@ describe('rerunV2Report', () => {
     expect(report.run?.id).toBe(CURRENT_RUN_ID);
   });
 
-  test('given force then the re-run asks API v1 to calculate both simulations again', async () => {
+  test('given force then the re-run asks API v2 to calculate both simulations again', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
       [runsPath(RERUN_REPORT_ID)]: () =>
@@ -82,7 +82,7 @@ describe('rerunV2Report', () => {
     expect(report.kind).toBe('budget_window');
   });
 
-  test('given a credential then the re-run is sent as that user, so API v1 records it', async () => {
+  test('given a credential then the re-run is sent as that user, so API v2 records it', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
       [runsPath(RERUN_REPORT_ID)]: () =>

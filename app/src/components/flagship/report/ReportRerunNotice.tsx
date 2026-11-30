@@ -74,7 +74,7 @@ function OutOfDateNotice({
 
 /**
  * Above a report's results: whether they are out of date, and the action
- * that runs the report again. A run on older versions than API v1 runs
+ * that runs the report again. A run on older versions than API v2 runs
  * now is marked out of date, with a re-run, or, when someone else has
  * already run the report on the current versions, that newer result to
  * join. An admin may recalculate a report on the same versions. While a

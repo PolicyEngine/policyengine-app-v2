@@ -148,7 +148,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const countryId = useCurrentCountry();
   // The run each report on the page is read by: the run its first read
   // answered, or the one a re-run switched it to (useV2ReportPageRerun);
-  // until then, API v1's default run. They last the session, so the page
+  // until then, API v2's default run. They last the session, so the page
   // opened again reads the same runs.
   const [shownRuns, setShownRuns] = useState<Record<string, string>>(
     () => sessionShownRuns.get(reportId) ?? {}

@@ -58,7 +58,7 @@ const comparisonKeyParts = (comparison: V2Comparison) =>
     comparison.reformPolicyId,
   ] as const;
 
-/** A read by a named run is its own query; a read by API v1's default run keeps its key. */
+/** A read by a named run is its own query; a read by API v2's default run keeps its key. */
 const byRun = (runId: string | undefined) => (runId ? [runId] : []);
 
 export const v2ReportQueryKeys = {
@@ -77,8 +77,8 @@ export const v2ReportQueryKeys = {
 };
 
 /**
- * The API v1 client for `/v2/reports` reads, sent as the session's
- * user. API v1 answers a read without a run ID with the requesting user's
+ * The API v2 client for `/v2/reports` reads, sent as the session's
+ * user. API v2 answers a read without a run ID with the requesting user's
  * newest recorded run, so a reader keeps seeing their own run rather than
  * a newer one someone else started; a read that names nobody would get the
  * newest succeeded run instead.
@@ -130,7 +130,7 @@ export function useV2EconomyReport(
     runId,
   }: {
     pollIntervalMs?: number;
-    /** The run to read, once the reader has run the report again; else API v1's default. */
+    /** The run to read, once the reader has run the report again; else API v2's default. */
     runId?: string;
   } = {}
 ): V2EconomyReportData {

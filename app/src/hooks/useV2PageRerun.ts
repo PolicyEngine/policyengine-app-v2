@@ -25,7 +25,7 @@ type RunProgress =
   | { status: 'succeeded' }
   | { status: 'failed'; message: string };
 
-const HOUSEHOLD_MESSAGE = 'API v1 answered a household report for an economy report page.';
+const HOUSEHOLD_MESSAGE = 'API v2 answered a household report for an economy report page.';
 
 /** A report read by its new run, as the re-run follows it: a budget window's with its years. */
 function runProgress(report: V2ReportItem): RunProgress {
@@ -81,7 +81,7 @@ export type ReportRerunState =
   | {
       status: 'running';
       force: boolean;
-      /** The versions it calculates on; unknown until API v1 answers, if the page never read them. */
+      /** The versions it calculates on; unknown until API v2 answers, if the page never read them. */
       versions?: V2PackageVersions;
       /** One line under the bar, for example how many of a budget window's years are done. */
       detail?: string;
@@ -108,12 +108,12 @@ interface PendingRerun {
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
-   * Every detailed-save report the page shows: the first year's economy
+   * Every API v2 report the page shows: the first year's economy
    * report, its budget window's report and each other year opened.
    */
   reportIds: readonly string[];
   /**
-   * The versions API v1 runs now, as the page's report says, until a
+   * The versions API v2 runs now, as the page's report says, until a
    * re-run answers them; unknown before the report is read.
    */
   currentVersions: V2PackageVersions | undefined;
@@ -127,7 +127,7 @@ export interface UseV2PageRerunInput {
 
 /**
  * The re-run behind a report page's action. It posts a re-run of every
- * report the page shows, as the reader, so API v1 records each run as
+ * report the page shows, as the reader, so API v2 records each run as
  * theirs; each request ends on a new run, or joins the one already on the
  * current versions. It follows those runs, and once every one has
  * succeeded tells the page each report's new run, so the page switches
@@ -189,7 +189,7 @@ export function useV2PageRerun({
         const runs: Record<string, string> = {};
         answers.forEach((answer, index) => {
           if (!answer.run) {
-            throw new Error('API v1 answered the re-run without naming its run.');
+            throw new Error('API v2 answered the re-run without naming its run.');
           }
           const reportId = reportIds[index];
           runs[reportId] = answer.run.id;

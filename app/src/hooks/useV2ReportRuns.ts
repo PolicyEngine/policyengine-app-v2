@@ -6,7 +6,7 @@ export const v2ReportRunsQueryKey = (countryId: string, reportId: string) =>
   ['v2-report-runs', countryId, reportId] as const;
 
 /**
- * A detailed-save report's runs, newest first, with the versions API v1
+ * An API v2 report's runs, newest first, with the versions API v2
  * runs now: its run history, and where a newer result someone else
  * calculated is found. Reading starts no run. Nothing is read without an
  * ID.
@@ -21,7 +21,7 @@ export function useV2ReportRuns(countryId: string, reportId: string | undefined)
 }
 
 /**
- * Whether the reader is a signed-in admin user, the only users API v1
+ * Whether the reader is a signed-in admin user, the only users API v2
  * lets force a re-run: useUserType's answer, so `/v2/me` is asked as the
  * account page asks it, and never for a signed-out reader or on the
  * sign-in callback page.

@@ -24,7 +24,7 @@ import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 
-/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** App v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
@@ -175,7 +175,7 @@ describe('ReportRerunContext', () => {
     expect(await screen.findByText('Re-run: running')).toBeInTheDocument();
   });
 
-  test('given a refused re-run then the view’s call rejects with API v1’s message', async () => {
+  test('given a refused re-run then the view’s call rejects with API v2’s message', async () => {
     // Given
     const user = userEvent.setup();
     stubPublicApiFetch(
@@ -193,7 +193,7 @@ describe('ReportRerunContext', () => {
     expect(screen.getByText('Re-run: failed')).toBeInTheDocument();
   });
 
-  test('given no detailed-save report page then there is no re-run to call', () => {
+  test('given no API v2 report page then there is no re-run to call', () => {
     // When
     const { result } = renderHook(() => useReportRerun());
 

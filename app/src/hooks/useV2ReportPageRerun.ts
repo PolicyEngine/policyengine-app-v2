@@ -53,7 +53,7 @@ export interface V2ReportPageRerun {
 const FAILED_RUN_MESSAGE = 'The calculation failed.';
 
 /**
- * Everything a detailed-save report page needs to run its reports again:
+ * Everything an API v2 report page needs to run its reports again:
  * its report's run list, what it offers about the run it shows (a re-run
  * when that run is out of date, a newer result someone else calculated,
  * or, for an admin, a forced recalculation), and the re-run of every

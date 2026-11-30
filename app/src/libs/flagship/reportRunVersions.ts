@@ -4,8 +4,8 @@ import type { V2ListedRun, V2PackageVersions } from '@/api/v2ReportRuns';
  * Which versions of the model a report's runs used, and what its page
  * offers because of them.
  *
- * Every run of a detailed-save report names the country package and
- * PolicyEngine.py versions it ran on, and API v1 answers the versions it
+ * Every run of an API v2 report names the country package and
+ * PolicyEngine.py versions it ran on, and API v2 answers the versions it
  * runs now beside them. A run on other versions is out of date: a new
  * version of the model has been released since. The page keeps showing
  * the run it was read by (nothing is calculated unless the reader asks)
@@ -29,7 +29,7 @@ const onVersions = (run: RunVersions, versions: V2PackageVersions) =>
   run.country_package_version === versions.country_package_version &&
   run.policyengine_version === versions.policyengine_version;
 
-/** Whether a run used other versions than API v1 runs now. A run naming none is not. */
+/** Whether a run used other versions than API v2 runs now. A run naming none is not. */
 export function isRunOutOfDate(
   run: RunVersions | null | undefined,
   currentVersions: V2PackageVersions
@@ -76,7 +76,7 @@ export interface RerunOfferInput {
   /** The report's runs, newest first, once listed. */
   runs: readonly V2ListedRun[] | undefined;
   currentVersions: V2PackageVersions;
-  /** Whether the reader is an admin user, the only users API v1 lets force a run. */
+  /** Whether the reader is an admin user, the only users API v2 lets force a run. */
   isAdmin: boolean;
 }
 

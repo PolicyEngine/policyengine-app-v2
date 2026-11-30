@@ -4,7 +4,7 @@ import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutput
 
 type Schemas = components['schemas'];
 
-/** The versions API v1 runs now in these fixtures. */
+/** The versions API v2 runs now in these fixtures. */
 export const CURRENT_POLICYENGINE_VERSION = '4.20.0';
 export const CURRENT_COUNTRY_PACKAGE_VERSION = '1.410.0';
 /** The versions of a run calculated before the current release. */
@@ -114,7 +114,7 @@ const reportSimulation = (simulationId: string, policyId: string | null) => ({
   dynamic_id: null,
 });
 
-/** An economy report as API v1 answers it, by default with its shown run pending. */
+/** An economy report as API v2 answers it, by default with its shown run pending. */
 export function rerunEconomyReport(
   overrides: Partial<Schemas['ReportItem']> = {}
 ): Schemas['ReportItem'] {
@@ -146,7 +146,7 @@ export function rerunEconomyReport(
   };
 }
 
-/** A budget-window report as API v1 answers it, by default with its shown run pending. */
+/** A budget-window report as API v2 answers it, by default with its shown run pending. */
 export function rerunBudgetWindowReport(
   overrides: Partial<Schemas['BudgetWindowReportItem']> = {}
 ): Schemas['BudgetWindowReportItem'] {
@@ -198,7 +198,7 @@ export function succeededBudgetWindowReport(): Schemas['BudgetWindowReportItem']
   });
 }
 
-/** API v1's success envelope around a result. */
+/** API v2's success envelope around a result. */
 export function resultEnvelope<Result>(result: Result) {
   return { status: 'ok', message: null, result };
 }

@@ -40,7 +40,7 @@ import {
   signedInAuthValue,
 } from '@/tests/fixtures/libs/auth/authMocks';
 
-/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** App v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
@@ -71,7 +71,7 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 }));
 
 const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
-/** The versions API v1 runs now: newer than the fixtures' runs. */
+/** The versions API v2 runs now: newer than the fixtures' runs. */
 const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version: '4.20.0' };
 const NEW_VERSIONS_TEXT = 'PolicyEngine.py 4.20.0, policyengine-us 1.430.0';
 const OLD_LINE =
@@ -221,7 +221,7 @@ const activeQueryKeys = (queryClient: QueryClient, kind: string) =>
     .findAll({ queryKey: [kind], type: 'active' })
     .map((query) => query.queryKey);
 
-describe('FlagshipReportPage re-runs on the v2 routes', () => {
+describe('FlagshipReportPage re-runs on the API v2 routes', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -294,7 +294,7 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
   test('given a re-run calculating then reading the report again keeps the earlier results', async () => {
     // Given
     const user = userEvent.setup();
-    // As API v1 answers a read without a run: the reader's newest
+    // As API v2 answers a read without a run: the reader's newest
     // requested run, which the re-run's request becomes.
     let rerunRecorded = false;
     stubPublicApiFetch({
@@ -778,7 +778,7 @@ describe('FlagshipReportPage re-runs on the v2 routes', () => {
       request.headers.get(UNAUTHENTICATED_USER_HEADER) === getBrowserUserId();
     stubPublicApiFetch({
       ...baseRoutes,
-      // API v1 answers the reader's newest recorded run to the reader, and
+      // API v2 answers the reader's newest recorded run to the reader, and
       // its newest succeeded run to a request that names nobody.
       [reportPath(V2_ECONOMY_REPORT_ID)]: (_url, request) =>
         jsonResponse(
