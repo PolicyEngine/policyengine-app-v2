@@ -1,6 +1,10 @@
 import { IconInfoCircle } from '@tabler/icons-react';
 import { colors, spacing, typography } from '@/designTokens';
-import type { BaselineReceipt, RegionLevel } from '@/libs/flagship/explore/baselineData';
+import type {
+  BaselineBenchmark,
+  BaselineReceipt,
+  RegionLevel,
+} from '@/libs/flagship/explore/baselineData';
 import { DISTRICT_GAP, type ExploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 
 const termStyle = {
@@ -20,11 +24,17 @@ export default function MethodNote({
   metric,
   level,
   combined,
+  census,
+  place,
   receipt,
 }: {
   metric: ExploreMetric;
   /** True where the figure shown is every state combined, not the national data. */
   combined?: boolean;
+  /** The Census Bureau's own figure for the place, where it publishes one. */
+  census?: BaselineBenchmark;
+  /** The place as a sentence names it: "the United States", "Ohio". */
+  place?: string;
   /** The place's level: a district adds the gap every district figure has. */
   level: RegionLevel;
   /** What produced the figures; shown last, for those who need it. */
@@ -70,6 +80,23 @@ export default function MethodNote({
         <dd style={textStyle}>{metric.data}</dd>
         <dt style={termStyle}>Limits</dt>
         <dd style={textStyle}>{metric.limits}</dd>
+        {census && (
+          <>
+            <dt style={termStyle}>Census Bureau figure</dt>
+            <dd style={textStyle}>
+              The Census Bureau measures {metric.format(census.value)}
+              {place ? ` for ${place}` : ''} ({census.period}).{' '}
+              <a
+                href={census.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: colors.text.link }}
+              >
+                {census.source}
+              </a>
+            </dd>
+          </>
+        )}
         {gaps.length > 0 && (
           <>
             <dt style={termStyle}>Known gaps</dt>

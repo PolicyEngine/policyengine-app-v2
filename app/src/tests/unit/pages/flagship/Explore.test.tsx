@@ -51,30 +51,38 @@ describe('ExplorePage', () => {
     renderPage();
 
     expect(
-      await screen.findByRole('heading', { name: 'United States', level: 1 })
+      await screen.findByRole('heading', {
+        name: 'In the United States, 14.3% of people are in poverty (SPM)',
+        level: 1,
+      })
     ).toBeInTheDocument();
     // Ohio 10.6% of 11.8M people and California 15.4% of 39M.
     expect(screen.getByText('14.3%')).toBeInTheDocument();
     expect(screen.getByText(/all states combined/)).toBeInTheDocument();
-    // The header is the small line, the place, the value and the measure menu: no other text.
+    // The header is the small line and one sentence: no other text.
     expect(screen.getByText('Current law · 2026')).toBeInTheDocument();
     expect(screen.getByRole('banner')).not.toHaveTextContent(/Supplemental Poverty Measure\./);
     // The cautions are in "How we measure this".
     expect(screen.getByText(/Before you quote this/)).toBeInTheDocument();
-    expect(screen.getByText(/The Census Bureau measures 12.9%/)).toBeInTheDocument();
+    // The Census figure is there too, not in the place card.
+    expect(
+      screen.getByText(/The Census Bureau measures 12.9% for the United States/)
+    ).toBeInTheDocument();
     expect(screen.getByText(/placeholders, not model output/)).toBeInTheDocument();
   });
 
-  test('given a state picked on the model then the link, the heading and the rank name it', async () => {
+  test('given a state picked on the model then the link and the heading name it, with no rank', async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: 'Model: Ohio' }));
 
-    expect(screen.getByRole('heading', { name: 'Ohio', level: 1 })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /^In Ohio, 10.6% of people/, level: 1 })
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Location')).toHaveTextContent('/us/explore?region=state/oh');
     expect(screen.getByText('10.6%', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByText(/2nd highest of 2 states/)).toBeInTheDocument();
+    expect(screen.queryByText(/highest of 2 states/)).not.toBeInTheDocument();
   });
 
   test('given a state picked in the row of states then the page goes to it', async () => {
@@ -89,7 +97,9 @@ describe('ExplorePage', () => {
   test('given a district link then the page shows the district, with a caution', async () => {
     renderPage('/us/explore?region=congressional_district/OH-09');
 
-    expect(await screen.findByRole('heading', { name: 'OH-09', level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /^In OH-09, /, level: 1 })
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ohio' })).toBeInTheDocument();
     expect(screen.getByText(/A district estimate, from a small sample/)).toBeInTheDocument();
     expect(screen.getByText(/highest of 2 districts in Ohio/)).toBeInTheDocument();
@@ -115,10 +125,12 @@ describe('ExplorePage', () => {
     const user = userEvent.setup();
     renderPage('/us/explore?region=state/oh');
 
-    await user.click(await screen.findByRole('button', { name: /Change the measure/ }));
+    await user.click(await screen.findByTitle('Change the measure'));
     await user.click(await screen.findByRole('menuitemradio', { name: 'Children' }));
 
-    expect(screen.getByRole('button', { name: /Poverty, Children/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'of children are in poverty (SPM)' })
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Location')).toHaveTextContent(
       '/us/explore?metric=child_poverty&region=state/oh'
     );
@@ -129,7 +141,7 @@ describe('ExplorePage', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: /Change the measure/ }));
+    await user.click(await screen.findByTitle('Change the measure'));
 
     for (const name of [
       'Seniors',
@@ -148,7 +160,9 @@ describe('ExplorePage', () => {
   test('given a measure with a known gap then the state shows its value and the note links the issue', async () => {
     renderPage('/us/explore?metric=receipt_ssi&region=state/oh');
 
-    expect(await screen.findByRole('heading', { name: 'Ohio', level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /^In Ohio, /, level: 1 })
+    ).toBeInTheDocument();
     expect(screen.getByText('2.0%', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'microcosm#509' })).toHaveAttribute(
       'href',
@@ -182,7 +196,7 @@ describe('ExplorePage', () => {
     const user = userEvent.setup();
     renderPage('/us/explore?region=state/oh');
 
-    await user.click(await screen.findByRole('button', { name: /Change the measure/ }));
+    await user.click(await screen.findByTitle('Change the measure'));
     await user.click(await screen.findByRole('menuitemradio', { name: 'SNAP' }));
 
     expect(screen.getByLabelText('Location')).toHaveTextContent('metric=receipt_snap');

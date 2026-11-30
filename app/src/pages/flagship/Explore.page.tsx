@@ -3,7 +3,6 @@ import MeasureSentence from '@/components/flagship/explore/MeasureSentence';
 import PlaceMargin from '@/components/flagship/explore/PlaceMargin';
 import Skyline, { type SkylineRow } from '@/components/flagship/explore/Skyline';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
-import { Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -23,6 +22,7 @@ import {
   statesCombined,
   type BaselineFile,
   type BaselineMetricKey,
+  type RegionLevel,
 } from '@/libs/flagship/explore/baselineData';
 import { draftForRegion } from '@/libs/flagship/explore/buildHandoff';
 import { exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
@@ -49,9 +49,17 @@ const linkButton = {
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
 /** The room the header takes over the model on a wide page; the model's labels keep out of it. */
-const HEADER_BOX = { width: 550, height: 230 };
+const HEADER_BOX = { width: 780, height: 150 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
+/** The place as the headline names it: "the United States", "the District of Columbia", "Ohio". */
+function sentencePlace(level: RegionLevel, label: string): string {
+  if (level === 'nation') {
+    return 'the United States';
+  }
+  return label.startsWith('District of') ? `the ${label}` : label;
+}
+
 function shownRegion(file: BaselineFile, region: string): string {
   if (file.regions[region]) {
     return region;
@@ -373,18 +381,8 @@ function ExploreView({
           </span>
         )}
       </nav>
-      <Title
-        order={1}
-        style={{
-          margin: `2px 0 ${spacing.sm}`,
-          fontSize: 'clamp(24px, 2.4vw, 34px)',
-          lineHeight: 1.05,
-          letterSpacing: '-0.025em',
-        }}
-      >
-        {level === 'nation' ? 'United States' : placeName}
-      </Title>
       <MeasureSentence
+        place={sentencePlace(level, placeName)}
         metric={metric}
         value={shown ? metric.format(value) : undefined}
         onChange={setMetric}
@@ -404,7 +402,7 @@ function ExploreView({
         style={
           wide
             ? {
-                maxWidth: `min(540px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
+                maxWidth: `min(760px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
                 // A soft ground under the text, where the model can pass behind it.
                 margin: `-${spacing.lg}`,
                 padding: spacing.lg,
@@ -441,9 +439,7 @@ function ExploreView({
           level={level}
           metric={metric}
           value={shown ? value : undefined}
-          comparison={comparison}
           ranked={ranked}
-          scale={scale}
           combined={level === 'nation' && combined !== undefined}
           districts={districts}
           state={

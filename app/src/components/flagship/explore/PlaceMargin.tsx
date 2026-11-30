@@ -14,7 +14,6 @@ import {
   type ExploreMetric,
 } from '@/libs/flagship/explore/exploreMetrics';
 import { leversFor, type ReformLever } from '@/libs/flagship/explore/reformLevers';
-import type { ReliefScale } from '@/libs/flagship/explore/reliefScale';
 import MethodNote from './MethodNote';
 import ThemeBreakdown from './ThemeBreakdown';
 
@@ -26,11 +25,8 @@ interface PlaceMarginProps {
   metric: ExploreMetric;
   /** The place's value, where the page shows one. */
   value?: number;
-  /** The figure a state is compared with, and what it is: "All states" or "United States". */
-  comparison?: { value: number; label: string };
   /** State values, highest first, where the measure has them. */
   ranked: { region: string; name: string; value: number }[];
-  scale: ReliefScale;
   /** True where the nation's figure is every state combined. */
   combined?: boolean;
   /** The districts of the place's state, highest first, where the measure has them. */
@@ -63,82 +59,6 @@ function agencyUnit(unit: string): string {
   return unit === 'persons' ? 'people' : unit;
 }
 
-/** Where a state stands among all states: one tick each, on the measure's scale. */
-function RankScale({
-  ranked,
-  scale,
-  value,
-  comparison,
-  format,
-}: Pick<PlaceMarginProps, 'ranked' | 'scale' | 'comparison'> & {
-  value: number;
-  format: (value: number) => string;
-}) {
-  const left = (v: number) => `${scale.position(v) * 100}%`;
-  return (
-    <div aria-hidden>
-      <div style={{ position: 'relative', height: 34, margin: '4px 0 2px' }}>
-        <span
-          style={{
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            top: 16,
-            height: 1,
-            background: colors.gray[400],
-          }}
-        />
-        {ranked.map((row) => (
-          <span
-            key={row.region}
-            style={{
-              position: 'absolute',
-              left: left(row.value),
-              top: 11,
-              width: 1,
-              height: 11,
-              background: colors.gray[400],
-            }}
-          />
-        ))}
-        {comparison && (
-          <span
-            style={{
-              position: 'absolute',
-              left: left(comparison.value),
-              top: 5,
-              width: 1,
-              height: 23,
-              background: colors.gray[900],
-            }}
-          />
-        )}
-        <span
-          style={{
-            position: 'absolute',
-            left: left(value),
-            top: 3,
-            width: 9,
-            height: 27,
-            marginLeft: -4,
-            borderRadius: 2,
-            background: colors.primary[700],
-          }}
-        />
-      </div>
-      <div style={{ ...small, display: 'flex', justifyContent: 'space-between' }}>
-        <span>{format(scale.low)}</span>
-        {comparison && (
-          <span>
-            {comparison.label}: {format(comparison.value)}
-          </span>
-        )}
-        <span>{format(scale.high)}</span>
-      </div>
-    </div>
-  );
-}
-
 /**
  * The page's margin: what is true of the chosen place today, the rules
  * that change it (each one opens Build), the breakdowns, and how the
@@ -150,9 +70,7 @@ export default function PlaceMargin({
   level,
   metric,
   value,
-  comparison,
   ranked,
-  scale,
   combined,
   districts,
   state,
@@ -164,24 +82,6 @@ export default function PlaceMargin({
   const name = level === 'nation' ? 'the United States' : (place?.label ?? region);
   const facts: { key: string; content: ReactNode }[] = [];
 
-  const rank = ranked.findIndex((row) => row.region === region);
-  if (level === 'state' && value !== undefined && rank >= 0) {
-    facts.push({
-      key: 'rank',
-      content: (
-        <>
-          {ordinal(rank + 1)} highest of {ranked.length} states
-          <RankScale
-            ranked={ranked}
-            scale={scale}
-            value={value}
-            comparison={comparison}
-            format={metric.format}
-          />
-        </>
-      ),
-    });
-  }
   const districtRank = districts.findIndex((row) => row.region === region);
   if (level === 'district' && value !== undefined && districtRank >= 0) {
     facts.push({
@@ -206,25 +106,6 @@ export default function PlaceMargin({
         <span role="note" style={{ color: colors.text.warning }}>
           {districtCaution(metric, value)}
         </span>
-      ),
-    });
-  }
-  const census = place?.benchmarks?.[metric.key];
-  if (census) {
-    facts.push({
-      key: 'census',
-      content: (
-        <>
-          The Census Bureau measures {metric.format(census.value)}
-          <a
-            href={census.url}
-            target="_blank"
-            rel="noreferrer"
-            style={{ ...small, color: colors.text.link }}
-          >
-            {census.period}
-          </a>
-        </>
       ),
     });
   }
@@ -401,7 +282,14 @@ export default function PlaceMargin({
           </p>
         </section>
       )}
-      <MethodNote metric={metric} level={level} combined={combined} receipt={file.receipt} />
+      <MethodNote
+        metric={metric}
+        level={level}
+        combined={combined}
+        census={place && place.benchmarks?.[metric.key]}
+        place={name}
+        receipt={file.receipt}
+      />
     </aside>
   );
 }

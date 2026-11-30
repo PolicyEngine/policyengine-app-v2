@@ -5,75 +5,68 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  Title,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { BaselineMetricKey } from '@/libs/flagship/explore/baselineData';
 import { themeMetrics, THEMES, type ExploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 
 interface MeasureSentenceProps {
+  /** The place as the sentence names it: "the United States", "Ohio", "OH-09". */
+  place: string;
   metric: ExploreMetric;
   /** The formatted value for the place, or none where the file has no value. */
   value?: string;
   onChange: (key: BaselineMetricKey) => void;
 }
 
-export function themeLabel(metric: ExploreMetric): string {
-  return THEMES.find((theme) => theme.key === metric.theme)?.label ?? '';
-}
-
 /**
- * The page's one statement, "11.9% of people are in poverty", whose
- * words are the measure picker: they open every measure, grouped by
- * theme.
+ * The page's headline, one sentence on one baseline: "In the United
+ * States, 11.9% of people are in poverty". The measure's words are the
+ * measure picker: they open every measure, grouped by theme.
  */
-export default function MeasureSentence({ metric, value, onChange }: MeasureSentenceProps) {
+export default function MeasureSentence({ place, metric, value, onChange }: MeasureSentenceProps) {
   return (
-    <p
+    <Title
+      order={1}
       style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: `${spacing.xs} ${spacing.md}`,
         margin: 0,
-        fontSize: 'clamp(15px, 1.3vw, 18px)',
-        lineHeight: 1.25,
+        fontSize: 'clamp(17px, 1.5vw, 21px)',
+        lineHeight: 1.2,
+        letterSpacing: '-0.01em',
         fontWeight: typography.fontWeight.medium,
       }}
     >
+      In {place}
+      {value ? ', ' : ': '}
       {value && (
         <strong
           style={{
-            fontSize: 'clamp(40px, 4.6vw, 64px)',
+            margin: `0 ${spacing.xs}`,
+            fontSize: 'clamp(40px, 4.2vw, 60px)',
             fontWeight: typography.fontWeight.bold,
-            lineHeight: 0.95,
+            lineHeight: 1,
             letterSpacing: '-0.04em',
             fontVariantNumeric: 'tabular-nums',
           }}
         >
           {value}
         </strong>
-      )}
+      )}{' '}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={`Measure: ${themeLabel(metric)}, ${metric.label}. Change the measure`}
-            className="tw:cursor-pointer tw:hover:text-primary-900"
+          <span
+            role="button"
+            tabIndex={0}
+            title="Change the measure"
+            className="tw:cursor-pointer tw:rounded-sm tw:hover:text-primary-900 tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2 tw:focus-visible:outline-primary-600"
             style={{
-              // Beside the value, on up to two lines, so the two read as one sentence.
-              display: 'inline-block',
-              maxWidth: '32ch',
-              padding: 0,
-              border: 0,
-              background: 'none',
+              // Plain inline text, so a long measure goes on to the next line as a sentence does.
               textDecoration: 'underline',
               textDecorationThickness: 1.5,
               textUnderlineOffset: 4,
               color: colors.primary[700],
-              font: 'inherit',
               fontWeight: typography.fontWeight.semibold,
-              textAlign: 'left',
-              lineHeight: 1.15,
             }}
           >
             {metric.valueLabel}
@@ -82,7 +75,7 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
               aria-hidden
               style={{ display: 'inline', marginLeft: 6, verticalAlign: '-0.1em' }}
             />
-          </button>
+          </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
@@ -120,6 +113,6 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-    </p>
+    </Title>
   );
 }
