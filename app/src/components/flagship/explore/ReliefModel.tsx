@@ -58,6 +58,20 @@ const HOME_OFFSET = new THREE.Vector3(
   -Math.sin(HOME_TILT) * Math.cos(HOME_TURN),
   Math.cos(HOME_TILT)
 ).multiplyScalar(HOME_DISTANCE);
+const MIN_DISTANCE = 240;
+const MAX_DISTANCE = 2600;
+/**
+ * The wheel's zoom. One notch of a mouse wheel is about 100 pixels: at this rate a notch
+ * changes the distance by 26%, so four or five notches go from the country to one state.
+ */
+const ZOOM_PER_PIXEL = 0.003;
+/** A pinch on a trackpad sends small steps; this makes a full pinch equal to about five notches. */
+const PINCH_GAIN = 6;
+/** The most one wheel event can ask for, so a fast flick does not throw the camera. */
+const ZOOM_STEP_MAX = 240;
+/** The camera closes this share of the way to the asked distance about every 90 ms. */
+const ZOOM_MS = 90;
+const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 /** How far the block under the pointer rises, and how long that takes. */
 const HOVER_LIFT = 7;
 const HOVER_MS = 180;
@@ -470,9 +484,8 @@ export default function ReliefModel({
       dampingFactor: 0.09,
       enablePan: false,
       rotateSpeed: 0.5,
-      zoomSpeed: 0.7,
-      minDistance: 240,
-      maxDistance: 2600,
+      minDistance: MIN_DISTANCE,
+      maxDistance: MAX_DISTANCE,
       minPolarAngle: 0.15,
       maxPolarAngle: 1.3,
     });
@@ -485,6 +498,11 @@ export default function ReliefModel({
       to: { target: THREE.Vector3; position: THREE.Vector3 };
       start: number;
     } | null = null;
+    /** The distance the wheel asked for, as a logarithm; null when the wheel is at rest. */
+    let zoomGoal: number | null = null;
+    let zoomOn = true;
+    const anchor = new THREE.Vector3();
+    const shift = new THREE.Vector3();
     let frame = 0;
     let drawing = false;
     let lastFrame = 0;
@@ -586,6 +604,53 @@ export default function ReliefModel({
       return !!front && front !== slab.code;
     };
 
+    /**
+     * One frame of the wheel's zoom: the camera goes part of the way to the asked distance.
+     * Inward, the country grows about the point under the pointer. Outward, the view comes
+     * back to the opening view's center as it reaches the opening distance.
+     */
+    const zoomStep = (elapsed: number) => {
+      if (zoomGoal === null) {
+        return;
+      }
+      const distance = camera.position.distanceTo(controls.target);
+      const from = Math.log(distance);
+      const share = still ? 1 : 1 - Math.exp(-elapsed / ZOOM_MS);
+      let to = from + (zoomGoal - from) * share;
+      if (Math.abs(zoomGoal - to) < 0.002) {
+        to = zoomGoal;
+        zoomGoal = null;
+      }
+      const next = Math.exp(to);
+      const scale = next / distance;
+      anchor.copy(controls.target);
+      if (scale < 1 && pointer) {
+        point.set((pointer[0] / size.width) * 2 - 1, -(pointer[1] / size.height) * 2 + 1);
+        raycaster.setFromCamera(point, camera);
+        if (raycaster.ray.intersectPlane(GROUND_PLANE, anchor)) {
+          anchor.x = THREE.MathUtils.clamp(anchor.x, -MAP_WIDTH / 2, MAP_WIDTH / 2);
+          anchor.y = THREE.MathUtils.clamp(anchor.y, -MAP_HEIGHT / 2, MAP_HEIGHT / 2);
+        } else {
+          anchor.copy(controls.target);
+        }
+      }
+      controls.target.sub(anchor).multiplyScalar(scale).add(anchor);
+      camera.position.sub(anchor).multiplyScalar(scale).add(anchor);
+      if (scale > 1) {
+        const keep =
+          distance < HOME_DISTANCE
+            ? Math.max(0, (HOME_DISTANCE - next) / (HOME_DISTANCE - distance))
+            : 0.8;
+        shift
+          .copy(controls.target)
+          .sub(HOME_TARGET)
+          .multiplyScalar(keep - 1);
+        controls.target.add(shift);
+        camera.position.add(shift);
+      }
+      stage.awake = Math.max(stage.awake, 2);
+    };
+
     const draw = (now: number) => {
       frame = 0;
       // The camera says that it moved from inside this frame. That must not ask for a second frame.
@@ -602,6 +667,7 @@ export default function ReliefModel({
         }
         stage.awake = Math.max(stage.awake, 2);
       }
+      zoomStep(elapsed);
       // True while the camera still moves: a turn, a zoom, or the damping after one.
       if (controls.update()) {
         stage.awake = Math.max(stage.awake, 2);
@@ -680,6 +746,7 @@ export default function ReliefModel({
         }
       },
       flyTo: (target, offset, atOnce) => {
+        zoomGoal = null;
         const to = { target: target.clone(), position: target.clone().add(offset) };
         if (still || atOnce) {
           glide = null;
@@ -719,7 +786,9 @@ export default function ReliefModel({
         size.usable = width - right;
         camera.updateProjectionMatrix();
         controls.enableRotate = !phone;
+        // The wheel's zoom is this component's own; the controls keep the two-finger pinch on a touch screen.
         controls.enableZoom = !phone;
+        zoomOn = !phone;
         stage.wake();
       },
       dispose: () => {
@@ -748,9 +817,37 @@ export default function ReliefModel({
     const onDown = (event: PointerEvent) => {
       pressedAt = [event.clientX, event.clientY];
       glide = null;
+      zoomGoal = null;
       touch.current();
     };
-    const onWheel = () => touch.current();
+    const onWheel = (event: WheelEvent) => {
+      touch.current();
+      if (!zoomOn) {
+        return;
+      }
+      // The controls' own wheel zoom moves in steps, with no ease: this one takes its place.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      glide = null;
+      pointer = [event.offsetX, event.offsetY];
+      const lines = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? size.height : 1;
+      let pixels = event.deltaY * lines;
+      const wheelDelta = (event as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0;
+      if (event.ctrlKey) {
+        pixels *= PINCH_GAIN;
+      } else if (wheelDelta !== 0 && wheelDelta % 120 === 0) {
+        // A mouse wheel's notch. Some systems send a small step for a slow turn: a notch is a notch.
+        pixels = Math.sign(pixels) * Math.max(Math.abs(pixels), 100);
+      }
+      pixels = THREE.MathUtils.clamp(pixels, -ZOOM_STEP_MAX, ZOOM_STEP_MAX);
+      const now = Math.log(camera.position.distanceTo(controls.target));
+      zoomGoal = THREE.MathUtils.clamp(
+        (zoomGoal ?? now) + pixels * ZOOM_PER_PIXEL,
+        Math.log(MIN_DISTANCE),
+        Math.log(MAX_DISTANCE)
+      );
+      stage.wake();
+    };
     const onUp = (event: PointerEvent) => {
       // A press that moved was a turn of the model, not a choice.
       if (
@@ -765,7 +862,8 @@ export default function ReliefModel({
     canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointerup', onUp);
-    canvas.addEventListener('wheel', onWheel, { passive: true });
+    // In the capture phase, so it runs before the controls' own wheel listener.
+    canvas.addEventListener('wheel', onWheel, { passive: false, capture: true });
     controls.addEventListener('change', stage.wake);
 
     return () => {
@@ -773,7 +871,7 @@ export default function ReliefModel({
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('wheel', onWheel, { capture: true });
       stage.dispose();
       stageRef.current = null;
       flown.current = undefined;
