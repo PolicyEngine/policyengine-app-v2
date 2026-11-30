@@ -49,7 +49,7 @@ const linkButton = {
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
 /** The room the header takes over the model on a wide page; the model's labels keep out of it. */
-const HEADER_BOX = { width: 780, height: 150 };
+const HEADER_BOX = { width: 940, height: 110 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
 /** The place as the headline names it: "the United States", "the District of Columbia", "Ohio". */
@@ -402,7 +402,7 @@ function ExploreView({
         style={
           wide
             ? {
-                maxWidth: `min(760px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
+                maxWidth: `min(920px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
                 // A soft ground under the text, where the model can pass behind it.
                 margin: `-${spacing.lg}`,
                 padding: spacing.lg,

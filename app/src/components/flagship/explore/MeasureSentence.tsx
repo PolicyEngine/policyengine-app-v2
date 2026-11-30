@@ -31,27 +31,17 @@ export default function MeasureSentence({ place, metric, value, onChange }: Meas
       order={1}
       style={{
         margin: 0,
-        fontSize: 'clamp(17px, 1.5vw, 21px)',
-        lineHeight: 1.2,
-        letterSpacing: '-0.01em',
+        fontSize: 'clamp(21px, 2.1vw, 30px)',
+        lineHeight: 1.25,
+        letterSpacing: '-0.02em',
         fontWeight: typography.fontWeight.medium,
       }}
     >
       In {place}
       {value ? ', ' : ': '}
       {value && (
-        <strong
-          style={{
-            margin: `0 ${spacing.xs}`,
-            fontSize: 'clamp(40px, 4.2vw, 60px)',
-            fontWeight: typography.fontWeight.bold,
-            lineHeight: 1,
-            letterSpacing: '-0.04em',
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {value}
-        </strong>
+        // The key figure, by weight only: the sentence has one size.
+        <strong style={{ fontWeight: typography.fontWeight.bold }}>{value}</strong>
       )}{' '}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -64,7 +54,7 @@ export default function MeasureSentence({ place, metric, value, onChange }: Meas
               // Plain inline text, so a long measure goes on to the next line as a sentence does.
               textDecoration: 'underline',
               textDecorationThickness: 1.5,
-              textUnderlineOffset: 4,
+              textUnderlineOffset: 5,
               color: colors.primary[700],
               fontWeight: typography.fontWeight.semibold,
             }}
