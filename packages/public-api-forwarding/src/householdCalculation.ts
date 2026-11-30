@@ -110,9 +110,10 @@ export interface CalculatedHousehold {
   readonly calculationId: string;
   /**
    * The household with each calculated value filled in by period, in the
-   * shape /calculate answered as `result`: a value the caller gave plain
-   * comes back exactly as given, and one keyed by the eternity period comes
-   * back under that key, as /calculate answered them.
+   * shape /calculate answered as `result`. Where sim keyed a value by the
+   * request's year alone, a value the caller gave plain comes back exactly
+   * as given, and one keyed by the eternity period comes back under that
+   * key; `axes` are the caller's own. As /calculate answered them.
    */
   readonly household: Record<string, unknown>;
   /** Inputs the country model ignored. */
@@ -379,17 +380,26 @@ function isYearApiV2Takes(year: number): boolean {
 }
 
 /**
- * One value as API v2 takes it, adding the years it names to `years`. A
- * value that isn't an object is plain already; an object is keyed by
- * period.
+ * One value as API v2 takes it (`sent`), adding the years it names to
+ * `years`, and, when it is sent plain although the caller gave it plain or
+ * keyed by the eternity period, the caller's form, so that the result can
+ * give it back that way. A value that isn't an object is plain already (a
+ * list such as `members` is sent as it is and given no form); an object is
+ * keyed by period.
  */
 function valueForApiV2(
   value: unknown,
   path: string,
   years: Set<number>,
-): unknown {
+): { readonly sent: unknown; readonly callerForm: CallerForm | undefined } {
   if (!isJsonObject(value)) {
-    return value;
+    return {
+      sent: value,
+      callerForm:
+        Array.isArray(value) || value === undefined
+          ? undefined
+          : { kind: "plain", value },
+    };
   }
   const keys = Object.keys(value);
   if (keys.length === 0) {
@@ -429,17 +439,24 @@ function valueForApiV2(
   const [kind] = kinds;
   if (kind === "month") {
     // API v2 passes values keyed by months on unchanged.
-    return { ...value };
+    return { sent: { ...value }, callerForm: undefined };
   }
-  if (kind === "eternity" && keys.length > 1) {
-    throw new HouseholdSituationError(
-      `${path} gives the eternity period more than once (${keys.join(", ")}).`,
-      path,
-    );
+  if (kind === "eternity") {
+    if (keys.length > 1) {
+      throw new HouseholdSituationError(
+        `${path} gives the eternity period more than once (${keys.join(", ")}).`,
+        path,
+      );
+    }
+    return {
+      sent: value[keys[0]],
+      callerForm: { kind: "eternity", key: keys[0] },
+    };
   }
-  // One year, or the eternity period: its value is the plain value. Several
-  // years are refused once every value has been read.
-  return value[keys[0]];
+  // One year: its value is the plain value, and sim gives it back keyed by
+  // that year, as the caller gave it. Several years are refused once every
+  // value has been read.
+  return { sent: value[keys[0]], callerForm: undefined };
 }
 
 /**
@@ -517,20 +534,6 @@ type CallerForm =
   | { readonly kind: "plain"; readonly value: unknown }
   | { readonly kind: "eternity"; readonly key: string };
 
-/** The caller's form of a value the helper sends plain, if it is one. */
-function callerFormOf(value: unknown): CallerForm | undefined {
-  if (value === null || (typeof value !== "object" && value !== undefined)) {
-    return { kind: "plain", value };
-  }
-  if (isJsonObject(value)) {
-    const keys = Object.keys(value);
-    if (keys.length === 1 && ETERNITY_KEYS.has(keys[0])) {
-      return { kind: "eternity", key: keys[0] };
-    }
-  }
-  return undefined;
-}
-
 /** The key a value's caller form is filed under. */
 function valuePathKey(
   collectionName: string,
@@ -598,19 +601,18 @@ function situationForApiV2(
   const household = mapHouseholdValues(
     situation,
     (value, collectionName, recordName, variableName) => {
-      const valueSent = valueForApiV2(
+      const { sent, callerForm } = valueForApiV2(
         value,
         `${collectionName}.${recordName}.${variableName}`,
         years,
       );
-      const callerForm = callerFormOf(value);
       if (callerForm !== undefined) {
         callerForms.set(
           valuePathKey(collectionName, recordName, variableName),
           callerForm,
         );
       }
-      return valueSent;
+      return sent;
     },
   );
   const axesAsSent = axesForApiV2(axes, years);
@@ -664,6 +666,25 @@ function householdInCallersForm(
         : Object.fromEntries([[callerForm.key, value[yearKey]]]);
     },
   );
+}
+
+/**
+ * The calculated household with the caller's own `axes`, as /calculate
+ * answered them: sim writes the request's year into each axis it returns,
+ * and the helper leaves a year-valued axis period out of what it sends. A
+ * household sent without `axes` is returned as it is.
+ */
+function householdWithCallersAxes(
+  household: JsonObject,
+  situation: Readonly<JsonObject>,
+): JsonObject {
+  if (!Object.hasOwn(situation, "axes")) {
+    return household;
+  }
+  return Object.fromEntries([
+    ...Object.entries(household).filter(([key]) => key !== "axes"),
+    ["axes", structuredClone(situation.axes)],
+  ]);
 }
 
 /**
@@ -1147,10 +1168,9 @@ export function createHouseholdCalculator(
       const calculated = await readUntilFinished(submitted, deadline, signal);
       return {
         ...calculated,
-        household: householdInCallersForm(
-          calculated.household,
-          callerForms,
-          year,
+        household: householdWithCallersAxes(
+          householdInCallersForm(calculated.household, callerForms, year),
+          request.household,
         ),
       };
     },
