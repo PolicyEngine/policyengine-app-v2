@@ -1,4 +1,3 @@
-import { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
@@ -20,6 +19,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
+  retryingTestQueryClient,
   seedV2ModelCatalog,
   testQueryClient,
   v3Wrapper,
@@ -381,17 +381,12 @@ describe("v3 parameter requests that fail with a query client like the app's", (
     vi.unstubAllGlobals();
   });
 
-  /** The app's query client sets no retries of its own; here without their back-off. */
-  function appLikeQueryClient(): QueryClient {
-    return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-  }
-
   test("given a load's request fails once then it is retried, as a view's would be", async () => {
     // Given
     const firstRequest = holdFirstRequest({ first: unavailable, later: answerCatalogParameters });
     fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
     const { result } = renderHook(() => useLoadV3Parameters(), {
-      wrapper: v3Wrapper(appLikeQueryClient()),
+      wrapper: v3Wrapper(retryingTestQueryClient()),
     });
 
     // When
@@ -430,5 +425,72 @@ describe("v3 parameter requests that fail with a query client like the app's", (
       STANDARD_DEDUCTION_SINGLE,
     ]);
     await waitFor(() => expect(view.result.current.status).toBe('ready'));
+  });
+});
+
+describe("v3 parameter loads that join requests views started, with a query client like the app's", () => {
+  let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+  beforeEach(async () => {
+    stubPublicApiFetch({ [PARAMETERS_PATH]: answerCatalogParameters });
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a load joins a request whose only view then goes away then the request keeps retrying and the load resolves', async () => {
+    // Given: a view's request that will fail once
+    const firstRequest = holdFirstRequest({ first: unavailable, later: answerCatalogParameters });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const queryClient = retryingTestQueryClient();
+    const view = renderHook(() => useEnsureV3Parameters([STANDARD_DEDUCTION_SINGLE]), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(queryClient),
+    });
+    const outcome = result.current([STANDARD_DEDUCTION_SINGLE])!.then(
+      () => 'resolved',
+      (error: unknown) => (error instanceof Error ? error.message : String(error))
+    );
+
+    // When: the view goes away (a picked parameter closes the browser), then its request fails
+    view.unmount();
+    firstRequest.release();
+
+    // Then
+    expect(await outcome).toBe('resolved');
+    expect(requestedNames(fetchStub)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
+  });
+
+  test('given the model catalog reloads while a load is out then its request is not retried', async () => {
+    // Given
+    const firstRequest = holdFirstRequest({
+      first: answerCatalogParameters,
+      later: answerCatalogParameters,
+    });
+    fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: firstRequest.handler });
+    const { result } = renderHook(() => useLoadV3Parameters(), {
+      wrapper: v3Wrapper(retryingTestQueryClient()),
+    });
+    const outcome = result.current([STANDARD_DEDUCTION_SINGLE])!.then(
+      () => 'resolved',
+      (error: unknown) => (error instanceof Error ? error.message : String(error))
+    );
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+
+    // When
+    await seedV2ModelCatalog();
+    firstRequest.release();
+
+    // Then
+    expect(await outcome).toMatch(/reloaded/);
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1);
   });
 });

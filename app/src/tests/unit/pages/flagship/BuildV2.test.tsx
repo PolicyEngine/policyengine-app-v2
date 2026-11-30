@@ -166,6 +166,42 @@ describe('BuildPage with v3 on the v2 routes', () => {
     expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
   });
 
+  test('given a picked parameter is still loading then the page says so until it joins the draft', async () => {
+    // Given: the picked parameter's values arrive only once released
+    const user = userEvent.setup();
+    let releasePick: () => void = () => {};
+    const pickAnswered = new Promise<void>((resolve) => {
+      releasePick = resolve;
+    });
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        await pickAnswered;
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Search parameters' });
+
+    // When
+    await user.type(search, 'standard deduction');
+    const options = await screen.findAllByRole('option');
+    await user.click(options[0]);
+
+    // Then
+    expect(
+      await screen.findByRole('status', { name: 'Loading the parameter' })
+    ).toBeInTheDocument();
+    releasePick();
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
+    expect(screen.queryByRole('status', { name: 'Loading the parameter' })).not.toBeInTheDocument();
+  });
+
   test('given a search result is picked then its parameter loads and joins the draft at current law', async () => {
     // Given
     const user = userEvent.setup();

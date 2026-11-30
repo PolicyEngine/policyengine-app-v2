@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -25,6 +25,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
+  retryingTestQueryClient,
   seedV2ModelCatalog,
   testQueryClient,
   v3Wrapper,
@@ -246,7 +247,7 @@ describe('v3 variable loads that fail or finish late on the v2 routes', () => {
 
   test('given the background download fails once while a reader waits then it is retried and the reader gets the variables', async () => {
     // Given: a query client like the app's, which sets no retries of its own (here without their back-off)
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+    const queryClient = retryingTestQueryClient();
     const firstRequest = holdFirstRequest({
       first: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
       later: answerVariables,
@@ -293,14 +294,9 @@ describe('v3 variable downloads that cannot succeed by asking again', () => {
     vi.unstubAllGlobals();
   });
 
-  /** The app's query client sets no retries of its own; here without their back-off. */
-  function appLikeQueryClient(): QueryClient {
-    return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-  }
-
   test('given the model catalog reloads after the page that started the download has gone then the dropped download is not repeated', async () => {
     // Given
-    const queryClient = appLikeQueryClient();
+    const queryClient = retryingTestQueryClient();
     const answerVariables = () => jsonResponse(catalogVariablesEnvelope());
     const firstRequest = holdFirstRequest({ first: answerVariables, later: answerVariables });
     const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
@@ -322,7 +318,7 @@ describe('v3 variable downloads that cannot succeed by asking again', () => {
 
   test('given a catalog version published before catalog format 2 then the background load asks once', async () => {
     // Given
-    const queryClient = appLikeQueryClient();
+    const queryClient = retryingTestQueryClient();
     const fetchStub = stubPublicApiFetch({
       [VARIABLES_PATH]: () =>
         jsonResponse({ status: 'ok', message: null, result: PRE_FORMAT_2_VARIABLES_RESULT }),
@@ -336,5 +332,35 @@ describe('v3 variable downloads that cannot succeed by asking again', () => {
     await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1);
+  });
+});
+
+describe('v3 variable downloads that readers join and leave', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a reader that joined the background download goes away then the download keeps retrying and fills the store', async () => {
+    // Given: the page's background download, which will fail once, and a reader that joins it
+    const queryClient = retryingTestQueryClient();
+    const firstRequest = holdFirstRequest({
+      first: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
+      later: () => jsonResponse(catalogVariablesEnvelope()),
+    });
+    const fetchStub = stubPublicApiFetch({ [VARIABLES_PATH]: firstRequest.handler });
+    await seedV2ModelCatalog();
+    renderHook(() => useV3VariablesInBackground(), { wrapper: v3Wrapper(queryClient) });
+    await waitFor(() => expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(1));
+    const reader = renderHook(() => useV3Variables(), { wrapper: v3Wrapper(queryClient) });
+
+    // When: the reader goes away while the page stays, then the download fails once
+    reader.unmount();
+    firstRequest.release();
+
+    // Then
+    await waitFor(() =>
+      expect(store.getState().metadata.variables.employment_income?.label).toBe('Employment income')
+    );
+    expect(requestsTo(fetchStub, VARIABLES_PATH)).toHaveLength(2);
   });
 });
