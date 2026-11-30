@@ -75,9 +75,10 @@ export interface InlineHouseholdCalculationRequest {
    * The request's year is the one year the keys and axis periods name, or,
    * when none does, the current calendar year (UTC), as policyengine-core
    * assumes for a value with no period. API v2 takes 1900 to 2200. Values
-   * naming several years, values keyed by any other period, and axis
-   * periods that aren't such a year throw HouseholdSituationError before
-   * anything is sent. The caller's object is not changed.
+   * naming several years, values keyed by any other period, a period whose
+   * value is an object or a list, and axis periods that aren't such a year
+   * throw HouseholdSituationError before anything is sent. The caller's
+   * object is not changed.
    */
   readonly household: Readonly<Record<string, unknown>>;
   /**
@@ -160,7 +161,9 @@ export interface HouseholdCalculator {
  * its values and axis periods name several years; when a value is keyed by
  * a period other than one year, months or the eternity period, by no period,
  * by periods of different kinds together, by the eternity period twice, or
- * by a year outside 1900 to 2200; or when an axis period isn't such a year.
+ * by a year outside 1900 to 2200; when a period's value is an object or a
+ * list rather than one plain value; or when an axis period isn't such a
+ * year.
  */
 export class HouseholdSituationError extends Error {
   override name = "HouseholdSituationError";
@@ -438,19 +441,21 @@ function valueForApiV2(
       years.add(period.year);
     }
   }
+  // Each period's value must be one plain value: API v2 takes nothing else,
+  // and policyengine-core, behind API v1's /calculate, couldn't set an
+  // object or a list as an input either.
+  for (const key of keys) {
+    const periodValue = value[key];
+    if (isJsonObject(periodValue) || Array.isArray(periodValue)) {
+      throw new HouseholdSituationError(
+        `${path} gives "${key}" a value that isn't a single plain value; API v2 takes one plain value for each period.`,
+        path,
+      );
+    }
+  }
   const [kind] = kinds;
   if (kind === "month") {
-    // API v2 passes values keyed by months on unchanged, if each month's
-    // value is a single plain value.
-    for (const key of keys) {
-      const monthValue = value[key];
-      if (isJsonObject(monthValue) || Array.isArray(monthValue)) {
-        throw new HouseholdSituationError(
-          `${path} gives the month "${key}" a value that isn't a single plain value; API v2 takes one plain value for each month.`,
-          path,
-        );
-      }
-    }
+    // API v2 passes values keyed by months on unchanged.
     return { sent: { ...value }, callerForm: undefined };
   }
   if (kind === "eternity") {
@@ -1314,8 +1319,12 @@ export function createHouseholdCalculator(
       );
       const deadline = now() + timeLimitMilliseconds;
       const bodyText = JSON.stringify(body);
-      // The axes exactly as sent, to match against those sim gives back.
-      const sentAxes = (JSON.parse(bodyText) as JsonObject).axes;
+      // The axes exactly as sent (after JSON serialisation), to match
+      // against those sim gives back.
+      const sentAxes: unknown =
+        body.axes === undefined
+          ? undefined
+          : JSON.parse(JSON.stringify(body.axes));
       const submitted = await submit(bodyText, deadline, signal);
       const calculated = await readUntilFinished(submitted, deadline, signal);
       return {
