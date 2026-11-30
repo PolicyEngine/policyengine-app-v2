@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
+import { readsV2Report } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
@@ -377,7 +378,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
 
-  const transferDialog = reportRecord && runsBlocked && (
+  // The transfer moves a saved item that names only a v1 report; a row the
+  // one-time migration linked to a v2 report is read through that report.
+  const transferDialog = reportRecord && runsBlocked && !readsV2Report(reportRecord) && (
     <SavedReportTransferDialog
       open={transferPutOffFor !== userReportId}
       onOpenChange={(open) => !open && setTransferPutOffFor(userReportId)}
