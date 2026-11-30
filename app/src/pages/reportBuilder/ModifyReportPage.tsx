@@ -161,7 +161,7 @@ export default function ModifyReportPage({ userReportId }: { userReportId?: stri
         submissionError={submissionError}
         title={isReadOnly ? 'View report setup' : 'Edit report'}
         backPath={
-          userReportId ? `/${countryId}/report-output/${userReportId}${shareSearch}` : undefined
+          userReportId ? `${getReportOutputPath(countryId, userReportId)}${shareSearch}` : undefined
         }
         backLabel={userReportId ? reportState?.label || userReportId : undefined}
         actions={topBarActions}

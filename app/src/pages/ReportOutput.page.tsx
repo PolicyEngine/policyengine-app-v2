@@ -16,7 +16,7 @@ import { createSavedGeographySelection } from '@/models/geography';
 import type { EconomyOutput, Report } from '@/types/ingredients/Report';
 import { formatReportTimestamp } from '@/utils/dateUtils';
 import { resolveDefaultReportOutputSubpage } from '@/utils/reportOutputSubpage';
-import { getReportConfigPath } from '@/utils/reportRouting';
+import { getReportConfigPath, getReportOutputPath } from '@/utils/reportRouting';
 import {
   buildSharePath,
   createShareData,
@@ -153,13 +153,8 @@ export default function ReportOutputPage({
   const { saveSharedReport, saveResult, setSaveResult } = useSaveSharedReport();
 
   const shareUrl = (() => {
-    if (isSharedView) {
-      const sharedReportId = shareDataUserReportId ?? userReportId;
-      if (!sharedReportId) {
-        return undefined;
-      }
-
-      return `${CALCULATOR_URL}/${countryId}/report-output/${sharedReportId}${shareSearch}`;
+    if (shareDataUserReportId !== null) {
+      return `${CALCULATOR_URL}${getReportOutputPath(countryId, shareDataUserReportId)}${shareSearch}`;
     }
 
     if (!userReport || !userSimulations?.length) {
@@ -187,7 +182,7 @@ export default function ReportOutputPage({
       // ShareData already contains user associations - just pass it directly
       const newUserReport = await saveSharedReport(shareData, policies ?? [], households ?? []);
       // Navigate to owned view (same URL pattern but now in localStorage)
-      nav.push(`/${countryId}/report-output/${newUserReport.id}/${activeTab}`);
+      nav.push(`${getReportOutputPath(countryId, newUserReport.id)}/${activeTab}`);
     } catch (error) {
       console.error('[ReportOutputPage] Failed to save report:', error);
     }
@@ -196,7 +191,7 @@ export default function ReportOutputPage({
   // Handle view button click - navigate to report builder in view mode
   const handleView = () => {
     const id = isSharedView ? shareDataUserReportId : userReportId;
-    if (!id) {
+    if (id == null) {
       return;
     }
 
@@ -210,8 +205,8 @@ export default function ReportOutputPage({
   // Handle reproduce button click - navigate to reproduce in Python content
   const handleReproduce = () => {
     const id = isSharedView ? shareDataUserReportId : userReportId;
-    if (id) {
-      const basePath = `/${countryId}/report-output/${id}/reproduce`;
+    if (id != null) {
+      const basePath = `${getReportOutputPath(countryId, id)}/reproduce`;
       if (isSharedView) {
         nav.push(`${basePath}${shareSearch}`);
       } else {
@@ -251,8 +246,8 @@ export default function ReportOutputPage({
   const displayLabel = userReport?.label;
   const displayReportId = isSharedView ? shareDataUserReportId : userReportId;
   const reportOutputBackPath =
-    activeTab === 'reproduce' && displayReportId
-      ? `/${countryId}/report-output/${displayReportId}${shareSearch}`
+    activeTab === 'reproduce' && displayReportId != null
+      ? `${getReportOutputPath(countryId, displayReportId)}${shareSearch}`
       : undefined;
   const reportOutputBackLabel =
     activeTab === 'reproduce' && displayReportId ? (displayLabel ?? displayReportId) : undefined;

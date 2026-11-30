@@ -1,4 +1,9 @@
-import { describe, expect, test } from 'vitest';
+import { deepStrictEqual } from 'node:assert/strict';
+import fc from 'fast-check';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { ReportIngredientsInput } from '@/hooks/utils/useFetchReportIngredients';
+import { countryIds, isCountryId } from '@/libs/countries';
+import { canonicalRegionCode } from '@/models/region';
 import { NORTHERN_IRELAND_REGION_CODE } from '@/tests/fixtures/models/regionMocks';
 import {
   createInvalidShareDataBadCountryId,
@@ -30,6 +35,294 @@ import {
   getShareDataUserReportId,
   isValidShareData,
 } from '@/utils/shareUtils';
+
+const fuzz = { seed: 4847, numRuns: 1000 };
+const codeUnit = fc.integer({ min: 0, max: 0xffff }).map((value) => String.fromCharCode(value));
+const unicode = fc.oneof(
+  fc.string({ unit: codeUnit }),
+  fc.string({ unit: 'binary' }),
+  fc.constantFrom('\0', '\u0080', '\u00ff', '\u2028', '\ud800', '\udfff', '🏠')
+);
+const geographyCode = fc.oneof(
+  unicode,
+  fc.constantFrom('country/ni', ' COUNTRY/NI ', '__proto__', 'constructor')
+);
+const pathId = fc.oneof(unicode, fc.constantFrom('', '.', '..', '/', '\\', '?', '#', '%2e'));
+const latin1 = fc.string({
+  unit: fc.integer({ min: 0, max: 0xff }).map((value) => String.fromCharCode(value)),
+});
+const country = fc.constantFrom(...countryIds);
+const emptyShareData: ReportIngredientsInput = {
+  userReport: { reportId: '1', countryId: 'us' },
+  userSimulations: [],
+  userPolicies: [],
+  userHouseholds: [],
+  userGeographies: [],
+};
+
+function shareData(text: fc.Arbitrary<string>, geographyId = text) {
+  const fields = { id: text, countryId: country, label: text, isCreated: fc.boolean() };
+  return fc.record(
+    {
+      userReport: fc.record(
+        { ...fields, reportId: text },
+        {
+          requiredKeys: ['reportId', 'countryId'],
+          noNullPrototype: true,
+        }
+      ),
+      userSimulations: fc.array(
+        fc.record(
+          { ...fields, simulationId: text },
+          {
+            requiredKeys: ['simulationId', 'countryId'],
+            noNullPrototype: true,
+          }
+        ),
+        { maxLength: 3 }
+      ),
+      userPolicies: fc.array(
+        fc.record(
+          { ...fields, policyId: text },
+          {
+            requiredKeys: ['policyId', 'countryId'],
+            noNullPrototype: true,
+          }
+        ),
+        { maxLength: 3 }
+      ),
+      userHouseholds: fc.array(
+        fc.record(
+          { ...fields, householdId: text, type: fc.constant('household' as const) },
+          {
+            requiredKeys: ['householdId', 'countryId', 'type'],
+            noNullPrototype: true,
+          }
+        ),
+        { maxLength: 3 }
+      ),
+      userGeographies: fc.array(
+        fc.record(
+          {
+            id: text,
+            countryId: country,
+            label: text,
+            geographyId,
+            scope: fc.constantFrom('national' as const, 'subnational' as const),
+          },
+          { requiredKeys: ['geographyId', 'countryId', 'scope'], noNullPrototype: true }
+        ),
+        { maxLength: 3 }
+      ),
+    },
+    { noNullPrototype: true }
+  );
+}
+
+function canonicalShareData(data: ReportIngredientsInput): ReportIngredientsInput {
+  return {
+    ...data,
+    userGeographies: data.userGeographies.map((geography) => ({
+      ...geography,
+      geographyId: canonicalRegionCode(geography.geographyId),
+    })),
+  };
+}
+
+function jsonToken(value: unknown): string {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+describe('share link properties', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test('round-trips Unicode share data and is idempotent after canonicalizing geography IDs', () => {
+    fc.assert(
+      fc.property(shareData(unicode, geographyCode), (data) => {
+        const decoded = decodeShareData(encodeShareData(data));
+        expect(decoded).toStrictEqual(canonicalShareData(data));
+        expect(decodeShareData(encodeShareData(decoded))).toStrictEqual(decoded);
+      }),
+      fuzz
+    );
+  });
+
+  test('encodes inputs accepted by JSON.stringify using only the base64url alphabet', () => {
+    const input = fc.oneof(
+      fc.anything({ key: unicode }),
+      fc.constantFrom(undefined, Symbol('share'), () => undefined, { toJSON: () => undefined })
+    );
+    fc.assert(
+      fc.property(input, (value) => {
+        expect(encodeShareData(value)).not.toMatch(/[^A-Za-z0-9_-]/);
+      }),
+      fuzz
+    );
+  });
+
+  test.each([
+    ['arbitrary strings', unicode],
+    ['base64url JSON', fc.jsonValue({ stringUnit: codeUnit }).map(jsonToken)],
+  ] as const)('decodes %s to null or valid share data', (_name, token) => {
+    fc.assert(
+      fc.property(token, (encoded) => {
+        const decoded = decodeShareData(encoded);
+        expect(decoded === null || isValidShareData(decoded)).toBe(true);
+      }),
+      fuzz
+    );
+  });
+
+  test('keeps prototype keys as ordinary data and returns a valid geography ID', () => {
+    const prototypeKeys = Reflect.ownKeys(Object.prototype);
+    fc.assert(
+      fc.property(fc.constantFrom('__proto__', 'constructor'), fc.jsonValue(), (key, value) => {
+        const data = {
+          ...emptyShareData,
+          [key]: { shareTest: value },
+          userGeographies: [
+            {
+              geographyId: key,
+              countryId: 'us',
+              scope: 'subnational',
+              [key]: { shareTest: value },
+            },
+          ],
+        };
+        const decoded = decodeShareData(jsonToken(data));
+        expect(Reflect.ownKeys(Object.prototype)).toEqual(prototypeKeys);
+        expect(Object.getPrototypeOf(Object.prototype)).toBeNull();
+        expect(decoded).not.toBeNull();
+        expect(Object.getPrototypeOf(decoded)).toBe(Object.prototype);
+        expect(Object.getPrototypeOf(decoded?.userGeographies[0])).toBe(Object.prototype);
+        expect(isValidShareData(decoded)).toBe(true);
+        // Vitest's strict matcher compares the constructor property by identity.
+        deepStrictEqual(decoded, JSON.parse(JSON.stringify(data)));
+      }),
+      fuzz
+    );
+  });
+
+  test.each([
+    ['userSimulations', { simulationId: '1' }],
+    ['userPolicies', { policyId: '1' }],
+    ['userHouseholds', { householdId: '1', type: 'household' }],
+    ['userGeographies', { geographyId: 'us', scope: 'national' }],
+  ] as const)('requires a supported country in %s', (field, record) => {
+    fc.assert(
+      fc.property(
+        fc.integer(),
+        unicode.filter((value) => !isCountryId(value)),
+        (numeric, unsupported) => {
+          const inputs = [numeric, unsupported].map((countryId) => ({
+            ...emptyShareData,
+            [field]: [{ ...record, countryId }],
+          }));
+          expect(inputs.map(isValidShareData)).toEqual([false, false]);
+          expect(inputs.map((data) => decodeShareData(jsonToken(data)))).toEqual([null, null]);
+        }
+      ),
+      fuzz
+    );
+  });
+
+  test('rejects report association IDs other than strings and legacy numbers or null', () => {
+    const id = fc.oneof(
+      fc.boolean(),
+      fc.array(fc.jsonValue()),
+      fc.dictionary(unicode, fc.jsonValue())
+    );
+    fc.assert(
+      fc.property(id, (value) => {
+        const data = { ...emptyShareData, userReport: { ...emptyShareData.userReport, id: value } };
+        expect(isValidShareData(data)).toBe(false);
+        expect(decodeShareData(jsonToken(data))).toBeNull();
+      }),
+      fuzz
+    );
+  });
+
+  test('decodes legacy numeric report IDs as strings and treats a null association ID as missing', () => {
+    fc.assert(
+      fc.property(fc.integer(), (id) => {
+        const data = { ...emptyShareData, userReport: { countryId: 'us', id, reportId: id } };
+        const decoded = decodeShareData(jsonToken(data));
+        expect(decoded?.userReport).toEqual({
+          countryId: 'us',
+          id: String(id),
+          reportId: String(id),
+        });
+        const withoutId = decodeShareData(
+          jsonToken({ ...data, userReport: { ...data.userReport, id: null } })
+        );
+        expect(withoutId?.userReport).toEqual({ countryId: 'us', reportId: String(id) });
+        expect(getShareDataUserReportId(withoutId!)).toBe(String(id));
+      }),
+      fuzz
+    );
+  });
+
+  test('canonicalizes legacy numeric geography IDs as strings', () => {
+    fc.assert(
+      fc.property(fc.integer(), (id) => {
+        const data = {
+          ...emptyShareData,
+          userGeographies: [{ geographyId: id, scope: 'subnational', countryId: 'us' }],
+        };
+        expect(decodeShareData(jsonToken(data))?.userGeographies[0].geographyId).toBe(
+          canonicalRegionCode(String(id))
+        );
+      }),
+      fuzz
+    );
+  });
+
+  test('keeps one report ID path segment and round-trips the share query', () => {
+    fc.assert(
+      fc.property(shareData(pathId), (data) => {
+        const origin = 'https://example.com';
+        const url = new URL(buildSharePath(data), origin);
+        expect(url.origin).toBe(origin);
+        expect(url.pathname).toMatch(
+          new RegExp(`^/${data.userReport.countryId}/report-output/[^/]+$`)
+        );
+        expect(extractShareDataFromUrl(url.searchParams)).toStrictEqual(canonicalShareData(data));
+      }),
+      fuzz
+    );
+  });
+
+  test('decodes plain padded Latin-1 base64', () => {
+    fc.assert(
+      fc.property(shareData(latin1), (data) => {
+        expect(decodeShareData(btoa(JSON.stringify(data)))).toStrictEqual(canonicalShareData(data));
+      }),
+      fuzz
+    );
+  });
+
+  test('reads plain Latin-1 base64 from a query even when it contains a plus', () => {
+    fc.assert(
+      fc.property(shareData(latin1), (data) => {
+        const url = new URL(
+          `https://example.com/us/report-output/1?share=${btoa(JSON.stringify(data))}`
+        );
+        expect(extractShareDataFromUrl(url.searchParams)).toStrictEqual(canonicalShareData(data));
+      }),
+      fuzz
+    );
+  });
+
+  test('reads an unescaped plus in a legacy link for a one-character Latin-1 ID', () => {
+    const data = { ...emptyShareData, userReport: { ...emptyShareData.userReport, reportId: 'ø' } };
+    const token = btoa(JSON.stringify(data));
+    expect(token).toContain('+');
+    expect(extractShareDataFromUrl(new URLSearchParams(`share=${token}`))).toStrictEqual(data);
+  });
+});
 
 describe('shareUtils', () => {
   describe('encodeShareData / decodeShareData', () => {

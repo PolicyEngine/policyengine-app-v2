@@ -12,22 +12,33 @@
  */
 
 import { ReportIngredientsInput } from '@/hooks/utils/useFetchReportIngredients';
-import { CountryId, countryIds } from '@/libs/countries';
+import { countryIds, isCountryId } from '@/libs/countries';
 import type { SavedGeographySelection } from '@/models/geography';
 import { canonicalRegionCode } from '@/models/region';
 import { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { UserHouseholdPopulation } from '@/types/ingredients/UserPopulation';
 import { UserReport } from '@/types/ingredients/UserReport';
 import { UserSimulation } from '@/types/ingredients/UserSimulation';
+import { getReportOutputPath } from './reportRouting';
+
+type ShareDataPayload = Omit<ReportIngredientsInput, 'userReport' | 'userGeographies'> & {
+  userReport: Omit<ReportIngredientsInput['userReport'], 'id' | 'reportId'> & {
+    id?: string | number | null;
+    reportId: string | number;
+  };
+  userGeographies: (Omit<SavedGeographySelection, 'geographyId'> & {
+    geographyId: string | number;
+  })[];
+};
 
 /**
  * Encode ReportIngredientsInput to a URL-safe base64 string.
  * Uses URL-safe characters: + → -, / → _, removes = padding.
  */
-export function encodeShareData(data: ReportIngredientsInput): string {
+export function encodeShareData(data: unknown): string {
   // Escape non-Latin1 characters so btoa accepts Unicode labels. JSON.parse
   // restores them, preserving compatibility with existing shared links.
-  const json = JSON.stringify(data).replace(
+  const json = (JSON.stringify(data) ?? 'null').replace(
     /[\u0100-\uffff]/g,
     (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
@@ -71,15 +82,17 @@ export function decodeShareData(encoded: string): ReportIngredientsInput | null 
       return null;
     }
 
-    // A link shared for "country/ni" opens on "country/northern_ireland".
+    const { id, reportId, ...userReport } = data.userReport;
     return {
       ...data,
+      userReport: {
+        ...userReport,
+        reportId: String(reportId),
+        ...(id == null ? {} : { id: String(id) }),
+      },
       userGeographies: data.userGeographies.map((geography) => ({
         ...geography,
-        geographyId:
-          typeof geography.geographyId === 'string'
-            ? canonicalRegionCode(geography.geographyId)
-            : geography.geographyId,
+        geographyId: canonicalRegionCode(String(geography.geographyId)),
       })),
     };
   } catch (error) {
@@ -89,12 +102,15 @@ export function decodeShareData(encoded: string): ReportIngredientsInput | null 
 }
 
 /**
- * Validate that an array contains objects with required string or number fields
- * (IDs can be either strings or numbers depending on source)
+ * Older links can include numeric record IDs.
  */
-function isValidArrayWithStringOrNumberFields(
+function isShareId(value: unknown): value is string | number {
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isValidAssociationArray(
   arr: unknown,
-  requiredFields: string[],
+  idField: string,
   additionalValidator?: (item: Record<string, unknown>) => boolean
 ): boolean {
   if (!Array.isArray(arr)) {
@@ -105,22 +121,16 @@ function isValidArrayWithStringOrNumberFields(
       return false;
     }
     const obj = item as Record<string, unknown>;
-    // Accept both strings and numbers for ID fields
-    const hasRequiredFields = requiredFields.every((field) => {
-      const value = obj[field];
-      return typeof value === 'string' || typeof value === 'number';
-    });
-    if (!hasRequiredFields) {
-      return false;
-    }
-    return additionalValidator ? additionalValidator(obj) : true;
+    return (
+      isShareId(obj[idField]) && isCountryId(obj.countryId) && (additionalValidator?.(obj) ?? true)
+    );
   });
 }
 
 /**
- * Type guard to validate ReportIngredientsInput structure for sharing
+ * Validate the share payload before normalizing legacy IDs.
  */
-export function isValidShareData(data: unknown): data is ReportIngredientsInput {
+export function isValidShareData(data: unknown): data is ShareDataPayload {
   if (!data || typeof data !== 'object') {
     console.error('[isValidShareData] Data is not an object:', typeof data);
     return false;
@@ -134,18 +144,22 @@ export function isValidShareData(data: unknown): data is ReportIngredientsInput 
     return false;
   }
   const userReport = obj.userReport as Record<string, unknown>;
-  if (typeof userReport.reportId !== 'string' && typeof userReport.reportId !== 'number') {
+  if (!isShareId(userReport.reportId)) {
     console.error(
       '[isValidShareData] userReport.reportId is not a string or number:',
       userReport.reportId
     );
     return false;
   }
+  if (userReport.id != null && !isShareId(userReport.id)) {
+    console.error('[isValidShareData] userReport.id is invalid:', userReport.id);
+    return false;
+  }
   if (typeof userReport.countryId !== 'string') {
     console.error('[isValidShareData] userReport.countryId is not a string:', userReport.countryId);
     return false;
   }
-  if (!countryIds.includes(userReport.countryId as CountryId)) {
+  if (!isCountryId(userReport.countryId)) {
     console.error(
       '[isValidShareData] userReport.countryId not in allowed list:',
       userReport.countryId,
@@ -156,26 +170,24 @@ export function isValidShareData(data: unknown): data is ReportIngredientsInput 
   }
 
   // Validate arrays with their required fields (IDs can be strings or numbers)
-  if (!isValidArrayWithStringOrNumberFields(obj.userSimulations, ['simulationId', 'countryId'])) {
+  if (!isValidAssociationArray(obj.userSimulations, 'simulationId')) {
     console.error('[isValidShareData] userSimulations validation failed:', obj.userSimulations);
     return false;
   }
 
-  if (!isValidArrayWithStringOrNumberFields(obj.userPolicies, ['policyId', 'countryId'])) {
+  if (!isValidAssociationArray(obj.userPolicies, 'policyId')) {
     console.error('[isValidShareData] userPolicies validation failed:', obj.userPolicies);
     return false;
   }
 
-  if (!isValidArrayWithStringOrNumberFields(obj.userHouseholds, ['householdId', 'countryId'])) {
+  if (!isValidAssociationArray(obj.userHouseholds, 'householdId')) {
     console.error('[isValidShareData] userHouseholds validation failed:', obj.userHouseholds);
     return false;
   }
 
   if (
-    !isValidArrayWithStringOrNumberFields(
-      obj.userGeographies,
-      ['geographyId', 'countryId'],
-      (geo) => ['national', 'subnational'].includes(geo.scope as string)
+    !isValidAssociationArray(obj.userGeographies, 'geographyId', (geo) =>
+      ['national', 'subnational'].includes(geo.scope as string)
     )
   ) {
     console.error('[isValidShareData] userGeographies validation failed:', obj.userGeographies);
@@ -192,9 +204,8 @@ export function isValidShareData(data: unknown): data is ReportIngredientsInput 
  * Caller should prepend origin if full URL is needed
  */
 export function buildSharePath(data: ReportIngredientsInput): string {
-  const encoded = encodeShareData(data);
-  const userReportId = data.userReport.id ?? data.userReport.reportId;
-  return `/${data.userReport.countryId}/report-output/${userReportId}?share=${encoded}`;
+  const path = getReportOutputPath(data.userReport.countryId, getShareDataUserReportId(data));
+  return `${path}?share=${encodeShareData(data)}`;
 }
 
 /**
@@ -208,7 +219,8 @@ export function extractShareDataFromUrl(
   if (!shareParam) {
     return null;
   }
-  return decodeShareData(shareParam);
+  // URLSearchParams converts an unescaped "+" in legacy base64 to a space.
+  return decodeShareData(shareParam.replace(/ /g, '+'));
 }
 
 /**
@@ -252,5 +264,6 @@ export function createShareData(
  * Used for URL path and idempotent save
  */
 export function getShareDataUserReportId(shareData: ReportIngredientsInput): string {
-  return shareData.userReport.id ?? shareData.userReport.reportId;
+  const { id, reportId } = shareData.userReport;
+  return String(isShareId(id) ? id : reportId);
 }
