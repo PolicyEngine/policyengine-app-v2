@@ -71,13 +71,16 @@ export interface InlineHouseholdCalculationRequest {
    * - a plain value, or a list such as a group's `members`, unchanged.
    * Its `axes`, if any, are sent as the request's own `axes` field, which
    * is where API v2 takes them, each without its `period`; a year-valued
-   * axis period names a year too.
+   * axis period names a year too. `axes: null` is sent as an empty list,
+   * so that the household is calculated as one with axes, as /calculate
+   * did, and comes back null.
    * The request's year is the one year the keys and axis periods name, or,
    * when none does, the current calendar year (UTC), as policyengine-core
    * assumes for a value with no period. API v2 takes 1900 to 2200. Values
-   * naming several years, values keyed by any other period, and axis
-   * periods that aren't such a year throw HouseholdSituationError before
-   * anything is sent. The caller's object is not changed.
+   * naming several years, values keyed by any other period, a period whose
+   * value is an object or a list, and axis periods that aren't such a year
+   * throw HouseholdSituationError before anything is sent. The caller's
+   * object is not changed.
    */
   readonly household: Readonly<Record<string, unknown>>;
   /**
@@ -110,7 +113,11 @@ export interface CalculatedHousehold {
   readonly calculationId: string;
   /**
    * The household with each calculated value filled in by period, in the
-   * shape /calculate answered as `result`.
+   * shape /calculate answered as `result`. Where sim keyed a value by the
+   * request's year alone, a value the caller gave plain comes back exactly
+   * as given, and one keyed by the eternity period comes back under that
+   * key; `axes` are those sim kept, each with the caller's own period. As
+   * /calculate answered them.
    */
   readonly household: Record<string, unknown>;
   /** Inputs the country model ignored. */
@@ -156,7 +163,9 @@ export interface HouseholdCalculator {
  * its values and axis periods name several years; when a value is keyed by
  * a period other than one year, months or the eternity period, by no period,
  * by periods of different kinds together, by the eternity period twice, or
- * by a year outside 1900 to 2200; or when an axis period isn't such a year.
+ * by a year outside 1900 to 2200; when a period's value is an object or a
+ * list rather than one plain value; or when an axis period isn't such a
+ * year.
  */
 export class HouseholdSituationError extends Error {
   override name = "HouseholdSituationError";
@@ -377,17 +386,45 @@ function isYearApiV2Takes(year: number): boolean {
 }
 
 /**
- * One value as API v2 takes it, adding the years it names to `years`. A
- * value that isn't an object is plain already; an object is keyed by
- * period.
+ * One value as API v2 takes it (`sent`), adding the years it names to
+ * `years`. When the caller gave the value plain, or keyed by the eternity
+ * period, it also returns that form (`callerForm`), so that the result can
+ * give the value back that way. A value that isn't an object is plain
+ * already; a list such as `members` is sent as it is and given no form,
+ * which keeps lists out of the forms the result looks up. An object is
+ * keyed by period.
  */
+/**
+ * Whether a value is one plain value sim's household contract takes for an
+ * input: a string, a finite number, a boolean or null.
+ */
+function isPlainInput(value: unknown): boolean {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  );
+}
+
 function valueForApiV2(
   value: unknown,
   path: string,
   years: Set<number>,
-): unknown {
+): { readonly sent: unknown; readonly callerForm: CallerForm | undefined } {
   if (!isJsonObject(value)) {
-    return value;
+    // A list, such as a group's members, is sent as it is; undefined is
+    // left out of the JSON, as if the variable were absent.
+    if (Array.isArray(value) || value === undefined) {
+      return { sent: value, callerForm: undefined };
+    }
+    if (!isPlainInput(value)) {
+      throw new HouseholdSituationError(
+        `${path} is ${typeof value === "number" ? String(value) : `a ${typeof value}`}, which API v2 can't take: give a string, a finite number, a boolean or null.`,
+        path,
+      );
+    }
+    return { sent: value, callerForm: { kind: "plain", value } };
   }
   const keys = Object.keys(value);
   if (keys.length === 0) {
@@ -424,20 +461,38 @@ function valueForApiV2(
       years.add(period.year);
     }
   }
+  // Each period's value must be one plain value: API v2 takes nothing else,
+  // and sim's household contract takes only a string, a number, a boolean
+  // or null for an input.
+  for (const key of keys) {
+    if (!isPlainInput(value[key])) {
+      throw new HouseholdSituationError(
+        `${path} gives "${key}" a value that isn't one plain value (a string, a finite number, a boolean or null), which API v2 takes for each period.`,
+        path,
+      );
+    }
+  }
   const [kind] = kinds;
   if (kind === "month") {
     // API v2 passes values keyed by months on unchanged.
-    return { ...value };
+    return { sent: { ...value }, callerForm: undefined };
   }
-  if (kind === "eternity" && keys.length > 1) {
-    throw new HouseholdSituationError(
-      `${path} gives the eternity period more than once (${keys.join(", ")}).`,
-      path,
-    );
+  if (kind === "eternity") {
+    if (keys.length > 1) {
+      throw new HouseholdSituationError(
+        `${path} gives the eternity period more than once (${keys.join(", ")}).`,
+        path,
+      );
+    }
+    return {
+      sent: value[keys[0]],
+      callerForm: { kind: "eternity", key: keys[0] },
+    };
   }
-  // One year, or the eternity period: its value is the plain value. Several
-  // years are refused once every value has been read.
-  return value[keys[0]];
+  // One year: its value is the plain value, and sim gives it back keyed by
+  // that year, as the caller gave it. Several years are refused once every
+  // value has been read.
+  return { sent: value[keys[0]], callerForm: undefined };
 }
 
 /**
@@ -452,10 +507,11 @@ function axisForApiV2(
   axis: JsonObject,
   path: string,
   years: Set<number>,
-): JsonObject {
+): { readonly sent: JsonObject; readonly callerPeriod: CallerAxisPeriod } {
   const { period, ...axisWithoutPeriod } = axis;
+  const callerPeriod = { given: "period" in axis, period };
   if (period === undefined || period === null) {
-    return axisWithoutPeriod;
+    return { sent: axisWithoutPeriod, callerPeriod };
   }
   const year =
     typeof period === "number"
@@ -472,52 +528,110 @@ function axisForApiV2(
     );
   }
   years.add(year);
-  return axisWithoutPeriod;
+  return { sent: axisWithoutPeriod, callerPeriod };
 }
 
-/**
- * The axes as sent, in one pass: each axis through axisForApiV2. Anything
- * that isn't a list of lists of axis objects is sent unchanged, for API v2
- * to refuse.
- */
-function axesForApiV2(axes: unknown, years: Set<number>): unknown {
-  if (!Array.isArray(axes)) {
-    return axes;
-  }
-  return axes.map((group: unknown, groupIndex) =>
-    Array.isArray(group)
-      ? group.map((axis: unknown, axisIndex) =>
-          isJsonObject(axis)
-            ? axisForApiV2(
-                axis,
-                `axes[${groupIndex}][${axisIndex}].period`,
-                years,
-              )
-            : axis,
-        )
-      : group,
-  );
+/** Whether the caller gave an axis a `period`, and which. */
+interface CallerAxisPeriod {
+  readonly given: boolean;
+  readonly period: unknown;
 }
 
+/** Each axis's CallerAxisPeriod, by group and position. */
+type CallerAxisPeriods = readonly (
+  | readonly (CallerAxisPeriod | undefined)[]
+  | undefined
+)[];
+
 /**
- * The situation as API v2's inline request takes it: one year, each value
- * plain or keyed by months, and the axes without their periods.
- * `currentYear` is used when neither a value nor an axis names a year. Each
- * level is built with Object.fromEntries, so a key such as "__proto__" is
- * kept as a key.
+ * What the caller gave as `axes`, read once, with the request: none (no
+ * `axes`, or undefined), null, or a list whose axes' periods are recorded
+ * by position. A caller changing its axes during the calculation can't
+ * change the result.
  */
-function situationForApiV2(
-  situation: Readonly<JsonObject>,
+type CallerAxes =
+  | { readonly given: "none" }
+  | { readonly given: "null" }
+  | { readonly given: "axes"; readonly periods: CallerAxisPeriods };
+
+/**
+ * The axes as sent, in one pass: each axis through axisForApiV2, with each
+ * axis's caller period recorded. Anything that isn't a list of lists of
+ * axis objects is sent unchanged, for API v2 to refuse.
+ */
+function axesForApiV2(
   axes: unknown,
-  currentYear: number,
-): {
-  readonly year: number;
-  readonly household: JsonObject;
-  readonly axes: unknown;
-} {
-  const years = new Set<number>();
-  const household = Object.fromEntries(
-    Object.entries(situation).map(([collectionName, collection]) => {
+  years: Set<number>,
+): { readonly sent: unknown; readonly periods: CallerAxisPeriods } {
+  if (!Array.isArray(axes)) {
+    return { sent: axes, periods: [] };
+  }
+  const periods: (readonly (CallerAxisPeriod | undefined)[] | undefined)[] = [];
+  const sent = axes.map((group: unknown, groupIndex) => {
+    if (!Array.isArray(group)) {
+      periods.push(undefined);
+      return group;
+    }
+    const groupPeriods: (CallerAxisPeriod | undefined)[] = [];
+    periods.push(groupPeriods);
+    return group.map((axis: unknown, axisIndex) => {
+      if (!isJsonObject(axis)) {
+        groupPeriods.push(undefined);
+        return axis;
+      }
+      const sentAxis = axisForApiV2(
+        axis,
+        `axes[${groupIndex}][${axisIndex}].period`,
+        years,
+      );
+      groupPeriods.push(sentAxis.callerPeriod);
+      return sentAxis.sent;
+    });
+  });
+  return { sent, periods };
+}
+
+/**
+ * How the caller gave a value that the helper sent as a plain value, so
+ * the result can give it back as API v1's /calculate did. /calculate
+ * answered with the caller's own household (less inputs it dropped as
+ * deprecated) and calculated only values keyed by a period, so:
+ * - a plain value (null included) came back exactly as the caller gave it;
+ * - a value keyed by the eternity period came back under that key, with
+ *   its calculated value when /calculate calculated it (a list per axis
+ *   point with axes).
+ * Sim keys every plain value it is sent by the request's year, and with
+ * axes calculates them all.
+ */
+type CallerForm =
+  | { readonly kind: "plain"; readonly value: unknown }
+  | { readonly kind: "eternity"; readonly key: string };
+
+/** The key a value's caller form is filed under. */
+function valuePathKey(
+  collectionName: string,
+  recordName: string,
+  variableName: string,
+): string {
+  return JSON.stringify([collectionName, recordName, variableName]);
+}
+
+/**
+ * A household with each value replaced by `mapValue`'s answer. Collections
+ * and records that aren't objects are kept as they are. Each level is built
+ * with Object.fromEntries, so a key such as "__proto__" is kept as a key.
+ */
+function mapHouseholdValues(
+  household: Readonly<JsonObject>,
+  mapValue: (
+    value: unknown,
+    collectionName: string,
+    recordName: string,
+    variableName: string,
+  ) => unknown,
+): JsonObject {
+  return Object.fromEntries(
+    Object.entries(household).map(([collectionName, collection]) => {
       if (!isJsonObject(collection)) {
         return [collectionName, collection];
       }
@@ -529,11 +643,7 @@ function situationForApiV2(
           const values = Object.fromEntries(
             Object.entries(record).map(([variableName, value]) => [
               variableName,
-              valueForApiV2(
-                value,
-                `${collectionName}.${recordName}.${variableName}`,
-                years,
-              ),
+              mapValue(value, collectionName, recordName, variableName),
             ]),
           );
           return [recordName, values];
@@ -542,7 +652,50 @@ function situationForApiV2(
       return [collectionName, records];
     }),
   );
-  const axesAsSent = axesForApiV2(axes, years);
+}
+
+/**
+ * The situation as API v2's inline request takes it: one year, each value
+ * plain or keyed by months, and the axes without their periods.
+ * `currentYear` is used when neither a value nor an axis names a year.
+ */
+function situationForApiV2(
+  situation: Readonly<JsonObject>,
+  axes: unknown,
+  currentYear: number,
+): {
+  readonly year: number;
+  readonly household: JsonObject;
+  readonly axes: unknown;
+  readonly callerAxes: CallerAxes;
+  readonly callerForms: ReadonlyMap<string, CallerForm>;
+} {
+  const years = new Set<number>();
+  const callerForms = new Map<string, CallerForm>();
+  const household = mapHouseholdValues(
+    situation,
+    (value, collectionName, recordName, variableName) => {
+      const { sent, callerForm } = valueForApiV2(
+        value,
+        `${collectionName}.${recordName}.${variableName}`,
+        years,
+      );
+      if (callerForm !== undefined) {
+        callerForms.set(
+          valuePathKey(collectionName, recordName, variableName),
+          callerForm,
+        );
+      }
+      return sent;
+    },
+  );
+  const { sent: axesAsSent, periods: axisPeriods } = axesForApiV2(axes, years);
+  const callerAxes: CallerAxes =
+    axes === undefined
+      ? { given: "none" }
+      : axes === null
+        ? { given: "null" }
+        : { given: "axes", periods: axisPeriods };
   if (years.size > 1) {
     const namedYears = [...years].sort((first, second) => first - second);
     throw new HouseholdSituationError(
@@ -551,7 +704,214 @@ function situationForApiV2(
     );
   }
   const [onlyYear] = years;
-  return { year: onlyYear ?? currentYear, household, axes: axesAsSent };
+  return {
+    year: onlyYear ?? currentYear,
+    household,
+    axes: axesAsSent,
+    callerAxes,
+    callerForms,
+  };
+}
+
+/**
+ * The calculated household with each value the caller gave plain, or keyed
+ * by the eternity period, given back as /calculate answered it (see
+ * CallerForm). Only a value sim keyed by the request's year alone is
+ * changed; any other is left as sim answered it.
+ */
+function householdInCallersForm(
+  household: JsonObject,
+  callerForms: ReadonlyMap<string, CallerForm>,
+  year: number,
+): JsonObject {
+  if (callerForms.size === 0) {
+    return household;
+  }
+  const yearKey = String(year);
+  return mapHouseholdValues(
+    household,
+    (value, collectionName, recordName, variableName) => {
+      const callerForm = callerForms.get(
+        valuePathKey(collectionName, recordName, variableName),
+      );
+      if (
+        callerForm === undefined ||
+        !isJsonObject(value) ||
+        Object.keys(value).length !== 1 ||
+        !Object.hasOwn(value, yearKey)
+      ) {
+        return value;
+      }
+      return callerForm.kind === "plain"
+        ? callerForm.value
+        : Object.fromEntries([[callerForm.key, value[yearKey]]]);
+    },
+  );
+}
+
+/**
+ * Whether sim's axis is the axis the helper sent, apart from its period.
+ * Sim gives back the axes it was sent, perhaps with their keys in another
+ * order, and writes the request's year into each as its `period`.
+ */
+function isSameAxisApartFromPeriod(
+  answeredAxis: JsonObject,
+  sentAxis: JsonObject,
+): boolean {
+  // API v2 reads a boolean bound or count as the number it stands for.
+  const comparable = (fieldValue: unknown) =>
+    JSON.stringify(
+      typeof fieldValue === "boolean" ? Number(fieldValue) : fieldValue,
+    );
+  const answeredKeys = Object.keys(answeredAxis).filter(
+    (key) => key !== "period",
+  );
+  const sentKeys = Object.keys(sentAxis).filter((key) => key !== "period");
+  return (
+    answeredKeys.length === sentKeys.length &&
+    answeredKeys.every(
+      (key) =>
+        Object.hasOwn(sentAxis, key) &&
+        comparable(answeredAxis[key]) === comparable(sentAxis[key]),
+    )
+  );
+}
+
+/**
+ * A kept axis in the caller's form: the axis as sent (a JSON copy of the
+ * caller's, without its period), with the caller's own period, if any.
+ * Sim's copy isn't used: API v2 may have turned a boolean bound into a
+ * number, and sim wrote its own period.
+ */
+function axisInCallersForm(
+  sentAxis: JsonObject,
+  callerPeriod: CallerAxisPeriod | undefined,
+): JsonObject {
+  if (callerPeriod?.given === true) {
+    return { ...sentAxis, period: callerPeriod.period };
+  }
+  return { ...sentAxis };
+}
+
+/**
+ * Sim's group of axes in the caller's form, if each of its axes is one of
+ * the sent group's, in order (sim may have dropped some); otherwise
+ * undefined.
+ */
+function axisGroupInCallersForm(
+  answeredGroup: readonly unknown[],
+  sentGroup: unknown,
+  callerGroupPeriods: readonly (CallerAxisPeriod | undefined)[] | undefined,
+): unknown[] | undefined {
+  if (!Array.isArray(sentGroup) || callerGroupPeriods === undefined) {
+    return undefined;
+  }
+  const axesInCallersForm: unknown[] = [];
+  let nextSentIndex = 0;
+  for (const answeredAxis of answeredGroup) {
+    if (!isJsonObject(answeredAxis)) {
+      return undefined;
+    }
+    let matchedIndex = -1;
+    for (
+      let sentIndex = nextSentIndex;
+      sentIndex < sentGroup.length;
+      sentIndex += 1
+    ) {
+      const sentAxis: unknown = sentGroup[sentIndex];
+      if (
+        isJsonObject(sentAxis) &&
+        isSameAxisApartFromPeriod(answeredAxis, sentAxis)
+      ) {
+        matchedIndex = sentIndex;
+        break;
+      }
+    }
+    if (matchedIndex === -1) {
+      return undefined;
+    }
+    nextSentIndex = matchedIndex + 1;
+    axesInCallersForm.push(
+      axisInCallersForm(
+        sentGroup[matchedIndex] as JsonObject,
+        callerGroupPeriods[matchedIndex],
+      ),
+    );
+  }
+  return axesInCallersForm;
+}
+
+/**
+ * Sim's axes in the caller's form. Sim, like API v1's /calculate, drops an
+ * axis that names a deprecated variable, and a group left empty; so each of
+ * sim's groups is matched, in order, to the group of the sent axes it came
+ * from, and each kept axis gets the caller's own period back. A group that
+ * matches none is left as sim answered it, with the period sim wrote.
+ */
+function axesInCallersForm(
+  answeredAxes: unknown,
+  sentAxes: unknown,
+  callerPeriods: CallerAxisPeriods,
+): unknown {
+  if (!Array.isArray(answeredAxes) || !Array.isArray(sentAxes)) {
+    return answeredAxes;
+  }
+  let nextSentGroupIndex = 0;
+  return answeredAxes.map((answeredGroup: unknown) => {
+    if (!Array.isArray(answeredGroup)) {
+      return answeredGroup;
+    }
+    for (
+      let sentGroupIndex = nextSentGroupIndex;
+      sentGroupIndex < sentAxes.length;
+      sentGroupIndex += 1
+    ) {
+      const groupInCallersForm = axisGroupInCallersForm(
+        answeredGroup,
+        sentAxes[sentGroupIndex],
+        callerPeriods[sentGroupIndex],
+      );
+      if (groupInCallersForm !== undefined) {
+        nextSentGroupIndex = sentGroupIndex + 1;
+        return groupInCallersForm;
+      }
+    }
+    return answeredGroup;
+  });
+}
+
+/**
+ * The calculated household with `axes` as /calculate answered them:
+ * - the caller gave no `axes` (or undefined): as sim answered;
+ * - the caller's `axes` were null: null, as the caller gave them (they
+ *   were sent as an empty list, so that the household was calculated as
+ *   one with axes, as /calculate did);
+ * - sim kept no axes (it drops axes naming deprecated variables): none;
+ * - otherwise sim's axes, each with the caller's own period.
+ * `sentAxes` are the axes as sent, after JSON serialisation, so they match
+ * what sim was given. Nothing of the caller's is copied by reference.
+ */
+function householdWithAxesInCallersForm(
+  household: JsonObject,
+  callerAxes: CallerAxes,
+  sentAxes: unknown,
+): JsonObject {
+  if (callerAxes.given === "none") {
+    return household;
+  }
+  const householdWithoutAxes = Object.entries(household).filter(
+    ([key]) => key !== "axes",
+  );
+  if (callerAxes.given === "null") {
+    return Object.fromEntries([...householdWithoutAxes, ["axes", null]]);
+  }
+  if (!Object.hasOwn(household, "axes")) {
+    return household;
+  }
+  return Object.fromEntries([
+    ...householdWithoutAxes,
+    ["axes", axesInCallersForm(household.axes, sentAxes, callerAxes.periods)],
+  ]);
 }
 
 /**
@@ -561,24 +921,33 @@ function situationForApiV2(
 function submissionBody(
   request: InlineHouseholdCalculationRequest,
   currentYear: number,
-): JsonObject {
+): {
+  readonly body: JsonObject;
+  readonly year: number;
+  readonly callerAxes: CallerAxes;
+  readonly callerForms: ReadonlyMap<string, CallerForm>;
+} {
   const { axes: situationAxes, ...householdWithoutAxes } = request.household;
-  const { year, household, axes } = situationForApiV2(
+  const { year, household, axes, callerAxes, callerForms } = situationForApiV2(
     householdWithoutAxes,
     situationAxes,
     currentYear,
   );
-  return {
+  const body: JsonObject = {
     country_id: request.country,
     year,
     household,
     ...(request.policy === undefined ? {} : { policy: request.policy }),
-    ...(axes === undefined || axes === null ? {} : { axes }),
+    // API v1's /calculate counted a household with an axes key, even null,
+    // as one with axes. API v2 doesn't pass a null axes on, and sim drops
+    // one, so null is sent as an empty list, which keeps the key.
+    ...(axes === undefined ? {} : { axes: axes === null ? [] : axes }),
     ...(request.addMissingVariables === undefined
       ? {}
       : { add_missing_variables: request.addMissingVariables }),
     ...(request.spm === undefined ? {} : { spm: request.spm }),
   };
+  return { body, year, callerAxes, callerForms };
 }
 
 function refusal(
@@ -1021,12 +1390,27 @@ export function createHouseholdCalculator(
         );
       }
       // Throws HouseholdSituationError before anything is sent.
-      const body = JSON.stringify(
-        submissionBody(request, new Date(now()).getUTCFullYear()),
+      const { body, year, callerAxes, callerForms } = submissionBody(
+        request,
+        new Date(now()).getUTCFullYear(),
       );
       const deadline = now() + timeLimitMilliseconds;
-      const submitted = await submit(body, deadline, signal);
-      return readUntilFinished(submitted, deadline, signal);
+      const bodyText = JSON.stringify(body);
+      // The axes exactly as sent (after JSON serialisation), to match
+      // against those sim gives back; axes JSON can't hold aren't sent.
+      const serialisedAxes = JSON.stringify(body.axes);
+      const sentAxes: unknown =
+        serialisedAxes === undefined ? undefined : JSON.parse(serialisedAxes);
+      const submitted = await submit(bodyText, deadline, signal);
+      const calculated = await readUntilFinished(submitted, deadline, signal);
+      return {
+        ...calculated,
+        household: householdWithAxesInCallersForm(
+          householdInCallersForm(calculated.household, callerForms, year),
+          callerAxes,
+          sentAxes,
+        ),
+      };
     },
   };
 }
