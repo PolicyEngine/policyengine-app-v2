@@ -1,9 +1,9 @@
 // The dashboard API's four operations, each checked and turned into what it
-// asks of API v1 (the Public API): the one request it stands for, or for a
+// asks of the back end: the one API v1 request it stands for, or for a
 // household calculation, the household the website's server calculates
-// through /v2/household-calculations. Dashboards see only these shapes,
-// never API v1's paths, so API v1 can change its routes without a change to
-// any dashboard.
+// through API v2's /v2/household-calculations. Dashboards see only these
+// shapes, never the back end's paths, so its routes can change without a
+// change to any dashboard.
 
 import type {
   InlineHouseholdCalculationRequest,

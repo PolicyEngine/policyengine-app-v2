@@ -1,7 +1,7 @@
-// Turns a household calculation on API v1's /v2/household-calculations into
-// the answer POST /{country}/calculate gave, so the dashboards that call
-// POST /api/household/calculate get the same envelope, {status, message,
-// result}, and the same status for each outcome of a calculation.
+// Turns a household calculation on API v2's /v2/household-calculations into
+// the answer API v1's POST /{country}/calculate gave, so the dashboards that
+// call POST /api/household/calculate get the same envelope, {status,
+// message, result}, and the same status for each outcome of a calculation.
 
 import {
   HouseholdCalculationFailedError,
@@ -19,8 +19,8 @@ import {
   NO_ANSWER_IDS,
   OBSERVABILITY_ID_HEADER,
   REQUEST_ID_HEADER,
-  type ApiV1AnswerIds,
-} from "@/lib/publicApi/apiV1AnswerIds";
+  type ApiV2AnswerIds,
+} from "@/lib/publicApi/apiV2AnswerIds";
 
 export interface HouseholdCalculationAnswerOptions {
   /** The browser's request: the calculation stops when its signal aborts. */
@@ -29,12 +29,12 @@ export interface HouseholdCalculationAnswerOptions {
   readonly responseHeaders?: HeadersInit;
   readonly logger?: Pick<ForwardingLogger, "error">;
   /**
-   * The IDs of API v1's answer to the calculation's submission, which a
+   * The IDs of API v2's answer to the calculation's submission, which a
    * calculated household's or a failed calculation's answer carries, as
    * /calculate's answer carried those of the request that ran it. Neither
    * is sent without it.
    */
-  readonly submissionAnswerIds?: () => ApiV1AnswerIds;
+  readonly submissionAnswerIds?: () => ApiV2AnswerIds;
 }
 
 /**
@@ -76,8 +76,11 @@ function streamedText(text: string): ReadableStream<Uint8Array> {
   });
 }
 
-/** One of API v1's own answers, rebuilt; unlike errorResponse, unmarked. */
-function apiV1Answer(
+/**
+ * An answer reporting an outcome API v2 decided, in /calculate's shape;
+ * unlike errorResponse's, not marked as the route's own error.
+ */
+function unmarkedAnswer(
   statusCode: number,
   body: Record<string, unknown>,
   responseHeaders: HeadersInit | undefined,
@@ -95,10 +98,10 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The headers given, with API v1's answer IDs that are known. */
+/** The headers given, with API v2's answer IDs that are known. */
 function withAnswerIds(
   responseHeaders: HeadersInit | undefined,
-  answerIds: ApiV1AnswerIds,
+  answerIds: ApiV2AnswerIds,
 ): Headers {
   const headers = new Headers(responseHeaders);
   if (answerIds.requestId !== null) {
@@ -142,7 +145,7 @@ function failedAnswer(
           ? []
           : [failure.spmError]
         : failure.inputErrors;
-    return apiV1Answer(
+    return unmarkedAnswer(
       400,
       {
         status: "error",
@@ -156,7 +159,7 @@ function failedAnswer(
   logger.error(
     `Household calculation ${failure.calculationId} failed (code ${failure.code ?? "none"}): ${failure.message}`,
   );
-  return apiV1Answer(
+  return unmarkedAnswer(
     500,
     {
       status: "error",
@@ -169,12 +172,12 @@ function failedAnswer(
 }
 
 /**
- * API v1's refusal, as /calculate would have given it: its status, message
- * and `errors`, except that a household API v1 refuses as invalid (422)
- * answers 400, as /calculate did. The route answers for API v1 itself, as
- * the forwarder did, when API v1's answer can't be read (a success status),
- * is a redirect, or isn't API v1's JSON, such as a load balancer's error;
- * and when API v1 refuses to read a calculation it accepted, which no
+ * API v2's refusal, as /calculate would have given it: its status, message
+ * and `errors`, except that a household API v2 refuses as invalid (422)
+ * answers 400, as /calculate did. The route answers for API v2 itself, as
+ * the forwarder did, when API v2's answer can't be read (a success status),
+ * is a redirect, or isn't API v2's JSON, such as a load balancer's error;
+ * and when API v2 refuses to read a calculation it accepted, which no
  * fault of the caller's explains, except for a rate limit.
  */
 function refusedAnswer(
@@ -185,21 +188,21 @@ function refusedAnswer(
   const requestDescription = `HTTP ${refusal.statusCode}, request ${refusal.requestId ?? "unknown"}`;
   if (refusal.statusCode < 300) {
     logger.error(
-      `API v1's answer for a household calculation could not be read (${requestDescription}): ${refusal.message}`,
+      `API v2's answer for a household calculation could not be read (${requestDescription}): ${refusal.message}`,
     );
     return errorResponse(
       502,
-      "API v1's answer could not be read.",
+      "API v2's answer could not be read.",
       responseHeaders,
     );
   }
   if (refusal.statusCode < 400) {
     logger.error(
-      `API v1 answered a household calculation with a redirect (${requestDescription}).`,
+      `API v2 answered a household calculation with a redirect (${requestDescription}).`,
     );
     return errorResponse(
       502,
-      "API v1 answered with a redirect.",
+      "API v2 answered with a redirect.",
       responseHeaders,
     );
   }
@@ -209,17 +212,17 @@ function refusedAnswer(
     refusal.statusCode !== 429
   ) {
     logger.error(
-      `API v1 refused to read household calculation ${refusal.calculationId} (${requestDescription}): ${refusal.message}`,
+      `API v2 refused to read household calculation ${refusal.calculationId} (${requestDescription}): ${refusal.message}`,
     );
     return errorResponse(
       502,
-      "API v1 could not read the household calculation it accepted.",
+      "API v2 could not read the household calculation it accepted.",
       responseHeaders,
     );
   }
   if (refusal.statusCode >= 500) {
     logger.error(
-      `API v1 answered a household calculation with ${requestDescription}: ${refusal.message}`,
+      `API v2 answered a household calculation with ${requestDescription}: ${refusal.message}`,
     );
   }
 
@@ -231,7 +234,7 @@ function refusedAnswer(
     return errorResponse(refusal.statusCode, refusal.message, headers);
   }
   const errors = refusal.body.errors;
-  return apiV1Answer(
+  return unmarkedAnswer(
     refusal.statusCode === 422 ? 400 : refusal.statusCode,
     {
       status: "error",
@@ -294,7 +297,7 @@ export async function householdCalculationAnswer(
       // a lost answer while reading it.
       if (error.reason === "answer_lost") {
         logger.error(
-          `API v1's answer for a household calculation was lost: ${error.message}`,
+          `API v2's answer for a household calculation was lost: ${error.message}`,
         );
       }
       return errorResponse(error.statusCode, error.message, responseHeaders);
@@ -309,7 +312,7 @@ export async function householdCalculationAnswer(
       responseHeaders,
     );
   }
-  return apiV1Answer(
+  return unmarkedAnswer(
     200,
     calculatedAnswer(calculated),
     submissionAnswerHeaders(),

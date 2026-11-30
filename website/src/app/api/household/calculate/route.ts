@@ -1,9 +1,9 @@
 // POST /api/household/calculate {country, household, policy?}
-// -> API v1's POST /v2/household-calculations, then
+// -> API v2's POST /v2/household-calculations, then
 // GET /v2/household-calculations/{calculation_id} until the calculation
 // finishes. The answer has the envelope API v1's POST /{country}/calculate
 // gave, {status, message, result}, and the same status for each outcome of
-// a calculation, so the dashboards need no change. API v1 keeps the
+// a calculation, so the dashboards need no change. API v2 keeps the
 // calculation as a household job only: no stored household or policy.
 
 import { errorResponse } from "@policyengine/public-api-forwarding";
@@ -20,7 +20,8 @@ import { websiteHouseholdCalculation } from "@/lib/publicApi/householdCalculator
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // A household with many people, several years or a variation chart can take
-// minutes, and a submission may first wait for an API v1 instance to start.
+// minutes, and a submission may first wait for an instance of the back
+// end to start.
 // The route may run for 800 s, Vercel Pro's limit on Fluid compute: reading
 // the request, the helper's 10-minute limit on a calculation
 // (HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS), up to about 80 s after it
