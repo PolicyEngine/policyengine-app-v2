@@ -10,6 +10,8 @@ import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWide
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 import {
   DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
   MEASURED_RUN_EXPECTED_MS,
   MEASURED_RUN_P90_MS,
   MEASURED_SIMULATING_RESPONSE_FIELDS,
@@ -811,6 +813,30 @@ describe('SocietyWideCalcStrategy', () => {
 
       // Then
       expect(result.progress).toBe(0);
+    });
+
+    it('given a stale start then the first poll with the server’s time starts inside its stage', () => {
+      // Given - a saved request time an hour old; the answer that submitted the job had no server times
+      const staleStart = requestedBeforeAnswer(60 * 60_000);
+      const submittingPoll = strategy.transformResponseWithMetadata(
+        mockSocietyWideComputingResponse(),
+        staleStart,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next answer has a measured queued stage, 2 s in
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_QUEUED_RESPONSE_FIELDS },
+        staleStart,
+        'us',
+        { estimateByRegion: true },
+        submittingPoll
+      );
+
+      // Then - not the hour's 95% by the browser's clock
+      expect(result.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
     });
 
     it('given estimateByRegion and a measured plan then the run stage carries its times by the browser clock', () => {

@@ -22,6 +22,8 @@ import {
 } from '@/tests/fixtures/libs/calculations/polledRunMocks';
 import {
   DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
   MEASURED_SIMULATING_RESPONSE_FIELDS,
   MEASURED_STAGE_EXPECTED_MS,
   MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
@@ -111,6 +113,40 @@ describe('pollRun', () => {
 
     // Then
     expect(run.runStage?.submittedAt).toBe(STARTED_AT + 1_000 - 150_000);
+  });
+
+  describe('given a run that waits for the server’s time', () => {
+    const WAITING_OPTIONS = { ...POLL_OPTIONS, waitsForServerTime: true };
+
+    /** The answer that submits the job, arriving 20 s after the request. */
+    const slowSubmittingAnswer = async () => {
+      vi.setSystemTime(STARTED_AT + 20_000);
+      return QUEUED_RESPONSE;
+    };
+
+    test('then an answer without the server’s time gives no progress', async () => {
+      // When
+      const run = await pollRun(slowSubmittingAnswer, undefined, WAITING_OPTIONS);
+
+      // Then
+      expect(run.progress).toBe(0);
+    });
+
+    test('then the first answer with it starts inside its stage', async () => {
+      // Given
+      const submitted = await pollRun(slowSubmittingAnswer, undefined, WAITING_OPTIONS);
+      vi.setSystemTime(STARTED_AT + 22_000);
+
+      // When - a measured queued stage, 2 s in
+      const run = await pollRun(
+        async () => ({ ...QUEUED_RESPONSE, ...MEASURED_QUEUED_RESPONSE_FIELDS }),
+        submitted,
+        WAITING_OPTIONS
+      );
+
+      // Then - not the browser clock's 17% for the 20 s before
+      expect(run.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
+    });
   });
 
   test('given a reported stage then the clock is held inside it', async () => {

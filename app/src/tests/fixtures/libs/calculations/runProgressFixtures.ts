@@ -82,6 +82,22 @@ export const MEASURED_SIMULATING_RESPONSE_FIELDS = {
 };
 
 /**
+ * A measured plan's queued stage on an answer 2 s after the job's
+ * submission: 0–4%, typically 10 s. The bar there is 4 × (2 / 10 × 85) / 95.
+ */
+export const MEASURED_QUEUED_RESPONSE_FIELDS = {
+  stage: 'queued',
+  progress: 0,
+  progress_max: 4,
+  elapsed_seconds: 2,
+  stage_elapsed_seconds: 2,
+  stage_expected_seconds: 10,
+  expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+  expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+};
+export const MEASURED_QUEUED_PROGRESS_AFTER_2_S = 0.72;
+
+/**
  * A default progress plan's running stage on the same answer: the fixed
  * stage percents and the server's elapsed times, with no expected durations.
  */

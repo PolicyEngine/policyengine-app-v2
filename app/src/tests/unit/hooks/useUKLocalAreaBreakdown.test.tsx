@@ -26,6 +26,10 @@ import {
   UK_BREAKDOWN_REQUEST,
 } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
 import {
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
+import {
   hideBrowserTab,
   restoreBrowserTabTracking,
 } from '@/tests/fixtures/libs/queries/browserTabMocks';
@@ -137,6 +141,28 @@ describe('useUKLocalAreaBreakdown', () => {
     // Then
     await waitFor(() => expect(result.current.stage).toBe('loading_data'));
     expect(result.current.progress).toBeUndefined();
+  });
+
+  test('given the answer that submits the run arrives slowly then the first timed poll starts inside its stage', async () => {
+    // Given - the submitting answer takes 20 s and has no server times
+    mockFetchLocalAreaBreakdown
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 20_000);
+        return QUEUED_RESPONSE;
+      })
+      .mockResolvedValue({ ...QUEUED_RESPONSE, ...MEASURED_QUEUED_RESPONSE_FIELDS });
+    const { result } = renderHook(() => useUKLocalAreaBreakdown(UK_BREAKDOWN_REQUEST), {
+      wrapper: wrapperFor(createQueryClient()),
+    });
+    act(() => result.current.start());
+    await waitFor(() => expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(1));
+
+    // When - the next poll has a measured queued stage, 2 s in
+    await act(() => vi.advanceTimersByTimeAsync(BREAKDOWN_POLL_INTERVAL_MS));
+
+    // Then - not the browser clock's value for the 20 s before
+    await waitFor(() => expect(result.current.progress).toBeDefined());
+    expect(result.current.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
   });
 
   test('given the run fails then the status is error and retry sends the request again', async () => {
