@@ -272,6 +272,21 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 });
 
 describe("FlagshipReportPage on the v2 routes, a budget window's report", () => {
+  /** A window run started again: a new run, every year waiting. */
+  const NEW_WINDOW_RUN_ID = '6b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0e';
+  const windowStartedAgain = () =>
+    v2BudgetWindowReport({
+      status: 'pending',
+      run: v2BudgetWindowRun({
+        id: NEW_WINDOW_RUN_ID,
+        status: 'pending',
+        started_at: null,
+        years: [2026, 2027, 2028].map((year) =>
+          v2BudgetWindowYear(year, { status: 'pending', started_at: null, completed_at: null })
+        ),
+      }),
+    });
+
   const windowReportPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
   /** Each year read, as [year, run ID]. */
   const yearReads = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
@@ -395,7 +410,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
       '/v2/reports': () => {
-        windowRead = v2BudgetWindowReport();
+        windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
     });
@@ -411,8 +426,8 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // When
     await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
 
-    // Then
-    expect(await screen.findByText('Calculating 2027')).toBeInTheDocument();
+    // Then: the whole window runs again, its first year included
+    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
     expect(await submittedBodies(fetchStub)).toEqual([
       {
         kind: 'budget_window',
@@ -424,6 +439,65 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         reform: { policy_id: V2_REFORM_POLICY_ID },
       },
     ]);
+  });
+
+  test('given a window whose first year failed then trying again submits the window again', async () => {
+    // Given
+    const user = userEvent.setup();
+    let windowRead = v2BudgetWindowReport({
+      status: 'failed',
+      run: v2BudgetWindowRun({
+        status: 'failed',
+        error_message: 'The first year failed',
+        years: [
+          v2BudgetWindowYear(2026, { status: 'failed', error_message: 'The first year failed' }),
+          v2BudgetWindowYear(2027, { status: 'failed', error_message: null }),
+          v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+        ],
+      }),
+    });
+    const fetchStub = stubPublicApiFetch({
+      ...budgetWindowPageRoutes(() => windowRead),
+      '/v2/reports': () => {
+        windowRead = windowStartedAgain();
+        return jsonResponse(v2ItemEnvelope(windowRead), 201);
+      },
+    });
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
+
+  test("given the first year's result cannot be read then it says the report could not be loaded, and trying again reads it again", async () => {
+    // Given
+    const user = userEvent.setup();
+    let yearReadsAnswered = 0;
+    const routes = budgetWindowPageRoutes(() => v2BudgetWindowReport());
+    stubPublicApiFetch({
+      ...routes,
+      [windowReportPath]: (url: URL) => {
+        if (url.searchParams.has('year')) {
+          yearReadsAnswered += 1;
+          if (yearReadsAnswered === 1) {
+            return jsonResponse(v2ErrorBody('Not found'), 404);
+          }
+        }
+        return routes[windowReportPath](url);
+      },
+    });
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // When
+    expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByText('People gaining income')).toBeInTheDocument();
   });
 
   test('given a budget window with no run then it says it has not been calculated', async () => {

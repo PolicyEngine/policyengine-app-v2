@@ -43,6 +43,20 @@ const COMPARISON = {
   reformPolicyId: V2_REFORM_POLICY_ID,
 };
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
+/** A window run started again: a new run, every year waiting. */
+const NEW_WINDOW_RUN_ID = '6b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0e';
+const windowStartedAgain = () =>
+  v2BudgetWindowReport({
+    status: 'pending',
+    run: v2BudgetWindowRun({
+      id: NEW_WINDOW_RUN_ID,
+      status: 'pending',
+      started_at: null,
+      years: [2026, 2027, 2028].map((year) =>
+        v2BudgetWindowYear(year, { status: 'pending', started_at: null, completed_at: null })
+      ),
+    }),
+  });
 
 /**
  * Wraps a hook in a query client and, when given, the routes the shown
@@ -190,6 +204,38 @@ describe('useV2Report', () => {
     expect(reads).toBe(1);
   });
 
+  test('given a failed window with a year still running then it is read again until that year finishes', async () => {
+    // Given: 2028 failed, which fails the window, while 2026 still ran
+    let reads = 0;
+    const windowRead = (firstYearStatus: 'running' | 'succeeded') =>
+      v2BudgetWindowReport({
+        status: 'failed',
+        run: v2BudgetWindowRun({
+          status: 'failed',
+          error_message: '2028 failed',
+          years: [
+            v2BudgetWindowYear(2026, { status: firstYearStatus }),
+            v2BudgetWindowYear(2027),
+            v2BudgetWindowYear(2028, { status: 'failed', error_message: '2028 failed' }),
+          ],
+        }),
+      });
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => {
+        reads += 1;
+        return jsonResponse(v2ItemEnvelope(windowRead(reads === 1 ? 'running' : 'succeeded')));
+      },
+    });
+
+    // When
+    renderHook(() => useV2Report('us', V2_BUDGET_WINDOW_REPORT_ID, { pollIntervalMs: 10 }), {
+      wrapper: wrapperFor(),
+    });
+
+    // Then
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
   test('given a budget-window report then it is read as one, not taken for a missing report', async () => {
     // Given
     stubPublicApiFetch({
@@ -266,6 +312,39 @@ describe('useV2WindowYearEconomies', () => {
     expect(result.current['2027']?.status).toBe('pending');
     expect(result.current['2028']?.status).toBe('pending');
     expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  test('given a finished year whose result cannot be read then it says the read failed, and trying again reads it again', async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => {
+        reads += 1;
+        return reads === 1
+          ? jsonResponse({ status: 'error', message: 'Not found' }, 404)
+          : jsonResponse(v2ItemEnvelope(v2EconomyReport({ id: V2_BUDGET_WINDOW_REPORT_ID })));
+      },
+    });
+    const retryWindow = vi.fn();
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window: v2BudgetWindowReport(),
+          years: ['2026'],
+          retryWindow,
+        }),
+      { wrapper: wrapperFor() }
+    );
+    await waitFor(() => expect(result.current['2026']?.readError).toBeTruthy());
+
+    // When
+    act(() => result.current['2026']?.retry());
+
+    // Then
+    await waitFor(() => expect(result.current['2026']?.status).toBe('complete'));
+    expect(result.current['2026']?.readError).toBeNull();
+    expect(retryWindow).not.toHaveBeenCalled();
   });
 
   test("given a failed year then it shows that year's error, reads nothing, and trying again retries the window", async () => {
@@ -410,7 +489,7 @@ describe('trying failed v2 reports again', () => {
     const fetchStub = stubPublicApiFetch({
       [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(windowRead)),
       '/v2/reports': () => {
-        windowRead = v2BudgetWindowReport();
+        windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
     });
