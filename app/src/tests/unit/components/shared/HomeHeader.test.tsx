@@ -27,6 +27,7 @@ const CALCULATOR_URL = 'https://app.policyengine.org';
 // that work for any household under current law, by label.
 const US_TOOLS_ROWS = [
   'PolicyEngine app',
+  'ACA calculator',
   'CliffWatch',
   'Coverage Compass',
   'GiveCalc',
@@ -146,6 +147,21 @@ describe('HeaderNavigation', () => {
       // Then
       const researchLink = screen.getByRole('link', { name: /research/i });
       expect(researchLink).toHaveAttribute('href', `${WEBSITE_URL}/uk/research`);
+    });
+
+    test('given calculator mode then the About menu links to the website users page', async () => {
+      // Given
+      const user = userEvent.setup();
+      renderWithCountry(<HeaderNavigation />, TEST_COUNTRIES.US, '/us', 'calculator');
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'About' }));
+
+      // Then
+      expect(screen.getByRole('link', { name: 'Who uses PolicyEngine' })).toHaveAttribute(
+        'href',
+        `${WEBSITE_URL}/us/users`
+      );
     });
 
     test('given calculator mode then donate link uses absolute URL', () => {

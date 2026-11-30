@@ -155,7 +155,7 @@ export class CalcOrchestrator {
     year: string,
     recordReportErrors = false
   ): void {
-    const { queryKey, queryFn, refetchInterval } = queryOptions;
+    const { queryKey, queryFn, refetchInterval, refetchIntervalInBackground } = queryOptions;
 
     // SAFETY CHECK: Should never happen since household returns 'complete' immediately
     if (refetchInterval === false) {
@@ -176,6 +176,8 @@ export class CalcOrchestrator {
       refetchInterval: (typeof refetchInterval === 'function'
         ? refetchInterval
         : refetchInterval) as any, // Type assertion needed for QueryObserver
+      // From calculationQueries: polling goes on while the tab is hidden.
+      refetchIntervalInBackground,
     });
 
     // Subscribe to updates
@@ -257,12 +259,18 @@ export class CalcOrchestrator {
   private buildMetadata(config: CalcStartConfig): CalcMetadata {
     const populationType = config.simulations.simulation1.populationType || 'geography';
     const calcType = populationType === 'household' ? 'household' : 'societyWide';
+    const now = Date.now();
 
     return {
       calcId: config.calcId,
       calcType,
       targetType: config.targetType,
-      startedAt: Date.now(),
+      // A run resumed on a later visit keeps its first request's clock; one
+      // stamped ahead of this browser's clock starts now.
+      startedAt:
+        typeof config.startedAt === 'number' && Number.isFinite(config.startedAt)
+          ? Math.min(config.startedAt, now)
+          : now,
       reportId: config.reportId, // Pass through parent report ID for household sim-level calcs
     };
   }
