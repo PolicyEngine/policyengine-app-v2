@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   budgetWindowRequest,
@@ -166,8 +167,15 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
  * shares. Nothing is read without one. Trying a failed window again
  * submits its own comparison and years again: API v2 finds the same
  * report and, as its run failed, starts a new run, which the page then
- * shows. A failed submission is not sent again; the failure still shows.
- * A window that could not be read is read again.
+ * shows. An answer naming another report (one whose key changed, say on
+ * a dataset another release made the default) is not the page's window,
+ * so the failure still shows, as it does when the submission fails,
+ * which is not sent again. A window that could not be read is read again.
+ *
+ * `isFetching` is true only while trying again, or reading a window
+ * nothing has been read of: the views show those as calculating, and a
+ * failed window read again while its started years finish (see
+ * isV2ReportCalculating) still shows its failure.
  */
 export function useV2BudgetWindow(
   countryId: string,
@@ -175,6 +183,7 @@ export function useV2BudgetWindow(
   { enabled }: { enabled: boolean }
 ) {
   const queryClient = useQueryClient();
+  const [submitting, setSubmitting] = useState(false);
   const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
     ...v2ReportQuery(countryId, windowReportId ?? ''),
     enabled: enabled && !!windowReportId,
@@ -190,22 +199,27 @@ export function useV2BudgetWindow(
     if (!request) {
       return query.refetch();
     }
-    // A read still under way on the same key would be answered instead of
-    // the submission.
-    await queryClient.cancelQueries({ queryKey });
+    setSubmitting(true);
     try {
-      return await queryClient.fetchQuery({
-        queryKey,
-        queryFn: () => submitV2BudgetWindowReport(request),
-        staleTime: 0,
-        retry: false,
-      });
+      const submitted = await submitV2BudgetWindowReport(request);
+      if (submitted.id === windowReportId) {
+        // A read under way would answer the failed run over the new one.
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData<V2ReportItem>(queryKey, submitted);
+      }
+      return submitted;
     } catch {
       // The failed window still shows, with its retry.
       return undefined;
+    } finally {
+      setSubmitting(false);
     }
   };
-  return { ...query, refetch };
+  return {
+    ...query,
+    isFetching: submitting || (query.isFetching && query.data === undefined),
+    refetch,
+  };
 }
 
 /** One year of a budget window's report, as the page shows it. */
@@ -214,6 +228,8 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   state: V2EconomyReportState | undefined;
   /** Why the year's result could not be read, when its run succeeded but the read failed. */
   readError: Error | null;
+  /** Reads the year again, or tries the window again; answers when done. */
+  retry: () => unknown;
 }
 
 /**
@@ -234,7 +250,7 @@ export function useV2WindowYearEconomies({
   countryId: string;
   window: V2BudgetWindowReportItem | undefined;
   years: string[];
-  retryWindow: () => void;
+  retryWindow: () => unknown;
 }): Record<string, V2WindowYearEconomy> {
   const runId = windowReport?.run?.id ?? null;
   const results = useQueries({
@@ -273,13 +289,7 @@ export function useV2WindowYearEconomies({
           startedAt: Number.isFinite(startedAt) ? startedAt : undefined,
           state,
           readError,
-          retry: () => {
-            if (unread) {
-              void query.refetch();
-            } else {
-              retryWindow();
-            }
-          },
+          retry: () => (unread ? query.refetch() : retryWindow()),
         },
       ];
     })

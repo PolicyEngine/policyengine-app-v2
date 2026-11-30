@@ -342,7 +342,9 @@ describe('useV2WindowYearEconomies', () => {
     await waitFor(() => expect(result.current['2026']?.readError).toBeTruthy());
 
     // When
-    act(() => result.current['2026']?.retry());
+    await act(async () => {
+      await result.current['2026']?.retry();
+    });
 
     // Then
     await waitFor(() => expect(result.current['2026']?.status).toBe('complete'));

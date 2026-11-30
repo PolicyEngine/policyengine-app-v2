@@ -177,17 +177,17 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const readYears = windowReport
     ? [...new Set([year, ...(allYears ? windowYears : [shownYear])])].filter(Boolean)
     : [];
+  // Trying a failed window (or one of its years) again submits it again: its years run again.
+  const retryWindow = () => budgetWindowQuery.refetch();
   const yearEconomies = useV2WindowYearEconomies({
     countryId,
     window: windowReport,
     years: readYears,
-    retryWindow: () => void budgetWindowQuery.refetch(),
+    retryWindow,
   });
   // The page's own year: an economy report's, or a budget window's first.
   const firstYear = windowReport ? yearEconomies[year] : undefined;
   const state = windowReport ? firstYear?.state : reportRead.state;
-  // Trying a failed window again submits it again: its years run again.
-  const retryWindow = windowReport ? () => budgetWindowQuery.refetch() : undefined;
 
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
@@ -247,7 +247,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
         <ReportCalculationError
           message={state.message}
           scope={scopeLabel}
-          onRetry={retryWindow}
+          onRetry={windowReport ? retryWindow : undefined}
           // The reform comes back as a draft to edit; without it, Build starts blank.
           onEdit={
             meta?.provisions.length
@@ -302,7 +302,14 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const selectView = (next: string) => setView(next);
   const yearPending =
     otherYear && yearEconomy?.status !== 'complete' ? (
-      yearEconomy?.status === 'error' ? (
+      yearEconomy?.readError ? (
+        <ErrorState
+          compact
+          title={`Could not load ${reportYearLabel(shownYear, countryId)}`}
+          description={yearEconomy.readError.message}
+          onRetry={yearEconomy.retry}
+        />
+      ) : yearEconomy?.status === 'error' ? (
         <ErrorState
           compact
           title={`Could not calculate ${reportYearLabel(shownYear, countryId)}`}

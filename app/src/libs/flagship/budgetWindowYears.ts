@@ -69,11 +69,17 @@ const yearStatus = (economy: Pick<ReportYearEconomy, 'status'>): YearStatus =>
 export function v2WindowYearStatuses(
   windowReport: V2BudgetWindowReportItem,
   windowYears: readonly string[],
-  yearEconomies: Readonly<Record<string, Pick<ReportYearEconomy, 'status'> | undefined>>
+  yearEconomies: Readonly<
+    Record<string, (Pick<ReportYearEconomy, 'status'> & { readError?: Error | null }) | undefined>
+  >
 ): Record<string, YearStatus> {
   return Object.fromEntries(
     windowYears.map((windowYear): [string, YearStatus] => {
       const economy = yearEconomies[windowYear];
+      // A year whose result could not be read was calculated: only the read failed.
+      if (economy?.readError) {
+        return [windowYear, 'done'];
+      }
       if (economy) {
         return [windowYear, yearStatus(economy)];
       }
