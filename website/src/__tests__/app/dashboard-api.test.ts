@@ -36,6 +36,15 @@ const HOUSEHOLD = {
     your_household: { members: ["you"], household_net_income: { 2026: null } },
   },
 };
+// HOUSEHOLD as the helper sends it to API v2: the one year its values name,
+// and the values without their period.
+const HOUSEHOLD_YEAR = 2026;
+const HOUSEHOLD_AS_SENT = {
+  people: { you: { age: 40 } },
+  households: {
+    your_household: { members: ["you"], household_net_income: null },
+  },
+};
 const CALCULATED_HOUSEHOLD = {
   people: { you: { age: { 2026: 40 } } },
   households: {
@@ -362,7 +371,11 @@ describe("POST /api/household/calculate", () => {
     expect(publicApiCall(0)).toMatchObject({
       url: SUBMISSION_URL,
       method: "POST",
-      body: { country_id: "us", household: HOUSEHOLD },
+      body: {
+        country_id: "us",
+        year: HOUSEHOLD_YEAR,
+        household: HOUSEHOLD_AS_SENT,
+      },
     });
     for (const readIndex of [1, 2]) {
       expect(publicApiCall(readIndex)).toMatchObject({
@@ -389,7 +402,8 @@ describe("POST /api/household/calculate", () => {
     expect(response.status).toBe(200);
     expect(publicApiCall(0).body).toEqual({
       country_id: "us",
-      household: HOUSEHOLD,
+      year: HOUSEHOLD_YEAR,
+      household: HOUSEHOLD_AS_SENT,
       policy: REFORM_PARAMETERS,
     });
   });
@@ -406,7 +420,8 @@ describe("POST /api/household/calculate", () => {
     // Then
     expect(publicApiCall(0).body).toEqual({
       country_id: "uk",
-      household: HOUSEHOLD,
+      year: HOUSEHOLD_YEAR,
+      household: HOUSEHOLD_AS_SENT,
     });
   });
 
