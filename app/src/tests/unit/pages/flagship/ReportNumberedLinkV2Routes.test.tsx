@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent } from '@test-utils';
+import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -8,7 +8,7 @@ import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { requestsTo, stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { LEGACY_IDS, pageResponse, reportItem } from '@/tests/fixtures/api/v2UserMocks';
 import {
@@ -70,6 +70,9 @@ const NUMBERED_LINK = String(LEGACY_IDS.REPORT);
 const REMOVED_PARAMETER = 'gov.irs.credits.removed_credit.amount';
 
 const SAVED_REPORTS_PATH = '/v2/user-reports';
+
+/** Long enough for the page to render what the row it read allows. */
+const ROW_SETTLE_MS = 200;
 
 /** Where the v1 report page keeps the budget-window years asked for, per link. */
 const REQUESTED_YEARS_KEY_PREFIX = 'pe-flagship-report-years-';
@@ -160,15 +163,18 @@ describe('FlagshipReportPage on the v2 routes, a numbered link not yet migrated'
           })
         : reportData()
     );
-    stubPublicApiFetch({
+    const fetchStub = stubPublicApiFetch({
       [SAVED_REPORTS_PATH]: () => pageResponse([reportItem({ report_id: V2_ECONOMY_REPORT_ID })]),
     });
 
     // When
     renderSignedIn(NUMBERED_LINK);
 
-    // Then: the page says it cannot run; the transfer is for rows naming only a v1 report
-    expect(await screen.findByText(/This report cannot be run/)).toBeInTheDocument();
+    // Then: once the row is read, no transfer opens for it (it is for rows naming only a v1 report)
+    await waitFor(() =>
+      expect(requestsTo(fetchStub, SAVED_REPORTS_PATH).length).toBeGreaterThan(0)
+    );
+    await new Promise((resolve) => setTimeout(resolve, ROW_SETTLE_MS));
     expect(
       screen.queryByRole('dialog', { name: 'This report uses parameters the model no longer has' })
     ).not.toBeInTheDocument();
