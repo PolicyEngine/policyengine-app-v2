@@ -1,15 +1,16 @@
 /**
  * The other v2 reports of one comparison, found again by what it compares.
  *
- * A v3 report on the v2 routes is a v2 economy report for its year. Its
- * budget window is a second report, a budget-window report of the same
- * comparison (the same two policies in the same region) over the window's
- * years, and each other year of the window the reader opens is an economy
- * report of its own. API v1 cannot find a report by what it
- * compares, and a saved report's `/v2/user-reports` row names only one
- * report, so this page session keeps the reports it submitted or read,
- * keyed by the comparison: a budget window or a year opened again reads
- * the same report instead of submitting another. A browser record keeps
+ * An app v3 report on the v2 routes is an API v2 economy report for its
+ * year. Its budget window is a second report, a budget-window report of
+ * the same comparison (the same two policies in the same region) over the
+ * window's years, and each other year of the window the reader opens is
+ * an economy report of its own. Submitted again, API v2 finds such a
+ * report by what it compares and joins its run, unless that run failed or
+ * a newer release runs; a saved report's `/v2/user-reports` row names
+ * only one report. So this page session keeps the reports it submitted or
+ * read, keyed by the comparison: a budget window or a year opened again
+ * reads the same report instead of submitting it again. A browser record keeps
  * its budget window's report itself (`budgetWindowReportId`), and the
  * report page its other years: a lookup is given what was kept, which
  * counts until this session has a report of its own for the comparison,

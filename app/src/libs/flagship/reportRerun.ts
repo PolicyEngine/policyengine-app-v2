@@ -150,7 +150,7 @@ async function v2RerunSettings(
     }
     summary = null;
   }
-  // A household report has no region; v3's records name economy reports and windows.
+  // A household report has no region; app v3's records name economy reports and windows.
   const regionCode = summary && summary.kind !== 'household' ? summary.region_code : undefined;
   const baselinePolicyId = summary?.baseline_simulation?.policy_id ?? undefined;
   const year = Number(report.year) || (summary ? v2ReportYear(summary) : undefined);

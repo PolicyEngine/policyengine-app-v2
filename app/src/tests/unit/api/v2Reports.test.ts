@@ -186,7 +186,7 @@ describe('fetchV2Report', () => {
     ).toBe(V2_REPORT_RUN_ID);
   });
 
-  test('given no run ID then it reads the report as API v1 chooses its run', async () => {
+  test('given no run ID then it reads the report as API v2 chooses its run', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),

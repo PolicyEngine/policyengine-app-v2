@@ -310,7 +310,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
   });
 });
 
-describe('ReformsPage with v3 on the v2 routes, a v2 report that uses removed parameters', () => {
+describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses removed parameters', () => {
   beforeEach(async () => {
     stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) =>

@@ -213,7 +213,7 @@ export interface RunReportBaseline {
   v2PolicyId?: string;
 }
 
-/** What a run on the v2 routes needs from the model catalog v3 loads on demand. */
+/** What a run on the v2 routes needs from the model catalog app v3 loads on demand. */
 export interface V2ReportRunContext {
   /** The loaded catalog version (its .py version and model); null until it loads. */
   catalog: V2CatalogReference | null | undefined;
@@ -634,7 +634,7 @@ async function v2CustomBaseline(
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
- * version; API v1 deduplicates identical ones. The report is a v2
+ * version; API v2 deduplicates identical ones. The report is a v2
  * economy report for the year, in the region the catalog names by its
  * code, and a budget window asked for with the run is a budget-window
  * report of the same comparison, submitted after it. The window's

@@ -75,7 +75,7 @@ function operation(
 }
 
 /**
- * Every API v1 operation the calculator sends (app/src/api/), checked
+ * Every API v1 and API v2 operation the calculator sends (app/src/api/), checked
  * against the code on 2026-11-09, with the v2 report operations added on
  * 2026-11-28. Add an operation here when the calculator starts calling a
  * new one.

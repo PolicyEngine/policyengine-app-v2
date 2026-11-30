@@ -46,7 +46,7 @@ export interface FlagshipReportRecord {
    */
   apiReportId: string | null;
   /**
-   * API v1's v2 economy report (`/v2/reports`), for a report run on
+   * API v2's economy report (`/v2/reports`), for a report run on
    * the v2 routes or migrated from v1. Absent on a v1 record.
    */
   reportId?: string | null;
@@ -462,7 +462,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
 
   /**
    * The row keeps no year: the report it points at carries it. Pointing it
-   * at a v2 report clears its v1 report, since API v1 refuses a row
+   * at a v2 report clears its v1 report, since API v2 refuses a row
    * naming both (only the one-time migration writes those).
    */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {

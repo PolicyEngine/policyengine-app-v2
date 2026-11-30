@@ -165,7 +165,7 @@ export interface UserHouseholdItem extends AssociationItemBase {
 export interface SharedReportItem {
   id: string;
   country_id: AssociationCountryId;
-  /** The v2 report it shows; absent from an API v1 older than the v2 report routes. */
+  /** The v2 report it shows; absent from an API v2 older than its report routes. */
   report_id?: string | null;
   legacy_report_id: number | null;
   name: string | null;
@@ -210,7 +210,7 @@ export interface UserHouseholdCreateBody {
 }
 
 /**
- * The fields a saved report's update may change, as API v1's document
+ * The fields a saved report's update may change, as API v2's document
  * declares them; `report_id` or `legacy_report_id` repoints it to another
  * run, and null clears either.
  */

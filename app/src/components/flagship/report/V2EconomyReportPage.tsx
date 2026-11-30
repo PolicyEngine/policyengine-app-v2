@@ -110,7 +110,7 @@ interface V2EconomyReportPageProps {
 }
 
 /**
- * A v3 report on the v2 routes: a v2 economy report, read (and read
+ * An app v3 report on the v2 routes: an API v2 economy report, read (and read
  * again while its run calculates) from `/v2/reports`, shown in the same
  * views as a v1 report. Its title, source note, changes and budget window
  * come from the run's details in this session, else from the saved

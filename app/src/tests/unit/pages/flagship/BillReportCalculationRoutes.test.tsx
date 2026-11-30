@@ -75,7 +75,7 @@ describe('BillReportPage and the routes its sections calculate on', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given v3 on the v2 routes then the sections calculate on the v2 routes', async () => {
+  test('given app v3 on the v2 routes then the sections calculate on the v2 routes', async () => {
     // When
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

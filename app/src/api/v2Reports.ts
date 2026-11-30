@@ -13,14 +13,14 @@ import {
 import type { RunStage } from '@/types/calculation';
 
 /**
- * API v1's economy and budget-window reports (`/v2/reports`). A report
+ * API v2's economy and budget-window reports (`/v2/reports`). A report
  * compares a baseline and a reform simulation of one region. Asked for,
  * the simulation service finds or creates the report and its two
- * simulations by what they compare, and its run on the versions API v1
+ * simulations by what they compare, and its run on the versions API v2
  * runs now: an identical request ends on the same report and joins its
  * run, unless that run failed. A report keeps each run; a read names the
- * run it answers (`run_id`), or API v1 chooses. With the session's
- * credential, API v1 records each request for that user and answers the
+ * run it answers (`run_id`), or API v2 chooses. With the session's
+ * credential, API v2 records each request for that user and answers the
  * user's own newest run and saved report's name; a user keeps a report
  * through `/v2/user-reports`.
  *
@@ -50,7 +50,7 @@ export type V2ReportSummary = Schemas['ReportListResult']['items'][number];
 /** A submission answered with a report of the other kind: the API broke its contract. */
 class UnexpectedReportKindError extends Error {
   constructor(expected: V2ReportItem['kind']) {
-    super(`API v1 answered a report that is not of the ${expected} kind.`);
+    super(`API v2 answered a report that is not of the ${expected} kind.`);
     this.name = 'UnexpectedReportKindError';
   }
 }
@@ -166,7 +166,7 @@ export async function submitV2BudgetWindowReport(
 
 /**
  * A report of any kind at one of its runs and, once that run succeeded,
- * its result. `runId` names the run; without one, API v1 answers the
+ * its result. `runId` names the run; without one, API v2 answers the
  * requesting user's newest run of it, else its newest succeeded run, else
  * its newest run. A report with no run (one migrated from v1) answers
  * with none: reading starts no run.
@@ -244,7 +244,7 @@ export interface V2EconomyReportState {
   status: 'pending' | 'complete' | 'error';
   /** The result in the shape the report's charts read, once complete. */
   output: SocietyWideReportOutput | null;
-  /** The run's stage while it runs; API v1 reports none, so the bar shows no stage. */
+  /** The run's stage while it runs; API v2 reports none, so the bar shows no stage. */
   runStage?: RunStage;
   /** Why it failed, or that it has not been calculated. */
   message?: string;

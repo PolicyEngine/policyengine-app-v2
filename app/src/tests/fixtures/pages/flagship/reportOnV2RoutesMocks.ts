@@ -23,7 +23,7 @@ export const CTC_PROVISION = {
 export const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 export const sharedReportPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
 
-/** The lookup by v1 report number that API v1 no longer has. */
+/** A lookup by API v1 report number, which API v2 doesn't have. */
 export const LEGACY_LOOKUP_PATH = `/v2/reports/by-legacy-number/${V2_LEGACY_REPORT_NUMBER}`;
 
 /** How long this browser's record takes to read, in the test where it comes after the report. */

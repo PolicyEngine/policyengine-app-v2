@@ -106,7 +106,7 @@ describe('ApiV2FlagshipReportStore', () => {
       year: '2026',
     });
 
-    // Then: API v1 refuses a row naming both, so the v1 report is cleared
+    // Then: API v2 refuses a row naming both, so the v1 report is cleared
     const call = fetchCall(fetchMock);
     expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
