@@ -62,8 +62,19 @@ type JsonObject = Record<string, unknown>;
 export interface InlineHouseholdCalculationRequest {
   readonly country: HouseholdCalculationCountry;
   /**
-   * The household in the situation shape. Its `axes`, if any, are sent as
-   * the request's own `axes` field, which is where API v2 takes them.
+   * The household in the situation shape, with values keyed by period as
+   * /calculate takes them. API v2 takes one `year` and plain values, so the
+   * helper works out the year from the period keys and sends:
+   * - a value keyed by one year ("2026") or by the eternity period
+   *   ("ETERNITY") as the plain value;
+   * - a value keyed by months ("2026-01") unchanged, which API v2 passes on;
+   * - a plain value, or a list such as a group's `members`, unchanged.
+   * The request's year is the one year the keys name, or, when none does,
+   * the current calendar year (UTC), as policyengine-core assumes for a
+   * value with no period. Values naming several years, or keyed by any
+   * other period, throw HouseholdSituationError before anything is sent.
+   * Its `axes`, if any, are sent as the request's own `axes` field, which
+   * is where API v2 takes them. The caller's object is not changed.
    */
   readonly household: Readonly<Record<string, unknown>>;
   /**
@@ -134,14 +145,21 @@ export interface HouseholdCalculator {
 }
 
 /**
- * The situation can't be sent as API v2's inline request. Not implemented
- * yet: the tests come first.
+ * The household can't be sent as API v2's inline request, which takes one
+ * year and plain values: its values name several years, or a value is keyed
+ * by a period other than one year, months or the eternity period. Thrown
+ * before anything is sent.
  */
 export class HouseholdSituationError extends Error {
   override name = "HouseholdSituationError";
 
   constructor(
     message: string,
+    /**
+     * The value at fault, as collection.record.variable (such as
+     * "people.you.employment_income"); null when the fault is the
+     * household as a whole, such as several years.
+     */
     readonly path: string | null,
   ) {
     super(message);
@@ -317,17 +335,151 @@ function waitWithTimer(
   });
 }
 
+/** A period key naming a whole year, such as "2026". */
+const YEAR_KEY_PATTERN = /^[0-9]{4}$/;
+/** A period key naming a month, such as "2026-01". */
+const MONTH_KEY_PATTERN = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
+/** The eternity period, which policyengine-core spells either way. */
+const ETERNITY_KEY = "eternity";
+
+type PeriodKey =
+  | { readonly kind: "year" | "month"; readonly year: number }
+  | { readonly kind: "eternity" };
+
+function periodKey(key: string): PeriodKey | undefined {
+  if (YEAR_KEY_PATTERN.test(key)) {
+    return { kind: "year", year: Number(key) };
+  }
+  const month = MONTH_KEY_PATTERN.exec(key);
+  if (month !== null) {
+    return { kind: "month", year: Number(month[1]) };
+  }
+  if (key.toLowerCase() === ETERNITY_KEY) {
+    return { kind: "eternity" };
+  }
+  return undefined;
+}
+
 /**
- * API v2's inline request: the situation without its axes, which go in the
- * request's own `axes` field.
+ * One value as API v2 takes it, adding the years it names to `years`. A
+ * value that isn't an object is plain already; an object is keyed by
+ * period.
+ */
+function valueForApiV2(
+  value: unknown,
+  path: string,
+  years: Set<number>,
+): unknown {
+  if (!isJsonObject(value)) {
+    return value;
+  }
+  const keys = Object.keys(value);
+  if (keys.length === 0) {
+    throw new HouseholdSituationError(
+      `${path} has no period: give its value for a year ("2026"), for months ("2026-01") or for the eternity period ("ETERNITY").`,
+      path,
+    );
+  }
+  const periods = keys.map((key) => {
+    const period = periodKey(key);
+    if (period === undefined) {
+      throw new HouseholdSituationError(
+        `${path} is keyed by "${key}", a period API v2 can't take: use a year ("2026"), months ("2026-01") or the eternity period ("ETERNITY").`,
+        path,
+      );
+    }
+    return period;
+  });
+  const kinds = new Set(periods.map((period) => period.kind));
+  if (kinds.size > 1) {
+    throw new HouseholdSituationError(
+      `${path} mixes periods of different kinds (${keys.join(", ")}): give it for one year, for months, or for the eternity period.`,
+      path,
+    );
+  }
+  for (const period of periods) {
+    if (period.kind !== "eternity") {
+      years.add(period.year);
+    }
+  }
+  const [kind] = kinds;
+  if (kind === "month") {
+    // API v2 passes values keyed by months on unchanged.
+    return { ...value };
+  }
+  if (kind === "eternity" && keys.length > 1) {
+    throw new HouseholdSituationError(
+      `${path} gives the eternity period more than once (${keys.join(", ")}).`,
+      path,
+    );
+  }
+  // One year, or the eternity period: its value is the plain value. Several
+  // years are refused once every value has been read.
+  return value[keys[0]];
+}
+
+/**
+ * The situation as API v2's inline request takes it: one year, and each
+ * value plain or keyed by months. `currentYear` is used when no value names
+ * a year.
+ */
+function situationForApiV2(
+  situation: Readonly<JsonObject>,
+  currentYear: number,
+): { readonly year: number; readonly household: JsonObject } {
+  const years = new Set<number>();
+  const household: JsonObject = {};
+  for (const [collectionName, collection] of Object.entries(situation)) {
+    if (!isJsonObject(collection)) {
+      household[collectionName] = collection;
+      continue;
+    }
+    const records: JsonObject = {};
+    for (const [recordName, record] of Object.entries(collection)) {
+      if (!isJsonObject(record)) {
+        records[recordName] = record;
+        continue;
+      }
+      const values: JsonObject = {};
+      for (const [variableName, value] of Object.entries(record)) {
+        values[variableName] = valueForApiV2(
+          value,
+          `${collectionName}.${recordName}.${variableName}`,
+          years,
+        );
+      }
+      records[recordName] = values;
+    }
+    household[collectionName] = records;
+  }
+  if (years.size > 1) {
+    const namedYears = [...years].sort((first, second) => first - second);
+    throw new HouseholdSituationError(
+      `The household's values name several years (${namedYears.join(", ")}); a calculation covers one year.`,
+      null,
+    );
+  }
+  const [onlyYear] = years;
+  return { year: onlyYear ?? currentYear, household };
+}
+
+/**
+ * API v2's inline request: one year, the situation's values plain or keyed
+ * by months, and its axes in the request's own `axes` field.
  */
 function submissionBody(
   request: InlineHouseholdCalculationRequest,
+  currentYear: number,
 ): JsonObject {
   const { axes, ...householdWithoutAxes } = request.household;
+  const { year, household } = situationForApiV2(
+    householdWithoutAxes,
+    currentYear,
+  );
   return {
     country_id: request.country,
-    household: householdWithoutAxes,
+    year,
+    household,
     ...(request.policy === undefined ? {} : { policy: request.policy }),
     ...(axes === undefined ? {} : { axes }),
     ...(request.addMissingVariables === undefined
@@ -606,11 +758,10 @@ export function createHouseholdCalculator(
   }
 
   async function submit(
-    request: InlineHouseholdCalculationRequest,
+    body: string,
     deadline: number,
     signal: AbortSignal | undefined,
   ): Promise<SubmittedCalculation> {
-    const body = JSON.stringify(submissionBody(request));
     const startedAt = now();
     const canRetry = () =>
       now() - startedAt < HOUSEHOLD_CALCULATION_OUTAGE_LIMIT_MILLISECONDS;
@@ -777,8 +928,12 @@ export function createHouseholdCalculator(
           `timeLimitMilliseconds must be a number, 0 or more, or Infinity; got ${String(timeLimitMilliseconds)}.`,
         );
       }
+      // Throws HouseholdSituationError before anything is sent.
+      const body = JSON.stringify(
+        submissionBody(request, new Date(now()).getUTCFullYear()),
+      );
       const deadline = now() + timeLimitMilliseconds;
-      const submitted = await submit(request, deadline, signal);
+      const submitted = await submit(body, deadline, signal);
       return readUntilFinished(submitted, deadline, signal);
     },
   };

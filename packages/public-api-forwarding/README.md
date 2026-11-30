@@ -75,14 +75,25 @@ calculated.household; // what /calculate answered as `result`
 
 What it does, through `fetchFromServer()`:
 
-1. Submits `{country_id, household, policy?, axes?, add_missing_variables?, spm?}` to `POST /v2/household-calculations`. `household` is the situation without its `axes`, which go in the request's own `axes` field; the caller's object is not changed. API v2 keeps the calculation as a household job only: no stored household, policy or user association.
+1. Submits `{country_id, year, household, policy?, axes?, add_missing_variables?, spm?}` to `POST /v2/household-calculations`. API v2 takes one `year` and plain values, so the helper works out the year from the situation's period keys (see below). `household` is the situation without its `axes`, which go in the request's own `axes` field; the caller's object is not changed. API v2 keeps the calculation as a household job only: no stored household, policy or user association.
 2. Reads `GET /v2/household-calculations/{calculation_id}` every 2 seconds until the calculation succeeds or fails. When the submission's answer already says `succeeded` or `failed`, which the simulation service answers for a job that finished before it could confirm the call, it reads the calculation at once.
 3. Gives up 10 minutes after the call starts, or after `timeLimitMilliseconds`: a number, 0 or more, or `Infinity`; anything else rejects with `RangeError` before submitting. No wait runs past that deadline; the last read happens at it, and an accepted calculation is read at least once, even with a limit of 0.
 
 The submission's timeout is the time left before the deadline, and at least 30 seconds: it may wait for a `policyengine-api` instance to start, which takes minutes after the service has scaled to zero, and timing it out sooner would leave a job that may exist. In practice it can't take longer than 300 seconds, after which Node's `fetch` stops waiting for the answer's headers and the Cloud Run service that runs `policyengine-api` ends the request; either way the submission is not sent again. Each read takes at most 30 seconds. A request's timeout starts once the server credential is in hand, which takes up to 10 seconds when a new token is needed. So a call can end up to about 80 seconds after the deadline (a submission started just before it, then the read it is owed); with the 10-minute default, a call ends within about 11.5 minutes, inside the website route's 800-second limit.
 
+The year and the values sent, from `/calculate`'s period-keyed situation:
+
+- A value keyed by one year (`"age": {"2026": 40}`) or by the eternity period (`{"ETERNITY": "NY"}`, in either case) is sent as the plain value (`"age": 40`).
+- A value keyed by months (`{"2026-01": 4000, "2026-02": 4000}`) is sent unchanged; API v2 passes it on, so it is calculated per month as `/calculate` did.
+- A plain value, and a list such as a group's `members`, is sent unchanged.
+- The request's `year` is the one year the keys name (a month names its year). When no value names one, it is the current calendar year in UTC, which is what policyengine-core assumes for a value with no period.
+- Values naming several years, or a value keyed by any other period (a day, `year:2026:1`, no period at all) or by periods of different kinds together, throw `HouseholdSituationError`, with the value's `path` such as `people.you.employment_income`, before anything is sent.
+
+The calculated household comes back keyed by period, as from `/calculate`.
+
 It resolves with the calculated household, `warnings`, `spmConfig`, `spmProvenance`, the calculation ID and the versions it ran with. It throws:
 
+- `HouseholdSituationError` when the situation can't be sent as one year and plain values (see above), before anything is sent.
 - `HouseholdCalculationFailedError` when the calculation fails, with the household function's `code` (such as `invalid_inputs`), `inputErrors` and `spmError`. A null `code` means the function raised or was cancelled, and submitting again may succeed.
 - `HouseholdCalculationTimeoutError` when the time limit passes, with the calculation ID and the last status read (the submission's status if no read succeeded).
 - `RangeError` for a time limit that is not a number, 0 or more, or `Infinity`. A limit that isn't a whole number is fine: timeouts are rounded up to whole milliseconds.
