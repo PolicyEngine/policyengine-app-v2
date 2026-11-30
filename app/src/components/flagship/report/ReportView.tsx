@@ -527,7 +527,7 @@ export default function ReportView({
                     {overviewFooter}
                   </Stack>
                 )}
-                {/* The local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. On the API v2 routes it starts nothing: the Local areas tab finds or creates the local-area report when it opens. */}
                 {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
                   <UKLocalAreaAutoStart
                     output={output}

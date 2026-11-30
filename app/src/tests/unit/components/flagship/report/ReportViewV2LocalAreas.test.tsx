@@ -21,6 +21,7 @@ import {
   V2_NATIONAL_OUTPUT_WITHOUT_AREAS,
 } from '@/tests/fixtures/components/flagship/report/ukLocalAreaSectionDataSourceMocks';
 import {
+  NATIONAL_OUTPUT_WITHOUT_AREAS,
   UK_REPORT_SOURCE_NOTE,
   UK_REPORT_TITLE,
   UK_SECTION_PROPS,
@@ -44,7 +45,11 @@ vi.mock('@/api/v2Reports', async (importOriginal) => ({
 
 const mockFind = vi.mocked(findV2ReportsByDatasetIndependentKey);
 
-function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
+function reportView(
+  shown: V2EconomyReportItem,
+  year = UK_SECTION_PROPS.year,
+  output: typeof V2_NATIONAL_OUTPUT_WITHOUT_AREAS = V2_NATIONAL_OUTPUT_WITHOUT_AREAS
+) {
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
       <V2ShownReportContext.Provider value={{ report: shown }}>
@@ -56,7 +61,7 @@ function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
           region={UK_SECTION_PROPS.region}
           reformPolicyId={UK_SECTION_PROPS.reformPolicyId}
           baselinePolicyId={UK_SECTION_PROPS.baselinePolicyId}
-          output={V2_NATIONAL_OUTPUT_WITHOUT_AREAS}
+          output={output}
           calibration={null}
           trackRecord={null}
         />
@@ -65,12 +70,17 @@ function reportView(shown: V2EconomyReportItem, year = UK_SECTION_PROPS.year) {
   );
 }
 
-function renderV2UKReport(shown: V2EconomyReportItem = ukNationalReport()) {
+function renderV2UKReport(
+  shown: V2EconomyReportItem = ukNationalReport(),
+  output: typeof V2_NATIONAL_OUTPUT_WITHOUT_AREAS = V2_NATIONAL_OUTPUT_WITHOUT_AREAS
+) {
   const fetchStub = mockUKBoundaryFetch();
   vi.stubGlobal('fetch', fetchStub);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
-    <QueryClientProvider client={queryClient}>{reportView(shown)}</QueryClientProvider>,
+    <QueryClientProvider client={queryClient}>
+      {reportView(shown, UK_SECTION_PROPS.year, output)}
+    </QueryClientProvider>,
     'uk'
   );
   const showYear = (shown: V2EconomyReportItem, year: string) =>
@@ -104,6 +114,16 @@ describe('ReportView UK local areas on the API v2 routes', () => {
     expect(economyRequestsOf(fetchStub)).toEqual([]);
     expect(mockFind).not.toHaveBeenCalled();
     expect(vi.mocked(submitV2LocalAreaReport)).not.toHaveBeenCalled();
+  });
+
+  test('given a result from a release that serves local-area breakdowns then nothing calculates them before the Local areas tab opens', async () => {
+    // When: a result API v1's background start would act on, shown on the API v2 routes.
+    const { fetchStub } = renderV2UKReport(ukNationalReport(), NATIONAL_OUTPUT_WITHOUT_AREAS);
+
+    // Then
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Local areas' })).toBeVisible());
+    expect(economyRequestsOf(fetchStub)).toEqual([]);
+    expect(mockFind).not.toHaveBeenCalled();
   });
 
   test('given results without local areas then the overview card says they calculate when the tab opens', () => {
