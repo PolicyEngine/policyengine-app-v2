@@ -6654,16 +6654,17 @@
                 {
                   "type": "integer",
                   "maximum": 2200,
-                  "minimum": 1900
+                  "minimum": 1900,
+                  "description": "A year of the report's budget window"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "One year of a budget window, as an economy report with that year's full result: the window's report run for the year in the window run that run_id names (or the read picks), and its result once that run has succeeded. Refused for a year outside the window, or a report that is not a budget window.",
+              "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it.",
               "title": "Year"
             },
-            "description": "One year of a budget window, as an economy report with that year's full result: the window's report run for the year in the window run that run_id names (or the read picks), and its result once that run has succeeded. Refused for a year outside the window, or a report that is not a budget window."
+            "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it."
           }
         ],
         "responses": {
