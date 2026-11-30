@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -413,7 +413,6 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   test("given this browser's record keeps its window's report but loads after the report then the window is read, not submitted", async () => {
@@ -438,12 +437,15 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
       budgetWindow: { startYear: 2026, windowSize: 3 },
     });
     const findRecordByReportId = LocalStorageFlagshipReportStore.prototype.findByReportId;
-    vi.spyOn(LocalStorageFlagshipReportStore.prototype, 'findByReportId').mockImplementation(
-      async function (this: LocalStorageFlagshipReportStore, reportId: string) {
+    const delayedRecordLookup = vi
+      .spyOn(LocalStorageFlagshipReportStore.prototype, 'findByReportId')
+      .mockImplementation(async function (this: LocalStorageFlagshipReportStore, reportId: string) {
         await new Promise((resolve) => setTimeout(resolve, RECORD_DELAY_MS));
         return findRecordByReportId.call(this, reportId);
-      }
-    );
+      });
+    // Restore only this spy: vi.restoreAllMocks() would also reset the
+    // setup file's window.matchMedia mock, and break later tests' pages.
+    onTestFinished(() => delayedRecordLookup.mockRestore());
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
