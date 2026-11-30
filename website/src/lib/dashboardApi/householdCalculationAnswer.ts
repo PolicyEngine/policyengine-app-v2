@@ -279,8 +279,9 @@ export async function householdCalculationAnswer(
     }
     if (error instanceof HouseholdSituationError) {
       // The caller's household names several years, or a period API v2
-      // can't take; nothing was sent. /calculate answered a household it
-      // couldn't read with 400.
+      // can't take; nothing was sent. This is a refusal /calculate didn't
+      // make: it calculated each year of such a household. It is answered
+      // as /calculate answered a household it couldn't read, with 400.
       return errorResponse(400, error.message, responseHeaders);
     }
     if (error instanceof HouseholdCalculationFailedError) {

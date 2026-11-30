@@ -19,9 +19,8 @@ import { websiteHouseholdCalculation } from "@/lib/publicApi/householdCalculator
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A household with many people, several years or a variation chart can take
-// minutes, and a submission may first wait for an instance of the back
-// end to start.
+// A household with many people or a variation chart can take minutes, and
+// a submission may first wait for an instance of the back end to start.
 // The route may run for 800 s, Vercel Pro's limit on Fluid compute: reading
 // the request, the helper's 10-minute limit on a calculation
 // (HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS), up to about 80 s after it
