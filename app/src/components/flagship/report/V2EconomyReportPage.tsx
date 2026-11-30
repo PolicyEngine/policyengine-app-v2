@@ -124,7 +124,8 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const economy = useV2EconomyReport(countryId, reportId);
   const report = economy.report;
   const state = economy.state;
-  const recordQuery = useReportRecordQuery(link);
+  // A saved report's link (`shared`) is that row's ID: only the row is read.
+  const recordQuery = useReportRecordQuery(link, { savedRowLink: !!shared });
   const reportRecord = recordQuery.data ?? null;
   const queryClient = useQueryClient();
   const { store } = useFlagshipReportStore();
