@@ -56,18 +56,19 @@ const CALCULATION_ANSWER = {
   message: null,
   result: CALCULATED_HOUSEHOLD,
 };
-// What the fake API v1 answers on any route but the household calculation's.
+// What the fake back end answers on any route but API v2's household
+// calculation routes.
 const OTHER_ROUTE_ANSWER = { status: "ok", message: null, result: {} };
 const COMPUTING_ANSWER = { status: "computing", message: null, result: null };
 const STORED_POLICY_ID = 98765;
 const CALCULATION_ID = "8a1f6b0e-3c2d-4e5f-9a7b-1c2d3e4f5a6b";
 const SUBMISSION_URL = `${STAGING_PUBLIC_API_URL}/v2/household-calculations`;
 const CALCULATION_URL = `${SUBMISSION_URL}/${CALCULATION_ID}`;
-// A submission that waits minutes for an API v1 instance to start: longer
-// than fetchFromServer's usual 30 s timeout, and within the 300 s Node's
-// fetch waits for an answer's headers. API v1's load balancer recorded
-// household answers after up to 396 s (2026-11-08), which Node's fetch no
-// longer waits for.
+// A submission that waits minutes for an instance of the back end to start:
+// longer than fetchFromServer's usual 30 s timeout, and within the 300 s
+// Node's fetch waits for an answer's headers. The back end's load balancer
+// recorded API v1 /calculate answers after up to 396 s (2026-11-08), which
+// Node's fetch no longer waits for.
 const SLOW_SUBMISSION_MILLISECONDS = 290_000;
 // How long after its time limit the helper can still end a call: a
 // submission started just before the limit takes at least 30 s, the read
@@ -87,7 +88,7 @@ type CalculationStatus = "pending" | "running" | "succeeded";
 const fetchMock = vi.fn<typeof fetch>();
 
 /**
- * The IDs the fake API v1 gives its answer to the submission of a household
+ * The IDs the fake API v2 gives its answer to the submission of a household
  * of `country`.
  */
 function submissionIdsOf(country: string) {
@@ -98,8 +99,8 @@ function submissionIdsOf(country: string) {
 }
 
 /**
- * Adds API v1's ID headers to an answer: a request ID on every answer, and
- * an observability ID only when given, as API v1 sets one only on the
+ * Adds API v2's ID headers to an answer: a request ID on every answer, and
+ * an observability ID only when given, as API v2 sets one only on the
  * submission's answer.
  */
 function withIds(
@@ -189,11 +190,11 @@ function calculationAnswer(status: CalculationStatus): Response {
 }
 
 /**
- * A fake API v1 whose household calculation goes through `statuses`:
+ * A fake back end whose API v2 household calculation goes through `statuses`:
  * the submission's answer gives the first, each read the next, and the
  * last repeats. The submission's answer carries submissionIdsOf(its
  * country); each read's carries the request ID `read-<n>` and no
- * observability ID, as API v1's do. The submission answers after
+ * observability ID, as API v2's do. The submission answers after
  * `submissionAnswerAfterMilliseconds` (for its country, when that is a
  * function); aborting it rejects it, as fetch does. Other routes answer
  * OTHER_ROUTE_ANSWER.
@@ -328,7 +329,7 @@ afterEach(() => {
 });
 
 describe("POST /api/household/calculate", () => {
-  test("given a household then it submits it to API v1's household calculations, reads the calculation until it succeeds and answers as /calculate did", async () => {
+  test("given a household then it submits it to API v2's household calculations, reads the calculation until it succeeds and answers as /calculate did", async () => {
     // Given
     vi.useFakeTimers();
     fetchMock.mockImplementation(
@@ -371,7 +372,7 @@ describe("POST /api/household/calculate", () => {
     }
   });
 
-  test("given a policy then API v1 calculates the household under it", async () => {
+  test("given a policy then API v2 calculates the household under it", async () => {
     // When
     const response = await householdCalculateRoute.POST(
       dashboardRequest("/api/household/calculate", {
@@ -409,7 +410,7 @@ describe("POST /api/household/calculate", () => {
     });
   });
 
-  test("given a browser request then API v1 gets the calculation as the website server's own request, without the browser's token or address", async () => {
+  test("given a browser request then API v2 gets the calculation as the website server's own request, without the browser's token or address", async () => {
     // When
     await householdCalculateRoute.POST(
       dashboardRequest("/api/household/calculate", {
@@ -602,7 +603,7 @@ describe("POST /api/household/calculate", () => {
     }
   });
 
-  test("given API v1 takes minutes to accept the calculation, longer than the forwarder's usual 30 s, then the route still answers with the calculated household", async () => {
+  test("given API v2 takes minutes to accept the calculation, longer than the forwarder's usual 30 s, then the route still answers with the calculated household", async () => {
     // Given
     vi.useFakeTimers();
     timeOutRequestsOnTheFakeClock();

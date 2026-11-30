@@ -12,7 +12,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 
 import { householdCalculationAnswer } from "@/lib/dashboardApi/householdCalculationAnswer";
-import type { ApiV1AnswerIds } from "@/lib/publicApi/apiV1AnswerIds";
+import type { ApiV2AnswerIds } from "@/lib/publicApi/apiV2AnswerIds";
 
 const SITE_URL = "https://www.policyengine.org";
 const DASHBOARD_ORIGIN = "https://keep-your-pay-act.vercel.app";
@@ -98,7 +98,7 @@ function fakeLogger() {
   return { error: vi.fn(), warn: vi.fn() };
 }
 
-const SUBMISSION_ANSWER_IDS: ApiV1AnswerIds = {
+const SUBMISSION_ANSWER_IDS: ApiV2AnswerIds = {
   requestId: "request-7f3a",
   observabilityId: "obs-4d2c1b0a",
 };
@@ -110,7 +110,7 @@ async function answerFor(
     submissionAnswerIds,
   }: {
     incomingRequest?: Request;
-    submissionAnswerIds?: ApiV1AnswerIds;
+    submissionAnswerIds?: ApiV2AnswerIds;
   } = {},
 ) {
   const { calculator, calculateHousehold } = calculatorFinishingWith(outcome);
@@ -195,7 +195,7 @@ describe("householdCalculationAnswer", () => {
     expect(response.headers.get(ROUTE_ERROR_HEADER)).toBeNull();
   });
 
-  test("given the IDs of API v1's answer to the submission then the calculated household's answer carries them, as /calculate's did", async () => {
+  test("given the IDs of API v2's answer to the submission then the calculated household's answer carries them, as /calculate's did", async () => {
     // When
     const { response } = await answerFor(calculatedHousehold(), {
       submissionAnswerIds: SUBMISSION_ANSWER_IDS,
@@ -215,7 +215,7 @@ describe("householdCalculationAnswer", () => {
     ["invalid_inputs", 400],
     ["calculation_failed", 500],
   ])(
-    "given a calculation that fails with %s then the answer carries the IDs of API v1's answer to the submission",
+    "given a calculation that fails with %s then the answer carries the IDs of API v2's answer to the submission",
     async (code, statusCode) => {
       // Given
       const failure = new HouseholdCalculationFailedError(
@@ -429,7 +429,7 @@ describe("householdCalculationAnswer", () => {
     },
   );
 
-  test("given API v1 refuses the household as invalid (422) then it answers 400 with API v1's message, as /calculate did", async () => {
+  test("given API v2 refuses the household as invalid (422) then it answers 400 with API v2's message, as /calculate did", async () => {
     // Given
     const message = "household.people must have at least one person";
 
@@ -447,10 +447,10 @@ describe("householdCalculationAnswer", () => {
   });
 
   test.each([400, 401, 403, 404, 413, 500, 502, 503])(
-    "given API v1 answers %i then that status and API v1's message reach the caller",
+    "given API v2 answers %i then that status and API v2's message reach the caller",
     async (statusCode) => {
       // Given
-      const message = `API v1's message for HTTP ${statusCode}`;
+      const message = `API v2's message for HTTP ${statusCode}`;
 
       // When
       const { response } = await answerFor(refusedWith(statusCode, message));
@@ -467,7 +467,7 @@ describe("householdCalculationAnswer", () => {
     },
   );
 
-  test("given API v1 refuses the household with a list of the inputs it doesn't recognise then the 400 lists them in errors, as /calculate did", async () => {
+  test("given API v2 refuses the household with a list of the inputs it doesn't recognise then the 400 lists them in errors, as /calculate did", async () => {
     // Given
     const message =
       "Unrecognized calculate input(s): employment_incme is not a variable of the US model.";
@@ -488,7 +488,7 @@ describe("householdCalculationAnswer", () => {
     });
   });
 
-  test("given API v1 refuses a request then its request and observability IDs reach the caller", async () => {
+  test("given API v2 refuses a request then its request and observability IDs reach the caller", async () => {
     // Given
     const refusal = refusedWith(404, "Household calculation not found", {
       requestId: "request-7f3a",
@@ -507,9 +507,9 @@ describe("householdCalculationAnswer", () => {
     );
   });
 
-  test("given an error from in front of API v1 that isn't API v1's JSON then it answers with the same status as the route's own error", async () => {
+  test("given an error from in front of API v2 that isn't API v2's JSON then it answers with the same status as the route's own error", async () => {
     // Given
-    const refusal = refusedWith(413, "API v1 answered HTTP 413.", {
+    const refusal = refusedWith(413, "API v2 answered HTTP 413.", {
       body: null,
     });
 
@@ -520,19 +520,19 @@ describe("householdCalculationAnswer", () => {
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({
       status: "error",
-      message: "API v1 answered HTTP 413.",
+      message: "API v2 answered HTTP 413.",
       result: null,
     });
     expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
   });
 
   test.each([301, 302, 307, 308])(
-    "given API v1 answers with a %i redirect then it answers 502 as the route's own error and logs it",
+    "given API v2 answers with a %i redirect then it answers 502 as the route's own error and logs it",
     async (statusCode) => {
       // Given
       const refusal = refusedWith(
         statusCode,
-        `API v1 answered HTTP ${statusCode}.`,
+        `API v2 answered HTTP ${statusCode}.`,
         { body: null },
       );
 
@@ -543,7 +543,7 @@ describe("householdCalculationAnswer", () => {
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({
         status: "error",
-        message: "API v1 answered with a redirect.",
+        message: "API v2 answered with a redirect.",
         result: null,
       });
       expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
@@ -551,7 +551,7 @@ describe("householdCalculationAnswer", () => {
     },
   );
 
-  test("given API v1 limits the rate of requests then the caller gets 429 with its Retry-After", async () => {
+  test("given API v2 limits the rate of requests then the caller gets 429 with its Retry-After", async () => {
     // When
     const { response } = await answerFor(
       refusedWith(429, "Too many requests", { retryAfterSeconds: 30 }),
@@ -563,10 +563,10 @@ describe("householdCalculationAnswer", () => {
     expect((await response.json()).message).toBe("Too many requests");
   });
 
-  test("given API v1 accepted a request but its answer can't be read then it answers 502 as the route's own error, and logs the helper's reason", async () => {
+  test("given API v2 accepted a request but its answer can't be read then it answers 502 as the route's own error, and logs the helper's reason", async () => {
     // Given
     const helperReason =
-      "API v1 accepted the household calculation, but its answer has no calculation ID the helper can read, so the calculation, if one started, cannot be read.";
+      "API v2 accepted the household calculation, but its answer has no calculation ID the helper can read, so the calculation, if one started, cannot be read.";
 
     // When
     const { response, logger } = await answerFor(
@@ -577,7 +577,7 @@ describe("householdCalculationAnswer", () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       status: "error",
-      message: "API v1's answer could not be read.",
+      message: "API v2's answer could not be read.",
       result: null,
     });
     expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
@@ -587,7 +587,7 @@ describe("householdCalculationAnswer", () => {
   });
 
   test.each([400, 401, 403, 404, 409, 422])(
-    "given API v1 answers %i to a read of a calculation it accepted then it answers 502 as the route's own error and logs it",
+    "given API v2 answers %i to a read of a calculation it accepted then it answers 502 as the route's own error and logs it",
     async (statusCode) => {
       // Given
       const message = `Household calculation ${CALCULATION_ID} not found`;
@@ -602,7 +602,7 @@ describe("householdCalculationAnswer", () => {
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({
         status: "error",
-        message: "API v1 could not read the household calculation it accepted.",
+        message: "API v2 could not read the household calculation it accepted.",
         result: null,
       });
       expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
@@ -612,7 +612,7 @@ describe("householdCalculationAnswer", () => {
     },
   );
 
-  test("given API v1 limits the rate of reads of a calculation it accepted then the caller gets 429", async () => {
+  test("given API v2 limits the rate of reads of a calculation it accepted then the caller gets 429", async () => {
     // Given
     const refusal = refusedWith(429, "Too many requests", {
       calculationId: CALCULATION_ID,
@@ -654,7 +654,7 @@ describe("householdCalculationAnswer", () => {
     );
   });
 
-  test("given API v1 can't be called then it answers with the forwarder's status and message", async () => {
+  test("given API v2 can't be called then it answers with the forwarder's status and message", async () => {
     // Given
     const unavailable = new PublicApiUnavailableError(
       "The Public API could not be reached.",
@@ -675,10 +675,10 @@ describe("householdCalculationAnswer", () => {
     expect(response.headers.get(ROUTE_ERROR_HEADER)).toBe("true");
   });
 
-  test("given API v1's answer is lost while it arrives then it answers 502 and logs it", async () => {
+  test("given API v2's answer is lost while it arrives then it answers 502 and logs it", async () => {
     // Given
     const answerLost = new PublicApiUnavailableError(
-      "API v1's answer was lost before it could be read.",
+      "API v2's answer was lost before it could be read.",
       502,
       "answer_lost",
     );
