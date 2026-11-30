@@ -69,12 +69,15 @@ export interface InlineHouseholdCalculationRequest {
    *   ("ETERNITY") as the plain value;
    * - a value keyed by months ("2026-01") unchanged, which API v2 passes on;
    * - a plain value, or a list such as a group's `members`, unchanged.
-   * The request's year is the one year the keys name, or, when none does,
-   * the current calendar year (UTC), as policyengine-core assumes for a
-   * value with no period. Values naming several years, or keyed by any
-   * other period, throw HouseholdSituationError before anything is sent.
    * Its `axes`, if any, are sent as the request's own `axes` field, which
-   * is where API v2 takes them. The caller's object is not changed.
+   * is where API v2 takes them, each without its `period`; a year-valued
+   * axis period names a year too.
+   * The request's year is the one year the keys and axis periods name, or,
+   * when none does, the current calendar year (UTC), as policyengine-core
+   * assumes for a value with no period. API v2 takes 1900 to 2200. Values
+   * naming several years, values keyed by any other period, and axis
+   * periods that aren't such a year throw HouseholdSituationError before
+   * anything is sent. The caller's object is not changed.
    */
   readonly household: Readonly<Record<string, unknown>>;
   /**
@@ -149,9 +152,11 @@ export interface HouseholdCalculator {
 
 /**
  * The household can't be sent as API v2's inline request, which takes one
- * year and plain values: its values name several years, or a value is keyed
- * by a period other than one year, months or the eternity period. Thrown
- * before anything is sent.
+ * year (1900 to 2200) and plain values. Thrown before anything is sent when
+ * its values and axis periods name several years; when a value is keyed by
+ * a period other than one year, months or the eternity period, by no period,
+ * by periods of different kinds together, by the eternity period twice, or
+ * by a year outside 1900 to 2200; or when an axis period isn't such a year.
  */
 export class HouseholdSituationError extends Error {
   override name = "HouseholdSituationError";
@@ -159,9 +164,10 @@ export class HouseholdSituationError extends Error {
   constructor(
     message: string,
     /**
-     * The value at fault, as collection.record.variable (such as
-     * "people.you.employment_income"); null when the fault is the
-     * household as a whole, such as several years.
+     * Where the fault is: a value as collection.record.variable (such as
+     * "people.you.employment_income"), or an axis period as
+     * axes[group][axis].period (such as "axes[0][0].period"); null for
+     * several years, a fault of the household as a whole.
      */
     readonly path: string | null,
   ) {
@@ -435,14 +441,21 @@ function valueForApiV2(
 }
 
 /**
- * The year an axis's `period` names, added to `years`. API v2 refuses an
- * axis whose period isn't the request's year, so any other period is
- * refused here. A missing or null period names no year.
+ * One axis as sent, adding the year its `period` names to `years`. API v2
+ * refuses an axis whose period isn't the request's year and takes one with
+ * no period as varying a value in that year, so a year-valued period is
+ * left out (the request's year is checked to be that year once every year
+ * is known), a missing or null one is left out too, and any other is
+ * refused.
  */
-function addAxisYear(axis: JsonObject, path: string, years: Set<number>): void {
-  const period = axis.period;
+function axisForApiV2(
+  axis: JsonObject,
+  path: string,
+  years: Set<number>,
+): JsonObject {
+  const { period, ...axisWithoutPeriod } = axis;
   if (period === undefined || period === null) {
-    return;
+    return axisWithoutPeriod;
   }
   const year =
     typeof period === "number"
@@ -451,53 +464,37 @@ function addAxisYear(axis: JsonObject, path: string, years: Set<number>): void {
         ? Number(period)
         : undefined;
   if (year === undefined || !isYearApiV2Takes(year)) {
+    const shownPeriod =
+      typeof period === "number" ? String(period) : JSON.stringify(period);
     throw new HouseholdSituationError(
-      `${path} is ${JSON.stringify(period)}, a period API v2 can't take for an axis: an axis varies a value in the request's year (${FIRST_YEAR} to ${LAST_YEAR}).`,
+      `${path} is ${shownPeriod}, a period API v2 can't take for an axis: an axis varies a value in the request's year (${FIRST_YEAR} to ${LAST_YEAR}).`,
       path,
     );
   }
   years.add(year);
-}
-
-/** Each axis, as `visit` sees it, with its path; anything else is left alone. */
-function forEachAxis(
-  axes: unknown,
-  visit: (axis: JsonObject, path: string) => void,
-): void {
-  if (!Array.isArray(axes)) {
-    return;
-  }
-  axes.forEach((group: unknown, groupIndex) => {
-    if (!Array.isArray(group)) {
-      return;
-    }
-    group.forEach((axis: unknown, axisIndex) => {
-      if (isJsonObject(axis)) {
-        visit(axis, `axes[${groupIndex}][${axisIndex}].period`);
-      }
-    });
-  });
+  return axisWithoutPeriod;
 }
 
 /**
- * The axes as sent: each axis without its period, which by now is the
- * request's year or absent, since API v2 takes an axis with no period as
- * varying a value in the request's year. Anything that isn't a list of
- * lists of axes is sent unchanged, for API v2 to check.
+ * The axes as sent, in one pass: each axis through axisForApiV2. Anything
+ * that isn't a list of lists of axis objects is sent unchanged, for API v2
+ * to refuse.
  */
-function axesForApiV2(axes: unknown): unknown {
+function axesForApiV2(axes: unknown, years: Set<number>): unknown {
   if (!Array.isArray(axes)) {
     return axes;
   }
-  return axes.map((group: unknown) =>
+  return axes.map((group: unknown, groupIndex) =>
     Array.isArray(group)
-      ? group.map((axis: unknown) => {
-          if (!isJsonObject(axis)) {
-            return axis;
-          }
-          const { period: _period, ...axisWithoutPeriod } = axis;
-          return axisWithoutPeriod;
-        })
+      ? group.map((axis: unknown, axisIndex) =>
+          isJsonObject(axis)
+            ? axisForApiV2(
+                axis,
+                `axes[${groupIndex}][${axisIndex}].period`,
+                years,
+              )
+            : axis,
+        )
       : group,
   );
 }
@@ -545,7 +542,7 @@ function situationForApiV2(
       return [collectionName, records];
     }),
   );
-  forEachAxis(axes, (axis, path) => addAxisYear(axis, path, years));
+  const axesAsSent = axesForApiV2(axes, years);
   if (years.size > 1) {
     const namedYears = [...years].sort((first, second) => first - second);
     throw new HouseholdSituationError(
@@ -554,11 +551,7 @@ function situationForApiV2(
     );
   }
   const [onlyYear] = years;
-  return {
-    year: onlyYear ?? currentYear,
-    household,
-    axes: axesForApiV2(axes),
-  };
+  return { year: onlyYear ?? currentYear, household, axes: axesAsSent };
 }
 
 /**
@@ -580,7 +573,7 @@ function submissionBody(
     year,
     household,
     ...(request.policy === undefined ? {} : { policy: request.policy }),
-    ...(axes === undefined ? {} : { axes }),
+    ...(axes === undefined || axes === null ? {} : { axes }),
     ...(request.addMissingVariables === undefined
       ? {}
       : { add_missing_variables: request.addMissingVariables }),
