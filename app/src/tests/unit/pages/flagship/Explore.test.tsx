@@ -1,4 +1,4 @@
-import { renderWithCountry, screen, userEvent } from '@test-utils';
+import { renderWithCountry, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
@@ -81,11 +81,29 @@ describe('ExplorePage', () => {
     expect(screen.getByLabelText('Location')).toHaveTextContent('/us/explore?region=state/ca');
   });
 
-  test('given a district link then the page shows its state and says districts are not shown', async () => {
+  test('given a district link then the page shows the district, with a caution', async () => {
     renderPage('/us/explore?region=congressional_district/OH-09');
 
-    expect(await screen.findByRole('heading', { name: 'Ohio', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText(/Congressional districts are not shown yet/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'OH-09', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ohio' })).toBeInTheDocument();
+    expect(screen.getByText(/A district estimate, from a small sample/)).toBeInTheDocument();
+    expect(screen.getByText(/highest of 2 districts in Ohio/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'microcosm#1673' })[0]).toHaveAttribute(
+      'href',
+      'https://github.com/PolicyEngine/microcosm/issues/1673'
+    );
+  });
+
+  test('given a state then its districts are listed, and one opens on a click', async () => {
+    const user = userEvent.setup();
+    renderPage('/us/explore?region=state/oh');
+
+    const list = await screen.findByRole('region', { name: 'Congressional districts' });
+    await user.click(within(list).getByRole('button', { name: /OH-09/ }));
+
+    expect(screen.getByLabelText('Location')).toHaveTextContent(
+      '/us/explore?region=congressional_district/OH-09'
+    );
   });
 
   test('given another measure from the menu then the statement and the link follow it', async () => {
@@ -102,27 +120,35 @@ describe('ExplorePage', () => {
     expect(screen.getByText(/of children are in poverty/)).toBeInTheDocument();
   });
 
-  test('given the measure menu then it names the measures not shown yet, with the reason', async () => {
+  test('given the measure menu then every measure is there, and none is marked as hidden', async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: /Change the measure/ }));
 
-    expect(await screen.findByText('Not shown yet')).toBeInTheDocument();
-    expect(screen.getByText('Poverty: Seniors')).toBeInTheDocument();
-    expect(screen.queryByRole('menuitemradio', { name: 'Seniors' })).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', { name: /SSI.*US only/ })).toBeInTheDocument();
+    for (const name of [
+      'Seniors',
+      'Top 1% share',
+      'SSI',
+      'TANF',
+      'WIC',
+      'ACA premium tax credits',
+    ]) {
+      expect(await screen.findByRole('menuitemradio', { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByText('Not shown yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('US only')).not.toBeInTheDocument();
   });
 
-  test('given a measure with no state values then the model lies flat and the page says why', async () => {
+  test('given a measure with a known gap then the state shows its value and the note links the issue', async () => {
     renderPage('/us/explore?metric=receipt_ssi&region=state/oh');
 
-    expect(
-      await screen.findByRole('heading', { name: 'United States', level: 1 })
-    ).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Model: flat' })).toBeInTheDocument();
-    expect(screen.getByText('No state values for this measure yet')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'States, highest to lowest' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Ohio', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText('2.0%', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'microcosm#509' })).toHaveAttribute(
+      'href',
+      'https://github.com/PolicyEngine/microcosm/pull/509'
+    );
   });
 
   test('given build a reform then Build opens with the place in the draft', async () => {

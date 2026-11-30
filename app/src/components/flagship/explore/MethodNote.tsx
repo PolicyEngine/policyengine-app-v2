@@ -1,7 +1,7 @@
 import { IconInfoCircle } from '@tabler/icons-react';
 import { colors, spacing, typography } from '@/designTokens';
-import type { BaselineReceipt } from '@/libs/flagship/explore/baselineData';
-import type { ExploreMetric } from '@/libs/flagship/explore/exploreMetrics';
+import type { BaselineReceipt, RegionLevel } from '@/libs/flagship/explore/baselineData';
+import { DISTRICT_GAP, type ExploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 
 const termStyle = {
   fontSize: typography.fontSize.xs,
@@ -18,12 +18,16 @@ const textStyle = {
 /** "How we measure this": what the number is, where it comes from, its limits, and where to read more. */
 export default function MethodNote({
   metric,
+  level,
   receipt,
 }: {
   metric: ExploreMetric;
+  /** The place's level: a district adds the gap every district figure has. */
+  level: RegionLevel;
   /** What produced the figures; shown last, for those who need it. */
   receipt?: BaselineReceipt;
 }) {
+  const gaps = [...(metric.gaps ?? []), ...(level === 'district' ? [DISTRICT_GAP] : [])];
   return (
     <details
       style={{
@@ -53,6 +57,33 @@ export default function MethodNote({
         <dd style={textStyle}>{metric.data}</dd>
         <dt style={termStyle}>Limits</dt>
         <dd style={textStyle}>{metric.limits}</dd>
+        {gaps.length > 0 && (
+          <>
+            <dt style={termStyle}>Known gaps</dt>
+            <dd style={textStyle}>
+              <ul style={{ margin: 0, paddingLeft: spacing.lg }}>
+                {gaps.map((gap) => (
+                  <li key={gap.text}>
+                    {gap.text}{' '}
+                    {gap.links.map((link, index) => (
+                      <span key={link.href}>
+                        {index > 0 && ', '}
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: colors.text.link, whiteSpace: 'nowrap' }}
+                        >
+                          {link.label}
+                        </a>
+                      </span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         <dt style={termStyle}>Read more</dt>
         <dd style={textStyle}>
           <ul style={{ margin: 0, paddingLeft: spacing.lg }}>

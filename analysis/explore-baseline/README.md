@@ -34,6 +34,7 @@ When the bundle changes, update both files together from the new manifest, then 
 - **Load path:** each run uses policyengine.py's `managed_microsimulation`, so the bundle's SPM settings and the WIC take-up input (`would_claim_wic`, policyengine.py#531) apply. The local-area build is a registered legacy SPM source, so the script also applies policyengine.py's derived SPM scope: group-quarters residents are outside the poverty measurement and count in neither the poor nor the total.
 - **State income tax rate:** state income tax after credits, divided by market income (negative market income counts as zero).
 - **Deciles, quintiles and poverty by group:** nation and states only, with deciles of household net income taken within each region.
+- **Districts:** every scalar figure is written for each district, also the ones a district's sample supports poorly (Gini index, top shares, the state income tax rate, benefit reach). The page shows a caution beside each district value and links microcosm#1673.
 - A region with fewer than 100 sample households is left out.
 
 `admin_by_state.csv` holds the agency counts of recipients that the page shows beside the model's (SSA, CMS, IRS SOI, USDA FNS, HHS ACF), with the source, period and link of each. `ADMIN_MEASURES` in `precompute.py` picks one measure per program. SNAP households by state come from the SNAP Quality Control file (FY2023) in policyengine-scorecard (`data/externals/snap-qc-characteristics.json`). The school meals count is national only. The IRS CTC count leaves out returns that claim only the refundable part, so the page says "at least". An agency count can use a different unit or period from the model's; the page prints both units.
@@ -44,4 +45,5 @@ When the bundle changes, update both files together from the new manifest, then 
 
 - Poverty is not a calibration target, so the model's SPM rates differ from Census's. Benefits are computed from rules, not taken from survey answers.
 - District figures are synthetic: households get a district through geography assignment in Microcosm, and districts are calibrated on a few administrative targets. The page marks district values that rest on thin samples.
+- No measure is hidden. Each known gap between a figure and an outside count has a line under "How we measure this" on the page, with the issue that tracks it (`gaps` in `app/src/libs/flagship/explore/exploreMetrics.ts`).
 - The page shows no figure for the uninsured rate or for wealth. The data cannot support them.

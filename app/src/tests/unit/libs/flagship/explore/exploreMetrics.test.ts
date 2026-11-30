@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+  DISTRICT_GAP,
+  districtCaution,
   EXPLORE_METRICS,
   exploreMetric,
   formatCount,
-  isShownAt,
   unitPlural,
 } from '@/libs/flagship/explore/exploreMetrics';
 
@@ -56,31 +57,64 @@ describe('benefit measures', () => {
   });
 });
 
-describe('isShownAt', () => {
-  test('given senior poverty then no level shows it, and it says why', () => {
-    const seniors = exploreMetric('senior_poverty');
-
-    expect(isShownAt(seniors, 'nation')).toBe(false);
-    expect(isShownAt(seniors, 'state')).toBe(false);
-    expect(seniors.hiddenReason).toMatch(/Under review/);
-  });
-
-  test('given a program whose state counts are far from the agency then only the nation shows it', () => {
-    for (const key of ['receipt_tanf', 'receipt_wic', 'receipt_ssi', 'receipt_aca_ptc']) {
-      const metric = exploreMetric(key);
-
-      expect(isShownAt(metric, 'nation')).toBe(true);
-      expect(isShownAt(metric, 'state')).toBe(false);
-      expect(metric.hiddenReason).toBeTruthy();
+describe('known gaps', () => {
+  test('given every measure then none is hidden at any level', () => {
+    for (const metric of EXPLORE_METRICS) {
+      expect(metric).not.toHaveProperty('hiddenAt');
     }
+    expect(EXPLORE_METRICS.map((metric) => metric.key)).toEqual(
+      expect.arrayContaining([
+        'senior_poverty',
+        'top_1_share',
+        'receipt_tanf',
+        'receipt_wic',
+        'receipt_ssi',
+        'receipt_aca_ptc',
+      ])
+    );
   });
 
-  test('given the top 1% share then only the nation shows it', () => {
-    expect(isShownAt(exploreMetric('top_1_share'), 'state')).toBe(false);
+  test('given a measure with a known gap then the gap links the issue that tracks it', () => {
+    const links = (key: string) =>
+      (exploreMetric(key).gaps ?? []).flatMap((gap) => gap.links.map((link) => link.href));
+
+    expect(links('receipt_aca_ptc')).toEqual([
+      'https://github.com/PolicyEngine/microcosm/issues/168',
+      'https://github.com/PolicyEngine/microcosm/issues/232',
+    ]);
+    expect(links('poverty')).toContain('https://github.com/PolicyEngine/microcosm/issues/1816');
+    expect(links('child_poverty')).toContain(
+      'https://github.com/PolicyEngine/microcosm/issues/646'
+    );
+    expect(links('senior_poverty')).toContain(
+      'https://github.com/PolicyEngine/microcosm/issues/1214'
+    );
+    expect(links('top_1_share')).toContain('https://github.com/PolicyEngine/microcosm/issues/958');
+    expect(links('receipt_ssi')).toContain('https://github.com/PolicyEngine/microcosm/pull/509');
+    expect(links('receipt_tanf')).toContain('https://github.com/PolicyEngine/microcosm/issues/643');
+    expect(links('receipt_wic')).toContain('https://github.com/PolicyEngine/microcosm/pull/1156');
+    expect(links('receipt_social_security')).toContain(
+      'https://github.com/PolicyEngine/microcosm/issues/1214'
+    );
+    expect(links('receipt_school_meals')).toContain(
+      'https://github.com/PolicyEngine/policyengine-us/issues/278'
+    );
+    expect(links('state_income_tax_rate')).toContain(
+      'https://github.com/PolicyEngine/policyengine-us/pull/9694'
+    );
+    expect(DISTRICT_GAP.links[0].href).toBe(
+      'https://github.com/PolicyEngine/microcosm/issues/1673'
+    );
+  });
+});
+
+describe('districtCaution', () => {
+  test('given a Gini index above 1 then the caution says the value is not possible', () => {
+    expect(districtCaution(exploreMetric('gini'), 1.2)).toMatch(/not possible/);
   });
 
-  test('given poverty then both levels show it', () => {
-    expect(isShownAt(exploreMetric('poverty'), 'nation')).toBe(true);
-    expect(isShownAt(exploreMetric('poverty'), 'state')).toBe(true);
+  test('given a value in range then the caution names the small sample', () => {
+    expect(districtCaution(exploreMetric('poverty'), 0.1)).toMatch(/small sample/);
+    expect(districtCaution(exploreMetric('gini'), 0.45)).toMatch(/very high incomes/);
   });
 });

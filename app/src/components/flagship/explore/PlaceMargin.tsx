@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import type { BaselineFile, BaselineMetricKey } from '@/libs/flagship/explore/baselineData';
+import type {
+  BaselineFile,
+  BaselineMetricKey,
+  RegionLevel,
+} from '@/libs/flagship/explore/baselineData';
 import {
-  DISTRICTS_HIDDEN_NOTE,
+  DISTRICT_GAP,
   formatCount,
   unitPlural,
   type ExploreMetric,
-  type ShownLevel,
 } from '@/libs/flagship/explore/exploreMetrics';
 import { leversFor, type ReformLever } from '@/libs/flagship/explore/reformLevers';
 import type { ReliefScale } from '@/libs/flagship/explore/reliefScale';
@@ -16,9 +19,9 @@ import ThemeBreakdown from './ThemeBreakdown';
 
 interface PlaceMarginProps {
   file: BaselineFile;
-  /** "us" or "state/oh". */
+  /** "us", "state/oh" or "congressional_district/OH-09". */
   region: string;
-  level: ShownLevel;
+  level: RegionLevel;
   metric: ExploreMetric;
   /** The place's value, where the page shows one. */
   value?: number;
@@ -27,6 +30,11 @@ interface PlaceMarginProps {
   /** State values, highest first, where the measure has them. */
   ranked: { region: string; name: string; value: number }[];
   scale: ReliefScale;
+  /** The districts of the place's state, highest first, where the measure has them. */
+  districts: { region: string; name: string; value: number }[];
+  /** The place's state, for a district: its name and value. */
+  state?: { name: string; value?: number };
+  onSelect: (region: string) => void;
   onMetricChange: (key: BaselineMetricKey) => void;
   /** Opens Build for this place, at a rule when one is given. */
   onModel: (lever?: ReformLever) => void;
@@ -142,6 +150,9 @@ export default function PlaceMargin({
   comparison,
   ranked,
   scale,
+  districts,
+  state,
+  onSelect,
   onMetricChange,
   onModel,
 }: PlaceMarginProps) {
@@ -163,6 +174,23 @@ export default function PlaceMargin({
             comparison={comparison}
             format={metric.format}
           />
+        </>
+      ),
+    });
+  }
+  const districtRank = districts.findIndex((row) => row.region === region);
+  if (level === 'district' && value !== undefined && districtRank >= 0) {
+    facts.push({
+      key: 'rank',
+      content: (
+        <>
+          {ordinal(districtRank + 1)} highest of {districts.length} districts
+          {state ? ` in ${state.name}` : ''}
+          {state?.value !== undefined && (
+            <span style={small}>
+              {state.name}: {metric.format(state.value)}
+            </span>
+          )}
         </>
       ),
     });
@@ -302,20 +330,64 @@ export default function PlaceMargin({
         Build a reform for {name}
       </Button>
 
-      {place && (
-        <ThemeBreakdown
-          place={place}
-          level={level}
-          metric={metric}
-          onMetricChange={onMetricChange}
-        />
+      {place && <ThemeBreakdown place={place} metric={metric} onMetricChange={onMetricChange} />}
+      {level !== 'nation' && districts.length > 0 && (
+        <section aria-label="Congressional districts" style={{ marginTop: spacing.xl }}>
+          <h2 style={heading}>Congressional districts{state ? ` in ${state.name}` : ''}</h2>
+          <ul
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              columnGap: spacing.lg,
+              margin: 0,
+              padding: 0,
+              listStyle: 'none',
+            }}
+          >
+            {districts.map((row) => {
+              const current = row.region === region;
+              return (
+                <li key={row.region} style={{ borderTop: rule }}>
+                  <button
+                    type="button"
+                    aria-current={current ? 'true' : undefined}
+                    onClick={() => onSelect(row.region)}
+                    className="tw:w-full tw:cursor-pointer tw:hover:text-primary-700"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                      padding: '6px 0',
+                      border: 0,
+                      background: 'none',
+                      fontSize: typography.fontSize.sm,
+                      fontWeight: current ? typography.fontWeight.bold : undefined,
+                      color: current ? colors.primary[700] : colors.gray[900],
+                    }}
+                  >
+                    <span>{row.name}</span>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {metric.format(row.value)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p role="note" style={{ ...small, margin: `${spacing.sm} 0 0`, lineHeight: 1.5 }}>
+            {DISTRICT_GAP.text}{' '}
+            <a
+              href={DISTRICT_GAP.links[0].href}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: colors.text.link }}
+            >
+              {DISTRICT_GAP.links[0].label}
+            </a>
+          </p>
+        </section>
       )}
-      <MethodNote metric={metric} receipt={file.receipt} />
-      {level === 'state' && (
-        <p role="note" style={{ ...small, margin: `${spacing.lg} 0 0`, lineHeight: 1.5 }}>
-          {DISTRICTS_HIDDEN_NOTE}
-        </p>
-      )}
+      <MethodNote metric={metric} level={level} receipt={file.receipt} />
     </aside>
   );
 }

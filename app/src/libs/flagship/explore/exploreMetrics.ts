@@ -1,8 +1,5 @@
 import type { BaselineMetricKey, CombineWeight, RecipientKey } from './baselineData';
 
-/** The levels the page shows: the nation and the states. */
-export type ShownLevel = 'nation' | 'state';
-
 /** A link to a page that explains the metric's method. */
 export interface MethodLink {
   label: string;
@@ -20,6 +17,12 @@ export const THEMES: { key: ExploreTheme; label: string }[] = [
   { key: 'benefits', label: 'Benefits and credits' },
 ];
 
+/** A known gap in a figure, in one line, with the issues or pull requests that track it. */
+export interface KnownGap {
+  text: string;
+  links: MethodLink[];
+}
+
 export interface ExploreMetric {
   key: BaselineMetricKey;
   theme: ExploreTheme;
@@ -32,9 +35,10 @@ export interface ExploreMetric {
   recipients?: { key: RecipientKey; unit: RecipientUnit };
   /** What a reader should know before they quote the value, in one sentence. */
   caveat?: string;
-  /** Levels where the page shows no value yet, with the reason. Districts show none at all. */
-  hiddenAt?: ShownLevel[];
-  hiddenReason?: string;
+  /** Known gaps between this figure and an outside count, each with the issue that tracks it. */
+  gaps?: KnownGap[];
+  /** The values a figure can take; a district value outside them gets a stronger caution. */
+  range?: [number, number];
   /**
    * The count that weights each state when the states are combined into
    * the figure a state is compared with. Without it, the page uses the
@@ -65,6 +69,26 @@ const DATA_PIPELINE: MethodLink = {
 const CALIBRATION_TARGETS: MethodLink = {
   label: 'Calibration targets and fit',
   href: 'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets',
+};
+
+const MICROCOSM = 'https://github.com/PolicyEngine/microcosm';
+const POLICYENGINE_US = 'https://github.com/PolicyEngine/policyengine-us';
+const issue = (number: number): MethodLink => ({
+  label: `microcosm#${number}`,
+  href: `${MICROCOSM}/issues/${number}`,
+});
+const pull = (number: number): MethodLink => ({
+  label: `microcosm#${number}`,
+  href: `${MICROCOSM}/pull/${number}`,
+});
+
+/** The states and districts come from another build of the data than the nation. */
+const localBuildGap = (text: string): KnownGap => ({ text, links: [issue(1816)] });
+
+/** Every district figure carries this gap. */
+export const DISTRICT_GAP: KnownGap = {
+  text: 'District figures do not yet track the Census Bureau survey estimates for districts.',
+  links: [issue(1673)],
 };
 
 const DATA_SENTENCE =
@@ -104,8 +128,6 @@ export function unitPlural(unit: RecipientUnit): string {
   }[unit];
 }
 
-const STATES_FAR_FROM_AGENCY = 'State counts are too far from the agency counts to show yet.';
-
 const SPM_UNIT_NOTE =
   'A household or family here is an SPM unit: the people who live together and share food and housing costs.';
 
@@ -123,11 +145,10 @@ function receipt(
     /** More on who counts, added to the definition. */
     who?: string;
     caveat?: string;
-    /** True where state counts are too far from the agencies' to show. */
-    nationOnly?: boolean;
+    gaps?: KnownGap[];
   } = {}
 ): ExploreMetric {
-  const { who, caveat, nationOnly } = options;
+  const { who, caveat, gaps } = options;
   const verb = unit === 'tax unit' ? 'claim' : 'receive';
   const units = unitPlural(unit);
   return {
@@ -144,7 +165,7 @@ function receipt(
           ? 'spm_units'
           : 'people',
     ...(caveat ? { caveat } : {}),
-    ...(nationOnly ? { hiddenAt: ['state' as const], hiddenReason: STATES_FAR_FROM_AGENCY } : {}),
+    ...(gaps ? { gaps } : {}),
     definition: `Share of ${units} that ${verb} ${label} in the year, as PolicyEngine computes it from the program's rules.${unit === 'household' || unit === 'family' ? ` ${SPM_UNIT_NOTE}` : ''}${who ? ` ${who}` : ''}`,
     data: DATA_SENTENCE,
     limits: RECEIPT_LIMITS,
@@ -159,6 +180,11 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
     combine: 'people',
     caveat:
       "The Supplemental Poverty Measure. State rates differ from the Census Bureau's by about 2 points.",
+    gaps: [
+      localBuildGap(
+        'The national data gives 13.9%; the states combined give 11.8%, from another build of the data.'
+      ),
+    ],
     theme: 'poverty',
     label: 'All people',
     valueLabel: 'of people are in poverty (SPM)',
@@ -172,6 +198,12 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
     key: 'child_poverty',
     combine: 'people',
     caveat: "Higher than the Census Bureau's rate for children.",
+    gaps: [
+      {
+        text: "Above the Census Bureau's child rate: by 2.4 points in 2024 and 4.6 points in 2026.",
+        links: [issue(646)],
+      },
+    ],
     theme: 'poverty',
     label: 'Children',
     valueLabel: 'of children are in poverty (SPM)',
@@ -184,9 +216,16 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   {
     key: 'senior_poverty',
     combine: 'people',
-    hiddenAt: ['nation', 'state'],
-    hiddenReason:
-      'Under review: the model does not yet match the Census Bureau for people aged 65 and over.',
+    caveat: "Lower than the Census Bureau's rate for people aged 65 and over.",
+    gaps: [
+      localBuildGap(
+        'The national data gives 10.9%; the states combined give 8.3%, from another build of the data.'
+      ),
+      {
+        text: 'The data places Social Security on too few people, which changes who is poor among seniors.',
+        links: [issue(1214)],
+      },
+    ],
     theme: 'poverty',
     label: 'Seniors',
     valueLabel: 'of people aged 65 and over are in poverty (SPM)',
@@ -237,6 +276,7 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   },
   {
     key: 'gini',
+    range: [0, 1],
     caveat: 'Measured across households, with no adjustment for household size.',
     theme: 'inequality',
     label: 'Gini index',
@@ -251,6 +291,7 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   },
   {
     key: 'top_10_share',
+    range: [0, 1],
     caveat: 'Top incomes come largely from IRS records that the data imputes.',
     theme: 'inequality',
     label: 'Top 10% share',
@@ -265,9 +306,14 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   },
   {
     key: 'top_1_share',
-    caveat: 'Top incomes come largely from IRS records that the data imputes.',
-    hiddenAt: ['state'],
-    hiddenReason: 'Shown for the nation only: in one state, a few very high incomes decide it.',
+    caveat: 'In one state or district, a few very high incomes decide this share.',
+    range: [0, 1],
+    gaps: [
+      {
+        text: 'The model gives 9.5% for the nation; the Congressional Budget Office gives 14.4%. The data lacks incomes above $5 million.',
+        links: [issue(958)],
+      },
+    ],
     theme: 'inequality',
     label: 'Top 1% share',
     valueLabel: 'of income after taxes and benefits goes to the top 1% of households',
@@ -282,6 +328,12 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   {
     key: 'state_income_tax_rate',
     caveat: 'Includes Maryland county income tax and New York City income tax.',
+    gaps: [
+      {
+        text: 'Maryland county tax and New York City tax count as state income tax here. The fix is merged and arrives with the next model version.',
+        links: [{ label: 'policyengine-us#9694', href: `${POLICYENGINE_US}/pull/9694` }],
+      },
+    ],
     theme: 'taxes',
     label: 'State income tax rate',
     valueLabel: 'of household income before taxes goes to state income tax',
@@ -302,9 +354,23 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   receipt('receipt_aca_ptc', 'recipients_aca_ptc', 'ACA premium tax credits', 'person', {
     who: 'It counts eligible people in a tax unit that takes up the credit and gets more than $0. CMS counts plan selections with advance credits at open enrollment.',
     caveat: 'About half of the CMS count of enrollees with credits.',
-    nationOnly: true,
+    gaps: [
+      {
+        text: 'The model gives 11.0M people and $46.4B; CMS counts 20.0M people and about $134B.',
+        links: [issue(168), issue(232)],
+      },
+    ],
   }),
-  receipt('receipt_ssi', 'recipients_ssi', 'SSI', 'person', { nationOnly: true }),
+  receipt('receipt_ssi', 'recipients_ssi', 'SSI', 'person', {
+    caveat: 'Below the Social Security Administration count of recipients.',
+    gaps: [
+      {
+        text: 'Recipients are 15% to 31% below the agency count; children on SSI are 82% below.',
+        links: [pull(509)],
+      },
+      localBuildGap('Summed over states, recipients are 22% below the national data.'),
+    ],
+  }),
   receipt(
     'receipt_school_meals',
     'recipients_school_meals',
@@ -312,11 +378,43 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
     'school-age child',
     {
       who: 'It counts children aged 5 to 17 in a family that qualifies. USDA counts lunches served on an average school day, so its count is lower.',
+      gaps: [
+        {
+          text: 'The dollar value is 1.36 times the USDA cost: the model applies no attendance or participation rate.',
+          links: [{ label: 'policyengine-us#278', href: `${POLICYENGINE_US}/issues/278` }],
+        },
+      ],
     }
   ),
-  receipt('receipt_wic', 'recipients_wic', 'WIC', 'person', { nationOnly: true }),
-  receipt('receipt_tanf', 'recipients_tanf', 'TANF', 'family', { nationOnly: true }),
-  receipt('receipt_social_security', 'recipients_social_security', 'Social Security', 'person'),
+  receipt('receipt_wic', 'recipients_wic', 'WIC', 'person', {
+    caveat: 'State counts are above the USDA counts.',
+    gaps: [
+      {
+        text: 'In the state and district data, recipients are 1.43 times the national data.',
+        links: [pull(1156), issue(1816)],
+      },
+    ],
+  }),
+  receipt('receipt_tanf', 'recipients_tanf', 'TANF', 'family', {
+    caveat: 'State counts are far from the agency counts.',
+    gaps: [
+      {
+        text: 'Families by state are far from the agency counts: 13.6 times in Louisiana, 0.13 times in Montana.',
+        links: [issue(643)],
+      },
+      localBuildGap('Summed over states, families are 62% above the national data.'),
+    ],
+  }),
+  receipt('receipt_social_security', 'recipients_social_security', 'Social Security', 'person', {
+    caveat: 'Below the Social Security Administration count of recipients.',
+    gaps: [
+      {
+        text: 'Recipients are 17% to 26% below the agency count, while the dollars match.',
+        links: [issue(1214)],
+      },
+      localBuildGap('Summed over states, recipients are 18% below the national data.'),
+    ],
+  }),
 ];
 
 /** Figures the card shows in its breakdowns but the map does not color by. */
@@ -338,11 +436,16 @@ export function themeMetrics(theme: ExploreTheme): ExploreMetric[] {
 /** The card's summary row: one headline measure per theme. */
 export const HEADLINE_METRICS: ExploreMetric[] = THEMES.map(({ key }) => themeMetrics(key)[0]);
 
-/** Why the page stops at states. */
-export const DISTRICTS_HIDDEN_NOTE =
-  'Congressional districts are not shown yet. District figures do not yet match survey estimates (microcosm#1673).';
-
-/** Whether the page shows a value for the measure at a level. */
-export function isShownAt(metric: ExploreMetric, level: ShownLevel): boolean {
-  return !metric.hiddenAt?.includes(level);
+/**
+ * What to say beside a district's value: every district rests on a small
+ * sample, and a value outside the measure's range says so plainly.
+ */
+export function districtCaution(metric: ExploreMetric, value: number | undefined): string {
+  const [low, high] = metric.range ?? [-Infinity, Infinity];
+  if (value !== undefined && (value < low || value > high)) {
+    return 'This value is not possible for the measure. The district has too few survey households for it.';
+  }
+  return metric.theme === 'inequality' || metric.theme === 'taxes'
+    ? 'A district estimate. A few very high incomes can decide it.'
+    : 'A district estimate, from a small sample of households.';
 }

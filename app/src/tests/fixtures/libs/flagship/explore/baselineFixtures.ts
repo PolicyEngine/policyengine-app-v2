@@ -44,6 +44,7 @@ export const BASELINE_FIXTURE: BaselineFile = {
         gini: 0.45,
         receipt_snap: 0.15,
         receipt_medicaid: 0.22,
+        receipt_ssi: 0.02,
         eitc_per_recipient: 2900,
       },
       poverty_by_group: { children: 0.115, working_age: 0.1, seniors: 0.09 },

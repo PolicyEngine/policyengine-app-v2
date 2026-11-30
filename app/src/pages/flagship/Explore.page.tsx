@@ -26,7 +26,7 @@ import {
   type BaselineMetricKey,
 } from '@/libs/flagship/explore/baselineData';
 import { draftForRegion } from '@/libs/flagship/explore/buildHandoff';
-import { exploreMetric, isShownAt } from '@/libs/flagship/explore/exploreMetrics';
+import { districtCaution, exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 import { buildHref, exploreHref, readExploreView } from '@/libs/flagship/explore/exploreUrl';
 import type { ReformLever } from '@/libs/flagship/explore/reformLevers';
 import { reliefScale } from '@/libs/flagship/explore/reliefScale';
@@ -50,11 +50,28 @@ const linkButton = {
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
 
-/** The region the page shows for a link: a district link shows its state. */
+/** The region the page shows for a link: the place itself, else its state, else the nation. */
 function shownRegion(file: BaselineFile, region: string): string {
+  if (file.regions[region]) {
+    return region;
+  }
   const code = stateCodeOf(region);
   const state = code ? stateRegion(code) : NATION_REGION;
   return file.regions[state] ? state : NATION_REGION;
+}
+
+/** The regions that have the measure, with their names, highest first. */
+function valuesAt(file: BaselineFile, regions: string[], key: BaselineMetricKey) {
+  return regions
+    .map((name) => ({
+      region: name,
+      name: file.regions[name].label,
+      value: file.regions[name].metrics[key],
+    }))
+    .filter((row): row is { region: string; name: string; value: number } => {
+      return row.value !== undefined;
+    })
+    .sort((a, b) => b.value - a.value);
 }
 
 /**
@@ -143,7 +160,7 @@ interface ExploreViewProps {
   file: BaselineFile;
   stateShapes: MapShape[];
   metricKey: BaselineMetricKey;
-  /** "us" or "state/oh". */
+  /** "us", "state/oh" or "congressional_district/OH-09". */
   region: string;
   /** A metric change replaces the history entry; a place change adds one, so Back goes back out. */
   onNavigate: (next: { metric: BaselineMetricKey; region: string }, replace?: boolean) => void;
@@ -162,28 +179,21 @@ function ExploreView({
   const metric = exploreMetric(metricKey);
   const wide = useMediaQuery(WIDE_QUERY);
   const [hot, setHot] = useState<string | null>(null);
-  // A measure without state values shows the nation only.
-  const statesShown = isShownAt(metric, 'state');
-  const place = statesShown ? region : NATION_REGION;
-  const level = regionLevel(place) === 'state' ? 'state' : 'nation';
+  const place = region;
+  const level = regionLevel(place);
+  // The model stands on states: a district shows its state there.
   const selected = stateCodeOf(place);
 
   // Every state's value, highest first, and the scale they share.
   const { ranked, scale } = useMemo(() => {
-    const rows = statesShown
-      ? regionsAt(file, 'state')
-          .map((name) => ({
-            region: name,
-            name: file.regions[name].label,
-            value: file.regions[name].metrics[metric.key],
-          }))
-          .filter((row): row is { region: string; name: string; value: number } => {
-            return row.value !== undefined;
-          })
-          .sort((a, b) => b.value - a.value)
-      : [];
+    const rows = valuesAt(file, regionsAt(file, 'state'), metric.key);
     return { ranked: rows, scale: reliefScale(rows.map((row) => row.value)) };
-  }, [file, metric.key, statesShown]);
+  }, [file, metric.key]);
+  // The districts of the chosen state, highest first.
+  const districts = useMemo(
+    () => (selected ? valuesAt(file, regionsAt(file, 'district', selected), metric.key) : []),
+    [file, metric.key, selected]
+  );
 
   const positions = useMemo(
     () =>
@@ -205,8 +215,7 @@ function ExploreView({
 
   // The states come from another dataset than the nation, so the figure
   // a state stands beside is the states combined, where they combine.
-  const combined =
-    statesShown && metric.combine ? statesCombined(file, metric.key, metric.combine) : undefined;
+  const combined = metric.combine ? statesCombined(file, metric.key, metric.combine) : undefined;
   const national = file.regions[NATION_REGION]?.metrics[metric.key];
   const comparison =
     combined !== undefined
@@ -214,22 +223,21 @@ function ExploreView({
       : national !== undefined
         ? { value: national, label: 'United States' }
         : undefined;
-  const value = level === 'state' ? file.regions[place]?.metrics[metric.key] : comparison?.value;
-  const shown = isShownAt(metric, level) && value !== undefined;
+  const value = level === 'nation' ? comparison?.value : file.regions[place]?.metrics[metric.key];
+  const shown = value !== undefined;
+  const stateName = selected ? file.regions[stateRegion(selected)]?.label : undefined;
 
   const select = (next: string) => onNavigate({ metric: metric.key, region: next });
   const setMetric = (key: BaselineMetricKey) => onNavigate({ metric: key, region }, true);
   const selectState = (code: string | null) => {
-    if (!statesShown) {
-      return;
-    }
-    select(code && code !== selected ? stateRegion(code) : NATION_REGION);
+    // The chosen state again goes back out to the nation; from a district, to the state.
+    select(code && !(code === selected && level === 'state') ? stateRegion(code) : NATION_REGION);
   };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && level !== 'nation') {
-        select(NATION_REGION);
+        select(level === 'district' && selected ? stateRegion(selected) : NATION_REGION);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -269,6 +277,18 @@ function ExploreView({
               United States
             </button>
             <span aria-hidden>/</span>
+            {level === 'district' && selected && (
+              <>
+                <button
+                  type="button"
+                  style={linkButton}
+                  onClick={() => select(stateRegion(selected))}
+                >
+                  {stateName}
+                </button>
+                <span aria-hidden>/</span>
+              </>
+            )}
             <span aria-current="page">{placeName}</span>
           </>
         )}
@@ -324,6 +344,11 @@ function ExploreView({
             {metric.caveat}
           </span>
         )}
+        {level === 'district' && (
+          <span role="note" style={{ display: 'block', color: colors.text.warning }}>
+            {districtCaution(metric, value)}
+          </span>
+        )}
       </p>
     </header>
   );
@@ -347,7 +372,7 @@ function ExploreView({
           <ReliefModel
             shapes={stateShapes}
             positions={positions}
-            flat={!statesShown}
+            flat={ranked.length === 0}
             selected={selected}
             hot={hot}
             pins={pins}
@@ -357,31 +382,9 @@ function ExploreView({
             onSelect={selectState}
           />
         </Suspense>
-        {!statesShown && (
-          <p
-            role="note"
-            style={{
-              position: 'absolute',
-              left: wide ? `calc((100% - ${MARGIN_WIDTH}px) / 2)` : '50%',
-              top: '56%',
-              transform: 'translate(-50%, -50%)',
-              width: 'min(400px, 80%)',
-              margin: 0,
-              textAlign: 'center',
-              fontSize: typography.fontSize.sm,
-              lineHeight: 1.5,
-              color: colors.text.secondary,
-            }}
-          >
-            <strong style={{ display: 'block', color: colors.gray[900] }}>
-              No state values for this measure yet
-            </strong>
-            {metric.hiddenReason}
-          </p>
-        )}
       </div>
 
-      {statesShown && skyline.length > 0 && (
+      {skyline.length > 0 && (
         <div
           className="tw:px-lg tw:lg:absolute tw:lg:bottom-lg tw:lg:left-xl tw:lg:z-10 tw:lg:px-0"
           style={{ right: wide ? MARGIN_WIDTH + 12 : undefined }}
@@ -415,6 +418,16 @@ function ExploreView({
           comparison={comparison}
           ranked={ranked}
           scale={scale}
+          districts={districts}
+          state={
+            level === 'district' && selected && stateName
+              ? {
+                  name: stateName,
+                  value: file.regions[stateRegion(selected)]?.metrics[metric.key],
+                }
+              : undefined
+          }
+          onSelect={select}
           onMetricChange={setMetric}
           onModel={(lever) => onModel(place, lever)}
         />

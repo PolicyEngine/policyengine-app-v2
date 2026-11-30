@@ -94,17 +94,6 @@ ADMIN_NOTES = {
 # Figures that need many households; districts leave them out.
 NATION_AND_STATE_ONLY = {"deciles", "state_tax_by_quintile", "poverty_by_group"}
 
-# Figures a district's few thousand sample households cannot support: a
-# handful of very high incomes decides them (Gini above 1 where incomes
-# are negative, top 1% shares over 60%, average state tax rates above the
-# top rate). The page shows them for the nation and states only.
-NOT_FOR_DISTRICTS = ("gini", "top_10_share", "top_1_share", "state_income_tax_rate") + tuple(
-    # District benefit figures do not yet match survey estimates (microcosm#1673).
-    f"{prefix}_{key}"
-    for key in PROGRAMS
-    for prefix in ("receipt", "recipients", "total")
-) + ("eitc_per_recipient", "ctc_per_recipient", "state_credits_per_recipient")
-
 # Fewer sample households than this and a region's figures are left out.
 MIN_SAMPLE_HOUSEHOLDS = 100
 
@@ -424,9 +413,9 @@ def run_state(
         if sample < MIN_SAMPLE_HOUSEHOLDS:
             print(f"{district}: {sample} households, left out", flush=True)
             continue
+        # Every figure stays in, also those a district's sample supports
+        # poorly; the page shows them with a caution (microcosm#1673).
         result = figures(part, with_breakdowns=False)
-        for key in NOT_FOR_DISTRICTS:
-            result["metrics"].pop(key, None)
         regions[district] = {
             "label": district.split("/", 1)[1],
             "sample_households": sample,

@@ -8,18 +8,11 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { BaselineMetricKey } from '@/libs/flagship/explore/baselineData';
-import {
-  DISTRICTS_HIDDEN_NOTE,
-  EXPLORE_METRICS,
-  isShownAt,
-  themeMetrics,
-  THEMES,
-  type ExploreMetric,
-} from '@/libs/flagship/explore/exploreMetrics';
+import { themeMetrics, THEMES, type ExploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 
 interface MeasureSentenceProps {
   metric: ExploreMetric;
-  /** The formatted value for the place, or none where the page shows no value. */
+  /** The formatted value for the place, or none where the file has no value. */
   value?: string;
   onChange: (key: BaselineMetricKey) => void;
 }
@@ -31,10 +24,9 @@ export function themeLabel(metric: ExploreMetric): string {
 /**
  * The page's one statement, "11.9% of people are in poverty", whose
  * words are the measure picker: they open every measure, grouped by
- * theme, and name the ones the page does not show yet, with the reason.
+ * theme.
  */
 export default function MeasureSentence({ metric, value, onChange }: MeasureSentenceProps) {
-  const hidden = EXPLORE_METRICS.filter((m) => !isShownAt(m, 'nation'));
   return (
     <p
       style={{
@@ -87,82 +79,26 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
               gap: `${spacing.md} ${spacing.lg}`,
             }}
           >
-            {THEMES.map((theme) => {
-              const shown = themeMetrics(theme.key).filter((m) => isShownAt(m, 'nation'));
-              return shown.length ? (
-                <div key={theme.key} role="group" aria-label={theme.label}>
-                  <div
-                    style={{
-                      marginBottom: 4,
-                      fontSize: typography.fontSize.xs,
-                      fontWeight: typography.fontWeight.semibold,
-                      color: colors.text.secondary,
-                    }}
-                  >
-                    {theme.label}
-                  </div>
-                  {shown.map((m) => (
-                    <DropdownMenuRadioItem key={m.key} value={m.key} className="tw:cursor-pointer">
-                      {m.label}
-                      {!isShownAt(m, 'state') && (
-                        <span
-                          style={{
-                            marginLeft: 6,
-                            fontSize: 11,
-                            color: colors.text.secondary,
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          US only
-                        </span>
-                      )}
-                    </DropdownMenuRadioItem>
-                  ))}
+            {THEMES.map((theme) => (
+              <div key={theme.key} role="group" aria-label={theme.label}>
+                <div
+                  style={{
+                    marginBottom: 4,
+                    fontSize: typography.fontSize.xs,
+                    fontWeight: typography.fontWeight.semibold,
+                    color: colors.text.secondary,
+                  }}
+                >
+                  {theme.label}
                 </div>
-              ) : null;
-            })}
-          </DropdownMenuRadioGroup>
-          <div
-            role="note"
-            style={{
-              marginTop: spacing.lg,
-              paddingTop: spacing.md,
-              borderTop: `1px solid ${colors.border.light}`,
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
-          >
-            <div
-              style={{
-                marginBottom: 6,
-                fontWeight: typography.fontWeight.semibold,
-                color: colors.gray[900],
-              }}
-            >
-              Not shown yet
-            </div>
-            <dl
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'max-content 1fr',
-                gap: `4px ${spacing.md}`,
-                margin: 0,
-              }}
-            >
-              {hidden.map((m) => (
-                <div key={m.key} style={{ display: 'contents' }}>
-                  <dt>
-                    {themeLabel(m)}: {m.label}
-                  </dt>
-                  <dd style={{ margin: 0 }}>{m.hiddenReason}</dd>
-                </div>
-              ))}
-              <div style={{ display: 'contents' }}>
-                <dt>Congressional districts</dt>
-                <dd style={{ margin: 0 }}>{DISTRICTS_HIDDEN_NOTE}</dd>
+                {themeMetrics(theme.key).map((m) => (
+                  <DropdownMenuRadioItem key={m.key} value={m.key} className="tw:cursor-pointer">
+                    {m.label}
+                  </DropdownMenuRadioItem>
+                ))}
               </div>
-            </dl>
-          </div>
+            ))}
+          </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     </p>
