@@ -156,6 +156,76 @@ export default function ExplorePage() {
   );
 }
 
+interface ModelAndSkylineProps {
+  shapes: MapShape[];
+  positions: Record<string, number>;
+  skyline: SkylineRow[];
+  selected: string | null;
+  wide: boolean;
+  onSelect: (code: string | null) => void;
+}
+
+/**
+ * The model and the row of states. The state under the pointer lives
+ * here, so a hover draws these two again and nothing else on the page.
+ */
+function ModelAndSkyline({
+  shapes,
+  positions,
+  skyline,
+  selected,
+  wide,
+  onSelect,
+}: ModelAndSkylineProps) {
+  const [hot, setHot] = useState<string | null>(null);
+  // The labels on the model: the chosen state, or the three highest, and the one under the pointer.
+  const pins: ReliefPin[] = useMemo(() => {
+    // A phone has no room for three labels: it shows the chosen state's only.
+    const codes = selected ? [selected] : wide ? skyline.slice(0, 3).map((row) => row.code) : [];
+    return [...new Set([...codes, ...(hot ? [hot] : [])])]
+      .map((code) => skyline.find((row) => row.code === code))
+      .filter((row): row is SkylineRow => !!row)
+      .map((row) => ({ code: row.code, name: row.name, value: row.value }));
+  }, [selected, hot, skyline, wide]);
+
+  return (
+    <>
+      <div className="tw:relative tw:h-[42vh] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
+        <Suspense fallback={null}>
+          <ReliefModel
+            shapes={shapes}
+            positions={positions}
+            flat={skyline.length === 0}
+            selected={selected}
+            hot={hot}
+            pins={pins}
+            clearRight={wide ? MARGIN_WIDTH : 0}
+            compact={!wide}
+            onHover={setHot}
+            onSelect={onSelect}
+          />
+        </Suspense>
+      </div>
+
+      {skyline.length > 0 && (
+        <div
+          className="tw:px-lg tw:lg:absolute tw:lg:bottom-lg tw:lg:left-xl tw:lg:z-10 tw:lg:px-0"
+          style={{ right: wide ? MARGIN_WIDTH + 12 : undefined }}
+        >
+          <Skyline
+            rows={skyline}
+            caption={`Every state, from the highest (${skyline[0].value}) to the lowest (${skyline[skyline.length - 1].value})`}
+            selected={selected}
+            hot={hot}
+            onHover={setHot}
+            onSelect={onSelect}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 interface ExploreViewProps {
   file: BaselineFile;
   stateShapes: MapShape[];
@@ -178,7 +248,6 @@ function ExploreView({
 }: ExploreViewProps) {
   const metric = exploreMetric(metricKey);
   const wide = useMediaQuery(WIDE_QUERY);
-  const [hot, setHot] = useState<string | null>(null);
   const place = region;
   const level = regionLevel(place);
   // The model stands on states: a district shows its state there.
@@ -243,16 +312,6 @@ function ExploreView({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-
-  // The labels on the model: the chosen state, or the three highest, and the one under the pointer.
-  const pins: ReliefPin[] = useMemo(() => {
-    // A phone has no room for three labels: it shows the chosen state's only.
-    const codes = selected ? [selected] : wide ? skyline.slice(0, 3).map((row) => row.code) : [];
-    return [...new Set([...codes, ...(hot ? [hot] : [])])]
-      .map((code) => skyline.find((row) => row.code === code))
-      .filter((row): row is SkylineRow => !!row)
-      .map((row) => ({ code: row.code, name: row.name, value: row.value }));
-  }, [selected, hot, skyline, wide]);
 
   const placeName = file.regions[place]?.label ?? place;
   const statement = (
@@ -367,38 +426,14 @@ function ExploreView({
         {statement}
       </div>
 
-      <div className="tw:relative tw:h-[42vh] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
-        <Suspense fallback={null}>
-          <ReliefModel
-            shapes={stateShapes}
-            positions={positions}
-            flat={ranked.length === 0}
-            selected={selected}
-            hot={hot}
-            pins={pins}
-            clearRight={wide ? MARGIN_WIDTH : 0}
-            compact={!wide}
-            onHover={setHot}
-            onSelect={selectState}
-          />
-        </Suspense>
-      </div>
-
-      {skyline.length > 0 && (
-        <div
-          className="tw:px-lg tw:lg:absolute tw:lg:bottom-lg tw:lg:left-xl tw:lg:z-10 tw:lg:px-0"
-          style={{ right: wide ? MARGIN_WIDTH + 12 : undefined }}
-        >
-          <Skyline
-            rows={skyline}
-            caption={`Every state, from the highest (${skyline[0].value}) to the lowest (${skyline[skyline.length - 1].value})`}
-            selected={selected}
-            hot={hot}
-            onHover={setHot}
-            onSelect={selectState}
-          />
-        </div>
-      )}
+      <ModelAndSkyline
+        shapes={stateShapes}
+        positions={positions}
+        skyline={skyline}
+        selected={selected}
+        wide={wide}
+        onSelect={selectState}
+      />
 
       <div
         className="tw:p-lg tw:lg:absolute tw:lg:top-0 tw:lg:right-0 tw:lg:bottom-0 tw:lg:z-10 tw:lg:overflow-y-auto tw:lg:p-xl"

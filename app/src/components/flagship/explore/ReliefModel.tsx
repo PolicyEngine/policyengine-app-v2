@@ -58,6 +58,73 @@ interface Slab {
   /** The middle of the state on the ground, and its larger side. */
   center: THREE.Vector3;
   size: number;
+  /** The state's outlines on the ground, for the pointer: no triangle is tested. */
+  footprint: Footprint[];
+}
+
+/** One polygon of a state: its outer ring, its holes, and the box around it. */
+interface Footprint {
+  outer: THREE.Vector2[];
+  holes: THREE.Vector2[][];
+  box: [number, number, number, number];
+}
+
+function inRing(ring: THREE.Vector2[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i];
+    const b = ring[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function inFootprint(footprint: Footprint[], x: number, y: number): boolean {
+  return footprint.some(
+    ({ outer, holes, box }) =>
+      x >= box[0] &&
+      x <= box[2] &&
+      y >= box[1] &&
+      y <= box[3] &&
+      inRing(outer, x, y) &&
+      !holes.some((hole) => inRing(hole, x, y))
+  );
+}
+
+/** Where along a block's height the pointer's ray is tried: its top, its middle, the ground. */
+const PICK_LEVELS = [1, 0.5, 0];
+
+/**
+ * The block a ray meets first. The ray is tried against each state's
+ * outline at a few heights, which costs a few hundred comparisons; a
+ * ray cast against the blocks' triangles cost most of every frame.
+ */
+function pickSlab(slabs: Iterable<Slab>, ray: THREE.Ray): string | null {
+  const { origin, direction } = ray;
+  if (direction.z >= 0) {
+    return null;
+  }
+  let best: string | null = null;
+  let nearest = Infinity;
+  for (const slab of slabs) {
+    for (const level of PICK_LEVELS) {
+      const t = (slab.height * level - origin.z) / direction.z;
+      if (t >= nearest) {
+        break;
+      }
+      if (
+        t > 0 &&
+        inFootprint(slab.footprint, origin.x + direction.x * t, origin.y + direction.y * t)
+      ) {
+        nearest = t;
+        best = slab.code;
+        break;
+      }
+    }
+  }
+  return best;
 }
 
 interface Stage {
@@ -100,6 +167,7 @@ function buildSlabs(shapes: MapShape[], scene: THREE.Scene): Map<string, Slab> {
           ? geometry.coordinates
           : [];
     const outlines: THREE.Shape[] = [];
+    const footprint: Footprint[] = [];
     for (const rings of polygons) {
       const points = (ring: number[][]) =>
         ring
@@ -111,13 +179,22 @@ function buildSlabs(shapes: MapShape[], scene: THREE.Scene): Map<string, Slab> {
         continue;
       }
       const outline = new THREE.Shape(outer);
+      const holes: THREE.Vector2[][] = [];
       for (const hole of rings.slice(1)) {
         const inner = points(hole);
         if (inner.length >= 3) {
           outline.holes.push(new THREE.Path(inner));
+          holes.push(inner);
         }
       }
       outlines.push(outline);
+      const xs = outer.map((point) => point.x);
+      const ys = outer.map((point) => point.y);
+      footprint.push({
+        outer,
+        holes,
+        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+      });
     }
     if (!outlines.length) {
       continue;
@@ -141,6 +218,7 @@ function buildSlabs(shapes: MapShape[], scene: THREE.Scene): Map<string, Slab> {
       toColor: REST_COLOR.clone(),
       center: new THREE.Vector3(cx - MAP_WIDTH / 2, MAP_HEIGHT / 2 - cy, 0),
       size: Math.max(x1 - x0, y1 - y0),
+      footprint,
     });
   }
   return slabs;
@@ -193,6 +271,8 @@ export default function ReliefModel({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // The sun does not move: the shadows are drawn again only while a block changes height.
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.NoToneMapping;
 
     const scene = new THREE.Scene();
@@ -250,20 +330,21 @@ export default function ReliefModel({
       start: number;
     } | null = null;
     let frame = 0;
-    let pointer: PointerEvent | null = null;
+    /** The state the pointer is over, as last told to the page. */
+    let hovered: string | null = null;
+    /** The pointer over the canvas, in the canvas's own pixels; null when it is elsewhere. */
+    let pointer: [number, number] | null = null;
     let pressedAt: [number, number] | null = null;
+    /** The canvas's size on the page, kept from the last fit, so no frame measures the layout. */
+    const size = { width: 1, height: 1 };
     const raycaster = new THREE.Raycaster();
     const point = new THREE.Vector2();
     const projected = new THREE.Vector3();
 
-    const pick = (event: PointerEvent): string | null => {
-      const box = canvas.getBoundingClientRect();
-      point.set(
-        ((event.clientX - box.left) / box.width) * 2 - 1,
-        -((event.clientY - box.top) / box.height) * 2 + 1
-      );
+    const pick = ([x, y]: [number, number]): string | null => {
+      point.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1);
       raycaster.setFromCamera(point, camera);
-      return (raycaster.intersectObjects(meshes, false)[0]?.object.userData.code as string) ?? null;
+      return pickSlab(slabs.values(), raycaster.ray);
     };
 
     const draw = (now: number) => {
@@ -277,29 +358,57 @@ export default function ReliefModel({
         }
         stage.awake = Math.max(stage.awake, 2);
       }
-      controls.update();
+      // True while the camera still moves: a turn, a zoom, or the damping after one.
+      if (controls.update()) {
+        stage.awake = Math.max(stage.awake, 2);
+      }
+      let rising = false;
       for (const slab of slabs.values()) {
-        const ease = still ? 1 : 0.11;
-        slab.height += (slab.toHeight - slab.height) * ease;
-        slab.mesh.scale.z = slab.height;
-        slab.mesh.material.color.lerp(slab.toColor, still ? 1 : 0.12);
+        const gap = slab.toHeight - slab.height;
+        const { color } = slab.mesh.material;
+        if (still || Math.abs(gap) < 0.02) {
+          slab.height = slab.toHeight;
+        } else {
+          slab.height += gap * 0.11;
+        }
+        if (gap !== 0) {
+          rising = true;
+          slab.mesh.scale.z = slab.height;
+        }
+        if (!color.equals(slab.toColor)) {
+          const far =
+            Math.abs(color.r - slab.toColor.r) +
+            Math.abs(color.g - slab.toColor.g) +
+            Math.abs(color.b - slab.toColor.b);
+          if (still || far < 0.004) {
+            color.copy(slab.toColor);
+          } else {
+            color.lerp(slab.toColor, 0.12);
+          }
+          stage.awake = Math.max(stage.awake, 2);
+        }
         slab.mesh.material.emissive.setScalar(slab.code === hotRef.current ? 0.014 : 0);
       }
-      if (pointer && !glide) {
+      if (rising) {
+        renderer.shadowMap.needsUpdate = true;
+        stage.awake = Math.max(stage.awake, 2);
+      }
+      // A press is a turn of the model, and a glide moves the country under a still pointer.
+      if (pointer && !pressedAt && !glide) {
         const code = pick(pointer);
-        if (code !== hotRef.current) {
+        if (code !== hovered) {
+          hovered = code;
           handlers.current.onHover(code);
+          canvas.style.cursor = code ? 'pointer' : 'grab';
         }
-        canvas.style.cursor = code ? 'pointer' : 'grab';
       }
       renderer.render(scene, camera);
       // The labels stand on their blocks.
-      const box = canvas.getBoundingClientRect();
       for (const [code, element] of pinRefs.current) {
         const slab = slabs.get(code);
         if (slab) {
           projected.copy(slab.center).setZ(slab.height).project(camera);
-          element.style.transform = `translate(${((projected.x + 1) / 2) * box.width}px, ${((1 - projected.y) / 2) * box.height}px) translate(-50%, -100%)`;
+          element.style.transform = `translate(${((projected.x + 1) / 2) * size.width}px, ${((1 - projected.y) / 2) * size.height}px) translate(-50%, -100%)`;
         }
       }
       stage.awake -= 1;
@@ -314,8 +423,9 @@ export default function ReliefModel({
       controls,
       slabs,
       awake: 0,
+      // A few frames: the loop keeps itself awake while anything still moves.
       wake: () => {
-        stage.awake = 150;
+        stage.awake = Math.max(stage.awake, 3);
         if (!frame) {
           frame = requestAnimationFrame(draw);
         }
@@ -341,7 +451,10 @@ export default function ReliefModel({
         if (!width || !height) {
           return;
         }
+        size.width = width;
+        size.height = height;
         renderer.setSize(width, height, false);
+        renderer.shadowMap.needsUpdate = true;
         camera.aspect = width / height;
         // Shift the country left of the page's column, and widen the view on a narrow box.
         camera.setViewOffset(width, height, right / 2, 0, width, height);
@@ -368,12 +481,15 @@ export default function ReliefModel({
     stageRef.current = stage;
 
     const onMove = (event: PointerEvent) => {
-      pointer = event;
+      pointer = [event.offsetX, event.offsetY];
       stage.wake();
     };
     const onLeave = () => {
       pointer = null;
-      handlers.current.onHover(null);
+      if (hovered) {
+        hovered = null;
+        handlers.current.onHover(null);
+      }
     };
     const onDown = (event: PointerEvent) => {
       pressedAt = [event.clientX, event.clientY];
@@ -385,7 +501,7 @@ export default function ReliefModel({
         pressedAt &&
         Math.hypot(event.clientX - pressedAt[0], event.clientY - pressedAt[1]) <= 5
       ) {
-        handlers.current.onSelect(pick(event));
+        handlers.current.onSelect(pick([event.offsetX, event.offsetY]));
       }
       pressedAt = null;
     };
