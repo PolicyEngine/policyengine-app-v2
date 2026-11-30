@@ -8,6 +8,7 @@ import type {
 } from '@/libs/flagship/explore/baselineData';
 import {
   DISTRICT_GAP,
+  districtCaution,
   formatCount,
   unitPlural,
   type ExploreMetric,
@@ -30,6 +31,8 @@ interface PlaceMarginProps {
   /** State values, highest first, where the measure has them. */
   ranked: { region: string; name: string; value: number }[];
   scale: ReliefScale;
+  /** True where the nation's figure is every state combined. */
+  combined?: boolean;
   /** The districts of the place's state, highest first, where the measure has them. */
   districts: { region: string; name: string; value: number }[];
   /** The place's state, for a district: its name and value. */
@@ -150,6 +153,7 @@ export default function PlaceMargin({
   comparison,
   ranked,
   scale,
+  combined,
   districts,
   state,
   onSelect,
@@ -192,6 +196,16 @@ export default function PlaceMargin({
             </span>
           )}
         </>
+      ),
+    });
+  }
+  if (level === 'district') {
+    facts.push({
+      key: 'caution',
+      content: (
+        <span role="note" style={{ color: colors.text.warning }}>
+          {districtCaution(metric, value)}
+        </span>
       ),
     });
   }
@@ -387,7 +401,7 @@ export default function PlaceMargin({
           </p>
         </section>
       )}
-      <MethodNote metric={metric} level={level} receipt={file.receipt} />
+      <MethodNote metric={metric} level={level} combined={combined} receipt={file.receipt} />
     </aside>
   );
 }

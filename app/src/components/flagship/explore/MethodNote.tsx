@@ -19,15 +19,22 @@ const textStyle = {
 export default function MethodNote({
   metric,
   level,
+  combined,
   receipt,
 }: {
   metric: ExploreMetric;
+  /** True where the figure shown is every state combined, not the national data. */
+  combined?: boolean;
   /** The place's level: a district adds the gap every district figure has. */
   level: RegionLevel;
   /** What produced the figures; shown last, for those who need it. */
   receipt?: BaselineReceipt;
 }) {
   const gaps = [...(metric.gaps ?? []), ...(level === 'district' ? [DISTRICT_GAP] : [])];
+  const cautions = [
+    ...(metric.caveat ? [metric.caveat] : []),
+    ...(combined ? ['The figure for the United States is all states combined.'] : []),
+  ];
   return (
     <details
       style={{
@@ -51,6 +58,12 @@ export default function MethodNote({
         How we measure this
       </summary>
       <dl style={{ margin: 0 }}>
+        {cautions.length > 0 && (
+          <>
+            <dt style={termStyle}>Before you quote this</dt>
+            <dd style={textStyle}>{cautions.join(' ')}</dd>
+          </>
+        )}
         <dt style={termStyle}>Definition</dt>
         <dd style={textStyle}>{metric.definition}</dd>
         <dt style={termStyle}>Data</dt>

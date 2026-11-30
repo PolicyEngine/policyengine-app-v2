@@ -31,11 +31,11 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
     <p
       style={{
         display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-        gap: spacing.xs,
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: `${spacing.xs} ${spacing.md}`,
         margin: 0,
-        fontSize: 'clamp(16px, 1.4vw, 19px)',
+        fontSize: 'clamp(15px, 1.3vw, 18px)',
         lineHeight: 1.25,
         fontWeight: typography.fontWeight.medium,
       }}
@@ -43,7 +43,7 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
       {value && (
         <strong
           style={{
-            fontSize: 'clamp(44px, 5vw, 68px)',
+            fontSize: 'clamp(40px, 4.6vw, 64px)',
             fontWeight: typography.fontWeight.bold,
             lineHeight: 0.95,
             letterSpacing: '-0.04em',
@@ -60,11 +60,15 @@ export default function MeasureSentence({ metric, value, onChange }: MeasureSent
             aria-label={`Measure: ${themeLabel(metric)}, ${metric.label}. Change the measure`}
             className="tw:cursor-pointer tw:hover:text-primary-900"
             style={{
-              display: 'inline',
+              // Beside the value, on up to two lines, so the two read as one sentence.
+              display: 'inline-block',
+              maxWidth: '32ch',
               padding: 0,
               border: 0,
-              borderBottom: '1.5px solid currentColor',
               background: 'none',
+              textDecoration: 'underline',
+              textDecorationThickness: 1.5,
+              textUnderlineOffset: 4,
               color: colors.primary[700],
               font: 'inherit',
               fontWeight: typography.fontWeight.semibold,

@@ -25,7 +25,7 @@ import {
   type BaselineMetricKey,
 } from '@/libs/flagship/explore/baselineData';
 import { draftForRegion } from '@/libs/flagship/explore/buildHandoff';
-import { districtCaution, exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
+import { exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 import { buildHref, exploreHref, readExploreView } from '@/libs/flagship/explore/exploreUrl';
 import type { ReformLever } from '@/libs/flagship/explore/reformLevers';
 import { reliefScale } from '@/libs/flagship/explore/reliefScale';
@@ -49,7 +49,7 @@ const linkButton = {
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
 /** The room the header takes over the model on a wide page; the model's labels keep out of it. */
-const HEADER_BOX = { width: 460, height: 330 };
+const HEADER_BOX = { width: 550, height: 230 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
 function shownRegion(file: BaselineFile, region: string): string {
@@ -313,7 +313,6 @@ function ExploreView({
   });
 
   const placeName = file.regions[place]?.label ?? place;
-  const census = file.regions[place]?.benchmarks?.[metric.key];
   const statement = (
     <header style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
       <nav
@@ -377,8 +376,8 @@ function ExploreView({
       <Title
         order={1}
         style={{
-          margin: `2px 0 ${spacing.md}`,
-          fontSize: 'clamp(26px, 2.6vw, 36px)',
+          margin: `2px 0 ${spacing.sm}`,
+          fontSize: 'clamp(24px, 2.4vw, 34px)',
           lineHeight: 1.05,
           letterSpacing: '-0.025em',
         }}
@@ -390,30 +389,6 @@ function ExploreView({
         value={shown ? metric.format(value) : undefined}
         onChange={setMetric}
       />
-      {/* Secondary: where the figure comes from, the Census figure, and what to know before quoting it. */}
-      <p
-        style={{
-          margin: `${spacing.sm} 0 0`,
-          maxWidth: '46ch',
-          fontSize: typography.fontSize.xs,
-          lineHeight: 1.5,
-          color: colors.text.secondary,
-        }}
-      >
-        {level === 'nation' && combined !== undefined ? 'All states combined. ' : ''}
-        PolicyEngine model.
-        {census && ` Census Bureau: ${metric.format(census.value)}.`}
-        {metric.caveat && (
-          <span role="note" style={{ display: 'block' }}>
-            {metric.caveat}
-          </span>
-        )}
-        {level === 'district' && (
-          <span role="note" style={{ display: 'block', color: colors.text.warning }}>
-            {districtCaution(metric, value)}
-          </span>
-        )}
-      </p>
     </header>
   );
 
@@ -429,7 +404,7 @@ function ExploreView({
         style={
           wide
             ? {
-                maxWidth: `min(460px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
+                maxWidth: `min(540px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
                 // A soft ground under the text, where the model can pass behind it.
                 margin: `-${spacing.lg}`,
                 padding: spacing.lg,
@@ -469,6 +444,7 @@ function ExploreView({
           comparison={comparison}
           ranked={ranked}
           scale={scale}
+          combined={level === 'nation' && combined !== undefined}
           districts={districts}
           state={
             level === 'district' && selected && stateName
