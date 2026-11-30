@@ -133,6 +133,21 @@ export interface HouseholdCalculator {
   ): Promise<CalculatedHousehold>;
 }
 
+/**
+ * The situation can't be sent as API v2's inline request. Not implemented
+ * yet: the tests come first.
+ */
+export class HouseholdSituationError extends Error {
+  override name = "HouseholdSituationError";
+
+  constructor(
+    message: string,
+    readonly path: string | null,
+  ) {
+    super(message);
+  }
+}
+
 /** The calculation ran and failed. */
 export class HouseholdCalculationFailedError extends Error {
   override name = "HouseholdCalculationFailedError";
