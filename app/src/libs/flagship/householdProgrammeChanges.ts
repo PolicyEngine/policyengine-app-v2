@@ -104,6 +104,36 @@ function parts(list: unknown, metadata: MetadataState, year: string): string[] {
 }
 
 /**
+ * Every variable in net income's tree, as the net income breakdown and
+ * `householdProgrammeChanges` follow it: through each variable's adds and
+ * subtracts (a parameter-named list read at the year), or, for a total the
+ * model calculates by a formula, the parts the breakdown lists for it. Only
+ * variables the model has; net income first.
+ */
+export function netIncomeTreeVariables(
+  countryId: string,
+  metadata: MetadataState,
+  year: string
+): string[] {
+  const formulaParts = FORMULA_PARTS[countryId] ?? {};
+  const seen = new Set<string>();
+  const visit = (name: string) => {
+    const variable = metadata.variables[name];
+    if (!variable || seen.has(name)) {
+      return;
+    }
+    seen.add(name);
+    const adds = parts(variable.adds, metadata, year);
+    const subtracts = parts(variable.subtracts, metadata, year);
+    const children =
+      adds.length + subtracts.length > 0 ? [...adds, ...subtracts] : (formulaParts[name] ?? []);
+    children.forEach(visit);
+  };
+  visit('household_net_income');
+  return [...seen];
+}
+
+/**
  * The programmes the reform changes for a household: net income's tree, as
  * the Net income breakdown shows it, followed down to the deepest lines
  * whose amount changes. A line is broken into its parts only when the parts

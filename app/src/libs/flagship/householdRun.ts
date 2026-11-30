@@ -225,6 +225,20 @@ function linesFor(countryId: string) {
   return lines;
 }
 
+/**
+ * The variables a country's result rows read (its parts of net income and
+ * programs); none for a country without rows.
+ */
+export function householdResultRowVariables(countryId: string): string[] {
+  const lines = LINES[countryId as CountryId];
+  if (!lines) {
+    return [];
+  }
+  return [...lines.components, ...lines.programs].flatMap((line) =>
+    line.sources.map((source) => source.variable)
+  );
+}
+
 export interface HouseholdLineChange {
   id: string;
   label: string;
