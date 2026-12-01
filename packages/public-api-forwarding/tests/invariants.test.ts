@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import fc from "fast-check";
 import { describe, expect, test, vi } from "vitest";
 
@@ -386,13 +387,16 @@ describe("header and credential boundaries", () => {
     "given a token in a body split at offset %i then the stream stops before disclosing it",
     async (split) => {
       const bytes = new TextEncoder();
+      const safePrefix = "Public API response: ";
       const { forward } = setup({
         apiFetch: () =>
           new Response(
             new ReadableStream<Uint8Array>({
               start(controller) {
                 controller.enqueue(
-                  bytes.encode(SERVER_ACCESS_TOKEN.slice(0, split)),
+                  bytes.encode(
+                    safePrefix + SERVER_ACCESS_TOKEN.slice(0, split),
+                  ),
                 );
                 controller.enqueue(
                   bytes.encode(SERVER_ACCESS_TOKEN.slice(split)),
@@ -403,11 +407,43 @@ describe("header and credential boundaries", () => {
           ),
       });
       const response = await forward();
-      await expect(response.text()).rejects.toThrow(
+      const reader = response.body!.getReader();
+      await expect(reader.read()).resolves.toEqual({
+        done: false,
+        value: bytes.encode(safePrefix),
+      });
+      await expect(reader.read()).rejects.toThrow(
         "response contained the server credential",
       );
     },
   );
+
+  test("given an upstream body fails after forwarding starts then the read error omits its details", async () => {
+    const { readable, writable } = new TransformStream<
+      Uint8Array<ArrayBuffer>,
+      Uint8Array<ArrayBuffer>
+    >();
+    const writer = writable.getWriter();
+    const { forward } = setup({ apiFetch: () => new Response(readable) });
+    const response = await forward();
+    const reader = response.body!.getReader();
+    const prefix = new TextEncoder().encode("Public API response: ");
+
+    const firstRead = reader.read();
+    await writer.write(prefix);
+    await expect(firstRead).resolves.toEqual({ done: false, value: prefix });
+
+    await writer.abort(new Error(SERVER_ACCESS_TOKEN));
+    const failure: unknown = await reader
+      .read()
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty(
+      "message",
+      "The Public API response body could not be read.",
+    );
+    expect(inspect(failure)).not.toContain(SERVER_ACCESS_TOKEN);
+  });
 
   test("given an ordinary binary body then forwarding preserves every byte", async () => {
     // The body ends with a partial match, which must be emitted on close.
@@ -440,7 +476,7 @@ describe("header and credential boundaries", () => {
       }
       expect(apiCalls()[0][1]?.redirect).toBe("manual");
       expect(logger.error).toHaveBeenCalledOnce();
-      expect(JSON.stringify(logger.error.mock.calls)).not.toContain(
+      expect(inspect(logger.error.mock.calls)).not.toContain(
         SERVER_ACCESS_TOKEN,
       );
     },
@@ -457,9 +493,7 @@ describe("header and credential boundaries", () => {
     });
     expect((await forward()).status).toBe(200);
     expect(logger.warn).toHaveBeenCalledOnce();
-    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
-      SERVER_ACCESS_TOKEN,
-    );
+    expect(inspect(logger.warn.mock.calls)).not.toContain(SERVER_ACCESS_TOKEN);
   });
 });
 
@@ -537,6 +571,10 @@ describe("redirects and caching", () => {
           failure === "token" ? () => jsonResponse(null, 403) : undefined,
         apiFetch: async (_input, init) => {
           if (failure === "network error response") return Response.error();
+          if (failure === "aborted") {
+            init?.signal?.throwIfAborted();
+            return jsonResponse({ status: "ok" });
+          }
           if (failure === "timeout") {
             return new Promise<Response>((_resolve, reject) => {
               init?.signal?.addEventListener(

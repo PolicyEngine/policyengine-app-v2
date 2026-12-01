@@ -210,47 +210,58 @@ function guardResponseBody(
 ): ReadableStream<Uint8Array<ArrayBuffer>> {
   const token = new TextEncoder().encode(serverToken);
   let tail = new Uint8Array(0);
-  return body.pipeThrough(
-    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-      transform(chunk, controller) {
-        let bytes = chunk;
-        if (tail.length > 0) {
-          bytes = new Uint8Array(tail.length + chunk.length);
-          bytes.set(tail);
-          bytes.set(chunk, tail.length);
-        }
+  const { readable, writable } = new TransformStream<
+    Uint8Array<ArrayBuffer>,
+    Uint8Array<ArrayBuffer>
+  >({
+    transform(chunk, controller) {
+      let bytes = chunk;
+      if (tail.length > 0) {
+        bytes = new Uint8Array(tail.length + chunk.length);
+        bytes.set(tail);
+        bytes.set(chunk, tail.length);
+      }
 
-        let match = bytes.indexOf(token[0]);
-        while (match !== -1) {
-          const candidate = bytes.subarray(match, match + token.length);
-          if (candidate.every((byte, index) => byte === token[index])) {
-            if (candidate.length === token.length) {
-              controller.error(
-                new Error(
-                  "The Public API response contained the server credential.",
-                ),
-              );
-              return;
-            }
-            break;
+      let match = bytes.indexOf(token[0]);
+      while (match !== -1) {
+        const candidate = bytes.subarray(match, match + token.length);
+        if (candidate.every((byte, index) => byte === token[index])) {
+          if (candidate.length === token.length) {
+            controller.error(
+              new Error(
+                "The Public API response contained the server credential.",
+              ),
+            );
+            return;
           }
-          match = bytes.indexOf(token[0], match + 1);
+          break;
         }
+        match = bytes.indexOf(token[0], match + 1);
+      }
 
-        // Retain only a partial match that could continue in the next chunk.
-        const safeLength = match === -1 ? bytes.length : match;
-        if (safeLength > 0) {
-          controller.enqueue(bytes.subarray(0, safeLength));
-        }
-        tail = bytes.slice(safeLength);
-      },
-      flush(controller) {
-        if (tail.length > 0) {
-          controller.enqueue(tail);
-        }
-      },
-    }),
-  );
+      // Retain only a partial match that could continue in the next chunk.
+      const safeLength = match === -1 ? bytes.length : match;
+      if (safeLength > 0) {
+        controller.enqueue(bytes.subarray(0, safeLength));
+      }
+      tail = bytes.slice(safeLength);
+    },
+    flush(controller) {
+      if (tail.length > 0) {
+        controller.enqueue(tail);
+      }
+    },
+  });
+
+  // Handle source errors before they can reach the consumer or its logger.
+  void body.pipeTo(writable, { preventAbort: true }).catch(async () => {
+    await writable
+      .abort(new Error("The Public API response body could not be read."))
+      .catch(() => {
+        // The consumer may already have cancelled the stream.
+      });
+  });
+  return readable;
 }
 
 async function browserResponse(
