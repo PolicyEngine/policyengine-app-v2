@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
+import { reportLinkPath } from '@/api/flagshipReportStore';
 import { CURRENT_YEAR } from '@/constants';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -80,7 +81,8 @@ function cacheV2RunRecords(
  * Runs the flagship report pipeline for a set of provisions and
  * navigates to the report page, exposing pending/error state for the
  * triggering button. A run answers the report's link, or null when it
- * did not start.
+ * did not start. A report on API v2 saved only in this browser opens at
+ * the run it started, which its page path names.
  */
 export function useRunFlagshipReport() {
   const nav = useAppNavigate();
@@ -222,7 +224,7 @@ export function useRunFlagshipReport() {
       // Opened again, the page the run started from would add a second
       // history entry for itself.
       if (userReportId !== currentLink) {
-        nav.push(`/${countryId}/report/${userReportId}`);
+        nav.push(reportLinkPath(countryId, userReportId, created.v2Records?.pathRunId));
       }
       return userReportId;
     } catch {

@@ -27,8 +27,7 @@ import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportRerunContext } from '@/contexts/ReportRerunContext';
-import { ShownReportRunsContext } from '@/contexts/ShownReportRunsContext';
-import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
+import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -48,7 +47,6 @@ import {
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
-import { sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
@@ -57,47 +55,64 @@ import {
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
+/** What a saved report with no current run says: it has no results of its own yet. */
+const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
+
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
   link: string;
   /** The v2 report the link opens: an economy report, or a budget window's. */
   reportId: string;
+  /**
+   * The run of the report to show: the one the link names (`?run=`), else
+   * the saved report's current run. None shows no run's results: the
+   * report has not been calculated for this saved report.
+   */
+  runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
   shared?: SharedReport | null;
 }
 
 /**
- * An app v3 report on the v2 routes, read (and read again while its run
- * calculates) from `/v2/reports` and shown in the same views as a v1
- * report: an API v2 economy report, or, for a report with a budget
- * window, the budget-window report, which calculates every year of the
- * window in full. A window's page shows its first year, and each other
- * year the reader picks, read for that year at the window's run
- * (useV2WindowYearEconomies); its budget-window views read the window
- * itself (V2BudgetWindowContext). Its title, source note and changes come
+ * An app v3 report on the v2 routes, read at one of its runs (and read
+ * again while that run calculates) from `/v2/reports` and shown in the
+ * same views as a v1 report: an API v2 economy report, or, for a report
+ * with a budget window, the budget-window report, which calculates every
+ * year of the window in full. A window's page shows its first year, and
+ * each other year the reader picks, read for that year at the window's
+ * run (useV2WindowYearEconomies); its budget-window views read the window
+ * itself at the same run (V2BudgetWindowContext and
+ * V2BudgetWindowRunContext). Its title, source note and changes come
  * from the run's details in this session, else from the saved report
  * (the owner's, for a shared link, or this session's record), else from
  * the reform's v2 policy.
  */
-export default function V2EconomyReportPage({ link, reportId, shared }: V2EconomyReportPageProps) {
+export default function V2EconomyReportPage({
+  link,
+  reportId,
+  runId,
+  shared,
+}: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
-  // The run the page reads its report by: the run its first read answered,
-  // or the one a re-run switched it to (useV2ReportPageRerun); until then,
-  // API v2's default run. It lasts the session, so the page opened again
-  // reads the same run.
-  const [shownRuns, setShownRuns] = useState<Record<string, string>>(
-    () => sessionShownRuns.get(reportId) ?? {}
-  );
-  useEffect(() => {
-    if (Object.keys(shownRuns).length > 0) {
-      sessionShownRuns.set(reportId, shownRuns);
-    }
-  }, [reportId, shownRuns]);
-  const reportRead = useV2Report(countryId, reportId, { runId: shownRuns[reportId] });
+  // The runs a re-run in this page has switched it to (useV2ReportPageRerun),
+  // by report ID. Until one has, the page shows the run its link names
+  // (`?run=`), else its saved report's current run. They hold only for the
+  // run the page was opened at: opened at another, it shows that one.
+  const [shownRuns, setShownRuns] = useState<Record<string, string>>({});
+  const [shownRunsFor, setShownRunsFor] = useState(runId);
+  if (shownRunsFor !== runId) {
+    setShownRunsFor(runId);
+    setShownRuns({});
+  }
+  const shownRunId = shownRuns[reportId] ?? runId ?? undefined;
+  // Without a run nothing is read: API v2 would pick a run, perhaps one
+  // another reader started.
+  const reportRead = useV2Report(countryId, shownRunId ? reportId : undefined, {
+    runId: shownRunId,
+  });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
-  // A saved report's link (`shared`) is that row's ID: only the row is read.
-  const recordQuery = useReportRecordQuery(link, { savedRowLink: !!shared });
+  const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
@@ -203,7 +218,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     countryId,
     reportId,
     report,
-    shownRunId: shownRuns[reportId],
+    shownRunId,
     readYears,
     setShownRuns,
   });
@@ -233,10 +248,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
   const calibration = useCalibrationMatches(provisionPaths, region, countryId);
   // The pin looks up only the record the page found: an account row by its
-  // own ID (one read, where the page's lookup by report listed the rows),
-  // this browser's by the link. Without one there is nothing to pin.
+  // own ID, this browser's by the link and run. Without a record there is
+  // nothing to pin, and without a run nothing is shown to validate, so the
+  // record is left as it is.
   const pinLink =
-    !recordQuery.isLoading && reportRecord
+    runId && !recordQuery.isLoading && reportRecord
       ? isAccountId(reportRecord.id)
         ? reportRecord.id
         : link
@@ -244,7 +260,9 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   const pin = useReportValidationSnapshot(
     pinLink,
     { calibration, programs: trackRecordPrograms(trackRecord) },
-    shared?.record.validation ?? null
+    shared?.record.validation ?? null,
+    // Without an account, the browser record of the run shown.
+    runId ?? undefined
   );
 
   const title = meta?.title || 'Impact report';
@@ -270,6 +288,15 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // While the page chooses which run to show, nothing of the unfinished
   // newest run shows, though a window's first year may have its results.
   if (!output || awaitingProvisions || choosingRun) {
+    // A saved report with no current run (one migrated from v1, not run
+    // since) shows no run's results, even one another reader started. Its
+    // report may well have been calculated, so the message says only that
+    // the saved report has none.
+    if (!shownRunId) {
+      return withTitle(
+        <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
+      );
+    }
     if (reportRead.error || reportRead.notFound) {
       return withTitle(
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
@@ -405,7 +432,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
       <V2BudgetWindowContext.Provider value={windowReport?.id ?? null}>
-        <ShownReportRunsContext.Provider value={shownRuns}>
+        <V2BudgetWindowRunContext.Provider value={windowReport ? (shownRunId ?? null) : null}>
           <ReportRerunContext.Provider value={reportRerun}>
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
@@ -523,7 +550,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
               />
             </V2ShownReportContext.Provider>
           </ReportRerunContext.Provider>
-        </ShownReportRunsContext.Provider>
+        </V2BudgetWindowRunContext.Provider>
       </V2BudgetWindowContext.Provider>
     </ReportCalculationRoutesContext.Provider>
   );

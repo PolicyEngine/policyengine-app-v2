@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
-import { readsV2Report } from '@/api/flagshipReportStore';
+import { readsV2Report, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
@@ -27,6 +27,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
+import { useAppLocation } from '@/contexts/LocationContext';
 import { colors, spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
@@ -717,14 +718,19 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
 
 /**
  * The report page on the v2 routes: a link is resolved to a v2 report
- * (V2ReportLinkPage), or to the v1 report page above for what is not on
- * v2 yet.
+ * (V2ReportLinkPage), at the run its `?run=` names, or to the v1 report
+ * page above for what is not on v2 yet. The query string is the app's
+ * location (as the report's tabs read theirs), which the Next.js routes
+ * provide as well as react-router.
  */
 function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
+  const { search } = useAppLocation();
   return (
     <V2ReportLinkPage
       link={propId ?? params.userReportId ?? ''}
+      // An empty `?run=` names no run.
+      runId={new URLSearchParams(search).get(REPORT_RUN_PARAM) || null}
       renderV1Report={(v1Props) => <FlagshipReportPage {...v1Props} />}
     />
   );

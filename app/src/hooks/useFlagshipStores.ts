@@ -183,19 +183,21 @@ export function useReportRecord(link: string | undefined) {
 
 /**
  * useReportRecord's query, for a reader that waits until the session's
- * record is known. `savedRowLink` says the link is known to be a saved
- * report's row ID (the shared read found it): then only that row is read,
- * since a row's ID never names a report, and the lookup by report, which
- * lists every row of the account, could not match.
+ * record is known. With an account a UUID link is a saved report's ID, so
+ * only that row is read; without one, the run the link names (`runId`)
+ * picks this browser's record of that run (findReportRecordByLink).
  */
-export function useReportRecordQuery(
-  link: string | undefined,
-  { savedRowLink = false }: { savedRowLink?: boolean } = {}
-) {
-  const { store, scope } = useFlagshipReportStore();
+export function useReportRecordQuery(link: string | undefined, runId?: string | null) {
+  const { store, scope, isAccount } = useFlagshipReportStore();
+  const recordRunId = isAccount ? null : (runId ?? null);
   return useQuery({
-    queryKey: [...savedReportQueryKeys.record, scope, link ?? ''],
-    queryFn: () => (savedRowLink ? store.findById(link!) : findReportRecordByLink(store, link!)),
+    queryKey: [
+      ...savedReportQueryKeys.record,
+      scope,
+      link ?? '',
+      ...(recordRunId ? [recordRunId] : []),
+    ],
+    queryFn: () => findReportRecordByLink(store, link!, { isAccount, runId: recordRunId }),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,
     retry: 1,

@@ -6,14 +6,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
-import type { V2ReportRunContext } from '@/libs/flagship/runReport';
+import type { RunFlagshipReportArgs, V2ReportRunContext } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import {
   TEST_POLICYENGINE_VERSION,
   TEST_TAX_BENEFIT_MODEL_ID,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_REPORT_RUN_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 
@@ -80,5 +83,43 @@ describe('useRunFlagshipReport and the v2 routes', () => {
     });
     expect(context.regions.map((region) => region.name)).toContain('state/ca');
     expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}`);
+  });
+
+  test('given a run kept only in this browser then its report page opens at the run API v2 started', async () => {
+    // Given: the run hands back no saved row, and the run its link must name
+    const push = vi.fn();
+    mockRunFlagshipReport.mockImplementation(async (args: RunFlagshipReportArgs) => {
+      args.onV2RecordsCreated?.({ savedReport: null, policies: [], pathRunId: V2_REPORT_RUN_ID });
+      return V2_ECONOMY_REPORT_ID;
+    });
+    const { result } = renderRun(push);
+
+    // When
+    await act(() => result.current.run('CTC', 'Draft', PROVISIONS, null, 2026));
+
+    // Then
+    expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`);
+  });
+
+  test('given a transfer of a report kept only in this browser then its report page opens at the new run', async () => {
+    // Given: the saved report's page shows the old report; the run moves it onto a new one
+    const push = vi.fn();
+    mockRunFlagshipReport.mockImplementation(async (args: RunFlagshipReportArgs) => {
+      args.onV2RecordsCreated?.({ savedReport: null, policies: [], pathRunId: V2_REPORT_RUN_ID });
+      return V2_ECONOMY_REPORT_ID;
+    });
+    const { result } = renderRun(push);
+
+    // When
+    await act(() =>
+      result.current.run('CTC', 'Draft', PROVISIONS, null, 2026, {
+        savedReportId: 'lfr-saved-record',
+        currentLink: '4512',
+      })
+    );
+
+    // Then
+    expect(mockRunFlagshipReport.mock.calls[0][0].savedReportId).toBe('lfr-saved-record');
+    expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`);
   });
 });

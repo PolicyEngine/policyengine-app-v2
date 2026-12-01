@@ -1,25 +1,12 @@
 /**
- * What each API v2 report page shows, kept for this session by the page's
- * own report: the run it reads its report by, and its re-run, followed or
- * failed. The page opened again shows the same, rather than its first
- * visit's cached reads or nothing of a re-run under way.
+ * Each API v2 report page's re-run, followed or failed, kept for this
+ * session by the page's own report. The page opened again shows it,
+ * rather than nothing of a re-run under way.
  *
  * Nothing here is written to storage: what a session opened is not left
  * for the next person on this browser. Only report and run IDs and
  * messages are held, never what a report contains.
  */
-
-const shownRunsByPage = new Map<string, Record<string, string>>();
-
-/** The run a report page reads its report by, by report ID. */
-export const sessionShownRuns = {
-  get(pageReportId: string): Record<string, string> | undefined {
-    return shownRunsByPage.get(pageReportId);
-  },
-  set(pageReportId: string, shownRuns: Record<string, string>): void {
-    shownRunsByPage.set(pageReportId, shownRuns);
-  },
-};
 
 /** A report page's re-run as this session last saw it. */
 export type SessionPageRerun =
@@ -58,8 +45,7 @@ export const sessionPageReruns = {
   },
 };
 
-/** Forgets every page's runs and re-runs: when a signed-in session ends, and between tests. */
+/** Forgets every page's re-runs: when a signed-in session ends, and between tests. */
 export function forgetReportPageSessions(): void {
-  shownRunsByPage.clear();
   pageRerunsByPage.clear();
 }

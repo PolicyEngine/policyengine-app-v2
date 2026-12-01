@@ -35,6 +35,8 @@
  *      Records written on the v2 routes before 2026-12 could also keep a
  *      budget window's report apart (`budgetWindowReportId`); it is
  *      dropped on read, as a field this version does not know.
+ *      Since 2026-12 such a record also names the run of its v2 report
+ *      it shows (`reportRunId`); a record without one names none.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -326,6 +328,8 @@ const recordFields = shape<FlagshipReportRecord>({
   // Absent on a record of a v2 report run since the switch (reportId).
   apiReportId: (value, field) => (isAbsent(value) ? null : requiredText(value, field)),
   reportId: optional(requiredText),
+  // The run of the v2 report the record shows; absent, it names none.
+  reportRunId: optional(requiredText),
   title: nullableText,
   sourceNote: nullableText,
   provisions: provisionsRule,

@@ -21,6 +21,8 @@ export const V2_SAVED_BASELINE_POLICY_ID = '2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a
 export const V2_BASELINE_SIMULATION_ID = '3e4f5a6b-7c8d-4e9f-a0b1-2c3d4e5f6a7b';
 export const V2_REFORM_SIMULATION_ID = '4f5a6b7c-8d9e-4fa0-b1c2-3d4e5f6a7b8c';
 export const V2_REPORT_RUN_ID = '5a6b7c8d-9e0f-4a1b-82c3-4d5e6f7a8b9c';
+/** Another run of the same economy report: a later one, or one another reader started. */
+export const V2_OTHER_REPORT_RUN_ID = '5b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0d';
 export const V2_BUDGET_WINDOW_RUN_ID = '6b7c8d9e-0f1a-4b2c-93d4-5e6f7a8b9c0d';
 /** The simulation runs the report's run compared. */
 export const V2_BASELINE_SIMULATION_RUN_ID = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';

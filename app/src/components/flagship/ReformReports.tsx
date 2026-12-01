@@ -2,7 +2,12 @@ import dayjs from 'dayjs';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import {
+  readsV2Report,
+  reportLink,
+  reportPath,
+  type FlagshipReportRecord,
+} from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import {
@@ -14,7 +19,7 @@ import {
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
-import { useV2ReportSummary } from '@/hooks/useV2Reports';
+import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
@@ -60,7 +65,9 @@ function ReportStatus({ status }: { status?: string }) {
 }
 
 /** How a v2 report ended, as the v1 record's status words it: complete, error, or still going. */
-function v2ReportOutcome(summary: V2ReportSummary | null | undefined): string | undefined {
+function v2ReportOutcome(
+  summary: Pick<V2ReportSummary, 'status'> | null | undefined
+): string | undefined {
   if (!summary) {
     return undefined;
   }
@@ -72,24 +79,31 @@ function v2ReportOutcome(summary: V2ReportSummary | null | undefined): string | 
 }
 
 /**
- * Where a record's report stands: its v2 report's summary for a report on
- * the v2 routes, else the v1 report's record, as before.
+ * Where a record's report stands: for a report on the v2 routes, its v2
+ * report at the run the record shows; else the v1 report's record, as
+ * before. A v2 record with no run (a row migrated from v1, not run since)
+ * has not been calculated for it, whatever runs other readers started:
+ * only the report's own fields (its year and baseline) are read, from its
+ * summary, and none of its runs is shown.
  */
 function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
   const onV2 = readsV2Report(report);
   const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
-  const v2Report = useV2ReportSummary(countryId, onV2 ? report.reportId : null);
+  const v2RunId = onV2 ? (report.reportRunId ?? null) : null;
+  const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId);
+  const v2Summary = useV2ReportSummary(countryId, onV2 && !v2RunId ? report.reportId : null);
   if (onV2) {
-    const done = v2Report?.status === 'succeeded';
+    const v2Report = v2RunId ? v2ReportAtRun : v2Summary;
+    const done = !!v2RunId && v2ReportAtRun?.status === 'succeeded';
     return {
       known: !!v2Report,
-      status: v2ReportOutcome(v2Report),
+      status: v2RunId ? v2ReportOutcome(v2ReportAtRun) : 'not_run',
       year:
         v2Report && v2ReportYear(v2Report) !== undefined
           ? String(v2ReportYear(v2Report))
           : undefined,
-      ranModel: done ? (v2Report?.run?.policyengine_version ?? null) : null,
-      finishedAt: done ? (v2Report?.run?.completed_at ?? null) : null,
+      ranModel: done ? (v2ReportAtRun?.run?.policyengine_version ?? null) : null,
+      finishedAt: done ? (v2ReportAtRun?.run?.completed_at ?? null) : null,
       baselineSimulationId: undefined,
       // Current law runs no policy; any other baseline is a reform's.
       baselineRanReform: v2Report
@@ -372,12 +386,13 @@ export default function ReformReports({
   const nav = useAppNavigate();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // A report opens at its link: the account row's ID, which anyone can
-  // open, or in this browser the v1 report's number.
+  // open, or in this browser the v1 report's number, or the v2 report's
+  // ID with the run it calculated (reportPath).
   const openingFor = (report: FlagshipReportRecord): ReportOpening => {
     if (cannotOpenReason) {
       return { kind: 'nowhere' };
     }
-    const path = `/${countryId}/report/${reportLink(report)}`;
+    const path = reportPath(countryId, report);
     return openIn === 'newTab'
       ? { kind: 'newTab', href: path }
       : { kind: 'thisTab', open: () => nav.push(path) };

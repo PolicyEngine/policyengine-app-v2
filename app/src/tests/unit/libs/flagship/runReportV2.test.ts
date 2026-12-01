@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+  ApiV2FlagshipReportStore,
   LocalStorageFlagshipReportStore,
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
-import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
+import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -22,6 +23,7 @@ import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_ECONOMY_REPORT_ID,
   V2_REFORM_POLICY_ID,
+  V2_REPORT_RUN_ID,
   V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
   v2ErrorBody,
@@ -29,6 +31,12 @@ import {
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import {
+  createTestApiContext,
+  fetchCall,
+  itemResponse,
+  reportItem,
+} from '@/tests/fixtures/api/v2UserMocks';
 import { SAVED_REFORM_V2_POLICY_ID } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import type { MetadataRegionEntry } from '@/types/metadata';
 
@@ -227,11 +235,9 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
   });
 
-  test('given a report built again that its page pinned to an earlier run then the page will read the run this one started', async () => {
+  test('given a report built again whose page kept a failed re-run then the page drops it', async () => {
     // Given
     stubRunRoutes();
-    const earlierRunId = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
-    sessionShownRuns.set(V2_ECONOMY_REPORT_ID, { [V2_ECONOMY_REPORT_ID]: earlierRunId });
     sessionPageReruns.set(V2_ECONOMY_REPORT_ID, {
       kind: 'failed',
       message: 'The worker was lost.',
@@ -242,9 +248,6 @@ describe('runFlagshipReport on the v2 routes', () => {
     await runFlagshipReport({ ...baseArgs, v2: v2Context() });
 
     // Then
-    expect(sessionShownRuns.get(V2_ECONOMY_REPORT_ID)).toEqual({
-      [V2_ECONOMY_REPORT_ID]: v2RunningEconomyReport().run!.id,
-    });
     expect(sessionPageReruns.get(V2_ECONOMY_REPORT_ID)).toBeUndefined();
   });
 
@@ -439,6 +442,8 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(onV2RecordsCreated).toHaveBeenCalledWith({
       savedReport: expect.objectContaining({ id: REPORT_ROW_ID, reportId: V2_ECONOMY_REPORT_ID }),
       policies: [expect.objectContaining({ id: V2_REFORM_POLICY_ID })],
+      // The row stores its run, so its link names none.
+      pathRunId: null,
     });
   });
 
@@ -454,7 +459,72 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(onV2RecordsCreated).toHaveBeenCalledWith({
       savedReport: null,
       policies: [expect.objectContaining({ id: V2_REFORM_POLICY_ID })],
+      // Nothing outside this browser stores the run, so the link names it.
+      pathRunId: V2_REPORT_RUN_ID,
     });
+  });
+
+  test('given an account then the new row is saved with the run API v2 started', async () => {
+    // Given
+    stubRunRoutes();
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          id: REPORT_ROW_ID,
+          report_id: V2_ECONOMY_REPORT_ID,
+          current_run_id: V2_REPORT_RUN_ID,
+          legacy_report_id: null,
+        }),
+        201
+      )
+    );
+
+    // When
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      accountReportStore: new ApiV2FlagshipReportStore(context),
+      v2: v2Context(),
+    });
+
+    // Then: POST /v2/user-reports names the report and its run
+    expect(link).toBe(REPORT_ROW_ID);
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('POST');
+    expect(call.path).toBe('/v2/user-reports');
+    expect(call.body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      current_run_id: V2_REPORT_RUN_ID,
+    });
+  });
+
+  test('given no account then the browser record keeps the run API v2 started', async () => {
+    // Given
+    stubRunRoutes();
+
+    // When
+    const link = await runFlagshipReport({ ...baseArgs, v2: v2Context() });
+
+    // Then: the link stays the bare report ID, and the record names its run
+    expect(link).toBe(V2_ECONOMY_REPORT_ID);
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    expect(record?.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test('given API v2 answers the report without a run then the run fails and saves nothing', async () => {
+    // Given
+    stubRunRoutes({
+      economy: () =>
+        jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ status: 'not_run', run: null })), 201),
+    });
+    const store = accountStore();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, accountReportStore: store, v2: v2Context() });
+
+    // Then
+    await expect(run).rejects.toThrow(/without a run/);
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   test('given the catalog has not loaded then the run fails before anything is sent', async () => {
@@ -554,6 +624,40 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     );
   });
 
+  test('given a saved row to move then the update names the new report and the run API v2 started', async () => {
+    // Given
+    stubRunRoutes();
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          id: REPORT_ROW_ID,
+          report_id: V2_ECONOMY_REPORT_ID,
+          current_run_id: V2_REPORT_RUN_ID,
+          legacy_report_id: null,
+        })
+      )
+    );
+
+    // When
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      accountReportStore: new ApiV2FlagshipReportStore(context),
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then: PATCH /v2/user-reports/{id} repoints the row at the report and its run
+    expect(link).toBe(REPORT_ROW_ID);
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${REPORT_ROW_ID}`);
+    expect(call.body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      current_run_id: V2_REPORT_RUN_ID,
+    });
+  });
+
   test("given a saved row moved onto a shorter budget window then the row is repointed with that window's size", async () => {
     // Given: the window the row kept is shortened to the years the model covers
     stubRunRoutes();
@@ -625,5 +729,31 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
       apiReportId: null,
     });
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
+  });
+
+  test('given a browser record to move then it keeps the run API v2 started, which its page path names', async () => {
+    // Given: a transfer without an account
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
+    const saved = await browserStore.create(savedFields);
+    stubRunRoutes();
+    const onV2RecordsCreated = vi.fn();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      savedReportId: saved.id,
+      v2: v2Context(),
+      onV2RecordsCreated,
+    });
+
+    // Then
+    expect(await browserStore.findById(saved.id)).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+    });
+    expect(onV2RecordsCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ savedReport: null, pathRunId: V2_REPORT_RUN_ID })
+    );
   });
 });
