@@ -120,6 +120,46 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
   });
 
+  test("given a saved report moved onto a budget window then the row names it with the window's size", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      budgetWindowYears: 6,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_BUDGET_WINDOW_REPORT_ID,
+      budget_window_years: 6,
+    });
+  });
+
+  test('given a saved report moved onto a single year then the row keeps no window', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      budgetWindowYears: null,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      budget_window_years: null,
+    });
+  });
+
   test('given rows of both kinds then findMine lists both, v2 and not yet migrated', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
@@ -221,37 +261,27 @@ describe('LocalStorageFlagshipReportStore on the v2 routes', () => {
     localStorage.clear();
   });
 
-  test('given a v2 run then the record keeps its v2 reports and is found by its report ID', async () => {
+  test("given a v2 run of a budget window then the record names the window's report and is found by it", async () => {
     // Given
     const store = new LocalStorageFlagshipReportStore();
 
     // When
     const created = await store.create({
       ...newV2Report,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      budgetWindowYears: 3,
     });
 
     // Then
-    const found = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
+    const found = await new LocalStorageFlagshipReportStore().findByReportId(
+      V2_BUDGET_WINDOW_REPORT_ID
+    );
     expect(found).toEqual(created);
     expect(found).toMatchObject({
       apiReportId: null,
-      reportId: V2_ECONOMY_REPORT_ID,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      budgetWindowYears: 3,
     });
-  });
-
-  test('given a budget window found later then the record keeps it', async () => {
-    // Given
-    const store = new LocalStorageFlagshipReportStore();
-    const created = await store.create(newV2Report);
-
-    // When
-    await store.saveBudgetWindowReport(created.id, V2_BUDGET_WINDOW_REPORT_ID);
-
-    // Then
-    const found = await new LocalStorageFlagshipReportStore().findById(created.id);
-    expect(found?.budgetWindowReportId).toBe(V2_BUDGET_WINDOW_REPORT_ID);
   });
 });
 

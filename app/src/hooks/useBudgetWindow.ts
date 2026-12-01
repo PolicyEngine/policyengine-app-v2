@@ -4,8 +4,8 @@ import {
   type BudgetWindowParams,
   type BudgetWindowResponse,
 } from '@/api/budgetWindow';
-import { useKeptBudgetWindow } from '@/contexts/KeptBudgetWindowContext';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { useV2BudgetWindowReportId } from '@/contexts/V2BudgetWindowContext';
 import { useV2BudgetWindow } from '@/hooks/useV2Reports';
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 
@@ -50,12 +50,11 @@ export const budgetWindowQueryKey = (
  * stop until a view of the window opens again or is retried. A first
  * request that fails fails at once.
  *
- * On a v2 report (ReportCalculationRoutesContext 'v2') the policies are
- * v2 policies and the region a catalog code, and the window is the
- * comparison's v2 budget-window report (useV2BudgetWindow), asked for
- * once the page has read its record, which may keep the window's report
- * (KeptBudgetWindowContext); otherwise it is v1's budget-window route, as
- * before.
+ * On a v2 report (ReportCalculationRoutesContext 'v2') the window is the
+ * budget-window report the page is (V2BudgetWindowContext), read rather
+ * than started, as its years run with it (useV2BudgetWindow); a page that
+ * is not a budget window's reads nothing. Otherwise it is v1's
+ * budget-window route, as before.
  */
 export function useBudgetWindow(
   countryId: string,
@@ -65,7 +64,7 @@ export function useBudgetWindow(
   { enabled }: { enabled: boolean }
 ) {
   const routes = useReportCalculationRoutes();
-  const keptWindow = useKeptBudgetWindow();
+  const windowReportId = useV2BudgetWindowReportId();
   const v1Window = useQuery({
     queryKey: budgetWindowQueryKey(countryId, reformPolicyId, baselinePolicyId, params),
     queryFn: async ({ client, queryKey }): Promise<PolledBudgetWindow> => {
@@ -108,9 +107,8 @@ export function useBudgetWindow(
     // is unfocused.
     retry: false,
   });
-  const v2Window = useV2BudgetWindow(countryId, reformPolicyId, baselinePolicyId, params, {
-    enabled: routes === 'v2' && enabled && keptWindow.recordKnown,
-    keptReportId: keptWindow.reportId,
+  const v2Window = useV2BudgetWindow(countryId, windowReportId, {
+    enabled: routes === 'v2' && enabled,
   });
   return routes === 'v2' ? v2Window : v1Window;
 }

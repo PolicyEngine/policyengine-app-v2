@@ -28,10 +28,13 @@
  *      them reads as having no window and current law as its baseline.
  *  2 — the same fields, stamped, with defaults filled and no `userId`.
  *      Records of reports run on the v2 routes name the v2 report
- *      (`reportId`), and in this browser its budget window's
- *      (`budgetWindowReportId`), in place of the v1 report's number
+ *      (`reportId`: an economy report, or a budget window's report for
+ *      a report with a window) in place of the v1 report's number
  *      (`apiReportId`, then null). A record of either kind reads the same
  *      in every version; one naming no report at all is unreadable.
+ *      Records written on the v2 routes before 2026-12 could also keep a
+ *      budget window's report apart (`budgetWindowReportId`); it is
+ *      dropped on read, as a field this version does not know.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -323,7 +326,6 @@ const recordFields = shape<FlagshipReportRecord>({
   // Absent on a record of a v2 report run since the switch (reportId).
   apiReportId: (value, field) => (isAbsent(value) ? null : requiredText(value, field)),
   reportId: optional(requiredText),
-  budgetWindowReportId: optional(requiredText),
   title: nullableText,
   sourceNote: nullableText,
   provisions: provisionsRule,

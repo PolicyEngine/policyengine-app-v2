@@ -6644,6 +6644,27 @@
               "title": "Run Id"
             },
             "description": "The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced."
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "description": "A year of the report's budget window"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it.",
+              "title": "Year"
+            },
+            "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it."
           }
         ],
         "responses": {
