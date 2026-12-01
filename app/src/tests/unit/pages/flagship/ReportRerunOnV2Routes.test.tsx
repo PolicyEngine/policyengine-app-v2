@@ -163,7 +163,7 @@ function reportRoutes(
     /** Each run's read; one may answer later, as a promise. */
     readByRun?: Record<string, () => unknown>;
     runs?: () => Response;
-    /** The re-run's answer; it may answer later, as a promise. */
+    /** The re-run's answer (a report, or a Response for an error); it may answer later. */
     rerun?: () => unknown;
   }
 ): Record<string, RouteHandler> {
@@ -175,12 +175,16 @@ function reportRoutes(
         ? jsonResponse(v2ItemEnvelope(await read()))
         : jsonResponse(v2ErrorBody('No such run'), 404);
     },
-    [runsPath(reportId)]: async (_url, request) =>
-      request.method === 'POST'
-        ? rerun
-          ? jsonResponse(v2ItemEnvelope(await rerun()), 201)
-          : jsonResponse(v2ErrorBody('Not expected'), 500)
-        : runs(),
+    [runsPath(reportId)]: async (_url, request) => {
+      if (request.method !== 'POST') {
+        return runs();
+      }
+      if (!rerun) {
+        return jsonResponse(v2ErrorBody('Not expected'), 500);
+      }
+      const answer = await rerun();
+      return answer instanceof Response ? answer : jsonResponse(v2ItemEnvelope(answer), 201);
+    },
   };
 }
 
@@ -1081,6 +1085,132 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
     expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
     expect(screen.queryByText('Could not calculate 2027')).not.toBeInTheDocument();
     expect(screen.getByText('Calculating 2027')).toBeInTheDocument();
+  });
+
+  test('given a budget window reading the first year of the run it has just chosen then it shows loading, not the followed run’s progress', async () => {
+    // Given
+    const runList = holdAnswer();
+    const earlierFirstYear = holdAnswer();
+    const unfinishedWindow = () =>
+      v2BudgetWindowReport({
+        current_versions: { ...NEW_VERSIONS },
+        status: 'running',
+        run: newWindowRun({
+          status: 'running',
+          completed_at: null,
+          years: [
+            v2BudgetWindowYear(2026, { ...NEW_VERSIONS }),
+            v2BudgetWindowYear(2027, { ...NEW_VERSIONS, status: 'running', completed_at: null }),
+            v2BudgetWindowYear(2028, {
+              ...NEW_VERSIONS,
+              status: 'pending',
+              started_at: null,
+              completed_at: null,
+            }),
+          ],
+        }),
+      });
+    stubPublicApiFetch({
+      ...baseRoutes,
+      ...windowRoutes({
+        firstRead: unfinishedWindow,
+        readByRun: {
+          [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
+          [NEW_WINDOW_RUN_ID]: unfinishedWindow,
+        },
+        rerun: newWindow,
+        runs: [unfinishedWindow().run, outOfDateWindow().run],
+        holdRunList: runList,
+        holdYearReadsAt: { runId: V2_BUDGET_WINDOW_RUN_ID, hold: earlierFirstYear },
+      }),
+    });
+    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
+
+    // When: the page chooses the earlier run, whose first year is still being read
+    runList.release();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    // Then
+    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+
+    // When
+    earlierFirstYear.release();
+
+    // Then
+    expect(await screen.findByText(OLD_WINDOW_LINE)).toBeInTheDocument();
+  });
+
+  test('given an admin’s refused recalculation then the page opened again tries it again forced', async () => {
+    // Given
+    const user = userEvent.setup();
+    let rerunAnswers = 0;
+    const fetchStub = stubPublicApiFetch({
+      ...baseRoutes,
+      '/v2/me': () =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: { item: { ...mockMeItem, user_type: 'admin' } },
+        }),
+      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
+        firstRead: () => v2EconomyReport(),
+        readByRun: { [V2_REPORT_RUN_ID]: () => v2EconomyReport() },
+        rerun: () => {
+          rerunAnswers += 1;
+          return jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503);
+        },
+      }),
+    });
+    const { queryClient, unmount } = renderPage(signedInAuthValue());
+    await user.click(
+      await screen.findByRole('button', { name: 'Recalculate on the same version' })
+    );
+    await screen.findByText(/The simulation service is unavailable./);
+
+    // When
+    unmount();
+    renderPage(signedInAuthValue(), queryClient);
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(() => expect(rerunAnswers).toBe(2));
+    const bodies = await Promise.all(
+      postRequests(fetchStub).map((request) => request.clone().json())
+    );
+    expect(bodies).toEqual([
+      { force: true, include_cliffs: false },
+      { force: true, include_cliffs: false },
+    ]);
+  });
+
+  test('given the page opened again before the re-run request is answered then it follows the re-run once answered', async () => {
+    // Given
+    const user = userEvent.setup();
+    const rerunAnswer = holdAnswer();
+    stubPublicApiFetch({
+      ...baseRoutes,
+      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
+        firstRead: outOfDateReport,
+        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
+        rerun: async () => {
+          await rerunAnswer.released;
+          return pendingNewReport();
+        },
+      }),
+    });
+    const { queryClient, unmount } = renderPage();
+    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
+
+    // When
+    unmount();
+    renderPage(makeAuthValue(), queryClient);
+    await screen.findByText(OLD_LINE);
+    rerunAnswer.release();
+
+    // Then
+    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
   });
 
   test("given someone else's newer run beside the reader's own then the reader's run shows, the newer one offered", async () => {

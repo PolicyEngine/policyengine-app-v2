@@ -337,6 +337,88 @@ describe('useV2PageRerun', () => {
     expect(result.current.state).toEqual({ status: 'idle' });
   });
 
+  test('given API v2 started the run but could not answer it (502) then the re-run follows that run', async () => {
+    // Given
+    stubReports(
+      {
+        [RERUN_REPORT_ID]: () =>
+          jsonResponse(
+            {
+              status: 'error',
+              message: 'The report cannot be read back.',
+              report_id: RERUN_REPORT_ID,
+              run_id: CURRENT_RUN_ID,
+            },
+            502
+          ),
+      },
+      { [RERUN_REPORT_ID]: succeededEconomyReport }
+    );
+    const { result, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() => expect(onRerunSucceeded).toHaveBeenCalledTimes(1));
+    expect(onRerunSucceeded.mock.calls[0][0]).toEqual({ [RERUN_REPORT_ID]: CURRENT_RUN_ID });
+  });
+
+  test('given a run already under way (409 naming it) then the re-run follows that run', async () => {
+    // Given
+    stubReports(
+      {
+        [RERUN_REPORT_ID]: () =>
+          jsonResponse(
+            { status: 'error', message: 'run_in_progress', run_id: CURRENT_RUN_ID },
+            409
+          ),
+      },
+      { [RERUN_REPORT_ID]: pendingEconomy }
+    );
+    const { result } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        status: 'running',
+        runs: { [RERUN_REPORT_ID]: CURRENT_RUN_ID },
+      })
+    );
+  });
+
+  test('given a 502 that names no run then the re-run fails with its message', async () => {
+    // Given
+    stubReports({
+      [RERUN_REPORT_ID]: () =>
+        jsonResponse(
+          {
+            status: 'error',
+            message: 'The answer named no window run.',
+            report_id: RERUN_REPORT_ID,
+            run_id: null,
+          },
+          502
+        ),
+    });
+    const { result } = renderRerun([RERUN_REPORT_ID]);
+
+    // When
+    await act(() => result.current.rerun({ force: false }).catch(() => undefined));
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: 'failed',
+        force: false,
+        message: 'The answer named no window run.',
+      })
+    );
+  });
+
   test('given API v2 refuses a forced re-run then the call rejects and the re-run fails, still forced', async () => {
     // Given
     const fetchStub = stubReports({
