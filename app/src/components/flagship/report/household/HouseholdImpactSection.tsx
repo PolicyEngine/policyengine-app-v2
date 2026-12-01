@@ -854,11 +854,6 @@ function HouseholdCard({
                   impact={result}
                   countryId={countryId}
                   describe={describeVariable}
-                  methodology={{
-                    baseline: result.provenance.baseline,
-                    // One calculation served both policies: its methodology shows once.
-                    reform: baselinePolicyId === reformPolicyId ? null : result.provenance.reform,
-                  }}
                   summary={`${requestedSummary} · ${year}`}
                   breakdowns={breakdowns}
                   programmes={programmes}

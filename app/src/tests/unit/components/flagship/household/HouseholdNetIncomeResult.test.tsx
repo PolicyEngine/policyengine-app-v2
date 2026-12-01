@@ -1,4 +1,4 @@
-import { render, screen, userEvent, within } from '@test-utils';
+import { render, screen, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
@@ -7,9 +7,7 @@ import {
   BASELINE_RESULT,
   CREATED_HOUSEHOLD_ID,
   HOUSEHOLD_YEAR,
-  NATIONAL_SPM_CONFIG,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 
 // The v2 breakdowns, tested on their own: a stand-in names the one shown
 // and the policies it compares.
@@ -34,16 +32,7 @@ const BASELINE_ONLY_SOURCE: HouseholdBreakdownSource = {
   gains: false,
 };
 
-const NATIONAL_THRESHOLDS_PROVENANCE = {
-  policyengineBundle: null,
-  spmConfig: NATIONAL_SPM_CONFIG,
-  spmProvenance: SPM_RECEIPT,
-};
-
 const SUMMARY = 'Married · 2 children · New York · 2026';
-
-const pointMethodology = () =>
-  screen.queryByRole('region', { name: 'SPM point calculation methodology' });
 
 describe('HouseholdNetIncomeResult', () => {
   test('given a US household then its annual net income reads in whole dollars, with who it is for', () => {
@@ -93,24 +82,5 @@ describe('HouseholdNetIncomeResult', () => {
     expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
       `net-income · ${BASELINE_POLICY_ID} · ${BASELINE_POLICY_ID}`
     );
-  });
-
-  test('given SPM provenance then the methodology shows under the net income tree, and not under the variation views', async () => {
-    const user = userEvent.setup();
-    render(
-      <HouseholdNetIncomeResult
-        netIncome={52300}
-        summary={SUMMARY}
-        countryId="us"
-        breakdowns={BASELINE_ONLY_SOURCE}
-        methodology={NATIONAL_THRESHOLDS_PROVENANCE}
-      />
-    );
-    expect(pointMethodology()).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Varying earnings' }));
-
-    expect(screen.getByLabelText('Breakdown')).toHaveTextContent('earnings-variation');
-    expect(pointMethodology()).not.toBeInTheDocument();
   });
 });

@@ -333,10 +333,11 @@ export interface FlagshipHouseholdRun extends FlagshipHouseholdImpact {
   baseline: HouseholdCalculationData;
   reform: HouseholdCalculationData;
   /**
-   * How each policy's calculation was made, as its response says. The
-   * SPM methodology footnote reads the SPM settings and receipt; the
-   * standalone household report's Reproduce in Python pins each block to
-   * the .py bundle that calculated it.
+   * How each policy's calculation was made, as its response says: the
+   * SPM settings and receipt, and the .py bundle. App v3 shows no SPM
+   * methodology footnote; they are kept for the standalone household
+   * report's Reproduce in Python, which pins each block to the .py bundle
+   * that calculated it and reproduces its SPM settings.
    */
   provenance: { baseline: HouseholdCalculationProvenance; reform: HouseholdCalculationProvenance };
 }

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import { UK_CLAIMANT_OR_PARTNER_VARIABLE, type Household } from '@/models/Household';
 import HouseholdReportPage from '@/pages/flagship/HouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -58,6 +59,7 @@ import {
   REFORM_PARAMETER_METADATA,
   REFORM_POLICY_JSON,
 } from '@/tests/fixtures/pages/flagship/householdReportPageMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 import type { MetadataState } from '@/types/metadata';
 
 /**
@@ -74,12 +76,17 @@ const mockSavedWork = vi.fn();
 vi.mock('@/api/household', () => ({
   createHousehold: (...args: unknown[]) => mockCreateHousehold(...args),
 }));
+/** A calculation's matching SPM settings and receipt, as API v1 reports them. */
+const SPM_REPRODUCTION_OUTPUT = REPRODUCTION_SIMULATIONS[0].output as HouseholdCalculationResult;
+/** The SPM settings and receipt each calculation reports; none unless a test gives them. */
+let mockSpmProvenance: Pick<HouseholdCalculationResult, 'spm_config' | 'spm_provenance'> = {};
 vi.mock('@/api/householdCalculation', () => ({
   fetchHouseholdCalculationWithBundle: async (...args: unknown[]) => {
     const [, , policyId] = args as [string, string, string];
     return calculationResponse(await mockFetchHouseholdCalculation(...args), {
       policyengine_bundle:
         policyId === BASELINE_POLICY_ID ? BASELINE_RUN_BUNDLE : REFORM_RUN_BUNDLE,
+      ...mockSpmProvenance,
     });
   },
 }));
@@ -222,6 +229,7 @@ describe('HouseholdReportPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockV3Variables.mockReturnValue({ status: 'ready', message: null, retry: vi.fn() });
+    mockSpmProvenance = {};
     mockHouseholdValidation.mockReturnValue(READY_TO_RUN);
     mockSavedWork.mockReturnValue({ account: null, scope: 'browser' });
     mockFetchPolicyById.mockImplementation(async (countryId: string, policyId: string) =>
@@ -337,6 +345,31 @@ describe('HouseholdReportPage', () => {
       .getAttribute('data-variation-started-at');
     expect(Number(secondStartedAt)).toBeGreaterThanOrEqual(Number(firstStartedAt) + 60_000);
   });
+
+  test.each([
+    ['a reform', { reformPolicyId: REFORM_POLICY_ID }, 'Household impact'],
+    ['no reform', {}, 'Household net income'],
+  ])(
+    'given %s calculated with SPM settings then app v3 shows no SPM methodology footnote, and Reproduce in Python uses the settings',
+    async (_case, reportProps, resultName) => {
+      mockSpmProvenance = {
+        spm_config: SPM_REPRODUCTION_OUTPUT.spm_config,
+        spm_provenance: SPM_REPRODUCTION_OUTPUT.spm_provenance,
+      };
+      renderReport({ household: FAMILY_HOUSEHOLD, ...reportProps });
+
+      await calculate();
+
+      await screen.findByRole('region', { name: resultName });
+      expect(
+        screen.queryByRole('region', { name: 'SPM point calculation methodology' })
+      ).not.toBeInTheDocument();
+      const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
+      expect(
+        within(reproduce).getByRole('region', { name: 'Baseline simulation' })
+      ).toHaveTextContent(SPM_REPRODUCTION_OUTPUT.spm_config!.forecast_content_sha256!);
+    }
+  );
 
   test("given no reform then it reports the household's net income under the baseline alone", async () => {
     renderReport({ household: FAMILY_HOUSEHOLD });
