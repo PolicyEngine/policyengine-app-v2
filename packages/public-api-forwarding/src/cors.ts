@@ -22,12 +22,8 @@ export type OriginCheck =
   | { readonly kind: "refused" };
 
 const LOCAL_DEVELOPMENT_HOST_NAMES = new Set(["localhost", "127.0.0.1"]);
-const NEXT_LISTENER_HOST_NAMES = new Set([
-  ...LOCAL_DEVELOPMENT_HOST_NAMES,
-  "[::1]",
-  "0.0.0.0",
-  "[::]",
-]);
+const HOST_AUTHORITY_PATTERN =
+  /^(?:[a-z0-9._-]+|\[[a-f0-9:.]+\])(?::[0-9]+)?$/i;
 
 /** http://localhost and http://127.0.0.1, on any port. */
 export function isLocalDevelopmentOrigin(origin: URL): boolean {
@@ -39,23 +35,23 @@ export function isLocalDevelopmentOrigin(origin: URL): boolean {
 
 function isRouteOrigin(request: Request, origin: URL): boolean {
   const routeUrl = new URL(request.url);
-  // Standalone Next can build the request URL from its listen address.
-  // For those URLs, Host carries the browser's requested authority.
-  if (
-    "nextUrl" in request &&
-    process.env.VERCEL !== "1" &&
-    NEXT_LISTENER_HOST_NAMES.has(routeUrl.hostname)
-  ) {
-    const host = request.headers.get("host");
-    if (host !== null) {
-      return (
-        origin.protocol === routeUrl.protocol &&
-        origin.port === routeUrl.port &&
-        origin.host === host.toLowerCase()
-      );
-    }
+  // Standalone Next can build the URL with the listener's host and port.
+  // Use the browser authority from Host with the scheme supplied by Next.
+  const host =
+    "nextUrl" in request && process.env.VERCEL !== "1"
+      ? request.headers.get("host")
+      : null;
+  if (host === null) {
+    return origin.origin === routeUrl.origin;
   }
-  return origin.origin === routeUrl.origin;
+  if (!HOST_AUTHORITY_PATTERN.test(host)) {
+    return false;
+  }
+  try {
+    return origin.origin === new URL(`${routeUrl.protocol}//${host}`).origin;
+  } catch {
+    return false;
+  }
 }
 
 // Browsers send no Origin on a GET made by an <img>, a <script> or a

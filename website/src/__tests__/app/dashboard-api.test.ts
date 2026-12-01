@@ -173,6 +173,7 @@ describe("POST /api/household/calculate", () => {
     {
       nodeEnv: "development",
       origin: "http://192.168.0.10:3001",
+      host: new URL(lan).host,
       status: 403,
     },
     {
@@ -183,6 +184,32 @@ describe("POST /api/household/calculate", () => {
     },
     { nodeEnv: "production", origin: lan, status: 200 },
     { nodeEnv: "production", vercel: "1", origin: lan, status: 403 },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost:3000",
+      origin: "https://app.example.test",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost",
+      origin: "https://app.example.test",
+      host: "app.example.test:443",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: lan,
+      origin: "http://app.example.test:3000",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost:3000",
+      origin: "https://app.example.test",
+      host: "app.example.test/path",
+      status: 403,
+    },
     {
       nodeEnv: "production",
       origin: localhost,

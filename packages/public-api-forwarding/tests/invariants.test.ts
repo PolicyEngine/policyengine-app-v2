@@ -20,6 +20,7 @@ import {
   BROWSER_ADDRESS,
   PREVIEW_ENVIRONMENT_WITH_CREDENTIAL,
   PREVIEW_ENVIRONMENT_WITHOUT_CREDENTIAL,
+  SECOND_SERVER_ACCESS_TOKEN,
   SERVER_ACCESS_TOKEN,
   STAGING_PUBLIC_API_URL,
   START_TIME_MILLISECONDS,
@@ -456,6 +457,52 @@ describe("header and credential boundaries", () => {
     );
     const { forward } = setup({ apiFetch: () => new Response(body) });
     expect(await (await forward()).bytes()).toEqual(body);
+  });
+
+  test.each([
+    ["browser", `${SERVER_ACCESS_TOKEN} `],
+    ["server", `${SERVER_ACCESS_TOKEN}\ninvalid`],
+  ])(
+    "given a malformed token from Auth0 then the %s call fails without fetching the API",
+    async (caller, token) => {
+      const { forward, forwarder, logger, apiCalls } = setup({
+        tokenFetch: () => tokenResponse(token),
+      });
+      if (caller === "browser") {
+        const response = await forward();
+        expect(response.status).toBe(502);
+        expect(await response.text()).not.toContain(SERVER_ACCESS_TOKEN);
+      } else {
+        await expect(forwarder.fetchFromServer(METADATA)).rejects.toMatchObject(
+          {
+            statusCode: 502,
+            message: "Could not obtain a credential for the Public API.",
+          },
+        );
+      }
+      expect(apiCalls()).toHaveLength(0);
+      expect(inspect(logger.error.mock.calls)).not.toContain(
+        SERVER_ACCESS_TOKEN,
+      );
+    },
+  );
+
+  test("given a malformed token in the shared cache then the next fetch uses a fresh token", async () => {
+    const { forwarder, apiCalls, fetchImplementation } = setup({
+      sharedTokenStore: {
+        get: async () => ({
+          accessToken: `${SERVER_ACCESS_TOKEN} `,
+          refreshAtMilliseconds: START_TIME_MILLISECONDS + 60_000,
+        }),
+        set: async () => {},
+      },
+      tokenFetch: () => tokenResponse(SECOND_SERVER_ACCESS_TOKEN),
+    });
+    expect((await forwarder.fetchFromServer(METADATA)).status).toBe(200);
+    expect(fetchImplementation).toHaveBeenCalledTimes(2);
+    expect(new Headers(apiCalls()[0][1]?.headers).get("Authorization")).toBe(
+      `Bearer ${SECOND_SERVER_ACCESS_TOKEN}`,
+    );
   });
 
   test.each(["browser", "server"])(

@@ -11,6 +11,9 @@ export const TOKEN_REFRESH_MARGIN_SECONDS = 300;
 
 export const TOKEN_REQUEST_TIMEOUT_MILLISECONDS = 10_000;
 
+// RFC 6750 bearer credentials must survive HTTP header serialization unchanged.
+const BEARER_TOKEN_PATTERN = /^[A-Za-z0-9._~+/-]+=*$/;
+
 export interface CachedAccessToken {
   readonly accessToken: string;
   /** When to stop using the token, in milliseconds since the epoch. */
@@ -51,14 +54,17 @@ function tokenCacheKey(credential: ServerCredentialSettings): string {
   ].join(" ");
 }
 
+function isBearerToken(value: unknown): value is string {
+  return typeof value === "string" && BEARER_TOKEN_PATTERN.test(value);
+}
+
 function isCachedAccessToken(value: unknown): value is CachedAccessToken {
   if (typeof value !== "object" || value === null) {
     return false;
   }
   const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.accessToken === "string" &&
-    candidate.accessToken.length > 0 &&
+    isBearerToken(candidate.accessToken) &&
     typeof candidate.refreshAtMilliseconds === "number" &&
     Number.isFinite(candidate.refreshAtMilliseconds)
   );
@@ -169,14 +175,13 @@ export function createAccessTokenProvider(
     const accessToken = fields.access_token;
     const lifetimeSeconds = fields.expires_in;
     if (
-      typeof accessToken !== "string" ||
-      accessToken.length === 0 ||
+      !isBearerToken(accessToken) ||
       typeof lifetimeSeconds !== "number" ||
       !Number.isFinite(lifetimeSeconds) ||
       lifetimeSeconds <= 0
     ) {
       throw new AccessTokenError(
-        "Auth0's token response has no access token or lifetime.",
+        "Auth0's token response has an invalid access token or lifetime.",
       );
     }
 
