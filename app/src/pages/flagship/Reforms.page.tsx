@@ -11,7 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
-import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import {
@@ -887,7 +887,7 @@ export default function ReformsPage() {
                       currentLawPolicyId
                     );
                     if (latest) {
-                      nav.push(`/${countryId}/report/${reportLink(latest)}`);
+                      nav.push(reportPath(countryId, latest));
                       return;
                     }
                     void runReport.run(

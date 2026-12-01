@@ -34,7 +34,7 @@ export function useReportValidationSnapshot(
    */
   runId?: string
 ): ReportValidationState {
-  const { store } = useFlagshipReportStore();
+  const { store, isAccount } = useFlagshipReportStore();
   // The record is read again only when one known run is replaced by
   // another, not when the page first learns which run it shows: a
   // second read would let a record with no pin be pinned twice.
@@ -58,7 +58,7 @@ export function useReportValidationSnapshot(
     if (!userReportId) {
       return;
     }
-    findReportRecordByLink(store, userReportId)
+    findReportRecordByLink(store, userReportId, { isAccount })
       .then((record) => {
         if (cancelled || !record) {
           return;
@@ -75,7 +75,7 @@ export function useReportValidationSnapshot(
     return () => {
       cancelled = true;
     };
-  }, [store, userReportId, runsReplaced]);
+  }, [store, isAccount, userReportId, runsReplaced]);
 
   const settled = isLiveValidationSettled(live);
   useEffect(() => {

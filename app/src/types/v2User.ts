@@ -136,8 +136,20 @@ export interface ReportProvisionWire {
   growth_round?: 'nearest' | 'down' | 'up';
 }
 
+/**
+ * The run of `report_id` that a saved report shows (its current run), as
+ * API v2 task D1 · 0a adds it to `/v2/user-reports` and
+ * `/v2/shared-reports`: null when it names none, such as a report migrated
+ * from API v1 before its first run here. The checked-in `openapi.json` has
+ * it, added by hand from D1 · 0a's contract, until API v2's production
+ * document does; an API v2 without D1 · 0a leaves it out.
+ */
+type ReportRunIdWire = string | null;
+
 export interface UserReportItem extends AssociationItemBase {
   report_id: string | null;
+  /** The run of `report_id` the saved report shows (see ReportRunIdWire). */
+  report_run_id?: ReportRunIdWire;
   legacy_report_id: number | null;
   user_policy_id: string | null;
   /** The saved reform the report was compared with, when not current law. */
@@ -167,6 +179,8 @@ export interface SharedReportItem {
   country_id: AssociationCountryId;
   /** The v2 report it shows; absent from an API v2 older than its report routes. */
   report_id?: string | null;
+  /** The run of `report_id` it shows (see ReportRunIdWire). */
+  report_run_id?: ReportRunIdWire;
   legacy_report_id: number | null;
   name: string | null;
   source_note: string | null;
@@ -190,6 +204,8 @@ export interface SharedReportItem {
 export interface UserReportCreateBody {
   country_id: AssociationCountryId;
   report_id?: string;
+  /** The run of `report_id` the saved report shows (see ReportRunIdWire). */
+  report_run_id?: ReportRunIdWire;
   legacy_report_id?: number;
   name?: string | null;
   description?: string | null;
@@ -212,7 +228,8 @@ export interface UserHouseholdCreateBody {
 /**
  * The fields a saved report's update may change, as API v2's document
  * declares them; `report_id` or `legacy_report_id` repoints it to another
- * run, and null clears either.
+ * run, and null clears either. `report_run_id` names the run of
+ * `report_id` it shows (see ReportRunIdWire).
  */
 export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 

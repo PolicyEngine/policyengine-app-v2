@@ -5102,6 +5102,11 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id: string | null;
+      /**
+       * Report Run Id
+       * @description The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run).
+       */
+      report_run_id: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5641,6 +5646,11 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id?: string | null;
+      /**
+       * Report Run Id
+       * @description The run of the report that the saved report shows; null names none.
+       */
+      report_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
@@ -5701,6 +5711,11 @@ export interface components {
       user_id: string;
       /** Report Id */
       report_id: string | null;
+      /**
+       * Report Run Id
+       * @description The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run).
+       */
+      report_run_id: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5783,6 +5798,11 @@ export interface components {
       last_run_at?: string | null;
       /** Report Id */
       report_id?: string | null;
+      /**
+       * Report Run Id
+       * @description The run of the report that the saved report shows; null names none.
+       */
+      report_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */

@@ -19935,6 +19935,19 @@
             ],
             "title": "Report Id"
           },
+          "report_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Run Id",
+            "description": "The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run)."
+          },
           "legacy_report_id": {
             "anyOf": [
               {
@@ -20042,6 +20055,7 @@
           "id",
           "country_id",
           "report_id",
+          "report_run_id",
           "legacy_report_id",
           "name",
           "source_note",
@@ -21387,6 +21401,20 @@
             ],
             "title": "Report Id"
           },
+          "report_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Run Id",
+            "description": "The run of the report that the saved report shows; null names none."
+          },
           "legacy_report_id": {
             "anyOf": [
               {
@@ -21506,6 +21534,19 @@
               }
             ],
             "title": "Report Id"
+          },
+          "report_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Run Id",
+            "description": "The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run)."
           },
           "legacy_report_id": {
             "anyOf": [
@@ -21640,6 +21681,7 @@
           "country_id",
           "user_id",
           "report_id",
+          "report_run_id",
           "legacy_report_id",
           "name",
           "description",
@@ -21812,6 +21854,20 @@
               }
             ],
             "title": "Report Id"
+          },
+          "report_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Run Id",
+            "description": "The run of the report that the saved report shows; null names none."
           },
           "legacy_report_id": {
             "anyOf": [

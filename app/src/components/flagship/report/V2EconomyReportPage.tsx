@@ -19,7 +19,7 @@ import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
-import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
+import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
@@ -50,30 +50,43 @@ interface V2EconomyReportPageProps {
   link: string;
   /** The v2 report the link opens: an economy report, or a budget window's. */
   reportId: string;
+  /**
+   * The run of the report to show: the one the link names (`?run=`), else
+   * the saved report's current run. None shows no run's results: the
+   * report has not been calculated for this saved report.
+   */
+  runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
   shared?: SharedReport | null;
 }
 
 /**
- * An app v3 report on the v2 routes, read (and read again while its run
- * calculates) from `/v2/reports` and shown in the same views as a v1
- * report: an API v2 economy report, or, for a report with a budget
- * window, the budget-window report, which calculates every year of the
- * window in full. A window's page shows its first year, and each other
- * year the reader picks, read for that year at the window's run
- * (useV2WindowYearEconomies); its budget-window views read the window
- * itself (V2BudgetWindowContext). Its title, source note and changes come
+ * An app v3 report on the v2 routes, read at one of its runs (and read
+ * again while that run calculates) from `/v2/reports` and shown in the
+ * same views as a v1 report: an API v2 economy report, or, for a report
+ * with a budget window, the budget-window report, which calculates every
+ * year of the window in full. A window's page shows its first year, and
+ * each other year the reader picks, read for that year at the window's
+ * run (useV2WindowYearEconomies); its budget-window views read the window
+ * itself at the same run (V2BudgetWindowContext and
+ * V2BudgetWindowRunContext). Its title, source note and changes come
  * from the run's details in this session, else from the saved report
  * (the owner's, for a shared link, or this session's record), else from
  * the reform's v2 policy.
  */
-export default function V2EconomyReportPage({ link, reportId, shared }: V2EconomyReportPageProps) {
+export default function V2EconomyReportPage({
+  link,
+  reportId,
+  runId,
+  shared,
+}: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
-  const reportRead = useV2Report(countryId, reportId);
+  // Without a run nothing is read: API v2 would pick a run, perhaps one
+  // another reader started.
+  const reportRead = useV2Report(countryId, runId ? reportId : undefined, { runId });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
-  // A saved report's link (`shared`) is that row's ID: only the row is read.
-  const recordQuery = useReportRecordQuery(link, { savedRowLink: !!shared });
+  const recordQuery = useReportRecordQuery(link);
   const reportRecord = recordQuery.data ?? null;
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
@@ -168,6 +181,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // window (or year) again submits the window again.
   const budgetWindowQuery = useV2BudgetWindow(countryId, windowReport?.id ?? null, {
     enabled: !!windowReport,
+    runId,
   });
 
   const [view, setView] = useState<string | null>(null);
@@ -229,6 +243,11 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   const output = state?.status === 'complete' ? state.output : null;
   if (!output || awaitingProvisions) {
+    // A saved report with no current run (one migrated from v1, not run
+    // since) shows no run's results, even one another reader started.
+    if (!runId) {
+      return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
+    }
     if (reportRead.error || reportRead.notFound) {
       return withTitle(
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
@@ -340,92 +359,98 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
       <V2BudgetWindowContext.Provider value={windowReport?.id ?? null}>
-        <ReportView
-          title={title}
-          sourceNote={meta?.sourceNote || ''}
-          populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
-          budgetWindow={budgetWindow}
-          provisions={meta?.provisions ?? []}
-          overviewLead={
-            <>
-              {!meta && reportParameters.status === 'error' && (
-                <LeadError>
-                  <ErrorState
-                    compact
-                    title="Could not load the parameters"
-                    onRetry={reportParameters.retry}
-                  />
-                </LeadError>
-              )}
-              {!meta && reformPolicyFailed && (
-                <LeadError>
-                  <ErrorState
-                    compact
-                    title="Could not load the reform policy"
-                    description="The results show, but the changes it makes are missing."
-                    onRetry={reportPolicies.retry}
-                  />
-                </LeadError>
-              )}
-              {baselineUnknown && (
-                <LeadError>
-                  <ErrorState
-                    compact
-                    title="Could not load the baseline policy"
-                    description="The results compare with it, but its name and values are missing."
-                    onRetry={reportPolicies.retry}
-                  />
-                </LeadError>
-              )}
-            </>
-          }
-          customBaselineLabel={customBaselineLabel}
-          baselineUnknown={baselineUnknown}
-          baseline={runBaseline}
-          year={shownYear}
-          region={region}
-          reformPolicyId={reformPolicyId}
-          baselinePolicyId={baselinePolicyId}
-          output={shownOutput}
-          pending={yearPending}
-          coverYear={
-            allYears
-              ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
-              : reportYearLabel(shownYear, countryId)
-          }
-          yearSwitcher={
-            windowYears.length > 1 ? (
-              <ReportYearSwitcher
-                years={windowYears}
-                value={shownView}
-                onChange={selectView}
-                statusByYear={statusByYear}
-                countryId={countryId}
-              />
-            ) : undefined
-          }
-          sectionsOverride={
-            allYears ? (
-              <AllYearsView
-                countryId={countryId}
-                reformPolicyId={reformPolicyId}
-                baselinePolicyId={baselinePolicyId}
-                region={region}
-                years={windowYears}
-                outputs={Object.fromEntries(
-                  windowYears.map((windowYear) => [
-                    windowYear,
-                    windowYear === year ? output : (yearEconomies[windowYear]?.output ?? null),
-                  ])
+        <V2BudgetWindowRunContext.Provider value={windowReport ? runId : null}>
+          <ReportView
+            title={title}
+            sourceNote={meta?.sourceNote || ''}
+            populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
+            budgetWindow={budgetWindow}
+            provisions={meta?.provisions ?? []}
+            overviewLead={
+              <>
+                {!meta && reportParameters.status === 'error' && (
+                  <LeadError>
+                    <ErrorState
+                      compact
+                      title="Could not load the parameters"
+                      onRetry={reportParameters.retry}
+                    />
+                  </LeadError>
                 )}
-                statusByYear={statusByYear}
-              />
-            ) : undefined
-          }
-          calibration={calibration}
-          calibrationPin={pin}
-          trackRecord={trackRecord}
-        />
+                {!meta && reformPolicyFailed && (
+                  <LeadError>
+                    <ErrorState
+                      compact
+                      title="Could not load the reform policy"
+                      description="The results show, but the changes it makes are missing."
+                      onRetry={reportPolicies.retry}
+                    />
+                  </LeadError>
+                )}
+                {baselineUnknown && (
+                  <LeadError>
+                    <ErrorState
+                      compact
+                      title="Could not load the baseline policy"
+                      description="The results compare with it, but its name and values are missing."
+                      onRetry={reportPolicies.retry}
+                    />
+                  </LeadError>
+                )}
+              </>
+            }
+            customBaselineLabel={customBaselineLabel}
+            baselineUnknown={baselineUnknown}
+            baseline={runBaseline}
+            year={shownYear}
+            region={region}
+            reformPolicyId={reformPolicyId}
+            baselinePolicyId={baselinePolicyId}
+            output={shownOutput}
+            pending={yearPending}
+            coverYear={
+              allYears
+                ? reportYearSpanLabel(
+                    windowYears[0],
+                    windowYears[windowYears.length - 1],
+                    countryId
+                  )
+                : reportYearLabel(shownYear, countryId)
+            }
+            yearSwitcher={
+              windowYears.length > 1 ? (
+                <ReportYearSwitcher
+                  years={windowYears}
+                  value={shownView}
+                  onChange={selectView}
+                  statusByYear={statusByYear}
+                  countryId={countryId}
+                />
+              ) : undefined
+            }
+            sectionsOverride={
+              allYears ? (
+                <AllYearsView
+                  countryId={countryId}
+                  reformPolicyId={reformPolicyId}
+                  baselinePolicyId={baselinePolicyId}
+                  region={region}
+                  years={windowYears}
+                  outputs={Object.fromEntries(
+                    windowYears.map((windowYear) => [
+                      windowYear,
+                      windowYear === year ? output : (yearEconomies[windowYear]?.output ?? null),
+                    ])
+                  )}
+                  statusByYear={statusByYear}
+                />
+              ) : undefined
+            }
+            calibration={calibration}
+            calibrationPin={pin}
+            trackRecord={trackRecord}
+          />
+        </V2BudgetWindowRunContext.Provider>
       </V2BudgetWindowContext.Provider>
     </ReportCalculationRoutesContext.Provider>
   );

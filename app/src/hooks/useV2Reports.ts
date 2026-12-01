@@ -5,6 +5,7 @@ import {
   useQueries,
   useQuery,
   useQueryClient,
+  type QueryFunctionContext,
 } from '@tanstack/react-query';
 import {
   budgetWindowRequest,
@@ -64,7 +65,9 @@ const comparisonKeyParts = (comparison: V2Comparison) =>
   ] as const;
 
 export const v2ReportQueryKeys = {
-  report: (countryId: string, reportId: string) => ['v2-report', countryId, reportId] as const,
+  /** A report at one of its runs; at the run API v2 picks when none is named. */
+  report: (countryId: string, reportId: string, runId: string | null = null) =>
+    ['v2-report', countryId, reportId, runId] as const,
   /** One year of a budget window's report, in full, at one window run. */
   windowYear: (countryId: string, reportId: string, runId: string | null, year: number) =>
     ['v2-report-window-year', countryId, reportId, runId, year] as const,
@@ -121,14 +124,25 @@ export interface V2ReportData {
 }
 
 /**
- * The read every view of one report shares (the page, and the
+ * The read every view of one report at one run shares (the page, and the
  * budget-window views of a budget window's page): read again while it
  * calculates, a budget window as often as on v1 (`pollIntervalMs`
- * overrides both).
+ * overrides both). Each read names the run of the report last read, else
+ * `runId` (without one, API v2 picks the run). So once trying a failed
+ * window again puts the new run it started in place (useV2BudgetWindow),
+ * the new run is what is read again.
  */
-const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: number) => ({
-  queryKey: v2ReportQueryKeys.report(countryId, reportId),
-  queryFn: () => fetchV2Report(countryId, reportId),
+const v2ReportQuery = (
+  countryId: string,
+  reportId: string,
+  runId: string | null,
+  pollIntervalMs?: number
+) => ({
+  queryKey: v2ReportQueryKeys.report(countryId, reportId, runId),
+  queryFn: ({ client, queryKey }: QueryFunctionContext) =>
+    fetchV2Report(countryId, reportId, {
+      runId: client.getQueryData<V2ReportItem>(queryKey)?.run?.id ?? runId,
+    }),
   refetchInterval: (query: { state: { data?: V2ReportItem } }) => {
     const report = query.state.data;
     if (!report || !isV2ReportCalculating(report)) {
@@ -146,7 +160,8 @@ const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: num
 });
 
 /**
- * A v2 report by its ID, read again while its run calculates: an economy
+ * A v2 report by its ID at the run `runId` names (without one, the run
+ * API v2 picks), read again while that run calculates: an economy
  * report, or a budget window's (whose years the page reads in full with
  * useV2WindowYearEconomies). Reading starts no run: a report with none
  * (one migrated from v1) reads as not calculated yet.
@@ -154,10 +169,10 @@ const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: num
 export function useV2Report(
   countryId: string,
   reportId: string | undefined,
-  { pollIntervalMs }: { pollIntervalMs?: number } = {}
+  { runId = null, pollIntervalMs }: { runId?: string | null; pollIntervalMs?: number } = {}
 ): V2ReportData {
   const query = useQuery({
-    ...v2ReportQuery(countryId, reportId ?? '', pollIntervalMs),
+    ...v2ReportQuery(countryId, reportId ?? '', runId, pollIntervalMs),
     enabled: !!reportId,
   });
   const read = query.data;
@@ -183,17 +198,19 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
     : { status: 'error', result: null, error: NOT_A_WINDOW_MESSAGE, message: NOT_A_WINDOW_MESSAGE };
 
 /**
- * A budget window's report (`windowReportId`, the page's own), in the
- * response shape the budget-window views read, from the read the page
- * shares. Nothing is read without one. Trying a failed window again
- * submits its own comparison and years again: API v2 finds the same
- * report and, as its run failed, starts a new run, which the page then
- * shows. An answer naming another report (one whose key changed, say on
- * a dataset another release made the default) is not the page's window,
- * so the failure still shows, as it does when the submission fails,
- * which is not sent again. A window that failed for a reason trying
- * again cannot fix (describeCalculationError), or could not be read, is
- * read again instead. One submission at a time, from whichever view asks.
+ * A budget window's report (`windowReportId`, the page's own, at the run
+ * the page shows, `runId`), in the response shape the budget-window views
+ * read, from the read the page shares. Nothing is read without one.
+ * Trying a failed window again submits its own comparison and years
+ * again: API v2 finds the same report and, as its run failed, starts a
+ * new run, which the page then shows (until it is opened again, at the
+ * run its link or saved report names). An answer naming another report
+ * (one whose key changed, say on a dataset another release made the
+ * default) is not the page's window, so the failure still shows, as it
+ * does when the submission fails, which is not sent again. A window that
+ * failed for a reason trying again cannot fix (describeCalculationError),
+ * or could not be read, is read again instead. One submission at a time,
+ * from whichever view asks.
  *
  * `isFetching` is true only while trying again, or reading a window
  * nothing has been read of: the views show those as calculating, and a
@@ -204,7 +221,7 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
 export function useV2BudgetWindow(
   countryId: string,
   windowReportId: string | null,
-  { enabled }: { enabled: boolean }
+  { enabled, runId = null }: { enabled: boolean; runId?: string | null }
 ) {
   const queryClient = useQueryClient();
   const submissionKey = ['v2-budget-window-submission', countryId, windowReportId] as const;
@@ -216,12 +233,12 @@ export function useV2BudgetWindow(
       submitV2BudgetWindowReport(request),
   });
   const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
-    ...v2ReportQuery(countryId, windowReportId ?? ''),
+    ...v2ReportQuery(countryId, windowReportId ?? '', runId),
     enabled: enabled && !!windowReportId,
     select: windowResponse,
   });
   const refetch = async (): Promise<unknown> => {
-    const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '');
+    const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '', runId);
     const report = queryClient.getQueryData<V2ReportItem>(queryKey);
     const request =
       report?.kind === 'budget_window' &&

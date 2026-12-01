@@ -2,7 +2,12 @@ import dayjs from 'dayjs';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import { readsV2Report, reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import {
+  readsV2Report,
+  reportLink,
+  reportPath,
+  type FlagshipReportRecord,
+} from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import {
@@ -372,12 +377,13 @@ export default function ReformReports({
   const nav = useAppNavigate();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // A report opens at its link: the account row's ID, which anyone can
-  // open, or in this browser the v1 report's number.
+  // open, or in this browser the v1 report's number, or the v2 report's
+  // ID with the run it calculated (reportPath).
   const openingFor = (report: FlagshipReportRecord): ReportOpening => {
     if (cannotOpenReason) {
       return { kind: 'nowhere' };
     }
-    const path = `/${countryId}/report/${reportLink(report)}`;
+    const path = reportPath(countryId, report);
     return openIn === 'newTab'
       ? { kind: 'newTab', href: path }
       : { kind: 'thisTab', open: () => nav.push(path) };

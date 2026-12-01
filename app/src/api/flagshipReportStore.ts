@@ -50,6 +50,14 @@ export interface FlagshipReportRecord {
    * the v2 routes or migrated from v1. Absent on a v1 record.
    */
   reportId?: string | null;
+  /**
+   * The run of `reportId` the record shows: an account row's current run
+   * (`report_run_id`), or the run a browser record's report calculated,
+   * which its link names (see reportPath). Absent when it names none, such
+   * as a row migrated from v1 before its first run here: its page then
+   * shows no run's results.
+   */
+  reportRunId?: string | null;
   title: string | null;
   sourceNote: string | null;
   provisions: RunReportProvision[];
@@ -76,17 +84,18 @@ export interface FlagshipReportRecord {
 export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
 
 /**
- * What an update may change: the v1 report a saved report points at, and
- * the provisions and year that report ran. The record keeps its ID, which
- * is its link, and its saved-reform links. A new `apiReportId` is a new
- * run: the record is dated by it, and its validation pin is dropped for
- * the new run to be pinned. Only a browser record keeps `year`; an
- * account row reads it from its v1 report.
+ * What an update may change: the report a saved report points at (a v1
+ * report, or a v2 report with the run of it the record shows), and the
+ * provisions and year that report ran. The record keeps its ID, which
+ * is its link, and its saved-reform links. A new `apiReportId` or
+ * `reportId` is a new run: the record is dated by it, and its validation
+ * pin is dropped for the new run to be pinned. Only a browser record
+ * keeps `year`; an account row reads it from its report.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
     FlagshipReportRecord,
-    'apiReportId' | 'reportId' | 'provisions' | 'year' | 'budgetWindowYears'
+    'apiReportId' | 'reportId' | 'reportRunId' | 'provisions' | 'year' | 'budgetWindowYears'
   >
 >;
 
@@ -108,7 +117,8 @@ export interface FlagshipReportStore {
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
   /**
    * Changes only the supplied fields; a new `apiReportId` (a v1 report) or
-   * `reportId` (a v2 report) repoints the record to another run.
+   * `reportId` (a v2 report, with `reportRunId`, the run of it to show)
+   * repoints the record to another run.
    */
   update: (id: string, updates: FlagshipReportUpdates) => Promise<FlagshipReportRecord>;
 }
@@ -186,6 +196,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       countryId: item.country_id,
       apiReportId: legacyNumber(item.legacy_report_id),
       reportId: item.report_id,
+      reportRunId: item.report_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -212,6 +223,7 @@ export function parseSharedReportItem(
       countryId: item.country_id,
       apiReportId: legacyNumber(item.legacy_report_id),
       reportId: item.report_id,
+      reportRunId: item.report_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -237,11 +249,12 @@ export function readsV2Report(
 }
 
 /**
- * A report's link. An account row's ID opens for anyone, through
- * `/v2/shared-reports`; a record kept only in this browser has nothing to
- * share, so its link is the report's own: the v2 report's ID (which
- * anyone can read) for a report run on the v2 routes, else the v1
- * report's number.
+ * A report's link: the ID its page path names, and the key its provenance
+ * and draft are kept under in this session. An account row's ID opens for
+ * anyone, through `/v2/shared-reports`; a record kept only in this browser
+ * has nothing to share, so its link is the report's own: the v2 report's
+ * ID (which anyone can read) for a report run on the v2 routes, else the
+ * v1 report's number.
  */
 export function reportLink(record: FlagshipReportRecord): string {
   if (isAccountId(record.id)) {
@@ -250,19 +263,45 @@ export function reportLink(record: FlagshipReportRecord): string {
   return record.reportId ?? record.apiReportId ?? record.id;
 }
 
+/** The query parameter of a report page's path that names the run it shows (`?run=`). */
+export const REPORT_RUN_PARAM = 'run';
+
 /**
- * This session's record a report link names: the account row by its ID,
- * else the first record of the v2 report a UUID link names (a link to the
- * report itself); a numbered link, the first record of that v1 report.
+ * The page path of a report link (`/{country}/report/{link}`), naming
+ * `runId` as the run to show (`?run=`) when given.
+ */
+export function reportLinkPath(countryId: string, link: string, runId?: string | null): string {
+  const path = `/${countryId}/report/${link}`;
+  return runId ? `${path}?${new URLSearchParams({ [REPORT_RUN_PARAM]: runId })}` : path;
+}
+
+/**
+ * A record's page path: an account row's by its ID, as the row stores the
+ * run it shows; a browser record of a v2 report by the report's ID with
+ * the run it calculated (`?run=`), as nothing outside this browser stores
+ * that run; a browser record of a v1 report by the v1 report's number.
+ */
+export function reportPath(countryId: string, record: FlagshipReportRecord): string {
+  const linkRunId = !isAccountId(record.id) && record.reportId ? record.reportRunId : null;
+  return reportLinkPath(countryId, reportLink(record), linkRunId);
+}
+
+/**
+ * This session's record a report link names. A numbered link names a v1
+ * report: the first record of it. A UUID link, with an account
+ * (`isAccount`), is a saved report's ID, never a report's: the account's
+ * row with that ID, or none; without an account it is a v2 report's own
+ * ID: this browser's first record of that report.
  */
 export async function findReportRecordByLink(
   store: FlagshipReportStore,
-  link: string
+  link: string,
+  { isAccount }: { isAccount: boolean }
 ): Promise<FlagshipReportRecord | null> {
   if (!isAccountId(link)) {
     return store.findByApiReportId(link);
   }
-  return (await store.findById(link)) ?? store.findByReportId(link);
+  return isAccount ? store.findById(link) : store.findByReportId(link);
 }
 
 /** An account row as a record; throws ReportSchemaError when unreadable. */
@@ -375,7 +414,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
  * opens, lists and runs again through its v1 report, as it always has.
  */
 function onlyV1Report(item: UserReportItem): UserReportItem {
-  return { ...item, report_id: null };
+  return { ...item, report_id: null, report_run_id: null };
 }
 
 /**
@@ -400,6 +439,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     return {
       country_id: this.routes.writeCountry(report.countryId),
       ...(report.reportId ? { report_id: report.reportId } : {}),
+      ...(report.reportId && report.reportRunId ? { report_run_id: report.reportRunId } : {}),
       ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
@@ -457,15 +497,20 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
   /**
    * The row keeps no year: the report it points at carries it. Pointing it
    * at a v2 report clears its v1 report, since API v2 refuses a row
-   * naming both (only the one-time migration writes those).
+   * naming both (only the one-time migration writes those), and names the
+   * run of it the row shows: `reportRunId`, or none when not given, as
+   * the old report's run is not the new one's.
    */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const body: UserReportPatchBody = {};
     if (updates.reportId) {
       body.report_id = updates.reportId;
       body.legacy_report_id = null;
+      body.report_run_id = updates.reportRunId ?? null;
     } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
+    } else if (updates.reportRunId !== undefined) {
+      body.report_run_id = updates.reportRunId;
     }
     if (updates.reportId || updates.apiReportId) {
       // Pointing at another report is running the report again: the old
@@ -603,6 +648,10 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       ...found.record,
       // Only the supplied fields, as the account store sends them.
       ...Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
+      // Another report's run is not the old report's.
+      ...(updates.reportId !== undefined && updates.reportRunId === undefined
+        ? { reportRunId: null }
+        : {}),
       // A new run, dated now, whose validation is pinned afresh.
       ...(updates.apiReportId !== undefined || updates.reportId !== undefined
         ? { createdAt: new Date().toISOString(), validation: null }
