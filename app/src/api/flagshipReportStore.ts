@@ -52,7 +52,7 @@ export interface FlagshipReportRecord {
   reportId?: string | null;
   /**
    * The run of `reportId` the record shows: an account row's current run
-   * (`report_run_id`), or the run a browser record's report calculated,
+   * (`current_run_id`), or the run a browser record's report calculated,
    * which its link names (see reportPath). Absent when it names none, such
    * as a row migrated from v1 before its first run here: its page then
    * shows no run's results.
@@ -111,8 +111,11 @@ export interface FlagshipReportStore {
   findById: (id: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
-  /** The record pointing at a v2 report, when this session has one. */
-  findByReportId: (reportId: string) => Promise<FlagshipReportRecord | null>;
+  /**
+   * The record pointing at a v2 report, when this session has one: the one
+   * showing the run `runId` names when one does, else the first.
+   */
+  findByReportId: (reportId: string, runId?: string | null) => Promise<FlagshipReportRecord | null>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
   /**
@@ -196,7 +199,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       countryId: item.country_id,
       apiReportId: legacyNumber(item.legacy_report_id),
       reportId: item.report_id,
-      reportRunId: item.report_run_id ?? null,
+      reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -223,7 +226,7 @@ export function parseSharedReportItem(
       countryId: item.country_id,
       apiReportId: legacyNumber(item.legacy_report_id),
       reportId: item.report_id,
-      reportRunId: item.report_run_id ?? null,
+      reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
       provisions: provisionsFromWire(item.provisions),
@@ -291,17 +294,18 @@ export function reportPath(countryId: string, record: FlagshipReportRecord): str
  * report: the first record of it. A UUID link, with an account
  * (`isAccount`), is a saved report's ID, never a report's: the account's
  * row with that ID, or none; without an account it is a v2 report's own
- * ID: this browser's first record of that report.
+ * ID: this browser's record of that report showing the run the link names
+ * (`runId`, its `?run=`), else its first record of that report.
  */
 export async function findReportRecordByLink(
   store: FlagshipReportStore,
   link: string,
-  { isAccount }: { isAccount: boolean }
+  { isAccount, runId }: { isAccount: boolean; runId?: string | null }
 ): Promise<FlagshipReportRecord | null> {
   if (!isAccountId(link)) {
     return store.findByApiReportId(link);
   }
-  return isAccount ? store.findById(link) : store.findByReportId(link);
+  return isAccount ? store.findById(link) : store.findByReportId(link, runId);
 }
 
 /** An account row as a record; throws ReportSchemaError when unreadable. */
@@ -414,7 +418,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
  * opens, lists and runs again through its v1 report, as it always has.
  */
 function onlyV1Report(item: UserReportItem): UserReportItem {
-  return { ...item, report_id: null, report_run_id: null };
+  return { ...item, report_id: null, current_run_id: null };
 }
 
 /**
@@ -439,7 +443,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     return {
       country_id: this.routes.writeCountry(report.countryId),
       ...(report.reportId ? { report_id: report.reportId } : {}),
-      ...(report.reportId && report.reportRunId ? { report_run_id: report.reportRunId } : {}),
+      ...(report.reportId && report.reportRunId ? { current_run_id: report.reportRunId } : {}),
       ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
@@ -478,12 +482,20 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     return item ? recordFromItem(item) : null;
   }
 
-  /** The list route has no `report_id` filter, so the oldest row naming it is found in the list. */
-  async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
+  /**
+   * The list route has no `report_id` filter, so the row naming it is
+   * found in the list: the one showing `runId`'s run when one does, else
+   * the oldest.
+   */
+  async findByReportId(
+    reportId: string,
+    runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
     if (!isAccountId(reportId)) {
       return null;
     }
-    const item = (await this.routes.list()).find((row) => row.report_id === reportId);
+    const rows = (await this.routes.list()).filter((row) => row.report_id === reportId);
+    const item = rows.find((row) => !!runId && row.current_run_id === runId) ?? rows[0];
     return item ? recordFromItem(item) : null;
   }
 
@@ -506,11 +518,11 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     if (updates.reportId) {
       body.report_id = updates.reportId;
       body.legacy_report_id = null;
-      body.report_run_id = updates.reportRunId ?? null;
+      body.current_run_id = updates.reportRunId ?? null;
     } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
     } else if (updates.reportRunId !== undefined) {
-      body.report_run_id = updates.reportRunId;
+      body.current_run_id = updates.reportRunId;
     }
     if (updates.reportId || updates.apiReportId) {
       // Pointing at another report is running the report again: the old
@@ -576,14 +588,21 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     return readableReports(this.readStored().map(parseReportRecord));
   }
 
-  /** The first entry with this field value, parsed; throws ReportSchemaError when unreadable. */
+  /**
+   * The first entry whose fields have all these values, parsed; throws
+   * ReportSchemaError when unreadable.
+   */
   private findStored(
-    field: 'id' | 'apiReportId' | 'reportId',
-    value: string
+    fields: Partial<Record<'id' | 'apiReportId' | 'reportId' | 'reportRunId', string>>
   ): { entries: unknown[]; index: number; record: FlagshipReportRecord } | null {
     const entries = this.readStored();
     const index = entries.findIndex(
-      (entry) => !!entry && typeof entry === 'object' && (entry as any)[field] === value
+      (entry) =>
+        !!entry &&
+        typeof entry === 'object' &&
+        Object.entries(fields).every(
+          ([field, value]) => (entry as Record<string, unknown>)[field] === value
+        )
     );
     if (index === -1) {
       return null;
@@ -614,22 +633,27 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {
-    return this.findStored('id', id)?.record ?? null;
+    return this.findStored({ id })?.record ?? null;
   }
 
   async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
-    return this.findStored('apiReportId', apiReportId)?.record ?? null;
+    return this.findStored({ apiReportId })?.record ?? null;
   }
 
-  async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
-    return this.findStored('reportId', reportId)?.record ?? null;
+  /** This browser's record of the v2 report showing `runId`'s run when one does, else its first. */
+  async findByReportId(
+    reportId: string,
+    runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
+    const recordOfRun = runId ? this.findStored({ reportId, reportRunId: runId }) : null;
+    return (recordOfRun ?? this.findStored({ reportId }))?.record ?? null;
   }
 
   async saveValidation(
     id: string,
     snapshot: ReportValidationSnapshot
   ): Promise<FlagshipReportRecord> {
-    const found = this.findStored('id', id);
+    const found = this.findStored({ id });
     if (!found) {
       throw new Error('Report not found');
     }
@@ -640,7 +664,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   }
 
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
-    const found = this.findStored('id', id);
+    const found = this.findStored({ id });
     if (!found) {
       throw new Error('Report not found');
     }
@@ -648,9 +672,9 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       ...found.record,
       // Only the supplied fields, as the account store sends them.
       ...Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
-      // Another report's run is not the old report's.
+      // Another report's run is not the old report's: the record names none.
       ...(updates.reportId !== undefined && updates.reportRunId === undefined
-        ? { reportRunId: null }
+        ? { reportRunId: undefined }
         : {}),
       // A new run, dated now, whose validation is pinned afresh.
       ...(updates.apiReportId !== undefined || updates.reportId !== undefined

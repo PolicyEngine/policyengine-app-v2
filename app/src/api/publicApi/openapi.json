@@ -19935,7 +19935,7 @@
             ],
             "title": "Report Id"
           },
-          "report_run_id": {
+          "current_run_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -19945,8 +19945,8 @@
                 "type": "null"
               }
             ],
-            "title": "Report Run Id",
-            "description": "The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run)."
+            "title": "Current Run Id",
+            "description": "The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run)."
           },
           "legacy_report_id": {
             "anyOf": [
@@ -20055,7 +20055,6 @@
           "id",
           "country_id",
           "report_id",
-          "report_run_id",
           "legacy_report_id",
           "name",
           "source_note",
@@ -21401,7 +21400,7 @@
             ],
             "title": "Report Id"
           },
-          "report_run_id": {
+          "current_run_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -21412,8 +21411,8 @@
                 "type": "null"
               }
             ],
-            "title": "Report Run Id",
-            "description": "The run of the report that the saved report shows; null names none."
+            "title": "Current Run Id",
+            "description": "The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when left out."
           },
           "legacy_report_id": {
             "anyOf": [
@@ -21535,7 +21534,7 @@
             ],
             "title": "Report Id"
           },
-          "report_run_id": {
+          "current_run_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -21545,8 +21544,8 @@
                 "type": "null"
               }
             ],
-            "title": "Report Run Id",
-            "description": "The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run)."
+            "title": "Current Run Id",
+            "description": "The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run)."
           },
           "legacy_report_id": {
             "anyOf": [
@@ -21681,7 +21680,6 @@
           "country_id",
           "user_id",
           "report_id",
-          "report_run_id",
           "legacy_report_id",
           "name",
           "description",
@@ -21855,7 +21853,7 @@
             ],
             "title": "Report Id"
           },
-          "report_run_id": {
+          "current_run_id": {
             "anyOf": [
               {
                 "type": "string",
@@ -21866,8 +21864,8 @@
                 "type": "null"
               }
             ],
-            "title": "Report Run Id",
-            "description": "The run of the report that the saved report shows; null names none."
+            "title": "Current Run Id",
+            "description": "The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id. A change of report_id clears it unless a run of the new report is sent with it. Only the saved report's owner may change it."
           },
           "legacy_report_id": {
             "anyOf": [

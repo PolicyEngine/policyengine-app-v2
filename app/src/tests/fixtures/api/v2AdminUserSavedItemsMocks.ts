@@ -100,7 +100,6 @@ export function savedReport(overrides: Partial<SavedReport> = {}): SavedReport {
     ...savedRecordBase,
     id: SAVED_ITEM_IDS.REPORT,
     report_id: null,
-    report_run_id: null,
     legacy_report_id: null,
     user_policy_id: null,
     baseline_user_policy_id: null,

@@ -453,9 +453,32 @@ export function useV2ReportYearEconomies({
 }
 
 /**
+ * A saved report's v2 report at the run the record shows (`runId`), as its
+ * row in a list of saved reports shows it: read by the report's ID with
+ * that run (`run_id`), since the list route names no run, under the key
+ * the report's page reads the same run with. Read once, not again while
+ * it calculates. Nothing is read without a run.
+ */
+export function useV2ReportAtRun(
+  countryId: string,
+  reportId: string | null | undefined,
+  runId: string | null | undefined
+) {
+  return useQuery({
+    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', runId ?? null),
+    queryFn: () => fetchV2Report(countryId, reportId!, { runId }),
+    enabled: !!reportId && !!runId,
+    staleTime: 60_000,
+    retry: false,
+  }).data;
+}
+
+/**
  * A v2 report's summary (its status, year, simulations and newest run,
- * without its result), as the lists of saved reports show it. Listing
- * never starts a report's first run. Nothing is read without an ID.
+ * without its result): the report's own fields, such as its year and
+ * baseline, for a list of saved reports. Its run is the newest one, not a
+ * saved report's. Listing never starts a report's first run. Nothing is
+ * read without an ID.
  */
 export function useV2ReportSummary(countryId: string, reportId: string | null | undefined) {
   return useQuery({

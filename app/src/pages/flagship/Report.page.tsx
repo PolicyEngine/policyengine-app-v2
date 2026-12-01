@@ -729,7 +729,8 @@ function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   return (
     <V2ReportLinkPage
       link={propId ?? params.userReportId ?? ''}
-      runId={new URLSearchParams(search).get(REPORT_RUN_PARAM)}
+      // An empty `?run=` names no run.
+      runId={new URLSearchParams(search).get(REPORT_RUN_PARAM) || null}
       renderV1Report={(v1Props) => <FlagshipReportPage {...v1Props} />}
     />
   );

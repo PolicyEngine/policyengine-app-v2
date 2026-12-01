@@ -86,7 +86,7 @@ export default function V2EconomyReportPage({
   const reportRead = useV2Report(countryId, runId ? reportId : undefined, { runId });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
-  const recordQuery = useReportRecordQuery(link);
+  const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
@@ -219,7 +219,9 @@ export default function V2EconomyReportPage({
   const pin = useReportValidationSnapshot(
     pinLink,
     { calibration, programs: trackRecordPrograms(trackRecord) },
-    shared?.record.validation ?? null
+    shared?.record.validation ?? null,
+    // Without an account, the browser record of the run shown.
+    runId ?? undefined
   );
 
   const title = meta?.title || 'Impact report';

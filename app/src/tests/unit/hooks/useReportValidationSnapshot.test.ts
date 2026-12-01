@@ -4,13 +4,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { AuthContext } from '@/libs/auth/AuthContext';
 import { snapshotFromLive, type LiveValidation } from '@/libs/flagship/reportValidation';
 import {
   V2_ECONOMY_REPORT_ID,
   V2_OTHER_REPORT_RUN_ID,
   V2_REPORT_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import { signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import { NEWER_RELEASE_ID } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
@@ -54,7 +55,7 @@ function AccountSession({ children }: { children: ReactNode }) {
   return createElement(
     CountryProvider,
     { value: 'us' },
-    createElement(AuthTestProvider, { value: signedInAuthValue() }, children)
+    createElement(AuthContext.Provider, { value: signedInAuthValue() }, children)
   );
 }
 

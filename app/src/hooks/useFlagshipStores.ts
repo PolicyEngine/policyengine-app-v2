@@ -184,13 +184,20 @@ export function useReportRecord(link: string | undefined) {
 /**
  * useReportRecord's query, for a reader that waits until the session's
  * record is known. With an account a UUID link is a saved report's ID, so
- * only that row is read (findReportRecordByLink).
+ * only that row is read; without one, the run the link names (`runId`)
+ * picks this browser's record of that run (findReportRecordByLink).
  */
-export function useReportRecordQuery(link: string | undefined) {
+export function useReportRecordQuery(link: string | undefined, runId?: string | null) {
   const { store, scope, isAccount } = useFlagshipReportStore();
+  const recordRunId = isAccount ? null : (runId ?? null);
   return useQuery({
-    queryKey: [...savedReportQueryKeys.record, scope, link ?? ''],
-    queryFn: () => findReportRecordByLink(store, link!, { isAccount }),
+    queryKey: [
+      ...savedReportQueryKeys.record,
+      scope,
+      link ?? '',
+      ...(recordRunId ? [recordRunId] : []),
+    ],
+    queryFn: () => findReportRecordByLink(store, link!, { isAccount, runId: recordRunId }),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,
     retry: 1,

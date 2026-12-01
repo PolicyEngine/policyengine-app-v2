@@ -5103,10 +5103,10 @@ export interface components {
       /** Report Id */
       report_id: string | null;
       /**
-       * Report Run Id
-       * @description The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run).
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
        */
-      report_run_id: string | null;
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5647,10 +5647,10 @@ export interface components {
       /** Report Id */
       report_id?: string | null;
       /**
-       * Report Run Id
-       * @description The run of the report that the saved report shows; null names none.
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when left out.
        */
-      report_run_id?: string | null;
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
@@ -5712,10 +5712,10 @@ export interface components {
       /** Report Id */
       report_id: string | null;
       /**
-       * Report Run Id
-       * @description The run of the report that the saved report shows; null when it names none (a report migrated from API v1 before its first run).
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
        */
-      report_run_id: string | null;
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5799,10 +5799,10 @@ export interface components {
       /** Report Id */
       report_id?: string | null;
       /**
-       * Report Run Id
-       * @description The run of the report that the saved report shows; null names none.
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id. A change of report_id clears it unless a run of the new report is sent with it. Only the saved report's owner may change it.
        */
-      report_run_id?: string | null;
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */

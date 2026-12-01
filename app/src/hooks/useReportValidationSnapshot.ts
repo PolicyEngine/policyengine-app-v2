@@ -29,8 +29,10 @@ export function useReportValidationSnapshot(
   live: LiveValidation,
   sharedSnapshot: ReportValidationSnapshot | null = null,
   /**
-   * The v1 report the link shows. A saved report moved onto a new run
-   * keeps its link, so its record is read again when this changes.
+   * The run the link shows: the v1 report's number, or a v2 report's run.
+   * A saved report moved onto a new run keeps its link, so its record is
+   * read again when this changes. Without an account, a v2 report's link
+   * pins this browser's record of this run (findReportRecordByLink).
    */
   runId?: string
 ): ReportValidationState {
@@ -58,7 +60,7 @@ export function useReportValidationSnapshot(
     if (!userReportId) {
       return;
     }
-    findReportRecordByLink(store, userReportId, { isAccount })
+    findReportRecordByLink(store, userReportId, { isAccount, runId })
       .then((record) => {
         if (cancelled || !record) {
           return;
@@ -75,6 +77,8 @@ export function useReportValidationSnapshot(
     return () => {
       cancelled = true;
     };
+    // `runId` is read when the record is: a run replacing another reads it
+    // again (`runsReplaced`), and the first run named does not.
   }, [store, isAccount, userReportId, runsReplaced]);
 
   const settled = isLiveValidationSettled(live);
