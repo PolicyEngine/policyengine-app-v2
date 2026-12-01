@@ -33,6 +33,10 @@ describe('provisionPeriods', () => {
     ).toEqual({ '2026-01-01.2026-12-31': 3000, [`2027-01-01.${FOREVER}`]: 3600 });
   });
 
+  test('given an explicit empty schedule then it sets no values', () => {
+    expect(provisionPeriods({ value: 3000, intervals: [] })).toEqual({});
+  });
+
   test('given a single value and a report year before it starts then the policy still sets that value', () => {
     // A 2024 report (or a budget window from 2024) only changes the year described.
     const [described] = provisionsForYear([CTC_BASE], 2024, ctcCurrentLaw);

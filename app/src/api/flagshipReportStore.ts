@@ -26,6 +26,7 @@ import type {
   UserReportItem,
   UserReportPatchBody,
 } from '@/types/v2User';
+import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
 
 /**
  * Store for flagship report records: a pointer to the computed output on
@@ -112,16 +113,15 @@ export function provisionsToWire(provisions: RunReportProvision[]): ReportProvis
     path: provision.path,
     breadcrumb: provision.breadcrumb,
     unit: provision.unit ?? null,
-    baseline_value: provision.baselineValue ?? null,
-    value: provision.value ?? null,
-    intervals:
-      provision.intervals && provision.intervals.length > 0
-        ? provision.intervals.map((interval) => ({
-            start_date: interval.startDate,
-            end_date: interval.endDate,
-            value: interval.value ?? null,
-          }))
-        : null,
+    baseline_value: policyValueToWire(provision.baselineValue ?? null),
+    value: policyValueToWire(provision.value ?? null),
+    intervals: provision.intervals
+      ? provision.intervals.map((interval) => ({
+          start_date: interval.startDate,
+          end_date: interval.endDate,
+          value: policyValueToWire(interval.value ?? null),
+        }))
+      : null,
     ...growthToWire(provision),
   }));
 }
@@ -135,7 +135,7 @@ export function provisionsFromWire(
     unit: provision.unit ?? null,
     baselineValue: provision.baseline_value,
     value: provision.value,
-    ...(provision.intervals && provision.intervals.length > 0
+    ...(provision.intervals
       ? {
           intervals: provision.intervals.map((interval) => ({
             startDate: interval.start_date,
@@ -342,7 +342,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   /** Writes, failing when the browser refuses: an update must not report a change it did not make. */
   private writeOrFail(entries: unknown[]): void {
-    localStorage.setItem(FLAGSHIP_REPORTS_KEY, JSON.stringify(entries));
+    localStorage.setItem(FLAGSHIP_REPORTS_KEY, stringifyPolicyValues(entries));
   }
 
   /** The readable records, in the current shape; an unreadable entry is left out. */

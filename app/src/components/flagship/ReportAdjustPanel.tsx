@@ -37,6 +37,7 @@ import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import { formatCurrentLaw } from '@/utils/parameterValues';
+import { stringifyPolicyValues } from '@/utils/policyValueJson';
 import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
 import NumberInput from './reform/ValueInput';
@@ -90,7 +91,7 @@ function yearsText(start: number, size: number): string {
 }
 
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
-  const reform = JSON.stringify([
+  const reform = stringifyPolicyValues([
     props.title,
     props.provisions.map((provision) => [
       provision.path,
@@ -220,7 +221,7 @@ function AdjustPanel({
         );
         return {
           ...provision,
-          value: inYear ?? provision.value,
+          value: inYear === undefined ? provision.value : inYear,
           intervals,
           growth: undefined,
           growthStart: undefined,

@@ -210,6 +210,58 @@ describe('createV2ReformPolicy', () => {
     await expect(creation).rejects.toThrow('gov.contrib.unlisted');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('given an empty schedule for a parameter without a catalog ID then the v2 policy omits it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ item: v2Policy() }, 201));
+    const client = createPublicApiClient({ baseUrl: TEST_API_BASE, fetchImpl: fetchMock });
+    await createV2ReformPolicy(
+      'us',
+      [...REFORM_INPUT.parameters, { name: 'gov.irs.without_catalog_id', values: [] }],
+      CATALOG,
+      PARAMETER_IDS,
+      undefined,
+      client
+    );
+
+    expect(await (fetchMock.mock.calls[0][0] as Request).json()).toMatchObject({
+      parameter_values: [{ parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT, value: 3600 }],
+    });
+  });
+
+  it.each<Record<string, number>>([{ '2026-01-01': 2000 }, {}])(
+    'given current-law values %j then the v2 policy keeps an explicit null override',
+    async (values) => {
+      const fetchMock = vi.fn().mockResolvedValue(okResponse({ item: v2Policy() }, 201));
+      const client = createPublicApiClient({ baseUrl: TEST_API_BASE, fetchImpl: fetchMock });
+      const startDate = '2026-01-01';
+      await createV2ReformPolicy(
+        'us',
+        [{ name: CTC_AMOUNT, values: [{ startDate, endDate: FOREVER, value: null }] }],
+        CATALOG,
+        PARAMETER_IDS,
+        {
+          [CTC_AMOUNT]: {
+            parameter: CTC_AMOUNT,
+            label: 'Child Tax Credit amount',
+            type: 'parameter',
+            values,
+          },
+        },
+        client
+      );
+
+      expect(await (fetchMock.mock.calls[0][0] as Request).json()).toMatchObject({
+        parameter_values: [
+          {
+            parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT,
+            start_date: '2026-01-01T00:00:00Z',
+            end_date: `${FOREVER}T00:00:00Z`,
+            value: null,
+          },
+        ],
+      });
+    }
+  );
 });
 
 describe('parametersFromV2Policy', () => {
@@ -318,6 +370,25 @@ describe('ApiV2ReformStore', () => {
     // Then
     expect(createPolicy).not.toHaveBeenCalled();
     expect(fetchCall(fetchMock).body.policy_id).toBe(V2_POLICY_ID);
+  });
+
+  it('given an empty schedule then saving resolves catalog IDs only for actual changes', async () => {
+    const { store, fetchMock, createPolicy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse(V2_REFORM_ROW, 201));
+
+    await store.create({
+      ...REFORM_INPUT,
+      parameters: [...REFORM_INPUT.parameters, { name: 'gov.irs.without_catalog_id', values: [] }],
+    });
+
+    expect(resolveParameterIds).toHaveBeenLastCalledWith('us', [CTC_AMOUNT]);
+    expect(createPolicy).toHaveBeenCalledWith(
+      'us',
+      REFORM_INPUT.parameters,
+      CATALOG,
+      { [CTC_AMOUNT]: V2_PARAMETER_IDS.CTC_AMOUNT },
+      undefined
+    );
   });
 
   it('given no v2 catalog loaded then saving fails before any request', async () => {

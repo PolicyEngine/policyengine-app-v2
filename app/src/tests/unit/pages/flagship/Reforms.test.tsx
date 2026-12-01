@@ -1550,6 +1550,92 @@ describe('ReformsPage', () => {
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     });
 
+    const legacyIntervals = [
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: null },
+      { startDate: '2027-01-01', endDate: '2100-12-31', value: null },
+    ];
+    const legacyProvision = { ...RUN_PROVISION, value: null, intervals: legacyIntervals };
+    const legacyReport = { ...BROWSER_REPORT, provisions: [legacyProvision] };
+
+    test.each(['Infinity', '-Infinity'])(
+      'given a legacy report with %s and an explicit null then Re-run sends both original values',
+      async (cap) => {
+        mockFetchPolicyById.mockResolvedValue(
+          v1PolicyContent({
+            [RUN_PROVISION.path]: {
+              '2026-01-01.2026-12-31': cap,
+              '2027-01-01.2100-12-31': null,
+            },
+          })
+        );
+        const user = await openReform([legacyReport]);
+
+        await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(mockRun.mock.calls[0][2]).toEqual([
+          {
+            ...legacyProvision,
+            value: cap,
+            intervals: [{ ...legacyIntervals[0], value: cap }, legacyIntervals[1]],
+          },
+        ]);
+      }
+    );
+
+    test.each(['failed policy read', 'missing reform simulation'])(
+      'given a legacy report and a %s then Re-run stops with its existing error',
+      async (unavailable) => {
+        if (unavailable === 'failed policy read') {
+          mockFetchPolicyById.mockRejectedValue(new Error('Policy unavailable'));
+        } else {
+          mockFetchReportByIdOverride.current = async () => ({
+            id: '902',
+            year: '2026',
+            simulation_1_id: '9',
+            simulation_2_id: null,
+          });
+        }
+        const user = await openReform([legacyReport]);
+
+        await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+        expect(await screen.findByText('Could not re-run the report. Try again.')).toBeVisible();
+        expect(mockRun).not.toHaveBeenCalled();
+      }
+    );
+
+    test('given no stored dates then Re-run recovers the cap for the implicit API period', async () => {
+      const provision = { ...RUN_PROVISION, value: null, intervals: undefined };
+      mockFetchPolicyById.mockResolvedValue(
+        v1PolicyContent({ [provision.path]: { '2026-01-01.2100-12-31': 'Infinity' } })
+      );
+      const user = await openReform([{ ...BROWSER_REPORT, year: '2025', provisions: [provision] }]);
+
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([{ ...provision, value: 'Infinity' }]);
+    });
+
+    test('given an undated legacy cap from before the current year then Re-run keeps its original period', async () => {
+      const provision = { ...RUN_PROVISION, value: null, intervals: undefined };
+      const interval = { startDate: '2025-01-01', endDate: '2100-12-31', value: 'Infinity' };
+      mockFetchPolicyById.mockResolvedValue(
+        v1PolicyContent({
+          [provision.path]: { [`${interval.startDate}.${interval.endDate}`]: interval.value },
+        })
+      );
+      const user = await openReform([{ ...BROWSER_REPORT, year: '2025', provisions: [provision] }]);
+
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        { ...provision, value: 'Infinity', intervals: [interval] },
+      ]);
+    });
+
     test("given Re-run is checking the report's policies then it cannot be clicked again", async () => {
       // Given: the check never answers
       mockFetchPolicyById.mockReturnValue(new Promise(() => {}));

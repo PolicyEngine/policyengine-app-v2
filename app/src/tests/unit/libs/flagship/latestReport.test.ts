@@ -46,6 +46,21 @@ describe('latestMatchingReport', () => {
     expect(latestMatchingReport(REFORM, [older, newer], 2026)?.id).toBe('b');
   });
 
+  test('given an empty schedule for an uncataloged parameter then reuse ignores it on either side', () => {
+    const name = 'gov.irs.without_catalog_id';
+    const reform = { ...REFORM, parameters: [...REFORM.parameters, { name, values: [] }] };
+    const candidate = report({});
+    const candidateWithEmpty = report({
+      provisions: [
+        ...candidate.provisions,
+        { ...candidate.provisions[0], path: name, intervals: [] },
+      ],
+    });
+
+    expect(latestMatchingReport(reform, [candidate], 2026)).toBe(candidate);
+    expect(latestMatchingReport(REFORM, [candidateWithEmpty], 2026)).toBe(candidateWithEmpty);
+  });
+
   test('given the reform changed since then its old report does not open', () => {
     const changed = {
       ...REFORM,
@@ -54,6 +69,32 @@ describe('latestMatchingReport', () => {
 
     expect(latestMatchingReport(changed, [report({})], 2026)).toBeNull();
   });
+
+  test.each([
+    [Infinity, null, false],
+    [Infinity, -Infinity, false],
+    [Infinity, 'Infinity', true],
+    [-Infinity, '-Infinity', true],
+  ] as const)(
+    'given reform value %s and report value %s then reuse is %s',
+    (reformValue, reportValue, matches) => {
+      const reform = {
+        ...REFORM,
+        parameters: [{ name: PATH, values: [{ ...VALUES[0], value: reformValue }] }],
+      };
+      const candidate = report({
+        provisions: [
+          {
+            ...report({}).provisions[0],
+            value: reportValue,
+            intervals: [{ ...VALUES[0], value: reportValue }],
+          },
+        ],
+      });
+
+      expect(latestMatchingReport(reform, [candidate], 2026)).toBe(matches ? candidate : null);
+    }
+  );
 
   test('given another year or a saved-reform comparison then it does not open', () => {
     saveReportMeta('9', {

@@ -11,11 +11,49 @@
  * as the run that stashed them described them.
  */
 import { CURRENT_YEAR } from '@/constants';
-import { currentLawForYear, provisionValueInYear } from '@/libs/draftReform';
+import { currentLawForYear, provisionOverrideInYear } from '@/libs/draftReform';
 import type { FlagshipReportMeta, RunReportProvision } from '@/libs/flagship/runReport';
 import type { Policy } from '@/types/ingredients/Policy';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
 import { getCurrentValue } from '@/utils/parameterValues';
+import { restorePolicyInfinities } from '@/utils/policyValueJson';
+
+/** Recover known unbounded values in provenance saved before infinities persisted. */
+export function restoreReportInfinities(
+  meta: FlagshipReportMeta,
+  policy: Policy | undefined,
+  year: string = CURRENT_YEAR,
+  countryId: string = 'us'
+): FlagshipReportMeta {
+  if (!policy?.parameters?.length) {
+    return meta;
+  }
+  const byPath = new Map(policy.parameters.map(({ name, values }) => [name, values]));
+  const provisions = meta.provisions.map((provision) => {
+    const actual = byPath.get(provision.path);
+    if (!actual?.length) {
+      return provision;
+    }
+    const value = restorePolicyInfinities(
+      provision.value,
+      provisionOverrideInYear({ value: undefined, intervals: actual }, Number(year), countryId)
+    );
+    const intervals = provision.intervals?.map((interval) => {
+      const match = actual.find(
+        ({ startDate, endDate }) => interval.startDate === startDate && interval.endDate === endDate
+      );
+      const value = restorePolicyInfinities(interval.value, match?.value);
+      return value === interval.value ? interval : { ...interval, value };
+    });
+    return value !== provision.value ||
+      intervals?.some((interval, i) => interval !== provision.intervals?.[i])
+      ? { ...provision, value, ...(intervals && { intervals }) }
+      : provision;
+  });
+  return provisions.some((provision, i) => provision !== meta.provisions[i])
+    ? { ...meta, provisions }
+    : meta;
+}
 
 /**
  * Current law for a parameter in `year` — null where it leaves the amount
@@ -45,25 +83,29 @@ export function provisionsFromPolicy(
   year: string = CURRENT_YEAR,
   countryId: string = 'us'
 ): RunReportProvision[] {
-  return (policy?.parameters ?? []).map((parameter) => {
-    const metadata = parameters?.[parameter.name];
-    const baselineValue = currentLawIn(metadata?.values, year, countryId);
-    const intervals = parameter.values.length > 0 ? parameter.values : undefined;
-    const inYear = intervals
-      ? provisionValueInYear({ value: undefined, intervals }, Number(year), countryId)
-      : null;
-    return {
-      path: parameter.name,
-      breadcrumb: metadata
-        ? formatLabelParts(getHierarchicalLabels(parameter.name, parameters!))
-        : parameter.name,
-      unit: metadata?.unit ?? null,
-      baselineValue,
-      // A year the policy does not reach keeps current law.
-      value: inYear ?? baselineValue,
-      ...(intervals && { intervals }),
-    };
-  });
+  return (policy?.parameters ?? [])
+    .filter(({ values }) => values.length > 0)
+    .map((parameter) => {
+      const metadata = parameters?.[parameter.name];
+      const baselineValue = currentLawIn(metadata?.values, year, countryId);
+      const intervals = parameter.values;
+      const inYear = provisionOverrideInYear(
+        { value: undefined, intervals },
+        Number(year),
+        countryId
+      );
+      return {
+        path: parameter.name,
+        breadcrumb: metadata
+          ? formatLabelParts(getHierarchicalLabels(parameter.name, parameters!))
+          : parameter.name,
+        unit: metadata?.unit ?? null,
+        baselineValue,
+        // A year the policy does not reach keeps current law.
+        value: inYear === undefined ? baselineValue : inYear,
+        intervals,
+      };
+    });
 }
 
 /**

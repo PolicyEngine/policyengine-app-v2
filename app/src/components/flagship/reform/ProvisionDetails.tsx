@@ -21,7 +21,7 @@ import {
   provisionChanged,
   provisionFromSearchEntry,
   provisionIntervals,
-  provisionValueInYear,
+  provisionOverrideInYear,
   provisionVariesOverTime,
   sameParameterValue,
   setDraftProvisionIntervals,
@@ -203,14 +203,16 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     }
     const reform = new ValueIntervalCollection(parameters[memberPath]?.values ?? {});
     provisionIntervals(provision).forEach((interval) => reform.addInterval(interval));
-    return reform.getValueAtDate(date) ?? baselineOn(memberPath, date);
+    const value = reform.getValueAtDate(date);
+    return value === undefined ? baselineOn(memberPath, date) : value;
   };
   const valueAt = (memberPath: string, at: number) => {
     const provision = provisionFor(memberPath);
     if (!provision || !provisionChanged(provision)) {
       return baselineAt(memberPath, at);
     }
-    return provisionValueInYear(provision, at, draft.countryId) ?? baselineAt(memberPath, at);
+    const value = provisionOverrideInYear(provision, at, draft.countryId);
+    return value === undefined ? baselineAt(memberPath, at) : value;
   };
 
   /** The provision to write to — the draft's own, or a new one from the search entry. */

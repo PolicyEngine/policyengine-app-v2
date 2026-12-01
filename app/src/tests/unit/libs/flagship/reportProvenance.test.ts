@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { provenanceFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { provisionPeriods } from '@/libs/flagship/runReport';
@@ -65,6 +66,31 @@ describe('provisionsFromPolicy', () => {
     expect(provisionsFromPolicy(reformPolicy, metadataParameters, '2026')[0].value).toBe(2500);
   });
 
+  test('given an explicit null override then reconstructed provenance keeps it', () => {
+    const interval = { startDate: '2026-01-01', endDate: '2100-12-31', value: null };
+    const policyJson = { [CTC_BASE_PATH]: { '2026-01-01.2100-12-31': null } };
+    const metadata = {
+      [CTC_BASE_PATH]: { ...metadataParameters[CTC_BASE_PATH], type: 'parameter' as const },
+    };
+    const policy = PolicyAdapter.fromMetadata(
+      {
+        id: reformPolicy.id!,
+        country_id: 'us',
+        api_version: '1',
+        policy_hash: '',
+        policy_json: policyJson,
+      },
+      metadata
+    );
+
+    expect(PolicyAdapter.toCreationPayload(policy, metadata).data).toEqual(policyJson);
+    expect(provenanceFromPolicy(policy, metadata, null, '2026')?.provisions[0]).toMatchObject({
+      baselineValue: 2200,
+      value: null,
+      intervals: [interval],
+    });
+  });
+
   test('given a later report year then current law is read in that year', () => {
     const [provision] = provisionsFromPolicy(
       EXEMPTION_SCHEDULE_POLICY,
@@ -90,6 +116,20 @@ describe('provisionsFromPolicy', () => {
     const [provision] = provisionsFromPolicy(reformPolicy, metadataParameters, '2010');
 
     expect(provision.value).toBe(provision.baselineValue);
+  });
+
+  test('given an empty policy schedule then reconstruction creates no override for it', () => {
+    const policy = {
+      ...reformPolicy,
+      parameters: [
+        { name: 'gov.irs.empty_schedule', values: [] },
+        ...(reformPolicy.parameters ?? []),
+      ],
+    };
+
+    expect(provisionsFromPolicy(policy, metadataParameters, '2026')).toEqual(
+      provisionsFromPolicy(reformPolicy, metadataParameters, '2026')
+    );
   });
 
   test('given a path missing from metadata then the path itself is the breadcrumb', () => {

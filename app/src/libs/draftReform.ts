@@ -6,6 +6,7 @@ import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { getCurrentValue } from '@/utils/parameterValues';
+import { stringifyPolicyValues } from '@/utils/policyValueJson';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -91,17 +92,17 @@ export function draftYear(draft: Pick<DraftReform, 'year'> | null | undefined): 
 }
 
 /**
- * The provision as dated intervals — its own when it varies over time,
- * otherwise its single value from the current year onward (the shape
- * reports and saved reforms have always used).
+ * The provision as dated intervals. An explicit schedule may be empty.
+ * Without a schedule, the single value applies from the current year onward.
  */
 export function provisionIntervals(
   provision: Pick<DraftProvision, 'value' | 'intervals'>
 ): ValueInterval[] {
-  if (provision.intervals && provision.intervals.length > 0) {
-    return provision.intervals;
-  }
-  return [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: provision.value }];
+  return (
+    provision.intervals ?? [
+      { startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: provision.value },
+    ]
+  );
 }
 
 /**
@@ -112,21 +113,27 @@ export function sameParameterValue(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true;
   }
-  return typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b);
+  return (
+    typeof a === 'object' &&
+    typeof b === 'object' &&
+    stringifyPolicyValues(a) === stringifyPolicyValues(b)
+  );
 }
 
 /** True once the provision differs from current law. */
 export function provisionChanged(
   provision: Pick<DraftProvision, 'value' | 'baselineValue' | 'intervals'>
 ): boolean {
-  return (
-    Boolean(provision.intervals?.length) ||
-    !sameParameterValue(provision.value, provision.baselineValue)
-  );
+  return provision.intervals
+    ? provision.intervals.length > 0
+    : !sameParameterValue(provision.value, provision.baselineValue);
 }
 
 /** Same value, allowing for the float noise a percentage box leaves (7.65 / 100). */
 function sameInEffect(a: unknown, b: unknown): boolean {
+  if (isUnlimitedValue(a) || isUnlimitedValue(b)) {
+    return isUnlimitedValue(a) && isUnlimitedValue(b) && Number(a) === Number(b);
+  }
   if (typeof a === 'number' && typeof b === 'number') {
     return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
   }
@@ -233,20 +240,67 @@ export function yearReadDate(year: number | string, countryId: string = 'us'): s
   return countryId === 'uk' ? `${year}-04-30` : `${year}-01-01`;
 }
 
+/** The scheduled override in `year`, or undefined when there is no override. */
+export function provisionOverrideInYear(
+  provision: Pick<DraftProvision, 'value' | 'intervals'>,
+  year: number,
+  countryId: string = 'us'
+): any {
+  return new ValueIntervalCollection(provisionIntervals(provision)).getValueAtDate(
+    yearReadDate(year, countryId)
+  );
+}
+
 /** The proposed value in effect in `year`, or null where current law holds. */
 export function provisionValueInYear(
   provision: Pick<DraftProvision, 'value' | 'intervals'>,
   year: number,
   countryId: string = 'us'
 ): any {
-  const value = new ValueIntervalCollection(provisionIntervals(provision)).getValueAtDate(
-    yearReadDate(year, countryId)
-  );
-  return value === undefined ? null : value;
+  return provisionOverrideInYear(provision, year, countryId) ?? null;
+}
+
+function withDraftYearValue(
+  provision: DraftProvision,
+  year: number,
+  countryId: CountryId
+): DraftProvision {
+  if (!provision.intervals) {
+    return provision;
+  }
+  const scheduled = provisionOverrideInYear(provision, year, countryId);
+  const value = scheduled === undefined ? provision.baselineValue : scheduled;
+  return sameParameterValue(provision.value, value) ? provision : { ...provision, value };
+}
+
+function withDraftYearValues(draft: DraftReform): DraftReform {
+  const year = draftYear(draft);
+  const provisions = draft.provisions.map((p) => withDraftYearValue(p, year, draft.countryId));
+  return provisions.every((p, i) => p === draft.provisions[i]) ? draft : { ...draft, provisions };
+}
+
+function normalizeStoredDraft(draft: DraftReform | null): DraftReform | null {
+  try {
+    return draft && withDraftYearValues(draft);
+  } catch {
+    return null;
+  }
 }
 
 const STORAGE_KEY = 'pe-draft-reform';
 const CHANGE_EVENT = 'pe-draft-reform-change';
+const PREFIXED_DRAFT_FORMAT = 'v1:';
+const VALUE_ESCAPE = '\u0000';
+
+function decodeDraftValue(_key: string, value: unknown): unknown {
+  if (value === `${VALUE_ESCAPE}Infinity`) {
+    return Infinity;
+  }
+  if (value === `${VALUE_ESCAPE}-Infinity`) {
+    return -Infinity;
+  }
+  return typeof value === 'string' && value.startsWith(VALUE_ESCAPE) ? value.slice(1) : value;
+}
 
 /**
  * Where another country's draft waits while this one is built: one per
@@ -260,7 +314,9 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
     if (!stored) {
       return null;
     }
-    const parsed = JSON.parse(stored);
+    const parsed = stored.startsWith(PREFIXED_DRAFT_FORMAT)
+      ? JSON.parse(stored.slice(PREFIXED_DRAFT_FORMAT.length), decodeDraftValue)
+      : JSON.parse(stored);
     if (!parsed || !Array.isArray(parsed.provisions)) {
       return null;
     }
@@ -280,6 +336,7 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
 
 function writeDraft(draft: DraftReform | null): void {
   try {
+    let raw: string | null = null;
     if (draft) {
       // Another country's draft is set aside, not lost; this country's
       // own set-aside draft is the one written now, or one it replaces.
@@ -289,15 +346,17 @@ function writeDraft(draft: DraftReform | null): void {
         active.countryId !== draft.countryId &&
         (active.provisions.length > 0 || hasDraftSettings(active) || active.editingReformId)
       ) {
-        localStorage.setItem(setAsideKey(active.countryId), JSON.stringify(active));
+        localStorage.setItem(setAsideKey(active.countryId), stringifyPolicyValues(active));
       }
       localStorage.removeItem(setAsideKey(draft.countryId));
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+      raw = stringifyPolicyValues(draft);
+      localStorage.setItem(STORAGE_KEY, raw);
     } else {
       localStorage.removeItem(STORAGE_KEY);
     }
     cachedDraft = draft;
-    cachedRaw = draft ? JSON.stringify(draft) : null;
+    cachedRaw = raw;
+    cachedHasStaleMirrors = false;
     window.dispatchEvent(new Event(CHANGE_EVENT));
   } catch {
     // localStorage unavailable — draft simply doesn't persist
@@ -308,6 +367,7 @@ function writeDraft(draft: DraftReform | null): void {
 // (useSyncExternalStore requires referential stability).
 let cachedDraft: DraftReform | null = null;
 let cachedRaw: string | null = null;
+let cachedHasStaleMirrors = false;
 
 function getSnapshot(): DraftReform | null {
   let raw: string | null = null;
@@ -318,7 +378,10 @@ function getSnapshot(): DraftReform | null {
   }
   if (raw !== cachedRaw) {
     cachedRaw = raw;
-    cachedDraft = readDraft();
+    const stored = readDraft();
+    cachedDraft = normalizeStoredDraft(stored);
+    // Keep reading pure. Reselecting the year or editing can persist the repair.
+    cachedHasStaleMirrors = cachedDraft !== null && stored !== cachedDraft;
   }
   return cachedDraft;
 }
@@ -492,7 +555,7 @@ export function loadProvisionsIntoDraft(
     sourceRef?: string;
   } = {}
 ): void {
-  writeDraft({
+  const draft: DraftReform = {
     countryId,
     label: options.label ?? '',
     provisions: provisions.map((provision) => ({ ...provision })),
@@ -504,7 +567,8 @@ export function loadProvisionsIntoDraft(
     ...(options.reformId ? { editingReformId: options.reformId } : {}),
     ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
-  });
+  };
+  writeDraft(withDraftYearValues(draft));
 }
 
 export function startDraftReform(
@@ -535,7 +599,7 @@ export function resumeDraftFor(countryId: CountryId): DraftReform | null {
   if (active?.countryId === countryId) {
     return active;
   }
-  const setAside = readDraft(setAsideKey(countryId));
+  const setAside = normalizeStoredDraft(readDraft(setAsideKey(countryId)));
   if (!setAside) {
     return null;
   }
@@ -555,7 +619,10 @@ export function addDraftProvision(
   if (draft.provisions.some((p) => p.path === provision.path)) {
     return;
   }
-  writeDraft({ ...draft, provisions: [...draft.provisions, provision] });
+  writeDraft({
+    ...draft,
+    provisions: [...draft.provisions, withDraftYearValue(provision, draftYear(draft), countryId)],
+  });
 }
 
 export function updateDraftProvisionValue(path: string, value: any): void {
@@ -615,17 +682,19 @@ export function setDraftProvisionIntervals(
           growthRound: undefined,
         };
       }
-      const inYear = provisionValueInYear({ value: p.value, intervals }, year);
-      return {
-        ...p,
-        intervals,
-        value: inYear ?? p.baselineValue,
-        growth,
-        growthStart: timing?.start,
-        growthBase: timing?.base,
-        growthRoundTo: timing?.roundTo,
-        growthRound: timing?.round,
-      };
+      return withDraftYearValue(
+        {
+          ...p,
+          intervals,
+          growth,
+          growthStart: timing?.start,
+          growthBase: timing?.base,
+          growthRoundTo: timing?.roundTo,
+          growthRound: timing?.round,
+        },
+        year,
+        draft.countryId
+      );
     }),
   });
 }
@@ -640,8 +709,10 @@ export function setDraftProvisionValueFrom(
   year: number,
   value: any
 ): void {
+  const previous =
+    resumeDraftFor(countryId)?.provisions.find((p) => p.path === provision.path) ?? provision;
   const collection = new ValueIntervalCollection(
-    provisionChanged(provision) ? provisionIntervals(provision) : []
+    provisionChanged(previous) ? provisionIntervals(previous) : []
   );
   collection.addInterval({ startDate: `${year}-01-01`, endDate: FOREVER, value });
   setDraftProvisionIntervals(countryId, provision, collection.getIntervals());
@@ -661,16 +732,11 @@ export function setDraftYear(year: number): void {
   if (!draft) {
     return;
   }
-  writeDraft({
-    ...draft,
-    year,
-    // Dated provisions mirror the value in effect for the draft's year.
-    provisions: draft.provisions.map((p) =>
-      p.intervals?.length
-        ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
-        : p
-    ),
-  });
+  const sameYear = draftYear(draft) === year;
+  if (sameYear && !cachedHasStaleMirrors) {
+    return;
+  }
+  writeDraft(sameYear ? draft : withDraftYearValues({ ...draft, year }));
 }
 
 /**
@@ -716,11 +782,12 @@ export function provisionsForYear(
     const law = currentLawAt(p.path, year);
     const baseline = law === undefined ? p.baselineValue : law;
     const changed = provisionChanged(p);
+    const scheduled = changed ? provisionOverrideInYear(p, year, countryId) : undefined;
     return {
       ...p,
       ...(changed && !p.intervals?.length && { intervals: provisionIntervals(p) }),
       baselineValue: baseline,
-      value: changed ? (provisionValueInYear(p, year, countryId) ?? baseline) : baseline,
+      value: scheduled === undefined ? baseline : scheduled,
     };
   });
 }
@@ -799,22 +866,18 @@ export type ProvisionDetails = (path: string) => {
   baselineValue: any;
 };
 
-/** A saved reform's parameters as provisions: one value from this year on, or its dated changes. */
+/** A saved reform's parameters as provisions, keeping every explicit override. */
 export function reformToProvisions(reform: Reform, resolve: ProvisionDetails): DraftProvision[] {
   return reform.parameters.map((parameter) => {
     const { breadcrumb, unit, baselineValue } = resolve(parameter.name);
-    const single =
-      parameter.values.length === 1 &&
-      parameter.values[0].startDate === `${CURRENT_YEAR}-01-01` &&
-      parameter.values[0].endDate === FOREVER;
+    const [first] = parameter.values;
     return {
       path: parameter.name,
       breadcrumb,
       unit,
       baselineValue,
-      value: parameter.values[0]?.value ?? baselineValue,
-      // Anything but one value from this year on keeps its dates.
-      ...(!single && parameter.values.length > 0 && { intervals: parameter.values }),
+      value: first ? first.value : baselineValue,
+      intervals: parameter.values,
     };
   });
 }
@@ -830,7 +893,7 @@ export function setDraftEditingReform(reformId: string): void {
 
 /** Loads a saved reform into the composer for editing. */
 export function loadReformIntoDraft(reform: Reform, resolve: ProvisionDetails): void {
-  writeDraft({
+  const draft: DraftReform = {
     countryId: reform.countryId,
     label: reform.label ?? '',
     population: { scope: 'national' },
@@ -839,7 +902,8 @@ export function loadReformIntoDraft(reform: Reform, resolve: ProvisionDetails): 
     sourceRef: reform.provenance.ref,
     editingReformId: reform.id,
     startedAt: Date.now(),
-  });
+  };
+  writeDraft(withDraftYearValues(draft));
 }
 
 /** Builds a provision from a search entry plus the parameter's metadata values. */

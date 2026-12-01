@@ -225,6 +225,20 @@ describe('FlagshipReportPage', () => {
         ).toBeInTheDocument();
         expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
       });
+
+      test.each(['value', 'baselineValue'] as const)(
+        'given a formula for %s then the cover does not claim a numeric direction',
+        (field) => {
+          mockMeta = { ...META, provisions: [{ ...CTC_PROVISION, [field]: null }] };
+          complete();
+
+          renderPage();
+
+          expect(
+            screen.getByRole('heading', { level: 1, name: 'Changing the Child Tax Credit' })
+          ).toBeInTheDocument();
+        }
+      );
     });
 
     test('given the baseline policy failed to load then the report does not read as current law', async () => {
@@ -269,6 +283,36 @@ describe('FlagshipReportPage', () => {
       await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
 
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
+      clearDraftReform();
+    });
+
+    test('given older report provenance then editing recovers only the policy caps that were lost', async () => {
+      clearDraftReform();
+      const provision = META.provisions[0];
+      const intervals = [
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: null },
+        { startDate: '2027-01-01', endDate: '2100-12-31', value: null },
+      ];
+      const policyValues = [{ ...intervals[0], value: '-Infinity' }, intervals[1]];
+      mockMeta = { ...META, provisions: [{ ...provision, value: null, intervals }] };
+      mockPolicies.current = [
+        { id: '9', parameters: [{ name: provision.path, values: policyValues }] },
+      ];
+      mockCalcStatus.mockReturnValue({
+        status: 'error',
+        isComplete: false,
+        isError: true,
+        error: { message: 'Simulation failed' },
+        result: null,
+      });
+
+      renderPage();
+      await userEvent.click(screen.getByRole('button', { name: 'Edit the reform' }));
+
+      expect(getDraftReform()?.provisions[0]).toMatchObject({
+        value: '-Infinity',
+        intervals: policyValues,
+      });
       clearDraftReform();
     });
   });

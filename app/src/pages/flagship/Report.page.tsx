@@ -56,7 +56,7 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
-import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provenanceFromPolicy, restoreReportInfinities } from '@/libs/flagship/reportProvenance';
 import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
@@ -185,17 +185,18 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
           label: shared.baselineReform.name || 'Untitled reform',
         }
       : undefined;
-  const meta =
-    storedMeta ??
-    reportMetaFromRecord(shared?.record, report?.year, sharedBaseline) ??
-    provenanceFromPolicy(
-      // Rebuilt from the policy once its parameters' names and current law are in.
-      reportParameters.status === 'ready' ? reformPolicy : undefined,
-      parameters,
-      report?.label,
-      report?.year || undefined,
-      report?.countryId
-    );
+  const savedMeta =
+    storedMeta ?? reportMetaFromRecord(shared?.record, report?.year, sharedBaseline);
+  const meta = savedMeta
+    ? restoreReportInfinities(savedMeta, reformPolicy, report?.year || undefined, report?.countryId)
+    : provenanceFromPolicy(
+        // Rebuilt from the policy once its parameters' names and current law are in.
+        reportParameters.status === 'ready' ? reformPolicy : undefined,
+        parameters,
+        report?.label,
+        report?.year || undefined,
+        report?.countryId
+      );
 
   // The report's policies set parameters the model no longer has: its
   // stored results may show, but nothing on the page may calculate.
@@ -557,13 +558,18 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
 
   const singleProvision = meta?.provisions.length === 1 ? meta.provisions[0] : null;
   const isSingleCtc = singleProvision?.path.startsWith('gov.irs.credits.ctc.amount.base');
+  const [ctcAmount, ctcBaseline] = [singleProvision?.value, singleProvision?.baselineValue].map(
+    (value) =>
+      typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')
+        ? Number(value)
+        : NaN
+  );
   // Against a saved reform, current law says nothing of the direction.
-  const coverTitle =
-    isSingleCtc && singleProvision
-      ? customBaselineLabel
-        ? 'Changing the Child Tax Credit'
-        : `${Number(singleProvision.value) > Number(singleProvision.baselineValue) ? 'Increasing' : Number(singleProvision.value) < Number(singleProvision.baselineValue) ? 'Reducing' : 'Setting'} the Child Tax Credit`
-      : title;
+  const coverTitle = isSingleCtc
+    ? customBaselineLabel || !Number.isFinite(ctcAmount) || !Number.isFinite(ctcBaseline)
+      ? 'Changing the Child Tax Credit'
+      : `${ctcAmount > ctcBaseline ? 'Increasing' : ctcAmount < ctcBaseline ? 'Reducing' : 'Setting'} the Child Tax Credit`
+    : title;
 
   const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : reportYear);
   const allYears = shownView === ALL_YEARS;

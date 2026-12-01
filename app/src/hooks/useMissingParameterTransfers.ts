@@ -11,7 +11,7 @@ import {
   provisionsWithout,
 } from '@/libs/flagship/missingParameterTransfer';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
-import { rerunSettings } from '@/libs/flagship/reportRerun';
+import { recoverRerunProvisions, rerunSettings } from '@/libs/flagship/reportRerun';
 import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -139,7 +139,14 @@ export function useSavedReportTransfer() {
         if (transferredBaseline === null) {
           throw new TransferError(comparisonChangesNothing(removed));
         }
-        link = await runReport.run(title, sourceNote, provisions, report.reformId, year, {
+        const recovered = await recoverRerunProvisions(
+          countryId,
+          report,
+          year,
+          readPolicy,
+          provisions
+        );
+        link = await runReport.run(title, sourceNote, recovered, report.reformId, year, {
           ...runSettings,
           baseline: transferredBaseline,
           savedReportId: report.id,

@@ -1,4 +1,5 @@
 import type { Reform } from '@/types/ingredients/Reform';
+import { policyValueToWire } from '@/utils/policyValueJson';
 
 type ReformParameters = Reform['parameters'];
 
@@ -10,7 +11,7 @@ const sortedParameters = (parameters: ReformParameters) =>
       values: parameter.values.map(({ startDate, endDate, value }) => ({
         startDate,
         endDate,
-        value,
+        value: policyValueToWire(value),
       })),
     }));
 

@@ -1,10 +1,97 @@
 import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { parametersFromPolicyJson } from '@/api/reformStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import type { CountryId } from '@/libs/countries';
+import { provisionIntervals } from '@/libs/draftReform';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
-import { readReportMeta, type RunReportBaseline } from '@/libs/flagship/runReport';
+import { restoreReportInfinities } from '@/libs/flagship/reportProvenance';
+import {
+  readReportMeta,
+  type RunReportBaseline,
+  type RunReportProvision,
+} from '@/libs/flagship/runReport';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { V1PolicyContent } from '@/types/metadata/policyMetadata';
+
+function containsNull(value: unknown): boolean {
+  return value === null || (typeof value === 'object' && Object.values(value).some(containsNull));
+}
+
+/** Check potentially lossy values against the actual reform simulation before a repeat run. */
+export async function recoverRerunProvisions(
+  countryId: CountryId,
+  report: FlagshipReportRecord,
+  year: number | undefined,
+  readPolicy: (countryId: CountryId, policyId: string) => Promise<V1PolicyContent>,
+  provisions: RunReportProvision[] = report.provisions
+): Promise<RunReportProvision[]> {
+  const nullable = provisions.map((provision) =>
+    provisionIntervals(provision).filter(({ value }) => containsNull(value))
+  );
+  if (!nullable.some((intervals) => intervals.length > 0)) {
+    return provisions;
+  }
+
+  const { simulation_2_id: reformSimulationId } = await fetchReportById(
+    countryId,
+    report.apiReportId
+  );
+  if (reformSimulationId == null) {
+    throw new Error('The original reform simulation could not be read');
+  }
+  const { policy_id: policyId } = await fetchSimulationById(countryId, reformSimulationId);
+  if (policyId == null) {
+    throw new Error('The original reform policy could not be read');
+  }
+  const { policy_json: policyJson } = await readPolicy(countryId, String(policyId));
+  const policy = { parameters: parametersFromPolicyJson(policyJson) };
+
+  const dated = provisions.map((provision, i) => {
+    const periods = nullable[i];
+    if (periods.length === 0) {
+      return provision;
+    }
+    if (!provision.intervals) {
+      // An old single value began in the then-current year. Use its original dates.
+      const actual = policy.parameters.find(({ name }) => name === provision.path)?.values;
+      if (actual?.length !== 1 || !actual[0].startDate || !actual[0].endDate) {
+        throw new Error('The original reform policy has no single period for the stored value');
+      }
+      return { ...provision, intervals: [{ ...actual[0], value: provision.value }] };
+    }
+    const originals = policyJson?.[provision.path] ?? {};
+    if (
+      periods.some(({ startDate, endDate }) => !Object.hasOwn(originals, `${startDate}.${endDate}`))
+    ) {
+      throw new Error('The original reform policy is missing a stored period');
+    }
+    return provision;
+  });
+  const restored = restoreReportInfinities(
+    {
+      title: report.title ?? '',
+      sourceNote: report.sourceNote ?? '',
+      createdAt: report.createdAt,
+      provisions: dated,
+    },
+    policy,
+    year?.toString(),
+    countryId
+  );
+  return restored.provisions.map((provision, i) => {
+    const original = provisions[i];
+    if (dated[i] === original) {
+      return provision;
+    }
+    const period = provision.intervals![0];
+    const implicit = nullable[i][0];
+    if (period.startDate !== implicit.startDate || period.endDate !== implicit.endDate) {
+      return provision;
+    }
+    return period.value === original.value ? original : { ...original, value: period.value };
+  });
+}
 
 /** What a report ran with, beyond its reform, to run it again. */
 export interface RerunSettings {

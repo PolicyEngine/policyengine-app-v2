@@ -17,7 +17,8 @@ import type { ReportMetadata } from '@/types/metadata/reportMetadata';
 import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
-import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
+import { policyOverrideCoercer } from '@/utils/valueCoercion';
 import { parseReportMeta, stampReportMeta, type ReportParseResult } from './reportSchema';
 
 /**
@@ -104,7 +105,7 @@ export function saveReportMeta(userReportId: string, unstamped: FlagshipReportMe
   try {
     localStorage.setItem(
       REPORT_META_KEY,
-      JSON.stringify({ ...readAllMeta(), [userReportId]: meta })
+      stringifyPolicyValues({ ...readAllMeta(), [userReportId]: meta })
     );
   } catch {
     // Provenance header simply won't show if storage is unavailable.
@@ -149,7 +150,7 @@ export function removeReportMeta(userReportId: string): void {
   }
   const { [userReportId]: _removed, ...rest } = all;
   try {
-    localStorage.setItem(REPORT_META_KEY, JSON.stringify(rest));
+    localStorage.setItem(REPORT_META_KEY, stringifyPolicyValues(rest));
   } catch {
     // It stays stored; the report still opens without it.
   }
@@ -266,7 +267,7 @@ export interface FlagshipRunRecords extends ReportRecords {
 export function provisionPeriods(
   provision: Pick<RunReportProvision, 'value' | 'intervals'>
 ): Record<string, any> {
-  if (provision.intervals && provision.intervals.length > 0) {
+  if (provision.intervals) {
     return Object.fromEntries(
       provision.intervals.map((interval) => [
         `${interval.startDate}.${interval.endDate}`,
@@ -280,24 +281,21 @@ export function provisionPeriods(
 /**
  * A provision's values as v2 sends them (convertParametersToPolicyJson):
  * numbers from numeric text, booleans as booleans, infinity as the API
- * spells it, and a value of the wrong kind refused. A parameter the
- * metadata lacks (a bill's contributed switch) is sent as it is.
+ * spells it, and a value of the wrong kind refused. A saved null override
+ * is already a JSON policy value and keeps its date and value. A parameter the
+ * metadata lacks (a bill's contributed switch) keeps the supplied values.
  */
 function coercePeriods(
   path: string,
   periods: Record<string, any>,
   parameters: ParameterMetadataCollection | undefined
 ): Record<string, any> {
-  const metadata = parameters?.[path];
-  if (!metadata || metadata.type !== 'parameter') {
-    return periods;
-  }
-  const spec = resolvePolicyParameterValueSpec(path, parameters!);
+  const coerce =
+    parameters?.[path]?.type === 'parameter'
+      ? policyOverrideCoercer(path, parameters)
+      : policyValueToWire;
   return Object.fromEntries(
-    Object.entries(periods).map(([period, value]) => [
-      period,
-      coercePolicyParameterValue(value, spec, path),
-    ])
+    Object.entries(periods).map(([period, value]) => [period, coerce(value)])
   );
 }
 
@@ -315,7 +313,9 @@ export async function createReformPolicy(
   parameters?: ParameterMetadataCollection
 ): Promise<number> {
   const data = Object.fromEntries(
-    provisions.map((p) => [p.path, coercePeriods(p.path, provisionPeriods(p), parameters)])
+    provisions
+      .filter((p) => p.intervals?.length !== 0)
+      .map((p) => [p.path, coercePeriods(p.path, provisionPeriods(p), parameters)])
   );
   const policyResponse = await createPolicy(countryId, { data });
   return Number(policyResponse.result.policy_id);
@@ -407,7 +407,7 @@ export async function runFlagshipReport({
   countryId,
   title,
   sourceNote,
-  provisions,
+  provisions: requestedProvisions,
   currentLawId,
   reformId,
   reformPolicyId: savedReformPolicyId,
@@ -420,6 +420,7 @@ export async function runFlagshipReport({
   savedReportId,
   onRecordsCreated,
 }: RunFlagshipReportArgs): Promise<string> {
+  const provisions = requestedProvisions.filter((p) => p.intervals?.length !== 0);
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
   }
