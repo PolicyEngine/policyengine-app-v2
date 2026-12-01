@@ -640,4 +640,14 @@ describe("origin boundaries", () => {
       expect(preflightResponse(request, policy).status).toBe(403);
     },
   );
+
+  test("given a standard Request then a local URL does not make Host authoritative", () => {
+    const request = new Request("http://localhost:3000/api/metadata", {
+      headers: {
+        host: "elsewhere.example.test:3000",
+        origin: "http://elsewhere.example.test:3000",
+      },
+    });
+    expect(checkOrigin(request, policy).kind).toBe("refused");
+  });
 });

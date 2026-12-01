@@ -22,6 +22,12 @@ export type OriginCheck =
   | { readonly kind: "refused" };
 
 const LOCAL_DEVELOPMENT_HOST_NAMES = new Set(["localhost", "127.0.0.1"]);
+const NEXT_LISTENER_HOST_NAMES = new Set([
+  ...LOCAL_DEVELOPMENT_HOST_NAMES,
+  "[::1]",
+  "0.0.0.0",
+  "[::]",
+]);
 
 /** http://localhost and http://127.0.0.1, on any port. */
 export function isLocalDevelopmentOrigin(origin: URL): boolean {
@@ -29,6 +35,27 @@ export function isLocalDevelopmentOrigin(origin: URL): boolean {
     origin.protocol === "http:" &&
     LOCAL_DEVELOPMENT_HOST_NAMES.has(origin.hostname)
   );
+}
+
+function isRouteOrigin(request: Request, origin: URL): boolean {
+  const routeUrl = new URL(request.url);
+  // Standalone Next can build the request URL from its listen address.
+  // For those URLs, Host carries the browser's requested authority.
+  if (
+    "nextUrl" in request &&
+    process.env.VERCEL !== "1" &&
+    NEXT_LISTENER_HOST_NAMES.has(routeUrl.hostname)
+  ) {
+    const host = request.headers.get("host");
+    if (host !== null) {
+      return (
+        origin.protocol === routeUrl.protocol &&
+        origin.port === routeUrl.port &&
+        origin.host === host.toLowerCase()
+      );
+    }
+  }
+  return origin.origin === routeUrl.origin;
 }
 
 // Browsers send no Origin on a GET made by an <img>, a <script> or a
@@ -56,17 +83,7 @@ export function checkOrigin(request: Request, policy: CorsPolicy): OriginCheck {
   if (origin.origin !== originHeader) {
     return { kind: "refused" };
   }
-  const routeUrl = new URL(request.url);
-  // Next's dev server can put localhost in the URL for a request received
-  // on another local address. The browser's Host names the actual listener.
-  if (
-    origin.origin === routeUrl.origin ||
-    (process.env.NODE_ENV === "development" &&
-      routeUrl.hostname === "localhost" &&
-      origin.protocol === routeUrl.protocol &&
-      origin.port === routeUrl.port &&
-      origin.host === request.headers.get("host")?.toLowerCase())
-  ) {
+  if (isRouteOrigin(request, origin)) {
     return { kind: "same-origin" };
   }
   return policy.isAllowedOrigin(origin)

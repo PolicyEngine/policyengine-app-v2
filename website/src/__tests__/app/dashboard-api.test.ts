@@ -152,22 +152,59 @@ afterEach(() => {
 });
 
 describe("POST /api/household/calculate", () => {
+  const localhost = "http://localhost:3000";
+  const ipv6 = "http://[::1]:3000";
+  const lan = "http://192.168.0.10:3000";
+
   test.each([
-    ["development", "http://[::1]:3000", "[::1]:3000", 200],
-    ["development", "http://192.168.0.10:3000", "192.168.0.10:3000", 200],
-    ["development", "https://192.168.0.10:3000", "192.168.0.10:3000", 403],
-    ["development", "http://192.168.0.10:3001", "192.168.0.10:3001", 403],
-    ["development", "http://other.example.test:3000", "localhost:3000", 403],
-    ["production", "http://192.168.0.10:3000", "192.168.0.10:3000", 403],
-  ] as const)(
-    "given Next's local URL in %s with origin %s and host %s then it answers %i",
-    async (nodeEnv, origin, host, status) => {
+    { nodeEnv: "development", listener: ipv6, origin: ipv6, status: 200 },
+    { nodeEnv: "development", origin: lan, status: 200 },
+    {
+      nodeEnv: "development",
+      listener: "http://0.0.0.0:3000",
+      origin: lan,
+      status: 200,
+    },
+    {
+      nodeEnv: "development",
+      origin: "https://192.168.0.10:3000",
+      status: 403,
+    },
+    {
+      nodeEnv: "development",
+      origin: "http://192.168.0.10:3001",
+      status: 403,
+    },
+    {
+      nodeEnv: "development",
+      origin: "http://other.example.test:3000",
+      host: "localhost:3000",
+      status: 403,
+    },
+    { nodeEnv: "production", origin: lan, status: 200 },
+    { nodeEnv: "production", vercel: "1", origin: lan, status: 403 },
+    {
+      nodeEnv: "production",
+      origin: localhost,
+      host: new URL(lan).host,
+      status: 200,
+      allowedOrigin: localhost,
+    },
+  ])(
+    "given Next's request for $origin in $nodeEnv then it answers $status",
+    async ({
+      nodeEnv,
+      listener = localhost,
+      origin,
+      host = new URL(origin).host,
+      status,
+      vercel,
+      allowedOrigin = null,
+    }) => {
       vi.stubEnv("NODE_ENV", nodeEnv);
-      // Next normalizes IPv6 loopback and can synthesize localhost in dev.
-      const requestUrl = host.startsWith("[::1]")
-        ? `http://${host}`
-        : "http://localhost:3000";
-      const request = new NextRequest(`${requestUrl}/api/household/calculate`, {
+      vi.stubEnv("VERCEL", vercel);
+      // Next can normalize or synthesize the hostname in the request URL.
+      const request = new NextRequest(`${listener}/api/household/calculate`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -180,7 +217,9 @@ describe("POST /api/household/calculate", () => {
       const response = await householdCalculateRoute.POST(request);
       expect(response.status).toBe(status);
       if (status === 200) {
-        expect(response.headers.get("access-control-allow-origin")).toBeNull();
+        expect(response.headers.get("access-control-allow-origin")).toBe(
+          allowedOrigin,
+        );
         expect(fetchMock).toHaveBeenCalledOnce();
       } else {
         expect(fetchMock).not.toHaveBeenCalled();
