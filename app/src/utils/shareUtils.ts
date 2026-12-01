@@ -31,6 +31,12 @@ type ShareDataPayload = Omit<ReportIngredientsInput, 'userReport' | 'userGeograp
   })[];
 };
 
+const BASE64_WHITESPACE = /[\t\n\f\r ]/g;
+
+function toUrlSafeBase64(base64: string): string {
+  return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 /**
  * Encode ReportIngredientsInput to a URL-safe base64 string.
  * Uses URL-safe characters: + → -, / → _, removes = padding.
@@ -42,10 +48,7 @@ export function encodeShareData(data: unknown): string {
     /[\u0100-\uffff]/g,
     (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
   );
-  const base64 = btoa(json);
-  // Make URL-safe: replace + with -, / with _, remove = padding
-  const urlSafe = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return urlSafe;
+  return toUrlSafeBase64(btoa(json));
 }
 
 /**
@@ -55,10 +58,7 @@ export function encodeShareData(data: unknown): string {
 export function decodeShareData(encoded: string): ReportIngredientsInput | null {
   try {
     // Restore standard base64 characters and ignore whitespace before padding.
-    let base64 = encoded
-      .replace(/[\t\n\f\r ]/g, '')
-      .replace(/-/g, '+')
-      .replace(/_/g, '/');
+    let base64 = encoded.replace(BASE64_WHITESPACE, '').replace(/-/g, '+').replace(/_/g, '/');
 
     // Add back padding if needed
     const paddingNeeded = (4 - (base64.length % 4)) % 4;
@@ -207,8 +207,9 @@ export function isValidShareData(data: unknown): data is ShareDataPayload {
  * Caller should prepend origin if full URL is needed
  */
 export function buildSharePath(data: ReportIngredientsInput): string {
-  const path = getReportOutputPath(data.userReport.countryId, getShareDataUserReportId(data));
-  return `${path}?share=${encodeShareData(data)}`;
+  return getReportOutputPath(data.userReport.countryId, getShareDataUserReportId(data), {
+    search: `?share=${encodeShareData(data)}`,
+  });
 }
 
 /**
@@ -239,7 +240,8 @@ export function readShareQuery(
   for (const token of recovered === original ? [original] : [recovered, original]) {
     const data = decodeShareData(token);
     if (data) {
-      return { data, search: `?share=${encodeURIComponent(token)}` };
+      // Subsequent navigation can normalize query spelling again.
+      return { data, search: `?share=${toUrlSafeBase64(token.replace(BASE64_WHITESPACE, ''))}` };
     }
   }
   return null;

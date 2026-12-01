@@ -162,7 +162,7 @@ export default function ModifyReportPage({ userReportId }: { userReportId?: stri
         backPath={
           userReportId == null
             ? undefined
-            : `${getReportOutputPath(countryId, userReportId)}${shareSearch}`
+            : getReportOutputPath(countryId, userReportId, { search: shareSearch })
         }
         backLabel={userReportId == null ? undefined : reportState?.label || userReportId}
         actions={topBarActions}

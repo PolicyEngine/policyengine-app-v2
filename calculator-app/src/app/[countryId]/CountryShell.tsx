@@ -1,20 +1,12 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalculatorProviders } from "./providers";
 import { CountryProvider } from "@/contexts/CountryContext";
 import { LocationProvider } from "@/contexts/LocationContext";
 import { NavigationProvider } from "@/contexts/NavigationContext";
 import type { CountryId } from "@/libs/countries";
-
-function subscribeToHistory(onChange: () => void) {
-  window.addEventListener("popstate", onChange);
-  return () => window.removeEventListener("popstate", onChange);
-}
-
-const getBrowserSearch = () => window.location.search;
-const getServerSearch = () => undefined;
 
 /**
  * Provides CountryContext, NavigationContext, and LocationContext to the
@@ -31,11 +23,25 @@ export function CountryShell({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const rawSearch = useSyncExternalStore(
-    subscribeToHistory,
-    getBrowserSearch,
-    getServerSearch,
-  );
+  const ambiguousShare =
+    pathname.split("/")[2] === "report-output" &&
+    searchParams.get("share")?.includes(" ");
+  const [browserQuery, setBrowserQuery] = useState<{
+    pathname: string;
+    searchParams: typeof searchParams;
+    rawSearch: string;
+  }>();
+
+  useLayoutEffect(() => {
+    // Next writes the new browser URL during its insertion effect.
+    if (ambiguousShare) {
+      setBrowserQuery({
+        pathname,
+        searchParams,
+        rawSearch: window.location.search,
+      });
+    }
+  }, [ambiguousShare, pathname, searchParams]);
 
   const navValue = useMemo(
     () => ({
@@ -49,6 +55,11 @@ export function CountryShell({
 
   const locationValue = useMemo(() => {
     const query = searchParams.toString();
+    const rawSearch =
+      browserQuery?.pathname === pathname &&
+      browserQuery.searchParams === searchParams
+        ? browserQuery.rawSearch
+        : undefined;
     return {
       pathname,
       search: query ? `?${query}` : "",
@@ -59,13 +70,19 @@ export function CountryShell({
           ? rawSearch
           : undefined,
     };
-  }, [pathname, rawSearch, searchParams]);
+  }, [browserQuery, pathname, searchParams]);
+
+  // A legacy share can look like two different valid tokens after form decoding.
+  const waitingForShareQuery =
+    ambiguousShare && locationValue.rawSearch === undefined;
 
   return (
     <CountryProvider value={countryId}>
       <NavigationProvider value={navValue}>
         <LocationProvider value={locationValue}>
-          <CalculatorProviders>{children}</CalculatorProviders>
+          <CalculatorProviders>
+            {waitingForShareQuery ? null : children}
+          </CalculatorProviders>
         </LocationProvider>
       </NavigationProvider>
     </CountryProvider>

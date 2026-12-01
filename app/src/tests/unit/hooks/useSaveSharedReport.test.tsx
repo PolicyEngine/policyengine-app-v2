@@ -20,6 +20,7 @@ import {
   TEST_ERRORS,
   TEST_IDS,
 } from '@/tests/fixtures/hooks/useSaveSharedReportMocks';
+import type { UserReport } from '@/types/ingredients/UserReport';
 
 // Mock hooks
 const mockCreateSimulation = createMockMutation();
@@ -127,31 +128,61 @@ describe('useSaveSharedReport', () => {
     expect(mockCreateReport.mutateAsync).toHaveBeenCalled();
   });
 
-  test('given an empty association ID then saving twice reuses the base report ID', async () => {
+  test('given empty association IDs then saving reports from each country twice uses distinct keys', async () => {
     const { reportId } = MOCK_SAVE_SHARE_DATA.userReport;
     const shareData = {
       ...MOCK_SAVE_SHARE_DATA,
       userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
     };
-    const savedReport = { ...MOCK_SAVED_USER_REPORT, id: reportId };
-    mockCreateReport.mutateAsync.mockResolvedValue(savedReport);
-    mockReportStore.findByUserReportId
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(savedReport);
+    const otherCountry = {
+      ...shareData,
+      userReport: { ...shareData.userReport, countryId: 'uk' as const },
+    };
+    const savedReports = new Map<string, UserReport>();
+    mockCreateReport.mutateAsync.mockImplementation(
+      async (association: Omit<UserReport, 'createdAt'>) => {
+        const report = { ...MOCK_SAVED_USER_REPORT, ...association };
+        savedReports.set(report.id, report);
+        return report;
+      }
+    );
+    mockReportStore.findByUserReportId.mockImplementation(
+      async (id: string) => savedReports.get(id) ?? null
+    );
     const { result } = renderHook(() => useSaveSharedReport(), {
       wrapper: createWrapper(createMockStore()),
     });
 
     await act(async () => {
-      expect(await result.current.saveSharedReport(shareData)).toEqual(savedReport);
-      expect(await result.current.saveSharedReport(shareData)).toEqual(savedReport);
+      const usReport = await result.current.saveSharedReport(shareData);
+      const ukReport = await result.current.saveSharedReport(otherCountry);
+      expect(usReport).toMatchObject({ countryId: 'us', reportId });
+      expect(ukReport).toMatchObject({ countryId: 'uk', reportId });
+      expect(usReport.id).not.toBe(ukReport.id);
+      expect(await result.current.saveSharedReport(shareData)).toEqual(usReport);
+      expect(await result.current.saveSharedReport(otherCountry)).toEqual(ukReport);
     });
-
-    expect(mockReportStore.findByUserReportId.mock.calls).toEqual([[reportId], [reportId]]);
-    expect(mockCreateReport.mutateAsync).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ id: reportId })
-    );
+    expect(mockCreateReport.mutateAsync).toHaveBeenCalledTimes(2);
     expect(result.current.saveResult).toBe('already_saved');
+  });
+
+  test('given a different report under the generated key then saving rejects the collision', async () => {
+    mockReportStore.findByUserReportId.mockResolvedValue({
+      ...MOCK_EXISTING_USER_REPORT,
+      countryId: 'uk',
+    });
+    const { result } = renderHook(() => useSaveSharedReport(), {
+      wrapper: createWrapper(createMockStore()),
+    });
+    const shareData = {
+      ...MOCK_SAVE_SHARE_DATA,
+      userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
+    };
+
+    await expect(result.current.saveSharedReport(shareData)).rejects.toThrow(
+      'A different saved report already uses this ID.'
+    );
+    expect(mockCreateReport.mutateAsync).not.toHaveBeenCalled();
   });
 
   test('given existing report then returns already_saved without creating duplicates', async () => {

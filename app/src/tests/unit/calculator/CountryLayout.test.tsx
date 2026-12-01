@@ -1,3 +1,4 @@
+import { useInsertionEffect } from 'react';
 import { notFound } from 'next/navigation';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -14,15 +15,18 @@ import CountryLayout from '../../../../../calculator-app/src/app/[countryId]/lay
 
 // Next.js's notFound() throws to stop rendering; the mock throws a marker so
 // a 404 can be told apart from any other failure.
-const { NOT_FOUND } = vi.hoisted(() => ({ NOT_FOUND: new Error('notFound()') }));
+const { NOT_FOUND, nextLocation } = vi.hoisted(() => ({
+  NOT_FOUND: new Error('notFound()'),
+  nextLocation: { pathname: '/', searchParams: new URLSearchParams() },
+}));
 
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
     throw NOT_FOUND;
   }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(window.location.search),
+  usePathname: () => nextLocation.pathname,
+  useSearchParams: () => nextLocation.searchParams,
 }));
 
 // The provider tree fetches metadata; this suite is about the layout's own
@@ -58,6 +62,8 @@ async function outcome(countryId: string) {
 describe('calculator country layout', () => {
   beforeEach(() => {
     vi.mocked(notFound).mockClear();
+    nextLocation.pathname = '/';
+    nextLocation.searchParams = new URLSearchParams();
   });
 
   test.each(countryIds)(
@@ -77,25 +83,35 @@ describe('calculator country layout', () => {
       return <p>{useAppLocation().rawSearch}</p>;
     }
 
+    function HistoryUpdate({ search, children }: { search: string; children: React.ReactNode }) {
+      useInsertionEffect(() => {
+        window.history.replaceState(null, '', `${nextLocation.pathname}${search}`);
+      }, [search]);
+      return children;
+    }
+
     const previousUrl = window.location.href;
     const previousState = window.history.state;
-    const layout = await CountryLayout({
-      params: Promise.resolve({ countryId: 'us' }),
-      children: <RawSearchProbe />,
-    });
-    try {
-      window.history.replaceState(null, '', '/us/report-output/123?share=a%20b+c');
-      const { rerender } = render(layout);
-      expect(screen.getByText('?share=a%20b+c')).toBeInTheDocument();
-
-      window.history.replaceState(null, '', '/us/report-output/123?share=a+b%20c');
-      rerender(
-        await CountryLayout({
+    const page = async (search: string) => (
+      <HistoryUpdate search={search}>
+        {await CountryLayout({
           params: Promise.resolve({ countryId: 'us' }),
           children: <RawSearchProbe />,
-        })
-      );
-      expect(screen.getByText('?share=a+b%20c')).toBeInTheDocument();
+        })}
+      </HistoryUpdate>
+    );
+    const first = '?share=a%20b+c';
+    const second = '?share=a+b%20c';
+    try {
+      nextLocation.pathname = '/us/report-output/123';
+      nextLocation.searchParams = new URLSearchParams(first);
+      const { rerender } = render(await page(first));
+      expect(screen.getByText(first)).toBeInTheDocument();
+
+      nextLocation.searchParams = new URLSearchParams(second);
+      rerender(await page(second));
+      expect(window.location.search).toBe(second);
+      expect(screen.getByText(second)).toBeInTheDocument();
     } finally {
       window.history.replaceState(previousState, '', previousUrl);
     }

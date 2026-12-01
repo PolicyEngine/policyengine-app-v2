@@ -37,7 +37,7 @@ import {
 } from '@/tests/fixtures/spm/reportErrorMocks';
 import { VALID_SHARE_DATA } from '@/tests/fixtures/utils/shareUtilsMocks';
 import { getReportOutputPath } from '@/utils/reportRouting';
-import { buildSharePath } from '@/utils/shareUtils';
+import { buildSharePath, extractShareDataFromUrl } from '@/utils/shareUtils';
 import ReportOutputRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/[[...rest]]/page';
 import ReportConfigRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/config/page';
 import LegacyReportConfigRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/reports/create/[userReportId]/page';
@@ -169,6 +169,7 @@ describe('ReportOutputPage', () => {
     { id: '.', shared: false },
     { id: '..', shared: false },
     { id: 'shared', shared: false },
+    { id: '~report-id~"."', shared: false },
     { id: 'report/with?#delimiters', shared: false },
     { id: '%2F', shared: false },
     { id: '\ud800', shared: false },
@@ -198,7 +199,7 @@ describe('ReportOutputPage', () => {
       const push = vi.fn<(path: string) => void>();
       const user = userEvent.setup();
       const route = (path: string) => {
-        const { pathname, search } = new URL(path, 'https://example.com');
+        const { pathname, search, searchParams } = new URL(path, 'https://example.com');
         const config = matchConfig(pathname);
         const params = config || matchOutput(pathname);
         if (!params) {
@@ -210,18 +211,25 @@ describe('ReportOutputPage', () => {
           throw new Error(`No report ID for ${pathname}`);
         }
         const rest = config ? null : getDynamicParam(params, 'rest', 'oc', outputRoute, null).value;
+        const routeSearch = Promise.resolve({
+          reportIdEncoding: searchParams.get('reportIdEncoding') ?? undefined,
+        });
         return (
           <LocationProvider value={{ pathname, search, rawSearch: search }}>
             <NavigationProvider value={{ push, back: vi.fn(), replace: vi.fn() }}>
               <Suspense fallback={null}>
                 {config ? (
-                  <ReportConfigRoute params={Promise.resolve({ reportId })} />
+                  <ReportConfigRoute
+                    params={Promise.resolve({ reportId })}
+                    searchParams={routeSearch}
+                  />
                 ) : (
                   <ReportOutputRoute
                     params={Promise.resolve({
                       reportId,
                       rest: Array.isArray(rest) ? rest : undefined,
                     })}
+                    searchParams={routeSearch}
                   />
                 )}
               </Suspense>
@@ -257,19 +265,63 @@ describe('ReportOutputPage', () => {
     }
   );
 
-  test('given an encoded ID in the legacy setup URL then the redirect encodes it once', async () => {
+  test('given a legacy setup URL then the redirect preserves its ID and raw share field', async () => {
     const path = '/[countryId]/reports/create/[userReportId]';
-    const params = getRouteMatcher(getRouteRegex(path))('/us/reports/create/report%2Fnotes');
-    expect(params).toBeTruthy();
-    const id = getDynamicParam(params || {}, 'userReportId', 'd', path, null).value;
-    expect(typeof id).toBe('string');
+    const data = {
+      userReport: { reportId: 'ø', countryId: 'us' },
+      userSimulations: [],
+      userPolicies: [],
+      userHouseholds: [],
+      userGeographies: [],
+    };
+    const token = btoa(JSON.stringify(data));
+    expect(token).toContain('+');
+    const share = `?share=%20%20%20%20${token}`;
+    const url = new URL(
+      `/us/reports/create/report%2Fnotes${share}&ignored=1`,
+      'https://example.com'
+    );
+    const params = getRouteMatcher(getRouteRegex(path))(url.pathname);
+    if (
+      !params ||
+      typeof params.countryId !== 'string' ||
+      typeof params.userReportId !== 'string'
+    ) {
+      throw new Error('The legacy route did not match');
+    }
 
-    const destination = await LegacyReportConfigRoute({
-      params: Promise.resolve({ countryId: 'us', userReportId: id as string }),
+    const userReportId = getDynamicParam(params, 'userReportId', 'd', path, null).value;
+    if (typeof userReportId !== 'string') {
+      throw new Error('The legacy route supplied no report ID');
+    }
+    const routeParams = Promise.resolve({ countryId: params.countryId, userReportId });
+    const serverDestination = await LegacyReportConfigRoute({
+      params: routeParams,
       searchParams: Promise.resolve({}),
     }).catch((error) => getURLFromRedirectError(error));
+    expect(serverDestination).toBe('/us/report-output/report%2Fnotes/config');
 
-    expect(destination).toBe('/us/report-output/report%2Fnotes/config');
+    const clientRedirect = await LegacyReportConfigRoute({
+      params: routeParams,
+      searchParams: Promise.resolve({ share: url.searchParams.get('share')! }),
+    });
+    const previousUrl = window.location.href;
+    const previousState = window.history.state;
+    const replace = vi.fn<(path: string) => void>();
+    try {
+      window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+      render(
+        <NavigationProvider value={{ replace, push: vi.fn(), back: vi.fn() }}>
+          {clientRedirect}
+        </NavigationProvider>
+      );
+      const destination = new URL(replace.mock.lastCall![0], url);
+      expect(destination.pathname).toBe('/us/report-output/report%2Fnotes/config');
+      expect(destination.searchParams.has('ignored')).toBe(false);
+      expect(extractShareDataFromUrl(destination.search)).toStrictEqual(data);
+    } finally {
+      window.history.replaceState(previousState, '', previousUrl);
+    }
   });
 
   test.each([CORRECTIVE_SPM_ERRORS[0], SPM_YEAR_ERROR])(

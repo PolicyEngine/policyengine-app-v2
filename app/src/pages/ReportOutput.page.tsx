@@ -153,7 +153,9 @@ export default function ReportOutputPage({
 
   const shareUrl = (() => {
     if (shareDataUserReportId !== null) {
-      return `${CALCULATOR_URL}${getReportOutputPath(countryId, shareDataUserReportId)}${shareSearch}`;
+      return `${CALCULATOR_URL}${getReportOutputPath(countryId, shareDataUserReportId, {
+        search: shareSearch,
+      })}`;
     }
 
     if (!userReport || !userSimulations?.length) {
@@ -181,7 +183,7 @@ export default function ReportOutputPage({
       // ShareData already contains user associations - just pass it directly
       const newUserReport = await saveSharedReport(shareData, policies ?? [], households ?? []);
       // Navigate to owned view (same URL pattern but now in localStorage)
-      nav.push(`${getReportOutputPath(countryId, newUserReport.id)}/${activeTab}`);
+      nav.push(getReportOutputPath(countryId, newUserReport.id, { subpage: activeTab }));
     } catch (error) {
       console.error('[ReportOutputPage] Failed to save report:', error);
     }
@@ -194,23 +196,14 @@ export default function ReportOutputPage({
       return;
     }
 
-    if (isSharedView) {
-      nav.push(`${getReportConfigPath(countryId, id)}${shareSearch}`);
-    } else {
-      nav.push(getReportConfigPath(countryId, userReportId!));
-    }
+    nav.push(getReportConfigPath(countryId, id, shareSearch));
   };
 
   // Handle reproduce button click - navigate to reproduce in Python content
   const handleReproduce = () => {
     const id = isSharedView ? shareDataUserReportId : userReportId;
     if (id != null) {
-      const basePath = `${getReportOutputPath(countryId, id)}/reproduce`;
-      if (isSharedView) {
-        nav.push(`${basePath}${shareSearch}`);
-      } else {
-        nav.push(basePath);
-      }
+      nav.push(getReportOutputPath(countryId, id, { subpage: 'reproduce', search: shareSearch }));
     }
   };
 
@@ -246,7 +239,7 @@ export default function ReportOutputPage({
   const displayReportId = isSharedView ? shareDataUserReportId : userReportId;
   const reportOutputBackPath =
     activeTab === 'reproduce' && displayReportId != null
-      ? `${getReportOutputPath(countryId, displayReportId)}${shareSearch}`
+      ? getReportOutputPath(countryId, displayReportId, { search: shareSearch })
       : undefined;
   const reportOutputBackLabel =
     activeTab === 'reproduce' && displayReportId != null

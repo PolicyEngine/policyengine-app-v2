@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getReportConfigPath } from "@/utils/reportRouting";
+import { LegacyShareRedirect } from "./LegacyShareRedirect";
 
 export default async function ModifyReportRoute({
   params,
@@ -8,17 +9,19 @@ export default async function ModifyReportRoute({
   params: Promise<{ countryId: string; userReportId: string }>;
   searchParams: Promise<{ share?: string | string[] }>;
 }) {
-  const { countryId, userReportId } = await params;
+  const { countryId, userReportId: encodedId } = await params;
+  const userReportId = decodeURIComponent(encodedId);
   const { share } = await searchParams;
 
-  const nextPath = getReportConfigPath(
-    countryId,
-    decodeURIComponent(userReportId),
-  );
-  if (typeof share !== "string" || share.length === 0) {
-    redirect(nextPath);
+  if (typeof share === "string" && share.includes(" ")) {
+    return (
+      <LegacyShareRedirect countryId={countryId} userReportId={userReportId} />
+    );
   }
 
-  const query = new URLSearchParams({ share });
-  redirect(`${nextPath}?${query.toString()}`);
+  const query =
+    typeof share === "string" && share
+      ? `?share=${encodeURIComponent(share)}`
+      : "";
+  redirect(getReportConfigPath(countryId, userReportId, query));
 }

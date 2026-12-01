@@ -64,11 +64,24 @@ export function useSaveSharedReport() {
     _households: SharedSaveHouseholdDetails[] = []
   ): Promise<UserReport> => {
     const userId = 'anonymous'; // TODO: Replace with auth context
-    // An empty association ID would make the store generate a different ID on each save.
-    const userReportId = getShareDataUserReportId(shareData) || shareData.userReport.reportId;
+    const associationId = getShareDataUserReportId(shareData);
+    const { countryId, reportId } = shareData.userReport;
+    // An empty association ID needs a stable key scoped to its country.
+    const userReportId = associationId || `shared-${countryId}-${reportId}`;
+    const findExistingReport = async () => {
+      const existing = await reportStore.findByUserReportId(userReportId);
+      if (
+        !associationId &&
+        existing &&
+        (existing.countryId !== countryId || existing.reportId !== reportId)
+      ) {
+        throw new Error('A different saved report already uses this ID.');
+      }
+      return existing;
+    };
 
     // Idempotency check: see if this report is already saved
-    const existingReport = await reportStore.findByUserReportId(userReportId);
+    const existingReport = await findExistingReport();
     if (existingReport) {
       setResultWithTimeout('already_saved');
       return existingReport;
@@ -147,7 +160,7 @@ export function useSaveSharedReport() {
       });
     } catch (error) {
       // Handle race condition: if another save completed first
-      const existingAfterRace = await reportStore.findByUserReportId(userReportId);
+      const existingAfterRace = await findExistingReport();
       if (existingAfterRace) {
         setResultWithTimeout('already_saved');
         return existingAfterRace;

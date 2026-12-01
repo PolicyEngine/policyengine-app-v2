@@ -302,7 +302,8 @@ describe('share link properties', () => {
         const params = matchReportPath(url.pathname);
         const reportId =
           params && getDynamicParam(params, 'reportId', 'd', reportOutputRoute, null).value;
-        expect(typeof reportId === 'string' && decodeReportRouteId(reportId)).toBe(
+        const encoding = url.searchParams.get('reportIdEncoding') ?? undefined;
+        expect(typeof reportId === 'string' && decodeReportRouteId(reportId, encoding)).toBe(
           data.userReport.id ?? data.userReport.reportId
         );
         expect(extractShareDataFromUrl(url.searchParams)).toStrictEqual(canonicalShareData(data));
@@ -358,6 +359,7 @@ describe('share link properties', () => {
     const share = readShareQuery(query);
 
     expect(share?.data).toStrictEqual(data);
+    expect(share?.search).toMatch(/^\?share=[A-Za-z0-9_-]+$/);
     expect(extractShareDataFromUrl(share!.search)).toStrictEqual(data);
   });
 
