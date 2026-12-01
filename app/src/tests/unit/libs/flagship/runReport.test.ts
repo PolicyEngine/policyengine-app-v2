@@ -14,7 +14,9 @@ import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWide
 import type { ResultPersister } from '@/libs/calculations/ResultPersister';
 import type { CountryId } from '@/libs/countries';
 import { provisionsToRun, reformToProvisions } from '@/libs/draftReform';
+import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import {
+  createReformPolicy,
   createReportRecords,
   forgetAccountReportMeta,
   readReportMeta,
@@ -310,6 +312,58 @@ describe('runFlagshipReport', () => {
       intervals: [interval],
     });
   });
+
+  test.each([Infinity, -Infinity])(
+    'given a signed-out reform saved with %s then reopening and running keeps its limit',
+    async (value) => {
+      const startDate = `${CURRENT_YEAR}-01-01`;
+      const interval = { startDate, endDate: FOREVER, value };
+      const store = new LocalStorageReformStore({
+        materializePolicy: (_country, parameters) =>
+          createReformPolicy(
+            'us',
+            parameters.map(({ name, values }) => ({ path: name, value, intervals: values }))
+          ),
+      });
+      const original = await store.create({
+        countryId: 'us',
+        baseline: 'current-law',
+        provenance: { source: 'manual' },
+        parameters: [{ name: PROVISION.path, values: [interval] }],
+      });
+      const reopened = (await store.findById(original.id!))!;
+      expect(reopened.parameters).toEqual(original.parameters);
+      expect(sameReformParameters(reopened.parameters, original.parameters)).toBe(true);
+      expect(
+        sameReformParameters(reopened.parameters, [
+          { name: PROVISION.path, values: [{ ...interval, value: null }] },
+        ])
+      ).toBe(false);
+
+      const provisions = provisionsToRun(
+        reformToProvisions(reopened, () => PROVISION),
+        Number(CURRENT_YEAR),
+        undefined,
+        'us'
+      );
+      await runFlagshipReport({
+        countryId: 'us',
+        title: 'Saved reform',
+        sourceNote: '',
+        currentLawId: 2,
+        provisions,
+      });
+
+      const payload = {
+        data: { [PROVISION.path]: { [`${startDate}.${FOREVER}`]: String(value) } },
+      };
+      expect(mockCreatePolicy).toHaveBeenNthCalledWith(1, 'us', payload);
+      expect(mockCreatePolicy).toHaveBeenNthCalledWith(2, 'us', payload);
+      expect(readReportMeta('55')?.provisions[0]).toMatchObject({ value, intervals: [interval] });
+      const record = await new LocalStorageFlagshipReportStore().findByApiReportId('55');
+      expect(record?.provisions[0]).toMatchObject({ value, intervals: [interval] });
+    }
+  );
 
   test('given a state or district then both simulations run on it', async () => {
     await runFlagshipReport({

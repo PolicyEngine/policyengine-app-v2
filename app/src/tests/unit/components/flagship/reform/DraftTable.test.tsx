@@ -6,6 +6,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  setDraftProvisionIntervals,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -565,6 +566,22 @@ describe('DraftTable', () => {
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
       expect(screen.getByRole('button', { name: '$3,000' })).toBeInTheDocument();
       expect(screen.getByText('from 2025')).toBeInTheDocument();
+    });
+
+    test('then moving an explicit null to a later year keeps the formula override', async () => {
+      const user = userEvent.setup();
+      setDraftProvisionIntervals('us', CTC, [
+        { startDate: '2026-01-01', endDate: FOREVER, value: null },
+      ]);
+      render(<TableHarness />);
+      await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
+
+      await pick(user, 'Applies from', '2027');
+
+      expect(provision(CTC_PATH)).toMatchObject({
+        value: CTC.baselineValue,
+        intervals: [{ startDate: '2027-01-01', endDate: FOREVER, value: null }],
+      });
     });
 
     test('then a value set before indexing existed opens as one value', async () => {

@@ -220,7 +220,7 @@ function AdjustPanel({
         );
         return {
           ...provision,
-          value: inYear ?? provision.value,
+          value: inYear === undefined ? provision.value : inYear,
           intervals,
           growth: undefined,
           growthStart: undefined,

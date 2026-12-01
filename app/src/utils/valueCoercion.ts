@@ -91,6 +91,15 @@ export function resolvePolicyParameterValueSpec(
   return resolved;
 }
 
+/** An explicit null override keeps its dates; other values follow parameter metadata. */
+export function coercePolicyOverrideValue(
+  value: unknown,
+  spec: PolicyParameterValueSpec,
+  parameterName: string
+): PolicyParameterValue {
+  return value === null ? null : coercePolicyParameterValue(value, spec, parameterName);
+}
+
 /** Coerce a policy value according to the exact parameter metadata schema. */
 export function coercePolicyParameterValue(
   value: unknown,

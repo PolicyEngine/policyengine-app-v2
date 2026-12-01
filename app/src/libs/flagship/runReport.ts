@@ -17,7 +17,8 @@ import type { ReportMetadata } from '@/types/metadata/reportMetadata';
 import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
-import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
+import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
 import { parseReportMeta, stampReportMeta, type ReportParseResult } from './reportSchema';
 
 /**
@@ -104,7 +105,7 @@ export function saveReportMeta(userReportId: string, unstamped: FlagshipReportMe
   try {
     localStorage.setItem(
       REPORT_META_KEY,
-      JSON.stringify({ ...readAllMeta(), [userReportId]: meta })
+      stringifyPolicyValues({ ...readAllMeta(), [userReportId]: meta })
     );
   } catch {
     // Provenance header simply won't show if storage is unavailable.
@@ -149,7 +150,7 @@ export function removeReportMeta(userReportId: string): void {
   }
   const { [userReportId]: _removed, ...rest } = all;
   try {
-    localStorage.setItem(REPORT_META_KEY, JSON.stringify(rest));
+    localStorage.setItem(REPORT_META_KEY, stringifyPolicyValues(rest));
   } catch {
     // It stays stored; the report still opens without it.
   }
@@ -282,22 +283,21 @@ export function provisionPeriods(
  * numbers from numeric text, booleans as booleans, infinity as the API
  * spells it, and a value of the wrong kind refused. A saved null override
  * is already a JSON policy value and keeps its date and value. A parameter the
- * metadata lacks (a bill's contributed switch) is sent as it is.
+ * metadata lacks (a bill's contributed switch) keeps the supplied values.
  */
 function coercePeriods(
   path: string,
   periods: Record<string, any>,
   parameters: ParameterMetadataCollection | undefined
 ): Record<string, any> {
-  const metadata = parameters?.[path];
-  if (!metadata || metadata.type !== 'parameter') {
-    return periods;
-  }
-  const spec = resolvePolicyParameterValueSpec(path, parameters!);
+  const spec =
+    parameters?.[path]?.type === 'parameter'
+      ? resolvePolicyParameterValueSpec(path, parameters)
+      : undefined;
   return Object.fromEntries(
     Object.entries(periods).map(([period, value]) => [
       period,
-      value === null ? null : coercePolicyParameterValue(value, spec, path),
+      spec ? coercePolicyOverrideValue(value, spec, path) : policyValueToWire(value),
     ])
   );
 }

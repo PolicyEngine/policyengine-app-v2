@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { provenanceFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { provisionPeriods } from '@/libs/flagship/runReport';
@@ -67,13 +68,27 @@ describe('provisionsFromPolicy', () => {
 
   test('given an explicit null override then reconstructed provenance keeps it', () => {
     const interval = { startDate: '2026-01-01', endDate: '2100-12-31', value: null };
-    const [provision] = provisionsFromPolicy(
-      { ...reformPolicy, parameters: [{ name: CTC_BASE_PATH, values: [interval] }] },
-      metadataParameters,
-      '2026'
+    const policyJson = { [CTC_BASE_PATH]: { '2026-01-01.2100-12-31': null } };
+    const metadata = {
+      [CTC_BASE_PATH]: { ...metadataParameters[CTC_BASE_PATH], type: 'parameter' as const },
+    };
+    const policy = PolicyAdapter.fromMetadata(
+      {
+        id: reformPolicy.id!,
+        country_id: 'us',
+        api_version: '1',
+        policy_hash: '',
+        policy_json: policyJson,
+      },
+      metadata
     );
 
-    expect(provision).toMatchObject({ baselineValue: 2200, value: null, intervals: [interval] });
+    expect(PolicyAdapter.toCreationPayload(policy, metadata).data).toEqual(policyJson);
+    expect(provenanceFromPolicy(policy, metadata, null, '2026')?.provisions[0]).toMatchObject({
+      baselineValue: 2200,
+      value: null,
+      intervals: [interval],
+    });
   });
 
   test('given a later report year then current law is read in that year', () => {

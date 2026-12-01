@@ -12,7 +12,7 @@ import {
   isUnlimitedValue,
   provisionChanged,
   provisionIntervals,
-  provisionValueInYear,
+  provisionOverrideInYear,
   provisionVariesOverTime,
   removeDraftProvision,
 } from '@/libs/draftReform';
@@ -186,9 +186,12 @@ export default function DraftTable({
     const value = currentLawForYear(parameters?.[provision.path]?.values, year, draft.countryId);
     return value === undefined ? provision.baselineValue : value;
   };
-  const valueInYear = (provision: DraftProvision) =>
-    (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
-    currentLawInYear(provision);
+  const valueInYear = (provision: DraftProvision) => {
+    const value = provisionChanged(provision)
+      ? provisionOverrideInYear(provision, year, draft.countryId)
+      : undefined;
+    return value === undefined ? currentLawInYear(provision) : value;
+  };
   // A value with no limit reads as such, not as the text "Infinity".
   const formatRowValue = (value: unknown, unit: string | null) =>
     isUnlimitedValue(value) ? NO_LIMIT : formatCurrentLaw(value, unit);

@@ -433,6 +433,31 @@ describe('LocalStorageReformStore', () => {
     localStorage.clear();
   });
 
+  it('given older storage then only a null backed by an unbounded policy value is recovered', async () => {
+    const path = mockReformInput.parameters[0].name;
+    const amounts = [
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: -Infinity },
+      { startDate: '2027-01-01', endDate: '2027-12-31', value: null },
+    ];
+    const saved = await store.create({
+      ...mockReformInput,
+      parameters: [{ name: path, values: amounts }],
+    });
+    localStorage.setItem('reforms', JSON.stringify([saved]));
+    const fetchPolicy = vi.fn().mockResolvedValue(
+      v1PolicyContent({
+        [path]: { '2026-01-01.2026-12-31': '-Infinity', '2027-01-01.2027-12-31': null },
+      })
+    );
+
+    const reopened = await new LocalStorageReformStore({ fetchPolicy }).findById(saved.id!);
+
+    expect(reopened?.parameters[0].values).toEqual([
+      { ...amounts[0], value: '-Infinity' },
+      amounts[1],
+    ]);
+  });
+
   it('given a saved reform whose v1 policy sets parameters the model no longer has, when listed, then it names them', async () => {
     // Given
     const fetchPolicy = vi

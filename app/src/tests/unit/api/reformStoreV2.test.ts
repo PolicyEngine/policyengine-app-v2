@@ -210,6 +210,38 @@ describe('createV2ReformPolicy', () => {
     await expect(creation).rejects.toThrow('gov.contrib.unlisted');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('given a numeric parameter with an explicit null then the v2 policy keeps that override', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ item: v2Policy() }, 201));
+    const client = createPublicApiClient({ baseUrl: TEST_API_BASE, fetchImpl: fetchMock });
+    const startDate = '2026-01-01';
+    await createV2ReformPolicy(
+      'us',
+      [{ name: CTC_AMOUNT, values: [{ startDate, endDate: FOREVER, value: null }] }],
+      CATALOG,
+      PARAMETER_IDS,
+      {
+        [CTC_AMOUNT]: {
+          parameter: CTC_AMOUNT,
+          label: 'Child Tax Credit amount',
+          type: 'parameter',
+          values: { [startDate]: 2000 },
+        },
+      },
+      client
+    );
+
+    expect(await (fetchMock.mock.calls[0][0] as Request).json()).toMatchObject({
+      parameter_values: [
+        {
+          parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT,
+          start_date: '2026-01-01T00:00:00Z',
+          end_date: `${FOREVER}T00:00:00Z`,
+          value: null,
+        },
+      ],
+    });
+  });
 });
 
 describe('parametersFromV2Policy', () => {

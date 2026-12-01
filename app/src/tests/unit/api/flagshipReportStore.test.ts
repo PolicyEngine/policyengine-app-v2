@@ -220,6 +220,26 @@ describe('provisions wire mapping', () => {
     expect(provisionsToWire([DATED_PROVISION])).toEqual([DATED_PROVISION_WIRE]);
   });
 
+  test('given signed infinities and an explicit null then account provenance preserves their meaning', () => {
+    const [wire] = provisionsToWire([
+      {
+        ...DATED_PROVISION,
+        baselineValue: -Infinity,
+        value: Infinity,
+        intervals: DATED_PROVISION.intervals.map((interval, index) => ({
+          ...interval,
+          value: index === 0 ? Infinity : null,
+        })),
+      },
+    ]);
+
+    expect(JSON.parse(JSON.stringify(wire))).toMatchObject({
+      baseline_value: '-Infinity',
+      value: 'Infinity',
+      intervals: [{ value: 'Infinity' }, { value: null }],
+    });
+  });
+
   test('given a single-value provision then intervals are null on the wire', () => {
     expect(provisionsToWire(newReport.provisions)[0].intervals).toBeNull();
   });

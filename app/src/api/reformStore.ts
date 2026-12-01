@@ -27,7 +27,8 @@ import type { PolicyMetadataParams, V1PolicyContent } from '@/types/metadata/pol
 import { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import type { ProvenanceWire, UserPolicyItem } from '@/types/v2User';
-import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
+import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
 
 /**
  * The `/v2/user-policies` bodies, as the Public API's OpenAPI document gives
@@ -152,10 +153,20 @@ export class LocalStorageReformStore implements ReformStore {
       return reform;
     }
     try {
-      return withMissingParameters(
-        reform,
-        await this.fetchPolicy(reform.countryId, String(reform.policyId))
-      );
+      const policy = await this.fetchPolicy(reform.countryId, String(reform.policyId));
+      // Older browser writes turned numeric infinities into null. Its
+      // materialized policy can distinguish that loss from an explicit null.
+      const parameters = reform.parameters.map((parameter) => ({
+        ...parameter,
+        values: parameter.values.map((interval) => {
+          const period = `${interval.startDate}.${interval.endDate}`;
+          const value = policyValueToWire(policy.policy_json[parameter.name]?.[period]);
+          return interval.value === null && (value === 'Infinity' || value === '-Infinity')
+            ? { ...interval, value }
+            : interval;
+        }),
+      }));
+      return withMissingParameters({ ...reform, parameters }, policy);
     } catch {
       return reform;
     }
@@ -219,7 +230,7 @@ export class LocalStorageReformStore implements ReformStore {
   }
 
   private setStoredReforms(reforms: Reform[]): void {
-    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(reforms));
+    localStorage.setItem(this.STORAGE_KEY, stringifyPolicyValues(reforms));
   }
 }
 
@@ -456,17 +467,6 @@ export class ApiReformStore implements ReformStore {
 type V2PolicyItem = components['schemas']['PolicyItem'];
 type V2PolicyCreateBody = components['schemas']['PolicyCreateRequest'];
 
-/** A v2 policy's JSON value: infinities as the API spells them (JSON has none). */
-function v2PolicyValue(value: unknown): unknown {
-  if (value === Infinity) {
-    return 'Infinity';
-  }
-  if (value === -Infinity) {
-    return '-Infinity';
-  }
-  return value;
-}
-
 /** A date as the UTC midnight the v2 API stores (v1 periods are whole days). */
 function utcMidnight(date: string): string {
   return `${date}T00:00:00Z`;
@@ -504,9 +504,9 @@ export function v2ReformPolicyBody(
       return parameter.values.map((interval) => ({
         parameter_id: parameterId,
         value: finiteJsonValueForApi(
-          v2PolicyValue(
+          policyValueToWire(
             valueSpec
-              ? coercePolicyParameterValue(interval.value, valueSpec, parameter.name)
+              ? coercePolicyOverrideValue(interval.value, valueSpec, parameter.name)
               : interval.value
           ),
           parameter.name

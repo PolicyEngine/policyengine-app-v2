@@ -225,6 +225,20 @@ describe('FlagshipReportPage', () => {
         ).toBeInTheDocument();
         expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
       });
+
+      test.each(['value', 'baselineValue'] as const)(
+        'given a formula for %s then the cover does not claim a numeric direction',
+        (field) => {
+          mockMeta = { ...META, provisions: [{ ...CTC_PROVISION, [field]: null }] };
+          complete();
+
+          renderPage();
+
+          expect(
+            screen.getByRole('heading', { level: 1, name: 'Changing the Child Tax Credit' })
+          ).toBeInTheDocument();
+        }
+      );
     });
 
     test('given the baseline policy failed to load then the report does not read as current law', async () => {

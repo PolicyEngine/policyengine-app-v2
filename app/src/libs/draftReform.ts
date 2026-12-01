@@ -6,6 +6,7 @@ import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { getCurrentValue } from '@/utils/parameterValues';
+import { stringifyPolicyValues } from '@/utils/policyValueJson';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -115,7 +116,7 @@ export function sameParameterValue(a: unknown, b: unknown): boolean {
   return (
     typeof a === 'object' &&
     typeof b === 'object' &&
-    JSON.stringify(a, encodeDraftValue) === JSON.stringify(b, encodeDraftValue)
+    stringifyPolicyValues(a) === stringifyPolicyValues(b)
   );
 }
 
@@ -282,16 +283,6 @@ const STORAGE_KEY = 'pe-draft-reform';
 const CHANGE_EVENT = 'pe-draft-reform-change';
 const PREFIXED_DRAFT_FORMAT = 'v1:';
 const VALUE_ESCAPE = '\u0000';
-const JSON_VALUE_PREFIX = JSON.stringify(VALUE_ESCAPE).slice(0, -1);
-
-// JSON turns numeric infinities into null. Escape them and any strings that
-// already start with the escape character, including nested parameter values.
-function encodeDraftValue(_key: string, value: unknown): unknown {
-  if (value === Infinity || value === -Infinity) {
-    return `${VALUE_ESCAPE}${value}`;
-  }
-  return typeof value === 'string' && value.startsWith(VALUE_ESCAPE) ? VALUE_ESCAPE + value : value;
-}
 
 function decodeDraftValue(_key: string, value: unknown): unknown {
   if (value === `${VALUE_ESCAPE}Infinity`) {
@@ -301,24 +292,6 @@ function decodeDraftValue(_key: string, value: unknown): unknown {
     return -Infinity;
   }
   return typeof value === 'string' && value.startsWith(VALUE_ESCAPE) ? value.slice(1) : value;
-}
-
-function serializeDraft(draft: DraftReform): string {
-  const json = JSON.stringify(draft, encodeDraftValue);
-  // Older readers also use JSON.parse, which accepts these JSON numbers
-  // as signed infinities. Match whole string tokens and leave keys alone.
-  return json.replace(/"(?:[^"\\]|\\.)*"/g, (token: string, offset: number) => {
-    if (!token.startsWith(JSON_VALUE_PREFIX) || json[offset + token.length] === ':') {
-      return token;
-    }
-    if (token === `${JSON_VALUE_PREFIX}Infinity"`) {
-      return '1e999';
-    }
-    if (token === `${JSON_VALUE_PREFIX}-Infinity"`) {
-      return '-1e999';
-    }
-    return `"${token.slice(JSON_VALUE_PREFIX.length)}`;
-  });
 }
 
 /**
@@ -365,10 +338,10 @@ function writeDraft(draft: DraftReform | null): void {
         active.countryId !== draft.countryId &&
         (active.provisions.length > 0 || hasDraftSettings(active) || active.editingReformId)
       ) {
-        localStorage.setItem(setAsideKey(active.countryId), serializeDraft(active));
+        localStorage.setItem(setAsideKey(active.countryId), stringifyPolicyValues(active));
       }
       localStorage.removeItem(setAsideKey(draft.countryId));
-      raw = serializeDraft(draft);
+      raw = stringifyPolicyValues(draft);
       localStorage.setItem(STORAGE_KEY, raw);
     } else {
       localStorage.removeItem(STORAGE_KEY);
