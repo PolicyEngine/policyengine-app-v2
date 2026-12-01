@@ -212,42 +212,36 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
 /**
  * A budget window's report (`windowReportId`, the page's own), in the
  * response shape the budget-window views read, from the read the page
- * shares. Nothing is read without one. Trying a failed window again
- * submits its own comparison and years again: API v2 finds the same
- * report and, as its run failed, starts a new run, which the page then
- * shows. An answer naming another report (one whose key changed, say on
- * a dataset another release made the default) is not the page's window,
- * so the failure still shows, as it does when the submission fails,
- * which is not sent again. A window that failed for a reason trying
- * again cannot fix (describeCalculationError), or could not be read, is
- * read again instead. One submission at a time, from whichever view asks.
+ * shares, at the run the page shows (ShownReportRunsContext). Nothing is
+ * read without one. Inside a report page, trying a failed window again is
+ * the page's re-run (ReportRerunContext), by the window's ID, which the
+ * page follows until it switches. Outside one, it submits its own
+ * comparison and years again: API v2 finds the same report and, as its
+ * run failed, starts a new run. An answer naming another report (one
+ * whose key changed, say on a dataset another release made the default)
+ * is not the page's window, so the failure still shows, as it does when
+ * the submission fails, which is not sent again. A window that failed for
+ * a reason trying again cannot fix (describeCalculationError), or could
+ * not be read, is read again instead. One submission at a time, from
+ * whichever view asks.
  *
- * `isFetching` is true only while trying again, or reading a window
- * nothing has been read of: the views show those as calculating, and a
- * failed window read again while its started years finish (see
- * isV2ReportCalculating) still shows its failure. `isError` holds only
- * while nothing has been read: a window read before keeps what was read.
+ * `isFetching` is true only while trying again (a submission, or the
+ * page's re-run of a failed window), or reading a window nothing has been
+ * read of: the views show those as calculating, and a failed window read
+ * again while its started years finish (see isV2ReportCalculating) still
+ * shows its failure. `isError` holds only while nothing has been read: a
+ * window read before keeps what was read.
  */
 export function useV2BudgetWindow(
   countryId: string,
   windowReportId: string | null,
-  {
-    enabled,
-    runId: pageRunId,
-  }: {
-    enabled: boolean;
-    /**
-     * The run the page shows of its window. The page passes it, since it
-     * calls this above the context it provides; the budget-window views
-     * read it from ShownReportRunsContext.
-     */
-    runId?: string;
-  }
+  { enabled }: { enabled: boolean }
 ) {
   const queryClient = useQueryClient();
   const client = useV2ReportClient();
   const shownRuns = useShownReportRuns();
-  const runId = pageRunId ?? (windowReportId ? shownRuns[windowReportId] : undefined);
+  // The run of the window the page shows, which every view reads.
+  const runId = windowReportId ? shownRuns[windowReportId] : undefined;
   // Inside a report page, trying a failed window again is the page's re-run.
   const reportRerun = useReportRerun();
   const submissionKey = ['v2-budget-window-submission', countryId, windowReportId] as const;
@@ -266,19 +260,18 @@ export function useV2BudgetWindow(
   const refetch = async (): Promise<unknown> => {
     const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '', runId);
     const report = queryClient.getQueryData<V2ReportItem>(queryKey);
-    const request =
+    const retryable =
       report?.kind === 'budget_window' &&
       report.status === 'failed' &&
-      describeCalculationError(report.run?.error_message).retryable
-        ? budgetWindowRequest(report)
-        : undefined;
-    if (!request) {
-      return query.refetch();
-    }
-    if (reportRerun) {
+      describeCalculationError(report.run?.error_message).retryable;
+    if (retryable && reportRerun) {
       // By the window's ID, recorded for the reader, and followed by the
       // page until it switches: a refused re-run shows in the page's notice.
       return reportRerun.rerun({ force: false }).catch(() => undefined);
+    }
+    const request = retryable ? budgetWindowRequest(report) : undefined;
+    if (!request) {
+      return query.refetch();
     }
     if (queryClient.isMutating({ mutationKey: submissionKey }) > 0) {
       // Another view is trying again already.
@@ -299,7 +292,11 @@ export function useV2BudgetWindow(
   };
   return {
     ...query,
-    isFetching: submitting || (query.isFetching && query.data === undefined),
+    // A failed window shows as calculating while the page's re-run runs it again.
+    isFetching:
+      submitting ||
+      (query.isFetching && query.data === undefined) ||
+      (reportRerun?.state.status === 'running' && query.data?.status === 'error'),
     isError: query.isError && query.data === undefined,
     refetch,
   };

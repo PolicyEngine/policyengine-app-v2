@@ -254,7 +254,9 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
     );
 
   const output = state?.status === 'complete' ? state.output : null;
-  if (!output || awaitingProvisions) {
+  // While the page chooses which run to show, nothing of the unfinished
+  // newest run shows, though a window's first year may have its results.
+  if (!output || awaitingProvisions || choosingRun) {
     if (reportRead.error || reportRead.notFound) {
       return withTitle(
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />

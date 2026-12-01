@@ -87,9 +87,22 @@ export type ReportRerunState =
       detail?: string;
       /** When its run started (epoch ms). */
       startedAt?: number;
+      /** Each report's new run, by report ID, once API v2 has answered which. */
+      runs?: Record<string, string>;
     }
   /** One of its runs failed, or could not start; the earlier results stay. */
   | { status: 'failed'; force: boolean; message: string };
+
+/** What the page knows of runs it follows that a re-run of its own did not start. */
+export interface FollowOptions {
+  /** Each report as read by its run, by report ID, which seeds its read. */
+  reports?: Record<string, V2ReportItem>;
+  /** The versions the runs calculate on. */
+  versions?: V2PackageVersions;
+  force?: boolean;
+  /** When the runs started (epoch ms); else from the reports' runs. */
+  startedAt?: number;
+}
 
 /** When a run started, for the progress clock: a joined run's own start, not the request's. */
 function runStart(run: { started_at: string | null; created_at: string } | null): number {
@@ -108,8 +121,9 @@ interface PendingRerun {
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
-   * Every API v2 report the page shows: the first year's economy
-   * report, its budget window's report and each other year opened.
+   * The API v2 reports the page shows, which it runs again together. A
+   * report page passes its one report: an economy report, or a budget
+   * window (whose years are its own).
    */
   reportIds: readonly string[];
   /**
@@ -150,7 +164,7 @@ export function useV2PageRerun({
    * report read by its run: the reader's own newest run, still calculating
    * when the page opens.
    */
-  follow: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
+  follow: (runs: Record<string, string>, options: FollowOptions) => void;
 } {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
@@ -224,9 +238,13 @@ export function useV2PageRerun({
   );
 
   const follow = useCallback(
-    (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => {
+    (
+      runs: Record<string, string>,
+      { reports = {}, versions, force = false, startedAt }: FollowOptions
+    ) => {
       const [firstReport] = Object.values(reports);
-      if (inFlight.current || !firstReport) {
+      const followedVersions = versions ?? firstReport?.current_versions;
+      if (inFlight.current || Object.keys(runs).length === 0 || !followedVersions) {
         return;
       }
       inFlight.current = true;
@@ -238,10 +256,10 @@ export function useV2PageRerun({
       }
       setFailure(null);
       setPending({
-        force: false,
+        force,
         runs,
-        versions: firstReport.current_versions,
-        startedAt: runStart(firstReport.run),
+        versions: followedVersions,
+        startedAt: startedAt ?? (firstReport ? runStart(firstReport.run) : Date.now()),
       });
     },
     [countryId, queryClient]
@@ -315,6 +333,7 @@ export function useV2PageRerun({
               versions: pending.versions,
               detail,
               startedAt: pending.startedAt,
+              runs: pending.runs,
             }
           : starting
             ? { status: 'running', force: starting.force, versions: currentVersions }

@@ -60,8 +60,36 @@ export const sessionShownRuns = {
   },
 };
 
+/** A report page's re-run as this session last saw it. */
+export interface SessionPageRerun {
+  /** Runs still calculating that the page follows, by report ID. */
+  followed?: { runs: Record<string, string>; force: boolean; startedAt?: number };
+  /** The failure the page shows over its earlier results. */
+  failure?: string;
+}
+
+const pageRerunsByPage = new Map<string, SessionPageRerun>();
+
+/**
+ * A report page's re-run, kept by the page's own report for this session:
+ * the page opened again follows a re-run still calculating, or shows the
+ * failure it showed, rather than dropping them with the page's state.
+ */
+export const sessionPageReruns = {
+  get(pageReportId: string): SessionPageRerun | undefined {
+    return pageRerunsByPage.get(pageReportId);
+  },
+  set(pageReportId: string, pageRerun: SessionPageRerun): void {
+    pageRerunsByPage.set(pageReportId, pageRerun);
+  },
+  forget(pageReportId: string): void {
+    pageRerunsByPage.delete(pageReportId);
+  },
+};
+
 /** Forgets every comparison's reports: when a signed-in session ends, and between tests. */
 export function forgetComparisonReports(): void {
   years.clear();
   shownRunsByPage.clear();
+  pageRerunsByPage.clear();
 }
