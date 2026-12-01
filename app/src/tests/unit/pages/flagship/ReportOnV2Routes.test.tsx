@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
@@ -16,6 +17,7 @@ import {
   V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
+  V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
   V2_REPORT_RUN_ID,
@@ -35,6 +37,7 @@ import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   budgetWindowPageRoutes,
+  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -166,6 +169,42 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
+  test("given two browser records of one report then its link's run picks the record of that run", async () => {
+    // Given: this browser ran the report twice, the newer record of another run
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const recordOf = (title: string, reportRunId: string) =>
+      browserStore.create({
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId,
+        title,
+        sourceNote: null,
+        provisions: [
+          {
+            path: CTC_AMOUNT,
+            breadcrumb: 'Child Tax Credit → Base amount',
+            unit: 'currency-USD',
+            baselineValue: 2000,
+            value: 2500,
+          },
+        ],
+        year: '2026',
+      });
+    await recordOf('First run', V2_REPORT_RUN_ID);
+    await recordOf('Second run', V2_OTHER_REPORT_RUN_ID);
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    expect(await screen.findByRole('heading', { level: 1, name: 'First run' })).toBeInTheDocument();
+  });
+
   test('given a v2 report still running then its run shows, with the region', async () => {
     // Given
     stubPublicApiFetch({
@@ -277,7 +316,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
           v2ItemEnvelope(
             sharedReportItem({
               report_id: V2_ECONOMY_REPORT_ID,
-              report_run_id: V2_REPORT_RUN_ID,
+              current_run_id: V2_REPORT_RUN_ID,
               legacy_report_id: null,
             })
           )

@@ -15,6 +15,7 @@ import { unwrapReport } from '@/libs/flagship/reportSchema';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
   V2_REPORT_RUN_ID,
   V2_SECOND_YEAR_REPORT_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -116,7 +117,7 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(call.body).toEqual({
       report_id: V2_ECONOMY_REPORT_ID,
       legacy_report_id: null,
-      report_run_id: null,
+      current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
       provisions: provisionsToWire(newV2Report.provisions),
@@ -128,7 +129,7 @@ describe('ApiV2FlagshipReportStore', () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
     fetchMock.mockResolvedValue(
-      itemResponse(v2ReportRow({ report_run_id: V2_REPORT_RUN_ID }), 201)
+      itemResponse(v2ReportRow({ current_run_id: V2_REPORT_RUN_ID }), 201)
     );
     const store = new ApiV2FlagshipReportStore(context);
 
@@ -138,7 +139,7 @@ describe('ApiV2FlagshipReportStore', () => {
     // Then
     expect(fetchCall(fetchMock).body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      report_run_id: V2_REPORT_RUN_ID,
+      current_run_id: V2_REPORT_RUN_ID,
     });
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
@@ -146,7 +147,7 @@ describe('ApiV2FlagshipReportStore', () => {
   test("given a saved report moved onto a v2 report's run then the update names the report and that run", async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
-    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ report_run_id: V2_REPORT_RUN_ID })));
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ current_run_id: V2_REPORT_RUN_ID })));
     const store = new ApiV2FlagshipReportStore(context);
 
     // When
@@ -160,7 +161,7 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(fetchCall(fetchMock).body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
       legacy_report_id: null,
-      report_run_id: V2_REPORT_RUN_ID,
+      current_run_id: V2_REPORT_RUN_ID,
     });
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
@@ -330,6 +331,43 @@ describe('LocalStorageFlagshipReportStore on the v2 routes', () => {
   });
 });
 
+describe('LocalStorageFlagshipReportStore updates on the v2 routes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test("given a browser record moved onto a v2 report's run then it keeps that run", async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const saved = await store.create({ ...newV2Report, reportId: V2_SECOND_YEAR_REPORT_ID });
+
+    // When
+    await store.update(saved.id, { reportId: V2_ECONOMY_REPORT_ID, reportRunId: V2_REPORT_RUN_ID });
+
+    // Then
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(saved.id);
+    expect(reloaded).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+    });
+  });
+
+  test('given a browser record moved onto another v2 report with no run then it names no run', async () => {
+    // Given: a record showing a run of its report
+    const store = new LocalStorageFlagshipReportStore();
+    const saved = await store.create({ ...newV2Report, reportRunId: V2_REPORT_RUN_ID });
+
+    // When
+    const updated = await store.update(saved.id, { reportId: V2_SECOND_YEAR_REPORT_ID });
+
+    // Then: the old report's run is not the new report's
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(saved.id);
+    expect(reloaded?.reportId).toBe(V2_SECOND_YEAR_REPORT_ID);
+    expect(reloaded?.reportRunId).toBeUndefined();
+    expect(updated.reportRunId ?? null).toBeNull();
+  });
+});
+
 describe('reportLink and findReportRecordByLink', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -358,6 +396,42 @@ describe('reportLink and findReportRecordByLink', () => {
     await expect(
       findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, { isAccount: false })
     ).resolves.toEqual(record);
+  });
+
+  test("given a v2 report's ID and a run without an account then the browser record of that run is found, not the newest record of the report", async () => {
+    // Given: two records of one report, the newer one of another run
+    const store = new LocalStorageFlagshipReportStore();
+    await store.create({ ...newV2Report, title: 'First run', reportRunId: V2_REPORT_RUN_ID });
+    await store.create({
+      ...newV2Report,
+      title: 'Second run',
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+    });
+
+    // When
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, {
+      isAccount: false,
+      runId: V2_REPORT_RUN_ID,
+    });
+
+    // Then
+    expect(record?.title).toBe('First run');
+  });
+
+  test("given a v2 report's ID and a run no browser record shows then the newest record of the report is found", async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    await store.create({ ...newV2Report, title: 'First run', reportRunId: V2_REPORT_RUN_ID });
+    await store.create({ ...newV2Report, title: 'Second run', reportRunId: V2_REPORT_RUN_ID });
+
+    // When
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, {
+      isAccount: false,
+      runId: V2_OTHER_REPORT_RUN_ID,
+    });
+
+    // Then
+    expect(record?.title).toBe('Second run');
   });
 
   test("given a v2 report's ID and an account then only a row with that ID is looked up, never a row naming that report", async () => {
@@ -402,7 +476,7 @@ describe('reportPath', () => {
       parseSharedReportItem(
         sharedReportItem({
           report_id: V2_ECONOMY_REPORT_ID,
-          report_run_id: V2_REPORT_RUN_ID,
+          current_run_id: V2_REPORT_RUN_ID,
           legacy_report_id: null,
         })
       )
@@ -439,7 +513,7 @@ describe('parseSharedReportItem', () => {
       parseSharedReportItem(
         sharedReportItem({
           report_id: V2_ECONOMY_REPORT_ID,
-          report_run_id: V2_REPORT_RUN_ID,
+          current_run_id: V2_REPORT_RUN_ID,
           legacy_report_id: null,
         })
       )

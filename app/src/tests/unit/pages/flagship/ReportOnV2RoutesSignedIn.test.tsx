@@ -112,7 +112,7 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
           v2ItemEnvelope(
             sharedReportItem({
               report_id: V2_ECONOMY_REPORT_ID,
-              report_run_id: V2_REPORT_RUN_ID,
+              current_run_id: V2_REPORT_RUN_ID,
               legacy_report_id: null,
             })
           )
@@ -160,6 +160,18 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(runsRead(fetchStub)).toEqual([V2_OTHER_REPORT_RUN_ID]);
   });
 
+  test("given a saved report's link with an empty run then its report is read at the saved report's current run", async () => {
+    // Given
+    const fetchStub = stubSavedReport(V2_REPORT_RUN_ID);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT, '?run=');
+
+    // Then: an empty run names none
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
+  });
+
   test("given a saved report with no current run then it says it has not been calculated and shows no run's results", async () => {
     // Given: a report migrated from API v1, not run since, which another reader has run
     const fetchStub = stubSavedReport(null);
@@ -187,7 +199,7 @@ function stubSavedReport(currentRunId: string | null) {
         v2ItemEnvelope(
           sharedReportItem({
             report_id: V2_ECONOMY_REPORT_ID,
-            report_run_id: currentRunId,
+            current_run_id: currentRunId,
             legacy_report_id: null,
           })
         )

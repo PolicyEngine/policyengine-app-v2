@@ -100,4 +100,26 @@ describe('useRunFlagshipReport and the v2 routes', () => {
     // Then
     expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`);
   });
+
+  test('given a transfer of a report kept only in this browser then its report page opens at the new run', async () => {
+    // Given: the saved report's page shows the old report; the run moves it onto a new one
+    const push = vi.fn();
+    mockRunFlagshipReport.mockImplementation(async (args: RunFlagshipReportArgs) => {
+      args.onV2RecordsCreated?.({ savedReport: null, policies: [], pathRunId: V2_REPORT_RUN_ID });
+      return V2_ECONOMY_REPORT_ID;
+    });
+    const { result } = renderRun(push);
+
+    // When
+    await act(() =>
+      result.current.run('CTC', 'Draft', PROVISIONS, null, 2026, {
+        savedReportId: 'lfr-saved-record',
+        currentLink: '4512',
+      })
+    );
+
+    // Then
+    expect(mockRunFlagshipReport.mock.calls[0][0].savedReportId).toBe('lfr-saved-record');
+    expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`);
+  });
 });

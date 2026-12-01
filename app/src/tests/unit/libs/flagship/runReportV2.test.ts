@@ -456,7 +456,7 @@ describe('runFlagshipReport on the v2 routes', () => {
         reportItem({
           id: REPORT_ROW_ID,
           report_id: V2_ECONOMY_REPORT_ID,
-          report_run_id: V2_REPORT_RUN_ID,
+          current_run_id: V2_REPORT_RUN_ID,
           legacy_report_id: null,
         }),
         201
@@ -477,7 +477,7 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(call.path).toBe('/v2/user-reports');
     expect(call.body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      report_run_id: V2_REPORT_RUN_ID,
+      current_run_id: V2_REPORT_RUN_ID,
     });
   });
 
@@ -616,7 +616,7 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
         reportItem({
           id: REPORT_ROW_ID,
           report_id: V2_ECONOMY_REPORT_ID,
-          report_run_id: V2_REPORT_RUN_ID,
+          current_run_id: V2_REPORT_RUN_ID,
           legacy_report_id: null,
         })
       )
@@ -637,7 +637,7 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     expect(call.path).toBe(`/v2/user-reports/${REPORT_ROW_ID}`);
     expect(call.body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      report_run_id: V2_REPORT_RUN_ID,
+      current_run_id: V2_REPORT_RUN_ID,
     });
   });
 
@@ -712,5 +712,31 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
       apiReportId: null,
     });
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
+  });
+
+  test('given a browser record to move then it keeps the run API v2 started, which its page path names', async () => {
+    // Given: a transfer without an account
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
+    const saved = await browserStore.create(savedFields);
+    stubRunRoutes();
+    const onV2RecordsCreated = vi.fn();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      savedReportId: saved.id,
+      v2: v2Context(),
+      onV2RecordsCreated,
+    });
+
+    // Then
+    expect(await browserStore.findById(saved.id)).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+    });
+    expect(onV2RecordsCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ savedReport: null, pathRunId: V2_REPORT_RUN_ID })
+    );
   });
 });
