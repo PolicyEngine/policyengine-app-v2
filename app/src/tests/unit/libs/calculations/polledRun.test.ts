@@ -149,6 +149,29 @@ describe('pollRun', () => {
     });
   });
 
+  test('given the server replaced the job then the progress follows the new job', async () => {
+    // Given - a run 600 s in at 86%, its job submitted when the run was sent
+    vi.setSystemTime(STARTED_AT + 600_000);
+    const previous = computingRun({ progress: 86, runStage: { submittedAt: STARTED_AT } });
+
+    // When - API v1 submitted a new job, queued for 1 s (0–1%)
+    const run = await pollRun(
+      async () => ({
+        ...QUEUED_RESPONSE,
+        stage: 'queued',
+        progress: 0,
+        progress_max: 1,
+        elapsed_seconds: 1,
+        stage_elapsed_seconds: 1,
+      }),
+      previous,
+      POLL_OPTIONS
+    );
+
+    // Then
+    expect(run.progress).toBeLessThanOrEqual(1);
+  });
+
   test('given a reported stage then the clock is held inside it', async () => {
     // Given
     vi.setSystemTime(STARTED_AT + EXPECTED_MS);

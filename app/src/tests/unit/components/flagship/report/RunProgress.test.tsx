@@ -328,4 +328,33 @@ describe('RunProgress', () => {
       ).toBeInTheDocument();
     });
   });
+  test('given the server replaced the job then the card follows the new job', () => {
+    // Given - a measured run 10 minutes in, its bar at 86%
+    const now = Date.now();
+    const { rerender } = render(
+      <RunProgress
+        title="Calculating the nationwide results"
+        expectedMs={6 * 60_000}
+        progress={86}
+        runStage={measuredSimulatingStage(now - 300_000, now - 600_000)}
+        startedAt={now - 600_000}
+        waitsForServerTime
+      />
+    );
+
+    // When - API v1 submitted a new job a second ago, queued (0–1%)
+    rerender(
+      <RunProgress
+        title="Calculating the nationwide results"
+        expectedMs={6 * 60_000}
+        progress={0}
+        runStage={{ stage: 'queued', floor: 0, max: 1, submittedAt: now - 1_000 }}
+        startedAt={now - 600_000}
+        waitsForServerTime
+      />
+    );
+
+    // Then
+    expect(screen.getByRole('status')).toHaveTextContent('1s · 0%');
+  });
 });

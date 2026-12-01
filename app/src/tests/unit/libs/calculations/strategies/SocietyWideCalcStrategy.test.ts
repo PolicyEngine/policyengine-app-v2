@@ -839,6 +839,86 @@ describe('SocietyWideCalcStrategy', () => {
       expect(result.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
     });
 
+    it('given the server replaced the job then the bar and elapsed time follow the new job', () => {
+      // Given - 600 s into a measured run, its bar at 86%
+      const metadata = requestedBeforeAnswer(600_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: 86,
+        runStage: {
+          stage: 'simulating',
+          floor: MEASURED_STAGE_FLOOR,
+          max: MEASURED_STAGE_MAX,
+          submittedAt: ANSWER_RECEIVED_AT - 600_000,
+          stageStartedAt: ANSWER_RECEIVED_AT - 300_000,
+          stageExpectedMs: MEASURED_STAGE_EXPECTED_MS,
+          expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+        },
+        metadata,
+      });
+
+      // When - API v1 submitted a new job, queued for 1 s
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'queued',
+          progress: 0,
+          progress_max: 1,
+          elapsed_seconds: 1,
+          stage_elapsed_seconds: 1,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 1_000);
+      expect(result.progress).toBeLessThanOrEqual(1);
+    });
+
+    it('given a second tab’s first poll without the stage fields then the bar keeps to the next poll’s stage', () => {
+      // Given - 400 s into a run that typically takes 300 s, stuck loading its data;
+      // this tab's first poll lost the stage fields on the way
+      const metadata = requestedBeforeAnswer(1_000);
+      const firstPoll = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: 400,
+          stage_elapsed_seconds: 380,
+          stage_expected_seconds: 40,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next poll reports loading the data, 2–9%
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'loading_data',
+          progress: 2,
+          progress_max: 9,
+          elapsed_seconds: 402,
+          stage_elapsed_seconds: 382,
+          stage_expected_seconds: 40,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        firstPoll
+      );
+
+      // Then - inside the stage, not held at the whole run's 88%
+      expect(result.progress).toBeLessThanOrEqual(9);
+    });
+
     it('given estimateByRegion and a measured plan then the run stage carries its times by the browser clock', () => {
       // When
       const result = strategy.transformResponseWithMetadata(

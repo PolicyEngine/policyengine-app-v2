@@ -412,3 +412,53 @@ describe('runStageAtPoll', () => {
     expect(runStage).toBeUndefined();
   });
 });
+
+describe('a job the server replaced during the run', () => {
+  const SUBMITTED_AT = runTimeAfter(1_000);
+  const lastMeasuredStage = measuredSimulatingStage(runTimeAfter(30_000), SUBMITTED_AT);
+
+  test('given a poll of a job submitted more than 30 s after the run’s then nothing of the earlier job carries over', () => {
+    // Given - API v1 submitted a new job 10 minutes into the run
+    const newJobQueued = { stage: 'queued', floor: 0, max: 1, submittedAt: runTimeAfter(600_000) };
+
+    // When
+    const runStage = runStageAtPoll(newJobQueued, lastMeasuredStage);
+
+    // Then
+    expect(runStage).toEqual(newJobQueued);
+  });
+
+  test('given a poll whose submission is less than 30 s later then it is the same job', () => {
+    // Given - an answer that took 20 s longer to arrive than the last one
+    const sameJob = { stage: 'simulating', floor: 10, max: 89, submittedAt: runTimeAfter(21_000) };
+
+    // When
+    const runStage = runStageAtPoll(sameJob, lastMeasuredStage);
+
+    // Then - the earliest submission stays
+    expect(runStage?.submittedAt).toBe(SUBMITTED_AT);
+  });
+});
+
+describe('runProgressAt in a measured plan without a stage range', () => {
+  test('given a poll without the stage’s range then the bar does not move by the whole run’s clock', () => {
+    // Given - a second tab's first poll, 400 s into a run that typically takes 300 s,
+    // whose stage fields were dropped on the way
+    const state = {
+      startedAt: RUN_STARTED_AT,
+      runStage: {
+        submittedAt: runTimeAfter(-400_000),
+        stageStartedAt: runTimeAfter(-100_000),
+        stageExpectedMs: 40_000,
+        expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+        expectedDurationP90Ms: MEASURED_RUN_P90_MS,
+      },
+    };
+
+    // When
+    const progress = runProgressAt(state, RUN_STARTED_AT, TYPICAL_RUN_ESTIMATE);
+
+    // Then - not 88% by the whole run's clock
+    expect(progress).toBe(0);
+  });
+});
