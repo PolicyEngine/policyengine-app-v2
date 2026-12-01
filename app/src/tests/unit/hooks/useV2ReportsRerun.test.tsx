@@ -154,4 +154,45 @@ describe('useV2BudgetWindow inside a report page', () => {
       .filter((request) => request.method === 'POST');
     expect(posts).toHaveLength(0);
   });
+  test('given a failed window that names no region then trying again still re-runs the page’s report', async () => {
+    // Given
+    stubPublicApiFetch({
+      [`/v2/reports/${V2_BUDGET_WINDOW_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope({ ...failedWindow(), region_code: null })),
+    });
+    const rerun = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(
+      () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
+      { wrapper: wrapperFor({ reportRerun: { state: { status: 'idle' }, rerun } }) }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+
+    // When
+    await result.current.refetch();
+
+    // Then
+    expect(rerun).toHaveBeenCalledWith({ force: false });
+  });
+
+  test('given the page’s re-run calculating then a failed window shows as calculating', async () => {
+    // Given
+    stubPublicApiFetch({
+      [`/v2/reports/${V2_BUDGET_WINDOW_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(failedWindow())),
+    });
+
+    // When
+    const { result } = renderHook(
+      () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
+      {
+        wrapper: wrapperFor({
+          reportRerun: { state: { status: 'running', force: false }, rerun: vi.fn() },
+        }),
+      }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+    expect(result.current.isFetching).toBe(true);
+  });
 });
