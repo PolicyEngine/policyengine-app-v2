@@ -51,7 +51,8 @@ vi.mock('@/api/v2Households', async (importOriginal) => ({
 vi.mock('@/api/policy', () => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
-// The variation pages, tested on their own: stand-ins show the variations they are given.
+// The variation pages, tested on their own: stand-ins show the variations they
+// are given, and whether they were asked to leave out the SPM methodology footnote.
 function variationStandIn(label: string) {
   return function VariationPageStandIn({
     baselineVariation,

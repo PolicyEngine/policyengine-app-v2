@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
+import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
@@ -13,8 +14,6 @@ import { useV2HouseholdVariation } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
 import type { RootState } from '@/store';
 import type {
   HouseholdCalculationData,
@@ -333,26 +332,17 @@ export default function HouseholdBreakdowns({
       </div>
     );
   } else {
-    const outputProps = {
-      baseline,
-      reform,
-      simulations,
-      policies: policyQuery.policies,
-      // App v3 doesn't show the SPM methodology footnote; app v2's household
-      // report does.
-      hideSpmFootnote: true,
-      renderLoading: renderVariationLoading,
-    };
-    content =
-      view === 'earnings-variation' ? (
-        <EarningsVariationSubPage
-          {...outputProps}
-          alsoOfferInputs={source.householdInputs}
-          tidyChart
-        />
-      ) : (
-        <MarginalTaxRatesSubPage {...outputProps} currencyAwareText tidyChart />
-      );
+    content = (
+      <HouseholdVariationPage
+        view={view}
+        householdInputs={source.householdInputs}
+        baseline={baseline}
+        reform={reform}
+        simulations={simulations}
+        policies={policyQuery.policies}
+        renderLoading={renderVariationLoading}
+      />
+    );
   }
 
   return <ReportYearProvider year={year}>{content}</ReportYearProvider>;

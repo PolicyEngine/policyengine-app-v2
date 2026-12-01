@@ -1,8 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
+import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ErrorState } from '@/components/flagship/states';
 import { useV2HouseholdVariation } from '@/hooks/useV2HouseholdVariation';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
@@ -72,18 +71,15 @@ export default function V2HouseholdVariation({
     return <>{renderLoading()}</>;
   }
 
-  const outputProps = {
-    baseline,
-    reform,
-    simulations,
-    baselineVariation: baselineVariation.data,
-    reformVariation: reform ? (reformVariation.data ?? null) : null,
-    // App v3 doesn't show the SPM methodology footnote, on either API.
-    hideSpmFootnote: true,
-  };
-  return view === 'earnings-variation' ? (
-    <EarningsVariationSubPage {...outputProps} alsoOfferInputs={source.householdInputs} tidyChart />
-  ) : (
-    <MarginalTaxRatesSubPage {...outputProps} currencyAwareText tidyChart />
+  return (
+    <HouseholdVariationPage
+      view={view}
+      householdInputs={source.householdInputs}
+      baseline={baseline}
+      reform={reform}
+      simulations={simulations}
+      baselineVariation={baselineVariation.data}
+      reformVariation={reform ? (reformVariation.data ?? null) : null}
+    />
   );
 }
