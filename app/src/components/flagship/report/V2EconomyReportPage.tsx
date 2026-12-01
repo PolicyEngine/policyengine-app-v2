@@ -376,11 +376,18 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
             describeCalculationError(yearEconomy.message).retryable ? yearEconomy.retry : undefined
           }
         />
+      ) : // A year waiting for one of the window's calculation slots has no
+      // clock: its bar appears once its run starts, counting from then.
+      yearEconomy?.queued ? (
+        <RunLoading label={`Waiting to calculate ${reportYearLabel(shownYear, countryId)}`} />
       ) : (
         <RunProgress
+          // Each year's own bar, so one year's progress never shows on another's.
+          key={shownYear}
           title={`Calculating ${reportYearLabel(shownYear, countryId)}`}
           runStage={yearEconomy?.runStage}
           expectedMs={getDurationForRegion(countryId, region)}
+          startedAt={yearEconomy?.startedAt}
         />
       )
     ) : undefined;

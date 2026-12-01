@@ -8,7 +8,12 @@ import {
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
-import { fetchV2PolicyItem, getReformStore, type ReformStore } from '@/api/reformStore';
+import {
+  createV2ReformPolicyItem,
+  fetchV2PolicyItem,
+  getReformStore,
+  type ReformStore,
+} from '@/api/reformStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import { isAccountId, type ApiStoreContext } from '@/api/v2Associations';
 import { useCountryContext } from '@/contexts/CountryContext';
@@ -117,6 +122,19 @@ export function useReformStore(): ReformStore {
             staleTime: Infinity,
             gcTime: V2_POLICY_GC_TIME,
           }),
+        // The policy a save makes goes where the report page reads it, so
+        // a run that reuses it opens a page that need not read it back.
+        createV2Policy: async (countryId, parameters, catalog, parameterIds, metadata) => {
+          const policy = await createV2ReformPolicyItem(
+            countryId,
+            parameters,
+            catalog,
+            parameterIds,
+            metadata
+          );
+          queryClient.setQueryData(v2PolicyKey(countryId, policy.id), policy);
+          return policy.id;
+        },
       }),
     [account, resolveParameterIds, queryClient, reduxStore]
   );

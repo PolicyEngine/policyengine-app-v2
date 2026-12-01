@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  focusManager,
   useIsMutating,
   useMutation,
   useQueries,
@@ -107,6 +108,17 @@ const retryUnlessRefused = (allowed: number) => (failureCount: number, error: Er
 /** A few retries for a failed read; none for a report that is not there. */
 const retryUnlessMissing = (failureCount: number, error: unknown) =>
   !isMissing(error) && failureCount < 3;
+/**
+ * A read repeated while a report calculates is tried again only while the
+ * tab is shown. TanStack Query holds a retry until a hidden tab is shown
+ * again, and the scheduled reads would wait on it; the next scheduled read
+ * tries again instead, as API v1's repeated reads do. This is decided when
+ * the read fails: a tab hidden during the retry's delay still holds it.
+ */
+const retryWhileShown =
+  (retry: (failureCount: number, error: Error) => boolean) =>
+  (failureCount: number, error: Error) =>
+    focusManager.isFocused() && retry(failureCount, error);
 
 const pollWhileRunning =
   (intervalMs: number) =>
@@ -160,7 +172,10 @@ const v2ReportQuery = (
       pollIntervalMs ?? (report.kind === 'budget_window' ? BUDGET_WINDOW_POLL_MS : ECONOMY_POLL_MS)
     );
   },
-  retry: retryUnlessMissing,
+  // Read again while the tab is hidden too, so the page is current when
+  // the reader comes back, as the API v1 reads are.
+  refetchIntervalInBackground: true,
+  retry: retryWhileShown(retryUnlessMissing),
   staleTime: 30_000,
 });
 
@@ -310,6 +325,18 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   readError: Error | null;
   /** Reads the year again, or tries the window again; answers when done. */
   retry: () => unknown;
+  /**
+   * When the year's run started calculating (epoch ms), while it
+   * calculates: the window makes every year's run at once, so not when it
+   * was made. None while it waits for a slot, or once it has finished.
+   */
+  startedAt?: number;
+  /**
+   * The year's run waits for one of the window's calculation slots (a
+   * window calculates a few of its years at a time); it has no start time
+   * yet.
+   */
+  queued: boolean;
 }
 
 /**
@@ -359,7 +386,16 @@ export function useV2WindowYearEconomies({
         ? windowYearState(windowReport, Number(year), query.data)
         : undefined;
       const status: ReportYearEconomy['status'] = !state ? 'idle' : unread ? 'error' : state.status;
-      const startedAt = state?.startedAt ? Date.parse(state.startedAt) : undefined;
+      const yearRun = windowReport ? windowYearRun(windowReport, Number(year)) : undefined;
+      const queued = !!windowReport?.run && (!yearRun || yearRun.status === 'pending');
+      // The window makes every year's run at once, so another year's bar
+      // counts from when its run started. Only a calculating year has a
+      // start time: a waiting one has none yet, and a finished one's bar
+      // only waits for its result to be read.
+      const startedAt =
+        yearRun?.status === 'running' && yearRun.started_at
+          ? Date.parse(yearRun.started_at)
+          : undefined;
       return [
         year,
         {
@@ -369,6 +405,7 @@ export function useV2WindowYearEconomies({
           startedAt: Number.isFinite(startedAt) ? startedAt : undefined,
           state,
           readError,
+          queued,
           retry: () => (unread ? query.refetch() : retryWindow()),
         },
       ];
@@ -416,12 +453,15 @@ export function useV2ReportYearEconomies({
       },
       enabled: ready,
       refetchInterval: pollWhileRunning(ECONOMY_POLL_MS),
+      refetchIntervalInBackground: true,
       staleTime: Infinity,
       // Only a read is tried again: a failed submission may have reached
       // the API, and a second one would make a second report.
-      retry: (failureCount: number, error: Error) =>
-        !!comparisonReports.year(comparison, Number(year)) &&
-        retryUnlessRefused(1)(failureCount, error),
+      retry: retryWhileShown(
+        (failureCount: number, error: Error) =>
+          !!comparisonReports.year(comparison, Number(year)) &&
+          retryUnlessRefused(1)(failureCount, error)
+      ),
     })),
   });
   return Object.fromEntries(

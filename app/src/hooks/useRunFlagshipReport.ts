@@ -18,9 +18,11 @@ import {
   RunReportBaseline,
   RunReportProvision,
   type FlagshipRunRecords,
+  type V2FlagshipRunRecords,
 } from '@/libs/flagship/runReport';
 import { windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
+import { v2PolicyKey } from '@/libs/queryKeys';
 import { selectV2Catalog } from '@/reducers/metadataReducer';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -40,6 +42,34 @@ function cacheRunRecords(
     cacheCreatedReport(queryClient, records);
     if (records.savedReport) {
       cacheSharedReport(queryClient, countryId, records.savedReport);
+    }
+  } catch {
+    // The page reads them itself.
+  }
+}
+
+/**
+ * cacheRunRecords for a run on API v2: the saved report goes where the
+ * report page's `/v2/shared-reports` read and its record lookup (`scope`,
+ * the session's, and the report's `link`) find it, and each policy the run
+ * made where `GET /v2/policies/{id}` would put it. The report itself is
+ * still read, as that read is also the one repeated while it calculates.
+ * Whatever cannot be put in place, the page reads as before.
+ */
+function cacheV2RunRecords(
+  queryClient: QueryClient,
+  countryId: string,
+  scope: string,
+  link: string,
+  records: V2FlagshipRunRecords
+): void {
+  try {
+    if (records.savedReport) {
+      cacheSharedReport(queryClient, countryId, records.savedReport);
+      queryClient.setQueryData([...savedReportQueryKeys.record, scope, link], records.savedReport);
+    }
+    for (const policy of records.policies) {
+      queryClient.setQueryData(v2PolicyKey(countryId, policy.id), policy);
     }
   } catch {
     // The page reads them itself.
@@ -96,10 +126,9 @@ export function useRunFlagshipReport() {
       /**
        * The policies the caller's save of the reform (`reformId`) just
        * made, as the reform store answered them. The run reuses
-       * `policyId`, the v1 policy, rather than creating it again; without
-       * one (a reform saved only as a v2 policy) it creates it. Only
-       * `policyId` is passed on so far: the run on the v2 routes still
-       * creates its reform's v2 policy rather than reuse `v2PolicyId`.
+       * `policyId`, the v1 policy, on API v1, and `v2PolicyId` on API v2,
+       * rather than making it again; without the one its API needs (a
+       * reform kept in this browser holds only a v1 policy), it makes it.
        */
       reformPolicies?: Pick<Reform, 'policyId' | 'v2PolicyId'>;
       /** A state or congressional district ("state/ca"); the whole country when unset. */
@@ -128,7 +157,7 @@ export function useRunFlagshipReport() {
     const runWindowYears =
       windowYears && windowSizeWithin(windowYears, year ?? Number(CURRENT_YEAR), lastSupportedYear);
     try {
-      const created: { records?: FlagshipRunRecords } = {};
+      const created: { records?: FlagshipRunRecords; v2Records?: V2FlagshipRunRecords } = {};
       const userReportId = await runFlagshipReport({
         countryId,
         title,
@@ -138,6 +167,7 @@ export function useRunFlagshipReport() {
         parameters,
         reformId,
         reformPolicyId: reformPolicies?.policyId,
+        reformV2PolicyId: reformPolicies?.v2PolicyId,
         year,
         region,
         windowYears: runWindowYears,
@@ -154,6 +184,9 @@ export function useRunFlagshipReport() {
         },
         onRecordsCreated: (records) => {
           created.records = records;
+        },
+        onV2RecordsCreated: (records) => {
+          created.v2Records = records;
         },
       });
       if (fromDraft) {
@@ -176,6 +209,15 @@ export function useRunFlagshipReport() {
       // place here: its page then shows this run at once.
       if (created.records) {
         cacheRunRecords(queryClient, countryId, created.records);
+      }
+      if (created.v2Records) {
+        cacheV2RunRecords(
+          queryClient,
+          countryId,
+          reportStore.scope,
+          userReportId,
+          created.v2Records
+        );
       }
       // Opened again, the page the run started from would add a second
       // history entry for itself.

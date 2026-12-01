@@ -7,6 +7,7 @@ import { ApiV2ReformStore } from '@/api/reformStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { v2PolicyKey } from '@/libs/queryKeys';
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
@@ -154,8 +155,10 @@ function seedV2Metadata() {
   });
 }
 
-function wrapperFor(auth: AuthContextValue) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function wrapperFor(
+  auth: AuthContextValue,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   return ({ children }: { children: React.ReactNode }) => (
     <ReduxProvider store={store}>
       <QueryClientProvider client={queryClient}>
@@ -222,6 +225,33 @@ describe('useReformStore with v3 on the v2 routes', () => {
       parameter_values: [{ parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT, value: 3600 }],
     });
     expect(saved.v2PolicyId).toBe(V2_POLICY_ID);
+  });
+
+  test('given a saved reform then its API v2 policy is where the report page reads it', async () => {
+    // Given
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reforms = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue(), queryClient),
+    }).result.current;
+
+    // When
+    const saved = await reforms.create({
+      countryId: 'us',
+      label: 'CTC to $3,600',
+      parameters: [
+        {
+          name: CTC_AMOUNT,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 3600 }],
+        },
+      ],
+      baseline: 'current-law',
+      provenance: { source: 'manual' },
+    });
+
+    // Then: a run reusing it opens a page that need not read it back
+    expect(queryClient.getQueryData(v2PolicyKey('us', saved.v2PolicyId!))).toMatchObject({
+      id: V2_POLICY_ID,
+    });
   });
 
   test('given the reform list is loaded again then each v2 policy is fetched only once', async () => {
