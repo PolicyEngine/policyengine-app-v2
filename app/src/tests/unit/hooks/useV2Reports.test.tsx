@@ -21,13 +21,16 @@ import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
+  V2_REPORT_RUN_ID,
   V2_SECOND_YEAR_REPORT_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
   v2EconomyReport,
+  v2EconomyRun,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
   v2RunningEconomyReport,
@@ -241,6 +244,55 @@ describe('useV2Report', () => {
 
     // Then
     await waitFor(() => expect(reads).toBe(2));
+  });
+
+  test('given a run then the report is read at that run', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    const { result } = renderHook(
+      () => useV2Report('us', V2_ECONOMY_REPORT_ID, { runId: V2_REPORT_RUN_ID }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.state?.status).toBe('complete'));
+    expect(
+      requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).map((url) =>
+        url.searchParams.get('run_id')
+      )
+    ).toEqual([V2_REPORT_RUN_ID]);
+  });
+
+  test('given two runs of one report then each is read at its own run and kept apart', async () => {
+    // Given: the report answers the run each read names
+    stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: (url: URL) =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({ run: v2EconomyRun({ id: url.searchParams.get('run_id')! }) })
+          )
+        ),
+    });
+    const queryClient = testQueryClient();
+
+    // When
+    const { result } = renderHook(
+      () => ({
+        firstRun: useV2Report('us', V2_ECONOMY_REPORT_ID, { runId: V2_REPORT_RUN_ID }),
+        otherRun: useV2Report('us', V2_ECONOMY_REPORT_ID, { runId: V2_OTHER_REPORT_RUN_ID }),
+      }),
+      { wrapper: wrapperFor(undefined, null, queryClient) }
+    );
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.otherRun.report?.run?.id).toBe(V2_OTHER_REPORT_RUN_ID)
+    );
+    expect(result.current.firstRun.report?.run?.id).toBe(V2_REPORT_RUN_ID);
   });
 
   test('given a budget-window report then it is read as one, not taken for a missing report', async () => {
@@ -789,7 +841,7 @@ describe('trying failed v2 reports again', () => {
     // Then: the read failed, but the window keeps what it read
     await waitFor(() =>
       expect(
-        queryClient.getQueryState(['v2-report', 'us', V2_BUDGET_WINDOW_REPORT_ID])?.status
+        queryClient.getQueryState(['v2-report', 'us', V2_BUDGET_WINDOW_REPORT_ID, null])?.status
       ).toBe('error')
     );
     expect(reads).toBe(2);

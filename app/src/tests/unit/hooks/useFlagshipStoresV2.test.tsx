@@ -1,11 +1,11 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiV2ReformStore } from '@/api/reformStore';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useReformStore, useReportRecordQuery } from '@/hooks/useFlagshipStores';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { v2PolicyKey } from '@/libs/queryKeys';
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
@@ -15,13 +15,16 @@ import {
   TEST_TAX_BENEFIT_MODEL_ID as V2_MODEL_ID,
   TEST_POLICYENGINE_VERSION as V2_POLICYENGINE_VERSION,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf, requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
   ASSOCIATION_IDS,
+  errorResponse,
   itemResponse,
   okResponse,
   pageResponse,
   policyItem,
+  reportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
 import {
   AuthTestProvider,
@@ -273,5 +276,28 @@ describe('useReformStore with v3 on the v2 routes', () => {
       },
     ]);
     expect(second[0].parameters).toEqual(first[0].parameters);
+  });
+});
+
+describe('useReportRecordQuery with an account on the v2 routes', () => {
+  test("given a v2 report's ID as the link then no row is looked up by the report it names", async () => {
+    // Given: no row has that ID, and one of the account's rows names that report
+    fetchMock.mockImplementation(async (input: unknown) =>
+      publicApiPath(input) === `/v2/user-reports/${V2_ECONOMY_REPORT_ID}`
+        ? errorResponse(404, 'Not found')
+        : pageResponse([reportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })])
+    );
+
+    // When
+    const { result } = renderHook(() => useReportRecordQuery(V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    });
+
+    // Then: with an account a link is a row's ID, never a report's
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
+    expect(
+      fetchMock.mock.calls.filter(([input]) => publicApiPath(input) === '/v2/user-reports')
+    ).toHaveLength(0);
   });
 });

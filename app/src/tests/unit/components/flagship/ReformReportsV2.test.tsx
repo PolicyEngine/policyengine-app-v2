@@ -10,6 +10,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_ECONOMY_REPORT_ID,
+  V2_REPORT_RUN_ID,
   V2_SAVED_BASELINE_POLICY_ID,
   v2EconomyReport,
   v2EconomyRun,
@@ -95,6 +96,21 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(mockPush).toHaveBeenCalledWith('/us/report/44444444-4444-4444-8444-444444444444');
+  });
+
+  test('given a v2 report kept only in this browser then View results opens the report at its run', async () => {
+    // Given: a browser record, which names the report and the run it calculated
+    const user = userEvent.setup();
+    stubSummary({ ...v2EconomyReport(), result: undefined });
+    renderReports([v2Record({ id: 'lfr-browser-record', reportRunId: V2_REPORT_RUN_ID })]);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /view results/i }));
+
+    // Then
+    expect(mockPush).toHaveBeenCalledWith(
+      `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+    );
   });
 
   test('given a failed v2 report then its row says it failed', async () => {

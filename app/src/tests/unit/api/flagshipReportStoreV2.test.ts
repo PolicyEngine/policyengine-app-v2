@@ -8,12 +8,14 @@ import {
   parseSharedReportItem,
   provisionsToWire,
   reportLink,
+  reportPath,
   type NewFlagshipReport,
 } from '@/api/flagshipReportStore';
 import { unwrapReport } from '@/libs/flagship/reportSchema';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_ECONOMY_REPORT_ID,
+  V2_REPORT_RUN_ID,
   V2_SECOND_YEAR_REPORT_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
@@ -106,18 +108,61 @@ describe('ApiV2FlagshipReportStore', () => {
       year: '2026',
     });
 
-    // Then: API v2 refuses a row naming both, so the v1 report is cleared
+    // Then: API v2 refuses a row naming both, so the v1 report is cleared,
+    // and the row names no run of the new report until one is given
     const call = fetchCall(fetchMock);
     expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({
       report_id: V2_ECONOMY_REPORT_ID,
       legacy_report_id: null,
+      report_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
       provisions: provisionsToWire(newV2Report.provisions),
     });
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
+  test('given a run on the v2 routes with its run then the new row names the report and that run', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ report_run_id: V2_REPORT_RUN_ID }), 201)
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.create({ ...newV2Report, reportRunId: V2_REPORT_RUN_ID });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      report_run_id: V2_REPORT_RUN_ID,
+    });
+    expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test("given a saved report moved onto a v2 report's run then the update names the report and that run", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ report_run_id: V2_REPORT_RUN_ID })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      legacy_report_id: null,
+      report_run_id: V2_REPORT_RUN_ID,
+    });
+    expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
 
   test("given a saved report moved onto a budget window then the row names it with the window's size", async () => {
@@ -310,11 +355,13 @@ describe('reportLink and findReportRecordByLink', () => {
     const store = new LocalStorageFlagshipReportStore();
     const record = await store.create(newV2Report);
 
-    await expect(findReportRecordByLink(store, V2_ECONOMY_REPORT_ID)).resolves.toEqual(record);
+    await expect(
+      findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, { isAccount: false })
+    ).resolves.toEqual(record);
   });
 
-  test("given a v2 report's ID and an account then the row naming it is found when no row has that ID", async () => {
-    // Given
+  test("given a v2 report's ID and an account then only a row with that ID is looked up, never a row naming that report", async () => {
+    // Given: no row has the ID, and a row names the report
     const { fetchMock, context } = createTestApiContext();
     fetchMock
       .mockResolvedValueOnce(errorResponse(404, 'Not found'))
@@ -322,10 +369,12 @@ describe('reportLink and findReportRecordByLink', () => {
     const store = new ApiV2FlagshipReportStore(context);
 
     // When
-    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID);
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, { isAccount: true });
 
-    // Then
-    expect(record?.id).toBe(ASSOCIATION_IDS.REPORT);
+    // Then: a link with an account is a row's ID, never a report's
+    expect(record).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchCall(fetchMock).path).toBe(`/v2/user-reports/${V2_ECONOMY_REPORT_ID}`);
   });
 
   test('given the v1 account store and a UUID no row has then nothing else is asked', async () => {
@@ -335,7 +384,7 @@ describe('reportLink and findReportRecordByLink', () => {
     const store = new ApiFlagshipReportStore(context);
 
     // When
-    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID);
+    const record = await findReportRecordByLink(store, V2_ECONOMY_REPORT_ID, { isAccount: true });
 
     // Then
     expect(record).toBeNull();
@@ -343,7 +392,62 @@ describe('reportLink and findReportRecordByLink', () => {
   });
 });
 
+describe('reportPath', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  test("given an account row then its page path is the row's ID", () => {
+    const row = unwrapReport(
+      parseSharedReportItem(
+        sharedReportItem({
+          report_id: V2_ECONOMY_REPORT_ID,
+          report_run_id: V2_REPORT_RUN_ID,
+          legacy_report_id: null,
+        })
+      )
+    );
+
+    expect(reportPath('us', row)).toBe(`/us/report/${ASSOCIATION_IDS.REPORT}`);
+  });
+
+  test('given a browser record of a v2 report then its page path is the report with its run', async () => {
+    const record = await new LocalStorageFlagshipReportStore().create({
+      ...newV2Report,
+      reportRunId: V2_REPORT_RUN_ID,
+    });
+
+    expect(reportPath('us', record)).toBe(
+      `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+    );
+  });
+
+  test('given a browser record of a v1 report then its page path is the v1 number', async () => {
+    const record = await new LocalStorageFlagshipReportStore().create({
+      ...newV2Report,
+      apiReportId: '4512',
+      reportId: undefined,
+    });
+
+    expect(reportPath('us', record)).toBe('/us/report/4512');
+  });
+});
+
 describe('parseSharedReportItem', () => {
+  test('given a shared report with its current run then the record names that run', () => {
+    const record = unwrapReport(
+      parseSharedReportItem(
+        sharedReportItem({
+          report_id: V2_ECONOMY_REPORT_ID,
+          report_run_id: V2_REPORT_RUN_ID,
+          legacy_report_id: null,
+        })
+      )
+    );
+
+    expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
   test('given a shared report of a v2 report then the record names it', () => {
     const record = unwrapReport(
       parseSharedReportItem(
