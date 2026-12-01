@@ -719,12 +719,14 @@ async function runV2FlagshipReport(
   };
 
   // A saved report moved onto this run (a transfer) keeps its record and
-  // its account link, now naming the v2 report and no v1 report.
+  // its account link, now naming the v2 report and no v1 report, with
+  // this run's window (shortened to the years the model covers, or none).
   const repointed = {
     apiReportId: null,
     reportId: report.id,
     provisions,
     year: String(year),
+    budgetWindowYears: budgetWindow?.windowSize ?? null,
   };
   let link = report.id;
   if (accountReportStore) {

@@ -29,6 +29,7 @@ import { useV2BudgetWindow, useV2Report, useV2WindowYearEconomies } from '@/hook
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
+import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import {
   isUntitledReform,
@@ -314,7 +315,10 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           compact
           title={`Could not calculate ${reportYearLabel(shownYear, countryId)}`}
           description={yearEconomy.message}
-          onRetry={yearEconomy.retry}
+          // As for the first year: only a failure trying again may fix.
+          onRetry={
+            describeCalculationError(yearEconomy.message).retryable ? yearEconomy.retry : undefined
+          }
         />
       ) : (
         <RunProgress

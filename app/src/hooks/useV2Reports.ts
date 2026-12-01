@@ -1,5 +1,10 @@
-import { useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
@@ -22,6 +27,7 @@ import {
 import { isV2ApiError } from '@/api/v2UserClient';
 import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
+import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { comparisonReports, type V2Comparison } from '@/libs/flagship/comparisonReports';
 
 /** How often a running economy report is read again. */
@@ -170,12 +176,15 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
  * shows. An answer naming another report (one whose key changed, say on
  * a dataset another release made the default) is not the page's window,
  * so the failure still shows, as it does when the submission fails,
- * which is not sent again. A window that could not be read is read again.
+ * which is not sent again. A window that failed for a reason trying
+ * again cannot fix (describeCalculationError), or could not be read, is
+ * read again instead. One submission at a time, from whichever view asks.
  *
  * `isFetching` is true only while trying again, or reading a window
  * nothing has been read of: the views show those as calculating, and a
  * failed window read again while its started years finish (see
- * isV2ReportCalculating) still shows its failure.
+ * isV2ReportCalculating) still shows its failure. `isError` holds only
+ * while nothing has been read: a window read before keeps what was read.
  */
 export function useV2BudgetWindow(
   countryId: string,
@@ -183,7 +192,14 @@ export function useV2BudgetWindow(
   { enabled }: { enabled: boolean }
 ) {
   const queryClient = useQueryClient();
-  const [submitting, setSubmitting] = useState(false);
+  const submissionKey = ['v2-budget-window-submission', countryId, windowReportId] as const;
+  const submitting = useIsMutating({ mutationKey: submissionKey }) > 0;
+  const submission = useMutation({
+    mutationKey: submissionKey,
+    // Only the request: the submission's second argument is its own API client.
+    mutationFn: (request: Parameters<typeof submitV2BudgetWindowReport>[0]) =>
+      submitV2BudgetWindowReport(request),
+  });
   const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
     ...v2ReportQuery(countryId, windowReportId ?? ''),
     enabled: enabled && !!windowReportId,
@@ -193,15 +209,20 @@ export function useV2BudgetWindow(
     const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '');
     const report = queryClient.getQueryData<V2ReportItem>(queryKey);
     const request =
-      report?.kind === 'budget_window' && report.status === 'failed'
+      report?.kind === 'budget_window' &&
+      report.status === 'failed' &&
+      describeCalculationError(report.run?.error_message).retryable
         ? budgetWindowRequest(report)
         : undefined;
     if (!request) {
       return query.refetch();
     }
-    setSubmitting(true);
+    if (queryClient.isMutating({ mutationKey: submissionKey }) > 0) {
+      // Another view is trying again already.
+      return undefined;
+    }
     try {
-      const submitted = await submitV2BudgetWindowReport(request);
+      const submitted = await submission.mutateAsync(request);
       if (submitted.id === windowReportId) {
         // A read under way would answer the failed run over the new one.
         await queryClient.cancelQueries({ queryKey });
@@ -211,13 +232,12 @@ export function useV2BudgetWindow(
     } catch {
       // The failed window still shows, with its retry.
       return undefined;
-    } finally {
-      setSubmitting(false);
     }
   };
   return {
     ...query,
     isFetching: submitting || (query.isFetching && query.data === undefined),
+    isError: query.isError && query.data === undefined,
     refetch,
   };
 }

@@ -84,7 +84,10 @@ export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 
  * account row reads it from its v1 report.
  */
 export type FlagshipReportUpdates = Partial<
-  Pick<FlagshipReportRecord, 'apiReportId' | 'reportId' | 'provisions' | 'year'>
+  Pick<
+    FlagshipReportRecord,
+    'apiReportId' | 'reportId' | 'provisions' | 'year' | 'budgetWindowYears'
+  >
 >;
 
 /** Newest first. */
@@ -472,6 +475,10 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     if (updates.provisions !== undefined) {
       body.provisions = provisionsToWire(updates.provisions);
+    }
+    // API v2 refuses a row whose window size is not the named report's.
+    if (updates.budgetWindowYears !== undefined) {
+      body.budget_window_years = updates.budgetWindowYears;
     }
     return recordFromItem(await this.routes.patch(id, body));
   }
