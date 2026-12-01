@@ -416,6 +416,29 @@ describe('useV2WindowYearEconomies', () => {
     });
   });
 
+  test('given a finished year whose result is still being read then it has no start time', () => {
+    // Given: the year finished long ago; its result is not read yet
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => new Promise<Response>(() => {}),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window: v2FinishedBudgetWindowReport(),
+          years: ['2027'],
+          retryWindow: vi.fn(),
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then: its bar, shown while the result loads, starts at 0, not at the year's start
+    expect(result.current['2027']).toMatchObject({ status: 'pending', queued: false });
+    expect(result.current['2027']?.startedAt).toBeUndefined();
+  });
+
   test("given a failed year then it shows that year's error, reads nothing, and trying again retries the window", async () => {
     // Given
     const fetchStub = stubPublicApiFetch();
