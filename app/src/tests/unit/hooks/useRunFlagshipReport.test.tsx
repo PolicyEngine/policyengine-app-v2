@@ -245,9 +245,11 @@ describe('useRunFlagshipReport', () => {
       expect(cached(savedReportQueryKeys.shared)).toContainEqual(
         expect.objectContaining({ record: expect.objectContaining({ id: SAVED_V2_ROW.id }) })
       );
-      expect(cached(savedReportQueryKeys.record)).toContainEqual(
-        expect.objectContaining({ id: SAVED_V2_ROW.id })
-      );
+      // Under the key the page's record lookup reads: the session's scope, then the link.
+      expect(queryClient.getQueriesData({ queryKey: savedReportQueryKeys.record })).toContainEqual([
+        [...savedReportQueryKeys.record, expect.any(String), SAVED_V2_ROW.id],
+        expect.objectContaining({ id: SAVED_V2_ROW.id }),
+      ]);
       expect(queryClient.getQueryData(v2PolicyKey('us', RUN_V2_POLICY.id))).toEqual(RUN_V2_POLICY);
     });
   });

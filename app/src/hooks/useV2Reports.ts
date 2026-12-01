@@ -1,4 +1,5 @@
 import {
+  focusManager,
   useIsMutating,
   useMutation,
   useQueries,
@@ -86,6 +87,17 @@ const retryUnlessRefused = (allowed: number) => (failureCount: number, error: Er
 /** A few retries for a failed read; none for a report that is not there. */
 const retryUnlessMissing = (failureCount: number, error: unknown) =>
   !isMissing(error) && failureCount < 3;
+/**
+ * A read repeated while a report calculates is tried again only while the
+ * tab is shown. TanStack Query holds a retry until a hidden tab is shown
+ * again, and the scheduled reads would wait on it; the next scheduled read
+ * tries again instead, as API v1's repeated reads do. A tab shown again
+ * reads a failed query at once.
+ */
+const retryWhileShown =
+  (retry: (failureCount: number, error: Error) => boolean) =>
+  (failureCount: number, error: Error) =>
+    focusManager.isFocused() && retry(failureCount, error);
 
 const pollWhileRunning =
   (intervalMs: number) =>
@@ -129,7 +141,7 @@ const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: num
   // Read again while the tab is hidden too, so the page is current when
   // the reader comes back, as the API v1 reads are.
   refetchIntervalInBackground: true,
-  retry: retryUnlessMissing,
+  retry: retryWhileShown(retryUnlessMissing),
   staleTime: 30_000,
 });
 
@@ -254,6 +266,12 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   /** Reads the year again, or tries the window again; answers when done. */
   retry: () => unknown;
   /**
+   * When the year's run started calculating (epoch ms): the window makes
+   * every year's run at once, so not when it was made. None while it
+   * waits for a slot.
+   */
+  startedAt?: number;
+  /**
    * The year's run waits for one of the window's calculation slots (a
    * window calculates a few of its years at a time); it has no start time
    * yet.
@@ -375,9 +393,11 @@ export function useV2ReportYearEconomies({
       staleTime: Infinity,
       // Only a read is tried again: a failed submission may have reached
       // the API, and a second one would make a second report.
-      retry: (failureCount: number, error: Error) =>
-        !!comparisonReports.year(comparison, Number(year)) &&
-        retryUnlessRefused(1)(failureCount, error),
+      retry: retryWhileShown(
+        (failureCount: number, error: Error) =>
+          !!comparisonReports.year(comparison, Number(year)) &&
+          retryUnlessRefused(1)(failureCount, error)
+      ),
     })),
   });
   return Object.fromEntries(
