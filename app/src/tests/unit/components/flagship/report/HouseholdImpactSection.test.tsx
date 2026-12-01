@@ -541,7 +541,7 @@ describe('HouseholdImpactSection', () => {
     });
   });
 
-  test('given a calculation with SPM provenance then its methodology shows under the result', async () => {
+  test('given a calculation with SPM settings then no SPM methodology shows under the result', async () => {
     const user = userEvent.setup();
     mockCalculationProvenance.mockReturnValue({
       spm_config: NATIONAL_SPM_CONFIG,
@@ -552,41 +552,11 @@ describe('HouseholdImpactSection', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    const methodology = within(result).getByRole('region', {
-      name: 'SPM point calculation methodology',
-    });
-    expect(methodology).toHaveTextContent('Baseline · Point calculation · National thresholds');
-    expect(methodology).toHaveTextContent('Reform · Point calculation · National thresholds');
-  });
-
-  test('given the same policy as baseline and reform then its one calculation shows its methodology once', async () => {
-    const user = userEvent.setup();
-    mockCalculationProvenance.mockReturnValue({
-      spm_config: NATIONAL_SPM_CONFIG,
-      spm_provenance: SPM_RECEIPT,
-    });
-    renderSection({ reformPolicyId: BASELINE_POLICY_ID });
-
-    await user.click(screen.getByRole('button', { name: 'Calculate' }));
-
-    const result = await screen.findByRole('region', { name: 'Household impact' });
-    const methodology = within(result).getByRole('region', {
-      name: 'SPM point calculation methodology',
-    });
-    expect(methodology).toHaveTextContent('Baseline · Point calculation · National thresholds');
-    expect(methodology).not.toHaveTextContent('Reform ·');
-  });
-
-  test('given a calculation without SPM provenance then no methodology shows', async () => {
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(screen.getByRole('button', { name: 'Calculate' }));
-
-    const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(
-      within(result).queryByRole('region', { name: 'SPM point calculation methodology' })
-    ).not.toBeInTheDocument();
+    const pointMethodology = () =>
+      within(result).queryByRole('region', { name: 'SPM point calculation methodology' });
+    expect(pointMethodology()).not.toBeInTheDocument();
+    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+    expect(pointMethodology()).not.toBeInTheDocument();
   });
 
   test('given Calculate then the run shows its progress, then the change in net income', async () => {
