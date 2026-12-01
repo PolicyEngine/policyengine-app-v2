@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { renderWithCountry, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useAppLocation } from '@/contexts/LocationContext';
@@ -23,11 +24,15 @@ vi.mock('@/components/flagship/explore/PlaceMap', () => ({
     onSelectDistrict,
     rows,
     legend,
+    allDistricts,
+    controls,
   }: {
     onSelect: (code: string | null) => void;
     onSelectDistrict: (id: string) => void;
     rows: unknown[];
     legend?: { low: string; high: string };
+    allDistricts: boolean;
+    controls?: ReactNode;
   }) => (
     <>
       <button type="button" onClick={() => onSelect('OH')}>
@@ -37,6 +42,8 @@ vi.mock('@/components/flagship/explore/PlaceMap', () => ({
         Map: OH-09
       </button>
       {legend && <output aria-label="Legend">{`${legend.low} to ${legend.high}`}</output>}
+      <output aria-label="Map shows">{allDistricts ? 'every district' : 'states'}</output>
+      {controls}
     </>
   ),
 }));
@@ -170,36 +177,98 @@ describe('ExplorePage', () => {
     const user = userEvent.setup();
     renderPage('/us/explore?region=state/oh');
 
-    await user.click(await screen.findByTitle('Change the measure'));
-    await user.click(await screen.findByRole('menuitemradio', { name: 'Children' }));
+    await user.click(await screen.findByRole('radio', { name: 'Children' }));
 
     expect(
-      screen.getByRole('button', { name: 'of children are in poverty (SPM)' })
+      screen.getByRole('heading', { name: /of children are in poverty \(SPM\)$/, level: 1 })
     ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Children' })).toBeChecked();
     expect(screen.getByLabelText('Location')).toHaveTextContent(
       '/us/explore?metric=child_poverty&region=state/oh'
     );
     expect(screen.getByText(/of children are in poverty/)).toBeInTheDocument();
   });
 
-  test('given the measure menu then every measure is there, and none is marked as hidden', async () => {
+  test('given the topic tabs then each topic shows its measures as chips, with short names', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByTitle('Change the measure'));
+    expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
+      'Poverty',
+      'Income',
+      'Inequality',
+      'Benefits',
+      'Taxes',
+    ]);
+    expect(screen.getByRole('tab', { name: 'Poverty' })).toHaveAttribute('aria-selected', 'true');
+    const chips = () =>
+      within(screen.getByRole('radiogroup', { name: /measures$/ }))
+        .getAllByRole('radio')
+        .map((chip) => chip.textContent);
+    expect(chips()).toEqual(['All people', 'Children', 'Seniors', 'Deep poverty']);
 
-    for (const name of [
-      'Seniors',
-      'Top 1% share',
+    // A topic opens on its first measure.
+    await user.click(screen.getByRole('tab', { name: 'Benefits' }));
+    expect(screen.getByLabelText('Location')).toHaveTextContent('metric=receipt_snap');
+    expect(chips()).toEqual([
+      'SNAP',
+      'Medicaid',
+      'EITC',
+      'Child Tax Credit',
+      'ACA premium tax credit',
       'SSI',
-      'TANF',
+      'School meals',
       'WIC',
-      'ACA premium tax credits',
-    ]) {
-      expect(await screen.findByRole('menuitemradio', { name })).toBeInTheDocument();
-    }
-    expect(screen.queryByText('Not shown yet')).not.toBeInTheDocument();
-    expect(screen.queryByText('US only')).not.toBeInTheDocument();
+      'TANF',
+      'Social Security',
+    ]);
+
+    await user.click(screen.getByRole('tab', { name: 'Inequality' }));
+    expect(chips()).toEqual(['Gini index', 'Top 10% share', 'Top 1% share']);
+    // The headline's measure is plain text: no menu opens from it.
+    expect(screen.queryByTitle('Change the measure')).not.toBeInTheDocument();
+  });
+
+  test('given the arrow keys on the chips then the next measure is chosen', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    (await screen.findByRole('radio', { name: 'All people' })).focus();
+    await user.keyboard('{ArrowRight}');
+
+    expect(screen.getByRole('radio', { name: 'Children' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Children' })).toHaveFocus();
+    expect(screen.getByLabelText('Location')).toHaveTextContent('metric=child_poverty');
+  });
+
+  test('given the Districts switch then the map shows every district, with the same link', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByLabelText('Map shows')).toHaveTextContent('states');
+    await user.click(screen.getByRole('radio', { name: 'Districts' }));
+
+    expect(screen.getByLabelText('Map shows')).toHaveTextContent('every district');
+    expect(screen.getByRole('radio', { name: 'Districts' })).toBeChecked();
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/us/explore');
+
+    await user.click(screen.getByRole('radio', { name: 'States' }));
+    expect(screen.getByLabelText('Map shows')).toHaveTextContent('states');
+  });
+
+  test('given a measure with no district figures then Districts is off and says why', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('radio', { name: 'Districts' }));
+    // SNAP has no district value in the fixture.
+    await user.click(screen.getByRole('tab', { name: 'Benefits' }));
+
+    const districts = screen.getByRole('radio', { name: 'Districts' });
+    expect(districts).toHaveAttribute('aria-disabled', 'true');
+    expect(districts).toHaveAttribute('title', 'No district figures for this measure');
+    expect(screen.getByRole('radio', { name: 'States' })).toBeChecked();
+    expect(screen.getByLabelText('Map shows')).toHaveTextContent('states');
   });
 
   test('given a measure with a known gap then the state shows its value and the note links the issue', async () => {
@@ -241,8 +310,7 @@ describe('ExplorePage', () => {
     const user = userEvent.setup();
     renderPage('/us/explore?region=state/oh');
 
-    await user.click(await screen.findByTitle('Change the measure'));
-    await user.click(await screen.findByRole('menuitemradio', { name: 'SNAP' }));
+    await user.click(await screen.findByRole('tab', { name: 'Benefits' }));
 
     expect(screen.getByLabelText('Location')).toHaveTextContent('metric=receipt_snap');
     expect(screen.getByRole('region', { name: 'Reach of each program' })).toBeInTheDocument();

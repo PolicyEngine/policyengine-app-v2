@@ -17,6 +17,15 @@ export const THEMES: { key: ExploreTheme; label: string }[] = [
   { key: 'benefits', label: 'Benefits and credits' },
 ];
 
+/** The topic tabs over the measures, in the order the page shows them, with short names. */
+export const TOPICS: { key: ExploreTheme; label: string }[] = [
+  { key: 'poverty', label: 'Poverty' },
+  { key: 'income', label: 'Income' },
+  { key: 'inequality', label: 'Inequality' },
+  { key: 'benefits', label: 'Benefits' },
+  { key: 'taxes', label: 'Taxes' },
+];
+
 /** A known gap in a figure, in one line, with the issues or pull requests that track it. */
 export interface KnownGap {
   text: string;
@@ -28,6 +37,8 @@ export interface ExploreMetric {
   theme: ExploreTheme;
   /** The selector, legend and card label: "Child poverty". */
   label: string;
+  /** The name on the measure's chip, where the label does not stand alone: "EITC". */
+  chip?: string;
   /** What the big number is, after it: "of children are in poverty (SPM)". */
   valueLabel: string;
   format: (value: number) => string;
@@ -146,9 +157,10 @@ function receipt(
     who?: string;
     caveat?: string;
     gaps?: KnownGap[];
+    chip?: string;
   } = {}
 ): ExploreMetric {
-  const { who, caveat, gaps } = options;
+  const { who, caveat, gaps, chip } = options;
   const verb = unit === 'tax unit' ? 'claim' : 'receive';
   const units = unitPlural(unit);
   return {
@@ -164,6 +176,7 @@ function receipt(
         : unit === 'household' || unit === 'family'
           ? 'spm_units'
           : 'people',
+    ...(chip ? { chip } : {}),
     ...(caveat ? { caveat } : {}),
     ...(gaps ? { gaps } : {}),
     definition: `Share of ${units} that ${verb} ${label} in the year, as PolicyEngine computes it from the program's rules.${unit === 'household' || unit === 'family' ? ` ${SPM_UNIT_NOTE}` : ''}${who ? ` ${who}` : ''}`,
@@ -347,11 +360,13 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
   },
   receipt('receipt_snap', 'recipients_snap', 'SNAP', 'household'),
   receipt('receipt_medicaid', 'recipients_medicaid', 'Medicaid', 'person'),
-  receipt('receipt_eitc', 'recipients_eitc', 'the EITC', 'tax unit'),
+  receipt('receipt_eitc', 'recipients_eitc', 'the EITC', 'tax unit', { chip: 'EITC' }),
   receipt('receipt_ctc', 'recipients_ctc', 'the Child Tax Credit', 'tax unit', {
+    chip: 'Child Tax Credit',
     caveat: 'Higher than the IRS count of returns, which leaves out some claims.',
   }),
   receipt('receipt_aca_ptc', 'recipients_aca_ptc', 'ACA premium tax credits', 'person', {
+    chip: 'ACA premium tax credit',
     who: 'It counts eligible people in a tax unit that takes up the credit and gets more than $0. CMS counts plan selections with advance credits at open enrollment.',
     caveat: 'About half of the CMS count of enrollees with credits.',
     gaps: [
@@ -377,6 +392,7 @@ export const EXPLORE_METRICS: ExploreMetric[] = [
     'free or reduced-price school meals',
     'school-age child',
     {
+      chip: 'School meals',
       who: 'It counts children aged 5 to 17 in a family that qualifies. USDA counts lunches served on an average school day, so its count is lower.',
       gaps: [
         {
@@ -427,6 +443,11 @@ export const DEFAULT_METRIC = EXPLORE_METRICS[0];
 
 export function exploreMetric(key: string | null | undefined): ExploreMetric {
   return EXPLORE_METRICS.find((metric) => metric.key === key) ?? DEFAULT_METRIC;
+}
+
+/** The measure's name on its chip: short, with no leading "the". */
+export function chipLabel(metric: ExploreMetric): string {
+  return metric.chip ?? metric.label;
 }
 
 export function themeMetrics(theme: ExploreTheme): ExploreMetric[] {

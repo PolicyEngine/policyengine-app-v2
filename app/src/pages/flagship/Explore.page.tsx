@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import MapLevelSwitch, { type MapLevel } from '@/components/flagship/explore/MapLevelSwitch';
+import MeasurePicker from '@/components/flagship/explore/MeasurePicker';
 import MeasureSentence from '@/components/flagship/explore/MeasureSentence';
 import type { MapRow } from '@/components/flagship/explore/PlaceMap';
 import PlaceMargin from '@/components/flagship/explore/PlaceMargin';
@@ -52,7 +54,7 @@ const linkButton = {
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
 /** The room the header takes over the map on a wide page; the map and its labels keep out of it. */
-const HEADER_BOX = { width: 940, height: 110 };
+const HEADER_BOX = { width: 940, height: 180 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
 /** The place as the headline names it: "the United States", "the District of Columbia", "Ohio". */
@@ -177,6 +179,10 @@ interface MapAndSkylineProps {
   legend?: { low: string; high: string };
   selected: string | null;
   selectedDistrict: string | null;
+  /** True where the map shows every district. */
+  allDistricts: boolean;
+  /** The States | Districts switch. */
+  controls: ReactNode;
   wide: boolean;
   onSelect: (code: string | null) => void;
   onSelectDistrict: (id: string) => void;
@@ -194,6 +200,8 @@ function MapAndSkyline({
   legend,
   selected,
   selectedDistrict,
+  allDistricts,
+  controls,
   wide,
   onSelect,
   onSelectDistrict,
@@ -211,6 +219,8 @@ function MapAndSkyline({
             districtRows={districtRows}
             selected={selected}
             selectedDistrict={selectedDistrict}
+            allDistricts={allDistricts}
+            controls={controls}
             hot={hot}
             legend={legend}
             clearRight={wide ? MARGIN_WIDTH : 0}
@@ -269,6 +279,8 @@ function ExploreView({
 }: ExploreViewProps) {
   const metric = exploreMetric(metricKey);
   const wide = useMediaQuery(WIDE_QUERY);
+  /** What the map shows at the country's level. The camera and the measure do not follow it. */
+  const [mapLevel, setMapLevel] = useState<MapLevel>('states');
   const place = region;
   const level = regionLevel(place);
   // The view of the map follows the state: a district shows inside its state.
@@ -306,6 +318,8 @@ function ExploreView({
       })),
     [file, scale, metric]
   );
+  // A measure with no district figures keeps the map on the states.
+  const hasDistricts = districtRows.length > 0;
   const legend = useMemo(
     () =>
       ranked.length > 0
@@ -415,8 +429,8 @@ function ExploreView({
         place={sentencePlace(level, placeName)}
         metric={metric}
         value={shown ? metric.format(value) : undefined}
-        onChange={setMetric}
       />
+      <MeasurePicker metric={metric} onChange={setMetric} />
     </header>
   );
 
@@ -453,6 +467,14 @@ function ExploreView({
         legend={legend}
         selected={selected}
         selectedDistrict={districtIdOf(place)}
+        allDistricts={mapLevel === 'districts' && hasDistricts}
+        controls={
+          <MapLevelSwitch
+            level={hasDistricts ? mapLevel : 'states'}
+            districtsOff={hasDistricts ? undefined : 'No district figures for this measure'}
+            onChange={setMapLevel}
+          />
+        }
         wide={wide}
         onSelect={selectState}
         onSelectDistrict={selectDistrict}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconFocusCentered, IconHandFinger, IconMouse, IconRotate3d } from '@tabler/icons-react';
 import { geoAlbersUsa, geoPath, type GeoProjection } from 'd3-geo';
 import * as THREE from 'three';
@@ -29,6 +29,10 @@ interface PlaceMapProps {
   selected: string | null;
   /** The chosen district's id, or null. */
   selectedDistrict: string | null;
+  /** True where the map shows every district, not only the chosen state's. */
+  allDistricts: boolean;
+  /** The page's own controls for the map; they stand beside the legend. */
+  controls?: ReactNode;
   /** The state under the pointer, here or in the skyline. */
   hot: string | null;
   /** The formatted values at the two ends of the color scale. */
@@ -77,9 +81,6 @@ const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
 const HOVER_MS = 160;
 const COLOR_MS = 140;
 const REVEAL_MS = 260;
-/** Districts fade in between these zooms, as multiples of the opening view. */
-const DISTRICTS_FROM = 1.9;
-const DISTRICTS_FULL = 2.7;
 /** How much brighter the place under the pointer is. */
 const LIT = 0.16;
 /**
@@ -335,8 +336,8 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 /
  * The Explore page's map: the country flat on a table, each state as
  * dark as its value, seen almost from above. A drag turns and tilts it
  * and the wheel zooms to the point under the pointer. The camera glides
- * to a chosen state, which shows its districts; a zoom shows every
- * district. The map carries no value labels: the colors and the legend
+ * to a chosen state, which shows its districts; the page's switch shows
+ * every district. The map carries no value labels: the colors and the legend
  * do that work, and the place under the pointer shows its name and its
  * value. The page's skyline lists the same values for keyboards and
  * screen readers, and stands in where the browser has no WebGL.
@@ -348,6 +349,8 @@ export default function PlaceMap({
   districtRows,
   selected,
   selectedDistrict,
+  allDistricts,
+  controls: pageControls,
   hot,
   legend,
   clearRight,
@@ -377,6 +380,7 @@ export default function PlaceMap({
     info,
     selected,
     selectedDistrict,
+    allDistricts,
     hot,
     compact,
     clearRight,
@@ -391,6 +395,7 @@ export default function PlaceMap({
     info,
     selected,
     selectedDistrict,
+    allDistricts,
     hot,
     compact,
     clearRight,
@@ -528,20 +533,10 @@ export default function PlaceMap({
       }
     };
     const distance = () => camera.position.distanceTo(controls.target);
-    /**
-     * How visible a state's districts are. With a state chosen, only that state shows its
-     * districts; with none, a zoom shows the districts of every state.
-     */
-    const zoomShow = () =>
-      live.current.selected
-        ? 0
-        : THREE.MathUtils.clamp(
-            (HOME_DISTANCE / distance() - DISTRICTS_FROM) / (DISTRICTS_FULL - DISTRICTS_FROM),
-            0,
-            1
-          );
-    const showOf = (state: string, byZoom: number) =>
-      Math.max(byZoom, state === revealFor ? reveal : 0);
+    /** 0 to 1: how far every state's districts have faded in, as the page's switch asks. */
+    let every = 0;
+    /** How visible a state's districts are: every state's by the switch, the chosen state's always. */
+    const showOf = (state: string) => Math.max(every, state === revealFor ? reveal : 0);
 
     /** The state and the district under a point of the canvas. The map is flat: the ray meets the ground once. */
     const pick = ([x, y]: [number, number]) => {
@@ -552,7 +547,7 @@ export default function PlaceMap({
       }
       const state = stateMarks.find((mark) => inFootprint(mark.footprint, ground.x, ground.y));
       let district: Mark | undefined;
-      if (state && showOf(state.id, zoomShow()) > 0.5) {
+      if (state && showOf(state.id) > 0.5) {
         district = districtsOf
           .get(state.id)
           ?.marks.find((mark) => inFootprint(mark.footprint, ground.x, ground.y));
@@ -734,6 +729,12 @@ export default function PlaceMap({
         reveal = still ? 1 : Math.min(1, reveal + elapsed / REVEAL_MS);
         stage.awake = Math.max(stage.awake, 2);
       }
+      const wanted = live.current.allDistricts ? 1 : 0;
+      if (every !== wanted) {
+        const step = still ? 1 : elapsed / REVEAL_MS;
+        every = wanted ? Math.min(1, every + step) : Math.max(0, every - step);
+        stage.awake = Math.max(stage.awake, 2);
+      }
 
       // A press is a turn of the map, and a glide moves the country under a still pointer.
       if (pointer && !pressedAt && !glide) {
@@ -757,9 +758,8 @@ export default function PlaceMap({
         stage.awake = Math.max(stage.awake, 2);
       }
 
-      const byZoom = zoomShow();
       for (const [state, { layer }] of districtsOf) {
-        const alpha = showOf(state, byZoom);
+        const alpha = showOf(state);
         layer.mesh.visible = alpha > 0.01;
         layer.lines.visible = alpha > 0.01;
         layer.mesh.material.opacity = alpha;
@@ -1004,7 +1004,7 @@ export default function PlaceMap({
       ) {
         const under = pick([event.offsetX, event.offsetY]);
         const mark = under.district ? marks.get(under.district) : undefined;
-        if (mark && mark.state === live.current.selected) {
+        if (mark && (live.current.allDistricts || mark.state === live.current.selected)) {
           live.current.onSelectDistrict(mark.id);
         } else {
           live.current.onSelect(under.state);
@@ -1074,7 +1074,7 @@ export default function PlaceMap({
 
   useEffect(() => {
     stageRef.current?.wake();
-  }, [hot, info, selectedDistrict]);
+  }, [hot, info, selectedDistrict, allDistricts]);
 
   if (failed) {
     return (
@@ -1189,7 +1189,7 @@ export default function PlaceMap({
             <span
               aria-hidden
               style={{
-                width: compact ? 96 : 132,
+                width: compact ? 56 : 132,
                 height: 8,
                 borderRadius: 4,
                 background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map(mapColor).join(', ')})`,
@@ -1198,11 +1198,15 @@ export default function PlaceMap({
             <span>≥ {legend.high}</span>
           </div>
         )}
+        {pageControls && <div style={{ pointerEvents: 'auto' }}>{pageControls}</div>}
         <p
           role="note"
           aria-hidden={touched}
           style={{
             ...pill,
+            // On a phone the legend and the page's controls fill the row: the hint stands over them.
+            ...(compact ? { position: 'absolute', left: 0, bottom: '100%', marginBottom: 6 } : {}),
+            whiteSpace: 'nowrap',
             gap: spacing.md,
             opacity: touched ? 0 : 1,
             transition: 'opacity 500ms ease-out',
