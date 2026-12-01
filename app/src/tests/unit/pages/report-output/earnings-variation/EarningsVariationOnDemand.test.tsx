@@ -18,10 +18,25 @@ vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
   default: () => <p>Earnings chart</p>,
 }));
 
-/** The variation's variables, and SNAP: calculated by the model, but not in the variation. */
+/**
+ * The variation's variables, and three the model calculates that the
+ * variation lacks: SNAP, an amount, and two that are not numbers.
+ */
 const METADATA_VARIABLES = {
   ...VARIATION_METADATA_VARIABLES,
-  snap: { entity: 'spm_unit', label: 'SNAP', isInputVariable: false },
+  snap: { entity: 'spm_unit', label: 'SNAP', isInputVariable: false, valueType: 'float' },
+  is_snap_eligible: {
+    entity: 'spm_unit',
+    label: 'Eligible for SNAP',
+    isInputVariable: false,
+    valueType: 'bool',
+  },
+  filing_status: {
+    entity: 'tax_unit',
+    label: 'Filing status',
+    isInputVariable: false,
+    valueType: 'Enum',
+  },
 };
 
 function renderSubPage(
@@ -81,6 +96,18 @@ describe('EarningsVariationSubPage with variables calculated when picked', () =>
     // Then
     expect(offered.some((text) => text.includes('SNAP'))).toBe(true);
     expect(offered.some((text) => text.startsWith('Age'))).toBe(false);
+  });
+
+  test('given variables offered before they are calculated then yes-or-no and Enum variables, which cannot be charted, are not offered', async () => {
+    // Given
+    renderSubPage({ offerUncalculatedVariables: true });
+
+    // When
+    const offered = await offeredVariables();
+
+    // Then
+    expect(offered.some((text) => text.startsWith('Eligible for SNAP'))).toBe(false);
+    expect(offered.some((text) => text.startsWith('Filing status'))).toBe(false);
   });
 
   test('given no such offer then a variable the variation lacks is not offered, as before', async () => {

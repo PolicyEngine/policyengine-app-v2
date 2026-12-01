@@ -1,6 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2HouseholdCalculationRequest } from '@/api/v2HouseholdCalculations';
@@ -182,6 +182,10 @@ async function calculatedUnder({ policyId }: V2HouseholdCalculationRequest) {
     : calculationItem();
 }
 
+/** Whether a calculation was asked for SNAP: the variable the tests pick. */
+const asksForSnap = (request: V2HouseholdCalculationRequest) =>
+  request.variables?.includes('snap') ?? false;
+
 /** Picks a variable on the earnings variation page, through its stand-in. */
 async function pickOnEarningsVariation(buttonName: string) {
   const user = userEvent.setup();
@@ -281,6 +285,52 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
       await screen.findByText('Calculating the household across earnings')
     ).toBeInTheDocument();
     expect(screen.queryByText(/Both views use this one calculation/)).not.toBeInTheDocument();
+  });
+
+  test('given a picked variable still calculating then leaving for marginal tax rates and coming back keeps its calculation', async () => {
+    // Given
+    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
+      asksForSnap(request) ? new Promise(() => {}) : calculatedUnder(request)
+    );
+    const { show } = renderBreakdowns('earnings-variation');
+    await pickOnEarningsVariation('Chart SNAP');
+    await screen.findByText('Calculating the household across earnings');
+
+    // When
+    show('marginal-tax-rates');
+    await screen.findByLabelText('Marginal tax rates');
+    show('earnings-variation');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+
+    // Then
+    expect(screen.getByText('Calculating the household across earnings')).toBeInTheDocument();
+    expect(mockCalculate.mock.calls.filter(([request]) => asksForSnap(request))).toHaveLength(2);
+  });
+
+  test('given a picked variable whose calculation fails then the failure names it, and the reader can go back to the chart of net income', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
+      asksForSnap(request)
+        ? Promise.reject(new Error('The simulation service is unavailable.'))
+        : calculatedUnder(request)
+    );
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    expect(await screen.findByText('Could not calculate snap across earnings')).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Chart net income instead' }));
+
+    // Then
+    expect(await screen.findByLabelText('Earnings variation')).toHaveAttribute(
+      'data-charted-variable',
+      'household_net_income'
+    );
   });
 
   test('given one of the household’s own inputs picked then it is charted from the variation, with nothing more calculated', async () => {

@@ -27,6 +27,19 @@ import { errorResponse } from '@/tests/fixtures/api/v2UserMocks';
 
 const READ_BASELINE = readCalculation(V2_CALCULATION_IDS.BASELINE);
 
+/** API v1's refusal of listed variables the model it runs lacks. */
+function unknownVariablesResponse(names: string[]) {
+  return new Response(
+    JSON.stringify({
+      status: 'error',
+      message: `Unknown variables: ${names.join(', ')}`,
+      code: 'unknown_variables',
+      unknown_variables: names,
+    }),
+    { status: 422, headers: { 'Content-Type': 'application/json' } }
+  );
+}
+
 /** The household stored for these tests, calculated under current law. */
 const CURRENT_LAW_REQUEST = {
   countryId: 'us',
@@ -84,6 +97,33 @@ describe('calculateV2Household', () => {
       policy_id: null,
       add_missing_variables: false,
     });
+  });
+
+  test('given listed variables the model API v2 runs lacks then the calculation is submitted again without them', async () => {
+    // Given: the page's model catalog is older than the model API v2 runs
+    const { client, fetchMock } = routedClient({
+      [SUBMIT_CALCULATION]: [
+        () => unknownVariablesResponse(['retired_variable']),
+        () => submittedResponse(runningCalculation()),
+      ],
+      [READ_BASELINE]: () => calculationResponse(calculationItem()),
+    });
+
+    // When
+    const calculation = await calculateV2Household(
+      { ...CURRENT_LAW_REQUEST, variables: ['household_net_income', 'retired_variable'] },
+      { client, wait: noWait }
+    );
+
+    // Then
+    const submissions = await Promise.all(
+      requestsFor(fetchMock, SUBMIT_CALCULATION).map((request) => request.json())
+    );
+    expect(submissions.map((body) => body.variables)).toEqual([
+      ['household_net_income', 'retired_variable'],
+      ['household_net_income'],
+    ]);
+    expect(calculation).toEqual(calculationItem());
   });
 
   test('given a calculation still running then it is read until it succeeds, and returned with its output', async () => {

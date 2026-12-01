@@ -4,12 +4,15 @@ import {
   US_SINGLE_PARENT_V2_BODY,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import type { HouseholdCalculationOutput } from '@/types/calculation/household';
+import type { MetadataState } from '@/types/metadata';
 import {
   buildHouseholdVariationAxes,
   getHouseholdVariationIndexForEarnings,
   getHouseholdVariationMaxEarnings,
   HOUSEHOLD_VARIATION_POINT_COUNT,
   v2EarningsVariationAxes,
+  valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
 
 const YEAR = '2026';
@@ -99,5 +102,56 @@ describe('v2EarningsVariationAxes', () => {
 
     // Then
     expect(axis).toMatchObject({ max: 300_000, index: 1 });
+  });
+});
+
+describe('valueAtOwnEarnings', () => {
+  /** Two household variables: net income, which the household's own calculation holds, and its taxes, which it lacks. */
+  const MARKER_METADATA = {
+    variables: {
+      household_net_income: { entity: 'household', label: 'Net income' },
+      household_tax: { entity: 'household', label: 'Taxes' },
+    },
+    entities: {
+      person: { plural: 'people' },
+      household: { plural: 'households' },
+    },
+  } as unknown as MetadataState;
+
+  /** A household calculated for the Household tab alone: net income, but not its taxes. */
+  const CALCULATED_FOR_THE_TAB = {
+    countryId: 'us',
+    householdData: {
+      people: { you: { age: { [YEAR]: 30 } } },
+      households: {
+        'your household': { members: ['you'], household_net_income: { [YEAR]: 40000 } },
+      },
+    },
+  } as unknown as HouseholdCalculationOutput;
+
+  test("given a household calculated without the charted variable then the value at its own earnings is the variation's nearest point", () => {
+    expect(
+      valueAtOwnEarnings(
+        'household_tax',
+        YEAR,
+        CALCULATED_FOR_THE_TAB,
+        [100, 200, 300],
+        1,
+        MARKER_METADATA
+      )
+    ).toBe(200);
+  });
+
+  test('given a household calculated with the charted variable then the value at its own earnings is its own', () => {
+    expect(
+      valueAtOwnEarnings(
+        'household_net_income',
+        YEAR,
+        CALCULATED_FOR_THE_TAB,
+        [100, 200, 300],
+        1,
+        MARKER_METADATA
+      )
+    ).toBe(40000);
   });
 });
