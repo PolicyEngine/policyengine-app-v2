@@ -65,6 +65,29 @@ function toNumericCalculationValue(
 }
 
 /**
+ * Whether a calculated household holds a variable's value for a year, for
+ * any person or group of the variable's entity. A calculation asked for only
+ * some variables (API v2's `variables`) lacks the rest, which
+ * getValueFromHouseholdCalculationOutput reads as 0.
+ */
+export function householdHoldsVariable(
+  variableName: string,
+  year: string,
+  household: HouseholdCalculationOutput,
+  metadata: MetadataState
+): boolean {
+  const entityPlural = metadata.entities[metadata.variables[variableName]?.entity]?.plural;
+  if (!entityPlural) {
+    return false;
+  }
+  const records = getHouseholdCalculationEntityCollection(household, entityPlural) ?? {};
+  return Object.values(records).some((record) => {
+    const value = getHouseholdCalculationYearValue(record[variableName], year);
+    return value !== undefined && value !== null;
+  });
+}
+
+/**
  * Extracts a value from household-shaped calculation output.
  *
  * This reads computed result data, not editable Household model data and not a

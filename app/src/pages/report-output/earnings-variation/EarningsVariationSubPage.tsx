@@ -26,6 +26,7 @@ import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
+import { normalizeVariableValueType } from '@/utils/variableMetadata';
 import BaselineAndReformChart from './BaselineAndReformChart';
 import BaselineOnlyChart from './BaselineOnlyChart';
 
@@ -51,9 +52,9 @@ interface Props {
   /** Tidy the chart's legend and axis title (the v3 report); the v2 report keeps its own. */
   tidyChart?: boolean;
   /**
-   * Offer every variable the model calculates, not only those the variation
-   * holds, for a variation calculated for a few variables (app v3 on API
-   * v2): the owner calculates a variable when it is picked.
+   * Offer every amount the model calculates, not only the variables the
+   * variation holds, for a variation calculated for a few variables (app v3
+   * on API v2): the owner calculates a variable when it is picked.
    */
   offerUncalculatedVariables?: boolean;
   /** The variable charted, when the page's owner holds it; the page holds its own otherwise. */
@@ -180,9 +181,12 @@ export default function EarningsVariationSubPage({
           return false;
         }
 
-        // A variable not yet calculated is offered when its owner calculates it on demand.
+        // A variable not yet calculated is offered when its owner calculates
+        // it on demand, if the chart can show it: yes-or-no, Enum and text
+        // values cannot be charted (a type the metadata doesn't give is offered).
         if (offerUncalculatedVariables) {
-          return true;
+          const valueType = normalizeVariableValueType(variable.valueType);
+          return valueType === 'float' || valueType === 'int' || valueType === '';
         }
 
         // Check if baseline variation has array values for this variable

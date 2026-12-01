@@ -10,7 +10,13 @@ import type {
   PythonPackageHouseholdVariationAxis,
   PythonPackageHouseholdWithAxes,
 } from '@/models/household/pythonPackageTypes';
+import type { HouseholdCalculationOutput } from '@/types/calculation/household';
+import type { MetadataState } from '@/types/metadata';
 import type { V2HouseholdDocument } from '@/types/v2Households';
+import {
+  getValueFromHouseholdCalculationOutput,
+  householdHoldsVariable,
+} from '@/utils/householdCalculationOutput';
 
 export const HOUSEHOLD_VARIATION_POINT_COUNT = PYTHON_PACKAGE_HOUSEHOLD_VARIATION_POINT_COUNT;
 export type HouseholdVariationAxis = PythonPackageHouseholdVariationAxis;
@@ -24,6 +30,37 @@ export function buildHouseholdVariationEarningsAxis(maxEarnings: number): number
     { length: HOUSEHOLD_VARIATION_POINT_COUNT },
     (_, index) => (index * maxEarnings) / (HOUSEHOLD_VARIATION_POINT_COUNT - 1)
   );
+}
+
+/**
+ * The value a variation chart marks at the household's own earnings: the
+ * household's own calculation's, when it holds the charted variable for the
+ * year, else the variation's at the point nearest those earnings (none past
+ * its last point). On API v2 the household's own calculation holds only the
+ * variables the Household tab reads, so a variable picked on Varying
+ * earnings is usually read from the variation.
+ */
+export function valueAtOwnEarnings(
+  variableName: string,
+  year: string,
+  household: HouseholdCalculationOutput,
+  variationValues: number[],
+  pointIndex: number,
+  metadata: MetadataState
+): number | undefined {
+  if (householdHoldsVariable(variableName, year, household, metadata)) {
+    const ownValue = getValueFromHouseholdCalculationOutput(
+      variableName,
+      year,
+      null,
+      household,
+      metadata
+    );
+    if (typeof ownValue === 'number') {
+      return ownValue;
+    }
+  }
+  return pointIndex < variationValues.length ? variationValues[pointIndex] : undefined;
 }
 
 export function getHouseholdVariationIndexForEarnings(

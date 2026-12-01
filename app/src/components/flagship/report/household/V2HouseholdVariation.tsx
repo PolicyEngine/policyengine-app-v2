@@ -1,8 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useSelector } from 'react-redux';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ErrorState } from '@/components/flagship/states';
+import { Button } from '@/components/ui';
 import { useV2HouseholdVariation } from '@/hooks/useV2HouseholdVariation';
 import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
+import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
@@ -18,11 +21,12 @@ import type { HouseholdBreakdownSource } from './HouseholdBreakdowns';
  * variables the charts read (HOUSEHOLD_VARIATION_VARIABLES), which the
  * Household tab starts in the background once the household is stored.
  *
- * Varying earnings offers every variable the model calculates, and the
+ * Varying earnings offers every amount the model calculates, and the
  * variable it charts is held here. A picked variable the variation lacks
  * is calculated across earnings under each policy when picked, with its
- * own progress from then; the household's own inputs, which every
- * calculation keeps, need none.
+ * own progress from then, and carries on while Marginal tax rates shows;
+ * the household's own inputs, which every calculation keeps, need none. A
+ * failed one is named, and Varying earnings can go back to net income.
  */
 export default function V2HouseholdVariation({
   view,
@@ -41,46 +45,80 @@ export default function V2HouseholdVariation({
   renderLoading: (pickedAt?: number) => ReactNode;
 }) {
   const { countryId, year, householdId } = source;
+  const variableMetadata = useSelector((state: RootState) => state.metadata.variables);
   // The person the v2 pages focus on, as they find them.
   const personName = useMemo(() => getHeadOfHouseholdPersonName(baseline, year), [baseline, year]);
   // The variable Varying earnings charts, once the reader picks one, and when.
   const [picked, setPicked] = useState<{ variable: string; at: number } | null>(null);
+  const pickVariable = (variable: string) => setPicked({ variable, at: Date.now() });
+  // A pick the shared calculations lack has calculations of its own, kept
+  // while either page shows.
   const calculatedOnPick =
-    view === 'earnings-variation' &&
     picked !== null &&
     !HOUSEHOLD_VARIATION_VARIABLES.includes(picked.variable) &&
     !source.householdInputs?.includes(picked.variable)
       ? picked
       : null;
-  const variables = calculatedOnPick
+  const pickedVariables = calculatedOnPick
     ? [...HOUSEHOLD_VARIATION_VARIABLES, calculatedOnPick.variable]
     : HOUSEHOLD_VARIATION_VARIABLES;
+  const shared = { countryId, year, householdId, personName };
   const baselineVariation = useV2HouseholdVariation({
-    countryId,
-    year,
-    householdId,
+    ...shared,
     policyId: source.baselinePolicyId,
-    personName,
-    variables,
+    variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: true,
   });
   const reformVariation = useV2HouseholdVariation({
-    countryId,
-    year,
-    householdId,
+    ...shared,
     policyId: source.reformPolicyId,
-    personName,
-    variables,
+    variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: !!reform,
   });
+  const pickedBaselineVariation = useV2HouseholdVariation({
+    ...shared,
+    policyId: source.baselinePolicyId,
+    variables: pickedVariables,
+    enabled: !!calculatedOnPick,
+  });
+  const pickedReformVariation = useV2HouseholdVariation({
+    ...shared,
+    policyId: source.reformPolicyId,
+    variables: pickedVariables,
+    enabled: !!calculatedOnPick && !!reform,
+  });
+  // Varying earnings shows the pick's calculations; Marginal tax rates the shared ones.
+  const shownPick = view === 'earnings-variation' ? calculatedOnPick : null;
+  const shownBaseline = shownPick ? pickedBaselineVariation : baselineVariation;
+  const shownReform = shownPick ? pickedReformVariation : reformVariation;
 
-  const failedRole = baselineVariation.error
-    ? 'baseline'
-    : reform && reformVariation.error
-      ? 'reform'
+  const failedQuery = shownBaseline.error
+    ? shownBaseline
+    : reform && shownReform.error
+      ? shownReform
       : null;
-  if (failedRole) {
-    const failedQuery = failedRole === 'baseline' ? baselineVariation : reformVariation;
+  if (failedQuery && shownPick) {
+    const label = variableMetadata[shownPick.variable]?.label ?? shownPick.variable;
+    return (
+      <ErrorState
+        compact
+        title={`Could not calculate ${label} across earnings`}
+        description={failedQuery.error?.message}
+        onRetry={() => {
+          // The calculation starts again, and its progress with it.
+          pickVariable(shownPick.variable);
+          return failedQuery.refetch();
+        }}
+        actions={
+          <Button variant="outline" onClick={() => pickVariable('household_net_income')}>
+            Chart net income instead
+          </Button>
+        }
+      />
+    );
+  }
+  if (failedQuery) {
+    const failedRole = failedQuery === shownBaseline ? 'baseline' : 'reform';
     return (
       <ErrorState
         compact
@@ -90,8 +128,8 @@ export default function V2HouseholdVariation({
       />
     );
   }
-  if (!baselineVariation.data || (reform && !reformVariation.data)) {
-    return <>{renderLoading(calculatedOnPick?.at)}</>;
+  if (!shownBaseline.data || (reform && !shownReform.data)) {
+    return <>{renderLoading(shownPick?.at)}</>;
   }
 
   return (
@@ -101,11 +139,11 @@ export default function V2HouseholdVariation({
       baseline={baseline}
       reform={reform}
       simulations={simulations}
-      baselineVariation={baselineVariation.data}
-      reformVariation={reform ? (reformVariation.data ?? null) : null}
+      baselineVariation={shownBaseline.data}
+      reformVariation={reform ? (shownReform.data ?? null) : null}
       offerUncalculatedVariables
       selectedVariable={picked?.variable}
-      onSelectedVariableChange={(variable) => setPicked({ variable, at: Date.now() })}
+      onSelectedVariableChange={pickVariable}
     />
   );
 }

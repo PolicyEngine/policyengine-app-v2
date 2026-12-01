@@ -67,12 +67,40 @@ function hasFinished(status: CalculationStatus): boolean {
   return status === 'succeeded' || status === 'failed';
 }
 
+/**
+ * The variables API v1 refused as ones the model it runs lacks (422
+ * `unknown_variables`); null for an answer that is not that refusal, or no
+ * answer.
+ */
+async function unknownVariablesOf(
+  submission: Promise<{ error?: unknown; response: Response }>
+): Promise<string[] | null> {
+  try {
+    const { error, response } = await submission;
+    if (response.status !== 422 || !error || typeof error !== 'object') {
+      return null;
+    }
+    const refusal = error as { code?: unknown; unknown_variables?: unknown };
+    return refusal.code === 'unknown_variables' && Array.isArray(refusal.unknown_variables)
+      ? refusal.unknown_variables.filter((name): name is string => typeof name === 'string')
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Submits a calculation. A page whose model catalog is older than the model
+ * API v2 runs may list variables that model no longer has: API v1 refuses
+ * them, so they are dropped and the calculation is submitted again, and the
+ * page reads them as missing, as it would on API v1.
+ */
 export async function submitV2HouseholdCalculation(
   request: V2HouseholdCalculationRequest,
   client: PublicApiClient = createPublicApiClient(),
   signal?: AbortSignal
 ): Promise<V2SubmittedHouseholdCalculation> {
-  const result = await requireResult(
+  const submit = (variables: readonly string[] | undefined) =>
     client.POST('/v2/household-calculations', {
       signal,
       body: {
@@ -80,12 +108,19 @@ export async function submitV2HouseholdCalculation(
         household_id: request.householdId,
         policy_id: request.policyId,
         ...(request.axes ? { axes: request.axes } : {}),
-        ...(request.variables ? { variables: [...request.variables] } : {}),
+        ...(variables ? { variables: [...variables] } : {}),
         // Only the variables listed, never every one the household lacks.
         add_missing_variables: false,
       },
-    })
-  );
+    });
+  const listed = request.variables;
+  const firstSubmission = submit(listed);
+  const unknown = listed ? await unknownVariablesOf(firstSubmission) : null;
+  const submission =
+    listed && unknown && unknown.length > 0
+      ? submit(listed.filter((name) => !unknown.includes(name)))
+      : firstSubmission;
+  const result = await requireResult(submission);
   return result.item;
 }
 
@@ -115,9 +150,10 @@ export interface CalculateV2HouseholdOptions extends PollOptions {
  * already finished (API v1 may answer one it holds) is read once at once.
  * API v1's refusals reject with its status and message: 404 for a
  * household or policy the country lacks, 422 for a country without
- * household calculations, a household without a default year, a policy
- * the catalog version cannot apply or a variable the model lacks, and 503
- * when the simulation service is unavailable.
+ * household calculations, a household without a default year or a policy
+ * the catalog version cannot apply, and 503 when the simulation service is
+ * unavailable. Listed variables the model lacks are dropped (see
+ * submitV2HouseholdCalculation).
  */
 export async function calculateV2Household(
   request: V2HouseholdCalculationRequest,

@@ -104,6 +104,28 @@ function parts(list: unknown, metadata: MetadataState, year: string): string[] {
 }
 
 /**
+ * A variable's parts in net income's tree, as the net income breakdown
+ * lists them: its adds and subtracts, or, for a total the model calculates
+ * by a formula, the parts the breakdown lists for it (all added).
+ */
+function treeParts(
+  name: string,
+  countryId: string,
+  metadata: MetadataState,
+  year: string
+): { part: string; subtracted: boolean }[] {
+  const variable = metadata.variables[name];
+  const adds = parts(variable.adds, metadata, year);
+  const subtracts = parts(variable.subtracts, metadata, year);
+  const added =
+    adds.length + subtracts.length > 0 ? adds : (FORMULA_PARTS[countryId]?.[name] ?? []);
+  return [
+    ...added.map((part) => ({ part, subtracted: false })),
+    ...subtracts.map((part) => ({ part, subtracted: true })),
+  ];
+}
+
+/**
  * Every variable in net income's tree, as the net income breakdown and
  * `householdProgrammeChanges` follow it: through each variable's adds and
  * subtracts (a parameter-named list read at the year), or, for a total the
@@ -115,19 +137,13 @@ export function netIncomeTreeVariables(
   metadata: MetadataState,
   year: string
 ): string[] {
-  const formulaParts = FORMULA_PARTS[countryId] ?? {};
   const seen = new Set<string>();
   const visit = (name: string) => {
-    const variable = metadata.variables[name];
-    if (!variable || seen.has(name)) {
+    if (!metadata.variables[name] || seen.has(name)) {
       return;
     }
     seen.add(name);
-    const adds = parts(variable.adds, metadata, year);
-    const subtracts = parts(variable.subtracts, metadata, year);
-    const children =
-      adds.length + subtracts.length > 0 ? [...adds, ...subtracts] : (formulaParts[name] ?? []);
-    children.forEach(visit);
+    treeParts(name, countryId, metadata, year).forEach(({ part }) => visit(part));
   };
   visit('household_net_income');
   return [...seen];
@@ -146,7 +162,6 @@ export function householdProgrammeChanges(
   metadata: MetadataState,
   year: string
 ): HouseholdProgrammeChange[] {
-  const formulaParts = FORMULA_PARTS[baseline.countryId] ?? {};
   const changes: HouseholdProgrammeChange[] = [];
   const seen = new Set<string>();
 
@@ -157,18 +172,11 @@ export function householdProgrammeChanges(
     }
     seen.add(name);
     const change = total(name, reform, metadata) - total(name, baseline, metadata);
-    const adds = parts(variable.adds, metadata, year);
-    const subtracts = parts(variable.subtracts, metadata, year);
-    const children = [
-      ...(adds.length + subtracts.length > 0 ? adds : (formulaParts[name] ?? [])).map((child) => ({
-        child,
-        sign,
-      })),
-      ...subtracts.map((child) => ({
-        child,
-        sign: (sign === 1 ? -1 : 1) as 1 | -1,
-      })),
-    ]
+    const children = treeParts(name, baseline.countryId, metadata, year)
+      .map(({ part, subtracted }) => ({
+        child: part,
+        sign: (subtracted ? -sign : sign) as 1 | -1,
+      }))
       .filter(({ child }) => metadata.variables[child])
       .map(({ child, sign: childSign }) => ({
         child,
