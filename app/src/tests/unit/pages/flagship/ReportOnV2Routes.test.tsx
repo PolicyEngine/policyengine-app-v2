@@ -15,8 +15,6 @@ import {
   V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
-  V2_REFORM_POLICY_ID,
-  V2_REPORT_REGION,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
@@ -28,6 +26,7 @@ import {
   v2RunningEconomyReport,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -288,6 +287,13 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     });
 
   const windowReportPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+  const windowRunsPath = `${windowReportPath}/runs`;
+  /** The API paths of the POST requests the stub received: re-runs and submissions alike. */
+  const rerunRequests = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+    fetchStub.mock.calls
+      .map(([input]) => input as Request)
+      .filter((request) => request.method === 'POST')
+      .map((request) => publicApiPathOf(new URL(request.url)));
   /** Each year read, as [year, run ID]. */
   const yearReads = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
     [
@@ -392,7 +398,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(yearReads(fetchStub)).toEqual([['2026', V2_BUDGET_WINDOW_RUN_ID]]);
   });
 
-  test('given a failed year then its error shows, and trying again submits the window again', async () => {
+  test('given a failed year then its error shows, and trying again re-runs the window by its ID', async () => {
     // Given
     const user = userEvent.setup();
     let windowRead = v2BudgetWindowReport({
@@ -409,7 +415,10 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     });
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
-      '/v2/reports': () => {
+      [windowRunsPath]: (_url, request) => {
+        if (request.method !== 'POST') {
+          return jsonResponse(v2ErrorBody('Not found'), 404);
+        }
         windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
@@ -426,22 +435,13 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // When
     await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
 
-    // Then: the whole window runs again, its first year included
-    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-    expect(await submittedBodies(fetchStub)).toEqual([
-      {
-        kind: 'budget_window',
-        country_id: 'us',
-        year: 2026,
-        budget_window_size: 3,
-        region_code: V2_REPORT_REGION,
-        baseline: {},
-        reform: { policy_id: V2_REFORM_POLICY_ID },
-      },
-    ]);
+    // Then: the whole window runs again by its ID, with the earlier years shown meanwhile
+    expect(await screen.findByText(/^Recalculating on /)).toBeInTheDocument();
+    expect(rerunRequests(fetchStub)).toEqual([windowRunsPath]);
+    expect(await submittedBodies(fetchStub)).toEqual([{ force: false, include_cliffs: false }]);
   });
 
-  test('given a window whose first year failed then trying again submits the window again', async () => {
+  test('given a window whose first year failed then trying again re-runs the window by its ID', async () => {
     // Given
     const user = userEvent.setup();
     let windowRead = v2BudgetWindowReport({
@@ -458,7 +458,10 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     });
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
-      '/v2/reports': () => {
+      [windowRunsPath]: (_url, request) => {
+        if (request.method !== 'POST') {
+          return jsonResponse(v2ErrorBody('Not found'), 404);
+        }
         windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
@@ -470,7 +473,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
 
     // Then
     expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+    expect(rerunRequests(fetchStub)).toEqual([windowRunsPath]);
   });
 
   test("given the first year's result cannot be read then it says the report could not be loaded, and trying again reads it again", async () => {
