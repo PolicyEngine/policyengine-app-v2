@@ -86,6 +86,17 @@ function withMissingParameters(reform: Reform, policy: V1PolicyContent): Reform 
   return missingParameters.length > 0 ? { ...reform, missingParameters } : reform;
 }
 
+/** A name-only PATCH can succeed even if the reform's policy cannot be read. */
+function readUpdatedReform(
+  body: UserPolicyPatchRequest,
+  read: Promise<Reform>,
+  withoutParameters: () => Reform
+): Promise<Reform> {
+  return body.name !== undefined && Object.keys(body).length === 1
+    ? read.catch(() => ({ ...withoutParameters(), parametersUnavailable: true }))
+    : read;
+}
+
 /**
  * Reforms saved in this browser, each with the ID of its v1 policy. Given
  * `fetchPolicy`, listing them also reads each v1 policy, for the parameters
@@ -415,7 +426,9 @@ export class ApiReformStore implements ReformStore {
       body.legacy_policy_id = Number(updates.policyId);
     }
     const item = await this.routes.patch(reformId, body);
-    return this.toReform(item, updates.parameters);
+    return readUpdatedReform(body, this.toReform(item, updates.parameters), () =>
+      this.reformFromItem(item, [])
+    );
   }
 
   delete(reformId: string): Promise<void> {
@@ -726,7 +739,7 @@ export class ApiV2ReformStore implements ReformStore {
     const item = await this.routes.patch(reformId, body);
     return updates.parameters !== undefined
       ? this.reformFromItem(item, updates.parameters)
-      : this.toReform(item);
+      : readUpdatedReform(body, this.toReform(item), () => this.reformFromItem(item, []));
   }
 
   delete(reformId: string): Promise<void> {

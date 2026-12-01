@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   IconArrowLeft,
   IconChartBar,
@@ -35,7 +35,7 @@ import {
 import StatTile from '@/components/flagship/StatTile';
 import TrackerHomeButton from '@/components/flagship/TrackerHomeButton';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
-import { Button, Stack, Text, Title } from '@/components/ui';
+import { Button, Input, Stack, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -50,6 +50,7 @@ import {
   loadProvisionsIntoDraft,
   provisionsToRun,
   reformToProvisions,
+  renameDraftReform,
   type ProvisionDetails,
 } from '@/libs/draftReform';
 import { BillFilters, billPlace, filterBills, NO_BILL_FILTERS } from '@/libs/flagship/billFilters';
@@ -70,6 +71,7 @@ import { parametersWithout } from '@/libs/flagship/missingParameterTransfer';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import { clampStoreText } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
@@ -112,6 +114,68 @@ const filterControl: React.CSSProperties = {
 /** The year a saved reform's report runs: its first change, or this year once that is past. */
 const reformRunYear = (reform: Reform) =>
   billRunYear(reform.parameters.map((parameter) => ({ intervals: parameter.values })));
+
+function ReformNameEditor({
+  heading,
+  name,
+  disabled,
+  onRename,
+}: {
+  heading: ReactElement;
+  name: string;
+  disabled: boolean;
+  onRename: (label: string) => void;
+}) {
+  const [value, setValue] = useState<string | null>(null);
+
+  if (value !== null) {
+    return (
+      <Input
+        autoFocus
+        aria-label="Reform name"
+        value={value}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => {
+          setValue(null);
+          const label = clampStoreText(value.trim());
+          if (label && label !== name) {
+            onRename(label);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) {
+            return;
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            setValue(null);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="tw:flex tw:items-center tw:gap-2">
+      {heading}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label="Rename the reform"
+        title="Rename the reform"
+        disabled={disabled}
+        onClick={() => setValue(name)}
+      >
+        <IconPencil aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
 
 /** Small-caps muted eyebrow — the one structural label cards carry. */
 function Eyebrow({ children }: { children: React.ReactNode }) {
@@ -315,16 +379,29 @@ export default function ReformsPage() {
     retry: retryBills,
   } = useTrackedBills(countryId);
 
+  const reformsKey = ['reforms', scope, countryId] as const;
   const {
     data: reforms,
     isPending,
     isError,
   } = useQuery({
-    queryKey: ['reforms', scope, countryId],
+    queryKey: reformsKey,
     queryFn: () => reformStore.findMine(countryId),
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['reforms'] });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ id, label }: { id: string; label: string; key: typeof reformsKey }) =>
+      reformStore.update(id, { label }),
+    onSuccess: (saved, { id, label, key }) => {
+      queryClient.setQueryData<Reform[]>(key, (cached) =>
+        cached?.map((reform) => (reform.id === id ? { ...reform, label } : reform))
+      );
+      renameDraftReform(id, saved.countryId, label);
+      return invalidate();
+    },
+  });
 
   // This session's reports, by the saved reform each came from: a reform
   // is where its reports are found again.
@@ -749,7 +826,7 @@ export default function ReformsPage() {
     );
   }
 
-  // ---- Detail: one of your reforms (read only: changes are made in Build) ----
+  // ---- Detail: one of your reforms (parameter changes are made in Build) ----
   if (selectedReform) {
     const reformName = selectedReform.label || 'Untitled reform';
     // The store starts with no parameters; names and current law need them.
@@ -772,6 +849,17 @@ export default function ReformsPage() {
         <SavedReformView
           lead={backLink}
           name={reformName}
+          wrapTitle={(heading) => (
+            <ReformNameEditor
+              key={`${scope}:${countryId}:${selectedReform.id}`}
+              heading={heading}
+              name={selectedReform.label ?? ''}
+              disabled={renameMutation.isPending || deleteMutation.isPending}
+              onRename={(label) =>
+                renameMutation.mutate({ id: selectedReform.id!, label, key: reformsKey })
+              }
+            />
+          )}
           savedAt={selectedReform.createdAt}
           subject="This reform"
           reformHeading="Your reform"
@@ -786,6 +874,14 @@ export default function ReformsPage() {
           }}
           notes={
             <>
+              {renameMutation.isError && renameMutation.variables?.id === selectedReform.id && (
+                <Text
+                  role="alert"
+                  style={{ fontSize: typography.fontSize.sm, color: colors.error }}
+                >
+                  Could not rename the reform. Try again.
+                </Text>
+              )}
               <MissingParametersTransferDialog
                 open={missingParameters.length > 0 && reformTransferPutOffFor !== selectedReform.id}
                 onOpenChange={(open) => !open && setReformTransferPutOffFor(selectedReform.id!)}
@@ -875,7 +971,7 @@ export default function ReformsPage() {
                 <DeleteReformDialog
                   name={reformName}
                   reportCount={reportsFor(selectedReform.id).length}
-                  disabled={deleteMutation.isPending}
+                  disabled={deleteMutation.isPending || renameMutation.isPending}
                   onConfirm={() => deleteMutation.mutate(selectedReform.id!)}
                 />
               </div>
