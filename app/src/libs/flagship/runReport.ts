@@ -14,7 +14,7 @@ import {
 import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
-import { isLegacyId } from '@/api/v2Associations';
+import { isAccountId, isLegacyId } from '@/api/v2Associations';
 import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Reports';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
@@ -708,7 +708,9 @@ async function runV2FlagshipReport(
   };
   // A saved reform's own policy (and a compared reform's) is used as it is.
   const [reformPolicyId, baselinePolicyId] = await Promise.all([
-    reformV2PolicyId ?? makePolicy(provisionParameters(provisions)),
+    reformV2PolicyId && isAccountId(reformV2PolicyId)
+      ? reformV2PolicyId
+      : makePolicy(provisionParameters(provisions)),
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
   ]);
 

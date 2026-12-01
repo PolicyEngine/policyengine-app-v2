@@ -45,9 +45,6 @@ import {
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
-/** Under a window year's bar while its run waits for one of the window's calculation slots. */
-const WAITING_FOR_A_SLOT = 'Waiting to start: five years of the window calculate at a time.';
-
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
   link: string;
@@ -323,12 +320,15 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
             describeCalculationError(yearEconomy.message).retryable ? yearEconomy.retry : undefined
           }
         />
+      ) : // A year waiting for one of the window's calculation slots has no
+      // clock: its bar appears once its run starts, counting from then.
+      yearEconomy?.queued ? (
+        <RunLoading label={`Waiting to calculate ${reportYearLabel(shownYear, countryId)}`} />
       ) : (
         <RunProgress
           // Each year's own bar, so one year's progress never shows on another's.
           key={shownYear}
           title={`Calculating ${reportYearLabel(shownYear, countryId)}`}
-          detail={yearEconomy?.queued ? WAITING_FOR_A_SLOT : undefined}
           runStage={yearEconomy?.runStage}
           expectedMs={getDurationForRegion(countryId, region)}
           startedAt={yearEconomy?.startedAt}

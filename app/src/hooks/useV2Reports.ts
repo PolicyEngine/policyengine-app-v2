@@ -254,8 +254,9 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   /** Reads the year again, or tries the window again; answers when done. */
   retry: () => unknown;
   /**
-   * The year's run waits for one of the window's calculation slots (five
-   * years of a window calculate at a time); it has no start time yet.
+   * The year's run waits for one of the window's calculation slots (a
+   * window calculates a few of its years at a time); it has no start time
+   * yet.
    */
   queued: boolean;
 }
@@ -309,8 +310,10 @@ export function useV2WindowYearEconomies({
       const status: ReportYearEconomy['status'] = !state ? 'idle' : unread ? 'error' : state.status;
       const yearRun = windowReport ? windowYearRun(windowReport, Number(year)) : undefined;
       const queued = !!windowReport?.run && (!yearRun || yearRun.status === 'pending');
-      // A year waiting for a slot has not started: its bar has no clock yet.
-      const startedAt = !queued && state?.startedAt ? Date.parse(state.startedAt) : undefined;
+      // The window makes every year's run at once, so another year's bar
+      // counts from when its run started; a year waiting for a slot has
+      // none yet.
+      const startedAt = !queued && yearRun?.started_at ? Date.parse(yearRun.started_at) : undefined;
       return [
         year,
         {
