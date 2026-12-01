@@ -429,10 +429,6 @@ export default function HouseholdReportPage({
                   impact={result}
                   countryId={countryId}
                   summary={summary}
-                  methodology={{
-                    baseline: result.provenance.baseline,
-                    reform: result.provenance.reform,
-                  }}
                   breakdowns={breakdowns}
                   variationStartedAt={shownVariation?.startedAt}
                   onVariationOpen={openVariation}
@@ -443,7 +439,6 @@ export default function HouseholdReportPage({
                 netIncome={result.netIncome.baseline}
                 countryId={countryId}
                 summary={summary}
-                methodology={result.provenance.baseline}
                 breakdowns={breakdowns}
                 variationStartedAt={shownVariation?.startedAt}
                 onVariationOpen={openVariation}

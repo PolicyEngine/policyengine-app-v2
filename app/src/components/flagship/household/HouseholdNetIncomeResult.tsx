@@ -11,16 +11,15 @@ import {
   HouseholdOutputTabs,
   householdResultCardStyle,
 } from '@/components/flagship/report/household/householdResultParts';
-import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
-import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
 
 /**
  * A household's result under one policy, with no reform to compare: its
  * annual net income, then the v2 breakdowns of it (the net income tree,
  * varying earnings, marginal tax rates), each under that policy alone.
+ * App v3 shows no SPM methodology footnote; app v2's household report does.
  */
 export default function HouseholdNetIncomeResult({
   netIncome,
@@ -29,7 +28,6 @@ export default function HouseholdNetIncomeResult({
   variationStartedAt,
   onVariationOpen,
   countryId,
-  methodology,
 }: {
   /** The household's annual net income under the policy. */
   netIncome: number;
@@ -43,11 +41,6 @@ export default function HouseholdNetIncomeResult({
   onVariationOpen?: () => void;
   /** The household's country: its currency. */
   countryId: CountryId;
-  /**
-   * How the calculation was made: a US calculation's SPM settings and
-   * receipt show as a methodology footnote under the net income tree.
-   */
-  methodology?: HouseholdCalculationProvenance;
 }) {
   const [view, setView] = useState<HouseholdBreakdownView>('net-income');
   const id = useId();
@@ -93,9 +86,6 @@ export default function HouseholdNetIncomeResult({
           onVariationOpen={onVariationOpen}
         />
       </div>
-
-      {/* The variation views show their own calculation's methodology. */}
-      {methodology && view === 'net-income' && <SPMMethodologyFootnote output={[methodology]} />}
     </section>
   );
 }
