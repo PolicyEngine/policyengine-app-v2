@@ -17,6 +17,7 @@ import {
   CalibrationTargetRow,
   calibrationVariableLabel,
   CLOSE_FIT_ERROR,
+  dashboardRelease,
   dashboardTargetsUrl,
   formatCalibrationValue,
   GeographyCalibrationFit,
@@ -214,10 +215,13 @@ function TargetDetails({
   target,
   group,
   countryId = 'us',
+  release = null,
 }: {
   target: CalibrationTargetRow;
   group: string;
   countryId?: CalibrationCountry;
+  /** The release the target came from, when it isn't the dashboard's default. */
+  release?: string | null;
 }) {
   const label = calibrationTargetLabel(target);
   return (
@@ -268,6 +272,7 @@ function TargetDetails({
             source: target.source,
             level: target.level,
             country: countryId,
+            release,
           })}
           target="_blank"
           rel="noreferrer"
@@ -388,7 +393,12 @@ export function GeographyFitSection({
               <th scope="row" style={labelCellStyle}>
                 <span style={{ display: 'block' }}>{group}</span>
                 <CellNote>
-                  <TargetDetails target={target} group={group} countryId={countryId} />
+                  <TargetDetails
+                    target={target}
+                    group={group}
+                    countryId={countryId}
+                    release={dashboardRelease(geography, countryId, fit.releaseId)}
+                  />
                 </CellNote>
               </th>
               <TargetCells target={target} />
@@ -401,7 +411,10 @@ export function GeographyFitSection({
         href={
           countryId === 'uk'
             ? dashboardTargetsUrl({ level: 'country', country: 'uk' })
-            : dashboardTargetsUrl({ level: 'state' })
+            : dashboardTargetsUrl({
+                level: 'state',
+                release: dashboardRelease(geography, countryId, fit.releaseId),
+              })
         }
         target="_blank"
         rel="noreferrer"
@@ -424,10 +437,12 @@ function CalibrationGroupTargets({
   targets,
   group,
   countryId,
+  release,
 }: {
   targets: CalibrationTargetRow[];
   group: string;
   countryId: CalibrationCountry;
+  release: string | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { ordered, previewCount } = calibrationPreviewTargets(targets);
@@ -437,7 +452,7 @@ function CalibrationGroupTargets({
       {visible.map((target) => (
         <tr key={target.name}>
           <th scope="row" style={labelCellStyle}>
-            <TargetDetails target={target} group={group} countryId={countryId} />
+            <TargetDetails target={target} group={group} countryId={countryId} release={release} />
           </th>
           <TargetCells target={target} />
         </tr>
@@ -486,7 +501,11 @@ export function CalibrationMatchSection({
     <ValidationCard
       id="data-calibration"
       title="Data calibration"
-      href={dashboardTargetsUrl({ level, country: countryId })}
+      href={dashboardTargetsUrl({
+        level,
+        country: countryId,
+        release: dashboardRelease(matches?.geography, countryId, matches?.releaseId),
+      })}
       linkLabel="View dashboard"
     >
       {content}
@@ -567,6 +586,7 @@ export function CalibrationMatchSection({
                       source: match.worst.source,
                       level: uk ? match.worst.level : level,
                       country: countryId,
+                      release: dashboardRelease(matches.geography, countryId, matches.releaseId),
                     })}
                     target="_blank"
                     rel="noreferrer"
@@ -577,7 +597,12 @@ export function CalibrationMatchSection({
                 </CellNote>
               </th>
             </tr>
-            <CalibrationGroupTargets targets={match.targets} group={group} countryId={countryId} />
+            <CalibrationGroupTargets
+              targets={match.targets}
+              group={group}
+              countryId={countryId}
+              release={dashboardRelease(matches.geography, countryId, matches.releaseId)}
+            />
           </tbody>
         );
       })}
