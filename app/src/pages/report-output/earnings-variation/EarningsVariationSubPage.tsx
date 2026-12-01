@@ -50,6 +50,16 @@ interface Props {
   hideSpmFootnote?: boolean;
   /** Tidy the chart's legend and axis title (the v3 report); the v2 report keeps its own. */
   tidyChart?: boolean;
+  /**
+   * Offer every variable the model calculates, not only those the variation
+   * holds, for a variation calculated for a few variables (app v3 on API
+   * v2): the owner calculates a variable when it is picked.
+   */
+  offerUncalculatedVariables?: boolean;
+  /** The variable charted, when the page's owner holds it; the page holds its own otherwise. */
+  selectedVariable?: string;
+  /** Called with the variable a reader picks. */
+  onSelectedVariableChange?: (variable: string) => void;
 }
 
 /**
@@ -70,8 +80,12 @@ export default function EarningsVariationSubPage({
   alsoOfferInputs,
   hideSpmFootnote = false,
   tidyChart = false,
+  offerUncalculatedVariables = false,
+  selectedVariable: ownerSelectedVariable,
+  onSelectedVariableChange,
 }: Props) {
-  const [selectedVariable, setSelectedVariable] = useState('household_net_income');
+  const [ownSelectedVariable, setOwnSelectedVariable] = useState('household_net_income');
+  const selectedVariable = ownerSelectedVariable ?? ownSelectedVariable;
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const countryId = useCurrentCountry();
@@ -166,6 +180,11 @@ export default function EarningsVariationSubPage({
           return false;
         }
 
+        // A variable not yet calculated is offered when its owner calculates it on demand.
+        if (offerUncalculatedVariables) {
+          return true;
+        }
+
         // Check if baseline variation has array values for this variable
         const value = getValueFromHousehold(
           varName,
@@ -180,7 +199,14 @@ export default function EarningsVariationSubPage({
         value: varName,
         label: metadata.variables[varName]?.label || varName,
       }));
-  }, [metadata, normalizedReportYear, offeredInputs, reportYear, resolvedBaselineVariation]);
+  }, [
+    metadata,
+    normalizedReportYear,
+    offerUncalculatedVariables,
+    offeredInputs,
+    reportYear,
+    resolvedBaselineVariation,
+  ]);
   const sortedVariableOptions = useMemo(
     () =>
       [...variableOptions].sort(
@@ -286,7 +312,8 @@ export default function EarningsVariationSubPage({
   }
 
   const handleVariableSelect = (value: string) => {
-    setSelectedVariable(value);
+    setOwnSelectedVariable(value);
+    onSelectedVariableChange?.(value);
     setSearchQuery('');
     setSearchOpen(false);
   };
