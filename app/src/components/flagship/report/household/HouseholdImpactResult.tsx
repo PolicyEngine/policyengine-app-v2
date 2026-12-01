@@ -217,7 +217,7 @@ export default function HouseholdImpactResult({
   programmes,
   variationStartedAt,
   onVariationOpen,
-  countryId = 'us',
+  countryId,
   describe,
 }: {
   impact: FlagshipHouseholdImpact;
@@ -229,8 +229,8 @@ export default function HouseholdImpactResult({
   variationStartedAt?: number;
   /** Called when a variation output opens. */
   onVariationOpen?: () => void;
-  /** The report's country: its currency. */
-  countryId?: CountryId;
+  /** The household's country: its currency. */
+  countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
   /**

@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { Progress, Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import {
+  clockProgress,
+  hasServerTime,
+  isLaterJob,
+  runElapsedMs,
+  runProgressAt,
+  runProgressValue,
+} from '@/libs/calculations/runProgress';
 import { formatElapsed } from '@/libs/flagship/reportStages';
 import type { RunStage } from '@/types/calculation';
 
 /**
- * Milliseconds since the run started — `startedAt` when known (a run begun
- * on another page), else since the component mounted — ticking each second.
+ * When the run started — `startedAt` when known and no later than the
+ * mount (a run begun on another page), else when the component mounted —
+ * and the time now, ticking each second. A run whose first request is sent
+ * after its bar appears, such as a bill's while its reform policy is
+ * created, counts from the mount, so its elapsed time never steps back.
  */
-function useElapsed(startedAt?: number): number {
+function useRunClock(startedAt?: number): { started: number; now: number } {
   const [mounted] = useState(() => Date.now());
   const started =
     typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt <= mounted
@@ -19,18 +30,7 @@ function useElapsed(startedAt?: number): number {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  return now - started;
-}
-
-/**
- * The bar by the clock alone: steady to 85% over the typical run, then
- * slowing toward 95%, so a run that takes longer still moves.
- */
-export function clockProgress(elapsed: number, expectedMs: number): number {
-  if (elapsed <= expectedMs) {
-    return (elapsed / expectedMs) * 85;
-  }
-  return 85 + 10 * (1 - Math.exp(-(elapsed - expectedMs) / expectedMs));
+  return { started, now };
 }
 
 /** The run's card. */
@@ -95,24 +95,27 @@ export function runStageCaption(runStage?: RunStage): string | undefined {
 }
 
 /**
- * The bar's value: the time estimate, held inside the stage the API reports
- * (from where the stage starts to just before the next one), else the
- * estimate alone.
- */
-export function runProgressValue(estimate: number, runStage?: RunStage): number {
-  if (typeof runStage?.floor !== 'number' || typeof runStage.max !== 'number') {
-    return estimate;
-  }
-  return Math.min(Math.max(estimate, runStage.floor), runStage.max);
-}
-
-/**
  * A society-wide run in progress, as a bar: what is running, how long it
- * has taken, and how far along it is. The bar follows the run's typical
- * duration (the calculation strategy's estimate, held short of the end
- * until the results arrive). When the API reports the run's stage, the
- * estimate is held inside that stage, and the stage names the line under
- * the title. The bar never moves backwards.
+ * has taken, and how far along it is. With the run's start time, the bar is
+ * the shared progress model's value (runProgressAt): the stage's progress
+ * over its typical length when the server measured it, else the clock since
+ * the run started, held inside the stage the API reports; never below
+ * `progress`, the highest value the run reached at a poll. Without one, the
+ * bar is `progress` (or the clock since the bar appeared), held inside the
+ * stage. The time taken counts from the job's submission once the server's
+ * time has arrived (runElapsedMs). The stage names the line under the
+ * title; past the 90th percentile of runs like this one, when the server
+ * sent it, the line also says the run takes longer than usual. The bar
+ * never moves backwards, except when the server replaces the run's job:
+ * the bar and the time taken then start again with the new job, as a page
+ * opened again would show them.
+ *
+ * An economy run's card (`waitsForServerTime`) shows no bar, time or
+ * percentage until the server's time arrives: a spinner stands in their
+ * place, and nothing the browser's clock gave before counts after.
+ *
+ * Give each run its own instance (`key`), so one run's highest value does
+ * not carry over to another's bar.
  */
 export default function RunProgress({
   title,
@@ -122,10 +125,14 @@ export default function RunProgress({
   expectedMs,
   note,
   startedAt,
+  waitsForServerTime = false,
 }: {
   /** e.g. "Calculating the nationwide results" */
   title: string;
-  /** 0–100, from the calculation status; absent, the bar follows the clock. */
+  /**
+   * 0–100, from the calculation status: with `startedAt`, the highest value
+   * the run's bar reached at a poll; absent, the bar follows the clock.
+   */
   progress?: number;
   /** The run's stage from the API, when it reports one. */
   runStage?: RunStage;
@@ -140,26 +147,47 @@ export default function RunProgress({
    * opened again, picks up where its clock is rather than at 0.
    */
   startedAt?: number;
+  /** An economy run: no bar, time or percentage until `runStage` has the server's time. */
+  waitsForServerTime?: boolean;
 }) {
-  const elapsed = useElapsed(startedAt);
-  const byClock = clockProgress(elapsed, expectedMs);
-  // The calculation's own estimate restarts with the page; the run's clock does not.
+  const { started, now } = useRunClock(startedAt);
+  const elapsed = runElapsedMs({ startedAt: started, runStage }, now);
   const estimate =
-    typeof progress === 'number'
-      ? typeof startedAt === 'number'
-        ? Math.max(progress, byClock)
-        : progress
-      : byClock;
+    typeof startedAt === 'number'
+      ? runProgressAt({ startedAt: started, highestProgress: progress, runStage }, now, {
+          expectedMs,
+        })
+      : runProgressValue(progress ?? clockProgress(elapsed, expectedMs), runStage);
   // The highest value shown so far: a stage's range can start lower than an
   // earlier estimate (a queued run's path is not known yet).
   const shown = useRef(0);
-  shown.current = Math.max(shown.current, runProgressValue(estimate, runStage));
+  // The job the value shown belongs to: a later job, which the server
+  // submitted in the run's place (isLaterJob), starts the bar again.
+  const shownJobSubmittedAt = useRef<number | undefined>(undefined);
+  const waiting = waitsForServerTime && !hasServerTime(runStage);
+  if (!waiting) {
+    if (isLaterJob(runStage?.submittedAt, shownJobSubmittedAt.current)) {
+      shown.current = 0;
+    }
+    shownJobSubmittedAt.current = runStage?.submittedAt ?? shownJobSubmittedAt.current;
+    shown.current = Math.max(shown.current, estimate);
+  }
   const value = shown.current;
   const percent = Math.max(0, Math.min(Math.round(value), 99));
+  const stageLine = runStageCaption(runStage);
+  const slowRunMs = runStage?.expectedDurationP90Ms;
+  // Past the server's 90th percentile, when it sent one; else, as without
+  // the server's times, past the typical time with no stage to name.
+  const takingLonger =
+    !waiting &&
+    (typeof slowRunMs === 'number' ? elapsed > slowRunMs : !stageLine && elapsed > expectedMs);
   const line =
     detail ??
-    runStageCaption(runStage) ??
-    (elapsed > expectedMs ? 'Taking longer than usual; still calculating' : undefined);
+    (takingLonger
+      ? stageLine
+        ? `${stageLine}; taking longer than usual`
+        : 'Taking longer than usual; still calculating'
+      : stageLine);
 
   return (
     <Stack role="status" aria-live="polite" style={CARD_STYLE}>
@@ -174,20 +202,26 @@ export default function RunProgress({
         >
           {title}
         </Text>
-        <Text
-          style={{
-            margin: 0,
-            marginLeft: 'auto',
-            fontSize: typography.fontSize.xs,
-            color: colors.text.secondary,
-            fontVariantNumeric: 'tabular-nums',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {formatElapsed(elapsed)} · {percent}%
-        </Text>
+        {!waiting && (
+          <Text
+            style={{
+              margin: 0,
+              marginLeft: 'auto',
+              fontSize: typography.fontSize.xs,
+              color: colors.text.secondary,
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {formatElapsed(elapsed)} · {percent}%
+          </Text>
+        )}
       </Stack>
-      <Progress value={value} aria-label={`${title}, about ${percent}%`} className="tw:h-2" />
+      {waiting ? (
+        <Spinner size="sm" aria-hidden />
+      ) : (
+        <Progress value={value} aria-label={`${title}, about ${percent}%`} className="tw:h-2" />
+      )}
       {line && (
         <Text style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.primary }}>
           {line}
