@@ -78,6 +78,8 @@ export default function V2HouseholdVariation({
     simulations,
     baselineVariation: baselineVariation.data,
     reformVariation: reform ? (reformVariation.data ?? null) : null,
+    // App v3 doesn't show the SPM methodology footnote, on either API.
+    hideSpmFootnote: true,
   };
   return view === 'earnings-variation' ? (
     <EarningsVariationSubPage {...outputProps} alsoOfferInputs={source.householdInputs} tidyChart />
