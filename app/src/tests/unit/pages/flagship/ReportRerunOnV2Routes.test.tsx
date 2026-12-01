@@ -29,6 +29,7 @@ import {
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
+  v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
@@ -181,11 +182,14 @@ function reportRoutes(
   };
 }
 
+/** A finished window's result: each year's budget figures and their totals. */
+const windowResult = () => v2FinishedBudgetWindowReport().result;
 /** The budget window the page shows, on the fixtures' versions: out of date. */
 const outOfDateWindow = () =>
   v2BudgetWindowReport({
     current_versions: { ...NEW_VERSIONS },
     status: 'succeeded',
+    result: windowResult(),
     run: v2BudgetWindowRun({
       status: 'succeeded',
       completed_at: V2_CREATED_AT,
@@ -211,6 +215,7 @@ const newWindow = () =>
   v2BudgetWindowReport({
     current_versions: { ...NEW_VERSIONS },
     status: 'succeeded',
+    result: windowResult(),
     run: newWindowRun(),
   });
 const pendingNewWindow = () =>

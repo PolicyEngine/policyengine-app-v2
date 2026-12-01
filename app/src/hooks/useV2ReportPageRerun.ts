@@ -7,27 +7,26 @@ import {
   type SetStateAction,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { V2EconomyReportItem } from '@/api/v2Reports';
+import { fetchV2WindowYear } from '@/api/v2Reports';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2PageRerun } from '@/hooks/useV2PageRerun';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
-import { seedRerunReads, v2ReportQueryKeys } from '@/hooks/useV2Reports';
-import type { BudgetWindowSpan, V2Comparison } from '@/libs/flagship/comparisonReports';
+import { v2ReportQueryKeys, type V2PageReport } from '@/hooks/useV2Reports';
 import { rerunOffer, type RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 export interface UseV2ReportPageRerunInput {
   countryId: string;
-  /** The page's own report: its first year's economy report. */
+  /** The page's report: an economy report, or a budget window's. */
   reportId: string;
   /** That report as the page read it, once read. */
-  report: V2EconomyReportItem | undefined;
+  report: V2PageReport | undefined;
   /** The run the page reads its report by; none before its first read answered. */
   shownRunId: string | undefined;
-  /** The page's other reports, as known: its budget window's and each other year's. */
-  otherReportIds: readonly string[];
-  /** What the page's reports compare, once its report is read. */
-  comparison: V2Comparison | null;
-  budgetWindow: BudgetWindowSpan | undefined;
+  /**
+   * The years a budget window's page reads, which are read at a re-run's
+   * new run before the page switches to it, so they show at once.
+   */
+  readYears: readonly string[];
   /** Switches the page's reads to the runs given, by report ID. */
   setShownRuns: Dispatch<SetStateAction<Record<string, string>>>;
 }
@@ -53,12 +52,13 @@ export interface V2ReportPageRerun {
 const FAILED_RUN_MESSAGE = 'The calculation failed.';
 
 /**
- * Everything an API v2 report page needs to run its reports again:
- * its report's run list, what it offers about the run it shows (a re-run
- * when that run is out of date, a newer result someone else calculated,
- * or, for an admin, a forced recalculation), and the re-run of every
- * report it shows, which, once all have succeeded, hands the window's and
- * other years' new reads to their views and switches the page's reads.
+ * Everything an API v2 report page needs to run its report again: the
+ * report's run list, what it offers about the run it shows (a re-run when
+ * that run is out of date, a newer result someone else calculated, or,
+ * for an admin, a forced recalculation), and the re-run, of the page's
+ * one report (an economy report, or a budget window, whose years are its
+ * own), which, once its new run has succeeded, switches the page's reads
+ * to it: a budget window's years are read at the new run first.
  * It also pins the page to the run its first read answered, or, when the
  * reader's newest run hasn't succeeded, to their newest earlier run that
  * did, following the newest one if it is still calculating.
@@ -68,25 +68,36 @@ export function useV2ReportPageRerun({
   reportId,
   report,
   shownRunId,
-  otherReportIds,
-  comparison,
-  budgetWindow,
+  readYears,
   setShownRuns,
 }: UseV2ReportPageRerunInput): V2ReportPageRerun {
   const queryClient = useQueryClient();
-  const reportIdsKey = JSON.stringify([reportId, ...otherReportIds]);
-  const reportIds = useMemo(() => JSON.parse(reportIdsKey) as string[], [reportIdsKey]);
+  const reportIds = useMemo(() => [reportId], [reportId]);
+  const isWindow = report?.kind === 'budget_window';
   const runList = useV2ReportRuns(countryId, report ? reportId : undefined);
   const isAdmin = useIsAdminUser();
   const pageRerun = useV2PageRerun({
     countryId,
     reportIds,
     currentVersions: report?.current_versions,
-    onRerunSucceeded: (runs, reports) => {
-      if (comparison) {
-        seedRerunReads(queryClient, { comparison, span: budgetWindow, runs, reports });
+    onRerunSucceeded: (runs) => {
+      const newRunId = runs[reportId];
+      const switchRuns = () => setShownRuns((current) => ({ ...current, ...runs }));
+      if (!isWindow || !newRunId) {
+        switchRuns();
+        return;
       }
-      setShownRuns((current) => ({ ...current, ...runs }));
+      // A window's years are read at the new run first, as its views read
+      // them (useV2WindowYearEconomies), so none shows as calculating.
+      void Promise.allSettled(
+        readYears.map((year) =>
+          queryClient.prefetchQuery({
+            queryKey: v2ReportQueryKeys.windowYear(countryId, reportId, newRunId, Number(year)),
+            queryFn: () => fetchV2WindowYear(countryId, reportId, Number(year), newRunId),
+            staleTime: Infinity,
+          })
+        )
+      ).then(switchRuns);
     },
   });
   // The message of the reader's newest run, when it failed and the page
