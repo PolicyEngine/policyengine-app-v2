@@ -79,6 +79,9 @@ describe('ExplorePage', () => {
     // Ohio 10.6% of 11.8M people and California 15.4% of 39M.
     expect(screen.getByText('14.3%')).toBeInTheDocument();
     expect(screen.getByText(/all states combined/)).toBeInTheDocument();
+    // No ranking of the states.
+    expect(screen.queryByText(/Highest in|Lowest in/)).not.toBeInTheDocument();
+    expect(screen.queryByText('The country today')).not.toBeInTheDocument();
     // The header is the small line and one sentence: no other text.
     expect(screen.getByText('Current law · 2026')).toBeInTheDocument();
     expect(screen.getByRole('banner')).not.toHaveTextContent(/Supplemental Poverty Measure\./);
@@ -142,7 +145,9 @@ describe('ExplorePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ohio' })).toBeInTheDocument();
     expect(screen.getByText(/A district estimate, from a small sample/)).toBeInTheDocument();
-    expect(screen.getByText(/highest of 2 districts in Ohio/)).toBeInTheDocument();
+    // The state's value stands beside the district's; no rank is given.
+    expect(screen.getByText('Ohio: 10.6%')).toBeInTheDocument();
+    expect(screen.queryByText(/highest of/)).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'microcosm#1673' })[0]).toHaveAttribute(
       'href',
       'https://github.com/PolicyEngine/microcosm/issues/1673'

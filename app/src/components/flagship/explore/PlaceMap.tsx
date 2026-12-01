@@ -37,7 +37,7 @@ interface PlaceMapProps {
   clearRight: number;
   /** The box at the top left that the page's header covers: labels keep out of it. */
   reserved?: { width: number; height: number };
-  /** A phone: the map does not turn or zoom, so the page can scroll, and few labels show. */
+  /** A phone: the map does not turn or zoom, so the page can scroll. */
   compact: boolean;
   onHover: (code: string | null) => void;
   onSelect: (code: string | null) => void;
@@ -80,8 +80,6 @@ const REVEAL_MS = 260;
 /** Districts fade in between these zooms, as multiples of the opening view. */
 const DISTRICTS_FROM = 1.9;
 const DISTRICTS_FULL = 2.7;
-/** Past this zoom from the view of the country or of the chosen state, every label that has room shows. */
-const LABELS_ALL = 1.5;
 /** How much brighter the place under the pointer is. */
 const LIT = 0.16;
 /**
@@ -90,12 +88,8 @@ const LIT = 0.16;
  */
 const OTHERS_SCALE = 0.3;
 const OTHERS_FADE = 0.3;
-/** A label stands this many pixels above its place, on a thin line. */
+/** The label of the place under the pointer stands this many pixels above it, on a thin line. */
 const LEADER = 18;
-/** Small eastern states: their labels stand out at sea, in a column. */
-const CALLOUT_STATES = ['VT', 'NH', 'MA', 'RI', 'CT', 'NJ', 'DE', 'MD', 'DC'];
-const CALLOUT_X = MAP_WIDTH / 2 + 8;
-const CALLOUT_GAP = 22;
 const REST_COLOR = new THREE.Color(colors.gray[200]);
 /** The faded places go to a pale teal, not to grey, so a dark state keeps its hue. */
 const FADE_COLOR = new THREE.Color(colors.primary[50]);
@@ -133,8 +127,6 @@ interface Mark {
   size: number;
   /** The place's outlines on the ground, for the pointer: no triangle is tested. */
   footprint: Footprint[];
-  /** Where the label of a small eastern state stands, out at sea. */
-  callout?: THREE.Vector3;
 }
 
 function inRing(ring: THREE.Vector2[], x: number, y: number): boolean {
@@ -315,15 +307,6 @@ function paint(mark: Mark) {
   mark.layer.color.needsUpdate = true;
 }
 
-interface LabelPlan {
-  /** The order in which labels claim room: the highest and the lowest come first. */
-  order: string[];
-  /** The labels that show before a zoom: a few from each end. */
-  few: Set<string>;
-  /** Each row by its code, for the label under the pointer. */
-  info: Map<string, MapRow>;
-}
-
 interface Stage {
   /** Frames left to draw; the loop stops at zero. */
   awake: number;
@@ -348,24 +331,14 @@ const hintPart = { display: 'inline-flex', alignItems: 'center', gap: 4 } as con
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** The highest, the lowest, the second highest, the second lowest, and so on. */
-function endsFirst(rows: MapRow[]): string[] {
-  const order: string[] = [];
-  for (let i = 0, j = rows.length - 1; i <= j; i++, j--) {
-    order.push(rows[i].code);
-    if (j > i) {
-      order.push(rows[j].code);
-    }
-  }
-  return order;
-}
-
 /**
  * The Explore page's map: the country flat on a table, each state as
  * dark as its value, seen almost from above. A drag turns and tilts it
  * and the wheel zooms to the point under the pointer. The camera glides
  * to a chosen state, which shows its districts; a zoom shows every
- * district. The page's skyline lists the same values for keyboards and
+ * district. The map carries no value labels: the colors and the legend
+ * do that work, and the place under the pointer shows its name and its
+ * value. The page's skyline lists the same values for keyboards and
  * screen readers, and stands in where the browser has no WebGL.
  */
 export default function PlaceMap({
@@ -386,7 +359,6 @@ export default function PlaceMap({
 }: PlaceMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
-  const labelRefs = useRef(new Map<string, SVGGElement>());
   const strongRefs = useRef<(SVGGElement | null)[]>([null, null]);
   /** The place the camera last went to; undefined before a stage's first move. */
   const flown = useRef<string | null | undefined>(undefined);
@@ -396,29 +368,13 @@ export default function PlaceMap({
   /** True after the user's own turn or zoom: the reset button works. */
   const [moved, setMoved] = useState(false);
 
-  // The labels on leader lines: the chosen state's districts, or the states.
-  const scopeRows = useMemo(
-    () => (selected ? districtRows.filter((row) => row.code.startsWith(`${selected}-`)) : rows),
-    [rows, districtRows, selected]
-  );
   const info = useMemo(
     () => new Map([...rows, ...districtRows].map((row) => [row.code, row])),
     [rows, districtRows]
   );
-  const plan = useMemo<LabelPlan>(() => {
-    const count = compact ? 2 : 3;
-    return {
-      order: endsFirst(scopeRows),
-      few: new Set(
-        [...scopeRows.slice(0, count), ...scopeRows.slice(-count)].map((row) => row.code)
-      ),
-      info,
-    };
-  }, [scopeRows, info, compact]);
-
   /** What the frame loop reads; no frame reads React state. */
   const live = useRef({
-    plan,
+    info,
     selected,
     selectedDistrict,
     hot,
@@ -432,7 +388,7 @@ export default function PlaceMap({
     setMoved,
   });
   live.current = {
-    plan,
+    info,
     selected,
     selectedDistrict,
     hot,
@@ -486,15 +442,6 @@ export default function PlaceMap({
     for (const mark of stateMarks) {
       paint(mark);
     }
-    // The callouts stand in a column east of the coast, north to south.
-    let calloutY = Infinity;
-    for (const mark of CALLOUT_STATES.map((code) => marks.get(code))
-      .filter((mark): mark is Mark => !!mark)
-      .sort((a, b) => b.center.y - a.center.y)) {
-      calloutY = Math.min(mark.center.y + 30, calloutY - CALLOUT_GAP);
-      mark.callout = new THREE.Vector3(CALLOUT_X, calloutY, 0);
-    }
-
     // The outlines of the chosen state, the chosen district and the place under the pointer.
     const outlineGeometry = new Map<string, THREE.BufferGeometry>();
     const makeOutline = (opacity: number) => {
@@ -554,8 +501,6 @@ export default function PlaceMap({
     let zoomOn = true;
     const anchor = new THREE.Vector3();
     const shift = new THREE.Vector3();
-    /** The distance of the view last flown to: the labels count the zoom from it. */
-    let scopeDistance = HOME_DISTANCE;
     /** 0 to 1: how far the chosen state's districts have faded in. */
     let reveal = 0;
     let revealFor: string | null = null;
@@ -634,16 +579,13 @@ export default function PlaceMap({
       return projected.z <= 1;
     };
     const spot = { x: 0, y: 0 };
-    const sea = { x: 0, y: 0 };
     /**
-     * Puts each label over its place, in this frame, with no React render.
-     * The place under the pointer and the chosen district come first, then
-     * the highest and the lowest; a label that would cover one already
-     * placed, or the header, fades out.
+     * Puts the label of the place under the pointer, and of the chosen district, over its
+     * place, in this frame, with no React render. No other place has a label.
      */
     const placeLabels = () => {
       const {
-        plan: labels,
+        info: names,
         reserved: header,
         selectedDistrict: chosen,
         hot: hotState,
@@ -659,7 +601,7 @@ export default function PlaceMap({
         }
         const code = strong[index];
         const mark = code ? marks.get(code) : undefined;
-        const row = code ? labels.info.get(code) : undefined;
+        const row = code ? names.get(code) : undefined;
         if (!mark || !row || !toScreen(mark.center, spot)) {
           hide(element);
           return;
@@ -687,60 +629,6 @@ export default function PlaceMap({
         element.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
         show(element);
       });
-      const all = scopeDistance / distance() > LABELS_ALL;
-      for (const code of labels.order) {
-        const element = labelRefs.current.get(code);
-        const mark = marks.get(code);
-        if (!element) {
-          continue;
-        }
-        if (
-          !mark ||
-          strong.includes(code) ||
-          (!all && !labels.few.has(code)) ||
-          !toScreen(mark.center, spot)
-        ) {
-          hide(element);
-          continue;
-        }
-        const { x, y } = spot;
-        let dx = 0;
-        let dy = -LEADER;
-        if (mark.callout) {
-          toScreen(mark.callout, sea);
-          dx = sea.x - x;
-          dy = sea.y - y;
-        }
-        const words = labels.info.get(code)?.value ?? '';
-        const wide = (words.length + (mark.callout ? 3 : 0)) * 6.8 + 6;
-        // A label at sea starts at its point; the others stand centered on theirs.
-        const left = x + dx - (mark.callout ? 0 : wide / 2);
-        const box: [number, number, number, number] = [left, y + dy - 15, left + wide, y + dy + 3];
-        const outside =
-          box[0] < 0 ||
-          box[2] > size.usable ||
-          box[1] < 0 ||
-          box[3] > size.height ||
-          y > size.height;
-        if (
-          outside ||
-          rects.some((r) => box[0] < r[2] && box[2] > r[0] && box[1] < r[3] && box[3] > r[1])
-        ) {
-          hide(element);
-          continue;
-        }
-        rects.push(box);
-        element.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
-        if (mark.callout) {
-          const line = element.children[1] as SVGLineElement;
-          const text = element.children[2] as SVGTextElement;
-          line.setAttribute('x2', dx.toFixed(1));
-          line.setAttribute('y2', dy.toFixed(1));
-          text.setAttribute('x', (dx + 4).toFixed(1));
-          text.setAttribute('y', (dy + 4).toFixed(1));
-        }
-        show(element);
-      }
     };
 
     /**
@@ -894,7 +782,7 @@ export default function PlaceMap({
     };
 
     const colorFor = (mark: Mark, chosenState: string | null): THREE.Color => {
-      const row = live.current.plan.info.get(mark.id);
+      const row = live.current.info.get(mark.id);
       const other = !!chosenState && mark.state !== chosenState;
       const color = row
         ? new THREE.Color(mapColor(row.position * (other ? OTHERS_SCALE : 1)))
@@ -1022,13 +910,12 @@ export default function PlaceMap({
           // Near enough that the state fills most of the view, from the direction the camera has now.
           const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
           const reach = (chosen.size * 0.62) / (tan * Math.min(1, size.usable / size.height));
-          scopeDistance = THREE.MathUtils.clamp(reach, MIN_DISTANCE + 10, HOME_DISTANCE * 0.8);
+          const near = THREE.MathUtils.clamp(reach, MIN_DISTANCE + 10, HOME_DISTANCE * 0.8);
           const direction = home
             ? HOME_OFFSET.clone().normalize()
             : camera.position.clone().sub(controls.target).normalize();
-          flyTo(chosen.center, direction.multiplyScalar(scopeDistance), atOnce);
+          flyTo(chosen.center, direction.multiplyScalar(near), atOnce);
         } else {
-          scopeDistance = HOME_DISTANCE;
           flyTo(HOME_TARGET, HOME_OFFSET, atOnce);
         }
         if (userMoved) {
@@ -1187,7 +1074,7 @@ export default function PlaceMap({
 
   useEffect(() => {
     stageRef.current?.wake();
-  }, [hot, plan, selectedDistrict]);
+  }, [hot, info, selectedDistrict]);
 
   if (failed) {
     return (
@@ -1251,41 +1138,6 @@ export default function PlaceMap({
           pointerEvents: 'none',
         }}
       >
-        {scopeRows.map((row) => {
-          const atSea = CALLOUT_STATES.includes(row.code);
-          return (
-            <g
-              key={row.code}
-              ref={(element) => {
-                if (element) {
-                  labelRefs.current.set(row.code, element);
-                } else {
-                  labelRefs.current.delete(row.code);
-                }
-              }}
-              style={{ opacity: 0, transition: 'opacity 160ms ease-out' }}
-            >
-              <circle r={1.8} fill={colors.gray[900]} />
-              <line
-                x1={0}
-                y1={0}
-                x2={0}
-                y2={-LEADER + 3}
-                stroke={colors.gray[900]}
-                strokeOpacity={0.55}
-                strokeWidth={1}
-              />
-              <text
-                x={0}
-                y={-LEADER}
-                textAnchor={atSea ? 'start' : 'middle'}
-                style={{ ...leaderText, fontSize: 11, strokeWidth: 3 }}
-              >
-                {atSea ? `${row.code} ${row.value}` : row.value}
-              </text>
-            </g>
-          );
-        })}
         {[0, 1].map((index) => (
           // The place under the pointer, and the chosen district: the name with the value.
           <g

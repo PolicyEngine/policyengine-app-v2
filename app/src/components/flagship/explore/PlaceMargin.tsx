@@ -25,11 +25,9 @@ interface PlaceMarginProps {
   metric: ExploreMetric;
   /** The place's value, where the page shows one. */
   value?: number;
-  /** State values, highest first, where the measure has them. */
-  ranked: { region: string; name: string; value: number }[];
   /** True where the nation's figure is every state combined. */
   combined?: boolean;
-  /** The districts of the place's state, highest first, where the measure has them. */
+  /** The districts of the place's state, where the measure has them. */
   districts: { region: string; name: string; value: number }[];
   /** The place's state, for a district: its name and value. */
   state?: { name: string; value?: number };
@@ -48,12 +46,6 @@ const heading = {
 const rule = `1px solid ${colors.border.light}`;
 const small = { display: 'block', fontSize: typography.fontSize.xs, color: colors.text.secondary };
 
-function ordinal(n: number): string {
-  const tens = n % 100;
-  const suffix = tens > 10 && tens < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-  return `${n}${suffix}`;
-}
-
 /** The agency's unit, in the words the page uses. */
 function agencyUnit(unit: string): string {
   return unit === 'persons' ? 'people' : unit;
@@ -70,7 +62,6 @@ export default function PlaceMargin({
   level,
   metric,
   value,
-  ranked,
   combined,
   districts,
   state,
@@ -82,19 +73,12 @@ export default function PlaceMargin({
   const name = level === 'nation' ? 'the United States' : (place?.label ?? region);
   const facts: { key: string; content: ReactNode }[] = [];
 
-  const districtRank = districts.findIndex((row) => row.region === region);
-  if (level === 'district' && value !== undefined && districtRank >= 0) {
+  if (level === 'district' && state?.value !== undefined) {
     facts.push({
-      key: 'rank',
+      key: 'state',
       content: (
         <>
-          {ordinal(districtRank + 1)} highest of {districts.length} districts
-          {state ? ` in ${state.name}` : ''}
-          {state?.value !== undefined && (
-            <span style={small}>
-              {state.name}: {metric.format(state.value)}
-            </span>
-          )}
+          {state.name}: {metric.format(state.value)}
         </>
       ),
     });
@@ -137,29 +121,6 @@ export default function PlaceMargin({
       ),
     });
   }
-  if (level === 'nation' && ranked.length >= 6) {
-    facts.push({
-      key: 'ends',
-      content: (
-        <>
-          Highest in{' '}
-          {ranked
-            .slice(0, 3)
-            .map((row) => row.name)
-            .join(', ')}
-          <span style={small}>
-            Lowest in{' '}
-            {ranked
-              .slice(-3)
-              .reverse()
-              .map((row) => row.name)
-              .join(', ')}
-          </span>
-        </>
-      ),
-    });
-  }
-
   return (
     <aside aria-label={`${name}: current law`}>
       {facts.length > 0 && (

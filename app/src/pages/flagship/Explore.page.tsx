@@ -232,7 +232,7 @@ function MapAndSkyline({
         >
           <Skyline
             rows={skyline}
-            caption={`Every state, from the highest (${skyline[0].value}) to the lowest (${skyline[skyline.length - 1].value})`}
+            caption="Every state. Choose one to see its figures."
             selected={selected}
             hot={hot}
             onHover={setHot}
@@ -473,7 +473,6 @@ function ExploreView({
           level={level}
           metric={metric}
           value={shown ? value : undefined}
-          ranked={ranked}
           combined={level === 'nation' && combined !== undefined}
           districts={districts}
           state={

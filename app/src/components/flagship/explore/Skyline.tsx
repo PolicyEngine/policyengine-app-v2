@@ -14,7 +14,7 @@ export interface SkylineRow {
 interface SkylineProps {
   /** Every state with a value, highest first. */
   rows: SkylineRow[];
-  /** What the row shows: "Every state, from the highest (18.1%) to the lowest (5.0%)". */
+  /** What the row shows: "Every state. Choose one to see its figures." */
   caption: string;
   selected: string | null;
   hot: string | null;
