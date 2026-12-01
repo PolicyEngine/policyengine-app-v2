@@ -114,10 +114,12 @@ type NationalReportWithRun = V2EconomyReportItem & {
 type AnsweredReport = Pick<V2ReportItem, 'id'> & { run: (RunVersions & { id: string }) | null };
 
 /**
- * Follows the run a create or re-run answered, when it is on the national
- * run's versions. A run on other versions means API v2 moved to a newer
- * release after the page read the national report, which is then on
- * older versions than local areas now calculate on.
+ * Follows the run a create or re-run answered (or a refused re-run named),
+ * when it is on the national run's versions. A run on other versions is
+ * never shown beside the national run: a create or re-run answering one
+ * means API v2 moved to a newer release after the page read the national
+ * report, and a refused re-run may name any run of the report under way.
+ * The tab then offers the older-versions notice.
  */
 function followAnsweredRun(
   report: AnsweredReport,

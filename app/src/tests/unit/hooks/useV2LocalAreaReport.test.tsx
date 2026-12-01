@@ -34,6 +34,7 @@ import {
   LOCAL_AREA_TIME_LIMIT_MESSAGE,
   localAreaReportCalculatingOn,
   localAreaRunOn,
+  NAMED_RUN_READ_FAILURE_MESSAGE,
   NEW_LOCAL_AREA_RUN_ID,
   olderNationalReport,
   PAGE_RERUN_FAILURE_MESSAGE,
@@ -855,15 +856,15 @@ describe('useV2LocalAreaReport', () => {
     );
   });
 
-  test('given the re-run is answered with the run it named then Retry follows that run', async () => {
-    // Given: API v2 answers the local-area report's re-run 409, naming the run under way.
+  test('given the re-run is answered with the run it named then Retry follows that run to its maps', async () => {
+    // Given: API v2 answers the local-area report's re-run 409, naming a run that has succeeded.
     searchFinds(ukLocalAreaReport());
     mockListRuns.mockResolvedValue(
       runListOf(UK_LOCAL_AREA_REPORT_ID, [failedLocalAreaReport().run!])
     );
     mockFetchReport.mockImplementation(async (_country, _report, options) =>
       options?.runId === NEW_LOCAL_AREA_RUN_ID
-        ? calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID)
+        ? ukLocalAreaReport({ run: localAreaRunOn(UK_CURRENT_VERSIONS, NEW_LOCAL_AREA_RUN_ID) })
         : failedLocalAreaReport()
     );
     mockRerun.mockRejectedValue(
@@ -880,14 +881,48 @@ describe('useV2LocalAreaReport', () => {
       result.current.breakdown.retry();
     });
 
+    // Then: only a followed run's read gives the maps.
+    await waitFor(() => expect(result.current.breakdown.status).toBe('complete'));
+    expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+      runId: NEW_LOCAL_AREA_RUN_ID,
+      client: READER_CLIENT,
+    });
+  });
+
+  test('given the run a refused re-run names cannot be read then the tab shows the error, and Retry asks again', async () => {
+    // Given
+    searchFinds(ukLocalAreaReport());
+    mockListRuns.mockResolvedValue(
+      runListOf(UK_LOCAL_AREA_REPORT_ID, [failedLocalAreaReport().run!])
+    );
+    mockFetchReport.mockImplementation(async (_country, _report, options) => {
+      if (options?.runId === NEW_LOCAL_AREA_RUN_ID) {
+        throw new V2ApiError(503, NAMED_RUN_READ_FAILURE_MESSAGE);
+      }
+      return failedLocalAreaReport();
+    });
+    mockRerun.mockRejectedValue(
+      new RerunNamedRunError(409, RUN_UNDER_WAY_MESSAGE, NEW_LOCAL_AREA_RUN_ID)
+    );
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: ukNationalReport(), enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('error'));
+
+    // When
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+
     // Then
     await waitFor(() =>
-      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
-        runId: NEW_LOCAL_AREA_RUN_ID,
-        client: READER_CLIENT,
-      })
+      expect(result.current.breakdown.error).toBe(NAMED_RUN_READ_FAILURE_MESSAGE)
     );
-    expect(result.current.breakdown.status).toBe('computing');
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+    await waitFor(() => expect(mockRerun).toHaveBeenCalledTimes(2));
   });
 
   test('given the run a refused re-run names is on other versions than the national run then the tab shows the older-versions notice', async () => {

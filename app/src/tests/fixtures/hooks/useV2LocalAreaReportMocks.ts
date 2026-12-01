@@ -143,3 +143,6 @@ export const PAGE_RERUN_REFUSAL_MESSAGE = 'The report could not be run again.';
 
 /** API v2's 409 when the report's run is already under way, naming that run. */
 export const RUN_UNDER_WAY_MESSAGE = 'The report is already running.';
+
+/** API v2 unavailable when the tab reads the run a refused re-run named. */
+export const NAMED_RUN_READ_FAILURE_MESSAGE = 'API v2 is unavailable (503).';

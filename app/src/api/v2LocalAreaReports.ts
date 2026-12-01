@@ -19,7 +19,8 @@ import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
  * definition without its dataset), so the national report's Local areas tab
  * finds it with a search by that key, and creates it when there is none. A
  * budget window's year carries the window's key instead, which only the
- * window shares, so its local-area report is always created (or joined).
+ * window shares, so its local-area report is never found by the search:
+ * it is created (or joined) when the year's run is on the current versions.
  */
 
 type Schemas = components['schemas'];
