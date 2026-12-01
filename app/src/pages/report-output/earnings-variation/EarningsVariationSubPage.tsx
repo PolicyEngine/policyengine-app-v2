@@ -46,6 +46,8 @@ interface Props {
    * inputs stay out.
    */
   alsoOfferInputs?: string[];
+  /** Leave out the SPM methodology footnote under the chart; shown by default. */
+  hideSpmFootnote?: boolean;
   /** Tidy the chart's legend and axis title (the v3 report); the v2 report keeps its own. */
   tidyChart?: boolean;
 }
@@ -66,6 +68,7 @@ export default function EarningsVariationSubPage({
   reformVariation: providedReformVariation = null,
   renderLoading,
   alsoOfferInputs,
+  hideSpmFootnote = false,
   tidyChart = false,
 }: Props) {
   const [selectedVariable, setSelectedVariable] = useState('household_net_income');
@@ -402,10 +405,12 @@ export default function EarningsVariationSubPage({
           tidyChart={tidyChart}
         />
       )}
-      <SPMMethodologyFootnote
-        output={[resolvedBaselineVariation, reform ? resolvedReformVariation : null]}
-        context="variation"
-      />
+      {!hideSpmFootnote && (
+        <SPMMethodologyFootnote
+          output={[resolvedBaselineVariation, reform ? resolvedReformVariation : null]}
+          context="variation"
+        />
+      )}
     </Stack>
   );
 }

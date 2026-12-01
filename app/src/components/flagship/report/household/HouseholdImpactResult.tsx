@@ -14,17 +14,12 @@ import {
   householdHeadlineLabelStyle,
   HouseholdOutputTabs,
 } from '@/components/flagship/report/household/householdResultParts';
-import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
 import { Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
-import type {
-  FlagshipHouseholdImpact,
-  HouseholdCalculationProvenance,
-  HouseholdLineChange,
-} from '@/libs/flagship/householdRun';
+import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
 
 const headerCell: CSSProperties = {
@@ -232,7 +227,6 @@ export default function HouseholdImpactResult({
   onVariationOpen,
   countryId,
   describe,
-  methodology,
 }: {
   impact: FlagshipHouseholdImpact;
   /** The household the result is for, e.g. "Single · no children · $50,000 earnings · Ohio · 2026". */
@@ -253,16 +247,6 @@ export default function HouseholdImpactResult({
    * the summary tables.
    */
   programmes?: HouseholdProgrammeChange[];
-  /**
-   * How each policy's calculation was made: a US calculation's SPM
-   * settings and receipt show as a methodology footnote under the summary
-   * and the net income breakdown. The reform's is null when one
-   * calculation served both policies.
-   */
-  methodology?: {
-    baseline: HouseholdCalculationProvenance;
-    reform: HouseholdCalculationProvenance | null;
-  };
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
   const { netIncome, components, programs } = impact;
@@ -469,11 +453,6 @@ export default function HouseholdImpactResult({
           countryId={countryId}
           describe={describe}
         />
-      )}
-
-      {/* The variation views show their own calculation's methodology. */}
-      {methodology && (view === 'summary' || view === 'net-income') && (
-        <SPMMethodologyFootnote output={[methodology.baseline, methodology.reform]} />
       )}
     </section>
   );
