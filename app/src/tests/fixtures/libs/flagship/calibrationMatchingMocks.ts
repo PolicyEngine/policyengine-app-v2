@@ -152,6 +152,55 @@ export const rawDcPopulationTarget = {
   period: 2024,
 };
 
+/**
+ * A New York target as the ACS local-area release's diagnostics serve it
+ * (buildo-acs-local-766b7c7): no `state`, the state's name as its
+ * geography, and its Census GEOID in the target hierarchy.
+ */
+export const rawLocalAreaNyTarget = {
+  name: 'irs_soi.ty2022.historic_table_2.state_broad.ny.all.partnership_scorp_income_amount@2024',
+  target: 75_620_621_895,
+  final_estimate: 75_560_350_201,
+  relative_error: -0.0008,
+  state: null,
+  geography: 'New York',
+  level: 'state',
+  hierarchy: { geography: { id: '0400000US36', label: 'New York', level: 'state' } },
+  source: 'irs_soi',
+  source_label: 'IRS Statistics of Income',
+  variable: 'irs_soi.partnership_and_s_corp_income',
+  measure: 'total',
+  target_role: 'soi_fiscal_distribution',
+  source_measure_id: 'partnership_scorp_income_amount',
+  policyengine_variables: ['tax_unit_partnership_s_corp_income'],
+  breakdown: 'All returns · All filing statuses · All income ranges',
+  period: 2024,
+  source_url: null,
+};
+
+/** A congressional district target from the same release, which no report reads. */
+export const rawLocalAreaDistrictTarget = {
+  name: 'pop_cd_0629@2024',
+  target: 760_000,
+  final_estimate: 761_000,
+  relative_error: 0.0013,
+  state: null,
+  geography: 'CA congressional district 29',
+  level: 'congressional_district',
+  hierarchy: {
+    geography: {
+      id: '5001900US0629',
+      label: 'CA congressional district 29',
+      level: 'congressional_district',
+    },
+  },
+  source: 'census_population',
+  variable: 'population',
+  measure: 'count',
+  policyengine_variables: [],
+  period: 2024,
+};
+
 /** DC's income tax collections target, normalized. */
 export const mockDcIncomeTaxRow: CalibrationTargetRow = {
   name: rawDcIncomeTaxTarget.name,

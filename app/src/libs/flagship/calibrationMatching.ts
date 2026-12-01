@@ -84,16 +84,21 @@ export const CALIBRATION_DASHBOARD_URL =
  * filter always starts empty, so a state or nation is not passed. It
  * does not address a single target in the URL either, so this is the
  * closest deep link. The US view is the default, so only the UK passes
- * a country.
+ * a country. A `release` opens that release instead of the dashboard's
+ * default (the page passes it to its view as the selected release).
  */
 export function dashboardTargetsUrl(filters: {
   source?: string | null;
   level?: CalibrationTargetRow['level'] | null;
   country?: CalibrationCountry | null;
+  release?: string | null;
 }): string {
   const params = new URLSearchParams();
   if (filters.country && filters.country !== 'us') {
     params.set('country', filters.country);
+  }
+  if (filters.release) {
+    params.set('release', filters.release);
   }
   if (filters.source) {
     params.set('source', filters.source);
@@ -243,6 +248,22 @@ export function isNationalGeography(geography: string): boolean {
   return geography === 'US' || geography === 'United Kingdom';
 }
 
+/**
+ * The release a dashboard link from a geography's targets opens. A US
+ * state's targets come from the ACS local-area release, not the
+ * dashboard's default, so its links name the release the route read
+ * (`releaseId`); every other geography keeps the default.
+ */
+export function dashboardRelease(
+  geography: string | null | undefined,
+  countryId: CalibrationCountry,
+  releaseId: string | null | undefined
+): string | null {
+  return countryId === 'us' && geography && !isNationalGeography(geography)
+    ? (releaseId ?? null)
+    : null;
+}
+
 /** |error| weighted by |target|; falls back to the plain mean when targets are missing. */
 export function weightedMeanAbsError(rows: CalibrationTargetRow[]): number {
   const weighted = rows.filter((row) => typeof row.target === 'number' && row.target !== 0);
@@ -378,7 +399,11 @@ export function calibrationVariableLabel(variable: string, modelLabel?: string |
 
 /** The quantity words a dashboard measure id ends with: ctc_amount, actc_claims, eitc_returns. */
 const MEASURE_WORDS = new Set(['amount', 'claims', 'returns', 'total', 'count']);
-/** Breakdown parts that name no slice. */
+/**
+ * Breakdown parts that name no slice: these, and any part reading "All …"
+ * ("All returns", "All filing statuses", as the ACS local-area release
+ * spells its whole-table dimensions).
+ */
 const WHOLE_SLICES = new Set(['', 'all', 'total']);
 
 /**
@@ -400,10 +425,20 @@ export function calibrationTargetLabel(target: CalibrationTargetRow): string {
       : target.measure === 'count'
         ? 'count'
         : 'total';
+  // The local-area release can name one slice twice ("$500,000 or more ·
+  // All filing statuses · $500,000 or more"); it reads once.
+  const seen = new Set<string>();
   const slices = (target.breakdown ?? '')
     .split('·')
     .map((part) => part.trim())
-    .filter((part) => !WHOLE_SLICES.has(part.toLowerCase()));
+    .filter((part) => {
+      const key = part.toLowerCase();
+      if (WHOLE_SLICES.has(key) || key.startsWith('all ') || seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
   const label = [quantity, ...slices].join(' · ');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
