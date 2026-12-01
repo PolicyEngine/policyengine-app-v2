@@ -51,6 +51,7 @@ export function latestMatchingReport(
   currentLawPolicyId?: number
 ): FlagshipReportRecord | null {
   const reformKey = reform.parameters
+    .filter((parameter) => parameter.values.length > 0)
     .map((parameter) => valueKey(parameter.name, parameter.values))
     .sort()
     .join('|');
@@ -59,6 +60,7 @@ export function latestMatchingReport(
       return false;
     }
     const reportKey = report.provisions
+      .filter((provision) => provision.intervals?.length !== 0)
       .map((provision) =>
         valueKey(
           provision.path,

@@ -13,6 +13,29 @@ import {
 describe('PolicyAdapter', () => {
   const parameterMetadata = mockParameterMetadata();
 
+  const nullPath = TEST_PARAMETER_NAMES.TAX_RATE;
+  const untyped = {
+    ...parameterMetadata,
+    [nullPath]: { ...parameterMetadata[nullPath], values: {} },
+  };
+  const nullPeriod = { startDate: '2026-01-01', endDate: '2026-12-31', value: null };
+  const nullOverrides = { [nullPath]: { '2026-01-01.2026-12-31': null } };
+
+  it('given an explicit null from v1 and no typed current-law values then the adapter reads it', () => {
+    const policy = PolicyAdapter.fromMetadata(
+      mockPolicyMetadata({ policy_json: nullOverrides }),
+      untyped
+    );
+
+    expect(policy.parameters).toEqual([{ name: nullPath, values: [nullPeriod] }]);
+  });
+
+  it('given an explicit null and no typed current-law values then the adapter writes it to v1', () => {
+    const policy = mockPolicy({ parameters: [{ name: nullPath, values: [nullPeriod] }] });
+
+    expect(PolicyAdapter.toCreationPayload(policy, untyped).data).toEqual(nullOverrides);
+  });
+
   describe('fromMetadata', () => {
     it('given policy metadata then converts to Policy', () => {
       // Given

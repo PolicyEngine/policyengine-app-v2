@@ -7,7 +7,7 @@ import {
 } from '@/types/metadata/policyMetadata';
 import { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
-import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyOverrideCoercer } from '@/utils/valueCoercion';
 
 /**
  * Converts PolicyMetadataParamValues (with "startDate.endDate" keys) into ValueInterval array
@@ -18,7 +18,7 @@ export function convertDateRangeMapToValueIntervals(
   paramValues: PolicyMetadataParamValues,
   parameterMetadata: ParameterMetadataCollection
 ): ValueInterval[] {
-  const valueSpec = resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
+  const coerce = policyOverrideCoercer(parameterName, parameterMetadata);
   return Object.entries(paramValues).map(([dateRange, value]) => {
     const [startDate, endDate] = dateRange.split('.');
 
@@ -31,7 +31,7 @@ export function convertDateRangeMapToValueIntervals(
     return {
       startDate,
       endDate,
-      value: coercePolicyOverrideValue(value, valueSpec, parameterName),
+      value: coerce(value),
     };
   });
 }
@@ -68,15 +68,11 @@ export function convertParametersToPolicyJson(
   const data: SerializedPolicyMetadataParams = {};
 
   parameters.forEach((param) => {
-    const valueSpec = resolvePolicyParameterValueSpec(param.name, parameterMetadata);
+    const coerce = policyOverrideCoercer(param.name, parameterMetadata);
     data[param.name] = param.values.reduce(
       (acc, cur) => ({
         ...acc,
-        [`${cur.startDate}.${cur.endDate}`]: coercePolicyOverrideValue(
-          cur.value,
-          valueSpec,
-          param.name
-        ),
+        [`${cur.startDate}.${cur.endDate}`]: coerce(cur.value),
       }),
       {}
     );

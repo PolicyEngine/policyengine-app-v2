@@ -68,7 +68,7 @@ import {
 } from '@/libs/flagship/missingParameters';
 import { parametersWithout } from '@/libs/flagship/missingParameterTransfer';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
-import { rerunSettings } from '@/libs/flagship/reportRerun';
+import { recoverRerunProvisions, rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
@@ -961,10 +961,12 @@ export default function ReformsPage() {
               const changesLoaded = Promise.resolve(loadParameters(changedPaths)).catch(
                 () => undefined
               );
+              const readPolicy = (policyCountryId: string, policyId: string) =>
+                readV1Policy(queryClient, policyCountryId, policyId);
               const reportedMissing = await reportMissingParameters(
                 countryId,
                 report.apiReportId,
-                (policyCountryId, policyId) => readV1Policy(queryClient, policyCountryId, policyId)
+                readPolicy
               )
                 // Without the report, the re-run compares with the saved
                 // comparison reform's own policy (see rerunSettings): check
@@ -1008,19 +1010,27 @@ export default function ReformsPage() {
               // The same report on today's model: its reform as it ran, its
               // year, population, budget window and comparison, linked to the
               // same saved reform.
-              const settings = await rerunSettings(countryId, report, {
+              setRerunChecking(true);
+              const checkedRun = await rerunSettings(countryId, report, {
                 savedReform,
                 currentLawPolicyId,
-              }).catch(() => null);
-              if (!settings) {
+              })
+                .then(async ({ year, ...runSettings }) => ({
+                  year,
+                  runSettings,
+                  provisions: await recoverRerunProvisions(countryId, report, year, readPolicy),
+                }))
+                .catch(() => null)
+                .finally(() => setRerunChecking(false));
+              if (!checkedRun) {
                 setRerunError('Could not re-run the report. Try again.');
                 return;
               }
-              const { year, ...runSettings } = settings;
+              const { year, runSettings, provisions } = checkedRun;
               await runReport.run(
                 report.title || selectedReform.label || 'Untitled reform',
                 report.sourceNote || SOURCE_LABELS[selectedReform.provenance.source],
-                report.provisions,
+                provisions,
                 report.reformId ?? selectedReform.id,
                 year,
                 runSettings

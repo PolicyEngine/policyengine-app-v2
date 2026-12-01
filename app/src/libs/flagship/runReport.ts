@@ -18,7 +18,7 @@ import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
-import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyOverrideCoercer } from '@/utils/valueCoercion';
 import { parseReportMeta, stampReportMeta, type ReportParseResult } from './reportSchema';
 
 /**
@@ -290,15 +290,12 @@ function coercePeriods(
   periods: Record<string, any>,
   parameters: ParameterMetadataCollection | undefined
 ): Record<string, any> {
-  const spec =
+  const coerce =
     parameters?.[path]?.type === 'parameter'
-      ? resolvePolicyParameterValueSpec(path, parameters)
-      : undefined;
+      ? policyOverrideCoercer(path, parameters)
+      : policyValueToWire;
   return Object.fromEntries(
-    Object.entries(periods).map(([period, value]) => [
-      period,
-      spec ? coercePolicyOverrideValue(value, spec, path) : policyValueToWire(value),
-    ])
+    Object.entries(periods).map(([period, value]) => [period, coerce(value)])
   );
 }
 

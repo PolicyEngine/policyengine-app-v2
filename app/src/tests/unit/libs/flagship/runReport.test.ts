@@ -260,58 +260,61 @@ describe('runFlagshipReport', () => {
     });
   });
 
-  test('given a saved reform with an explicit null then the report sends and records it', async () => {
-    const threshold = 'gov.irs.credits.ctc.amount.phase_out.threshold';
-    const startDate = `${CURRENT_YEAR}-01-01`;
-    const interval = { startDate, endDate: FOREVER, value: null };
-    const inputs = [
-      { name: threshold, values: [interval] },
-      { name: PROVISION.path, values: [{ ...interval, value: PROVISION.value }] },
-    ];
-    const parameters: ParameterMetadataCollection = Object.fromEntries(
-      inputs.map(({ name }) => [
-        name,
+  test.each<Record<string, number>>([{ [`${CURRENT_YEAR}-01-01`]: PROVISION.baselineValue }, {}])(
+    'given a saved reform with an explicit null and current-law values %j then the report sends and records it',
+    async (law) => {
+      const threshold = 'gov.irs.credits.ctc.amount.phase_out.threshold';
+      const startDate = `${CURRENT_YEAR}-01-01`;
+      const interval = { startDate, endDate: FOREVER, value: null };
+      const inputs = [
+        { name: threshold, values: [interval] },
+        { name: PROVISION.path, values: [{ ...interval, value: PROVISION.value }] },
+      ];
+      const parameters: ParameterMetadataCollection = Object.fromEntries(
+        inputs.map(({ name }) => [
+          name,
+          {
+            parameter: name,
+            label: name,
+            type: 'parameter',
+            values: name === threshold ? law : { [startDate]: PROVISION.baselineValue },
+          },
+        ])
+      );
+      const reopened = reformToProvisions(
         {
-          parameter: name,
-          label: name,
-          type: 'parameter',
-          values: { [startDate]: PROVISION.baselineValue },
+          countryId: 'us',
+          baseline: 'current-law',
+          provenance: { source: 'manual' },
+          parameters: inputs,
         },
-      ])
-    );
-    const reopened = reformToProvisions(
-      {
+        () => PROVISION
+      );
+      const provisions = provisionsToRun(reopened, Number(CURRENT_YEAR), parameters, 'us');
+
+      await runFlagshipReport({
         countryId: 'us',
-        baseline: 'current-law',
-        provenance: { source: 'manual' },
-        parameters: inputs,
-      },
-      () => PROVISION
-    );
-    const provisions = provisionsToRun(reopened, Number(CURRENT_YEAR), parameters, 'us');
+        title: 'Saved reform',
+        sourceNote: '',
+        currentLawId: 2,
+        provisions,
+        parameters,
+      });
 
-    await runFlagshipReport({
-      countryId: 'us',
-      title: 'Saved reform',
-      sourceNote: '',
-      currentLawId: 2,
-      provisions,
-      parameters,
-    });
-
-    expect(mockCreatePolicy).toHaveBeenCalledWith('us', {
-      data: {
-        [threshold]: { [`${startDate}.${FOREVER}`]: null },
-        [PROVISION.path]: { [`${startDate}.${FOREVER}`]: PROVISION.value },
-      },
-    });
-    expect(readReportMeta('55')?.provisions[0]).toMatchObject({
-      path: threshold,
-      baselineValue: PROVISION.baselineValue,
-      value: null,
-      intervals: [interval],
-    });
-  });
+      expect(mockCreatePolicy).toHaveBeenCalledWith('us', {
+        data: {
+          [threshold]: { [`${startDate}.${FOREVER}`]: null },
+          [PROVISION.path]: { [`${startDate}.${FOREVER}`]: PROVISION.value },
+        },
+      });
+      expect(readReportMeta('55')?.provisions[0]).toMatchObject({
+        path: threshold,
+        baselineValue: PROVISION.baselineValue,
+        value: null,
+        intervals: [interval],
+      });
+    }
+  );
 
   test('given another parameter has an empty schedule then a run leaves its law alone', async () => {
     await runFlagshipReport({

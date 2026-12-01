@@ -139,4 +139,66 @@ describe('useSavedReportTransfer', () => {
     );
     expect(mockRun).not.toHaveBeenCalled();
   });
+
+  const legacyIntervals = [
+    { startDate: '2026-01-01', endDate: '2026-12-31', value: null },
+    { startDate: '2027-01-01', endDate: '2100-12-31', value: null },
+  ];
+  const legacyProvision = { ...KEPT_PROVISION, value: null, intervals: legacyIntervals };
+  const legacyReport = { ...SAVED_REPORT, provisions: [legacyProvision, REMOVED_PROVISION] };
+
+  test.each(['Infinity', '-Infinity'])(
+    'given a legacy report with %s and an explicit null then Transfer sends both original values',
+    async (cap) => {
+      mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) =>
+        policyId === REFORM_POLICY_ID
+          ? v1PolicyContent(
+              {
+                [KEPT_PARAMETER]: {
+                  '2026-01-01.2026-12-31': cap,
+                  '2027-01-01.2100-12-31': null,
+                },
+              },
+              [REMOVED_US_PARAMETER]
+            )
+          : v1PolicyContent({})
+      );
+      const { result } = renderTransfer();
+
+      await act(async () => {
+        await result.current.mutateAsync({
+          report: legacyReport,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        });
+      });
+
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        {
+          ...legacyProvision,
+          value: cap,
+          intervals: [{ ...legacyIntervals[0], value: cap }, legacyIntervals[1]],
+        },
+      ]);
+    }
+  );
+
+  test('given the original policy lacks a stored null period then Transfer stops', async () => {
+    const { result } = renderTransfer();
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          report: legacyReport,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+      ).rejects.toThrow('Could not transfer the report. Try again.');
+    });
+
+    expect(mockRun).not.toHaveBeenCalled();
+  });
 });

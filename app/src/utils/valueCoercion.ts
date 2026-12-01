@@ -91,13 +91,23 @@ export function resolvePolicyParameterValueSpec(
   return resolved;
 }
 
-/** An explicit null override keeps its dates; other values follow parameter metadata. */
-export function coercePolicyOverrideValue(
-  value: unknown,
-  spec: PolicyParameterValueSpec,
-  parameterName: string
-): PolicyParameterValue {
-  return value === null ? null : coercePolicyParameterValue(value, spec, parameterName);
+/** Null overrides need no type. Resolve and reuse the metadata spec for other values. */
+export function policyOverrideCoercer(
+  parameterName: string,
+  metadata: ParameterMetadataCollection
+): (value: unknown) => PolicyParameterValue {
+  if (metadata[parameterName]?.type !== 'parameter') {
+    throw new TypeError(`Missing parameter metadata for ${parameterName}`);
+  }
+  let spec: PolicyParameterValueSpec | undefined;
+  return (value) =>
+    value === null
+      ? null
+      : coercePolicyParameterValue(
+          value,
+          (spec ??= resolvePolicyParameterValueSpec(parameterName, metadata)),
+          parameterName
+        );
 }
 
 /** Coerce a policy value according to the exact parameter metadata schema. */

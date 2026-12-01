@@ -46,6 +46,21 @@ describe('latestMatchingReport', () => {
     expect(latestMatchingReport(REFORM, [older, newer], 2026)?.id).toBe('b');
   });
 
+  test('given an empty schedule for an uncataloged parameter then reuse ignores it on either side', () => {
+    const name = 'gov.irs.without_catalog_id';
+    const reform = { ...REFORM, parameters: [...REFORM.parameters, { name, values: [] }] };
+    const candidate = report({});
+    const candidateWithEmpty = report({
+      provisions: [
+        ...candidate.provisions,
+        { ...candidate.provisions[0], path: name, intervals: [] },
+      ],
+    });
+
+    expect(latestMatchingReport(reform, [candidate], 2026)).toBe(candidate);
+    expect(latestMatchingReport(REFORM, [candidateWithEmpty], 2026)).toBe(candidateWithEmpty);
+  });
+
   test('given the reform changed since then its old report does not open', () => {
     const changed = {
       ...REFORM,

@@ -32,7 +32,7 @@ import {
   restorePolicyInfinities,
   stringifyPolicyValues,
 } from '@/utils/policyValueJson';
-import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
+import { policyOverrideCoercer } from '@/utils/valueCoercion';
 
 /**
  * The `/v2/user-policies` bodies, as the Public API's OpenAPI document gives
@@ -496,24 +496,23 @@ export function v2ReformPolicyBody(
     country_id: publicApiCountryId(countryId),
     tax_benefit_model_id: catalog.taxBenefitModelId,
     parameter_values: parameters.flatMap((parameter) => {
+      if (parameter.values.length === 0) {
+        return [];
+      }
       const parameterId = parameterIds[parameter.name];
       if (!parameterId) {
         throw new Error(
           `${parameter.name} is not a parameter of the PolicyEngine model ${catalog.policyengineVersion}`
         );
       }
-      const valueSpec =
+      const coerce =
         metadata?.[parameter.name]?.type === 'parameter'
-          ? resolvePolicyParameterValueSpec(parameter.name, metadata)
-          : null;
+          ? policyOverrideCoercer(parameter.name, metadata)
+          : undefined;
       return parameter.values.map((interval) => ({
         parameter_id: parameterId,
         value: finiteJsonValueForApi(
-          policyValueToWire(
-            valueSpec
-              ? coercePolicyOverrideValue(interval.value, valueSpec, parameter.name)
-              : interval.value
-          ),
+          policyValueToWire(coerce ? coerce(interval.value) : interval.value),
           parameter.name
         ),
         start_date: utcMidnight(interval.startDate),
@@ -660,13 +659,14 @@ export class ApiV2ReformStore implements ReformStore {
     if (!catalog) {
       throw new V2CatalogUnavailableError();
     }
+    const changes = parameters.filter((parameter) => parameter.values.length > 0);
     const parameterIds = await this.resolveParameterIds(
       countryId,
-      parameters.map((parameter) => parameter.name)
+      changes.map((parameter) => parameter.name)
     );
     return this.createV2Policy(
       countryId,
-      parameters,
+      changes,
       catalog,
       parameterIds,
       this.getParameterMetadata() ?? undefined
