@@ -18,7 +18,7 @@ import type { PolicyMetadata } from '@/types/metadata/policyMetadata';
  * values). On the v1 routes each policy is read and parsed once the whole
  * metadata is in, as before v3 loaded parameters on demand. On the v2
  * routes each is first read as stored (`GET /{country}/policy/{id}`), then
- * the parameters it names load in one request, then it is parsed. A policy
+ * the parameters it names load together, then it is parsed. A policy
  * that cannot be read or parsed, or whose parameters fail to load, is
  * listed as failed. Either way each policy is read through the v1 policy
  * query the missing-parameter check shares (libs/flagship/policyChecks),
