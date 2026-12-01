@@ -91,8 +91,8 @@ const retryUnlessMissing = (failureCount: number, error: unknown) =>
  * A read repeated while a report calculates is tried again only while the
  * tab is shown. TanStack Query holds a retry until a hidden tab is shown
  * again, and the scheduled reads would wait on it; the next scheduled read
- * tries again instead, as API v1's repeated reads do. A tab shown again
- * reads a failed query at once.
+ * tries again instead, as API v1's repeated reads do. This is decided when
+ * the read fails: a tab hidden during the retry's delay still holds it.
  */
 const retryWhileShown =
   (retry: (failureCount: number, error: Error) => boolean) =>
@@ -266,9 +266,9 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   /** Reads the year again, or tries the window again; answers when done. */
   retry: () => unknown;
   /**
-   * When the year's run started calculating (epoch ms): the window makes
-   * every year's run at once, so not when it was made. None while it
-   * waits for a slot.
+   * When the year's run started calculating (epoch ms), while it
+   * calculates: the window makes every year's run at once, so not when it
+   * was made. None while it waits for a slot, or once it has finished.
    */
   startedAt?: number;
   /**
@@ -329,9 +329,13 @@ export function useV2WindowYearEconomies({
       const yearRun = windowReport ? windowYearRun(windowReport, Number(year)) : undefined;
       const queued = !!windowReport?.run && (!yearRun || yearRun.status === 'pending');
       // The window makes every year's run at once, so another year's bar
-      // counts from when its run started; a year waiting for a slot has
-      // none yet.
-      const startedAt = !queued && yearRun?.started_at ? Date.parse(yearRun.started_at) : undefined;
+      // counts from when its run started. Only a calculating year has a
+      // start time: a waiting one has none yet, and a finished one's bar
+      // only waits for its result to be read.
+      const startedAt =
+        yearRun?.status === 'running' && yearRun.started_at
+          ? Date.parse(yearRun.started_at)
+          : undefined;
       return [
         year,
         {
