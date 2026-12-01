@@ -73,10 +73,11 @@ const BENEFIT_PROGRAMS = new Set([
 ]);
 
 /**
- * Rows the total budgetary impact doesn't include, with why, to follow
- * "Not in the total:" in a bar's hover text. The total is
- * the change in the taxes households pay less the change in the benefits
- * they get. Their changes are shown but not added up against the total.
+ * Rows a total budgetary impact can leave out, with why, to follow
+ * "Not in the total:" in a bar's hover text. Their changes are shown but
+ * not added up against the total. `tax_credits` is always left out;
+ * `ni_employer` only by a total that doesn't count it (see
+ * `totalCountsEmployerNi`).
  */
 const OUTSIDE_TOTAL_REASONS: Record<string, string> = {
   ni_employer: 'employers pay it, so the total of household taxes and benefits leaves it out.',
@@ -116,6 +117,57 @@ function isBenefit(key: string, values: ProgramBudgetItem): boolean {
 }
 
 /**
+ * Whether the total counts employer NI. A UK total is the change in the
+ * government's tax revenue less the change in its spending, employer NI
+ * included, as the legacy API's was. Reports the simulation API ran before
+ * it counted employer NI totalled the taxes households pay and the benefits
+ * they get, which leave it out, and they keep that total. The tax revenue
+ * change tells the two apart: when the total counts employer NI, the tax
+ * rows add up to it with employer NI rather than without. A tie, or an
+ * output without the figures, counts it.
+ */
+function totalCountsEmployerNi(
+  detailedBudget: Record<string, ProgramBudgetItem>,
+  taxRevenueImpact: number | undefined
+): boolean {
+  const employerNi = detailedBudget.ni_employer?.difference;
+  if (
+    typeof employerNi !== 'number' ||
+    typeof taxRevenueImpact !== 'number' ||
+    !Number.isFinite(taxRevenueImpact)
+  ) {
+    return true;
+  }
+  let otherTaxes = 0;
+  for (const [key, values] of Object.entries(detailedBudget)) {
+    if (
+      key === 'ni_employer' ||
+      typeof values?.difference !== 'number' ||
+      isBenefit(key, values) ||
+      isRepeatedRow(key, detailedBudget)
+    ) {
+      continue;
+    }
+    otherTaxes += values.difference;
+  }
+  return (
+    Math.abs(otherTaxes + employerNi - taxRevenueImpact) <= Math.abs(otherTaxes - taxRevenueImpact)
+  );
+}
+
+/** The rows the output's total leaves out, by key. */
+function rowsOutsideTotal(
+  detailedBudget: Record<string, ProgramBudgetItem>,
+  taxRevenueImpact: number | undefined
+): Set<string> {
+  const outside = new Set(['tax_credits']);
+  if (!totalCountsEmployerNi(detailedBudget, taxRevenueImpact)) {
+    outside.add('ni_employer');
+  }
+  return outside;
+}
+
+/**
  * Whether the benefits' differences are spending changes, to negate into
  * budget changes. The simulation API sends spending; the legacy API sent
  * each benefit already as its budget effect. The sign that lets the bars
@@ -123,14 +175,15 @@ function isBenefit(key: string, values: ProgramBudgetItem): boolean {
  */
 function benefitsAreSpending(
   detailedBudget: Record<string, ProgramBudgetItem>,
-  budgetaryImpact: number | undefined
+  budgetaryImpact: number | undefined,
+  outsideTotal: Set<string>
 ): boolean {
   let taxes = 0;
   let benefits = 0;
   for (const [key, values] of Object.entries(detailedBudget)) {
     if (
       typeof values?.difference !== 'number' ||
-      key in OUTSIDE_TOTAL_REASONS ||
+      outsideTotal.has(key) ||
       isRepeatedRow(key, detailedBudget)
     ) {
       continue;
@@ -149,13 +202,21 @@ function benefitsAreSpending(
   );
 }
 
-/** The programs a reform changes, by name, with each one's effect on the budget. */
+/**
+ * The programs a reform changes, by name, with each one's effect on the
+ * budget and whether the total leaves it out.
+ */
 export function getChangedPrograms(
   output: SocietyWideReportOutput,
   variableLabels: Record<string, { label?: string } | undefined>
-): Array<{ key: string; label: string; value: number }> {
+): Array<{ key: string; label: string; value: number; outsideTotal: boolean }> {
   const detailedBudget = (output.detailed_budget ?? {}) as Record<string, ProgramBudgetItem>;
-  const negateBenefits = benefitsAreSpending(detailedBudget, output.budget?.budgetary_impact);
+  const outsideTotal = rowsOutsideTotal(detailedBudget, output.budget?.tax_revenue_impact);
+  const negateBenefits = benefitsAreSpending(
+    detailedBudget,
+    output.budget?.budgetary_impact,
+    outsideTotal
+  );
   return Object.entries(detailedBudget)
     .filter(
       ([key, values]) =>
@@ -167,12 +228,8 @@ export function getChangedPrograms(
       key,
       label: variableLabels[key]?.label || key,
       value: negateBenefits && isBenefit(key, values) ? -values.difference : values.difference,
+      outsideTotal: outsideTotal.has(key),
     }));
-}
-
-/** Whether a row's change is left out of the total budgetary impact. */
-export function isOutsideTotal(key: string | undefined): boolean {
-  return key !== undefined && key in OUTSIDE_TOTAL_REASONS;
 }
 
 /**
@@ -191,10 +248,10 @@ const OTHER_PROGRAMS_MIN_SHARE = 0.001;
  */
 export function getOtherProgramsAmount(
   budgetaryImpact: number,
-  programs: Array<{ key?: string; value: number }>
+  programs: Array<{ value: number; outsideTotal?: boolean }>
 ): number {
   const listed = programs
-    .filter((program) => !isOutsideTotal(program.key))
+    .filter((program) => !program.outsideTotal)
     .reduce((sum, program) => sum + program.value, 0);
   const other = budgetaryImpact - listed;
   const threshold = Math.max(1, OTHER_PROGRAMS_MIN_SHARE * Math.abs(budgetaryImpact));
@@ -225,7 +282,7 @@ export default function BudgetaryImpactByProgramSubPage({
   // Rows the total leaves out, by bar name: they stand after the total.
   const outsideTotal = new Map(
     programs
-      .filter((program) => isOutsideTotal(program.key))
+      .filter((program) => program.outsideTotal)
       .map((program) => [`${program.label} (not in total)`, program])
   );
 
@@ -245,7 +302,7 @@ export default function BudgetaryImpactByProgramSubPage({
   // before it still add up to the total.
   const items: WaterfallItem[] = [
     ...programs
-      .filter((program) => !isOutsideTotal(program.key))
+      .filter((program) => !program.outsideTotal)
       .map((program) => ({ name: program.label, value: program.value })),
     ...(other !== 0 ? [{ name: otherLabel, value: other }] : []),
     { name: 'Total', value: budgetaryImpact, isTotal: true },
