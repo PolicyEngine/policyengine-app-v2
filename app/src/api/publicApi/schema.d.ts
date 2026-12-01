@@ -494,7 +494,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Calculate a stored household under a stored policy */
+    /** Calculate a stored household, or one given in the request */
     post: operations['submit_household_calculation_v2_household_calculations_post'];
     delete?: never;
     options?: never;
@@ -2000,8 +2000,8 @@ export interface components {
      * @description One input varied across points.
      *
      *     The variable ``name`` takes ``count`` evenly spaced values from ``min`` to
-     *     ``max`` in ``period`` (the household's ``default_year`` when omitted), for
-     *     the entity member at position ``index`` (the first when omitted).
+     *     ``max`` in ``period`` (the calculation's year when omitted), for the
+     *     entity member at position ``index`` (the first when omitted).
      */
     HouseholdCalculationAxis: {
       /** Name */
@@ -2049,9 +2049,13 @@ export interface components {
      * @description A household calculation and its outcome.
      *
      *     ``status`` moves from ``pending`` through ``running`` to ``succeeded``,
-     *     with ``result``, or ``failed``, with ``error``. ``catalog_version_id``,
-     *     ``country_package_version`` and ``policyengine_version`` are those the
-     *     calculation runs with.
+     *     with ``result``, or ``failed``, with ``error``. ``household_id`` is null
+     *     for a calculation of a household sent in the request rather than stored.
+     *     ``policy_id`` is null for current law, for parameter values sent with such
+     *     a household, and once the policy is deleted. ``dynamic_id`` is the dynamic
+     *     whose model assumptions apply, null for none or once the dynamic is
+     *     deleted. ``catalog_version_id``, ``country_package_version`` and
+     *     ``policyengine_version`` are those the calculation runs with.
      */
     HouseholdCalculationItem: {
       /**
@@ -2061,13 +2065,12 @@ export interface components {
       calculation_id: string;
       /** Country Id */
       country_id: string;
-      /**
-       * Household Id
-       * Format: uuid
-       */
-      household_id: string;
+      /** Household Id */
+      household_id: string | null;
       /** Policy Id */
       policy_id: string | null;
+      /** Dynamic Id */
+      dynamic_id: string | null;
       /** Year */
       year: number;
       /**
@@ -2100,8 +2103,9 @@ export interface components {
      * HouseholdCalculationOutputItem
      * @description A succeeded calculation's household.
      *
-     *     ``household`` is the stored household in the situation shape (people and
-     *     groups keyed by their record IDs) with each calculated value filled in by
+     *     ``household`` is the household, stored or sent in the request, in the
+     *     situation shape (people and groups keyed by their record IDs or the names
+     *     the caller gave them) with each calculated value filled in by
      *     period. ``warnings`` lists inputs the country model ignored. In the US,
      *     ``spm_config`` is the SPM selection the calculation applied and
      *     ``spm_provenance`` its receipt; both are null elsewhere.
@@ -2126,16 +2130,36 @@ export interface components {
      * HouseholdCalculationRequest
      * @description A stored household to calculate under a stored policy, or current law.
      *
-     *     ``household_id`` and ``policy_id`` name records of ``country_id`` stored
-     *     through ``/v2/households`` and ``/v2/policies``; without ``policy_id`` the
-     *     household is calculated under current law, for the household's
-     *     ``default_year``. Each group in ``axes`` varies its inputs together across
-     *     ``count`` points; several groups form a grid of at most 10,000 points.
-     *     ``add_missing_variables`` adds every variable the household lacks before
-     *     calculating. ``spm`` selects the SPM forecast scenario and geography for
-     *     a US household. Each submission starts a new calculation.
+     *     ``household_id``, ``policy_id`` and ``dynamic_id`` name records of
+     *     ``country_id`` stored through ``/v2/households``, ``/v2/policies`` and
+     *     ``/v2/dynamics``; without ``policy_id`` the household is calculated under
+     *     current law, and without ``dynamic_id`` with no model assumptions beyond
+     *     the model's defaults, for the household's ``default_year``. Each group
+     *     in ``axes`` varies its inputs together across ``count`` points; several
+     *     groups form a grid of at most 10,000 points. ``add_missing_variables``
+     *     adds every variable the household lacks before calculating.
+     *     ``variables`` instead names the variables to calculate: each is added,
+     *     empty, wherever the household gives it no value for that year, and
+     *     calculated, and the household's own values are kept. It holds at most
+     *     10,000 distinct names of 1 to 255 characters with no NUL character, each
+     *     a variable of the running catalog version (unchecked when that version
+     *     has no published catalog for the country), and is not given with
+     *     ``add_missing_variables`` true; an empty list adds none. ``spm`` selects
+     *     the SPM forecast scenario and geography for a US household. Each
+     *     submission starts a new calculation.
      */
     HouseholdCalculationRequest: {
+      /** Axes */
+      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
+      /**
+       * Add Missing Variables
+       * @default false
+       */
+      add_missing_variables: boolean;
+      /** Variables */
+      variables?: string[] | null;
+      /** Spm */
+      spm?: components['schemas']['SPMSelection'];
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -2149,15 +2173,8 @@ export interface components {
       household_id: string;
       /** Policy Id */
       policy_id?: string | null;
-      /** Axes */
-      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
-      /**
-       * Add Missing Variables
-       * @default false
-       */
-      add_missing_variables: boolean;
-      /** Spm */
-      spm?: components['schemas']['SPMSelection'];
+      /** Dynamic Id */
+      dynamic_id?: string | null;
     };
     /**
      * HouseholdCalculationResponse
@@ -2186,8 +2203,11 @@ export interface components {
      * @description A calculation the simulation service accepted.
      *
      *     Poll ``GET /v2/household-calculations/{calculation_id}`` until ``status``
-     *     is ``succeeded`` or ``failed``. ``year`` is the household's default year,
-     *     which is calculated.
+     *     is ``succeeded`` or ``failed``. ``household_id`` and ``policy_id`` are
+     *     null for a household and parameter values given in the request, which
+     *     are not stored. ``dynamic_id`` is the dynamic whose model assumptions
+     *     apply, null for none. ``year`` is the year calculated: a stored
+     *     household's default year, or the year given with the household.
      */
     HouseholdCalculationSubmittedItem: {
       /**
@@ -2202,13 +2222,12 @@ export interface components {
       status: 'pending' | 'running' | 'succeeded' | 'failed';
       /** Country Id */
       country_id: string;
-      /**
-       * Household Id
-       * Format: uuid
-       */
-      household_id: string;
+      /** Household Id */
+      household_id: string | null;
       /** Policy Id */
       policy_id: string | null;
+      /** Dynamic Id */
+      dynamic_id: string | null;
       /** Year */
       year: number;
     };
@@ -5893,11 +5912,11 @@ export interface components {
     };
     /**
      * V2MissingParametersErrorResponse
-     * @description A refused calculation whose policy sets parameters the catalog lacks.
+     * @description A refused calculation whose policy or dynamic sets parameters the catalog lacks.
      *
-     *     ``missing_parameters`` names each parameter the policy sets that the
-     *     running catalog version does not have, sorted; the calculation would
-     *     otherwise run without those values.
+     *     ``missing_parameters`` names each parameter the policy or dynamic sets
+     *     that the running catalog version does not have, sorted; the calculation
+     *     would otherwise run without those values.
      */
     V2MissingParametersErrorResponse: {
       /**
@@ -5916,6 +5935,85 @@ export interface components {
       code: 'missing_parameters';
       /** Missing Parameters */
       missing_parameters: string[];
+    };
+    /**
+     * InlineHouseholdCalculationRequest
+     * @description A household given in the request, to calculate for one year.
+     *
+     *     ``household`` is the situation ``/calculate`` takes, without axes: its
+     *     people and groups by plural (``people``, ``households``, ``tax_units``
+     *     and so on), each record keyed by a name, with the groups' ``members``
+     *     and one plain value per variable, such as ``"age": 40``, which is
+     *     ``year``'s value; ``null`` asks for a value to be calculated. A variable
+     *     may instead give values by month of ``year``, keyed ``YYYY-MM`` (such as
+     *     ``{"2026-01": 4000}``), which are calculated as given; a value given by
+     *     any other period is refused. ``policy`` gives each parameter's values by
+     *     period, as ``/calculate``'s policy does; without it the household is
+     *     calculated under current law. Each group in ``axes`` varies its inputs
+     *     in ``year`` across ``count`` points; several groups form a grid of at
+     *     most 10,000 points. ``add_missing_variables``, ``variables`` and ``spm``
+     *     are as for a stored household. Neither the household nor the policy is stored, and
+     *     the calculation is answered with no household or policy ID. Each
+     *     submission starts a new calculation.
+     */
+    InlineHouseholdCalculationRequest: {
+      /** Axes */
+      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
+      /**
+       * Add Missing Variables
+       * @default false
+       */
+      add_missing_variables: boolean;
+      /** Variables */
+      variables?: string[] | null;
+      /** Spm */
+      spm?: components['schemas']['SPMSelection'];
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Year
+       * @description The calculation's year: the year of every plain value in household, of axes without a period, and of the variables add_missing_variables adds
+       */
+      year: number;
+      /** Household */
+      household: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /** Policy */
+      policy?: {
+        [key: string]: {
+          [key: string]: components['schemas']['JsonValue'];
+        };
+      } | null;
+    };
+    /**
+     * V2UnknownVariablesErrorResponse
+     * @description A refused calculation listing variables the catalog lacks.
+     *
+     *     ``unknown_variables`` names each variable the calculation lists that the
+     *     running catalog version does not have, sorted.
+     */
+    V2UnknownVariablesErrorResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Code
+       * @default unknown_variables
+       * @constant
+       */
+      code: 'unknown_variables';
+      /** Unknown Variables */
+      unknown_variables: string[];
     };
   };
   responses: never;
@@ -10089,7 +10187,9 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['HouseholdCalculationRequest'];
+        'application/json':
+          | components['schemas']['HouseholdCalculationRequest']
+          | components['schemas']['InlineHouseholdCalculationRequest'];
       };
     };
     responses: {
@@ -10102,7 +10202,7 @@ export interface operations {
           'application/json': components['schemas']['HouseholdCalculationSubmittedResponse'];
         };
       };
-      /** @description The household, policy or calculation does not exist. */
+      /** @description The household, policy or dynamic a submission names is not stored in its country, or the calculation does not exist. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -10111,7 +10211,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; the policy sets parameters the running catalog version does not have (code missing_parameters, which names them); or the simulation service refuses the caller's data, with its reason in the message. */
+      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; a household given in the request gives a variable neither one plain value nor one plain value for each month of its year, holds axes, or has an axis in a period other than its year, which the message names; the policy or the dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); the request lists variables the running catalog version does not have (code unknown_variables, which names them; checked last); or the simulation service refuses the caller's data, with its reason in the message: its 422, such as a parameter both the policy and the dynamic set, or its 400 for a dynamic it does not find, with its code. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -10119,6 +10219,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['V2MissingParametersErrorResponse']
+            | components['schemas']['V2UnknownVariablesErrorResponse']
             | components['schemas']['V2ErrorResponse'];
         };
       };
@@ -10171,7 +10272,7 @@ export interface operations {
           'application/json': components['schemas']['HouseholdCalculationResponse'];
         };
       };
-      /** @description The household, policy or calculation does not exist. */
+      /** @description The household, policy or dynamic a submission names is not stored in its country, or the calculation does not exist. */
       404: {
         headers: {
           [name: string]: unknown;

@@ -76,6 +76,7 @@ export function calculationItem(
     country_id: 'us',
     household_id: V2_STORED_HOUSEHOLD_ID,
     policy_id: null,
+    dynamic_id: null,
     year: Number(V2_CODEC_YEAR),
     catalog_version_id: V2_CATALOG_VERSION_ID,
     country_package_version: V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
@@ -120,6 +121,7 @@ export function submittedCalculation(
     country_id: calculation.country_id,
     household_id: calculation.household_id,
     policy_id: calculation.policy_id,
+    dynamic_id: calculation.dynamic_id,
     year: calculation.year,
   };
 }
@@ -212,15 +214,17 @@ export const US_SINGLE_PARENT_REFORM_SITUATION = {
  */
 export function calculationRoutesByPolicy(reformPolicyId: string): Record<string, RouteAnswer> {
   const calculations = new Map<string, V2HouseholdCalculationItem>();
-  const read = (calculationId: string): RouteAnswer => () => {
-    const calculation = calculations.get(calculationId);
-    return calculation
-      ? calculationResponse(calculation)
-      : new Response(JSON.stringify({ status: 'error', message: 'Not submitted' }), {
-          status: 404,
-          headers: { 'Content-Type': 'application/json' },
-        });
-  };
+  const read =
+    (calculationId: string): RouteAnswer =>
+    () => {
+      const calculation = calculations.get(calculationId);
+      return calculation
+        ? calculationResponse(calculation)
+        : new Response(JSON.stringify({ status: 'error', message: 'Not submitted' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          });
+    };
   return {
     [SUBMIT_CALCULATION]: async (request) => {
       const body = (await request.clone().json()) as {
