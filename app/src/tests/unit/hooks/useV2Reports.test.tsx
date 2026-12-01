@@ -34,6 +34,10 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  hideBrowserTab,
+  restoreBrowserTabTracking,
+} from '@/tests/fixtures/libs/queries/browserTabMocks';
 
 const WINDOW = { region: V2_REPORT_REGION, startYear: 2026, windowSize: 3 };
 const COMPARISON = {
@@ -350,6 +354,66 @@ describe('useV2WindowYearEconomies', () => {
     await waitFor(() => expect(result.current['2026']?.status).toBe('complete'));
     expect(result.current['2026']?.readError).toBeNull();
     expect(retryWindow).not.toHaveBeenCalled();
+  });
+
+  test('given a year waiting for a free slot then it says it waits, with no start time', () => {
+    // Given: 2028 has not started; five years of a window calculate at a time
+    stubPublicApiFetch();
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window: v2BudgetWindowReport(),
+          years: ['2028'],
+          retryWindow: vi.fn(),
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    expect(result.current['2028']).toMatchObject({ status: 'pending', queued: true });
+    expect(result.current['2028']?.startedAt).toBeUndefined();
+  });
+
+  test('given a year calculating then its start time is when its run started, not when it was made', () => {
+    // Given
+    const startedAt = '2026-10-29T12:05:00Z';
+    stubPublicApiFetch();
+    const window = v2BudgetWindowReport({
+      run: v2BudgetWindowRun({
+        years: [
+          v2BudgetWindowYear(2026),
+          v2BudgetWindowYear(2027, {
+            status: 'running',
+            created_at: '2026-10-29T12:00:00Z',
+            started_at: startedAt,
+            completed_at: null,
+          }),
+          v2BudgetWindowYear(2028, { status: 'pending', started_at: null, completed_at: null }),
+        ],
+      }),
+    });
+
+    // When
+    const { result } = renderHook(
+      () =>
+        useV2WindowYearEconomies({
+          countryId: 'us',
+          window,
+          years: ['2027'],
+          retryWindow: vi.fn(),
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // Then
+    expect(result.current['2027']).toMatchObject({
+      status: 'pending',
+      queued: false,
+      startedAt: Date.parse(startedAt),
+    });
   });
 
   test("given a failed year then it shows that year's error, reads nothing, and trying again retries the window", async () => {
@@ -756,5 +820,94 @@ describe('trying failed v2 reports again', () => {
     // Then
     await waitFor(() => expect(result.current['2027']?.status).toBe('error'));
     expect(await submittedBodies(fetchStub)).toHaveLength(1);
+  });
+});
+
+describe('API v2 reports read again while the tab is hidden', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+
+  afterEach(() => {
+    restoreBrowserTabTracking();
+    vi.useRealTimers();
+  });
+
+  test('given the tab hidden while a report calculates then it is still read again', async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => {
+        reads += 1;
+        return jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()));
+      },
+    });
+    hideBrowserTab();
+    renderHook(() => useV2Report('us', V2_ECONOMY_REPORT_ID, { pollIntervalMs: 1000 }), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(reads).toBe(1));
+
+    // When
+    await act(() => vi.advanceTimersByTimeAsync(1000 * 2));
+
+    // Then
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
+  test("given the tab hidden while the page's budget window calculates then it is still read again", async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () => {
+        reads += 1;
+        return jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()));
+      },
+    });
+    hideBrowserTab();
+    renderHook(
+      () =>
+        useBudgetWindow('us', V2_REFORM_POLICY_ID, V2_CURRENT_LAW_POLICY_ID, WINDOW, {
+          enabled: true,
+        }),
+      { wrapper: wrapperFor('v2', V2_BUDGET_WINDOW_REPORT_ID) }
+    );
+    await waitFor(() => expect(reads).toBe(1));
+
+    // When: two of the window's read intervals
+    await act(() => vi.advanceTimersByTimeAsync(5000 * 2));
+
+    // Then
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
+  test("given the tab hidden while a bill's year calculates then it is still read again", async () => {
+    // Given
+    let reads = 0;
+    stubPublicApiFetch({
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => {
+        reads += 1;
+        return jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()));
+      },
+    });
+    hideBrowserTab();
+    renderHook(
+      () =>
+        useV2ReportYearEconomies({
+          countryId: 'us',
+          reformPolicyId: V2_REFORM_POLICY_ID,
+          baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+          region: V2_REPORT_REGION,
+          years: ['2026'],
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // When: two of a report's read intervals after its submission
+    await act(() => vi.advanceTimersByTimeAsync(3000 * 2));
+
+    // Then
+    expect(reads).toBeGreaterThanOrEqual(2);
   });
 });

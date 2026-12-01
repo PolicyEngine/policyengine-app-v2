@@ -28,6 +28,7 @@ import {
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { SAVED_REFORM_V2_POLICY_ID } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import type { MetadataRegionEntry } from '@/types/metadata';
 
 const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
@@ -364,6 +365,61 @@ describe('runFlagshipReport on the v2 routes', () => {
     // Then
     const [body] = await bodiesTo(fetchStub, '/v2/reports');
     expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
+  });
+
+  test("given the saved reform's API v2 policy then the run reuses it and creates no policy", async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+    const resolveParameterIds = vi.fn(v2Context().resolveParameterIds);
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      reformV2PolicyId: SAVED_REFORM_V2_POLICY_ID,
+      v2: v2Context({ resolveParameterIds }),
+    });
+
+    // Then
+    expect(await bodiesTo(fetchStub, '/v2/policies')).toEqual([]);
+    expect(resolveParameterIds).not.toHaveBeenCalled();
+    const [report] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(report.reform).toEqual({ policy_id: SAVED_REFORM_V2_POLICY_ID });
+  });
+
+  test('given a run with accounts then it hands back the saved row and the policies API v2 answered', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+    const onV2RecordsCreated = vi.fn();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      accountReportStore: store,
+      v2: v2Context(),
+      onV2RecordsCreated,
+    });
+
+    // Then
+    expect(onV2RecordsCreated).toHaveBeenCalledWith({
+      savedReport: expect.objectContaining({ id: REPORT_ROW_ID, reportId: V2_ECONOMY_REPORT_ID }),
+      policies: [expect.objectContaining({ id: V2_REFORM_POLICY_ID })],
+    });
+  });
+
+  test('given a run without accounts then it hands back the policies and no saved row', async () => {
+    // Given
+    stubRunRoutes();
+    const onV2RecordsCreated = vi.fn();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, v2: v2Context(), onV2RecordsCreated });
+
+    // Then
+    expect(onV2RecordsCreated).toHaveBeenCalledWith({
+      savedReport: null,
+      policies: [expect.objectContaining({ id: V2_REFORM_POLICY_ID })],
+    });
   });
 
   test('given the catalog has not loaded then the run fails before anything is sent', async () => {

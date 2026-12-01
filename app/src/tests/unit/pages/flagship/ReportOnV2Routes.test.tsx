@@ -596,6 +596,26 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(within(yearError).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  test('given the reader picks a year waiting for a free slot then its progress says it waits', async () => {
+    // Given: 2028 has not started
+    const user = userEvent.setup();
+    stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
+    renderPage(
+      V2_BUDGET_WINDOW_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
+    );
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: /^2028,/ }));
+
+    // Then
+    expect(await screen.findByText('Calculating 2028')).toBeInTheDocument();
+    expect(
+      screen.getByText('Waiting to start: five years of the window calculate at a time.')
+    ).toBeInTheDocument();
+  });
+
   test('given a budget window with no run then it says it has not been calculated', async () => {
     // Given
     stubPublicApiFetch(
