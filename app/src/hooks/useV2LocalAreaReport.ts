@@ -9,7 +9,12 @@ import {
   NOT_ECONOMY_LOCAL_AREA_MESSAGE,
   submitV2LocalAreaReport,
 } from '@/api/v2LocalAreaReports';
-import { listV2ReportRuns, rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
+import {
+  listV2ReportRuns,
+  RerunNamedRunError,
+  rerunV2Report,
+  type V2PackageVersions,
+} from '@/api/v2ReportRuns';
 import {
   fetchV2Report,
   isV2ReportRunning,
@@ -332,6 +337,17 @@ export function useV2LocalAreaReport({
         setLocation({ kind: 'rerunning', since, action, posted: true });
       }
     } catch (error) {
+      if (action.kind === 'rerun_local_area' && error instanceof RerunNamedRunError) {
+        // API v2 named the run the re-run ended on (one already under way,
+        // or one it created but could not answer with): follow it.
+        setLocation({
+          kind: 'run',
+          reportId: action.reportId,
+          runId: error.runId,
+          followedSince: Date.now(),
+        });
+        return;
+      }
       setLocation(
         isNoLocalAreaDatasetRefusal(error)
           ? { kind: 'no_local_area_dataset' }
