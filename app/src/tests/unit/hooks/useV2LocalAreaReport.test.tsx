@@ -14,6 +14,7 @@ import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2LocalAreaReport, type V2LocalAreaReportInput } from '@/hooks/useV2LocalAreaReport';
 import {
   NO_LOCAL_AREA_DATASET_MESSAGE,
+  UK_BUDGET_WINDOW_REPORT_ID,
   UK_CURRENT_VERSIONS,
   UK_DATASET_INDEPENDENT_KEY,
   UK_LOCAL_AREA_REPORT_ID,
@@ -887,5 +888,53 @@ describe('useV2LocalAreaReport', () => {
       })
     );
     expect(result.current.breakdown.status).toBe('computing');
+  });
+
+  test('given the run a refused re-run names is on other versions than the national run then the tab shows the older-versions notice', async () => {
+    // Given: the named run is on a newer release than the national run the page shows.
+    searchFinds(ukLocalAreaReport());
+    mockListRuns.mockResolvedValue(
+      runListOf(UK_LOCAL_AREA_REPORT_ID, [failedLocalAreaReport().run!])
+    );
+    mockFetchReport.mockImplementation(async (_country, _report, options) =>
+      options?.runId === NEW_LOCAL_AREA_RUN_ID
+        ? localAreaReportCalculatingOn(UK_NEWER_VERSIONS)
+        : failedLocalAreaReport()
+    );
+    mockRerun.mockRejectedValue(
+      new RerunNamedRunError(409, RUN_UNDER_WAY_MESSAGE, NEW_LOCAL_AREA_RUN_ID)
+    );
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: ukNationalReport(), enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('error'));
+
+    // When
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+  });
+
+  test('given a budget window’s year then the key search finds only the window, and the year’s local-area report is created', async () => {
+    // Given: a window year read carries the window's key, which no local-area report shares.
+    const windowYear = ukNationalReport({ id: UK_BUDGET_WINDOW_REPORT_ID, year: 2027 });
+    mockFind.mockResolvedValue([{ ...v2BudgetWindowReport(), id: UK_BUDGET_WINDOW_REPORT_ID }]);
+    mockSubmit.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+    mockFetchReport.mockResolvedValue(calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID));
+
+    // When
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: windowYear, enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+
+    // Then
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith(windowYear, READER_CLIENT));
+    expect(mockListRuns).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.breakdown.status).toBe('computing'));
   });
 });
