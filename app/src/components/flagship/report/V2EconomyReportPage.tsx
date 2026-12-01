@@ -305,7 +305,8 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           alignItems: 'center',
         }}
       >
-        {!choosingRun && (state?.status === 'pending' || rerunState.status === 'running') ? (
+        {!choosingRun &&
+        (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
             title={
               regionLabel
@@ -332,9 +333,16 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
 
   const otherYear = shownYear !== year;
   const yearEconomy = yearEconomies[shownYear];
-  const statusByYear = windowReport
-    ? v2WindowYearStatuses(windowReport, windowYears, yearEconomies)
-    : {};
+  // A failed year shows as calculating while the page's re-run runs the window again.
+  const rerunning = rerunState.status === 'running';
+  const statusByYear = Object.fromEntries(
+    Object.entries(
+      windowReport ? v2WindowYearStatuses(windowReport, windowYears, yearEconomies) : {}
+    ).map(([windowYear, status]) => [
+      windowYear,
+      rerunning && status === 'error' ? 'computing' : status,
+    ])
+  );
   const selectView = (next: string) => setView(next);
   const yearPending =
     otherYear && yearEconomy?.status !== 'complete' ? (
@@ -345,7 +353,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
           description={yearEconomy.readError.message}
           onRetry={yearEconomy.retry}
         />
-      ) : yearEconomy?.status === 'error' ? (
+      ) : yearEconomy?.status === 'error' && !rerunning ? (
         <ErrorState
           compact
           title={`Could not calculate ${reportYearLabel(shownYear, countryId)}`}

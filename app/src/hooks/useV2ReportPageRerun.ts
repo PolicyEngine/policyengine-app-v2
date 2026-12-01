@@ -65,8 +65,9 @@ const READING_NEW_RESULTS = 'Loading the new results';
  * own), which, once its new run has succeeded, switches the page's reads
  * to it: a budget window's years are read at the new run first.
  * It also pins the page to the run its first read answered, or, when the
- * reader's newest run hasn't succeeded, to their newest earlier run that
- * did, following the newest one if it is still calculating.
+ * reader's newest run hasn't succeeded, to the newest earlier run that
+ * did (the run list does not say who started each run), following the
+ * newest one if it is still calculating.
  */
 export function useV2ReportPageRerun({
   countryId,
@@ -83,7 +84,11 @@ export function useV2ReportPageRerun({
   const [switching, setSwitching] = useState<{
     runs: Record<string, string>;
     versions: V2PackageVersions | undefined;
+    force: boolean;
+    startedAt?: number;
   } | null>(null);
+  // The re-run's own state while it runs, for the switch that follows it.
+  const lastRunning = useRef<{ force: boolean; startedAt?: number }>({ force: false });
   const isWindow = report?.kind === 'budget_window';
   const runList = useV2ReportRuns(countryId, report ? reportId : undefined);
   const isAdmin = useIsAdminUser();
@@ -91,6 +96,11 @@ export function useV2ReportPageRerun({
     countryId,
     reportIds,
     currentVersions: report?.current_versions,
+    // Kept for the session as soon as API v2 answers, even if the page
+    // closed meanwhile: opened again, it follows these runs or shows this.
+    onRerunStarted: ({ runs, force, startedAt }) =>
+      sessionPageReruns.set(reportId, { followed: { runs, force, startedAt } }),
+    onRerunRefused: ({ message }) => sessionPageReruns.set(reportId, { failure: message }),
     onRerunSucceeded: (runs, reports) => {
       const newRunId = runs[reportId];
       const switchRuns = () => {
@@ -101,7 +111,12 @@ export function useV2ReportPageRerun({
         switchRuns();
         return;
       }
-      setSwitching({ runs, versions: reports[reportId]?.current_versions });
+      setSwitching({
+        runs,
+        versions: reports[reportId]?.current_versions,
+        force: lastRunning.current.force,
+        startedAt: lastRunning.current.startedAt,
+      });
       // A window's years are read at the new run first, as its views read
       // them (useV2WindowYearEconomies), so none shows as calculating.
       void Promise.allSettled(
@@ -127,9 +142,10 @@ export function useV2ReportPageRerun({
   // run that read answered. A later read without a run would answer the
   // reader's newest requested run, which a re-run's request changes to the
   // pending one, and move the page away from the results it shows. When
-  // that newest run hasn't succeeded, the page reads the reader's newest
-  // run from before it that did, if any: with the failure above it, or,
-  // for a run still calculating, following it as a re-run until it ends.
+  // that newest run hasn't succeeded, the page reads the newest run from
+  // before it that did, if any (whoever started it: the run list does not
+  // say): with the failure above it, or, for a run still calculating,
+  // following it as a re-run until it ends.
   const answeredRun = report?.run ?? null;
   const answeredUnfinished = !!answeredRun && answeredRun.status !== 'succeeded';
   const runListSettled = !!runList.data || runList.isError;
@@ -193,6 +209,9 @@ export function useV2ReportPageRerun({
   }, [report, follow]);
 
   const { state: pageRerunState, rerun: pageRerunCall } = pageRerun;
+  if (pageRerunState.status === 'running') {
+    lastRunning.current = { force: pageRerunState.force, startedAt: pageRerunState.startedAt };
+  }
   const switchingNow = !!switching;
   const rerun = useCallback(
     async (options: { force: boolean }) => {
@@ -209,9 +228,10 @@ export function useV2ReportPageRerun({
       switching
         ? {
             status: 'running',
-            force: false,
+            force: switching.force,
             versions: switching.versions,
             detail: READING_NEW_RESULTS,
+            startedAt: switching.startedAt,
             runs: switching.runs,
           }
         : pageRerunState.status === 'idle' && newestRunFailure

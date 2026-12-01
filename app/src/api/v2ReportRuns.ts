@@ -38,7 +38,7 @@ export interface RerunOptions {
  * runs now, and answers the report with the run the request ended on: a
  * new run, or the one already pending, running or succeeded on those
  * versions, which the request joins. Sent with a user's credential, API
- * v1 records the run as that user's.
+ * v2 records the run as that user's.
  */
 export async function rerunV2Report(
   countryId: string,

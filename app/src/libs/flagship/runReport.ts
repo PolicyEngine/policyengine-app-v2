@@ -18,6 +18,7 @@ import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Repor
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/comparisonReports';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
@@ -689,6 +690,13 @@ async function runV2FlagshipReport(
   const report = budgetWindow
     ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
     : await submitV2EconomyReport({ ...compared, year });
+  // A report built again ends on the same report: its page reads the run
+  // this submission started (or joined), not one it showed earlier in the
+  // session, and drops the re-run it kept.
+  if (report.run) {
+    sessionShownRuns.set(report.id, { [report.id]: report.run.id });
+  }
+  sessionPageReruns.forget(report.id);
 
   const meta: FlagshipReportMeta = {
     title,

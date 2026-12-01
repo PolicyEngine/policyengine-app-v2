@@ -10,9 +10,14 @@
  * year: a year shown again reads the same report instead of submitting
  * it again, and a failed one is forgotten so that asking again submits it.
  *
+ * It also keeps, for the session, what each report page shows: the run
+ * it reads its report by (sessionShownRuns) and its re-run, followed or
+ * failed (sessionPageReruns).
+ *
  * Nothing here is written to storage: reports open for anyone holding
  * their ID, and what a session opened is not left for the next person on
- * this browser. Only report IDs are held, never what a report contains.
+ * this browser. Only report and run IDs and messages are held, never what
+ * a report contains.
  */
 
 /** A comparison of two v2 policies in one region; a null baseline is current law. */
@@ -87,7 +92,10 @@ export const sessionPageReruns = {
   },
 };
 
-/** Forgets every comparison's reports: when a signed-in session ends, and between tests. */
+/**
+ * Forgets every comparison's reports and every page's runs and re-runs:
+ * when a signed-in session ends, and between tests.
+ */
 export function forgetComparisonReports(): void {
   years.clear();
   shownRunsByPage.clear();

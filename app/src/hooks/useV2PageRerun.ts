@@ -136,6 +136,17 @@ export interface UseV2PageRerunInput {
    * report read by it, both by report ID.
    */
   onRerunSucceeded: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
+  /**
+   * Told when API v2 has answered a re-run's requests with their runs, and
+   * when a request is refused: so the page can keep them for the session,
+   * even when it closed while the requests were answered.
+   */
+  onRerunStarted?: (started: {
+    runs: Record<string, string>;
+    force: boolean;
+    startedAt: number;
+  }) => void;
+  onRerunRefused?: (refused: { force: boolean; message: string }) => void;
   pollIntervalMs?: number;
 }
 
@@ -155,6 +166,8 @@ export function useV2PageRerun({
   reportIds,
   currentVersions,
   onRerunSucceeded,
+  onRerunStarted,
+  onRerunRefused,
   pollIntervalMs = RERUN_POLL_MS,
 }: UseV2PageRerunInput): {
   state: ReportRerunState;
@@ -173,6 +186,10 @@ export function useV2PageRerun({
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
   succeeded.current = onRerunSucceeded;
+  const started = useRef(onRerunStarted);
+  started.current = onRerunStarted;
+  const refused = useRef(onRerunRefused);
+  refused.current = onRerunRefused;
   // One re-run at a time: a second call while one starts or calculates
   // would post again, and its outcome could outrank the first's.
   const inFlight = useRef(false);
@@ -214,21 +231,17 @@ export function useV2PageRerun({
             answer
           );
         });
-        setPending({
-          force,
-          runs,
-          versions: answers[0].current_versions,
-          startedAt: runStart(answers[0].run),
-        });
+        const startedAt = runStart(answers[0].run);
+        setPending({ force, runs, versions: answers[0].current_versions, startedAt });
+        started.current?.({ runs, force, startedAt });
         refreshRunLists(reportIds);
       } catch (error) {
         inFlight.current = false;
         // Some requests may have started runs before one was refused.
         refreshRunLists(reportIds);
-        setFailure({
-          force,
-          message: error instanceof Error ? error.message : 'The re-run could not start.',
-        });
+        const message = error instanceof Error ? error.message : 'The re-run could not start.';
+        setFailure({ force, message });
+        refused.current?.({ force, message });
         throw error;
       } finally {
         setStarting(null);
