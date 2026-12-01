@@ -140,3 +140,6 @@ export const EARLIER_PAGE_RERUN_FAILURE: ReportRerunState = {
 
 /** API v2 refusing the page's re-run request. */
 export const PAGE_RERUN_REFUSAL_MESSAGE = 'The report could not be run again.';
+
+/** API v2's 409 when the report's run is already under way, naming that run. */
+export const RUN_UNDER_WAY_MESSAGE = 'The report is already running.';

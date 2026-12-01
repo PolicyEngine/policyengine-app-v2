@@ -6,7 +6,7 @@ import {
   findV2ReportsByDatasetIndependentKey,
   submitV2LocalAreaReport,
 } from '@/api/v2LocalAreaReports';
-import { listV2ReportRuns, rerunV2Report } from '@/api/v2ReportRuns';
+import { listV2ReportRuns, RerunNamedRunError, rerunV2Report } from '@/api/v2ReportRuns';
 import { fetchV2Report } from '@/api/v2Reports';
 import { V2ApiError } from '@/api/v2UserClient';
 import { UK_LOCAL_AREA_BREAKDOWN_TIME_LIMIT_MS } from '@/constants/calculationDurations';
@@ -38,6 +38,7 @@ import {
   PAGE_RERUN_FAILURE_MESSAGE,
   PAGE_RERUN_REFUSAL_MESSAGE,
   pageRerun,
+  RUN_UNDER_WAY_MESSAGE,
   runListOf,
   runningPageRerunState,
   SEARCH_FAILURE_MESSAGE,
@@ -851,5 +852,40 @@ describe('useV2LocalAreaReport', () => {
     await waitFor(() =>
       expect(mockFetchReport.mock.calls.length).toBeGreaterThan(readsBeforeRetry)
     );
+  });
+
+  test('given the re-run is answered with the run it named then Retry follows that run', async () => {
+    // Given: API v2 answers the local-area report's re-run 409, naming the run under way.
+    searchFinds(ukLocalAreaReport());
+    mockListRuns.mockResolvedValue(
+      runListOf(UK_LOCAL_AREA_REPORT_ID, [failedLocalAreaReport().run!])
+    );
+    mockFetchReport.mockImplementation(async (_country, _report, options) =>
+      options?.runId === NEW_LOCAL_AREA_RUN_ID
+        ? calculatingLocalAreaReport(NEW_LOCAL_AREA_RUN_ID)
+        : failedLocalAreaReport()
+    );
+    mockRerun.mockRejectedValue(
+      new RerunNamedRunError(409, RUN_UNDER_WAY_MESSAGE, NEW_LOCAL_AREA_RUN_ID)
+    );
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: ukNationalReport(), enabled: true }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+    await waitFor(() => expect(result.current.breakdown.status).toBe('error'));
+
+    // When
+    await act(async () => {
+      result.current.breakdown.retry();
+    });
+
+    // Then
+    await waitFor(() =>
+      expect(mockFetchReport).toHaveBeenCalledWith('uk', UK_LOCAL_AREA_REPORT_ID, {
+        runId: NEW_LOCAL_AREA_RUN_ID,
+        client: READER_CLIENT,
+      })
+    );
+    expect(result.current.breakdown.status).toBe('computing');
   });
 });
