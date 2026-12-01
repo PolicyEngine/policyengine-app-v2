@@ -260,16 +260,18 @@ function withDraftYearValue(
   if (!provision.intervals?.length) {
     return provision;
   }
-  return {
-    ...provision,
-    value: provisionValueInYear(provision, year, countryId) ?? provision.baselineValue,
-  };
+  const scheduled = new ValueIntervalCollection(provision.intervals).getValueAtDate(
+    yearReadDate(year, countryId)
+  );
+  const value = scheduled === undefined ? provision.baselineValue : scheduled;
+  return sameParameterValue(provision.value, value) ? provision : { ...provision, value };
 }
 
 const STORAGE_KEY = 'pe-draft-reform';
 const CHANGE_EVENT = 'pe-draft-reform-change';
-const DRAFT_FORMAT = 'v1:';
+const PREFIXED_DRAFT_FORMAT = 'v1:';
 const VALUE_ESCAPE = '\u0000';
+const JSON_VALUE_PREFIX = JSON.stringify(VALUE_ESCAPE).slice(0, -1);
 
 // JSON turns numeric infinities into null. Escape them and any strings that
 // already start with the escape character, including nested parameter values.
@@ -291,7 +293,21 @@ function decodeDraftValue(_key: string, value: unknown): unknown {
 }
 
 function serializeDraft(draft: DraftReform): string {
-  return DRAFT_FORMAT + JSON.stringify(draft, encodeDraftValue);
+  const json = JSON.stringify(draft, encodeDraftValue);
+  // Older readers also use JSON.parse, which accepts these JSON numbers
+  // as signed infinities. Match whole string tokens and leave keys alone.
+  return json.replace(/"(?:[^"\\]|\\.)*"/g, (token: string, offset: number) => {
+    if (!token.startsWith(JSON_VALUE_PREFIX) || json[offset + token.length] === ':') {
+      return token;
+    }
+    if (token === `${JSON_VALUE_PREFIX}Infinity"`) {
+      return '1e999';
+    }
+    if (token === `${JSON_VALUE_PREFIX}-Infinity"`) {
+      return '-1e999';
+    }
+    return `"${token.slice(JSON_VALUE_PREFIX.length)}`;
+  });
 }
 
 /**
@@ -306,8 +322,8 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
     if (!stored) {
       return null;
     }
-    const parsed = stored.startsWith(DRAFT_FORMAT)
-      ? JSON.parse(stored.slice(DRAFT_FORMAT.length), decodeDraftValue)
+    const parsed = stored.startsWith(PREFIXED_DRAFT_FORMAT)
+      ? JSON.parse(stored.slice(PREFIXED_DRAFT_FORMAT.length), decodeDraftValue)
       : JSON.parse(stored);
     if (!parsed || !Array.isArray(parsed.provisions)) {
       return null;
@@ -715,14 +731,19 @@ export function setDraftWindowYears(windowYears: number): void {
 
 export function setDraftYear(year: number): void {
   const draft = getSnapshot();
-  if (!draft || draftYear(draft) === year) {
+  if (!draft) {
+    return;
+  }
+  const sameYear = draftYear(draft) === year;
+  // Reselecting the year can repair a draft saved with an out-of-date mirror.
+  const provisions = draft.provisions.map((p) => withDraftYearValue(p, year, draft.countryId));
+  if (sameYear && provisions.every((p, i) => p === draft.provisions[i])) {
     return;
   }
   writeDraft({
     ...draft,
-    year,
-    // Dated provisions mirror the value in effect for the draft's year.
-    provisions: draft.provisions.map((p) => withDraftYearValue(p, year, draft.countryId)),
+    ...(!sameYear && { year }),
+    provisions,
   });
 }
 
