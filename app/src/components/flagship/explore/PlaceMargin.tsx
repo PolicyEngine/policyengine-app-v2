@@ -14,7 +14,6 @@ import {
   type ExploreMetric,
 } from '@/libs/flagship/explore/exploreMetrics';
 import { leversFor, type ReformLever } from '@/libs/flagship/explore/reformLevers';
-import MethodNote from './MethodNote';
 import ThemeBreakdown from './ThemeBreakdown';
 
 interface PlaceMarginProps {
@@ -25,8 +24,6 @@ interface PlaceMarginProps {
   metric: ExploreMetric;
   /** The place's value, where the page shows one. */
   value?: number;
-  /** True where the nation's figure is every state combined. */
-  combined?: boolean;
   /** The districts of the place's state, where the measure has them. */
   districts: { region: string; name: string; value: number }[];
   /** The place's state, for a district: its name and value. */
@@ -53,8 +50,7 @@ function agencyUnit(unit: string): string {
 
 /**
  * The page's margin: what is true of the chosen place today, the rules
- * that change it (each one opens Build), the breakdowns, and how the
- * figure is measured.
+ * that change it (each one opens Build), and the breakdowns.
  */
 export default function PlaceMargin({
   file,
@@ -62,7 +58,6 @@ export default function PlaceMargin({
   level,
   metric,
   value,
-  combined,
   districts,
   state,
   onSelect,
@@ -243,14 +238,6 @@ export default function PlaceMargin({
           </p>
         </section>
       )}
-      <MethodNote
-        metric={metric}
-        level={level}
-        combined={combined}
-        census={place && place.benchmarks?.[metric.key]}
-        place={name}
-        receipt={file.receipt}
-      />
     </aside>
   );
 }

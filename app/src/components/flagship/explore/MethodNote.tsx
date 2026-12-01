@@ -19,7 +19,14 @@ const textStyle = {
   lineHeight: 1.45,
 };
 
-/** "How we measure this": what the number is, where it comes from, its limits, and where to read more. */
+/**
+ * "How we measure this": what the number is, where it comes from, its limits, and where to read more.
+ *
+ * Not on the page for now: the Explore page does not render this section. The component and
+ * its content (each measure's definition, data, limits, caveat and `gaps` in exploreMetrics.ts,
+ * and the Census figure) stay here so the section can come back. To restore it, render it at
+ * the end of PlaceMargin.
+ */
 export default function MethodNote({
   metric,
   level,

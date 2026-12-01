@@ -495,7 +495,6 @@ function ExploreView({
           level={level}
           metric={metric}
           value={shown ? value : undefined}
-          combined={level === 'nation' && combined !== undefined}
           districts={districts}
           state={
             level === 'district' && selected && stateName

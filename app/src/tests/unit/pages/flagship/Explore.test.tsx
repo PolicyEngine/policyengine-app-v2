@@ -74,7 +74,7 @@ describe('ExplorePage', () => {
     clearDraftReform();
   });
 
-  test('given the nation then the statement shows the states combined, beside the Census rate', async () => {
+  test('given the nation then the statement shows the states combined, with no method section', async () => {
     renderPage();
 
     expect(
@@ -85,19 +85,16 @@ describe('ExplorePage', () => {
     ).toBeInTheDocument();
     // Ohio 10.6% of 11.8M people and California 15.4% of 39M.
     expect(screen.getByText('14.3%')).toBeInTheDocument();
-    expect(screen.getByText(/all states combined/)).toBeInTheDocument();
     // No ranking of the states.
     expect(screen.queryByText(/Highest in|Lowest in/)).not.toBeInTheDocument();
     expect(screen.queryByText('The country today')).not.toBeInTheDocument();
     // The header is the small line and one sentence: no other text.
     expect(screen.getByText('Current law · 2026')).toBeInTheDocument();
     expect(screen.getByRole('banner')).not.toHaveTextContent(/Supplemental Poverty Measure\./);
-    // The cautions are in "How we measure this".
-    expect(screen.getByText(/Before you quote this/)).toBeInTheDocument();
-    // The Census figure is there too, not in the place card.
-    expect(
-      screen.getByText(/The Census Bureau measures 12.9% for the United States/)
-    ).toBeInTheDocument();
+    // "How we measure this" is off the page for now, and its content is nowhere else.
+    expect(screen.queryByText('How we measure this')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Before you quote this/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Census Bureau measures/)).not.toBeInTheDocument();
     expect(screen.getByText(/placeholders, not model output/)).toBeInTheDocument();
   });
 
@@ -155,7 +152,8 @@ describe('ExplorePage', () => {
     // The state's value stands beside the district's; no rank is given.
     expect(screen.getByText('Ohio: 10.6%')).toBeInTheDocument();
     expect(screen.queryByText(/highest of/)).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'microcosm#1673' })[0]).toHaveAttribute(
+    // The note under the list of districts keeps its issue link.
+    expect(screen.getByRole('link', { name: 'microcosm#1673' })).toHaveAttribute(
       'href',
       'https://github.com/PolicyEngine/microcosm/issues/1673'
     );
@@ -271,17 +269,15 @@ describe('ExplorePage', () => {
     expect(screen.getByLabelText('Map shows')).toHaveTextContent('states');
   });
 
-  test('given a measure with a known gap then the state shows its value and the note links the issue', async () => {
+  test('given a measure with a known gap then the state shows its value, and no gap note', async () => {
     renderPage('/us/explore?metric=receipt_ssi&region=state/oh');
 
     expect(
       await screen.findByRole('heading', { name: /^In Ohio, /, level: 1 })
     ).toBeInTheDocument();
     expect(screen.getByText('2.0%', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'microcosm#509' })).toHaveAttribute(
-      'href',
-      'https://github.com/PolicyEngine/microcosm/pull/509'
-    );
+    expect(screen.queryByRole('link', { name: 'microcosm#509' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Known gaps')).not.toBeInTheDocument();
   });
 
   test('given build a reform then Build opens with the place in the draft', async () => {
