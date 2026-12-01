@@ -37,7 +37,6 @@ import {
   calculationResponse,
   CREATED_HOUSEHOLD_ID,
   HOUSEHOLD_YEAR,
-  NATIONAL_SPM_CONFIG,
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RUN_BUNDLE,
@@ -60,7 +59,7 @@ import {
   REFORM_PARAMETER_METADATA,
   REFORM_POLICY_JSON,
 } from '@/tests/fixtures/pages/flagship/householdReportPageMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 import type { MetadataState } from '@/types/metadata';
 
 /**
@@ -77,6 +76,8 @@ const mockSavedWork = vi.fn();
 vi.mock('@/api/household', () => ({
   createHousehold: (...args: unknown[]) => mockCreateHousehold(...args),
 }));
+/** A calculation's matching SPM settings and receipt, as API v1 reports them. */
+const SPM_REPRODUCTION_OUTPUT = REPRODUCTION_SIMULATIONS[0].output as HouseholdCalculationResult;
 /** The SPM settings and receipt each calculation reports; none unless a test gives them. */
 let mockSpmProvenance: Pick<HouseholdCalculationResult, 'spm_config' | 'spm_provenance'> = {};
 vi.mock('@/api/householdCalculation', () => ({
@@ -349,9 +350,12 @@ describe('HouseholdReportPage', () => {
     ['a reform', { reformPolicyId: REFORM_POLICY_ID }, 'Household impact'],
     ['no reform', {}, 'Household net income'],
   ])(
-    'given %s calculated with SPM settings then app v3 shows no SPM methodology footnote',
+    'given %s calculated with SPM settings then app v3 shows no SPM methodology footnote, and Reproduce in Python uses the settings',
     async (_case, reportProps, resultName) => {
-      mockSpmProvenance = { spm_config: NATIONAL_SPM_CONFIG, spm_provenance: SPM_RECEIPT };
+      mockSpmProvenance = {
+        spm_config: SPM_REPRODUCTION_OUTPUT.spm_config,
+        spm_provenance: SPM_REPRODUCTION_OUTPUT.spm_provenance,
+      };
       renderReport({ household: FAMILY_HOUSEHOLD, ...reportProps });
 
       await calculate();
@@ -360,6 +364,10 @@ describe('HouseholdReportPage', () => {
       expect(
         screen.queryByRole('region', { name: 'SPM point calculation methodology' })
       ).not.toBeInTheDocument();
+      const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
+      expect(
+        within(reproduce).getByRole('region', { name: 'Baseline simulation' })
+      ).toHaveTextContent(SPM_REPRODUCTION_OUTPUT.spm_config!.forecast_content_sha256!);
     }
   );
 

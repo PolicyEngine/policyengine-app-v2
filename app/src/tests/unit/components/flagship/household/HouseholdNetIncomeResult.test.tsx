@@ -1,4 +1,4 @@
-import { render, screen, userEvent, within } from '@test-utils';
+import { render, screen, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
@@ -33,9 +33,6 @@ const BASELINE_ONLY_SOURCE: HouseholdBreakdownSource = {
 };
 
 const SUMMARY = 'Married · 2 children · New York · 2026';
-
-const pointMethodology = () =>
-  screen.queryByRole('region', { name: 'SPM point calculation methodology' });
 
 describe('HouseholdNetIncomeResult', () => {
   test('given a US household then its annual net income reads in whole dollars, with who it is for', () => {
@@ -85,23 +82,5 @@ describe('HouseholdNetIncomeResult', () => {
     expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
       `net-income · ${BASELINE_POLICY_ID} · ${BASELINE_POLICY_ID}`
     );
-  });
-
-  test('given a result then app v3 shows no SPM methodology footnote under the net income tree or the variation views', async () => {
-    const user = userEvent.setup();
-    render(
-      <HouseholdNetIncomeResult
-        netIncome={52300}
-        summary={SUMMARY}
-        countryId="us"
-        breakdowns={BASELINE_ONLY_SOURCE}
-      />
-    );
-    expect(pointMethodology()).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Varying earnings' }));
-
-    expect(screen.getByLabelText('Breakdown')).toHaveTextContent('earnings-variation');
-    expect(pointMethodology()).not.toBeInTheDocument();
   });
 });
