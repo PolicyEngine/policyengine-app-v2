@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { TOKEN_REQUEST_TIMEOUT_MILLISECONDS } from "@policyengine/public-api-forwarding";
+import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import * as economyCompareRoute from "@/app/api/economy/compare/route";
@@ -151,6 +152,42 @@ afterEach(() => {
 });
 
 describe("POST /api/household/calculate", () => {
+  test.each([
+    ["development", "http://[::1]:3000", "[::1]:3000", 200],
+    ["development", "http://192.168.0.10:3000", "192.168.0.10:3000", 200],
+    ["development", "https://192.168.0.10:3000", "192.168.0.10:3000", 403],
+    ["development", "http://192.168.0.10:3001", "192.168.0.10:3001", 403],
+    ["development", "http://other.example.test:3000", "localhost:3000", 403],
+    ["production", "http://192.168.0.10:3000", "192.168.0.10:3000", 403],
+  ] as const)(
+    "given Next's local URL in %s with origin %s and host %s then it answers %i",
+    async (nodeEnv, origin, host, status) => {
+      vi.stubEnv("NODE_ENV", nodeEnv);
+      // Next normalizes IPv6 loopback and can synthesize localhost in dev.
+      const requestUrl = host.startsWith("[::1]")
+        ? `http://${host}`
+        : "http://localhost:3000";
+      const request = new NextRequest(`${requestUrl}/api/household/calculate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Host: host,
+          Origin: origin,
+          "X-Forwarded-Host": new URL(origin).host,
+        },
+        body: JSON.stringify({ country: "us", household: HOUSEHOLD }),
+      });
+      const response = await householdCalculateRoute.POST(request);
+      expect(response.status).toBe(status);
+      if (status === 200) {
+        expect(response.headers.get("access-control-allow-origin")).toBeNull();
+        expect(fetchMock).toHaveBeenCalledOnce();
+      } else {
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   test("given a household then it posts it to the Public API's calculate route and streams the answer back", async () => {
     // When
     const response = await householdCalculateRoute.POST(

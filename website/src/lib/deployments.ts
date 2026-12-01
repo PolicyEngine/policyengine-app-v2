@@ -852,7 +852,9 @@ export async function loadServedReport(
   try {
     const response = await fetchImpl(url, { next: { revalidate } });
     if (!response.ok) throw new Error(`${response.status} from ${url}`);
-    const json = await response.json();
+    const json = await response.json().catch(() => {
+      throw new Error("The runtime report body could not be read as JSON.");
+    });
     switch (surface.served.kind) {
       case "api_v2":
         return {

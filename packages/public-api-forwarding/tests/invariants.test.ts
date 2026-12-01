@@ -1,5 +1,4 @@
 import { inspect } from "node:util";
-import fc from "fast-check";
 import { describe, expect, test, vi } from "vitest";
 
 import { checkOrigin, preflightResponse, type CorsPolicy } from "../src/cors";
@@ -86,18 +85,20 @@ function setup({
 }
 
 describe("forwarding destination", () => {
-  const segment = fc
-    .array(
-      fc.constantFrom(
-        ..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-",
-      ),
-      { minLength: 1, maxLength: 12 },
-    )
-    .map((characters) => characters.join(""))
-    .filter((value) => value !== "." && value !== "..");
-  const path = fc
-    .array(segment, { minLength: 1, maxLength: 5 })
-    .map((segments) => `/${segments.join("/")}`);
+  const characters =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._~-";
+  const acceptedPaths = [
+    ...Array.from(characters.replace(".", ""), (character) => `/${character}`),
+    ...Array.from(
+      characters,
+      (character) => `/v2/${character}x/metadata/.../1`,
+    ),
+    "/...",
+    "/.metadata",
+    "/v2/metadata.",
+    "/v2/us/metadata",
+    "/v2/us/2026/metadata",
+  ];
 
   test.each([
     { VERCEL_ENV: "production" },
@@ -121,22 +122,22 @@ describe("forwarding destination", () => {
         value: "//elsewhere.example.test/?#",
       });
 
-      await fc.assert(
-        fc.asyncProperty(path, async (candidate) => {
-          const { forward, apiCalls } = setup({ environment });
-          expect(isForwardablePath(candidate)).toBe(true);
-          expect(
-            (await forward({ ...METADATA, path: candidate, query })).status,
-          ).toBe(200);
-          expect(apiCalls()).toHaveLength(1);
-          const fetched = new URL(String(apiCalls()[0][0]));
-          expect(fetched.origin).toBe(base.origin);
-          expect(fetched.pathname).toBe(basePath + candidate);
-          expect(fetched.searchParams.toString()).toBe(query.toString());
-          expect(fetched.hash).toBe("");
-        }),
-        { seed: 4837, numRuns: 32 },
-      );
+      for (const candidate of acceptedPaths) {
+        const { forward, apiCalls } = setup({ environment });
+        expect(isForwardablePath(candidate), candidate).toBe(true);
+        expect(
+          (await forward({ ...METADATA, path: candidate, query })).status,
+          candidate,
+        ).toBe(200);
+        expect(apiCalls(), candidate).toHaveLength(1);
+        const fetched = new URL(String(apiCalls()[0][0]));
+        expect(fetched.origin, candidate).toBe(base.origin);
+        expect(fetched.pathname).toBe(basePath + candidate);
+        expect(fetched.searchParams.toString(), candidate).toBe(
+          query.toString(),
+        );
+        expect(fetched.hash, candidate).toBe("");
+      }
     },
   );
 

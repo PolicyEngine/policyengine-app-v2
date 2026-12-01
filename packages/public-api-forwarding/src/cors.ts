@@ -56,8 +56,17 @@ export function checkOrigin(request: Request, policy: CorsPolicy): OriginCheck {
   if (origin.origin !== originHeader) {
     return { kind: "refused" };
   }
-  // The request URL identifies the route origin, including its scheme.
-  if (origin.origin === new URL(request.url).origin) {
+  const routeUrl = new URL(request.url);
+  // Next's dev server can put localhost in the URL for a request received
+  // on another local address. The browser's Host names the actual listener.
+  if (
+    origin.origin === routeUrl.origin ||
+    (process.env.NODE_ENV === "development" &&
+      routeUrl.hostname === "localhost" &&
+      origin.protocol === routeUrl.protocol &&
+      origin.port === routeUrl.port &&
+      origin.host === request.headers.get("host")?.toLowerCase())
+  ) {
     return { kind: "same-origin" };
   }
   return policy.isAllowedOrigin(origin)

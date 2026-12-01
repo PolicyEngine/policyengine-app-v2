@@ -6,6 +6,7 @@ import {
   compareServed,
   loadApiLiveSince,
   loadDeployments,
+  loadServedReport,
   parseApiV2Model,
   parseGatewayVersions,
   parseHouseholdVersions,
@@ -636,6 +637,27 @@ test("reads the household API's current and frontier channels", () => {
     ],
   });
   expect(() => parseHouseholdVersions({ frontier: {} }, "us", "u")).toThrow();
+});
+
+test("a runtime report body failure is safe to publish", async () => {
+  const api = DEPLOYMENT_SURFACES.find((surface) => surface.id === "api")!;
+  const report = await loadServedReport(
+    api,
+    "us",
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("synthetic private diagnostic"));
+          },
+        }),
+      ),
+    0,
+  );
+  expect(report).toEqual({
+    error: "The runtime report body could not be read as JSON.",
+    source_url: expect.any(String),
+  });
 });
 
 test("an API without the deployment route has no live-since date", async () => {
