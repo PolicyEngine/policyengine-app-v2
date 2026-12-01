@@ -56,12 +56,14 @@ function variationStandIn(label: string) {
   return function VariationPageStandIn({
     baselineVariation,
     reformVariation,
+    hideSpmFootnote,
   }: {
     baselineVariation?: { householdData?: { people?: Record<string, unknown> } } | null;
     reformVariation?: unknown;
+    hideSpmFootnote?: boolean;
   }) {
     return (
-      <div aria-label={label}>
+      <div aria-label={label} data-hides-spm-footnote={String(!!hideSpmFootnote)}>
         {[
           Object.keys(baselineVariation?.householdData?.people ?? {}).join(', '),
           reformVariation ? 'with reform' : 'baseline only',
@@ -246,6 +248,23 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(await screen.findByLabelText('Marginal tax rates')).toHaveTextContent('with reform');
     expect(mockCalculate).toHaveBeenCalledTimes(2);
   });
+
+  test.each([
+    ['earnings-variation', 'Earnings variation'],
+    ['marginal-tax-rates', 'Marginal tax rates'],
+  ] as const)(
+    'given the %s page then it hides the SPM methodology footnote, as app v3 does on the API v1 routes',
+    async (view, pageLabel) => {
+      // When
+      renderBreakdowns(view);
+
+      // Then
+      expect(await screen.findByLabelText(pageLabel)).toHaveAttribute(
+        'data-hides-spm-footnote',
+        'true'
+      );
+    }
+  );
 
   test('given a baseline-only household then only current law is calculated', async () => {
     // When
