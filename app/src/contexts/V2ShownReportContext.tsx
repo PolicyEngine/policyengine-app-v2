@@ -7,7 +7,12 @@ import type { V2EconomyReportItem } from '@/api/v2Reports';
  * finds or creates the report's local-area report from it.
  */
 export interface V2ShownReport {
-  /** The economy report shown: the report itself, or the year of its budget window on view. */
+  /**
+   * The economy report shown: the report itself, or the year of its budget
+   * window on view, read as an economy report. A window year's `id` and
+   * `dataset_independent_key` are the window's, and its `run` is the year's
+   * report run.
+   */
   report: V2EconomyReportItem;
 }
 

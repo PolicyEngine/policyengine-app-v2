@@ -17,7 +17,9 @@ import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
  * codes of those disclosure control withheld. It is a report of its own,
  * which shares the national report's `dataset_independent_key` (the report's
  * definition without its dataset), so the national report's Local areas tab
- * finds it with a search by that key, and creates it when there is none.
+ * finds it with a search by that key, and creates it when there is none. A
+ * budget window's year carries the window's key instead, which only the
+ * window shares, so its local-area report is always created (or joined).
  */
 
 type Schemas = components['schemas'];

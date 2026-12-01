@@ -140,7 +140,10 @@ function followAnsweredRun(
  * which the simulation service joins to the existing report of the same
  * definition and its run on those versions, or starts; a national run on
  * older versions creates nothing, since local areas calculate only on the
- * current versions.
+ * current versions. A budget window's year, read as an economy report,
+ * carries the window's key, which no local-area report shares: the search
+ * finds none, so the year's local-area report is created (or joined) on
+ * the current versions, and beside an older window run none is found.
  */
 async function locateLocalAreaRun(
   national: NationalReportWithRun,
@@ -318,17 +321,29 @@ export function useV2LocalAreaReport({
   const nationalOnCurrentVersions =
     !!national && !!nationalRun && !isRunOutOfDate(nationalRun, national.current_versions);
 
+  /**
+   * Runs a local-area report again and answers the run it ended on. When
+   * API v2 refuses the re-run but names a run (one already under way, or
+   * one it created but could not answer with), that run is read, so its
+   * versions are checked as any answered run's are.
+   */
+  const rerunLocalAreaReport = async (reportId: string) => {
+    try {
+      return await rerunV2Report(countryId, reportId, {}, client);
+    } catch (error) {
+      if (!(error instanceof RerunNamedRunError)) {
+        throw error;
+      }
+      return fetchV2Report(countryId, reportId, { runId: error.runId, client });
+    }
+  };
+
   const runAction = async (action: LocalAreaAction) => {
     const since = Date.now();
     setLocation({ kind: 'rerunning', since, action, posted: false });
     try {
       if (action.kind === 'rerun_local_area') {
-        setLocation(
-          followAnsweredRun(
-            await rerunV2Report(countryId, action.reportId, {}, client),
-            nationalRun!
-          )
-        );
+        setLocation(followAnsweredRun(await rerunLocalAreaReport(action.reportId), nationalRun!));
       } else {
         // The page re-runs its reports and follows their new runs; this tab
         // then finds the local-area run started here on the same versions.
@@ -337,17 +352,6 @@ export function useV2LocalAreaReport({
         setLocation({ kind: 'rerunning', since, action, posted: true });
       }
     } catch (error) {
-      if (action.kind === 'rerun_local_area' && error instanceof RerunNamedRunError) {
-        // API v2 named the run the re-run ended on (one already under way,
-        // or one it created but could not answer with): follow it.
-        setLocation({
-          kind: 'run',
-          reportId: action.reportId,
-          runId: error.runId,
-          followedSince: Date.now(),
-        });
-        return;
-      }
       setLocation(
         isNoLocalAreaDatasetRefusal(error)
           ? { kind: 'no_local_area_dataset' }
