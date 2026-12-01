@@ -45,23 +45,29 @@ export async function recoverRerunProvisions(
     throw new Error('The original reform policy could not be read');
   }
   const { policy_json: policyJson } = await readPolicy(countryId, String(policyId));
-  if (
-    nullable.some((intervals, i) =>
-      intervals.some(
-        ({ startDate, endDate }) =>
-          !Object.hasOwn(policyJson?.[provisions[i].path] ?? {}, `${startDate}.${endDate}`)
-      )
-    )
-  ) {
-    throw new Error('The original reform policy is missing a stored period');
-  }
+  const policy = { parameters: parametersFromPolicyJson(policyJson) };
 
-  // Give undated values their implicit API period so recovery matches its dates.
-  const dated = provisions.map((provision, i) =>
-    nullable[i].length && !provision.intervals
-      ? { ...provision, intervals: nullable[i] }
-      : provision
-  );
+  const dated = provisions.map((provision, i) => {
+    const periods = nullable[i];
+    if (periods.length === 0) {
+      return provision;
+    }
+    if (!provision.intervals) {
+      // An old single value began in the then-current year. Use its original dates.
+      const actual = policy.parameters.find(({ name }) => name === provision.path)?.values;
+      if (actual?.length !== 1 || !actual[0].startDate || !actual[0].endDate) {
+        throw new Error('The original reform policy has no single period for the stored value');
+      }
+      return { ...provision, intervals: [{ ...actual[0], value: provision.value }] };
+    }
+    const originals = policyJson?.[provision.path] ?? {};
+    if (
+      periods.some(({ startDate, endDate }) => !Object.hasOwn(originals, `${startDate}.${endDate}`))
+    ) {
+      throw new Error('The original reform policy is missing a stored period');
+    }
+    return provision;
+  });
   const restored = restoreReportInfinities(
     {
       title: report.title ?? '',
@@ -69,7 +75,7 @@ export async function recoverRerunProvisions(
       createdAt: report.createdAt,
       provisions: dated,
     },
-    { parameters: parametersFromPolicyJson(policyJson) },
+    policy,
     year?.toString(),
     countryId
   );
@@ -78,8 +84,12 @@ export async function recoverRerunProvisions(
     if (dated[i] === original) {
       return provision;
     }
-    const value = provision.intervals![0].value;
-    return value === original.value ? original : { ...original, value };
+    const period = provision.intervals![0];
+    const implicit = nullable[i][0];
+    if (period.startDate !== implicit.startDate || period.endDate !== implicit.endDate) {
+      return provision;
+    }
+    return period.value === original.value ? original : { ...original, value: period.value };
   });
 }
 

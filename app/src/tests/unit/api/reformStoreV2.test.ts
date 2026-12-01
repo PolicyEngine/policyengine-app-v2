@@ -372,6 +372,25 @@ describe('ApiV2ReformStore', () => {
     expect(fetchCall(fetchMock).body.policy_id).toBe(V2_POLICY_ID);
   });
 
+  it('given an empty schedule then saving resolves catalog IDs only for actual changes', async () => {
+    const { store, fetchMock, createPolicy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse(V2_REFORM_ROW, 201));
+
+    await store.create({
+      ...REFORM_INPUT,
+      parameters: [...REFORM_INPUT.parameters, { name: 'gov.irs.without_catalog_id', values: [] }],
+    });
+
+    expect(resolveParameterIds).toHaveBeenLastCalledWith('us', [CTC_AMOUNT]);
+    expect(createPolicy).toHaveBeenCalledWith(
+      'us',
+      REFORM_INPUT.parameters,
+      CATALOG,
+      { [CTC_AMOUNT]: V2_PARAMETER_IDS.CTC_AMOUNT },
+      undefined
+    );
+  });
+
   it('given no v2 catalog loaded then saving fails before any request', async () => {
     // Given
     const { store, fetchMock, createPolicy } = v2Store(null);
