@@ -29,6 +29,8 @@ export interface V2HouseholdVariationArgs {
    * earnings that they lack.
    */
   variables: readonly string[];
+  /** For a picked variable: keep API v1's refusal of one the model lacks (see V2HouseholdCalculationRequest). */
+  unknownVariables?: 'drop' | 'refuse';
   enabled: boolean;
 }
 
@@ -55,6 +57,7 @@ export function useV2HouseholdVariation({
   policyId,
   personName,
   variables,
+  unknownVariables,
   enabled,
 }: V2HouseholdVariationArgs) {
   const queryClient = useQueryClient();
@@ -85,6 +88,7 @@ export function useV2HouseholdVariation({
             policyId: v2PolicyIdFor(policyId, currentLawId),
             axes: v2EarningsVariationAxes(stored.household_data, year, personName),
             variables,
+            unknownVariables,
           },
           { signal }
         );

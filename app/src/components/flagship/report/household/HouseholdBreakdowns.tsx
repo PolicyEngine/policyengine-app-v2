@@ -317,6 +317,8 @@ export default function HouseholdBreakdowns({
   } else if (V3_API_ROUTES === 'v2') {
     content = (
       <V2HouseholdVariation
+        // A variable picked on Varying earnings belongs to one household under one pair of policies.
+        key={`${source.householdId} ${source.baselinePolicyId} ${source.reformPolicyId}`}
         view={view}
         source={source}
         baseline={baseline}

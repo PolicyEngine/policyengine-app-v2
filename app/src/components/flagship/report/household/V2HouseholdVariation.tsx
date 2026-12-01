@@ -75,16 +75,20 @@ export default function V2HouseholdVariation({
     variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: !!reform,
   });
+  // A pick the model API v2 runs lacks is refused, not calculated without it.
+  const unknownVariables = calculatedOnPick ? 'refuse' : undefined;
   const pickedBaselineVariation = useV2HouseholdVariation({
     ...shared,
     policyId: source.baselinePolicyId,
     variables: pickedVariables,
+    unknownVariables,
     enabled: !!calculatedOnPick,
   });
   const pickedReformVariation = useV2HouseholdVariation({
     ...shared,
     policyId: source.reformPolicyId,
     variables: pickedVariables,
+    unknownVariables,
     enabled: !!calculatedOnPick && !!reform,
   });
   // Varying earnings shows the pick's calculations; Marginal tax rates the shared ones.
@@ -92,11 +96,12 @@ export default function V2HouseholdVariation({
   const shownBaseline = shownPick ? pickedBaselineVariation : baselineVariation;
   const shownReform = shownPick ? pickedReformVariation : reformVariation;
 
-  const failedQuery = shownBaseline.error
-    ? shownBaseline
-    : reform && shownReform.error
-      ? shownReform
-      : null;
+  // Try again calculates every side that failed, at once.
+  const failedQueries = (reform ? [shownBaseline, shownReform] : [shownBaseline]).filter(
+    (query) => query.error
+  );
+  const retryFailed = () => Promise.all(failedQueries.map((query) => query.refetch()));
+  const [failedQuery] = failedQueries;
   if (failedQuery && shownPick) {
     const label = variableMetadata[shownPick.variable]?.label ?? shownPick.variable;
     return (
@@ -105,9 +110,9 @@ export default function V2HouseholdVariation({
         title={`Could not calculate ${label} across earnings`}
         description={failedQuery.error?.message}
         onRetry={() => {
-          // The calculation starts again, and its progress with it.
+          // The calculations start again, and their progress with them.
           pickVariable(shownPick.variable);
-          return failedQuery.refetch();
+          return retryFailed();
         }}
         actions={
           <Button variant="outline" onClick={() => pickVariable('household_net_income')}>
@@ -124,7 +129,7 @@ export default function V2HouseholdVariation({
         compact
         title={`Could not calculate the ${failedRole} across earnings`}
         description={failedQuery.error?.message}
-        onRetry={() => failedQuery.refetch()}
+        onRetry={retryFailed}
       />
     );
   }

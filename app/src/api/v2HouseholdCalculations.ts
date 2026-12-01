@@ -48,6 +48,12 @@ export interface V2HouseholdCalculationRequest {
    * when absent: the household comes back with its stored values.
    */
   variables?: readonly string[];
+  /**
+   * What happens to listed variables the model API v2 runs lacks: dropped,
+   * and the calculation submitted again without them (the default), or the
+   * refusal kept, for a calculation that is only worth running with them.
+   */
+  unknownVariables?: 'drop' | 'refuse';
 }
 
 /** A calculation the simulation service ran and could not finish, with its reason. */
@@ -92,8 +98,9 @@ async function unknownVariablesOf(
 /**
  * Submits a calculation. A page whose model catalog is older than the model
  * API v2 runs may list variables that model no longer has: API v1 refuses
- * them, so they are dropped and the calculation is submitted again, and the
- * page reads them as missing, as it would on API v1.
+ * them, so, unless the request keeps the refusal (`unknownVariables`), they
+ * are dropped and the calculation is submitted again, and the page reads
+ * them as missing, as it would on API v1.
  */
 export async function submitV2HouseholdCalculation(
   request: V2HouseholdCalculationRequest,
@@ -115,7 +122,10 @@ export async function submitV2HouseholdCalculation(
     });
   const listed = request.variables;
   const firstSubmission = submit(listed);
-  const unknown = listed ? await unknownVariablesOf(firstSubmission) : null;
+  const unknown =
+    listed && request.unknownVariables !== 'refuse'
+      ? await unknownVariablesOf(firstSubmission)
+      : null;
   const submission =
     listed && unknown && unknown.length > 0
       ? submit(listed.filter((name) => !unknown.includes(name)))
