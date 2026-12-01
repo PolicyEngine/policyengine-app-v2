@@ -44,6 +44,76 @@ The Auth0 token request never follows a redirect, which would re-send the client
 
 `isJsonMediaType()` is the JSON content-type check the package and its routes share: `application/json` or any `application/...+json` type.
 
+A note on names: the rest of this README calls the `policyengine-api` service "the Public API". The next two paragraphs and the "Household calculations" section call it API v1, its name in PolicyEngine's other repositories, and call its `/v2/` routes, which household calculations use, together with the simulation service behind them, API v2.
+
+`fetchFromServer()` also takes a `signal`. When it aborts, the request stops and `fetchFromServer()` rejects with the signal's reason at once, also while the server credential is being fetched; that token request goes on, since other requests may be waiting on it.
+
+Its `PublicApiUnavailableError` names why API v1 cannot be called in `reason`: `unknown_route`, `not_configured` or `credential_unavailable`, found before anything is sent; or `unreachable`, `timed_out` or `answer_lost` (API v1 answered, but the answer was lost while it arrived). `requestMayHaveArrived` is `false` for the first three and `true` for the others: API v1 may have received the request. Fetch doesn't say whether anything was sent, so it is `true` even for a connection refused before sending.
+
+## Household calculations
+
+`createHouseholdCalculator({ forwarder })` returns `calculateHousehold(request, options)`, which calculates a household on API v2 without storing it. It is for server code that used to send API v1's synchronous `POST /{country}/calculate`, and takes the same household and policy:
+
+```ts
+import { createHouseholdCalculator } from "@policyengine/public-api-forwarding";
+
+const calculator = createHouseholdCalculator({ forwarder: websitePublicApi });
+const calculated = await calculator.calculateHousehold(
+  {
+    country: "us",
+    household: situation, // /calculate's situation; its axes are sent separately
+    policy: {
+      "gov.irs.credits.ctc.amount.base[0].amount": {
+        "2026-01-01.2100-12-31": 3000,
+      },
+    },
+  },
+  { signal: request.signal },
+);
+calculated.household; // what /calculate answered as `result`
+```
+
+What it does, through `fetchFromServer()`:
+
+1. Submits `{country_id, year, household, policy?, axes?, add_missing_variables?, spm?}` to `POST /v2/household-calculations`. API v2 takes one `year` and plain values, so the helper works out the year from the situation's period keys (see below). `household` is the situation without its `axes`, which go in the request's own `axes` field; the caller's object is not changed. API v2 keeps the calculation as a household job only: no stored household, policy or user association.
+2. Reads `GET /v2/household-calculations/{calculation_id}` every 2 seconds until the calculation succeeds or fails. When the submission's answer already says `succeeded` or `failed`, which the simulation service answers for a job that finished before it could confirm the call, it reads the calculation at once.
+3. Gives up 10 minutes after the call starts, or after `timeLimitMilliseconds`: a number, 0 or more, or `Infinity`; anything else rejects with `RangeError` before submitting. No wait runs past that deadline; the last read happens at it, and an accepted calculation is read at least once, even with a limit of 0.
+
+The submission's timeout is the time left before the deadline, and at least 30 seconds: it may wait for a `policyengine-api` instance to start, which takes minutes after the service has scaled to zero, and timing it out sooner would leave a job that may exist. In practice it can't take longer than 300 seconds, after which Node's `fetch` stops waiting for the answer's headers and the Cloud Run service that runs `policyengine-api` ends the request; either way the submission is not sent again. Each read takes at most 30 seconds. A request's timeout starts once the server credential is in hand, which takes up to 10 seconds when a new token is needed. So a call can end up to about 80 seconds after the deadline (a submission started just before it, then the read it is owed); with the 10-minute default, a call ends within about 11.5 minutes, inside the website route's 800-second limit.
+
+The year and the values sent, from `/calculate`'s period-keyed situation:
+
+- A value keyed by one year (`"age": {"2026": 40}`) or by the eternity period (`{"ETERNITY": "NY"}` or `{"eternity": "NY"}`, policyengine-core's two spellings) is sent as the plain value (`"age": 40`).
+- A value keyed by months (`{"2026-01": 4000, "2026-02": 4000}`) is sent unchanged; API v2 passes it on, so it is calculated per month as `/calculate` did.
+- A plain value, and a list such as a group's `members`, is sent unchanged.
+- An axis's `period`, when it is a year (`2026` or `"2026"`), names that year too, and is left out of the axis sent, as is a null period: API v2 takes an axis with no period as varying a value in the request's year, and refuses an axis whose period is anything else. A household whose `axes` is null sends `axes: []` (see below).
+- The request's `year` is the one year the keys and axis periods name (a month names its year). When none does, it is the current calendar year in UTC, which is what policyengine-core assumes for a value with no period. API v2 takes the years 1900 to 2200.
+- These throw `HouseholdSituationError` before anything is sent:
+  - values and axis periods naming several years (`path` is null);
+  - a value keyed by any other period (a day, `year:2026:1`, `"Eternity"`, no period at all), by periods of different kinds together, by the eternity period twice, by a year outside 1900 to 2200, or by a period whose value isn't one plain value, that is a string, a finite number, a boolean or null (`path` names the value, such as `people.you.employment_income`);
+  - a plain value that isn't one of those either (a BigInt, a function, a symbol, a number that isn't finite), which only a JavaScript caller can give;
+  - an axis period that isn't such a year (`path` such as `axes[0][0].period`).
+
+The calculated household comes back keyed by period, as from `/calculate`. `/calculate` answered with the caller's own household and calculated only values keyed by a period, while sim keys every plain value it is sent by the request's year (and, with axes, calculates them all). So the helper gives back a value the caller sent plain (`null` included) exactly as the caller gave it, and one keyed by the eternity period under that key with sim's calculated value (`"is_household_head": {"ETERNITY": true}` stays so; with axes, a list per axis point, as from `/calculate`). A value sim didn't key by the request's year alone is left as sim answered it. The result's `axes` are those sim kept, each with the caller's own `period` (sim writes the request's year into each axis it returns; a group it answers that matches none sent keeps that period): sim, like `/calculate`, drops an axis naming a deprecated variable, a group left empty, and `axes` altogether when nothing is left. A caller's `axes: null` is sent as an empty list, so the household is calculated as one with axes (each value a one-element list), as `/calculate` did, and comes back null.
+
+It resolves with the calculated household, `warnings`, `spmConfig`, `spmProvenance`, the calculation ID and the versions it ran with. It throws:
+
+- `HouseholdSituationError` when the situation can't be sent as one year and plain values (see above), before anything is sent.
+- `HouseholdCalculationFailedError` when the calculation fails, with the household function's `code` (such as `invalid_inputs`), `inputErrors` and `spmError`. A null `code` means the function raised or was cancelled, and submitting again may succeed.
+- `HouseholdCalculationTimeoutError` when the time limit passes, with the calculation ID and the last status read (the submission's status if no read succeeded).
+- `RangeError` for a time limit that is not a number, 0 or more, or `Infinity`. A limit that isn't a whole number is fine: timeouts are rounded up to whole milliseconds.
+- `HouseholdCalculationRefusedError` when API v2 refuses a request or its answer cannot be read, with the HTTP status, API v2's message and `code` (such as `missing_parameters`), the parsed body, `Retry-After` and the observability and request IDs.
+- `PublicApiUnavailableError` when API v2 cannot be called.
+- The signal's reason when the signal aborts.
+
+Brief outages are retried until 90 seconds pass without a good answer:
+
+- **Reads** are retried on 429, 502, 503 and 504, and on a `PublicApiUnavailableError` whose `reason` is `credential_unavailable`, `unreachable`, `timed_out` or `answer_lost`. A 429 or 503 with `Retry-After` waits that many seconds, or 2 seconds if that is longer; anything else waits 2 seconds.
+- **The submission** is retried only when no job can exist: on API v2's own 503 (with its `{status: "error", message}` body), which it answers when no job of the submission will run, and when the credential cannot be obtained (`reason: "credential_unavailable"`), so the request was never sent. It is not retried on any other 503, such as Cloud Run's plain-text one when its connection to an instance fails; on a 502; or when fetch rejects or times out after the request was handed to it: in each case API v2 may have created the job, and submitting again would create a second one. Nor is it retried when the wait before it would reach the deadline, since the calculation could then not be read.
+- Nothing else is retried, including 400, 401, 403, 404, 409, 413, 422 and 500.
+
+How `calculated` differs from `/calculate`'s answer: there is no `{status, message, result}` envelope; `warnings` and `spm_provenance` are fields of the result, as `warnings` and `spmProvenance`; and inputs the model does not recognise come back as a failed calculation (`code: "invalid_inputs"`, `inputErrors`), thrown as `HouseholdCalculationFailedError`, not as a 400 with `errors`.
+
 ## Configuration
 
 | Variable | Meaning |
