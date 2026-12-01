@@ -8,6 +8,17 @@ import { createContext, useContext } from 'react';
  */
 export const V2BudgetWindowContext = createContext<string | null>(null);
 
+/**
+ * The run of that window the page shows: the budget-window views read the
+ * window at it, sharing the page's own read. None names no run, and API v2
+ * picks one.
+ */
+export const V2BudgetWindowRunContext = createContext<string | null>(null);
+
 export function useV2BudgetWindowReportId(): string | null {
   return useContext(V2BudgetWindowContext);
+}
+
+export function useV2BudgetWindowRunId(): string | null {
+  return useContext(V2BudgetWindowRunContext);
 }

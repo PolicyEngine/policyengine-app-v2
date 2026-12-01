@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
@@ -15,6 +17,8 @@ import {
   V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
@@ -29,8 +33,10 @@ import {
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   budgetWindowPageRoutes,
+  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -62,13 +68,24 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
   useModelTrackRecord: () => null,
 }));
 
+interface RenderPageOptions {
+  /** The URL's query string, as `atRun` writes it. */
+  search?: string;
+  navigation?: { push: () => void; replace: () => void; back: () => void };
+  /** The session; without one, sign-in is off and reports are saved only in this browser. */
+  auth?: AuthContextValue;
+}
+
 function renderPage(
   link: string,
-  navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-  search = ''
+  {
+    search = '',
+    navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+    auth,
+  }: RenderPageOptions = {}
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const page = (
     <QueryClientProvider client={queryClient}>
       <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
         <NavigationProvider value={navigation}>
@@ -77,8 +94,15 @@ function renderPage(
       </LocationProvider>
     </QueryClientProvider>
   );
+  render(auth ? <AuthTestProvider value={auth}>{page}</AuthTestProvider> : page);
   return navigation;
 }
+
+/**
+ * A report link's query string naming its run, as a report saved only in
+ * this browser has it, with any other parameters (`&tab=…`) after it.
+ */
+const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherParameters}`;
 
 describe('FlagshipReportPage on the v2 report routes', () => {
   beforeEach(async () => {
@@ -101,12 +125,83 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0);
     expect(requestsTo(fetchStub, `/us/report/${V2_ECONOMY_REPORT_ID}`)).toHaveLength(0);
+  });
+
+  test('given a report saved only in this browser then its link reads the report at the run it names', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      reads.map(() => V2_REPORT_RUN_ID)
+    );
+  });
+
+  test("given a report's own link naming no run then it says the report is not found, and reads nothing", async () => {
+    // Given: the report exists, with runs
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
+  });
+
+  test("given two browser records of one report then its link's run picks the record of that run", async () => {
+    // Given: this browser ran the report twice, the newer record of another run
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const recordOf = (title: string, reportRunId: string) =>
+      browserStore.create({
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId,
+        title,
+        sourceNote: null,
+        provisions: [
+          {
+            path: CTC_AMOUNT,
+            breadcrumb: 'Child Tax Credit → Base amount',
+            unit: 'currency-USD',
+            baselineValue: 2000,
+            value: 2500,
+          },
+        ],
+        year: '2026',
+      });
+    await recordOf('First run', V2_REPORT_RUN_ID);
+    await recordOf('Second run', V2_OTHER_REPORT_RUN_ID);
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    expect(await screen.findByRole('heading', { level: 1, name: 'First run' })).toBeInTheDocument();
   });
 
   test('given a v2 report still running then its run shows, with the region', async () => {
@@ -118,7 +213,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
@@ -144,7 +239,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByText(/The policy changes an unknown parameter/)).toBeInTheDocument();
@@ -161,7 +256,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
@@ -190,7 +285,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then: v2 reports run no state for their districts, so the card says nothing of it
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
@@ -205,27 +300,31 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByText('Report not found')).toBeInTheDocument();
   });
 
   test("given a saved report's link naming a v2 report then the owner's title shows on its results", async () => {
-    // Given
+    // Given: a reader with an account (signed out, this browser's unauthenticated user)
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
         jsonResponse(
           v2ItemEnvelope(
-            sharedReportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+            })
           )
         ),
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
 
     // When
-    renderPage(ASSOCIATION_IDS.REPORT);
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
 
     // Then
     expect(
@@ -235,7 +334,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
   });
 
   test('given a saved report not yet migrated then it opens through its v1 report', async () => {
-    // Given
+    // Given: a reader with an account (signed out, this browser's unauthenticated user)
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
@@ -243,7 +342,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(ASSOCIATION_IDS.REPORT);
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
 
     // Then
     await waitFor(() =>
@@ -331,7 +430,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
 
     // When
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // Then: the All years view, once the first year is in; the years still running are not read
     expect(await screen.findByText('People gaining income')).toBeInTheDocument();
@@ -339,12 +438,30 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(await submittedBodies(fetchStub)).toEqual([]);
   });
 
+  test("given a budget window's report at a run then every read of the window names that run", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(v2FinishedBudgetWindowReport));
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
+
+    // Then: the page's read and the budget-window views' reads alike
+    expect(await screen.findByText('People gaining income')).toBeInTheDocument();
+    const windowReads = requestsTo(fetchStub, windowReportPath).filter(
+      (url) => !url.searchParams.has('year')
+    );
+    expect(windowReads.length).toBeGreaterThan(0);
+    expect(windowReads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      windowReads.map(() => V2_BUDGET_WINDOW_RUN_ID)
+    );
+  });
+
   test("given a finished window then the All years view reads every year at the window's run", async () => {
     // Given
     const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(v2FinishedBudgetWindowReport));
 
     // When
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // Then
     await waitFor(() =>
@@ -373,7 +490,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     );
 
     // When
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // Then
     expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
@@ -384,11 +501,9 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // Given
     const user = userEvent.setup();
     const fetchStub = stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
-    renderPage(
-      V2_BUDGET_WINDOW_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, {
+      search: atRun(V2_BUDGET_WINDOW_RUN_ID, '&tab=economy'),
+    });
 
     // When
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
@@ -423,11 +538,9 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
     });
-    renderPage(
-      V2_BUDGET_WINDOW_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, {
+      search: atRun(V2_BUDGET_WINDOW_RUN_ID, '&tab=economy'),
+    });
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
     expect(await screen.findByText('Could not calculate 2027')).toBeInTheDocument();
     expect(screen.getByText('It failed')).toBeInTheDocument();
@@ -466,7 +579,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
     });
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // When
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
@@ -493,7 +606,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         return routes[windowReportPath](url);
       },
     });
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // When
     expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
@@ -520,11 +633,9 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         return routes[windowReportPath](url);
       },
     });
-    renderPage(
-      V2_BUDGET_WINDOW_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, {
+      search: atRun(V2_BUDGET_WINDOW_RUN_ID, '&tab=economy'),
+    });
     await waitFor(() => expect(readsOf2027).toBe(1));
 
     // When
@@ -556,7 +667,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     );
 
     // When
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // Then
     expect(await screen.findByText('The reform could not be run')).toBeInTheDocument();
@@ -583,11 +694,9 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         })
       )
     );
-    renderPage(
-      V2_BUDGET_WINDOW_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, {
+      search: atRun(V2_BUDGET_WINDOW_RUN_ID, '&tab=economy'),
+    });
 
     // When
     await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
@@ -603,11 +712,9 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // Given: 2028 has not started
     const user = userEvent.setup();
     stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
-    renderPage(
-      V2_BUDGET_WINDOW_REPORT_ID,
-      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
-      '?tab=economy'
-    );
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, {
+      search: atRun(V2_BUDGET_WINDOW_RUN_ID, '&tab=economy'),
+    });
 
     // When
     await user.click(await screen.findByRole('tab', { name: /^2028,/ }));
@@ -628,7 +735,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     );
 
     // When
-    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(V2_BUDGET_WINDOW_RUN_ID) });
 
     // Then
     expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
@@ -663,7 +770,7 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID);
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();

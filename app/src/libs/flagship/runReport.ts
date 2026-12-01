@@ -21,7 +21,7 @@ import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
-import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
+import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -304,6 +304,13 @@ export interface V2FlagshipRunRecords {
   savedReport: FlagshipReportRecord | null;
   /** The policies the run made (`POST /v2/policies`); none it reused. */
   policies: V2PolicyItem[];
+  /**
+   * The run the report's page path names (`?run=`, see reportLinkPath):
+   * the run API v2 started (or joined) for a report saved only in this
+   * browser, as nothing outside it stores that run; null with accounts,
+   * whose saved row stores it.
+   */
+  pathRunId: string | null;
 }
 
 /** What a run created, as the Public API and, with accounts, the account answered it. */
@@ -455,7 +462,8 @@ export async function createReportRecords(
 /**
  * Runs a report and records it. Answers the report's link: the account
  * row's ID with accounts, otherwise the report's own (see reportLink): the
- * v1 report's number, or on the v2 routes the v2 report's ID.
+ * v1 report's number, or on the v2 routes the v2 report's ID, whose page
+ * path also names the run (onV2RecordsCreated's `pathRunId`).
  */
 export async function runFlagshipReport({
   countryId,
@@ -665,8 +673,9 @@ async function v2CustomBaseline(
  * economy report for the year, in the region the catalog names by its
  * code; with a budget window it is a budget-window report of the same
  * comparison instead, which calculates every year of the window in full,
- * the first included. Then exactly one record names that report, as on
- * v1, with the window's size. Answers the report's link.
+ * the first included. Then exactly one record names that report and the
+ * run API v2 answered its submission with, as on v1, with the window's
+ * size. Answers the report's link.
  */
 async function runV2FlagshipReport(
   {
@@ -726,12 +735,13 @@ async function runV2FlagshipReport(
   const report = budgetWindow
     ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
     : await submitV2EconomyReport({ ...compared, year });
-  // A report built again ends on the same report: its page reads the run
-  // this submission started (or joined), not one it showed earlier in the
-  // session, and drops the re-run it kept.
-  if (report.run) {
-    sessionShownRuns.set(report.id, { [report.id]: report.run.id });
+  // API v2 answers a submission with the run it started, or the run of the
+  // same report it joined: the run the saved report shows.
+  const reportRunId = report.run?.id;
+  if (!reportRunId) {
+    throw new Error('API v2 answered the report without a run to show.');
   }
+  // A report built again shows that run: its page drops the re-run it kept.
   sessionPageReruns.forget(report.id);
 
   const meta: FlagshipReportMeta = {
@@ -753,6 +763,7 @@ async function runV2FlagshipReport(
     countryId,
     apiReportId: null,
     reportId: report.id,
+    reportRunId,
     title: title || null,
     sourceNote: sourceNote || null,
     provisions,
@@ -763,11 +774,13 @@ async function runV2FlagshipReport(
   };
 
   // A saved report moved onto this run (a transfer) keeps its record and
-  // its account link, now naming the v2 report and no v1 report, with
-  // this run's window (shortened to the years the model covers, or none).
+  // its account link, now naming the v2 report and its run and no v1
+  // report, with this run's window (shortened to the years the model
+  // covers, or none).
   const repointed = {
     apiReportId: null,
     reportId: report.id,
+    reportRunId,
     provisions,
     year: String(year),
     budgetWindowYears: budgetWindow?.windowSize ?? null,
@@ -791,10 +804,15 @@ async function runV2FlagshipReport(
     try {
       await new LocalStorageFlagshipReportStore().create(record);
     } catch {
-      // The report still opens by its v2 report ID.
+      // The report still opens by its v2 report ID and run.
     }
   }
-  onV2RecordsCreated?.({ savedReport, policies: madePolicies });
+  onV2RecordsCreated?.({
+    savedReport,
+    policies: madePolicies,
+    // A link kept only in this browser names its run; an account row stores it.
+    pathRunId: accountReportStore ? null : reportRunId,
+  });
   return link;
 }
 

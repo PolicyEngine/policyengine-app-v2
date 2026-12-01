@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
-import { ShownReportRunsContext } from '@/contexts/ShownReportRunsContext';
 import { useV2BudgetWindow, useV2Report, v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
@@ -34,12 +33,10 @@ const failedWindow = () =>
 
 function wrapperFor({
   auth = makeAuthValue(),
-  shownRuns = {},
   reportRerun = null,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 }: {
   auth?: AuthContextValue;
-  shownRuns?: Record<string, string>;
   reportRerun?: ReportRerun | null;
   queryClient?: QueryClient;
 } = {}) {
@@ -47,11 +44,7 @@ function wrapperFor({
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
         <CountryProvider value="us">
-          <ShownReportRunsContext.Provider value={shownRuns}>
-            <ReportRerunContext.Provider value={reportRerun}>
-              {children}
-            </ReportRerunContext.Provider>
-          </ShownReportRunsContext.Provider>
+          <ReportRerunContext.Provider value={reportRerun}>{children}</ReportRerunContext.Provider>
         </CountryProvider>
       </AuthTestProvider>
     </QueryClientProvider>
@@ -121,8 +114,9 @@ describe('useV2BudgetWindow inside a report page', () => {
 
     // When
     const { result } = renderHook(
-      () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
-      { wrapper: wrapperFor({ shownRuns: { [V2_BUDGET_WINDOW_REPORT_ID]: SHOWN_RUN_ID } }) }
+      () =>
+        useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true, runId: SHOWN_RUN_ID }),
+      { wrapper: wrapperFor() }
     );
 
     // Then

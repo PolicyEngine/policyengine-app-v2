@@ -12,13 +12,17 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
   v2EconomyReport,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   ASSOCIATION_IDS,
   errorResponse,
+  itemResponse,
   pageResponse,
+  reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -54,12 +58,12 @@ const SAVED_REPORTS_PATH = '/v2/user-reports';
 /** Long enough for the page's other lookups, started together, to have been sent. */
 const SETTLE_MS = 200;
 
-function renderSignedIn(link: string) {
+function renderSignedIn(link: string, search = '') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <AuthTestProvider value={signedInAuthValue()}>
       <QueryClientProvider client={queryClient}>
-        <LocationProvider value={{ pathname: `/us/report/${link}`, search: '' }}>
+        <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
           <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
             <FlagshipReportPage userReportId={link} />
           </NavigationProvider>
@@ -82,8 +86,8 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     vi.unstubAllGlobals();
   });
 
-  test("given a v2 report's own link then the account's saved reports are listed once", async () => {
-    // Given: the reader has no saved report of it
+  test("given a v2 report's own ID, which is no saved report's, then it says the report is not found and reads no report by that ID", async () => {
+    // Given: the report exists, and no saved report has its ID
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
@@ -92,15 +96,13 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     });
 
     // When
-    renderSignedIn(V2_ECONOMY_REPORT_ID);
+    renderSignedIn(V2_ECONOMY_REPORT_ID, `?run=${V2_REPORT_RUN_ID}`);
 
-    // Then: the record's lookup lists them; the validation pin reuses what it found
-    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, SAVED_REPORTS_PATH).length).toBeGreaterThan(0)
-    );
+    // Then: with an account a link is a saved report's ID, never a report's
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(1);
+    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(0);
   });
 
   test("given someone else's saved report link then the reader's saved reports are not listed", async () => {
@@ -110,7 +112,11 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
         jsonResponse(
           v2ItemEnvelope(
-            sharedReportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+            })
           )
         ),
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
@@ -131,4 +137,134 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(0);
   });
+
+  test("given a saved report's link then its report is read at the saved report's current run", async () => {
+    // Given
+    const fetchStub = stubSavedReport(V2_REPORT_RUN_ID);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
+  });
+
+  test("given a saved report's link naming another of its runs then that run is read, not the current one", async () => {
+    // Given
+    const fetchStub = stubSavedReport(V2_REPORT_RUN_ID);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT, `?run=${V2_OTHER_REPORT_RUN_ID}`);
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(runsRead(fetchStub)).toEqual([V2_OTHER_REPORT_RUN_ID]);
+  });
+
+  test("given a saved report's link with an empty run then its report is read at the saved report's current run", async () => {
+    // Given
+    const fetchStub = stubSavedReport(V2_REPORT_RUN_ID);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT, '?run=');
+
+    // Then: an empty run names none
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
+  });
+
+  test('given a saved report with no current run then it says the saved report has no results yet, not that no model version calculated it', async () => {
+    // Given: a report migrated from API v1, which calculated it there
+    stubSavedReport(null);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText('This saved report has no results yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/on this or any earlier model version/)).not.toBeInTheDocument();
+  });
+
+  test('given its owner opens a saved report with no current run then no validation snapshot is saved to it', async () => {
+    // Given: the reader's own row, with no current run and no snapshot
+    const ownRow = reportItem({
+      report_id: V2_ECONOMY_REPORT_ID,
+      current_run_id: null,
+      legacy_report_id: null,
+    });
+    const rowPatches: unknown[] = [];
+    stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(null),
+      [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: async (_url, request) => {
+        if (request.method === 'PATCH') {
+          const body = await request.clone().json();
+          rowPatches.push(body);
+          return itemResponse({ ...ownRow, ...body });
+        }
+        return itemResponse(ownRow);
+      },
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then: nothing is shown to validate, so the row is not changed
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    expect(rowPatches).toEqual([]);
+  });
+
+  test("given a saved report with no current run then it says it has not been calculated and shows no run's results", async () => {
+    // Given: a report migrated from API v1, not run since, which another reader has run
+    const fetchStub = stubSavedReport(null);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
+    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+  });
 });
+
+/**
+ * The account's saved report of the economy report, with `currentRunId` as
+ * its current run, and the report itself with a succeeded run.
+ */
+function stubSavedReport(currentRunId: string | null) {
+  return stubPublicApiFetch(stubbedSavedReportRoutes(currentRunId));
+}
+
+/** The routes stubSavedReport answers, for a test that answers one of them its own way. */
+function stubbedSavedReportRoutes(currentRunId: string | null) {
+  return {
+    ...V2_REPORT_PAGE_ROUTES,
+    [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+      jsonResponse(
+        v2ItemEnvelope(
+          sharedReportItem({
+            report_id: V2_ECONOMY_REPORT_ID,
+            current_run_id: currentRunId,
+            legacy_report_id: null,
+          })
+        )
+      ),
+    [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    [SAVED_REPORTS_PATH]: () => pageResponse([]),
+    [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: () => errorResponse(404, 'Not found'),
+  };
+}
+
+/** The runs the report was read at, each once. */
+function runsRead(fetchStub: ReturnType<typeof stubPublicApiFetch>): Array<string | null> {
+  return [
+    ...new Set(
+      requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).map((url) =>
+        url.searchParams.get('run_id')
+      )
+    ),
+  ];
+}
