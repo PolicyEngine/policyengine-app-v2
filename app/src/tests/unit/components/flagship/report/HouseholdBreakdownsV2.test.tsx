@@ -157,7 +157,8 @@ const ANOTHER_STORED_HOUSEHOLD_ID = '7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
 function renderBreakdowns(
   view: HouseholdBreakdownView,
   source = V2_SOURCE,
-  queryClient: QueryClient = testQueryClient()
+  queryClient: QueryClient = testQueryClient(),
+  variationStartedAt?: number
 ) {
   const store = storeWithCurrentLaw();
   const Harness = ({
@@ -169,7 +170,11 @@ function renderBreakdowns(
   }) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <HouseholdBreakdowns view={current} source={shownSource} />
+        <HouseholdBreakdowns
+          view={current}
+          source={shownSource}
+          variationStartedAt={variationStartedAt}
+        />
       </QueryClientProvider>
     </Provider>
   );
@@ -388,6 +393,42 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     // Then
     expect(await screen.findByLabelText('Earnings variation')).toHaveTextContent('with reform');
     expect(mockCalculate).toHaveBeenCalledTimes(4);
+  });
+
+  test('given both sides of the variation failed then the failure names both', async () => {
+    // Given
+    mockCalculate
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
+
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    expect(
+      await screen.findByText('Could not calculate the baseline and the reform across earnings')
+    ).toBeInTheDocument();
+  });
+
+  test('given the variation failed long after it started then Try again shows its progress from the retry', async () => {
+    // Given: the Household tab started the variation ten minutes ago
+    const user = userEvent.setup();
+    mockCalculate
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockReturnValue(new Promise(() => {}));
+    renderBreakdowns('earnings-variation', V2_SOURCE, testQueryClient(), Date.now() - 10 * 60_000);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /try again/i }));
+
+    // Then
+    expect(
+      await screen.findByText('Calculating the household across earnings')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Taking longer than usual; still calculating')
+    ).not.toBeInTheDocument();
   });
 
   test('given a variable picked that the variation lacks then its calculations are refused, not calculated without it, if the model API v2 runs lacks it', async () => {
