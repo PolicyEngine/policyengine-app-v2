@@ -112,8 +112,11 @@ export interface FlagshipReportStore {
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
   /**
-   * The record pointing at a v2 report, when this session has one: the one
-   * showing the run `runId` names when one does, else the first.
+   * The record pointing at a v2 report. This browser's store answers its
+   * record of that report showing the run `runId` names when one does,
+   * else its newest record of the report. The account stores answer none:
+   * a saved report is found only by its own ID (findById), never by its
+   * report.
    */
   findByReportId: (reportId: string, runId?: string | null) => Promise<FlagshipReportRecord | null>;
   /** Pins the validation snapshot to a record. */
@@ -381,8 +384,11 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     return item ? recordFromItem(onlyV1Report(item)) : null;
   }
 
-  /** Rows of v2 reports are the v2 store's (ApiV2FlagshipReportStore): this one has none. */
-  async findByReportId(_reportId: string): Promise<FlagshipReportRecord | null> {
+  /** A saved report is found only by its own ID, never by its report: none. */
+  async findByReportId(
+    _reportId: string,
+    _runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
     return null;
   }
 
@@ -482,21 +488,12 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     return item ? recordFromItem(item) : null;
   }
 
-  /**
-   * The list route has no `report_id` filter, so the row naming it is
-   * found in the list: the one showing `runId`'s run when one does, else
-   * the oldest.
-   */
+  /** A saved report is found only by its own ID, never by its report: none. */
   async findByReportId(
-    reportId: string,
-    runId?: string | null
+    _reportId: string,
+    _runId?: string | null
   ): Promise<FlagshipReportRecord | null> {
-    if (!isAccountId(reportId)) {
-      return null;
-    }
-    const rows = (await this.routes.list()).filter((row) => row.report_id === reportId);
-    const item = rows.find((row) => !!runId && row.current_run_id === runId) ?? rows[0];
-    return item ? recordFromItem(item) : null;
+    return null;
   }
 
   async saveValidation(
@@ -640,7 +637,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     return this.findStored({ apiReportId })?.record ?? null;
   }
 
-  /** This browser's record of the v2 report showing `runId`'s run when one does, else its first. */
+  /** This browser's record of the v2 report showing `runId`'s run when one does, else its newest. */
   async findByReportId(
     reportId: string,
     runId?: string | null

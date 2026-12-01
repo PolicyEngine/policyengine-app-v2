@@ -45,6 +45,9 @@ import {
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
+/** What a saved report with no current run says: it has no results of its own yet. */
+const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
+
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
   link: string;
@@ -208,10 +211,11 @@ export default function V2EconomyReportPage({
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
   const calibration = useCalibrationMatches(provisionPaths, region, countryId);
   // The pin looks up only the record the page found: an account row by its
-  // own ID (one read, where the page's lookup by report listed the rows),
-  // this browser's by the link. Without one there is nothing to pin.
+  // own ID, this browser's by the link and run. Without a record there is
+  // nothing to pin, and without a run nothing is shown to validate, so the
+  // record is left as it is.
   const pinLink =
-    !recordQuery.isLoading && reportRecord
+    runId && !recordQuery.isLoading && reportRecord
       ? isAccountId(reportRecord.id)
         ? reportRecord.id
         : link
@@ -246,9 +250,13 @@ export default function V2EconomyReportPage({
   const output = state?.status === 'complete' ? state.output : null;
   if (!output || awaitingProvisions) {
     // A saved report with no current run (one migrated from v1, not run
-    // since) shows no run's results, even one another reader started.
+    // since) shows no run's results, even one another reader started. Its
+    // report may well have been calculated, so the message says only that
+    // the saved report has none.
     if (!runId) {
-      return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
+      return withTitle(
+        <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
+      );
     }
     if (reportRead.error || reportRead.notFound) {
       return withTitle(
