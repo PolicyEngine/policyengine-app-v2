@@ -124,10 +124,9 @@ export function sameParameterValue(a: unknown, b: unknown): boolean {
 export function provisionChanged(
   provision: Pick<DraftProvision, 'value' | 'baselineValue' | 'intervals'>
 ): boolean {
-  return (
-    Boolean(provision.intervals?.length) ||
-    !sameParameterValue(provision.value, provision.baselineValue)
-  );
+  return provision.intervals
+    ? provision.intervals.length > 0
+    : !sameParameterValue(provision.value, provision.baselineValue);
 }
 
 /** Same value, allowing for the float noise a percentage box leaves (7.65 / 100). */
@@ -274,9 +273,18 @@ function withDraftYearValue(
   return sameParameterValue(provision.value, value) ? provision : { ...provision, value };
 }
 
-function withDraftYearValues(draft: DraftReform, year = draftYear(draft)): DraftReform {
+function withDraftYearValues(draft: DraftReform): DraftReform {
+  const year = draftYear(draft);
   const provisions = draft.provisions.map((p) => withDraftYearValue(p, year, draft.countryId));
   return provisions.every((p, i) => p === draft.provisions[i]) ? draft : { ...draft, provisions };
+}
+
+function normalizeStoredDraft(draft: DraftReform | null): DraftReform | null {
+  try {
+    return draft && withDraftYearValues(draft);
+  } catch {
+    return null;
+  }
 }
 
 const STORAGE_KEY = 'pe-draft-reform';
@@ -371,9 +379,9 @@ function getSnapshot(): DraftReform | null {
   if (raw !== cachedRaw) {
     cachedRaw = raw;
     const stored = readDraft();
-    cachedDraft = stored && withDraftYearValues(stored);
+    cachedDraft = normalizeStoredDraft(stored);
     // Keep reading pure. Reselecting the year or editing can persist the repair.
-    cachedHasStaleMirrors = stored !== cachedDraft;
+    cachedHasStaleMirrors = cachedDraft !== null && stored !== cachedDraft;
   }
   return cachedDraft;
 }
@@ -591,13 +599,12 @@ export function resumeDraftFor(countryId: CountryId): DraftReform | null {
   if (active?.countryId === countryId) {
     return active;
   }
-  const setAside = readDraft(setAsideKey(countryId));
+  const setAside = normalizeStoredDraft(readDraft(setAsideKey(countryId)));
   if (!setAside) {
     return null;
   }
-  const draft = withDraftYearValues(setAside);
-  writeDraft(draft);
-  return draft;
+  writeDraft(setAside);
+  return setAside;
 }
 
 /** Adds a provision (no-op if the parameter is already in the draft). */

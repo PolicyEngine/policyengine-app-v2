@@ -118,6 +118,20 @@ describe('provisionsFromPolicy', () => {
     expect(provision.value).toBe(provision.baselineValue);
   });
 
+  test('given an empty policy schedule then reconstruction creates no override for it', () => {
+    const policy = {
+      ...reformPolicy,
+      parameters: [
+        { name: 'gov.irs.empty_schedule', values: [] },
+        ...(reformPolicy.parameters ?? []),
+      ],
+    };
+
+    expect(provisionsFromPolicy(policy, metadataParameters, '2026')).toEqual(
+      provisionsFromPolicy(reformPolicy, metadataParameters, '2026')
+    );
+  });
+
   test('given a path missing from metadata then the path itself is the breadcrumb', () => {
     const [provision] = provisionsFromPolicy(reformPolicy, {}, '2026');
 

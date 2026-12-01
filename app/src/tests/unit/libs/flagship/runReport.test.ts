@@ -313,6 +313,21 @@ describe('runFlagshipReport', () => {
     });
   });
 
+  test('given another parameter has an empty schedule then a run leaves its law alone', async () => {
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Saved reform',
+      sourceNote: '',
+      currentLawId: 2,
+      provisions: [{ ...PROVISION, path: 'gov.irs.empty_schedule', intervals: [] }, PROVISION],
+    });
+
+    expect(mockCreatePolicy).toHaveBeenCalledWith('us', {
+      data: { [PROVISION.path]: { [`${CURRENT_YEAR}-01-01.${FOREVER}`]: PROVISION.value } },
+    });
+    expect(readReportMeta('55')?.provisions).toEqual([PROVISION]);
+  });
+
   test.each([Infinity, -Infinity])(
     'given a signed-out reform saved with %s then reopening and running keeps its limit',
     async (value) => {

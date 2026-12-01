@@ -267,7 +267,7 @@ export interface FlagshipRunRecords extends ReportRecords {
 export function provisionPeriods(
   provision: Pick<RunReportProvision, 'value' | 'intervals'>
 ): Record<string, any> {
-  if (provision.intervals && provision.intervals.length > 0) {
+  if (provision.intervals) {
     return Object.fromEntries(
       provision.intervals.map((interval) => [
         `${interval.startDate}.${interval.endDate}`,
@@ -316,7 +316,9 @@ export async function createReformPolicy(
   parameters?: ParameterMetadataCollection
 ): Promise<number> {
   const data = Object.fromEntries(
-    provisions.map((p) => [p.path, coercePeriods(p.path, provisionPeriods(p), parameters)])
+    provisions
+      .filter((p) => p.intervals?.length !== 0)
+      .map((p) => [p.path, coercePeriods(p.path, provisionPeriods(p), parameters)])
   );
   const policyResponse = await createPolicy(countryId, { data });
   return Number(policyResponse.result.policy_id);
@@ -408,7 +410,7 @@ export async function runFlagshipReport({
   countryId,
   title,
   sourceNote,
-  provisions,
+  provisions: requestedProvisions,
   currentLawId,
   reformId,
   reformPolicyId: savedReformPolicyId,
@@ -421,6 +423,7 @@ export async function runFlagshipReport({
   savedReportId,
   onRecordsCreated,
 }: RunFlagshipReportArgs): Promise<string> {
+  const provisions = requestedProvisions.filter((p) => p.intervals?.length !== 0);
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
   }

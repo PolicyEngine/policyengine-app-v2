@@ -55,6 +55,32 @@ describe('latestMatchingReport', () => {
     expect(latestMatchingReport(changed, [report({})], 2026)).toBeNull();
   });
 
+  test.each([
+    [Infinity, null, false],
+    [Infinity, -Infinity, false],
+    [Infinity, 'Infinity', true],
+    [-Infinity, '-Infinity', true],
+  ] as const)(
+    'given reform value %s and report value %s then reuse is %s',
+    (reformValue, reportValue, matches) => {
+      const reform = {
+        ...REFORM,
+        parameters: [{ name: PATH, values: [{ ...VALUES[0], value: reformValue }] }],
+      };
+      const candidate = report({
+        provisions: [
+          {
+            ...report({}).provisions[0],
+            value: reportValue,
+            intervals: [{ ...VALUES[0], value: reportValue }],
+          },
+        ],
+      });
+
+      expect(latestMatchingReport(reform, [candidate], 2026)).toBe(matches ? candidate : null);
+    }
+  );
+
   test('given another year or a saved-reform comparison then it does not open', () => {
     saveReportMeta('9', {
       title: 'NY CTC',

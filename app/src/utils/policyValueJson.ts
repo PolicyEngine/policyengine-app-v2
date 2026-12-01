@@ -1,3 +1,5 @@
+import type { PolicyParameterValue } from '@/types/metadata/policyMetadata';
+
 const VALUE_ESCAPE = '\u0000';
 const JSON_VALUE_PREFIX = JSON.stringify(VALUE_ESCAPE).slice(0, -1);
 
@@ -47,4 +49,31 @@ export function policyValueToWire(value: unknown): unknown {
     );
   }
   return value;
+}
+/** Recover limits from older JSON only where the materialized policy confirms them. */
+export function restorePolicyInfinities(
+  stored: PolicyParameterValue,
+  materialized: unknown
+): PolicyParameterValue {
+  if (stored === null) {
+    const value = policyValueToWire(materialized);
+    return value === 'Infinity' || value === '-Infinity' ? value : stored;
+  }
+  if (Array.isArray(stored)) {
+    if (!Array.isArray(materialized)) {
+      return stored;
+    }
+    const repaired = stored.map((item, i) => restorePolicyInfinities(item, materialized[i]));
+    return repaired.some((item, i) => item !== stored[i]) ? repaired : stored;
+  }
+  if (typeof stored === 'object' && materialized && typeof materialized === 'object') {
+    const source = materialized as Record<string, unknown>;
+    const entries = Object.entries(stored).map(
+      ([key, item]) => [key, restorePolicyInfinities(item, source[key])] as const
+    );
+    return entries.some(([key, item]) => item !== stored[key])
+      ? Object.fromEntries(entries)
+      : stored;
+  }
+  return stored;
 }

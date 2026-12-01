@@ -597,3 +597,17 @@ test('given a UK report draft is imported then the mirror reads the imported rep
   expect(draft.provisions[0]).toEqual({ ...provision, value: 20 });
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual(draft);
 });
+
+test('given malformed dated storage then it does not expose the previous cached draft', () => {
+  localStorage.clear();
+  const draft = startDraftReform('uk', 'manual');
+  const malformed = {
+    ...draft,
+    year: 'invalid year',
+    provisions: [{ intervals: [interval(lawDay(0), 1)] }],
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(malformed));
+
+  expect(getDraftReform()).toBeNull();
+  expect(getDraftReform()).toBeNull();
+});

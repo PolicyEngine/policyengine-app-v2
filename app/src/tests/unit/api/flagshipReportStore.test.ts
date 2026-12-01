@@ -244,6 +244,14 @@ describe('provisions wire mapping', () => {
     expect(provisionsToWire(newReport.provisions)[0].intervals).toBeNull();
   });
 
+  test('given an explicitly empty schedule then the wire keeps it distinct from a single value', () => {
+    const empty = { ...DATED_PROVISION, intervals: [] };
+    const [wire] = provisionsToWire([empty]);
+
+    expect(wire.intervals).toEqual([]);
+    expect(provisionsFromWire([wire])).toEqual([empty]);
+  });
+
   test('given wire provisions then they map back to camelCase', () => {
     expect(provisionsFromWire([DATED_PROVISION_WIRE])).toEqual([DATED_PROVISION]);
     expect(provisionsFromWire(null)).toEqual([]);

@@ -2,6 +2,7 @@ import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore
 import { ranAgainstReform } from '@/libs/flagship/reportComparison';
 import { readReportMeta } from '@/libs/flagship/runReport';
 import type { Reform } from '@/types/ingredients/Reform';
+import { policyValueToWire } from '@/utils/policyValueJson';
 
 /** A parameter's dated values in one fixed form, to compare two reforms by. */
 function valueKey(
@@ -11,7 +12,7 @@ function valueKey(
   return `${path}=${JSON.stringify(
     [...intervals]
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .map(({ startDate, endDate, value }) => [startDate, endDate, value])
+      .map(({ startDate, endDate, value }) => [startDate, endDate, policyValueToWire(value)])
   )}`;
 }
 

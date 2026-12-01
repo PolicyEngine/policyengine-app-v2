@@ -56,7 +56,7 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
-import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provenanceFromPolicy, restoreReportInfinities } from '@/libs/flagship/reportProvenance';
 import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
@@ -184,17 +184,18 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
           label: shared.baselineReform.name || 'Untitled reform',
         }
       : undefined;
-  const meta =
-    storedMeta ??
-    reportMetaFromRecord(shared?.record, report?.year, sharedBaseline) ??
-    provenanceFromPolicy(
-      // Rebuilt from the policy once its parameters' names and current law are in.
-      reportParameters.status === 'ready' ? reformPolicy : undefined,
-      parameters,
-      report?.label,
-      report?.year || undefined,
-      report?.countryId
-    );
+  const savedMeta =
+    storedMeta ?? reportMetaFromRecord(shared?.record, report?.year, sharedBaseline);
+  const meta = savedMeta
+    ? restoreReportInfinities(savedMeta, reformPolicy, report?.year || undefined, report?.countryId)
+    : provenanceFromPolicy(
+        // Rebuilt from the policy once its parameters' names and current law are in.
+        reportParameters.status === 'ready' ? reformPolicy : undefined,
+        parameters,
+        report?.label,
+        report?.year || undefined,
+        report?.countryId
+      );
 
   // The report's policies set parameters the model no longer has: its
   // stored results may show, but nothing on the page may calculate.

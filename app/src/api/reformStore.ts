@@ -27,7 +27,11 @@ import type { PolicyMetadataParams, V1PolicyContent } from '@/types/metadata/pol
 import { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import type { ProvenanceWire, UserPolicyItem } from '@/types/v2User';
-import { policyValueToWire, stringifyPolicyValues } from '@/utils/policyValueJson';
+import {
+  policyValueToWire,
+  restorePolicyInfinities,
+  stringifyPolicyValues,
+} from '@/utils/policyValueJson';
 import { coercePolicyOverrideValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
 
 /**
@@ -160,10 +164,11 @@ export class LocalStorageReformStore implements ReformStore {
         ...parameter,
         values: parameter.values.map((interval) => {
           const period = `${interval.startDate}.${interval.endDate}`;
-          const value = policyValueToWire(policy.policy_json[parameter.name]?.[period]);
-          return interval.value === null && (value === 'Infinity' || value === '-Infinity')
-            ? { ...interval, value }
-            : interval;
+          const value = restorePolicyInfinities(
+            interval.value,
+            policy.policy_json[parameter.name]?.[period]
+          );
+          return value === interval.value ? interval : { ...interval, value };
         }),
       }));
       return withMissingParameters({ ...reform, parameters }, policy);
