@@ -126,6 +126,9 @@ const v2ReportQuery = (countryId: string, reportId: string, pollIntervalMs?: num
       pollIntervalMs ?? (report.kind === 'budget_window' ? BUDGET_WINDOW_POLL_MS : ECONOMY_POLL_MS)
     );
   },
+  // Read again while the tab is hidden too, so the page is current when
+  // the reader comes back, as the API v1 reads are.
+  refetchIntervalInBackground: true,
   retry: retryUnlessMissing,
   staleTime: 30_000,
 });
@@ -250,6 +253,11 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
   readError: Error | null;
   /** Reads the year again, or tries the window again; answers when done. */
   retry: () => unknown;
+  /**
+   * The year's run waits for one of the window's calculation slots (five
+   * years of a window calculate at a time); it has no start time yet.
+   */
+  queued: boolean;
 }
 
 /**
@@ -299,7 +307,10 @@ export function useV2WindowYearEconomies({
         ? windowYearState(windowReport, Number(year), query.data)
         : undefined;
       const status: ReportYearEconomy['status'] = !state ? 'idle' : unread ? 'error' : state.status;
-      const startedAt = state?.startedAt ? Date.parse(state.startedAt) : undefined;
+      const yearRun = windowReport ? windowYearRun(windowReport, Number(year)) : undefined;
+      const queued = !!windowReport?.run && (!yearRun || yearRun.status === 'pending');
+      // A year waiting for a slot has not started: its bar has no clock yet.
+      const startedAt = !queued && state?.startedAt ? Date.parse(state.startedAt) : undefined;
       return [
         year,
         {
@@ -309,6 +320,7 @@ export function useV2WindowYearEconomies({
           startedAt: Number.isFinite(startedAt) ? startedAt : undefined,
           state,
           readError,
+          queued,
           retry: () => (unread ? query.refetch() : retryWindow()),
         },
       ];
@@ -356,6 +368,7 @@ export function useV2ReportYearEconomies({
       },
       enabled: ready,
       refetchInterval: pollWhileRunning(ECONOMY_POLL_MS),
+      refetchIntervalInBackground: true,
       staleTime: Infinity,
       // Only a read is tried again: a failed submission may have reached
       // the API, and a second one would make a second report.

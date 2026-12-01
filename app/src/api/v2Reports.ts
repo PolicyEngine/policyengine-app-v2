@@ -358,7 +358,8 @@ export function windowYearState(
     return { status: 'error', output: null, message: NOT_RUN_MESSAGE };
   }
   const yearRun = windowYearRun(windowReport, year);
-  const startedAt = yearRun?.created_at ?? windowReport.run.created_at;
+  // When the year's run started calculating, else when it was made.
+  const startedAt = yearRun?.started_at ?? yearRun?.created_at ?? windowReport.run.created_at;
   if (yearRun?.status === 'failed') {
     return {
       status: 'error',
