@@ -7,9 +7,7 @@ import {
   BASELINE_RESULT,
   CREATED_HOUSEHOLD_ID,
   HOUSEHOLD_YEAR,
-  NATIONAL_SPM_CONFIG,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 
 // The v2 breakdowns, tested on their own: a stand-in names the one shown
 // and the policies it compares.
@@ -32,12 +30,6 @@ const BASELINE_ONLY_SOURCE: HouseholdBreakdownSource = {
   baseline: BASELINE_RESULT,
   reform: BASELINE_RESULT,
   gains: false,
-};
-
-const NATIONAL_THRESHOLDS_PROVENANCE = {
-  policyengineBundle: null,
-  spmConfig: NATIONAL_SPM_CONFIG,
-  spmProvenance: SPM_RECEIPT,
 };
 
 const SUMMARY = 'Married · 2 children · New York · 2026';
@@ -95,7 +87,7 @@ describe('HouseholdNetIncomeResult', () => {
     );
   });
 
-  test('given SPM provenance then the methodology shows under the net income tree, and not under the variation views', async () => {
+  test('given a result then app v3 shows no SPM methodology footnote under the net income tree or the variation views', async () => {
     const user = userEvent.setup();
     render(
       <HouseholdNetIncomeResult
@@ -103,10 +95,9 @@ describe('HouseholdNetIncomeResult', () => {
         summary={SUMMARY}
         countryId="us"
         breakdowns={BASELINE_ONLY_SOURCE}
-        methodology={NATIONAL_THRESHOLDS_PROVENANCE}
       />
     );
-    expect(pointMethodology()).toBeInTheDocument();
+    expect(pointMethodology()).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Varying earnings' }));
 
