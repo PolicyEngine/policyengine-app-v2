@@ -119,7 +119,7 @@ Once the route is live, the zone adds the direct-host redirect below.
 
 ### The direct-host redirect
 
-**Each zone on a production Vercel host should return a 308 for direct visits to the same page on policyengine.org and continue serving proxied requests.** Some zones still serve direct visits. Public text should link to policyengine.org so readers get the site URL. The redirect catches direct links that already appear in newsletters, posts and READMEs. The 29 October 2026 US newsletter, for one, linked `ballot-measures-2026.vercel.app` seven times.
+**A direct visit to a zone's production Vercel host should get a 308 to the same page on policyengine.org, and the zone should keep serving requests proxied from policyengine.org.** Some zones still serve direct visits. Public text should link to policyengine.org so readers get the site URL. The redirect catches direct links that already appear in newsletters, posts and READMEs. The 29 October 2026 US newsletter, for one, linked `ballot-measures-2026.vercel.app` seven times.
 
 **How a zone tells the two apart.** Both requests reach the zone with the same `host`. Vercel sets `x-forwarded-host` to the host the visitor asked for, and overwrites any value the visitor sends:
 
