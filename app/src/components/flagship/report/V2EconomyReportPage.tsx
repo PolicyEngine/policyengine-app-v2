@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { isAccountId } from '@/api/v2Associations';
-import { NOT_RUN_MESSAGE, simulationPolicyId, V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import {
+  NOT_RUN_MESSAGE,
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  windowYearRun,
+} from '@/api/v2Reports';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import {
   nationalPopulationLabel,
@@ -36,13 +41,13 @@ import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform'
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { sessionShownRuns } from '@/libs/flagship/comparisonReports';
 import {
   isUntitledReform,
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
@@ -215,6 +220,13 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
   // The page's own year: an economy report's, or a budget window's first.
   const firstYear = windowReport ? yearEconomies[year] : undefined;
   const state = windowReport ? firstYear?.state : reportRead.state;
+  // A window's first year that succeeded in the run shown, not read yet:
+  // the page is loading it, not calculating it.
+  const firstYearUnread =
+    !!windowReport &&
+    windowYearRun(windowReport, Number(year))?.status === 'succeeded' &&
+    !firstYear?.output &&
+    !firstYear?.readError;
 
   const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
@@ -306,6 +318,7 @@ export default function V2EconomyReportPage({ link, reportId, shared }: V2Econom
         }}
       >
         {!choosingRun &&
+        !firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
             title={

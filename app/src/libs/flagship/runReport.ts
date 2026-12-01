@@ -18,9 +18,9 @@ import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Repor
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/comparisonReports';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';

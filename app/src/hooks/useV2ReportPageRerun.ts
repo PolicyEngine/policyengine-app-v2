@@ -14,7 +14,7 @@ import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2PageRerun, type ReportRerunState } from '@/hooks/useV2PageRerun';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import { v2ReportQueryKeys, type V2PageReport } from '@/hooks/useV2Reports';
-import { sessionPageReruns } from '@/libs/flagship/comparisonReports';
+import { sessionPageReruns, type SessionPageRerun } from '@/libs/flagship/reportPageSession';
 import { rerunOffer, type RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 export interface UseV2ReportPageRerunInput {
@@ -87,8 +87,20 @@ export function useV2ReportPageRerun({
     force: boolean;
     startedAt?: number;
   } | null>(null);
-  // The re-run's own state while it runs, for the switch that follows it.
-  const lastRunning = useRef<{ force: boolean; startedAt?: number }>({ force: false });
+  // Set while the page writes its own re-run to the session, which its
+  // own listener (below) then ignores.
+  const writingOwnRerun = useRef(false);
+  const keepRerun = useCallback(
+    (pageRerun: SessionPageRerun) => {
+      writingOwnRerun.current = true;
+      try {
+        sessionPageReruns.set(reportId, pageRerun);
+      } finally {
+        writingOwnRerun.current = false;
+      }
+    },
+    [reportId]
+  );
   const isWindow = report?.kind === 'budget_window';
   const runList = useV2ReportRuns(countryId, report ? reportId : undefined);
   const isAdmin = useIsAdminUser();
@@ -99,9 +111,9 @@ export function useV2ReportPageRerun({
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
     onRerunStarted: ({ runs, force, startedAt }) =>
-      sessionPageReruns.set(reportId, { followed: { runs, force, startedAt } }),
-    onRerunRefused: ({ message }) => sessionPageReruns.set(reportId, { failure: message }),
-    onRerunSucceeded: (runs, reports) => {
+      keepRerun({ kind: 'followed', runs, force, startedAt }),
+    onRerunRefused: ({ message, force }) => keepRerun({ kind: 'failed', message, force }),
+    onRerunSucceeded: (runs, reports, { force, startedAt }) => {
       const newRunId = runs[reportId];
       const switchRuns = () => {
         setShownRuns((current) => ({ ...current, ...runs }));
@@ -114,8 +126,8 @@ export function useV2ReportPageRerun({
       setSwitching({
         runs,
         versions: reports[reportId]?.current_versions,
-        force: lastRunning.current.force,
-        startedAt: lastRunning.current.startedAt,
+        force,
+        startedAt,
       });
       // A window's years are read at the new run first, as its views read
       // them (useV2WindowYearEconomies), so none shows as calculating.
@@ -130,12 +142,18 @@ export function useV2ReportPageRerun({
       ).then(switchRuns);
     },
   });
-  // What this session kept of the page's re-run when it was last open.
+  // What this session kept of the page's re-run when it was last open, or
+  // heard since from a re-run started before the page opened again.
   const kept = useRef(sessionPageReruns.get(reportId));
-  // The message of the reader's newest run, when it failed and the page
-  // shows their newest succeeded run in its place.
-  const [newestRunFailure, setNewestRunFailure] = useState<string | null>(
-    () => kept.current?.failure ?? null
+  // The failure the page shows over its earlier results without a re-run of
+  // its own: the reader's newest run's, or one kept from when it was last open.
+  const [newestRunFailure, setNewestRunFailure] = useState<{
+    message: string;
+    force: boolean;
+  } | null>(() =>
+    kept.current?.kind === 'failed'
+      ? { message: kept.current.message, force: kept.current.force }
+      : null
   );
 
   // Once the page's first read answers, the page reads its report by the
@@ -164,7 +182,10 @@ export function useV2ReportPageRerun({
       if (earlierRun) {
         setShownRuns((current) => ({ ...current, [reportId]: earlierRun.id }));
         if (answeredRun.status === 'failed') {
-          setNewestRunFailure(answeredRun.error_message || FAILED_RUN_MESSAGE);
+          setNewestRunFailure({
+            message: answeredRun.error_message || FAILED_RUN_MESSAGE,
+            force: false,
+          });
         } else {
           follow({ [reportId]: answeredRun.id }, { reports: { [reportId]: report } });
         }
@@ -193,10 +214,25 @@ export function useV2ReportPageRerun({
   // Until it has chosen, the page shows it is loading, not the unfinished run.
   const choosingRun = !shownRunId && answeredUnfinished;
 
-  // A re-run still calculating when the page was last open is followed again.
+  // A re-run still calculating when the page was last open is followed
+  // again: one kept then, or one answered since, by the page that started it.
   const resumed = useRef(false);
+  const [heardRerun, setHeardRerun] = useState(0);
+  useEffect(
+    () =>
+      sessionPageReruns.subscribe(reportId, (pageRerun) => {
+        if (writingOwnRerun.current || pageRerun.kind !== 'followed') {
+          return;
+        }
+        kept.current = pageRerun;
+        resumed.current = false;
+        setNewestRunFailure(null);
+        setHeardRerun((count) => count + 1);
+      }),
+    [reportId]
+  );
   useEffect(() => {
-    const followed = kept.current?.followed;
+    const followed = kept.current?.kind === 'followed' ? kept.current : undefined;
     if (resumed.current || !followed || !report) {
       return;
     }
@@ -206,12 +242,9 @@ export function useV2ReportPageRerun({
       force: followed.force,
       startedAt: followed.startedAt,
     });
-  }, [report, follow]);
+  }, [report, follow, heardRerun]);
 
   const { state: pageRerunState, rerun: pageRerunCall } = pageRerun;
-  if (pageRerunState.status === 'running') {
-    lastRunning.current = { force: pageRerunState.force, startedAt: pageRerunState.startedAt };
-  }
   const switchingNow = !!switching;
   const rerun = useCallback(
     async (options: { force: boolean }) => {
@@ -235,7 +268,7 @@ export function useV2ReportPageRerun({
             runs: switching.runs,
           }
         : pageRerunState.status === 'idle' && newestRunFailure
-          ? { status: 'failed', force: false, message: newestRunFailure }
+          ? { status: 'failed', ...newestRunFailure }
           : pageRerunState,
     [switching, pageRerunState, newestRunFailure]
   );
@@ -245,17 +278,20 @@ export function useV2ReportPageRerun({
   useEffect(() => {
     if (state.status === 'running') {
       if (state.runs) {
-        sessionPageReruns.set(reportId, {
-          followed: { runs: state.runs, force: state.force, startedAt: state.startedAt },
+        keepRerun({
+          kind: 'followed',
+          runs: state.runs,
+          force: state.force,
+          startedAt: state.startedAt,
         });
       }
     } else if (state.status === 'failed') {
-      sessionPageReruns.set(reportId, { failure: state.message });
-    } else if (!kept.current?.followed || resumed.current) {
+      keepRerun({ kind: 'failed', message: state.message, force: state.force });
+    } else if (kept.current?.kind !== 'followed' || resumed.current) {
       // Kept until a re-run the page was following has been taken up again.
       sessionPageReruns.forget(reportId);
     }
-  }, [state, reportId]);
+  }, [state, reportId, keepRerun]);
   const reportRerun = useMemo<ReportRerun>(() => ({ state, rerun }), [state, rerun]);
   const offer: RerunOffer = report
     ? rerunOffer({

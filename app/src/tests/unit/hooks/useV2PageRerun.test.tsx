@@ -167,7 +167,8 @@ describe('useV2PageRerun', () => {
       {
         [RERUN_REPORT_ID]: succeededEconomyReport(),
         [RERUN_BUDGET_WINDOW_REPORT_ID]: succeededBudgetWindowReport(),
-      }
+      },
+      expect.objectContaining({ force: false })
     );
     expect(result.current.state).toEqual({ status: 'idle' });
     expect(invalidate).toHaveBeenCalledWith({
@@ -189,7 +190,8 @@ describe('useV2PageRerun', () => {
     await waitFor(() =>
       expect(onRerunSucceeded).toHaveBeenCalledWith(
         { [RERUN_REPORT_ID]: CURRENT_RUN_ID },
-        { [RERUN_REPORT_ID]: succeededEconomyReport() }
+        { [RERUN_REPORT_ID]: succeededEconomyReport() },
+        expect.objectContaining({ force: false })
       )
     );
     expect(requestsTo(fetchStub, reportPath(RERUN_REPORT_ID))).toHaveLength(0);

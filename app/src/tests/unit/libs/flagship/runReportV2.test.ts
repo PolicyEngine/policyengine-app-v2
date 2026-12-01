@@ -5,11 +5,8 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
-import {
-  forgetComparisonReports,
-  sessionPageReruns,
-  sessionShownRuns,
-} from '@/libs/flagship/comparisonReports';
+import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -234,7 +231,11 @@ describe('runFlagshipReport on the v2 routes', () => {
     stubRunRoutes();
     const earlierRunId = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
     sessionShownRuns.set(V2_ECONOMY_REPORT_ID, { [V2_ECONOMY_REPORT_ID]: earlierRunId });
-    sessionPageReruns.set(V2_ECONOMY_REPORT_ID, { failure: 'The worker was lost.' });
+    sessionPageReruns.set(V2_ECONOMY_REPORT_ID, {
+      kind: 'failed',
+      message: 'The worker was lost.',
+      force: false,
+    });
 
     // When
     await runFlagshipReport({ ...baseArgs, v2: v2Context() });
