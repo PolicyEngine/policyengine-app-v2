@@ -30,6 +30,7 @@ import {
   COMPLETE_RESPONSE,
   FAILED_RESPONSE,
   QUEUED_RESPONSE,
+  TIMED_QUEUED_RESPONSE,
 } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
 import { MOCK_UK_REPORT_OUTPUT_WITH_LA } from '@/tests/fixtures/pages/local-authority/localAuthorityComponentMocks';
 import {
@@ -291,7 +292,8 @@ describe('MigrationSubPage UK local areas', () => {
   test('given the breakdown computing then both opened sections show its progress', async () => {
     // Given
     const user = userEvent.setup();
-    mockFetchLocalAreaBreakdown.mockResolvedValue(QUEUED_RESPONSE);
+    // An answer with the server's time, so the bar shows
+    mockFetchLocalAreaBreakdown.mockResolvedValue(TIMED_QUEUED_RESPONSE);
     renderUKMigrationSubPage();
     await openSection(user, 'Constituency impact');
     await user.click(screen.getByRole('button', { name: COMPUTE_BUTTON_LABEL }));
