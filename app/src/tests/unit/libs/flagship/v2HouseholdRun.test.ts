@@ -43,6 +43,9 @@ const STORE = 'POST /v2/households';
 const READ_BASELINE = readCalculation(V2_CALCULATION_IDS.BASELINE);
 const READ_REFORM = readCalculation(V2_CALCULATION_IDS.REFORM);
 
+/** The variables the run is asked to calculate, as the Household tab lists them. */
+const TAB_VARIABLES = ['household_net_income', 'employment_income', 'eitc', 'marginal_tax_rate'];
+
 /** The single parent under current law and the reform, for the report's year. */
 const SINGLE_PARENT_UNDER_REFORM = {
   year: V2_CODEC_YEAR,
@@ -50,6 +53,7 @@ const SINGLE_PARENT_UNDER_REFORM = {
   payload: US_SINGLE_PARENT.toV1CreationPayload(),
   baselinePolicyId: null,
   reformPolicyId: V2_REFORM_POLICY_ID,
+  variables: TAB_VARIABLES,
 };
 
 function storedSingleParentAnswer() {
@@ -68,7 +72,7 @@ async function submittedBodies(fetchMock: ReturnType<typeof routedClient>['fetch
 }
 
 describe('runV2FlagshipHousehold', () => {
-  test('given a household and a reform then it is stored once and calculated under each policy, with every variable', async () => {
+  test('given a household and a reform then it is stored once and calculated under each policy, with the variables it is given', async () => {
     // Given
     const { client, householdClient, fetchMock } = clientForSingleParent();
 
@@ -86,13 +90,15 @@ describe('runV2FlagshipHousehold', () => {
         country_id: 'us',
         household_id: STORED_V2_HOUSEHOLD_ID,
         policy_id: null,
-        add_missing_variables: true,
+        variables: TAB_VARIABLES,
+        add_missing_variables: false,
       },
       {
         country_id: 'us',
         household_id: STORED_V2_HOUSEHOLD_ID,
         policy_id: V2_REFORM_POLICY_ID,
-        add_missing_variables: true,
+        variables: TAB_VARIABLES,
+        add_missing_variables: false,
       },
     ]);
   });

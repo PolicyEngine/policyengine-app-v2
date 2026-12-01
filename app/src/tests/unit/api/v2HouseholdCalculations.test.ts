@@ -35,7 +35,7 @@ const CURRENT_LAW_REQUEST = {
 } as const;
 
 describe('calculateV2Household', () => {
-  test('given a household, a policy, axes and missing variables then the calculation names each', async () => {
+  test('given a household, a policy, axes and variables then the calculation names each, and asks for no other variables', async () => {
     // Given
     const { client, fetchMock } = routedClient({
       [SUBMIT_CALCULATION]: () => submittedResponse(runningCalculation()),
@@ -49,7 +49,7 @@ describe('calculateV2Household', () => {
         householdId: V2_STORED_HOUSEHOLD_ID,
         policyId: V2_REFORM_POLICY_ID,
         axes: EARNINGS_AXES,
-        addMissingVariables: true,
+        variables: ['household_net_income', 'snap'],
       },
       { client, wait: noWait }
     );
@@ -61,11 +61,12 @@ describe('calculateV2Household', () => {
       household_id: V2_STORED_HOUSEHOLD_ID,
       policy_id: V2_REFORM_POLICY_ID,
       axes: EARNINGS_AXES,
-      add_missing_variables: true,
+      variables: ['household_net_income', 'snap'],
+      add_missing_variables: false,
     });
   });
 
-  test('given current law then the calculation names no policy and no axes', async () => {
+  test('given current law then the calculation names no policy, no axes and no variables', async () => {
     // Given
     const { client, fetchMock } = routedClient({
       [SUBMIT_CALCULATION]: () => submittedResponse(runningCalculation()),

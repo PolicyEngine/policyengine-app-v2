@@ -1,9 +1,5 @@
 import { describe, expect, it, test } from 'vitest';
-import {
-  calculationKeys,
-  v2HouseholdVariationKeys,
-  v2StoredHouseholdKeys,
-} from '@/libs/queryKeys';
+import { calculationKeys, v2HouseholdVariationKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
 
 describe('calculationKeys', () => {
   describe('all', () => {
@@ -91,15 +87,38 @@ describe('v2StoredHouseholdKeys', () => {
 });
 
 describe('v2HouseholdVariationKeys', () => {
-  test('given a stored household, a policy, the current-law ID, a year and a person then the key names each, under the v2 variations', () => {
+  test('given a stored household, a policy, the current-law ID, a year, a person and the variables then the key names each, under the v2 variations', () => {
     expect(
-      v2HouseholdVariationKeys.byParams('us', 'household-uuid', 'policy-uuid', 2, '2026', 'you')
-    ).toEqual(['v2-household-variation', 'us', 'household-uuid', 'policy-uuid', 2, '2026', 'you']);
+      v2HouseholdVariationKeys.byParams('us', 'household-uuid', 'policy-uuid', 2, '2026', 'you', [
+        'household_net_income',
+        'snap',
+      ])
+    ).toEqual([
+      'v2-household-variation',
+      'us',
+      'household-uuid',
+      'policy-uuid',
+      2,
+      '2026',
+      'you',
+      ['household_net_income', 'snap'],
+    ]);
   });
 
   test('given no person then the key names none', () => {
     expect(
-      v2HouseholdVariationKeys.byParams('us', 'household-uuid', 'policy-uuid', 2, '2026', null)
-    ).toEqual(['v2-household-variation', 'us', 'household-uuid', 'policy-uuid', 2, '2026', '']);
+      v2HouseholdVariationKeys.byParams('us', 'household-uuid', 'policy-uuid', 2, '2026', null, [
+        'household_net_income',
+      ])
+    ).toEqual([
+      'v2-household-variation',
+      'us',
+      'household-uuid',
+      'policy-uuid',
+      2,
+      '2026',
+      '',
+      ['household_net_income'],
+    ]);
   });
 });

@@ -60,6 +60,20 @@ const V2_RUN = {
   provenance: { baseline: { policyengineBundle: null }, reform: { policyengineBundle: null } },
 };
 
+/**
+ * The model's variables in these tests: net income, made of earnings and
+ * SNAP, and the marginal tax rate. Each is one the Household tab reads.
+ */
+const TAB_METADATA_VARIABLES = {
+  household_net_income: { entity: 'household', adds: ['employment_income', 'snap'] },
+  employment_income: { entity: 'person' },
+  snap: { entity: 'spm_unit' },
+  marginal_tax_rate: { entity: 'person' },
+};
+
+/** What the run is asked to calculate from those: net income's tree first, then the marginal tax rate. */
+const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap', 'marginal_tax_rate'];
+
 /** The v2 run stores the household, says so, then answers. */
 async function storeThenAnswer(_args: unknown, options: V2HouseholdRunOptions) {
   options.onStored?.(STORED_SINGLE_PARENT);
@@ -74,6 +88,7 @@ function wrapperWith(queryClient: QueryClient) {
         metadata: {
           ...metadataReducer(undefined, { type: 'test/init' }),
           currentLawId: TEST_CURRENT_LAW_ID,
+          variables: TAB_METADATA_VARIABLES,
         },
       },
     });
@@ -111,7 +126,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     mockRunV2Household.mockImplementation(storeThenAnswer);
   });
 
-  test('given a requested household then it runs on the v2 routes, current law as no policy and the reform by its v2 policy', async () => {
+  test('given a requested household then it runs on the v2 routes, current law as no policy and the reform by its v2 policy, asking for the variables the Household tab reads', async () => {
     // Given
     const { result } = renderRunHook(V2_REFORM_POLICY_ID);
 
@@ -127,6 +142,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
         payload: US_SINGLE_PARENT.toV1CreationPayload(),
         baselinePolicyId: null,
         reformPolicyId: V2_REFORM_POLICY_ID,
+        variables: TAB_VARIABLES,
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );

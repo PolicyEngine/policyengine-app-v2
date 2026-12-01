@@ -207,10 +207,10 @@ export const US_SINGLE_PARENT_REFORM_SITUATION = {
 /**
  * Routes that answer the household calculations as the simulation service
  * does, by the policy each names: the baseline calculation for current law,
- * the reform's for `reformPolicyId`. A calculation adds every variable the
- * household lacks only when its submission asks; otherwise the household
- * comes back with only its stored values. Each calculation is submitted
- * running and read succeeded.
+ * the reform's for `reformPolicyId`. A calculation whose submission lists
+ * variables comes back calculated (with every variable these tests read,
+ * whichever are listed); one that lists none comes back with only its
+ * stored values. Each calculation is submitted running and read succeeded.
  */
 export function calculationRoutesByPolicy(reformPolicyId: string): Record<string, RouteAnswer> {
   const calculations = new Map<string, V2HouseholdCalculationItem>();
@@ -229,9 +229,9 @@ export function calculationRoutesByPolicy(reformPolicyId: string): Record<string
     [SUBMIT_CALCULATION]: async (request) => {
       const body = (await request.clone().json()) as {
         policy_id: string | null;
-        add_missing_variables?: unknown;
+        variables?: unknown;
       };
-      const addsMissing = body.add_missing_variables === true;
+      const listsVariables = Array.isArray(body.variables) && body.variables.length > 0;
       const reform = body.policy_id === reformPolicyId;
       const calculated = reform
         ? US_SINGLE_PARENT_REFORM_SITUATION
@@ -241,7 +241,7 @@ export function calculationRoutesByPolicy(reformPolicyId: string): Record<string
         calculation_id: calculationId,
         policy_id: body.policy_id,
         result: calculationOutput({
-          household: addsMissing ? calculated : US_SINGLE_PARENT_INPUTS_SITUATION,
+          household: listsVariables ? calculated : US_SINGLE_PARENT_INPUTS_SITUATION,
         }),
       });
       calculations.set(calculationId, calculation);

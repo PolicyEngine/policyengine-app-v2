@@ -1,14 +1,16 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2HouseholdCalculationRequest } from '@/api/v2HouseholdCalculations';
 import HouseholdBreakdowns, {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
   type HouseholdBreakdownView,
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
+import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
@@ -52,23 +54,42 @@ vi.mock('@/api/policy', () => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 // The variation pages, tested on their own: stand-ins show the variations they
-// are given, and whether they were asked to leave out the SPM methodology footnote.
+// are given, whether they were asked to leave out the SPM methodology footnote
+// and to offer variables before they are calculated, and the variable their
+// owner charts; their buttons pick a variable, as the page's menu does.
 function variationStandIn(label: string) {
   return function VariationPageStandIn({
     baselineVariation,
     reformVariation,
     hideSpmFootnote,
+    offerUncalculatedVariables,
+    selectedVariable,
+    onSelectedVariableChange,
   }: {
     baselineVariation?: { householdData?: { people?: Record<string, unknown> } } | null;
     reformVariation?: unknown;
     hideSpmFootnote?: boolean;
+    offerUncalculatedVariables?: boolean;
+    selectedVariable?: string;
+    onSelectedVariableChange?: (variable: string) => void;
   }) {
     return (
-      <div aria-label={label} data-hides-spm-footnote={String(!!hideSpmFootnote)}>
+      <div
+        aria-label={label}
+        data-hides-spm-footnote={String(!!hideSpmFootnote)}
+        data-offers-uncalculated-variables={String(!!offerUncalculatedVariables)}
+        data-charted-variable={selectedVariable ?? 'the page default'}
+      >
         {[
           Object.keys(baselineVariation?.householdData?.people ?? {}).join(', '),
           reformVariation ? 'with reform' : 'baseline only',
         ].join(' · ')}
+        <button type="button" onClick={() => onSelectedVariableChange?.('snap')}>
+          Chart SNAP
+        </button>
+        <button type="button" onClick={() => onSelectedVariableChange?.('self_employment_income')}>
+          Chart self-employment income
+        </button>
       </div>
     );
   };
@@ -150,6 +171,24 @@ function renderBreakdowns(
   };
 }
 
+/** Each policy's calculation across earnings, as the simulation service answers it. */
+async function calculatedUnder({ policyId }: V2HouseholdCalculationRequest) {
+  return policyId === V2_REFORM_POLICY_ID
+    ? calculationItem({
+        calculation_id: V2_CALCULATION_IDS.REFORM,
+        policy_id: V2_REFORM_POLICY_ID,
+        result: calculationOutput({ household: US_SINGLE_PARENT_REFORM_SITUATION }),
+      })
+    : calculationItem();
+}
+
+/** Picks a variable on the earnings variation page, through its stand-in. */
+async function pickOnEarningsVariation(buttonName: string) {
+  const user = userEvent.setup();
+  const page = await screen.findByLabelText('Earnings variation');
+  await user.click(within(page).getByRole('button', { name: buttonName }));
+}
+
 function renderKeeper(queryClient: QueryClient) {
   return render(
     <Provider store={storeWithCurrentLaw()}>
@@ -164,18 +203,10 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetchStoredHousehold.mockResolvedValue(STORED_SINGLE_PARENT);
-    mockCalculate.mockImplementation(async ({ policyId }: { policyId: string | null }) =>
-      policyId === V2_REFORM_POLICY_ID
-        ? calculationItem({
-            calculation_id: V2_CALCULATION_IDS.REFORM,
-            policy_id: V2_REFORM_POLICY_ID,
-            result: calculationOutput({ household: US_SINGLE_PARENT_REFORM_SITUATION }),
-          })
-        : calculationItem()
-    );
+    mockCalculate.mockImplementation(calculatedUnder);
   });
 
-  test('given earnings variation then the stored household is calculated across earnings under each policy, with every variable', async () => {
+  test('given earnings variation then the stored household is calculated across earnings under each policy, with the variables its charts read', async () => {
     // When
     renderBreakdowns('earnings-variation');
 
@@ -187,17 +218,89 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
         householdId: STORED_V2_HOUSEHOLD_ID,
         policyId: null,
         axes: EXPECTED_AXES,
-        addMissingVariables: true,
+        variables: [...HOUSEHOLD_VARIATION_VARIABLES],
       },
       {
         countryId: 'us',
         householdId: STORED_V2_HOUSEHOLD_ID,
         policyId: V2_REFORM_POLICY_ID,
         axes: EXPECTED_AXES,
-        addMissingVariables: true,
+        variables: [...HOUSEHOLD_VARIATION_VARIABLES],
       },
     ]);
     expect(mockFetchPolicyById).not.toHaveBeenCalled();
+  });
+
+  test('given earnings variation then the page offers variables before they are calculated', async () => {
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    expect(await screen.findByLabelText('Earnings variation')).toHaveAttribute(
+      'data-offers-uncalculated-variables',
+      'true'
+    );
+  });
+
+  test('given a variable picked that the variation lacks then the household is calculated across earnings again under each policy, with that variable too, and charted', async () => {
+    // Given
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByLabelText('Earnings variation')).toHaveAttribute(
+        'data-charted-variable',
+        'snap'
+      )
+    );
+    expect(
+      mockCalculate.mock.calls
+        .slice(2)
+        .map(([request]) => [request.policyId, request.axes, request.variables])
+    ).toEqual([
+      [null, EXPECTED_AXES, [...HOUSEHOLD_VARIATION_VARIABLES, 'snap']],
+      [V2_REFORM_POLICY_ID, EXPECTED_AXES, [...HOUSEHOLD_VARIATION_VARIABLES, 'snap']],
+    ]);
+  });
+
+  test('given a variable picked that the variation lacks then its calculation shows its own progress', async () => {
+    // Given
+    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
+      request.variables?.includes('snap') ? new Promise(() => {}) : calculatedUnder(request)
+    );
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    expect(
+      await screen.findByText('Calculating the household across earnings')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Both views use this one calculation/)).not.toBeInTheDocument();
+  });
+
+  test('given one of the household’s own inputs picked then it is charted from the variation, with nothing more calculated', async () => {
+    // Given
+    renderBreakdowns('earnings-variation', {
+      ...V2_SOURCE,
+      householdInputs: ['self_employment_income'],
+    });
+
+    // When
+    await pickOnEarningsVariation('Chart self-employment income');
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByLabelText('Earnings variation')).toHaveAttribute(
+        'data-charted-variable',
+        'self_employment_income'
+      )
+    );
+    expect(mockCalculate).toHaveBeenCalledTimes(2);
   });
 
   test('given both variations then the earnings variation page shows them in the v1 names', async () => {
