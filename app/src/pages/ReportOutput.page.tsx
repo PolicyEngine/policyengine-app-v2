@@ -250,7 +250,9 @@ export default function ReportOutputPage({
       ? `${getReportOutputPath(countryId, displayReportId)}${shareSearch}`
       : undefined;
   const reportOutputBackLabel =
-    activeTab === 'reproduce' && displayReportId ? (displayLabel ?? displayReportId) : undefined;
+    activeTab === 'reproduce' && displayReportId != null
+      ? (displayLabel ?? displayReportId)
+      : undefined;
 
   // Render content based on output type
   // Both shared and owned views now use the same user associations shape

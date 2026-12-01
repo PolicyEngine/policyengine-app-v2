@@ -1,8 +1,14 @@
-import { render, screen, userEvent } from '@test-utils';
+import { Suspense } from 'react';
+import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
+import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex';
+import { act, render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { SimulationAdapter } from '@/adapters/SimulationAdapter';
+import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { useSharedReportData } from '@/hooks/useSharedReportData';
 import { useUserReportById } from '@/hooks/useUserReports';
+import { useReportBuilderState } from '@/pages/reportBuilder/hooks/useReportBuilderState';
 import ReportOutputPage from '@/pages/ReportOutput.page';
 import {
   MOCK_DATA_VERSION,
@@ -27,6 +33,50 @@ import {
   failedSimulationMetadata,
   SPM_YEAR_ERROR,
 } from '@/tests/fixtures/spm/reportErrorMocks';
+import { VALID_SHARE_DATA } from '@/tests/fixtures/utils/shareUtilsMocks';
+import { getReportOutputPath } from '@/utils/reportRouting';
+import { buildSharePath } from '@/utils/shareUtils';
+import ReportOutputRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/[[...rest]]/page';
+import ReportConfigRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/config/page';
+
+const matchOutput = getRouteMatcher(
+  getRouteRegex('/[countryId]/report-output/[reportId]/[[...rest]]')
+);
+const matchConfig = getRouteMatcher(getRouteRegex('/[countryId]/report-output/[reportId]/config'));
+
+const loadedReport = {
+  userReport: MOCK_USER_REPORT,
+  report: MOCK_REPORT_WITH_YEAR,
+  simulations: [MOCK_SIMULATION_GEOGRAPHY],
+  userSimulations: [],
+  userPolicies: [],
+  policies: [],
+  households: [],
+  userHouseholds: [],
+  geographies: [],
+  userGeographies: [],
+  isLoading: false,
+  error: null,
+};
+
+vi.mock('@/pages/reportBuilder/components/SimulationCanvas', () => ({
+  SimulationCanvas: () => null,
+}));
+
+vi.mock('@/pages/reportBuilder/hooks/useReportBuilderState', () => ({
+  useReportBuilderState: vi.fn(),
+}));
+
+vi.mock('@/pages/reportBuilder/hooks/useModifyReportSubmission', () => ({
+  useModifyReportSubmission: () => ({
+    handleSaveAsNew: vi.fn(),
+    handleReplace: vi.fn(),
+    isSavingNew: false,
+    isReplacing: false,
+    isReportSubmissionBlocked: false,
+    submissionError: null,
+  }),
+}));
 
 vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
   useHouseholdCalculations: vi.fn(),
@@ -45,20 +95,7 @@ vi.mock('@/hooks/useCurrentCountry', () => ({
 }));
 
 vi.mock('@/hooks/useUserReports', () => ({
-  useUserReportById: vi.fn(() => ({
-    userReport: MOCK_USER_REPORT,
-    report: MOCK_REPORT_WITH_YEAR,
-    simulations: [MOCK_SIMULATION_GEOGRAPHY],
-    userSimulations: [],
-    userPolicies: [],
-    policies: [],
-    households: [],
-    userHouseholds: [],
-    geographies: [],
-    userGeographies: [],
-    isLoading: false,
-    error: null,
-  })),
+  useUserReportById: vi.fn(),
 }));
 
 vi.mock('@/hooks/useUserReportAssociations', () => ({
@@ -121,20 +158,89 @@ vi.mock('@/hooks/useSaveSharedReport', () => ({
 describe('ReportOutputPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useUserReportById).mockReturnValue({
-      userReport: MOCK_USER_REPORT,
-      report: MOCK_REPORT_WITH_YEAR,
-      simulations: [MOCK_SIMULATION_GEOGRAPHY],
-      userSimulations: [],
-      userPolicies: [],
-      policies: [],
-      households: [],
-      userHouseholds: [],
-      geographies: [],
-      isLoading: false,
-      error: null,
-    });
+    vi.mocked(useSharedReportData).mockReset();
+    vi.mocked(useUserReportById).mockReturnValue(loadedReport);
   });
+
+  test.each([
+    { id: '.', shared: false },
+    { id: '..', shared: false },
+    { id: 'shared', shared: false },
+    { id: 'report/with?#delimiters', shared: false },
+    { id: '\ud800', shared: false },
+    { id: '.', shared: true },
+    { id: '', shared: true },
+  ])(
+    'preserves report ID $id through output, setup, and reproduce (shared: $shared)',
+    async ({ id, shared }) => {
+      const reportState = { id, label: MOCK_USER_REPORT.label!, year: '2024', simulations: [] };
+      vi.mocked(useReportBuilderState).mockReturnValue({
+        reportState,
+        originalState: reportState,
+        setReportState: vi.fn(),
+        isLoading: false,
+        error: null,
+      });
+      const shareData = shared
+        ? { ...VALID_SHARE_DATA, userReport: { ...VALID_SHARE_DATA.userReport, id } }
+        : null;
+      if (shareData) {
+        vi.mocked(useSharedReportData).mockReturnValue({
+          ...loadedReport,
+          userReport: { ...MOCK_USER_REPORT, id },
+        });
+      }
+
+      const push = vi.fn<(path: string) => void>();
+      const user = userEvent.setup();
+      const route = (path: string) => {
+        const { pathname, search } = new URL(path, 'https://example.com');
+        const config = matchConfig(pathname);
+        const params = config || matchOutput(pathname);
+        if (!params || typeof params.reportId !== 'string') {
+          throw new Error(`No report route for ${pathname}`);
+        }
+        const reportId = params.reportId;
+        return (
+          <LocationProvider value={{ pathname, search }}>
+            <NavigationProvider value={{ push, back: vi.fn(), replace: vi.fn() }}>
+              <Suspense fallback={null}>
+                {config ? (
+                  <ReportConfigRoute params={Promise.resolve({ reportId })} />
+                ) : (
+                  <ReportOutputRoute
+                    params={Promise.resolve({
+                      reportId,
+                      rest: Array.isArray(params.rest) ? params.rest : undefined,
+                    })}
+                  />
+                )}
+              </Suspense>
+            </NavigationProvider>
+          </LocationProvider>
+        );
+      };
+
+      const path = shareData ? buildSharePath(shareData) : getReportOutputPath('us', id);
+      const { rerender } = await act(async () => render(route(path)));
+      const setup = await screen.findByRole('button', { name: 'View/edit report' });
+      expect(useUserReportById).toHaveBeenLastCalledWith(id, { enabled: !shared });
+      expect(useSharedReportData).toHaveBeenLastCalledWith(shareData, { enabled: shared });
+
+      await user.click(setup);
+      await act(async () => rerender(route(push.mock.lastCall![0])));
+      await screen.findByRole('heading', { name: 'View report setup' });
+      expect(useReportBuilderState).toHaveBeenLastCalledWith(id, shareData);
+
+      await user.click(screen.getByText(`Back to ${reportState.label}`));
+      await act(async () => rerender(route(push.mock.lastCall![0])));
+      await user.click(await screen.findByRole('button', { name: 'Reproduce in Python' }));
+      await act(async () => rerender(route(push.mock.lastCall![0])));
+      await screen.findByText(`Back to ${reportState.label}`);
+      expect(useUserReportById).toHaveBeenLastCalledWith(id, { enabled: !shared });
+      expect(useSharedReportData).toHaveBeenLastCalledWith(shareData, { enabled: shared });
+    }
+  );
 
   test.each([CORRECTIVE_SPM_ERRORS[0], SPM_YEAR_ERROR])(
     'given a saved $code failure then corrective recovery opens the owned report setup',

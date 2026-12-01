@@ -161,9 +161,11 @@ export default function ModifyReportPage({ userReportId }: { userReportId?: stri
         submissionError={submissionError}
         title={isReadOnly ? 'View report setup' : 'Edit report'}
         backPath={
-          userReportId ? `${getReportOutputPath(countryId, userReportId)}${shareSearch}` : undefined
+          userReportId == null
+            ? undefined
+            : `${getReportOutputPath(countryId, userReportId)}${shareSearch}`
         }
-        backLabel={userReportId ? reportState?.label || userReportId : undefined}
+        backLabel={userReportId == null ? undefined : reportState?.label || userReportId}
         actions={topBarActions}
         reportState={reportState}
         setReportState={setReportState as React.Dispatch<React.SetStateAction<ReportBuilderState>>}

@@ -1,3 +1,26 @@
+const REPORT_ID_ESCAPE = '~report-id~';
+
+function needsReportIdEscape(id: string): boolean {
+  return (
+    id === '' || id === '.' || id === '..' || !id.isWellFormed() || id.startsWith(REPORT_ID_ESCAPE)
+  );
+}
+
+/** Recover the report ID from the segment already decoded by Next.js. */
+export function decodeReportRouteId(segment: string): string {
+  if (segment.startsWith(REPORT_ID_ESCAPE)) {
+    try {
+      const id: unknown = JSON.parse(segment.slice(REPORT_ID_ESCAPE.length));
+      if (typeof id === 'string' && needsReportIdEscape(id)) {
+        return id;
+      }
+    } catch {
+      // A legacy ID can start with the escape prefix.
+    }
+  }
+  return segment;
+}
+
 /**
  * Generates the absolute URL path to a report output page.
  *
@@ -6,9 +29,11 @@
  * @returns Absolute path to the report output page (e.g., '/us/report-output/123')
  */
 export function getReportOutputPath(countryId: string, userReportId: string | number): string {
-  const id = String(userReportId).toWellFormed();
-  // The share payload carries the actual ID when the URL cannot represent it as a segment.
-  const segment = id === '' || id === '.' || id === '..' ? 'shared' : encodeURIComponent(id);
+  const id = String(userReportId);
+  // JSON preserves lone surrogates, and the prefix keeps dot segments literal.
+  const segment = needsReportIdEscape(id)
+    ? `${REPORT_ID_ESCAPE}${encodeURIComponent(JSON.stringify(id))}`
+    : encodeURIComponent(id);
   return `/${countryId}/report-output/${segment}`;
 }
 

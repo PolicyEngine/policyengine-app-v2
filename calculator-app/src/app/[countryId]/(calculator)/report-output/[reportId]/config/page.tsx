@@ -2,6 +2,7 @@
 
 import { use } from "react";
 import ModifyReportPage from "@/pages/reportBuilder/ModifyReportPage";
+import { decodeReportRouteId } from "@/utils/reportRouting";
 
 export default function ReportConfigRoute({
   params,
@@ -10,5 +11,5 @@ export default function ReportConfigRoute({
 }) {
   const { reportId } = use(params);
 
-  return <ModifyReportPage userReportId={reportId} />;
+  return <ModifyReportPage userReportId={decodeReportRouteId(reportId)} />;
 }

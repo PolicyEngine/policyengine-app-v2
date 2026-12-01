@@ -1,3 +1,5 @@
+import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
+import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex';
 import { deepStrictEqual } from 'node:assert/strict';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -26,6 +28,7 @@ import {
   VALID_HOUSEHOLD_SHARE_DATA,
   VALID_SHARE_DATA,
 } from '@/tests/fixtures/utils/shareUtilsMocks';
+import { decodeReportRouteId } from '@/utils/reportRouting';
 import {
   buildSharePath,
   createShareData,
@@ -47,7 +50,13 @@ const geographyCode = fc.oneof(
   unicode,
   fc.constantFrom('country/ni', ' COUNTRY/NI ', '__proto__', 'constructor')
 );
-const pathId = fc.oneof(unicode, fc.constantFrom('', '.', '..', '/', '\\', '?', '#', '%2e'));
+const pathId = fc.oneof(
+  unicode,
+  fc.constantFrom('', '.', '..', '/', '\\', '?', '#', '%2e', 'shared', '~report-id~"."')
+);
+const matchReportPath = getRouteMatcher(
+  getRouteRegex('/[countryId]/report-output/[reportId]/[[...rest]]')
+);
 const latin1 = fc.string({
   unit: fc.integer({ min: 0, max: 0xff }).map((value) => String.fromCharCode(value)),
 });
@@ -280,7 +289,7 @@ describe('share link properties', () => {
     );
   });
 
-  test('keeps one report ID path segment and round-trips the share query', () => {
+  test('resolves the report ID from one path segment and round-trips the share query', () => {
     fc.assert(
       fc.property(shareData(pathId), (data) => {
         const origin = 'https://example.com';
@@ -289,6 +298,10 @@ describe('share link properties', () => {
         expect(url.pathname).toMatch(
           new RegExp(`^/${data.userReport.countryId}/report-output/[^/]+$`)
         );
+        const params = matchReportPath(url.pathname);
+        expect(
+          params && typeof params.reportId === 'string' && decodeReportRouteId(params.reportId)
+        ).toBe(data.userReport.id ?? data.userReport.reportId);
         expect(extractShareDataFromUrl(url.searchParams)).toStrictEqual(canonicalShareData(data));
       }),
       fuzz
@@ -321,6 +334,13 @@ describe('share link properties', () => {
     const token = btoa(JSON.stringify(data));
     expect(token).toContain('+');
     expect(extractShareDataFromUrl(new URLSearchParams(`share=${token}`))).toStrictEqual(data);
+  });
+
+  test.each([' ', '    '])('reads plain legacy base64 prefixed with %j', (whitespace) => {
+    const token = btoa(JSON.stringify(emptyShareData));
+    const params = new URLSearchParams({ share: `${whitespace}${token}` });
+
+    expect(extractShareDataFromUrl(params)).toStrictEqual(emptyShareData);
   });
 });
 

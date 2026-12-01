@@ -54,8 +54,11 @@ export function encodeShareData(data: unknown): string {
  */
 export function decodeShareData(encoded: string): ReportIngredientsInput | null {
   try {
-    // Restore standard base64 characters
-    let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    // Restore standard base64 characters and ignore whitespace before padding.
+    let base64 = encoded
+      .replace(/[\t\n\f\r ]/g, '')
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
 
     // Add back padding if needed
     const paddingNeeded = (4 - (base64.length % 4)) % 4;
@@ -220,7 +223,10 @@ export function extractShareDataFromUrl(
     return null;
   }
   // URLSearchParams converts an unescaped "+" in legacy base64 to a space.
-  return decodeShareData(shareParam.replace(/ /g, '+'));
+  const recovered = shareParam.replace(/ /g, '+');
+  return (
+    decodeShareData(recovered) ?? (recovered === shareParam ? null : decodeShareData(shareParam))
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getReportConfigPath } from "@/utils/reportRouting";
 
 export default async function ModifyReportRoute({
   params,
@@ -10,7 +11,7 @@ export default async function ModifyReportRoute({
   const { countryId, userReportId } = await params;
   const { share } = await searchParams;
 
-  const nextPath = `/${countryId}/report-output/${userReportId}/config`;
+  const nextPath = getReportConfigPath(countryId, userReportId);
   if (typeof share !== "string" || share.length === 0) {
     redirect(nextPath);
   }
