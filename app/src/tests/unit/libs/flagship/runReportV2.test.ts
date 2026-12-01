@@ -5,7 +5,11 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
-import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import {
+  forgetComparisonReports,
+  sessionPageReruns,
+  sessionShownRuns,
+} from '@/libs/flagship/comparisonReports';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -223,6 +227,23 @@ describe('runFlagshipReport on the v2 routes', () => {
     const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
     expect(record).toMatchObject({ apiReportId: null, year: '2026' });
     expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
+  });
+
+  test('given a report built again that its page pinned to an earlier run then the page will read the run this one started', async () => {
+    // Given
+    stubRunRoutes();
+    const earlierRunId = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
+    sessionShownRuns.set(V2_ECONOMY_REPORT_ID, { [V2_ECONOMY_REPORT_ID]: earlierRunId });
+    sessionPageReruns.set(V2_ECONOMY_REPORT_ID, { failure: 'The worker was lost.' });
+
+    // When
+    await runFlagshipReport({ ...baseArgs, v2: v2Context() });
+
+    // Then
+    expect(sessionShownRuns.get(V2_ECONOMY_REPORT_ID)).toEqual({
+      [V2_ECONOMY_REPORT_ID]: v2RunningEconomyReport().run!.id,
+    });
+    expect(sessionPageReruns.get(V2_ECONOMY_REPORT_ID)).toBeUndefined();
   });
 
   test('given a budget window then only its budget-window report is submitted, and the record names it', async () => {
