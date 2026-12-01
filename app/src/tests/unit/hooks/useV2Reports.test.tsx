@@ -855,6 +855,30 @@ describe('API v2 reports read again while the tab is hidden', () => {
     expect(reads).toBeGreaterThanOrEqual(3);
   });
 
+  test('given the tab hidden and a read fails while a report calculates then the next reads still go out', async () => {
+    // Given: the second read fails, as a gateway's 502 does
+    let reads = 0;
+    stubPublicApiFetch({
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => {
+        reads += 1;
+        return reads === 2
+          ? jsonResponse({ status: 'error', message: 'Bad gateway' }, 502)
+          : jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()));
+      },
+    });
+    hideBrowserTab();
+    renderHook(() => useV2Report('us', V2_ECONOMY_REPORT_ID, { pollIntervalMs: 1000 }), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(reads).toBe(1));
+
+    // When
+    await act(() => vi.advanceTimersByTimeAsync(1000 * 3));
+
+    // Then: the failed read was not held back as a retry until the tab is shown
+    expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
   test("given the tab hidden while the page's budget window calculates then it is still read again", async () => {
     // Given
     let reads = 0;
@@ -879,6 +903,38 @@ describe('API v2 reports read again while the tab is hidden', () => {
 
     // Then
     expect(reads).toBeGreaterThanOrEqual(3);
+  });
+
+  test("given the tab hidden and a read fails while a bill's year calculates then the next reads still go out", async () => {
+    // Given: the first read after the submission fails
+    let reads = 0;
+    stubPublicApiFetch({
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => {
+        reads += 1;
+        return reads === 1
+          ? jsonResponse({ status: 'error', message: 'Bad gateway' }, 502)
+          : jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()));
+      },
+    });
+    hideBrowserTab();
+    renderHook(
+      () =>
+        useV2ReportYearEconomies({
+          countryId: 'us',
+          reformPolicyId: V2_REFORM_POLICY_ID,
+          baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+          region: V2_REPORT_REGION,
+          years: ['2026'],
+        }),
+      { wrapper: wrapperFor() }
+    );
+
+    // When: three of a report's read intervals after its submission
+    await act(() => vi.advanceTimersByTimeAsync(3000 * 3));
+
+    // Then
+    expect(reads).toBeGreaterThanOrEqual(2);
   });
 
   test("given the tab hidden while a bill's year calculates then it is still read again", async () => {
