@@ -64,7 +64,8 @@ export function useSaveSharedReport() {
     _households: SharedSaveHouseholdDetails[] = []
   ): Promise<UserReport> => {
     const userId = 'anonymous'; // TODO: Replace with auth context
-    const userReportId = getShareDataUserReportId(shareData);
+    // An empty association ID would make the store generate a different ID on each save.
+    const userReportId = getShareDataUserReportId(shareData) || shareData.userReport.reportId;
 
     // Idempotency check: see if this report is already saved
     const existingReport = await reportStore.findByUserReportId(userReportId);

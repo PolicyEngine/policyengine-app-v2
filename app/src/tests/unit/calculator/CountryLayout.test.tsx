@@ -6,6 +6,7 @@ import * as path from 'path';
 import { render, screen } from '@testing-library/react';
 import fc from 'fast-check';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { useAppLocation } from '@/contexts/LocationContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { countryIds } from '@/libs/countries';
 import { REMOVED_COUNTRY_IDS } from '@/tests/fixtures/libs/countriesMocks';
@@ -21,7 +22,7 @@ vi.mock('next/navigation', () => ({
   }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 // The provider tree fetches metadata; this suite is about the layout's own
@@ -70,6 +71,35 @@ describe('calculator country layout', () => {
       expect(notFound).not.toHaveBeenCalled();
     }
   );
+
+  test('given a share URL then the layout exposes the original query across navigation', async () => {
+    function RawSearchProbe() {
+      return <p>{useAppLocation().rawSearch}</p>;
+    }
+
+    const previousUrl = window.location.href;
+    const previousState = window.history.state;
+    const layout = await CountryLayout({
+      params: Promise.resolve({ countryId: 'us' }),
+      children: <RawSearchProbe />,
+    });
+    try {
+      window.history.replaceState(null, '', '/us/report-output/123?share=a%20b+c');
+      const { rerender } = render(layout);
+      expect(screen.getByText('?share=a%20b+c')).toBeInTheDocument();
+
+      window.history.replaceState(null, '', '/us/report-output/123?share=a+b%20c');
+      rerender(
+        await CountryLayout({
+          params: Promise.resolve({ countryId: 'us' }),
+          children: <RawSearchProbe />,
+        })
+      );
+      expect(screen.getByText('?share=a+b%20c')).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(previousState, '', previousUrl);
+    }
+  });
 
   test.each([
     // Files crawlers and browsers ask the calculator host for.

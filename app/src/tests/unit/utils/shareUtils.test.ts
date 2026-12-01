@@ -1,3 +1,4 @@
+import { getDynamicParam } from 'next/dist/shared/lib/router/utils/get-dynamic-param';
 import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
 import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex';
 import { deepStrictEqual } from 'node:assert/strict';
@@ -37,6 +38,7 @@ import {
   extractShareDataFromUrl,
   getShareDataUserReportId,
   isValidShareData,
+  readShareQuery,
 } from '@/utils/shareUtils';
 
 const fuzz = { seed: 4847, numRuns: 1000 };
@@ -54,9 +56,8 @@ const pathId = fc.oneof(
   unicode,
   fc.constantFrom('', '.', '..', '/', '\\', '?', '#', '%2e', 'shared', '~report-id~"."')
 );
-const matchReportPath = getRouteMatcher(
-  getRouteRegex('/[countryId]/report-output/[reportId]/[[...rest]]')
-);
+const reportOutputRoute = '/[countryId]/report-output/[reportId]/[[...rest]]';
+const matchReportPath = getRouteMatcher(getRouteRegex(reportOutputRoute));
 const latin1 = fc.string({
   unit: fc.integer({ min: 0, max: 0xff }).map((value) => String.fromCharCode(value)),
 });
@@ -299,9 +300,11 @@ describe('share link properties', () => {
           new RegExp(`^/${data.userReport.countryId}/report-output/[^/]+$`)
         );
         const params = matchReportPath(url.pathname);
-        expect(
-          params && typeof params.reportId === 'string' && decodeReportRouteId(params.reportId)
-        ).toBe(data.userReport.id ?? data.userReport.reportId);
+        const reportId =
+          params && getDynamicParam(params, 'reportId', 'd', reportOutputRoute, null).value;
+        expect(typeof reportId === 'string' && decodeReportRouteId(reportId)).toBe(
+          data.userReport.id ?? data.userReport.reportId
+        );
         expect(extractShareDataFromUrl(url.searchParams)).toStrictEqual(canonicalShareData(data));
       }),
       fuzz
@@ -341,6 +344,29 @@ describe('share link properties', () => {
     const params = new URLSearchParams({ share: `${whitespace}${token}` });
 
     expect(extractShareDataFromUrl(params)).toStrictEqual(emptyShareData);
+  });
+
+  test('preserves encoded spaces inside a legacy share label and on subsequent navigation', () => {
+    const data = {
+      ...emptyShareData,
+      userReport: { ...emptyShareData.userReport, label: 'abcdefghijklmnop' },
+    };
+    const token = btoa(JSON.stringify(data));
+    const offset = token.indexOf(btoa('bcd'));
+    expect(offset).toBeGreaterThan(0);
+    const query = `?share=${token.slice(0, offset)}%20%20%20%20${token.slice(offset)}`;
+    const share = readShareQuery(query);
+
+    expect(share?.data).toStrictEqual(data);
+    expect(extractShareDataFromUrl(share!.search)).toStrictEqual(data);
+  });
+
+  test('preserves explicit spaces alongside an unescaped plus in a legacy token', () => {
+    const data = { ...emptyShareData, userReport: { ...emptyShareData.userReport, reportId: 'ø' } };
+    const token = btoa(JSON.stringify(data));
+    expect(token).toContain('+');
+
+    expect(extractShareDataFromUrl(`?share=%20%20%20%20${token}`)).toStrictEqual(data);
   });
 });
 

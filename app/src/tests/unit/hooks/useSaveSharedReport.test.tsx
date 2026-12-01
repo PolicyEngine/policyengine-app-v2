@@ -127,6 +127,33 @@ describe('useSaveSharedReport', () => {
     expect(mockCreateReport.mutateAsync).toHaveBeenCalled();
   });
 
+  test('given an empty association ID then saving twice reuses the base report ID', async () => {
+    const { reportId } = MOCK_SAVE_SHARE_DATA.userReport;
+    const shareData = {
+      ...MOCK_SAVE_SHARE_DATA,
+      userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
+    };
+    const savedReport = { ...MOCK_SAVED_USER_REPORT, id: reportId };
+    mockCreateReport.mutateAsync.mockResolvedValue(savedReport);
+    mockReportStore.findByUserReportId
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(savedReport);
+    const { result } = renderHook(() => useSaveSharedReport(), {
+      wrapper: createWrapper(createMockStore()),
+    });
+
+    await act(async () => {
+      expect(await result.current.saveSharedReport(shareData)).toEqual(savedReport);
+      expect(await result.current.saveSharedReport(shareData)).toEqual(savedReport);
+    });
+
+    expect(mockReportStore.findByUserReportId.mock.calls).toEqual([[reportId], [reportId]]);
+    expect(mockCreateReport.mutateAsync).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: reportId })
+    );
+    expect(result.current.saveResult).toBe('already_saved');
+  });
+
   test('given existing report then returns already_saved without creating duplicates', async () => {
     // Given
     mockReportStore.findByUserReportId.mockResolvedValue(MOCK_EXISTING_USER_REPORT);

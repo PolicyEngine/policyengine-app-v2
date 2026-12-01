@@ -20,8 +20,8 @@ import { getReportConfigPath, getReportOutputPath } from '@/utils/reportRouting'
 import {
   buildSharePath,
   createShareData,
-  extractShareDataFromUrl,
   getShareDataUserReportId,
+  readShareQuery,
 } from '@/utils/shareUtils';
 import { HouseholdReportOutput } from './report-output/HouseholdReportOutput';
 import ReportOutputLayout from './report-output/ReportOutputLayout';
@@ -86,12 +86,11 @@ export default function ReportOutputPage({
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const location = useAppLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const shareParam = searchParams.get('share');
-  const shareSearch = shareParam ? `?${new URLSearchParams({ share: shareParam }).toString()}` : '';
+  const share = readShareQuery(location.rawSearch ?? new URLSearchParams(location.search));
+  const shareSearch = share?.search ?? '';
 
   // Detect shared view from URL
-  const shareData = extractShareDataFromUrl(searchParams);
+  const shareData = share?.data ?? null;
   const isSharedView = shareData !== null;
   const shareDataUserReportId = shareData ? getShareDataUserReportId(shareData) : null;
 

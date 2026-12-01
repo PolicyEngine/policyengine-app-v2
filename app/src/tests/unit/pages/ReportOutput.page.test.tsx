@@ -1,4 +1,6 @@
 import { Suspense } from 'react';
+import { getURLFromRedirectError } from 'next/dist/client/components/redirect';
+import { getDynamicParam } from 'next/dist/shared/lib/router/utils/get-dynamic-param';
 import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
 import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex';
 import { act, render, screen, userEvent } from '@test-utils';
@@ -10,6 +12,7 @@ import { useSharedReportData } from '@/hooks/useSharedReportData';
 import { useUserReportById } from '@/hooks/useUserReports';
 import { useReportBuilderState } from '@/pages/reportBuilder/hooks/useReportBuilderState';
 import ReportOutputPage from '@/pages/ReportOutput.page';
+import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 import {
   MOCK_DATA_VERSION,
   MOCK_GEOGRAPHY_UK_CONSTITUENCY,
@@ -22,7 +25,6 @@ import {
   MOCK_REPORT_WITH_YEAR,
   MOCK_SIMULATION_GEOGRAPHY,
   MOCK_SIMULATION_GEOGRAPHY_UK,
-  MOCK_SOCIETY_WIDE_OUTPUT,
   MOCK_USER_REPORT,
   MOCK_USER_REPORT_ID,
   MOCK_USER_REPORT_UK,
@@ -38,11 +40,12 @@ import { getReportOutputPath } from '@/utils/reportRouting';
 import { buildSharePath } from '@/utils/shareUtils';
 import ReportOutputRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/[[...rest]]/page';
 import ReportConfigRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/report-output/[reportId]/config/page';
+import LegacyReportConfigRoute from '../../../../../calculator-app/src/app/[countryId]/(calculator)/reports/create/[userReportId]/page';
 
-const matchOutput = getRouteMatcher(
-  getRouteRegex('/[countryId]/report-output/[reportId]/[[...rest]]')
-);
-const matchConfig = getRouteMatcher(getRouteRegex('/[countryId]/report-output/[reportId]/config'));
+const outputRoute = '/[countryId]/report-output/[reportId]/[[...rest]]';
+const configRoute = '/[countryId]/report-output/[reportId]/config';
+const matchOutput = getRouteMatcher(getRouteRegex(outputRoute));
+const matchConfig = getRouteMatcher(getRouteRegex(configRoute));
 
 const loadedReport = {
   userReport: MOCK_USER_REPORT,
@@ -129,7 +132,7 @@ vi.mock('@/hooks/useCalculationStatus', () => ({
     isPending: false,
     isComplete: true,
     isError: false,
-    result: MOCK_SOCIETY_WIDE_OUTPUT,
+    result: createMockSocietyWideOutput(),
     error: null,
   })),
 }));
@@ -167,6 +170,7 @@ describe('ReportOutputPage', () => {
     { id: '..', shared: false },
     { id: 'shared', shared: false },
     { id: 'report/with?#delimiters', shared: false },
+    { id: '%2F', shared: false },
     { id: '\ud800', shared: false },
     { id: '.', shared: true },
     { id: '', shared: true },
@@ -197,12 +201,17 @@ describe('ReportOutputPage', () => {
         const { pathname, search } = new URL(path, 'https://example.com');
         const config = matchConfig(pathname);
         const params = config || matchOutput(pathname);
-        if (!params || typeof params.reportId !== 'string') {
+        if (!params) {
           throw new Error(`No report route for ${pathname}`);
         }
-        const reportId = params.reportId;
+        const matchedRoute = config ? configRoute : outputRoute;
+        const reportId = getDynamicParam(params, 'reportId', 'd', matchedRoute, null).value;
+        if (typeof reportId !== 'string') {
+          throw new Error(`No report ID for ${pathname}`);
+        }
+        const rest = config ? null : getDynamicParam(params, 'rest', 'oc', outputRoute, null).value;
         return (
-          <LocationProvider value={{ pathname, search }}>
+          <LocationProvider value={{ pathname, search, rawSearch: search }}>
             <NavigationProvider value={{ push, back: vi.fn(), replace: vi.fn() }}>
               <Suspense fallback={null}>
                 {config ? (
@@ -211,7 +220,7 @@ describe('ReportOutputPage', () => {
                   <ReportOutputRoute
                     params={Promise.resolve({
                       reportId,
-                      rest: Array.isArray(params.rest) ? params.rest : undefined,
+                      rest: Array.isArray(rest) ? rest : undefined,
                     })}
                   />
                 )}
@@ -224,6 +233,7 @@ describe('ReportOutputPage', () => {
       const path = shareData ? buildSharePath(shareData) : getReportOutputPath('us', id);
       const { rerender } = await act(async () => render(route(path)));
       const setup = await screen.findByRole('button', { name: 'View/edit report' });
+      expect(screen.getAllByText('Budgetary impact').length).toBeGreaterThan(0);
       expect(useUserReportById).toHaveBeenLastCalledWith(id, { enabled: !shared });
       expect(useSharedReportData).toHaveBeenLastCalledWith(shareData, { enabled: shared });
 
@@ -236,11 +246,31 @@ describe('ReportOutputPage', () => {
       await act(async () => rerender(route(push.mock.lastCall![0])));
       await user.click(await screen.findByRole('button', { name: 'Reproduce in Python' }));
       await act(async () => rerender(route(push.mock.lastCall![0])));
-      await screen.findByText(`Back to ${reportState.label}`);
+      await screen.findByRole('heading', { name: 'Reproduce these results' });
       expect(useUserReportById).toHaveBeenLastCalledWith(id, { enabled: !shared });
       expect(useSharedReportData).toHaveBeenLastCalledWith(shareData, { enabled: shared });
+
+      await user.click(screen.getByText(`Back to ${reportState.label}`));
+      await act(async () => rerender(route(push.mock.lastCall![0])));
+      expect(screen.getAllByText('Budgetary impact').length).toBeGreaterThan(0);
+      expect(useUserReportById).toHaveBeenLastCalledWith(id, { enabled: !shared });
     }
   );
+
+  test('given an encoded ID in the legacy setup URL then the redirect encodes it once', async () => {
+    const path = '/[countryId]/reports/create/[userReportId]';
+    const params = getRouteMatcher(getRouteRegex(path))('/us/reports/create/report%2Fnotes');
+    expect(params).toBeTruthy();
+    const id = getDynamicParam(params || {}, 'userReportId', 'd', path, null).value;
+    expect(typeof id).toBe('string');
+
+    const destination = await LegacyReportConfigRoute({
+      params: Promise.resolve({ countryId: 'us', userReportId: id as string }),
+      searchParams: Promise.resolve({}),
+    }).catch((error) => getURLFromRedirectError(error));
+
+    expect(destination).toBe('/us/report-output/report%2Fnotes/config');
+  });
 
   test.each([CORRECTIVE_SPM_ERRORS[0], SPM_YEAR_ERROR])(
     'given a saved $code failure then corrective recovery opens the owned report setup',

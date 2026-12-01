@@ -16,7 +16,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { getReportOutputPath } from '@/utils/reportRouting';
-import { extractShareDataFromUrl } from '@/utils/shareUtils';
+import { readShareQuery } from '@/utils/shareUtils';
 import { ReportBuilderShell, SimulationBlockFull } from './components';
 import { useModifyReportSubmission } from './hooks/useModifyReportSubmission';
 import { useReportBuilderState } from './hooks/useReportBuilderState';
@@ -27,10 +27,9 @@ export default function ModifyReportPage({ userReportId }: { userReportId?: stri
   const countryId = useCurrentCountry() as 'us' | 'uk';
   const nav = useAppNavigate();
   const location = useAppLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const shareParam = searchParams.get('share');
-  const shareSearch = shareParam ? `?${new URLSearchParams({ share: shareParam }).toString()}` : '';
-  const shareData = extractShareDataFromUrl(searchParams);
+  const share = readShareQuery(location.rawSearch ?? new URLSearchParams(location.search));
+  const shareSearch = share?.search ?? '';
+  const shareData = share?.data ?? null;
   const isSharedView = shareData !== null;
 
   const { reportState, setReportState, originalState, isLoading, error } = useReportBuilderState(

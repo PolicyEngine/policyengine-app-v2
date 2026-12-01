@@ -11,7 +11,10 @@ export default async function ModifyReportRoute({
   const { countryId, userReportId } = await params;
   const { share } = await searchParams;
 
-  const nextPath = getReportConfigPath(countryId, userReportId);
+  const nextPath = getReportConfigPath(
+    countryId,
+    decodeURIComponent(userReportId),
+  );
   if (typeof share !== "string" || share.length === 0) {
     redirect(nextPath);
   }

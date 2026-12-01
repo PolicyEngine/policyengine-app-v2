@@ -1,13 +1,19 @@
 const REPORT_ID_ESCAPE = '~report-id~';
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
 
 function needsReportIdEscape(id: string): boolean {
   return (
-    id === '' || id === '.' || id === '..' || !id.isWellFormed() || id.startsWith(REPORT_ID_ESCAPE)
+    id === '' ||
+    id === '.' ||
+    id === '..' ||
+    LONE_SURROGATE.test(id) ||
+    id.startsWith(REPORT_ID_ESCAPE)
   );
 }
 
-/** Recover the report ID from the segment already decoded by Next.js. */
-export function decodeReportRouteId(segment: string): string {
+/** Next.js passes an encoded dynamic parameter to the page. */
+export function decodeReportRouteId(param: string): string {
+  const segment = decodeURIComponent(param);
   if (segment.startsWith(REPORT_ID_ESCAPE)) {
     try {
       const id: unknown = JSON.parse(segment.slice(REPORT_ID_ESCAPE.length));

@@ -1,12 +1,20 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalculatorProviders } from "./providers";
 import { CountryProvider } from "@/contexts/CountryContext";
 import { LocationProvider } from "@/contexts/LocationContext";
 import { NavigationProvider } from "@/contexts/NavigationContext";
 import type { CountryId } from "@/libs/countries";
+
+function subscribeToHistory(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
+const getBrowserSearch = () => window.location.search;
+const getServerSearch = () => undefined;
 
 /**
  * Provides CountryContext, NavigationContext, and LocationContext to the
@@ -23,6 +31,11 @@ export function CountryShell({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const rawSearch = useSyncExternalStore(
+    subscribeToHistory,
+    getBrowserSearch,
+    getServerSearch,
+  );
 
   const navValue = useMemo(
     () => ({
@@ -34,13 +47,19 @@ export function CountryShell({
     [router],
   );
 
-  const locationValue = useMemo(
-    () => ({
+  const locationValue = useMemo(() => {
+    const query = searchParams.toString();
+    return {
       pathname,
-      search: searchParams.toString() ? `?${searchParams.toString()}` : "",
-    }),
-    [pathname, searchParams],
-  );
+      search: query ? `?${query}` : "",
+      // During navigation the URL and the router can update in separate commits.
+      rawSearch:
+        rawSearch !== undefined &&
+        new URLSearchParams(rawSearch).toString() === query
+          ? rawSearch
+          : undefined,
+    };
+  }, [pathname, rawSearch, searchParams]);
 
   return (
     <CountryProvider value={countryId}>

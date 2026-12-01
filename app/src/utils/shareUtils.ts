@@ -216,17 +216,33 @@ export function buildSharePath(data: ReportIngredientsInput): string {
  * Returns null if share param is missing or invalid
  */
 export function extractShareDataFromUrl(
-  searchParams: URLSearchParams
+  query: string | URLSearchParams
 ): ReportIngredientsInput | null {
-  const shareParam = searchParams.get('share');
-  if (!shareParam) {
+  return readShareQuery(query)?.data ?? null;
+}
+
+/** Read the share data and preserve the meaning of its token on subsequent navigation. */
+export function readShareQuery(
+  query: string | URLSearchParams
+): { data: ReportIngredientsInput; search: string } | null {
+  const original = new URLSearchParams(query).get('share');
+  if (!original) {
     return null;
   }
-  // URLSearchParams converts an unescaped "+" in legacy base64 to a space.
-  const recovered = shareParam.replace(/ /g, '+');
-  return (
-    decodeShareData(recovered) ?? (recovered === shareParam ? null : decodeShareData(shareParam))
-  );
+
+  // An unescaped "+" in legacy Base64 is meaningful. A raw query lets us
+  // preserve explicitly encoded whitespace while recovering those plus signs.
+  const recovered =
+    typeof query === 'string'
+      ? (new URLSearchParams(query.replace(/\+/g, '%2B')).get('share') ?? original)
+      : original.replace(/ /g, '+');
+  for (const token of recovered === original ? [original] : [recovered, original]) {
+    const data = decodeShareData(token);
+    if (data) {
+      return { data, search: `?share=${encodeURIComponent(token)}` };
+    }
+  }
+  return null;
 }
 
 /**
