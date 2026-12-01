@@ -11,6 +11,7 @@ import {
   submitV2EconomyReport,
   V2_CURRENT_LAW_POLICY_ID,
   V2_REPORT_LIST_LIMIT,
+  windowYearState,
 } from '@/api/v2Reports';
 import {
   jsonResponse,
@@ -28,6 +29,7 @@ import {
   V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
+  v2BudgetWindowYear,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
@@ -299,6 +301,31 @@ describe('listV2Reports', () => {
     // Then
     expect(reports).toEqual([]);
     expect(requestsTo(fetchStub, REPORTS_PATH)).toHaveLength(0);
+  });
+});
+
+describe('windowYearState', () => {
+  test("given a year calculating then its start time is when its run was made, as a single-year report's", () => {
+    // Given
+    const madeAt = '2026-10-29T12:00:00Z';
+    const window = v2BudgetWindowReport({
+      run: v2BudgetWindowRun({
+        years: [
+          v2BudgetWindowYear(2026, {
+            status: 'running',
+            created_at: madeAt,
+            started_at: '2026-10-29T12:03:00Z',
+            completed_at: null,
+          }),
+        ],
+      }),
+    });
+
+    // When
+    const state = windowYearState(window, 2026, undefined);
+
+    // Then
+    expect(state).toMatchObject({ status: 'pending', startedAt: madeAt });
   });
 });
 

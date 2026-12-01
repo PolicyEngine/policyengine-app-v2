@@ -599,6 +599,28 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(within(yearError).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
+  test('given the reader picks a year waiting for a free slot then it says it waits, with no progress bar counting', async () => {
+    // Given: 2028 has not started
+    const user = userEvent.setup();
+    stubPublicApiFetch(budgetWindowPageRoutes(() => v2BudgetWindowReport()));
+    renderPage(
+      V2_BUDGET_WINDOW_REPORT_ID,
+      { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
+      '?tab=economy'
+    );
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: /^2028,/ }));
+
+    // Then: no clock runs while it waits, so none counts the wait as calculation
+    expect(
+      await screen.findByRole('status', { name: 'Waiting to calculate 2028' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('progressbar', { name: /^Calculating 2028/ })
+    ).not.toBeInTheDocument();
+  });
+
   test('given a budget window with no run then it says it has not been calculated', async () => {
     // Given
     stubPublicApiFetch(

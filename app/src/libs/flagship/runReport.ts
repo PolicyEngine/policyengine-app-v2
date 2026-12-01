@@ -6,14 +6,15 @@ import {
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
 import {
-  createV2ReformPolicy,
+  createV2ReformPolicyItem,
   parametersFromPolicyJson,
   V2CatalogUnavailableError,
+  type V2PolicyItem,
 } from '@/api/reformStore';
 import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
-import { isLegacyId } from '@/api/v2Associations';
+import { isAccountId, isLegacyId } from '@/api/v2Associations';
 import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Reports';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
@@ -243,6 +244,13 @@ export interface RunFlagshipReportArgs {
    * reform's policy itself.
    */
   reformPolicyId?: string | number | null;
+  /**
+   * The API v2 policy the caller's save of that reform made from these
+   * `provisions`: a run on API v2 uses it rather than send another
+   * `POST /v2/policies` (which would answer the same policy, as API v2
+   * finds an identical one). Without it, that run makes the policy.
+   */
+  reformV2PolicyId?: string | null;
   /** The year to simulate; the current year when unset. */
   year?: number;
   /**
@@ -281,6 +289,21 @@ export interface RunFlagshipReportArgs {
    * than read them back.
    */
   onRecordsCreated?: (records: FlagshipRunRecords) => void;
+  /**
+   * A run on API v2's counterpart of onRecordsCreated: called once the run
+   * has saved its report, with the saved row and the policies API v2
+   * answered, so the report page can open on them rather than read them
+   * back.
+   */
+  onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
+}
+
+/** What a run on API v2 created, as API v2 and, with accounts, the account answered it. */
+export interface V2FlagshipRunRecords {
+  /** With accounts, the saved report's row as the account answered the run's write; else null. */
+  savedReport: FlagshipReportRecord | null;
+  /** The policies the run made (`POST /v2/policies`); none it reused. */
+  policies: V2PolicyItem[];
 }
 
 /** What a run created, as the Public API and, with accounts, the account answered it. */
@@ -452,6 +475,8 @@ export async function runFlagshipReport({
   v2,
   savedReportId,
   onRecordsCreated,
+  reformV2PolicyId,
+  onV2RecordsCreated,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -471,6 +496,8 @@ export async function runFlagshipReport({
         accountReportStore,
         parameters,
         savedReportId,
+        reformV2PolicyId,
+        onV2RecordsCreated,
       },
       v2
     );
@@ -655,6 +682,8 @@ async function runV2FlagshipReport(
     accountReportStore,
     parameters,
     savedReportId,
+    reformV2PolicyId,
+    onV2RecordsCreated,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -663,8 +692,9 @@ async function runV2FlagshipReport(
     throw new V2CatalogUnavailableError();
   }
   const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
-  const makePolicy = async (policyParameters: Parameter[]) =>
-    createV2ReformPolicy(
+  const madePolicies: V2PolicyItem[] = [];
+  const makePolicy = async (policyParameters: Parameter[]) => {
+    const policy = await createV2ReformPolicyItem(
       countryId,
       policyParameters,
       catalog,
@@ -674,8 +704,14 @@ async function runV2FlagshipReport(
       ),
       parameters
     );
+    madePolicies.push(policy);
+    return policy.id;
+  };
+  // A saved reform's own policy (and a compared reform's) is used as it is.
   const [reformPolicyId, baselinePolicyId] = await Promise.all([
-    makePolicy(provisionParameters(provisions)),
+    reformV2PolicyId && isAccountId(reformV2PolicyId)
+      ? reformV2PolicyId
+      : makePolicy(provisionParameters(provisions)),
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
   ]);
 
@@ -737,11 +773,13 @@ async function runV2FlagshipReport(
     budgetWindowYears: budgetWindow?.windowSize ?? null,
   };
   let link = report.id;
+  let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
-    link = savedReportId
-      ? (await accountReportStore.update(savedReportId, repointed)).id
-      : (await accountReportStore.create(record)).id;
+    savedReport = savedReportId
+      ? await accountReportStore.update(savedReportId, repointed)
+      : await accountReportStore.create(record);
+    link = savedReport.id;
     rememberAccountReportMeta(link, meta);
   } else if (savedReportId) {
     // The saved record must move, or it would still point at the old run.
@@ -756,6 +794,7 @@ async function runV2FlagshipReport(
       // The report still opens by its v2 report ID.
     }
   }
+  onV2RecordsCreated?.({ savedReport, policies: madePolicies });
   return link;
 }
 
