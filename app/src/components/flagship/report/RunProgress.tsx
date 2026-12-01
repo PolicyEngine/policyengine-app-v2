@@ -4,6 +4,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import {
   clockProgress,
   hasServerTime,
+  isLaterJob,
   runElapsedMs,
   runProgressAt,
   runProgressValue,
@@ -105,7 +106,9 @@ export function runStageCaption(runStage?: RunStage): string | undefined {
  * time has arrived (runElapsedMs). The stage names the line under the
  * title; past the 90th percentile of runs like this one, when the server
  * sent it, the line also says the run takes longer than usual. The bar
- * never moves backwards.
+ * never moves backwards, except when the server replaces the run's job:
+ * the bar and the time taken then start again with the new job, as a page
+ * opened again would show them.
  *
  * An economy run's card (`waitsForServerTime`) shows no bar, time or
  * percentage until the server's time arrives: a spinner stands in their
@@ -158,8 +161,15 @@ export default function RunProgress({
   // The highest value shown so far: a stage's range can start lower than an
   // earlier estimate (a queued run's path is not known yet).
   const shown = useRef(0);
+  // The job the value shown belongs to: a later job, which the server
+  // submitted in the run's place (isLaterJob), starts the bar again.
+  const shownJobSubmittedAt = useRef<number | undefined>(undefined);
   const waiting = waitsForServerTime && !hasServerTime(runStage);
   if (!waiting) {
+    if (isLaterJob(runStage?.submittedAt, shownJobSubmittedAt.current)) {
+      shown.current = 0;
+    }
+    shownJobSubmittedAt.current = runStage?.submittedAt ?? shownJobSubmittedAt.current;
     shown.current = Math.max(shown.current, estimate);
   }
   const value = shown.current;

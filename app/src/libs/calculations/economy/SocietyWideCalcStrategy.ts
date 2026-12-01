@@ -12,6 +12,7 @@ import { MAX_FAILED_POLLS } from '../polledRun';
 import {
   hasServerTime,
   highestProgressAtPoll,
+  isLaterJob,
   runProgressStateOf,
   runStageAtPoll,
   serverRunTimingOf,
@@ -178,14 +179,21 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
       // App v3's bars (v3 is estimateByRegion's caller) wait for the server's
       // time. Before it, nothing counts from the browser's clock, whose start,
       // such as a report's saved request time, can be stale: the progress is
-      // 0, and a poll from before it lends nothing to the highest value.
+      // 0. The last poll counts toward the highest value only for the same
+      // job: not one from before the server's time, nor an earlier job the
+      // server replaced (isLaterJob).
       const waitsForServerTime = estimate.estimateByRegion === true;
+      const previousOfThisJob =
+        (waitsForServerTime && !hasServerTime(previousRun?.runStage)) ||
+        isLaterJob(runStage?.submittedAt, previousRun?.runStage?.submittedAt)
+          ? undefined
+          : previousRun;
       const progress =
         waitsForServerTime && !hasServerTime(runStage)
           ? 0
           : highestProgressAtPoll(
               { startedAt: metadata.startedAt, runStage },
-              waitsForServerTime && !hasServerTime(previousRun?.runStage) ? undefined : previousRun,
+              previousOfThisJob,
               receivedAt,
               { expectedMs: estimatedDuration }
             );

@@ -2,6 +2,7 @@ import type { EconomyCalculationResponse } from '@/api/societyWideCalculation';
 import type { RunStage } from '@/types/calculation';
 import {
   hasServerTime,
+  isLaterJob,
   runProgressAt,
   runStageAtPoll,
   serverRunTimingOf,
@@ -106,10 +107,13 @@ function runFromResponse<Result, Kept>(
     if (now - startedAt > options.timeLimitMs) {
       return { status: 'error', startedAt, result: null, error: options.timeLimitMessage };
     }
-    const runStage = runStageAtPoll(
-      runStageOf(response, now),
-      previous?.status === 'computing' ? previous.runStage : undefined
-    );
+    const previousRunStage = previous?.status === 'computing' ? previous.runStage : undefined;
+    const runStage = runStageAtPoll(runStageOf(response, now), previousRunStage);
+    // The last poll's value counts only for the same job, not an earlier one
+    // the server replaced (isLaterJob).
+    const sameJob =
+      previous?.status === 'computing' &&
+      !isLaterJob(runStage?.submittedAt, previousRunStage?.submittedAt);
     return {
       status: 'computing',
       startedAt,
@@ -122,7 +126,7 @@ function runFromResponse<Result, Kept>(
           : runProgressAt(
               {
                 startedAt,
-                highestProgress: previous?.status === 'computing' ? previous.progress : undefined,
+                highestProgress: sameJob ? previous?.progress : undefined,
                 runStage,
               },
               now,

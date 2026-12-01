@@ -123,13 +123,15 @@ function withoutMissingFields<Fields extends object>(fields: Fields): Fields {
  *   arrival less the server's elapsed time differs by how long the answer
  *   took to arrive, so the run's elapsed time never steps back.
  * A last stage the server did not measure lends nothing but its submission
- * time, so runs without measured plans behave as they did before.
+ * time, so runs without measured plans behave as they did before. A poll of
+ * a later job (isLaterJob), which the server submitted in the run's place,
+ * keeps nothing of the earlier job.
  */
 export function runStageAtPoll(
   current: RunStage | undefined,
   previous: RunStage | undefined
 ): RunStage | undefined {
-  if (!previous) {
+  if (!previous || isLaterJob(current?.submittedAt, previous.submittedAt)) {
     return current;
   }
   const answered = current ?? {};
@@ -159,6 +161,28 @@ export function runStageAtPoll(
     runStage.submittedAt = Math.min(...submissionTimes);
   }
   return Object.keys(runStage).length > 0 ? runStage : undefined;
+}
+
+/**
+ * How much later a job's submission must be than the run's for it to be
+ * another job, one API v1 submitted in the run's place (for example after a
+ * deploy changed the model version). An answer's arrival less the server's
+ * elapsed time is later than the true submission only by the answer's trip
+ * back to the browser: API v1 asks the simulation API for the job's status
+ * on every request, so that takes seconds.
+ */
+const LATER_JOB_AFTER_MS = 30_000;
+
+/** Whether `submittedAt` is a later job's submission than `earlierSubmittedAt`. */
+export function isLaterJob(
+  submittedAt: number | undefined,
+  earlierSubmittedAt: number | undefined
+): boolean {
+  return (
+    typeof submittedAt === 'number' &&
+    typeof earlierSubmittedAt === 'number' &&
+    submittedAt - earlierSubmittedAt > LATER_JOB_AFTER_MS
+  );
 }
 
 /** Whether a run's stage carries the server's time: when its job was submitted. */
@@ -215,9 +239,10 @@ export function runProgressValue(estimate: number, runStage?: RunStage): number 
 /**
  * A computing run's bar at `now`, never below the highest value it reached
  * at a poll: in a stage the server measured, the stage's own progress over
- * its typical length (measuredStageProgress); otherwise the clock since the
- * run started (runElapsedMs), over the server's typical run when it sent
- * one and the app's `estimate` when not, held inside its current stage.
+ * its typical length (measuredStageProgress); in a measured plan without a
+ * stage range, the highest value alone; otherwise the clock since the run
+ * started (runElapsedMs), over the server's typical run when it sent one
+ * and the app's `estimate` when not, held inside its current stage.
  * For a given state it never decreases as time passes, so a bar computed
  * again, after the reader leaves the run and returns, is never lower than
  * the one shown before.
@@ -227,16 +252,27 @@ export function runProgressAt(
   now: number,
   estimate: RunDurationEstimate
 ): number {
-  const byStage =
-    measuredStageProgress(state.runStage, now) ??
-    runProgressValue(
-      clockProgress(
-        runElapsedMs(state, now),
-        state.runStage?.expectedDurationMs ?? estimate.expectedMs
-      ),
-      state.runStage
-    );
-  return Math.max(state.highestProgress ?? 0, byStage);
+  const { runStage } = state;
+  const highest = state.highestProgress ?? 0;
+  const measured = measuredStageProgress(runStage, now);
+  if (measured !== undefined) {
+    return Math.max(highest, measured);
+  }
+  // A measured plan always comes with its stages' ranges, so a poll without
+  // one lost them on the way (API v1 leaves out stage fields it cannot read):
+  // the bar holds, rather than run ahead on the whole run's clock.
+  const measuredPlan =
+    typeof runStage?.expectedDurationMs === 'number' ||
+    typeof runStage?.stageExpectedMs === 'number';
+  const hasRange = typeof runStage?.floor === 'number' && typeof runStage.max === 'number';
+  if (measuredPlan && !hasRange) {
+    return highest;
+  }
+  const byStage = runProgressValue(
+    clockProgress(runElapsedMs(state, now), runStage?.expectedDurationMs ?? estimate.expectedMs),
+    runStage
+  );
+  return Math.max(highest, byStage);
 }
 
 /**

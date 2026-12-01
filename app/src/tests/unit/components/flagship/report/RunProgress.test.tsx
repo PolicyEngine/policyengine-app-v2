@@ -328,6 +328,7 @@ describe('RunProgress', () => {
       ).toBeInTheDocument();
     });
   });
+
   test('given the server replaced the job then the card follows the new job', () => {
     // Given - a measured run 10 minutes in, its bar at 86%
     const now = Date.now();
