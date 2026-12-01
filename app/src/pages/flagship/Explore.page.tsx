@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import MeasureSentence from '@/components/flagship/explore/MeasureSentence';
-import PlaceMap, { type MapRow } from '@/components/flagship/explore/PlaceMap';
+import type { MapRow } from '@/components/flagship/explore/PlaceMap';
 import PlaceMargin from '@/components/flagship/explore/PlaceMargin';
 import Skyline, { type SkylineRow } from '@/components/flagship/explore/Skyline';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
@@ -32,6 +32,9 @@ import { exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 import { buildHref, exploreHref, readExploreView } from '@/libs/flagship/explore/exploreUrl';
 import { mapScale } from '@/libs/flagship/explore/mapScale';
 import type { ReformLever } from '@/libs/flagship/explore/reformLevers';
+
+// The map brings three.js with it, so it loads apart from the page.
+const PlaceMap = lazy(() => import('@/components/flagship/explore/PlaceMap'));
 
 const linkButton = {
   border: 0,
@@ -84,7 +87,7 @@ function valuesAt(file: BaselineFile, regions: string[], key: BaselineMetricKey)
 }
 
 /**
- * Explore: current law before any reform. A map of the United States,
+ * Explore: current law before any reform. A flat map of the United States,
  * where each state is as dark as one measure (poverty, income,
  * inequality, taxes, benefits), with the place's figures and the rules
  * that change them, each a way into Build. The figures come from one
@@ -200,22 +203,24 @@ function MapAndSkyline({
   return (
     <>
       <div className="tw:relative tw:h-[min(78vw,56vh)] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
-        <PlaceMap
-          states={shapes}
-          districts={districtShapes}
-          rows={skyline}
-          districtRows={districtRows}
-          selected={selected}
-          selectedDistrict={selectedDistrict}
-          hot={hot}
-          legend={legend}
-          clearRight={wide ? MARGIN_WIDTH : 0}
-          reserved={wide ? HEADER_BOX : undefined}
-          compact={!wide}
-          onHover={setHot}
-          onSelect={onSelect}
-          onSelectDistrict={onSelectDistrict}
-        />
+        <Suspense fallback={null}>
+          <PlaceMap
+            states={shapes}
+            districts={districtShapes}
+            rows={skyline}
+            districtRows={districtRows}
+            selected={selected}
+            selectedDistrict={selectedDistrict}
+            hot={hot}
+            legend={legend}
+            clearRight={wide ? MARGIN_WIDTH : 0}
+            reserved={wide ? HEADER_BOX : undefined}
+            compact={!wide}
+            onHover={setHot}
+            onSelect={onSelect}
+            onSelectDistrict={onSelectDistrict}
+          />
+        </Suspense>
       </div>
 
       {skyline.length > 0 && (
