@@ -65,6 +65,17 @@ describe('provisionsFromPolicy', () => {
     expect(provisionsFromPolicy(reformPolicy, metadataParameters, '2026')[0].value).toBe(2500);
   });
 
+  test('given an explicit null override then reconstructed provenance keeps it', () => {
+    const interval = { startDate: '2026-01-01', endDate: '2100-12-31', value: null };
+    const [provision] = provisionsFromPolicy(
+      { ...reformPolicy, parameters: [{ name: CTC_BASE_PATH, values: [interval] }] },
+      metadataParameters,
+      '2026'
+    );
+
+    expect(provision).toMatchObject({ baselineValue: 2200, value: null, intervals: [interval] });
+  });
+
   test('given a later report year then current law is read in that year', () => {
     const [provision] = provisionsFromPolicy(
       EXEMPTION_SCHEDULE_POLICY,

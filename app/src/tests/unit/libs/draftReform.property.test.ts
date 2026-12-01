@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import {
   addDraftProvision,
+  draftToReform,
   draftYear,
   getDraftReform,
   loadProvisionsIntoDraft,
@@ -429,6 +430,25 @@ describe.each(['us', 'uk'] as const)('%s dated draft invariants', (country) => {
     }
   );
 
+  test('given a freeze of current law then saving and reopening retains it for a run', () => {
+    localStorage.clear();
+    const p = { ...parameter(), baselineValue: 100, value: 100 };
+    const values = { [lawDay(0)]: 100, [`${YEAR + 1}-01-01`]: 120 };
+    const intervals = [interval(lawDay(0), 100)];
+    const metadata: ParameterMetadataCollection = {
+      [p.path]: { parameter: p.path, label: p.breadcrumb, type: 'parameter', values },
+    };
+    setDraftProvisionIntervals(country, p, intervals);
+
+    const draft = getDraftReform()!;
+    const stored = draftToReform(draft, () => values);
+    const reopened = reformToProvisions(stored, () => p);
+    const run = provisionsToRun(reopened, YEAR + 1, metadata, country);
+
+    expect(run).toEqual([{ ...p, baselineValue: 120, intervals }]);
+    expect(run).toEqual(provisionsToRun(draft.provisions, YEAR + 1, metadata, country));
+  });
+
   test('given a finite draft then the active and set-aside entries remain plain JSON', () => {
     localStorage.clear();
     loadProvisionsIntoDraft(country, [parameter()]);
@@ -448,22 +468,23 @@ describe.each(['us', 'uk'] as const)('%s dated draft invariants', (country) => {
     fc.assert(
       fc.property(storageValues, amount, ([baselineValue, value, datedValue], day) => {
         localStorage.clear();
-        loadProvisionsIntoDraft(country, [
-          {
-            ...parameter(),
-            baselineValue,
-            value,
-            intervals: [
-              interval(lawDay(day), [
-                datedValue,
-                'Infinity',
-                '\u0000Infinity',
-                { '\u0000-Infinity': 'quoted "\\u0000Infinity"' },
-              ]),
-            ],
-          },
-        ]);
+        const provision = {
+          ...parameter(),
+          baselineValue,
+          value,
+          intervals: [
+            interval(lawDay(0), value, `${YEAR}-12-31`),
+            interval(offsetDate(`${YEAR + 1}-01-01`, day), [
+              datedValue,
+              'Infinity',
+              '\u0000Infinity',
+              { '\u0000-Infinity': 'quoted "\\u0000Infinity"' },
+            ]),
+          ],
+        };
+        loadProvisionsIntoDraft(country, [provision]);
         const written = getDraftReform()!;
+        expect(written.provisions).toEqual([provision]);
         const raw = localStorage.getItem(STORAGE_KEY)!;
         expect(JSON.parse(raw)).toEqual(written);
         localStorage.removeItem(STORAGE_KEY);
@@ -495,7 +516,10 @@ test('given a prefixed draft from the earlier PR head then it still opens', () =
         unit: 'currency-USD',
         baselineValue: '\u0000Infinity',
         value: '\u0000-Infinity',
-        intervals: [interval(lawDay(0), ['\u0000\u0000Infinity', null])],
+        intervals: [
+          interval(lawDay(0), '\u0000-Infinity', `${YEAR}-12-31`),
+          interval(`${YEAR + 1}-01-01`, ['\u0000\u0000Infinity', null]),
+        ],
       },
     ],
   };
@@ -508,14 +532,17 @@ test('given a prefixed draft from the earlier PR head then it still opens', () =
         ...draft.provisions[0],
         baselineValue: Infinity,
         value: -Infinity,
-        intervals: [interval(lawDay(0), ['\u0000Infinity', null])],
+        intervals: [
+          interval(lawDay(0), -Infinity, `${YEAR}-12-31`),
+          interval(`${YEAR + 1}-01-01`, ['\u0000Infinity', null]),
+        ],
       },
     ],
   });
 });
 
 test.each([undefined, YEAR])(
-  'given a stale UK draft then reselecting its active year repairs the mirror (%s)',
+  'given a stale UK draft then opening it repairs the mirror and selecting the active year persists it (%s)',
   (year) => {
     localStorage.clear();
     const stale = {
@@ -535,8 +562,12 @@ test.each([undefined, YEAR])(
         },
       ],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stale));
-    expect(getDraftReform()!.provisions[0].value).toBe(10);
+    const raw = JSON.stringify(stale);
+    localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = getDraftReform()!;
+    expect(loaded.provisions[0].value).toBe(20);
+    expect(getDraftReform()).toBe(loaded);
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(raw);
 
     setDraftYear(YEAR);
     const repaired = getDraftReform()!;
@@ -548,3 +579,21 @@ test.each([undefined, YEAR])(
     expect(getDraftReform()).toBe(repaired);
   }
 );
+
+test('given a UK report draft is imported then the mirror reads the imported report year', () => {
+  localStorage.clear();
+  const provision = {
+    path: 'gov.uk.threshold.0',
+    breadcrumb: 'Eligibility threshold',
+    unit: 'currency-GBP',
+    baselineValue: 10,
+    value: 10,
+    intervals: [interval(`${YEAR + 1}-02-01`, 20)],
+  };
+
+  loadProvisionsIntoDraft('uk', [provision], { year: YEAR + 1 });
+
+  const draft = getDraftReform()!;
+  expect(draft.provisions[0]).toEqual({ ...provision, value: 20 });
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual(draft);
+});

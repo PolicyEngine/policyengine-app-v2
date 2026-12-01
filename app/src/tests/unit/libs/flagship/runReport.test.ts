@@ -8,10 +8,12 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { LocalStorageReformStore } from '@/api/reformStore';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CalcOrchestrator } from '@/libs/calculations/CalcOrchestrator';
 import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import type { ResultPersister } from '@/libs/calculations/ResultPersister';
 import type { CountryId } from '@/libs/countries';
+import { provisionsToRun, reformToProvisions } from '@/libs/draftReform';
 import {
   createReportRecords,
   forgetAccountReportMeta,
@@ -38,6 +40,7 @@ import {
   STORED_CALIFORNIA_REPORT,
 } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import type { CalcParams, CalcStartConfig } from '@/types/calculation';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { ReportMetadata } from '@/types/metadata/reportMetadata';
 import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 
@@ -252,6 +255,59 @@ describe('runFlagshipReport', () => {
       simulation_1_id: 101,
       simulation_2_id: 102,
       year: '2026',
+    });
+  });
+
+  test('given a saved reform with an explicit null then the report sends and records it', async () => {
+    const threshold = 'gov.irs.credits.ctc.amount.phase_out.threshold';
+    const startDate = `${CURRENT_YEAR}-01-01`;
+    const interval = { startDate, endDate: FOREVER, value: null };
+    const inputs = [
+      { name: threshold, values: [interval] },
+      { name: PROVISION.path, values: [{ ...interval, value: PROVISION.value }] },
+    ];
+    const parameters: ParameterMetadataCollection = Object.fromEntries(
+      inputs.map(({ name }) => [
+        name,
+        {
+          parameter: name,
+          label: name,
+          type: 'parameter',
+          values: { [startDate]: PROVISION.baselineValue },
+        },
+      ])
+    );
+    const reopened = reformToProvisions(
+      {
+        countryId: 'us',
+        baseline: 'current-law',
+        provenance: { source: 'manual' },
+        parameters: inputs,
+      },
+      () => PROVISION
+    );
+    const provisions = provisionsToRun(reopened, Number(CURRENT_YEAR), parameters, 'us');
+
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Saved reform',
+      sourceNote: '',
+      currentLawId: 2,
+      provisions,
+      parameters,
+    });
+
+    expect(mockCreatePolicy).toHaveBeenCalledWith('us', {
+      data: {
+        [threshold]: { [`${startDate}.${FOREVER}`]: null },
+        [PROVISION.path]: { [`${startDate}.${FOREVER}`]: PROVISION.value },
+      },
+    });
+    expect(readReportMeta('55')?.provisions[0]).toMatchObject({
+      path: threshold,
+      baselineValue: PROVISION.baselineValue,
+      value: null,
+      intervals: [interval],
     });
   });
 

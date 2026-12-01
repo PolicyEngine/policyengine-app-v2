@@ -280,7 +280,8 @@ export function provisionPeriods(
 /**
  * A provision's values as v2 sends them (convertParametersToPolicyJson):
  * numbers from numeric text, booleans as booleans, infinity as the API
- * spells it, and a value of the wrong kind refused. A parameter the
+ * spells it, and a value of the wrong kind refused. A saved null override
+ * is already a JSON policy value and keeps its date and value. A parameter the
  * metadata lacks (a bill's contributed switch) is sent as it is.
  */
 function coercePeriods(
@@ -296,7 +297,7 @@ function coercePeriods(
   return Object.fromEntries(
     Object.entries(periods).map(([period, value]) => [
       period,
-      coercePolicyParameterValue(value, spec, path),
+      value === null ? null : coercePolicyParameterValue(value, spec, path),
     ])
   );
 }

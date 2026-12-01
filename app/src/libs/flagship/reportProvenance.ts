@@ -11,7 +11,7 @@
  * as the run that stashed them described them.
  */
 import { CURRENT_YEAR } from '@/constants';
-import { currentLawForYear, provisionValueInYear } from '@/libs/draftReform';
+import { currentLawForYear, provisionOverrideInYear } from '@/libs/draftReform';
 import type { FlagshipReportMeta, RunReportProvision } from '@/libs/flagship/runReport';
 import type { Policy } from '@/types/ingredients/Policy';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
@@ -50,8 +50,8 @@ export function provisionsFromPolicy(
     const baselineValue = currentLawIn(metadata?.values, year, countryId);
     const intervals = parameter.values.length > 0 ? parameter.values : undefined;
     const inYear = intervals
-      ? provisionValueInYear({ value: undefined, intervals }, Number(year), countryId)
-      : null;
+      ? provisionOverrideInYear({ value: undefined, intervals }, Number(year), countryId)
+      : undefined;
     return {
       path: parameter.name,
       breadcrumb: metadata
@@ -60,7 +60,7 @@ export function provisionsFromPolicy(
       unit: metadata?.unit ?? null,
       baselineValue,
       // A year the policy does not reach keeps current law.
-      value: inYear ?? baselineValue,
+      value: inYear === undefined ? baselineValue : inYear,
       ...(intervals && { intervals }),
     };
   });
