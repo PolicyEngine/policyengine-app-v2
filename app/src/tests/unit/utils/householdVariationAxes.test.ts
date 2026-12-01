@@ -6,6 +6,7 @@ import {
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { MetadataState } from '@/types/metadata';
+import { householdHoldsVariable } from '@/utils/householdCalculationOutput';
 import {
   buildHouseholdVariationAxes,
   getHouseholdVariationIndexForEarnings,
@@ -140,6 +141,27 @@ describe('valueAtOwnEarnings', () => {
         MARKER_METADATA
       )
     ).toBe(200);
+  });
+
+  test('given a person’s variable the household holds then it is held, and one held as null is not', () => {
+    // Given
+    const metadata = {
+      ...MARKER_METADATA,
+      variables: { ...MARKER_METADATA.variables, age: { entity: 'person', label: 'Age' } },
+    } as unknown as MetadataState;
+    const withNullTaxes = {
+      ...CALCULATED_FOR_THE_TAB,
+      householdData: {
+        ...CALCULATED_FOR_THE_TAB.householdData,
+        households: {
+          'your household': { members: ['you'], household_tax: { [YEAR]: null } },
+        },
+      },
+    } as unknown as HouseholdCalculationOutput;
+
+    // Then
+    expect(householdHoldsVariable('age', YEAR, CALCULATED_FOR_THE_TAB, metadata)).toBe(true);
+    expect(householdHoldsVariable('household_tax', YEAR, withNullTaxes, metadata)).toBe(false);
   });
 
   test('given a household calculated with the charted variable then the value at its own earnings is its own', () => {

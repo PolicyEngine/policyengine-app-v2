@@ -126,6 +126,44 @@ describe('calculateV2Household', () => {
     expect(calculation).toEqual(calculationItem());
   });
 
+  test('given listed variables the model lacks and a request that refuses to calculate without them then it fails with that refusal, submitted once', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [SUBMIT_CALCULATION]: () => unknownVariablesResponse(['retired_variable']),
+    });
+
+    // When
+    const error = await calculateV2Household(
+      {
+        ...CURRENT_LAW_REQUEST,
+        variables: ['household_net_income', 'retired_variable'],
+        unknownVariables: 'refuse',
+      },
+      { client, wait: noWait }
+    ).catch((rejection: unknown) => rejection);
+
+    // Then
+    expect(isV2ApiError(error, 422)).toBe(true);
+    expect(requestsFor(fetchMock, SUBMIT_CALCULATION)).toHaveLength(1);
+  });
+
+  test('given listed variables and a refusal for another reason then the calculation is submitted once', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [SUBMIT_CALCULATION]: () => errorResponse(422, 'The household has no default year.'),
+    });
+
+    // When
+    const error = await calculateV2Household(
+      { ...CURRENT_LAW_REQUEST, variables: ['household_net_income'] },
+      { client, wait: noWait }
+    ).catch((rejection: unknown) => rejection);
+
+    // Then
+    expect(isV2ApiError(error, 422)).toBe(true);
+    expect(requestsFor(fetchMock, SUBMIT_CALCULATION)).toHaveLength(1);
+  });
+
   test('given a calculation still running then it is read until it succeeds, and returned with its output', async () => {
     // Given
     const { client, fetchMock } = routedClient({

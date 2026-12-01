@@ -151,23 +151,35 @@ function storeWithCurrentLaw() {
   });
 }
 
+/** Another household stored on API v2, which the standalone report can show next. */
+const ANOTHER_STORED_HOUSEHOLD_ID = '7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
+
 function renderBreakdowns(
   view: HouseholdBreakdownView,
   source = V2_SOURCE,
   queryClient: QueryClient = testQueryClient()
 ) {
   const store = storeWithCurrentLaw();
-  const Harness = ({ current }: { current: HouseholdBreakdownView }) => (
+  const Harness = ({
+    current,
+    shownSource,
+  }: {
+    current: HouseholdBreakdownView;
+    shownSource: HouseholdBreakdownSource;
+  }) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <HouseholdBreakdowns view={current} source={source} />
+        <HouseholdBreakdowns view={current} source={shownSource} />
       </QueryClientProvider>
     </Provider>
   );
-  const rendered = render(<Harness current={view} />);
+  const rendered = render(<Harness current={view} shownSource={source} />);
   return {
     ...rendered,
-    show: (next: HouseholdBreakdownView) => rendered.rerender(<Harness current={next} />),
+    show: (next: HouseholdBreakdownView) =>
+      rendered.rerender(<Harness current={next} shownSource={source} />),
+    showSource: (next: HouseholdBreakdownSource) =>
+      rendered.rerender(<Harness current={view} shownSource={next} />),
   };
 }
 
@@ -330,6 +342,91 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(await screen.findByLabelText('Earnings variation')).toHaveAttribute(
       'data-charted-variable',
       'household_net_income'
+    );
+  });
+
+  test('given both sides of a picked variable’s calculation failed then Try again calculates both again', async () => {
+    // Given
+    const user = userEvent.setup();
+    let pickedFailuresLeft = 2;
+    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) => {
+      if (!asksForSnap(request)) {
+        return calculatedUnder(request);
+      }
+      if (pickedFailuresLeft > 0) {
+        pickedFailuresLeft -= 1;
+        return Promise.reject(new Error('The simulation service is unavailable.'));
+      }
+      return new Promise(() => {});
+    });
+    renderBreakdowns('earnings-variation');
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /try again/i }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockCalculate.mock.calls.filter(([request]) => asksForSnap(request))).toHaveLength(4)
+    );
+    expect(
+      await screen.findByText('Calculating the household across earnings')
+    ).toBeInTheDocument();
+  });
+
+  test('given both sides of the variation failed then Try again calculates both again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCalculate
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /try again/i }));
+
+    // Then
+    expect(await screen.findByLabelText('Earnings variation')).toHaveTextContent('with reform');
+    expect(mockCalculate).toHaveBeenCalledTimes(4);
+  });
+
+  test('given a variable picked that the variation lacks then its calculations are refused, not calculated without it, if the model API v2 runs lacks it', async () => {
+    // Given
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(4));
+    expect(mockCalculate.mock.calls.map(([request]) => request.unknownVariables)).toEqual([
+      undefined,
+      undefined,
+      'refuse',
+      'refuse',
+    ]);
+  });
+
+  test('given a variable picked for one household then another household opens on the chart of net income', async () => {
+    // Given
+    const { showSource } = renderBreakdowns('earnings-variation');
+    await pickOnEarningsVariation('Chart SNAP');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Earnings variation')).toHaveAttribute(
+        'data-charted-variable',
+        'snap'
+      )
+    );
+
+    // When
+    showSource({ ...V2_SOURCE, householdId: ANOTHER_STORED_HOUSEHOLD_ID });
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByLabelText('Earnings variation')).toHaveAttribute(
+        'data-charted-variable',
+        'the page default'
+      )
     );
   });
 
