@@ -3,16 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdBreakdowns, {
-  type HouseholdBreakdownSource,
   type HouseholdBreakdownView,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import {
-  BASELINE_POLICY_ID,
-  CREATED_HOUSEHOLD_ID,
-  REFORM_POLICY_ID,
-} from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
-import { reviewMetadata, reviewOutput } from '@/tests/fixtures/spm/spmReviewMocks';
+  policyRecordWithoutParameters,
+  SPM_REVIEW_BREAKDOWN_SOURCE,
+  variationWithSPMReceipt,
+} from '@/tests/fixtures/components/flagship/report/householdBreakdownsSPMMocks';
+import { reviewMetadata } from '@/tests/fixtures/spm/spmReviewMocks';
 
 /**
  * App v3's Household tab hides the SPM methodology footnote under its
@@ -60,22 +58,11 @@ vi.mock('recharts', async () => {
   };
 });
 
-const SOURCE: HouseholdBreakdownSource = {
-  countryId: 'us',
-  year: SPM_TEST_YEAR,
-  householdId: String(CREATED_HOUSEHOLD_ID),
-  baselinePolicyId: BASELINE_POLICY_ID,
-  reformPolicyId: REFORM_POLICY_ID,
-  baseline: reviewOutput('baseline').householdData,
-  reform: reviewOutput('reform').householdData,
-  gains: true,
-};
-
 function renderBreakdowns(view: HouseholdBreakdownView) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <HouseholdBreakdowns view={view} source={SOURCE} />
+      <HouseholdBreakdowns view={view} source={SPM_REVIEW_BREAKDOWN_SOURCE} />
     </QueryClientProvider>
   );
 }
@@ -86,18 +73,10 @@ const variationMethodology = () =>
 describe('HouseholdBreakdowns SPM methodology', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) => ({
-      id: policyId,
-      country_id: 'us',
-      api_version: '1',
-      policy_json: {},
-      label: null,
-    }));
-    mockUseHouseholdVariation.mockImplementation(({ policyId }: { policyId: string }) => ({
-      data: reviewOutput(policyId === BASELINE_POLICY_ID ? 'baseline' : 'reform', true),
-      isLoading: false,
-      error: null,
-    }));
+    mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) =>
+      policyRecordWithoutParameters(policyId)
+    );
+    mockUseHouseholdVariation.mockImplementation(variationWithSPMReceipt);
   });
 
   test('given a variation calculated with SPM settings then the earnings variation shows no SPM methodology', async () => {

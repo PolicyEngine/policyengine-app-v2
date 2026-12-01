@@ -189,8 +189,7 @@ function renderSection({
   region,
   countryId = 'us',
   added = true,
-  reformPolicyId = REFORM_POLICY_ID,
-}: { region?: string; countryId?: string; added?: boolean; reformPolicyId?: string } = {}) {
+}: { region?: string; countryId?: string; added?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -199,7 +198,7 @@ function renderSection({
         year={HOUSEHOLD_YEAR}
         region={region}
         baselinePolicyId={BASELINE_POLICY_ID}
-        reformPolicyId={reformPolicyId}
+        reformPolicyId={REFORM_POLICY_ID}
       />
     </QueryClientProvider>
   );

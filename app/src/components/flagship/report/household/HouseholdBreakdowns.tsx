@@ -261,8 +261,8 @@ export default function HouseholdBreakdowns({
       reform,
       simulations,
       policies: policyQuery.policies,
-      // App v3 leaves the SPM methodology footnote to app v2's report: the
-      // household's inputs already show the thresholds it uses.
+      // App v3 doesn't show the SPM methodology footnote; app v2's household
+      // report does.
       hideSpmFootnote: true,
       renderLoading: () => (
         <RunProgress
