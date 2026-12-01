@@ -50,11 +50,6 @@ export interface FlagshipReportRecord {
    * the v2 routes or migrated from v1. Absent on a v1 record.
    */
   reportId?: string | null;
-  /**
-   * The v2 budget-window report of the same comparison, when this browser
-   * keeps the record (an account row has no field for it).
-   */
-  budgetWindowReportId?: string | null;
   title: string | null;
   sourceNote: string | null;
   provisions: RunReportProvision[];
@@ -89,7 +84,10 @@ export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 
  * account row reads it from its v1 report.
  */
 export type FlagshipReportUpdates = Partial<
-  Pick<FlagshipReportRecord, 'apiReportId' | 'reportId' | 'provisions' | 'year'>
+  Pick<
+    FlagshipReportRecord,
+    'apiReportId' | 'reportId' | 'provisions' | 'year' | 'budgetWindowYears'
+  >
 >;
 
 /** Newest first. */
@@ -106,11 +104,6 @@ export interface FlagshipReportStore {
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at a v2 report, when this session has one. */
   findByReportId: (reportId: string) => Promise<FlagshipReportRecord | null>;
-  /**
-   * Keeps the budget-window report found for a record, where the store
-   * can (this browser's records).
-   */
-  saveBudgetWindowReport?: (id: string, budgetWindowReportId: string) => Promise<void>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
   /**
@@ -387,11 +380,12 @@ function onlyV1Report(item: UserReportItem): UserReportItem {
 
 /**
  * Flagship report records as the account's `/v2/user-reports` rows on the
- * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 economy report
- * (`report_id`). Rows saved before the switch that name only a v1 report
+ * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 report
+ * (`report_id`): an economy report, or for a report with a budget window
+ * the budget-window report, with the window's size (`budget_window_years`).
+ * Rows saved before the switch that name only a v1 report
  * (`legacy_report_id`) are listed and open too, until the one-time
- * migration links them to v2 reports. A row has no field for the budget
- * window's own report: the report page finds or submits it.
+ * migration links them to v2 reports.
  */
 export class ApiV2FlagshipReportStore implements FlagshipReportStore {
   private readonly routes: AccountAssociationRoutes<UserReportItem>;
@@ -481,6 +475,10 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     if (updates.provisions !== undefined) {
       body.provisions = provisionsToWire(updates.provisions);
+    }
+    // API v2 refuses a row whose window size is not the named report's.
+    if (updates.budgetWindowYears !== undefined) {
+      body.budget_window_years = updates.budgetWindowYears;
     }
     return recordFromItem(await this.routes.patch(id, body));
   }
@@ -580,15 +578,6 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   async findByReportId(reportId: string): Promise<FlagshipReportRecord | null> {
     return this.findStored('reportId', reportId)?.record ?? null;
-  }
-
-  async saveBudgetWindowReport(id: string, budgetWindowReportId: string): Promise<void> {
-    const found = this.findStored('id', id);
-    if (!found) {
-      return;
-    }
-    found.entries[found.index] = stampReportRecord({ ...found.record, budgetWindowReportId });
-    this.write(found.entries);
   }
 
   async saveValidation(

@@ -5,7 +5,8 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
-import { comparisonReports, forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -225,52 +226,102 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
   });
 
-  test('given a budget window then its report is submitted with the run and kept with the comparison', async () => {
+  test('given a report built again that its page pinned to an earlier run then the page will read the run this one started', async () => {
+    // Given
+    stubRunRoutes();
+    const earlierRunId = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
+    sessionShownRuns.set(V2_ECONOMY_REPORT_ID, { [V2_ECONOMY_REPORT_ID]: earlierRunId });
+    sessionPageReruns.set(V2_ECONOMY_REPORT_ID, {
+      kind: 'failed',
+      message: 'The worker was lost.',
+      force: false,
+    });
+
+    // When
+    await runFlagshipReport({ ...baseArgs, v2: v2Context() });
+
+    // Then
+    expect(sessionShownRuns.get(V2_ECONOMY_REPORT_ID)).toEqual({
+      [V2_ECONOMY_REPORT_ID]: v2RunningEconomyReport().run!.id,
+    });
+    expect(sessionPageReruns.get(V2_ECONOMY_REPORT_ID)).toBeUndefined();
+  });
+
+  test('given a budget window then only its budget-window report is submitted, and the record names it', async () => {
     // Given
     const fetchStub = stubRunRoutes();
 
     // When
-    await runFlagshipReport({ ...baseArgs, region: 'state/ca', windowYears: 10, v2: v2Context() });
+    const link = await runFlagshipReport({
+      ...baseArgs,
+      region: 'state/ca',
+      windowYears: 10,
+      v2: v2Context(),
+    });
 
     // Then
-    const bodies = await bodiesTo(fetchStub, '/v2/reports');
-    expect(bodies.find((body) => body.kind === 'budget_window')).toEqual({
-      kind: 'budget_window',
-      country_id: 'us',
-      year: 2026,
-      budget_window_size: 10,
-      region_code: 'state/ca',
-      baseline: {},
-      reform: { policy_id: V2_REFORM_POLICY_ID },
-    });
-    const comparison = {
-      countryId: 'us',
-      regionCode: 'state/ca',
-      baselinePolicyId: null,
-      reformPolicyId: V2_REFORM_POLICY_ID,
-    };
-    expect(comparisonReports.budgetWindow(comparison, { startYear: 2026, windowSize: 10 })).toBe(
+    expect(await bodiesTo(fetchStub, '/v2/reports')).toEqual([
+      {
+        kind: 'budget_window',
+        country_id: 'us',
+        year: 2026,
+        budget_window_size: 10,
+        region_code: 'state/ca',
+        baseline: {},
+        reform: { policy_id: V2_REFORM_POLICY_ID },
+      },
+    ]);
+    expect(link).toBe(V2_BUDGET_WINDOW_REPORT_ID);
+    const record = await new LocalStorageFlagshipReportStore().findByReportId(
       V2_BUDGET_WINDOW_REPORT_ID
     );
-    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
     expect(record).toMatchObject({
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      year: '2026',
       budgetWindowYears: 10,
-      budgetWindowReportId: V2_BUDGET_WINDOW_REPORT_ID,
     });
   });
 
-  test('given the budget window cannot be submitted then the run still opens its report', async () => {
+  test('given a budget window with accounts then the row names the budget-window report with its window size', async () => {
     // Given
-    stubRunRoutes({ budgetWindow: () => jsonResponse(v2ErrorBody('Unavailable'), 503) });
+    stubRunRoutes();
+    const store = accountStore();
 
     // When
-    const link = await runFlagshipReport({ ...baseArgs, windowYears: 10, v2: v2Context() });
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      accountReportStore: store,
+      v2: v2Context(),
+    });
 
     // Then
-    expect(link).toBe(V2_ECONOMY_REPORT_ID);
-    const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
-    expect(record?.budgetWindowYears).toBe(10);
-    expect(record?.budgetWindowReportId).toBeUndefined();
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        apiReportId: null,
+        reportId: V2_BUDGET_WINDOW_REPORT_ID,
+        budgetWindowYears: 10,
+      })
+    );
+  });
+
+  test('given the budget-window report is refused then the run fails and saves nothing', async () => {
+    // Given
+    stubRunRoutes({ budgetWindow: () => jsonResponse(v2ErrorBody('No such region'), 422) });
+    const store = accountStore();
+
+    // When
+    const run = runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      accountReportStore: store,
+      v2: v2Context(),
+    });
+
+    // Then
+    await expect(run).rejects.toMatchObject({ status: 422 });
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   test('given the economy report is refused then the run fails and saves nothing', async () => {
@@ -431,6 +482,58 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
         provisions: [PROVISION],
         year: '2026',
       })
+    );
+  });
+
+  test("given a saved row moved onto a shorter budget window then the row is repointed with that window's size", async () => {
+    // Given: the window the row kept is shortened to the years the model covers
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 6,
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({ reportId: V2_BUDGET_WINDOW_REPORT_ID, budgetWindowYears: 6 })
+    );
+  });
+
+  test('given a saved row moved onto a single year then the row is repointed with no window', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 1,
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID, budgetWindowYears: null })
     );
   });
 

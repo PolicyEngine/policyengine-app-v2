@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
+import { RerunNamedRunError, rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
 import {
   budgetWindowResponse,
   economyReportState,
@@ -87,9 +87,22 @@ export type ReportRerunState =
       detail?: string;
       /** When its run started (epoch ms). */
       startedAt?: number;
+      /** Each report's new run, by report ID, once API v2 has answered which. */
+      runs?: Record<string, string>;
     }
   /** One of its runs failed, or could not start; the earlier results stay. */
   | { status: 'failed'; force: boolean; message: string };
+
+/** What the page knows of runs it follows that a re-run of its own did not start. */
+export interface FollowOptions {
+  /** Each report as read by its run, by report ID, which seeds its read. */
+  reports?: Record<string, V2ReportItem>;
+  /** The versions the runs calculate on. */
+  versions?: V2PackageVersions;
+  force?: boolean;
+  /** When the runs started (epoch ms); else from the reports' runs. */
+  startedAt?: number;
+}
 
 /** When a run started, for the progress clock: a joined run's own start, not the request's. */
 function runStart(run: { started_at: string | null; created_at: string } | null): number {
@@ -101,15 +114,17 @@ interface PendingRerun {
   force: boolean;
   /** Each report's new run, by report ID. */
   runs: Record<string, string>;
-  versions: V2PackageVersions;
+  /** The versions they calculate on; unknown when no answer gave them and the page read none. */
+  versions: V2PackageVersions | undefined;
   startedAt: number;
 }
 
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
-   * Every API v2 report the page shows: the first year's economy
-   * report, its budget window's report and each other year opened.
+   * The API v2 reports the page shows, which it runs again together. A
+   * report page passes its one report: an economy report, or a budget
+   * window (whose years are its own).
    */
   reportIds: readonly string[];
   /**
@@ -119,9 +134,24 @@ export interface UseV2PageRerunInput {
   currentVersions: V2PackageVersions | undefined;
   /**
    * Told, once every new run has succeeded, each report's new run and the
-   * report read by it, both by report ID.
+   * report read by it, both by report ID, and how the re-run was run.
    */
-  onRerunSucceeded: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
+  onRerunSucceeded: (
+    runs: Record<string, string>,
+    reports: Record<string, V2ReportItem>,
+    rerun: { force: boolean; startedAt: number }
+  ) => void;
+  /**
+   * Told when API v2 has answered a re-run's requests with their runs, and
+   * when a request is refused: so the page can keep them for the session,
+   * even when it closed while the requests were answered.
+   */
+  onRerunStarted?: (started: {
+    runs: Record<string, string>;
+    force: boolean;
+    startedAt: number;
+  }) => void;
+  onRerunRefused?: (refused: { force: boolean; message: string }) => void;
   pollIntervalMs?: number;
 }
 
@@ -141,6 +171,8 @@ export function useV2PageRerun({
   reportIds,
   currentVersions,
   onRerunSucceeded,
+  onRerunStarted,
+  onRerunRefused,
   pollIntervalMs = RERUN_POLL_MS,
 }: UseV2PageRerunInput): {
   state: ReportRerunState;
@@ -150,7 +182,7 @@ export function useV2PageRerun({
    * report read by its run: the reader's own newest run, still calculating
    * when the page opens.
    */
-  follow: (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => void;
+  follow: (runs: Record<string, string>, options: FollowOptions) => void;
 } {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
@@ -159,6 +191,10 @@ export function useV2PageRerun({
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
   succeeded.current = onRerunSucceeded;
+  const started = useRef(onRerunStarted);
+  started.current = onRerunStarted;
+  const refused = useRef(onRerunRefused);
+  refused.current = onRerunRefused;
   // One re-run at a time: a second call while one starts or calculates
   // would post again, and its outcome could outrank the first's.
   const inFlight = useRef(false);
@@ -183,16 +219,32 @@ export function useV2PageRerun({
       setPending(null);
       setStarting({ force });
       try {
-        const answers = await Promise.all(
+        const settled = await Promise.allSettled(
           reportIds.map((reportId) => rerunV2Report(countryId, reportId, { force }, client))
         );
+        // A refusal that names no run fails the re-run; one that names a
+        // run (under way, or started but not answered) is followed.
+        const refusal = settled.find(
+          (outcome): outcome is PromiseRejectedResult =>
+            outcome.status === 'rejected' && !(outcome.reason instanceof RerunNamedRunError)
+        );
+        if (refusal) {
+          throw refusal.reason;
+        }
         const runs: Record<string, string> = {};
-        answers.forEach((answer, index) => {
+        let firstAnswer: Awaited<ReturnType<typeof rerunV2Report>> | undefined;
+        settled.forEach((outcome, index) => {
+          const reportId = reportIds[index];
+          if (outcome.status === 'rejected') {
+            runs[reportId] = (outcome.reason as RerunNamedRunError).runId;
+            return;
+          }
+          const answer = outcome.value;
           if (!answer.run) {
             throw new Error('API v2 answered the re-run without naming its run.');
           }
-          const reportId = reportIds[index];
           runs[reportId] = answer.run.id;
+          firstAnswer = firstAnswer ?? answer;
           // The answer is the report read by its new run, under the key the
           // page reads it by once it switches: no need to read it again.
           queryClient.setQueryData(
@@ -200,33 +252,38 @@ export function useV2PageRerun({
             answer
           );
         });
+        const startedAt = firstAnswer ? runStart(firstAnswer.run) : Date.now();
         setPending({
           force,
           runs,
-          versions: answers[0].current_versions,
-          startedAt: runStart(answers[0].run),
+          versions: firstAnswer?.current_versions ?? currentVersions,
+          startedAt,
         });
+        started.current?.({ runs, force, startedAt });
         refreshRunLists(reportIds);
       } catch (error) {
         inFlight.current = false;
         // Some requests may have started runs before one was refused.
         refreshRunLists(reportIds);
-        setFailure({
-          force,
-          message: error instanceof Error ? error.message : 'The re-run could not start.',
-        });
+        const message = error instanceof Error ? error.message : 'The re-run could not start.';
+        setFailure({ force, message });
+        refused.current?.({ force, message });
         throw error;
       } finally {
         setStarting(null);
       }
     },
-    [reportIds, countryId, client, queryClient, refreshRunLists]
+    [reportIds, countryId, client, queryClient, refreshRunLists, currentVersions]
   );
 
   const follow = useCallback(
-    (runs: Record<string, string>, reports: Record<string, V2ReportItem>) => {
+    (
+      runs: Record<string, string>,
+      { reports = {}, versions, force = false, startedAt }: FollowOptions
+    ) => {
       const [firstReport] = Object.values(reports);
-      if (inFlight.current || !firstReport) {
+      const followedVersions = versions ?? firstReport?.current_versions;
+      if (inFlight.current || Object.keys(runs).length === 0 || !followedVersions) {
         return;
       }
       inFlight.current = true;
@@ -238,10 +295,10 @@ export function useV2PageRerun({
       }
       setFailure(null);
       setPending({
-        force: false,
+        force,
         runs,
-        versions: firstReport.current_versions,
-        startedAt: runStart(firstReport.run),
+        versions: followedVersions,
+        startedAt: startedAt ?? (firstReport ? runStart(firstReport.run) : Date.now()),
       });
     },
     [countryId, queryClient]
@@ -295,7 +352,10 @@ export function useV2PageRerun({
       inFlight.current = false;
       setPending(null);
       refreshRunLists(Object.keys(pending.runs));
-      succeeded.current(pending.runs, reports);
+      succeeded.current(pending.runs, reports, {
+        force: pending.force,
+        startedAt: pending.startedAt,
+      });
     }
     // The reads it hands on are this render's: the effect runs when
     // allSucceeded turns true, and only once, since it clears pending.
@@ -315,6 +375,7 @@ export function useV2PageRerun({
               versions: pending.versions,
               detail,
               startedAt: pending.startedAt,
+              runs: pending.runs,
             }
           : starting
             ? { status: 'running', force: starting.force, versions: currentVersions }

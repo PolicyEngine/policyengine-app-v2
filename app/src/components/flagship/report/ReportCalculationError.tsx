@@ -23,13 +23,18 @@ export default function ReportCalculationError({
   scope?: string;
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
   onEdit?: () => void;
-  /** What "Try again" does, such as running the report again; absent, it reloads the page. */
-  onRetry?: () => void;
+  /**
+   * Calculates the report again (on an API v2 report page, its re-run),
+   * for a failure that trying again may fix. Absent, trying again reloads
+   * the page.
+   */
+  onRetry?: () => unknown;
 }) {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const [copied, setCopied] = useState(false);
   const summary = describeCalculationError(message, scope);
+  const retry = summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined;
 
   const copyReference = async () => {
     if (!summary.reference) {
@@ -47,10 +52,10 @@ export default function ReportCalculationError({
     <ErrorState
       title={summary.title}
       description={summary.body}
-      onRetry={summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined}
+      onRetry={retry}
       actions={
         <Button
-          variant={summary.retryable ? 'outline' : 'default'}
+          variant={retry ? 'outline' : 'default'}
           onClick={() => {
             onEdit?.();
             nav.push(`/${countryId}/build`);

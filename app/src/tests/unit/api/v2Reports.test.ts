@@ -3,6 +3,7 @@ import {
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
+  fetchV2WindowYear,
   listV2Reports,
   policyChoice,
   simulationPolicyId,
@@ -18,6 +19,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
   V2_ECONOMY_REPORT_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_REGION,
@@ -213,6 +215,47 @@ describe('fetchV2Report', () => {
 
     // Then
     expect(report.kind).toBe('budget_window');
+  });
+});
+
+describe('fetchV2WindowYear', () => {
+  test("given a year of a budget window then it reads that year at the window's run, as an economy report", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(v2EconomyReport({ id: V2_BUDGET_WINDOW_REPORT_ID, year: 2027 }))
+        ),
+    });
+
+    // When
+    const year = await fetchV2WindowYear(
+      'us',
+      V2_BUDGET_WINDOW_REPORT_ID,
+      2027,
+      V2_BUDGET_WINDOW_RUN_ID
+    );
+
+    // Then
+    expect(year).toMatchObject({ kind: 'economy', year: 2027 });
+    const [read] = requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID));
+    expect(read.searchParams.get('year')).toBe('2027');
+    expect(read.searchParams.get('run_id')).toBe(V2_BUDGET_WINDOW_RUN_ID);
+    expect(read.searchParams.get('country_id')).toBe('us');
+  });
+
+  test('given a year answered as a budget window then it fails', async () => {
+    // Given
+    stubPublicApiFetch({
+      [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2BudgetWindowReport())),
+    });
+
+    // When
+    const read = fetchV2WindowYear('us', V2_BUDGET_WINDOW_REPORT_ID, 2027, V2_BUDGET_WINDOW_RUN_ID);
+
+    // Then
+    await expect(read).rejects.toThrow(/not of the economy kind/);
   });
 });
 

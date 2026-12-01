@@ -18,9 +18,9 @@ import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Repor
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import { comparisonReports } from '@/libs/flagship/comparisonReports';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { sessionPageReruns, sessionShownRuns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -636,11 +636,10 @@ async function v2CustomBaseline(
  * is compared with) become `/v2/policies` policies of the loaded catalog
  * version; API v2 deduplicates identical ones. The report is a v2
  * economy report for the year, in the region the catalog names by its
- * code, and a budget window asked for with the run is a budget-window
- * report of the same comparison, submitted after it. The window's
- * submission is best effort, as on v1: the report's section submits it
- * when the run could not. Then exactly one record names the economy
- * report, as on v1. Answers the report's link.
+ * code; with a budget window it is a budget-window report of the same
+ * comparison instead, which calculates every year of the window in full,
+ * the first included. Then exactly one record names that report, as on
+ * v1, with the window's size. Answers the report's link.
  */
 async function runV2FlagshipReport(
   {
@@ -686,20 +685,18 @@ async function runV2FlagshipReport(
     baselinePolicyId,
     reformPolicyId,
   };
-  const economyReport = await submitV2EconomyReport({ ...compared, year });
-  comparisonReports.rememberYear(compared, year, economyReport.id);
   const budgetWindow =
     windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;
-  let budgetWindowReportId: string | undefined;
-  if (budgetWindow) {
-    try {
-      budgetWindowReportId = (await submitV2BudgetWindowReport({ ...compared, ...budgetWindow }))
-        .id;
-      comparisonReports.rememberBudgetWindow(compared, budgetWindow, budgetWindowReportId);
-    } catch {
-      // The report's budget-window section submits it, and shows any error there.
-    }
+  const report = budgetWindow
+    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
+    : await submitV2EconomyReport({ ...compared, year });
+  // A report built again ends on the same report: its page reads the run
+  // this submission started (or joined), not one it showed earlier in the
+  // session, and drops the re-run it kept.
+  if (report.run) {
+    sessionShownRuns.set(report.id, { [report.id]: report.run.id });
   }
+  sessionPageReruns.forget(report.id);
 
   const meta: FlagshipReportMeta = {
     title,
@@ -719,9 +716,7 @@ async function runV2FlagshipReport(
   const record = {
     countryId,
     apiReportId: null,
-    reportId: economyReport.id,
-    // Kept by this browser's record; an account row has no field for it.
-    ...(budgetWindowReportId && { budgetWindowReportId }),
+    reportId: report.id,
     title: title || null,
     sourceNote: sourceNote || null,
     provisions,
@@ -732,14 +727,16 @@ async function runV2FlagshipReport(
   };
 
   // A saved report moved onto this run (a transfer) keeps its record and
-  // its account link, now naming the v2 report and no v1 report.
+  // its account link, now naming the v2 report and no v1 report, with
+  // this run's window (shortened to the years the model covers, or none).
   const repointed = {
     apiReportId: null,
-    reportId: economyReport.id,
+    reportId: report.id,
     provisions,
     year: String(year),
+    budgetWindowYears: budgetWindow?.windowSize ?? null,
   };
-  let link = economyReport.id;
+  let link = report.id;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
     link = savedReportId
