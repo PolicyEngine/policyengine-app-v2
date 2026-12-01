@@ -111,6 +111,10 @@ function isShareId(value: unknown): value is string | number {
   return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
 }
 
+function isShareLabel(value: unknown): boolean {
+  return value == null || typeof value === 'string';
+}
+
 function isValidAssociationArray(
   arr: unknown,
   idField: string,
@@ -125,7 +129,10 @@ function isValidAssociationArray(
     }
     const obj = item as Record<string, unknown>;
     return (
-      isShareId(obj[idField]) && isCountryId(obj.countryId) && (additionalValidator?.(obj) ?? true)
+      isShareId(obj[idField]) &&
+      isCountryId(obj.countryId) &&
+      isShareLabel(obj.label) &&
+      (additionalValidator?.(obj) ?? true)
     );
   });
 }
@@ -147,6 +154,10 @@ export function isValidShareData(data: unknown): data is ShareDataPayload {
     return false;
   }
   const userReport = obj.userReport as Record<string, unknown>;
+  if (!isShareLabel(userReport.label)) {
+    console.error('[isValidShareData] userReport.label is invalid');
+    return false;
+  }
   if (!isShareId(userReport.reportId)) {
     console.error(
       '[isValidShareData] userReport.reportId is not a string or number:',

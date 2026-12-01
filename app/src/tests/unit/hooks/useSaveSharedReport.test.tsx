@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageReportStore } from '@/api/reportAssociation';
 import { useSaveSharedReport } from '@/hooks/useSaveSharedReport';
 import {
   createMockMutation,
@@ -166,24 +167,48 @@ describe('useSaveSharedReport', () => {
     expect(result.current.saveResult).toBe('already_saved');
   });
 
-  test('given a different report under the generated key then saving rejects the collision', async () => {
-    mockReportStore.findByUserReportId.mockResolvedValue({
-      ...MOCK_EXISTING_USER_REPORT,
-      countryId: 'uk',
-    });
-    const { result } = renderHook(() => useSaveSharedReport(), {
-      wrapper: createWrapper(createMockStore()),
-    });
-    const shareData = {
-      ...MOCK_SAVE_SHARE_DATA,
-      userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
-    };
+  test.each([true, false])(
+    'given an explicit ID collides with an empty-ID share then rejects the second save (empty first: %s)',
+    async (emptyFirst) => {
+      const { countryId, reportId } = MOCK_SAVE_SHARE_DATA.userReport;
+      const id = `shared-${countryId}-${reportId}`;
+      const emptyShare = {
+        ...MOCK_SAVE_SHARE_DATA,
+        userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
+      };
+      const explicitShare = {
+        ...MOCK_SAVE_SHARE_DATA,
+        userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id, reportId: '456' },
+      };
+      const [first, second] = emptyFirst
+        ? [emptyShare, explicitShare]
+        : [explicitShare, emptyShare];
+      const store = new LocalStorageReportStore();
+      mockReportStore.findByUserReportId.mockImplementation(store.findByUserReportId.bind(store));
+      mockCreateReport.mutateAsync.mockImplementation(store.createWithId.bind(store));
+      const { result } = renderHook(() => useSaveSharedReport(), {
+        wrapper: createWrapper(createMockStore()),
+      });
 
-    await expect(result.current.saveSharedReport(shareData)).rejects.toThrow(
-      'A different saved report already uses this ID.'
-    );
-    expect(mockCreateReport.mutateAsync).not.toHaveBeenCalled();
-  });
+      try {
+        await act(async () => {
+          expect(await result.current.saveSharedReport(first)).toMatchObject({
+            id,
+            reportId: first.userReport.reportId,
+          });
+          await expect(result.current.saveSharedReport(second)).rejects.toThrow(
+            'A different saved report already uses this ID.'
+          );
+        });
+        expect(mockCreateReport.mutateAsync).toHaveBeenCalledTimes(1);
+        expect(await store.findByUser('anonymous', countryId)).toEqual([
+          expect.objectContaining({ id, reportId: first.userReport.reportId }),
+        ]);
+      } finally {
+        window.localStorage.removeItem('user-report-associations');
+      }
+    }
+  );
 
   test('given existing report then returns already_saved without creating duplicates', async () => {
     // Given

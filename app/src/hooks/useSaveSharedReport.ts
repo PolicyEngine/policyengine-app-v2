@@ -70,11 +70,7 @@ export function useSaveSharedReport() {
     const userReportId = associationId || `shared-${countryId}-${reportId}`;
     const findExistingReport = async () => {
       const existing = await reportStore.findByUserReportId(userReportId);
-      if (
-        !associationId &&
-        existing &&
-        (existing.countryId !== countryId || existing.reportId !== reportId)
-      ) {
+      if (existing && (existing.countryId !== countryId || existing.reportId !== reportId)) {
         throw new Error('A different saved report already uses this ID.');
       }
       return existing;

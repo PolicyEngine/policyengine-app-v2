@@ -290,6 +290,38 @@ describe('share link properties', () => {
     );
   });
 
+  test.each([
+    'userReport',
+    'userSimulations',
+    'userPolicies',
+    'userHouseholds',
+    'userGeographies',
+  ] as const)('rejects an object-valued label in %s', (field) => {
+    const data = {
+      ...VALID_HOUSEHOLD_SHARE_DATA,
+      userGeographies: VALID_SHARE_DATA.userGeographies,
+    };
+    const invalid = {
+      ...data,
+      [field]:
+        field === 'userReport'
+          ? { ...data.userReport, label: {} }
+          : data[field].map((record) => ({ ...record, label: {} })),
+    };
+
+    expect(isValidShareData(invalid)).toBe(false);
+    expect(decodeShareData(jsonToken(invalid))).toBeNull();
+  });
+
+  test('reads a legacy report with null for its absent label', () => {
+    const data = {
+      ...emptyShareData,
+      userReport: { ...emptyShareData.userReport, label: null },
+    };
+
+    expect(decodeShareData(jsonToken(data))).toStrictEqual(data);
+  });
+
   test('resolves the report ID from one path segment and round-trips the share query', () => {
     fc.assert(
       fc.property(shareData(pathId), (data) => {
