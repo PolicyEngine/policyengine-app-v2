@@ -20,7 +20,9 @@ import {
 import {
   ASSOCIATION_IDS,
   errorResponse,
+  itemResponse,
   pageResponse,
+  reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -172,6 +174,47 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
   });
 
+  test('given a saved report with no current run then it says the saved report has no results yet, not that no model version calculated it', async () => {
+    // Given: a report migrated from API v1, which calculated it there
+    stubSavedReport(null);
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText('This saved report has no results yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/on this or any earlier model version/)).not.toBeInTheDocument();
+  });
+
+  test('given its owner opens a saved report with no current run then no validation snapshot is saved to it', async () => {
+    // Given: the reader's own row, with no current run and no snapshot
+    const ownRow = reportItem({
+      report_id: V2_ECONOMY_REPORT_ID,
+      current_run_id: null,
+      legacy_report_id: null,
+    });
+    const rowPatches: unknown[] = [];
+    stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(null),
+      [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: async (_url, request) => {
+        if (request.method === 'PATCH') {
+          const body = await request.clone().json();
+          rowPatches.push(body);
+          return itemResponse({ ...ownRow, ...body });
+        }
+        return itemResponse(ownRow);
+      },
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then: nothing is shown to validate, so the row is not changed
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    expect(rowPatches).toEqual([]);
+  });
+
   test("given a saved report with no current run then it says it has not been calculated and shows no run's results", async () => {
     // Given: a report migrated from API v1, not run since, which another reader has run
     const fetchStub = stubSavedReport(null);
@@ -192,7 +235,12 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
  * its current run, and the report itself with a succeeded run.
  */
 function stubSavedReport(currentRunId: string | null) {
-  return stubPublicApiFetch({
+  return stubPublicApiFetch(stubbedSavedReportRoutes(currentRunId));
+}
+
+/** The routes stubSavedReport answers, for a test that answers one of them its own way. */
+function stubbedSavedReportRoutes(currentRunId: string | null) {
+  return {
     ...V2_REPORT_PAGE_ROUTES,
     [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
       jsonResponse(
@@ -207,7 +255,7 @@ function stubSavedReport(currentRunId: string | null) {
     [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     [SAVED_REPORTS_PATH]: () => pageResponse([]),
     [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: () => errorResponse(404, 'Not found'),
-  });
+  };
 }
 
 /** The runs the report was read at, each once. */

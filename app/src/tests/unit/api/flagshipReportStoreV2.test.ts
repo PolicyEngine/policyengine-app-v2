@@ -246,27 +246,23 @@ describe('ApiV2FlagshipReportStore', () => {
     });
   });
 
-  test('given a v2 report ID then findByReportId finds the row naming it', async () => {
-    // Given
+  test('given a v2 report ID then findByReportId finds no row by it, and asks nothing', async () => {
+    // Given: a row naming the report, and one showing the run asked for
     const { fetchMock, context } = createTestApiContext();
     fetchMock.mockResolvedValue(
       pageResponse([
-        reportItem({ id: '77777777-7777-4777-8777-777777777777' }),
-        v2ReportRow({
-          report_id: V2_SECOND_YEAR_REPORT_ID,
-          id: '88888888-8888-4888-8888-888888888888',
-        }),
-        v2ReportRow(),
+        v2ReportRow({ id: '88888888-8888-4888-8888-888888888888' }),
+        v2ReportRow({ current_run_id: V2_REPORT_RUN_ID }),
       ])
     );
     const store = new ApiV2FlagshipReportStore(context);
 
     // When
-    const record = await store.findByReportId(V2_ECONOMY_REPORT_ID);
+    const record = await store.findByReportId(V2_ECONOMY_REPORT_ID, V2_REPORT_RUN_ID);
 
-    // Then
-    expect(record?.id).toBe(ASSOCIATION_IDS.REPORT);
-    expect(fetchCall(fetchMock).path).toBe('/v2/user-reports');
+    // Then: a saved report is found only by its own ID, never by its report
+    expect(record).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('given a v1 report number then findByApiReportId asks for the row holding it', async () => {
