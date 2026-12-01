@@ -1,5 +1,5 @@
 import { colors, typography } from '@/designTokens';
-import { reliefColor } from '@/libs/flagship/explore/reliefScale';
+import { mapColor } from '@/libs/flagship/explore/mapScale';
 
 export interface SkylineRow {
   /** A state's two-letter code. */
@@ -68,7 +68,7 @@ export default function Skyline({ rows, caption, selected, hot, onHover, onSelec
                 padding: 0,
                 border: 0,
                 borderRadius: '2px 2px 0 0',
-                background: reliefColor(0.14 + 0.86 * row.position),
+                background: mapColor(0.14 + 0.86 * row.position),
                 opacity: selected && !marked ? 0.45 : 1,
                 outline: marked ? `2px solid ${colors.gray[900]}` : undefined,
                 outlineOffset: 1,

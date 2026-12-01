@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import MeasureSentence from '@/components/flagship/explore/MeasureSentence';
+import PlaceMap, { type MapRow } from '@/components/flagship/explore/PlaceMap';
 import PlaceMargin from '@/components/flagship/explore/PlaceMargin';
 import Skyline, { type SkylineRow } from '@/components/flagship/explore/Skyline';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
@@ -7,12 +8,14 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useExploreData, type MapShape } from '@/hooks/useExploreData';
+import { useExploreData, type DistrictShape, type MapShape } from '@/hooks/useExploreData';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useV3SearchFileInBackground } from '@/hooks/useV3SearchCatalog';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { isExploreEnabled } from '@/libs/featureFlags';
 import {
+  districtIdOf,
+  districtRegion,
   EXPLORE_YEAR,
   NATION_REGION,
   regionLevel,
@@ -27,11 +30,8 @@ import {
 import { draftForRegion } from '@/libs/flagship/explore/buildHandoff';
 import { exploreMetric } from '@/libs/flagship/explore/exploreMetrics';
 import { buildHref, exploreHref, readExploreView } from '@/libs/flagship/explore/exploreUrl';
+import { mapScale } from '@/libs/flagship/explore/mapScale';
 import type { ReformLever } from '@/libs/flagship/explore/reformLevers';
-import { reliefScale } from '@/libs/flagship/explore/reliefScale';
-
-// The model brings three.js with it, so it loads apart from the page.
-const ReliefModel = lazy(() => import('@/components/flagship/explore/ReliefModel'));
 
 const linkButton = {
   border: 0,
@@ -44,11 +44,11 @@ const linkButton = {
   textUnderlineOffset: 3,
 } as const;
 
-/** Wide enough for the margin column to stand beside the model. */
+/** Wide enough for the margin column to stand beside the map. */
 // The theme's `lg` breakpoint (75rem), so script and the `tw:lg:` classes agree.
 const WIDE_QUERY = '(min-width: 75rem)';
 const MARGIN_WIDTH = 348;
-/** The room the header takes over the model on a wide page; the model's labels keep out of it. */
+/** The room the header takes over the map on a wide page; the map and its labels keep out of it. */
 const HEADER_BOX = { width: 940, height: 110 };
 
 /** The region the page shows for a link: the place itself, else its state, else the nation. */
@@ -84,11 +84,11 @@ function valuesAt(file: BaselineFile, regions: string[], key: BaselineMetricKey)
 }
 
 /**
- * Explore: current law before any reform. A relief model of the United
- * States, where each state stands as tall as one measure (poverty,
- * income, inequality, taxes, benefits), with the place's figures and
- * the rules that change them, each a way into Build. The figures come
- * from one static file; nothing here starts a simulation.
+ * Explore: current law before any reform. A map of the United States,
+ * where each state is as dark as one measure (poverty, income,
+ * inequality, taxes, benefits), with the place's figures and the rules
+ * that change them, each a way into Build. The figures come from one
+ * static file; nothing here starts a simulation.
  */
 export default function ExplorePage() {
   const countryId = useCurrentCountry();
@@ -109,7 +109,7 @@ export default function ExplorePage() {
     }
   }, [countryId, nav]);
 
-  const { baseline, states } = useExploreData(countryId, EXPLORE_YEAR);
+  const { baseline, states, districts } = useExploreData(countryId, EXPLORE_YEAR);
   // Build's search file and variables load meanwhile, so Build opens ready.
   useV3SearchFileInBackground();
   useV3VariablesInBackground();
@@ -133,6 +133,7 @@ export default function ExplorePage() {
         <ExploreView
           file={baseline.data}
           stateShapes={states.data}
+          districtShapes={districts.data}
           metricKey={view.metric.key}
           region={shownRegion(baseline.data, view.region)}
           onNavigate={(next, replace) => {
@@ -165,55 +166,60 @@ export default function ExplorePage() {
   );
 }
 
-interface ModelAndSkylineProps {
+interface MapAndSkylineProps {
   shapes: MapShape[];
-  positions: Record<string, number>;
+  districtShapes?: DistrictShape[];
   skyline: SkylineRow[];
+  districtRows: MapRow[];
+  legend?: { low: string; high: string };
   selected: string | null;
+  selectedDistrict: string | null;
   wide: boolean;
   onSelect: (code: string | null) => void;
+  onSelectDistrict: (id: string) => void;
 }
 
 /**
- * The model and the row of states. The state under the pointer lives
+ * The map and the row of states. The state under the pointer lives
  * here, so a hover draws these two again and nothing else on the page.
  */
-function ModelAndSkyline({
+function MapAndSkyline({
   shapes,
-  positions,
+  districtShapes,
   skyline,
+  districtRows,
+  legend,
   selected,
+  selectedDistrict,
   wide,
   onSelect,
-}: ModelAndSkylineProps) {
+  onSelectDistrict,
+}: MapAndSkylineProps) {
   const [hot, setHot] = useState<string | null>(null);
-  const labels = useMemo(
-    () => skyline.map((row) => ({ code: row.code, name: row.name, value: row.value })),
-    [skyline]
-  );
 
   return (
     <>
-      <div className="tw:relative tw:h-[46vh] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
-        <Suspense fallback={null}>
-          <ReliefModel
-            shapes={shapes}
-            positions={positions}
-            flat={skyline.length === 0}
-            selected={selected}
-            hot={hot}
-            labels={labels}
-            clearRight={wide ? MARGIN_WIDTH : 0}
-            reserved={wide ? HEADER_BOX : undefined}
-            compact={!wide}
-            onHover={setHot}
-            onSelect={onSelect}
-          />
-        </Suspense>
+      <div className="tw:relative tw:h-[min(78vw,56vh)] tw:lg:absolute tw:lg:inset-0 tw:lg:h-auto">
+        <PlaceMap
+          states={shapes}
+          districts={districtShapes}
+          rows={skyline}
+          districtRows={districtRows}
+          selected={selected}
+          selectedDistrict={selectedDistrict}
+          hot={hot}
+          legend={legend}
+          clearRight={wide ? MARGIN_WIDTH : 0}
+          reserved={wide ? HEADER_BOX : undefined}
+          compact={!wide}
+          onHover={setHot}
+          onSelect={onSelect}
+          onSelectDistrict={onSelectDistrict}
+        />
       </div>
 
       {skyline.length > 0 && (
-        // The model carries the values as labels. The row of bars stays for a keyboard
+        // The map carries the values as labels. The row of bars stays for a keyboard
         // and a screen reader, and comes into view when one of its bars has the focus.
         <div
           className="tw:sr-only tw:focus-within:not-sr-only tw:focus-within:px-lg tw:lg:focus-within:absolute tw:lg:focus-within:bottom-lg tw:lg:focus-within:left-xl tw:lg:focus-within:z-10 tw:lg:focus-within:px-0"
@@ -236,6 +242,8 @@ function ModelAndSkyline({
 interface ExploreViewProps {
   file: BaselineFile;
   stateShapes: MapShape[];
+  /** Undefined until the district shapes load. */
+  districtShapes?: DistrictShape[];
   metricKey: BaselineMetricKey;
   /** "us", "state/oh" or "congressional_district/OH-09". */
   region: string;
@@ -248,6 +256,7 @@ interface ExploreViewProps {
 function ExploreView({
   file,
   stateShapes,
+  districtShapes,
   metricKey,
   region,
   onNavigate,
@@ -257,13 +266,13 @@ function ExploreView({
   const wide = useMediaQuery(WIDE_QUERY);
   const place = region;
   const level = regionLevel(place);
-  // The model stands on states: a district shows its state there.
+  // The view of the map follows the state: a district shows inside its state.
   const selected = stateCodeOf(place);
 
   // Every state's value, highest first, and the scale they share.
   const { ranked, scale } = useMemo(() => {
     const rows = valuesAt(file, regionsAt(file, 'state'), metric.key);
-    return { ranked: rows, scale: reliefScale(rows.map((row) => row.value)) };
+    return { ranked: rows, scale: mapScale(rows.map((row) => row.value)) };
   }, [file, metric.key]);
   // The districts of the chosen state, highest first.
   const districts = useMemo(
@@ -271,13 +280,6 @@ function ExploreView({
     [file, metric.key, selected]
   );
 
-  const positions = useMemo(
-    () =>
-      Object.fromEntries(
-        ranked.map((row) => [stateCodeOf(row.region) as string, scale.position(row.value)])
-      ),
-    [ranked, scale]
-  );
   const skyline: SkylineRow[] = useMemo(
     () =>
       ranked.map((row) => ({
@@ -286,6 +288,24 @@ function ExploreView({
         value: metric.format(row.value),
         position: scale.position(row.value),
       })),
+    [ranked, scale, metric]
+  );
+  // Every district on the states' scale, so a district's color reads against the states'.
+  const districtRows: MapRow[] = useMemo(
+    () =>
+      valuesAt(file, regionsAt(file, 'district'), metric.key).map((row) => ({
+        code: districtIdOf(row.region) as string,
+        name: row.name,
+        value: metric.format(row.value),
+        position: scale.position(row.value),
+      })),
+    [file, scale, metric]
+  );
+  const legend = useMemo(
+    () =>
+      ranked.length > 0
+        ? { low: metric.format(scale.low), high: metric.format(scale.high) }
+        : undefined,
     [ranked, scale, metric]
   );
 
@@ -308,6 +328,11 @@ function ExploreView({
   const selectState = (code: string | null) => {
     // The chosen state again goes back out to the nation; from a district, to the state.
     select(code && !(code === selected && level === 'state') ? stateRegion(code) : NATION_REGION);
+  };
+  const selectDistrict = (id: string) => {
+    // The chosen district again goes back out to its state.
+    const next = districtRegion(id);
+    select(next === place && selected ? stateRegion(selected) : next);
   };
 
   useEffect(() => {
@@ -403,7 +428,7 @@ function ExploreView({
           wide
             ? {
                 maxWidth: `min(920px, calc(100% - ${MARGIN_WIDTH + 80}px))`,
-                // A soft ground under the text, where the model can pass behind it.
+                // A soft ground under the text, where the map can pass behind it.
                 margin: `-${spacing.lg}`,
                 padding: spacing.lg,
                 borderRadius: spacing.radius.container,
@@ -415,13 +440,17 @@ function ExploreView({
         {statement}
       </div>
 
-      <ModelAndSkyline
+      <MapAndSkyline
         shapes={stateShapes}
-        positions={positions}
+        districtShapes={districtShapes}
         skyline={skyline}
+        districtRows={districtRows}
+        legend={legend}
         selected={selected}
+        selectedDistrict={districtIdOf(place)}
         wide={wide}
         onSelect={selectState}
+        onSelectDistrict={selectDistrict}
       />
 
       <div

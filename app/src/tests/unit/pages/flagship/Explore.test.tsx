@@ -9,15 +9,35 @@ import { BASELINE_FIXTURE } from '@/tests/fixtures/libs/flagship/explore/baselin
 const ready = <T,>(data: T) => ({ data, error: null, refetch: vi.fn() });
 
 vi.mock('@/hooks/useExploreData', () => ({
-  useExploreData: () => ({ baseline: ready(BASELINE_FIXTURE), states: ready([]) }),
+  useExploreData: () => ({
+    baseline: ready(BASELINE_FIXTURE),
+    states: ready([]),
+    districts: ready([]),
+  }),
 }));
 
-// The model draws with WebGL; its stand-in offers the same choice as a button.
-vi.mock('@/components/flagship/explore/ReliefModel', () => ({
-  default: ({ onSelect, flat }: { onSelect: (code: string | null) => void; flat: boolean }) => (
-    <button type="button" onClick={() => onSelect('OH')}>
-      {flat ? 'Model: flat' : 'Model: Ohio'}
-    </button>
+// The map draws on a canvas; its stand-in offers the same choices as buttons.
+vi.mock('@/components/flagship/explore/PlaceMap', () => ({
+  default: ({
+    onSelect,
+    onSelectDistrict,
+    rows,
+    legend,
+  }: {
+    onSelect: (code: string | null) => void;
+    onSelectDistrict: (id: string) => void;
+    rows: unknown[];
+    legend?: { low: string; high: string };
+  }) => (
+    <>
+      <button type="button" onClick={() => onSelect('OH')}>
+        {rows.length === 0 ? 'Map: no values' : 'Map: Ohio'}
+      </button>
+      <button type="button" onClick={() => onSelectDistrict('OH-09')}>
+        Map: OH-09
+      </button>
+      {legend && <output aria-label="Legend">{`${legend.low} to ${legend.high}`}</output>}
+    </>
   ),
 }));
 
@@ -71,11 +91,11 @@ describe('ExplorePage', () => {
     expect(screen.getByText(/placeholders, not model output/)).toBeInTheDocument();
   });
 
-  test('given a state picked on the model then the link and the heading name it, with no rank', async () => {
+  test('given a state picked on the map then the link and the heading name it, with no rank', async () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Model: Ohio' }));
+    await user.click(await screen.findByRole('button', { name: 'Map: Ohio' }));
 
     expect(
       screen.getByRole('heading', { name: /^In Ohio, 10.6% of people/, level: 1 })
@@ -83,6 +103,26 @@ describe('ExplorePage', () => {
     expect(screen.getByLabelText('Location')).toHaveTextContent('/us/explore?region=state/oh');
     expect(screen.getByText('10.6%', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.queryByText(/highest of 2 states/)).not.toBeInTheDocument();
+  });
+
+  test('given a district picked on the map then the page goes to it, and again goes back to the state', async () => {
+    const user = userEvent.setup();
+    renderPage('/us/explore?region=state/oh');
+
+    await user.click(await screen.findByRole('button', { name: 'Map: OH-09' }));
+    expect(screen.getByLabelText('Location')).toHaveTextContent(
+      '/us/explore?region=congressional_district/OH-09'
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Map: OH-09' }));
+    expect(screen.getByLabelText('Location')).toHaveTextContent('/us/explore?region=state/oh');
+  });
+
+  test('given the states then the map gets the two ends of the color scale', async () => {
+    renderPage();
+
+    // Ohio is the lowest state in the fixture and California the highest.
+    expect(await screen.findByLabelText('Legend')).toHaveTextContent('10.6% to 15.4%');
   });
 
   test('given a state picked in the row of states then the page goes to it', async () => {
