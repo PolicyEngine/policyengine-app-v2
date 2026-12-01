@@ -386,6 +386,19 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(report.reform).toEqual({ policy_id: SAVED_REFORM_V2_POLICY_ID });
   });
 
+  test("given a saved reform's policy ID that is not an API v2 policy's then the run makes the policy", async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, reformV2PolicyId: '615', v2: v2Context() });
+
+    // Then
+    expect(await bodiesTo(fetchStub, '/v2/policies')).toHaveLength(1);
+    const [report] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(report.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID });
+  });
+
   test('given a run with accounts then it hands back the saved row and the policies API v2 answered', async () => {
     // Given
     stubRunRoutes();
