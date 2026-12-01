@@ -32,6 +32,8 @@ export interface V2HouseholdRunArgs {
   /** A v2 policy (`/v2/policies`); null for current law. */
   baselinePolicyId: string | null;
   reformPolicyId: string | null;
+  /** The variables calculated under each policy: what the Household tab reads (householdTabVariables). */
+  variables: readonly string[];
 }
 
 /**
@@ -146,14 +148,14 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
 /**
  * A household run for v3 on API v1's `/v2/` routes: the household is
  * stored (`POST /v2/households`), then calculated under the baseline and
- * the reform at once (`/v2/household-calculations`), each with every
- * variable the household lacks, as v1's household routes calculate them,
- * for the household's default year. The result is the one the v1 run
+ * the reform at once (`/v2/household-calculations`), each with only the
+ * variables it is given, for the household's default year. The result is
+ * the one the v1 run
  * gives (`runFlagshipHouseholdPayload`): the calculated households in
  * their v1 names, what the reform changes, and how each was calculated.
  */
 export async function runV2FlagshipHousehold(
-  { year, household, payload, baselinePolicyId, reformPolicyId }: V2HouseholdRunArgs,
+  { year, household, payload, baselinePolicyId, reformPolicyId, variables }: V2HouseholdRunArgs,
   { householdClient, onStored, ...options }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   if (household.year !== null && String(household.year) !== year) {
@@ -179,7 +181,7 @@ export async function runV2FlagshipHousehold(
           countryId: stored.country_id,
           householdId: stored.id,
           policyId,
-          addMissingVariables: true,
+          variables,
         },
         { ...options, signal: stopWaiting.signal }
       ).catch((error: unknown) => {

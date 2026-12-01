@@ -195,9 +195,10 @@ export const v2StoredHouseholdKeys = {
 };
 
 /**
- * A policy's calculation of a stored v2 household across earnings: the
- * Household tab's background variation and both variation charts read it
- * under this one key.
+ * A policy's calculation of a stored v2 household across earnings, with
+ * the variables it calculates: the Household tab's background variation
+ * and both variation charts read it under this one key; a variable picked
+ * on Varying earnings that the variation lacks has its own.
  */
 export const v2HouseholdVariationKeys = {
   all: ['v2-household-variation'] as const,
@@ -207,7 +208,8 @@ export const v2HouseholdVariationKeys = {
     policyId: string,
     currentLawId: string | number,
     year: string,
-    personName: string | null
+    personName: string | null,
+    variables: readonly string[]
   ) =>
     [
       ...v2HouseholdVariationKeys.all,
@@ -217,5 +219,6 @@ export const v2HouseholdVariationKeys = {
       currentLawId,
       year,
       personName ?? '',
+      variables,
     ] as const,
 };

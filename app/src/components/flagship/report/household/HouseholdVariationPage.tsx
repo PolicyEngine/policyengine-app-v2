@@ -20,6 +20,9 @@ type SharedVariationPageProps = Omit<
 export default function HouseholdVariationPage({
   view,
   householdInputs,
+  offerUncalculatedVariables,
+  selectedVariable,
+  onSelectedVariableChange,
   ...pageProps
 }: SharedVariationPageProps & {
   view: 'earnings-variation' | 'marginal-tax-rates';
@@ -30,6 +33,9 @@ export default function HouseholdVariationPage({
     <EarningsVariationSubPage
       {...pageProps}
       alsoOfferInputs={householdInputs}
+      offerUncalculatedVariables={offerUncalculatedVariables}
+      selectedVariable={selectedVariable}
+      onSelectedVariableChange={onSelectedVariableChange}
       hideSpmFootnote
       tidyChart
     />

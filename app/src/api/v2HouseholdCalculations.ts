@@ -42,8 +42,12 @@ export interface V2HouseholdCalculationRequest {
   policyId: string | null;
   /** Inputs to vary across points, as the variation charts ask. */
   axes?: V2HouseholdCalculationAxis[][];
-  /** Calculate every variable the household lacks, as v1's household routes do. */
-  addMissingVariables?: boolean;
+  /**
+   * The variables to calculate, each for every person or group of its
+   * entity that has no value of its own; only these are calculated. None
+   * when absent: the household comes back with its stored values.
+   */
+  variables?: readonly string[];
 }
 
 /** A calculation the simulation service ran and could not finish, with its reason. */
@@ -76,7 +80,9 @@ export async function submitV2HouseholdCalculation(
         household_id: request.householdId,
         policy_id: request.policyId,
         ...(request.axes ? { axes: request.axes } : {}),
-        add_missing_variables: request.addMissingVariables ?? false,
+        ...(request.variables ? { variables: [...request.variables] } : {}),
+        // Only the variables listed, never every one the household lacks.
+        add_missing_variables: false,
       },
     })
   );
@@ -109,9 +115,9 @@ export interface CalculateV2HouseholdOptions extends PollOptions {
  * already finished (API v1 may answer one it holds) is read once at once.
  * API v1's refusals reject with its status and message: 404 for a
  * household or policy the country lacks, 422 for a country without
- * household calculations, a household without a default year or a policy
- * the catalog version cannot apply, and 503 when the simulation service is
- * unavailable.
+ * household calculations, a household without a default year, a policy
+ * the catalog version cannot apply or a variable the model lacks, and 503
+ * when the simulation service is unavailable.
  */
 export async function calculateV2Household(
   request: V2HouseholdCalculationRequest,

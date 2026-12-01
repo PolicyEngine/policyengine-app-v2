@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
@@ -10,6 +10,7 @@ import { useV3Policies } from '@/hooks/useV3Policies';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { runV2FlagshipHousehold, v2PolicyIdFor } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { policyKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -109,10 +110,11 @@ function useV1HouseholdRunQuery({
 /**
  * On the v2 routes: the household is stored and calculated through
  * `/v2/household-calculations`, current law as no policy and a reform by
- * its v2 policy. Once stored, the stored household (which never changes)
- * goes into the query cache, for the variation to read without asking
- * again, and the caller hears its ID. Keyed by what is sent, as on the v1
- * routes.
+ * its v2 policy, with only the variables the Household tab reads
+ * (householdTabVariables). Once stored, the stored household (which never
+ * changes) goes into the query cache, for the variation to read without
+ * asking again, and the caller hears its ID. Keyed by what is sent, as on
+ * the v1 routes.
  */
 function useV2HouseholdRunQuery({
   year,
@@ -122,18 +124,27 @@ function useV2HouseholdRunQuery({
   onCreated,
 }: HouseholdRunQueryArgs) {
   const queryClient = useQueryClient();
-  const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
+  const metadata = useSelector((state: RootState) => state.metadata);
+  const { currentLawId } = metadata;
+  const countryId = requested?.payload.country_id ?? null;
+  // The Household tab's views render once the model's variables are in the
+  // store (V3VariablesGate), so the list is whole when a household is asked for.
+  const variables = useMemo(
+    () => (countryId ? householdTabVariables(countryId, year, metadata) : []),
+    [countryId, year, metadata]
+  );
   // The latest callback, outside the query's key.
   const created = useRef(onCreated);
   created.current = onCreated;
   return useQuery({
     queryKey: [
       'flagship-household-v2',
-      requested?.payload.country_id ?? null,
+      countryId,
       year,
       baselinePolicyId,
       reformPolicyId,
       currentLawId,
+      variables,
       requested?.payload ?? null,
     ],
     queryFn: ({ signal }) =>
@@ -144,6 +155,7 @@ function useV2HouseholdRunQuery({
           payload: requested!.payload,
           baselinePolicyId: v2PolicyIdFor(baselinePolicyId, currentLawId),
           reformPolicyId: v2PolicyIdFor(reformPolicyId, currentLawId),
+          variables,
         },
         {
           signal,

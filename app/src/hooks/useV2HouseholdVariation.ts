@@ -23,6 +23,12 @@ export interface V2HouseholdVariationArgs {
   policyId: string;
   /** The person whose earnings vary: the household's head. */
   personName: string | null;
+  /**
+   * The variables calculated at each point: those the charts read
+   * (HOUSEHOLD_VARIATION_VARIABLES), and a variable picked on Varying
+   * earnings that they lack.
+   */
+  variables: readonly string[];
   enabled: boolean;
 }
 
@@ -33,11 +39,11 @@ const VARIATION_GC_TIME = 35 * 60 * 1000;
 /**
  * One policy's calculation of a stored household across earnings, on API
  * v1's `/v2/` routes: the household's head's employment income varies
- * along one axis, and every variable the household lacks is calculated,
- * as v1's `/calculate-full` variation does. The earnings variation and the
- * marginal tax rates, and the Household tab's background variation, read
- * the same calculation, so it is kept as long as v1's variation is, and
- * never fetched again on its own. The stored household comes from the
+ * along one axis, and the variables asked for are calculated at each
+ * point. The earnings variation and the marginal tax rates, and the
+ * Household tab's background variation, read the same calculation (the
+ * same variables), so it is kept as long as v1's variation is, and never
+ * fetched again on its own. The stored household comes from the
  * query cache, where the run puts it, else from `GET /v2/households/{id}`,
  * and stays cached as long as the variation. The
  * household comes back in its v1 names, as the variation pages read it.
@@ -48,6 +54,7 @@ export function useV2HouseholdVariation({
   householdId,
   policyId,
   personName,
+  variables,
   enabled,
 }: V2HouseholdVariationArgs) {
   const queryClient = useQueryClient();
@@ -59,7 +66,8 @@ export function useV2HouseholdVariation({
       policyId,
       currentLawId,
       year,
-      personName
+      personName,
+      variables
     ),
     queryFn: async ({ signal }): Promise<HouseholdCalculationOutput> => {
       try {
@@ -76,7 +84,7 @@ export function useV2HouseholdVariation({
             householdId,
             policyId: v2PolicyIdFor(policyId, currentLawId),
             axes: v2EarningsVariationAxes(stored.household_data, year, personName),
-            addMissingVariables: true,
+            variables,
           },
           { signal }
         );

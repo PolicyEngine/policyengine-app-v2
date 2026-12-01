@@ -12,6 +12,7 @@ import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useV2HouseholdVariation } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
+import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
 import type { RootState } from '@/store';
@@ -190,8 +191,9 @@ function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
 
 /**
  * On the v2 routes: each policy's variation is a calculation of the stored
- * household across earnings (`/v2/household-calculations`), which needs
- * the policy's ID only, so both start at once.
+ * household across earnings (`/v2/household-calculations`) with the
+ * variables the charts read, which needs the policy's ID only, so both
+ * start at once.
  */
 function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
   const { countryId, year, householdId, baselinePolicyId, reformPolicyId } = source;
@@ -202,6 +204,7 @@ function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
     householdId,
     policyId: baselinePolicyId,
     personName,
+    variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: true,
   });
   useV2HouseholdVariation({
@@ -210,6 +213,7 @@ function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
     householdId,
     policyId: reformPolicyId,
     personName,
+    variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: baselinePolicyId !== reformPolicyId,
   });
   return null;
@@ -267,16 +271,24 @@ export default function HouseholdBreakdowns({
     policyIds,
     enabled: needsPolicies && V3_API_ROUTES !== 'v2',
   });
-  const renderVariationLoading = () => (
+  // The variation's progress; on the v2 routes, a variable picked on Varying
+  // earnings that the variation lacks is calculated on its own, from when it
+  // was picked (`pickedAt`), and serves that view alone.
+  const renderVariationLoading = (pickedAt?: number) => (
     <RunProgress
+      key={pickedAt ?? 'variation'}
       title={
         view === 'earnings-variation'
           ? 'Calculating the household across earnings'
           : 'Calculating marginal tax rates across earnings'
       }
       expectedMs={VARIATION_EXPECTED_MS}
-      startedAt={variationStartedAt}
-      note="Both views use this one calculation, so the other opens at once."
+      startedAt={pickedAt ?? variationStartedAt}
+      note={
+        pickedAt === undefined
+          ? 'Both views use this one calculation, so the other opens at once.'
+          : undefined
+      }
     />
   );
 
