@@ -43,13 +43,27 @@ const rawUsEitcTarget = {
   relative_error: -0.03,
 };
 
-/** DC's target as the local-area release serves it: no state, DC's name, its GEOID. */
+/**
+ * A DC target as the local-area release serves it: an SOI amount (the
+ * release has no state income tax collections targets), with no state,
+ * DC's name and its GEOID.
+ */
 const rawLocalDcTarget = {
-  ...rawDcTarget,
+  name: 'irs_soi.ty2022.historic_table_2.state_broad.dc.all.partnership_scorp_income_amount@2024',
+  source: 'irs_soi',
+  variable: 'irs_soi.partnership_and_s_corp_income',
+  policyengine_variables: ['tax_unit_partnership_s_corp_income'],
+  measure: 'total',
+  level: 'state',
   state: null,
   geography: 'District of Columbia',
-  hierarchy: { geography: { id: '0400000US11', level: 'state' } },
+  hierarchy: { geography: { id: '0400000US11', label: 'District of Columbia', level: 'state' } },
+  period: 2024,
+  target: 2_400_000_000,
+  final_estimate: 2_500_000_000,
+  relative_error: 0.04,
 };
+const SOI_VARIABLES = ['tax_unit_partnership_s_corp_income'];
 
 const usPage = {
   release_id: US_RELEASE_ID,
@@ -131,7 +145,7 @@ describe('calibration-targets route', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await loadRoute();
 
-    const response = await POST(post({ variables: ['state_income_tax'], geography: 'dc' }));
+    const response = await POST(post({ variables: SOI_VARIABLES, geography: 'dc' }));
     const data = await response.json();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -163,7 +177,7 @@ describe('calibration-targets route', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await loadRoute();
 
-    await POST(post({ variables: ['state_income_tax'], geography: 'DC' }));
+    await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
 
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('release')).toBe(
       'microcosm-us-2024-local/next-build'
@@ -223,15 +237,13 @@ describe('calibration-targets route', () => {
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await loadRoute();
 
-    await POST(post({ variables: ['state_income_tax'], geography: 'DC' }));
-    await POST(post({ variables: ['state_income_tax'], geography: 'NY' }));
+    await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
+    await POST(post({ variables: SOI_VARIABLES, geography: 'NY' }));
     const uk = await (
       await POST(post({ country: 'uk', variables: ['income_tax'], geography: 'Wales' }))
     ).json();
     await POST(post({ country: 'uk', variables: ['income_tax'], geography: 'Wales' }));
-    const state = await (
-      await POST(post({ variables: ['state_income_tax'], geography: 'DC' }))
-    ).json();
+    const state = await (await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }))).json();
     const national = await (await POST(post({ variables: ['eitc'], geography: 'US' }))).json();
     await POST(post({ variables: ['eitc'], geography: 'US' }));
 
@@ -259,7 +271,7 @@ describe('calibration-targets route', () => {
     const { POST } = await loadRoute();
 
     const data = await (
-      await POST(post({ variables: ['state_income_tax'], geography: 'DC', geographies: ['US'] }))
+      await POST(post({ variables: SOI_VARIABLES, geography: 'DC', geographies: ['US'] }))
     ).json();
 
     expect(data.geography).toBe('DC');
@@ -292,5 +304,36 @@ describe('calibration-targets route', () => {
     expect(failed.status).toBe(502);
     expect(retried.status).toBe(200);
     expect((await retried.json()).geography).toBe('United Kingdom');
+  });
+
+  test('given the local-area release unavailable then a state request errors, uncached, and the US is unaffected', async () => {
+    const serve = dashboard();
+    let localDown = true;
+    const fetchMock = vi.fn(async (url: string) => {
+      const asked = new URL(url).searchParams;
+      if (localDown && asked.get('release') === US_LOCAL_AREA_CALIBRATION_RELEASE) {
+        return new Response('', { status: 502 });
+      }
+      return serve(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await loadRoute();
+
+    const national = await (await POST(post({ variables: ['eitc'], geography: 'US' }))).json();
+    const failed = await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    localDown = false;
+    const retried = await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
+    const nationalAgain = await (await POST(post({ variables: ['eitc'], geography: 'US' }))).json();
+
+    expect(national.releaseId).toBe(US_RELEASE_ID);
+    expect(failed.status).toBe(502);
+    expect(retried.status).toBe(200);
+    expect((await retried.json()).releaseId).toBe(US_LOCAL_AREA_CALIBRATION_RELEASE);
+    // The national set was fetched once, before the failure, and stays cached.
+    expect(nationalAgain.rows).toEqual(national.rows);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => !new URL(url).searchParams.has('release'))
+    ).toHaveLength(1);
   });
 });
