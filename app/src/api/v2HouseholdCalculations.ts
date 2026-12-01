@@ -162,8 +162,8 @@ export interface CalculateV2HouseholdOptions extends PollOptions {
  * household or policy the country lacks, 422 for a country without
  * household calculations, a household without a default year or a policy
  * the catalog version cannot apply, and 503 when the simulation service is
- * unavailable. Listed variables the model lacks are dropped (see
- * submitV2HouseholdCalculation).
+ * unavailable. Listed variables the model lacks are dropped, unless the
+ * request keeps that refusal (see submitV2HouseholdCalculation).
  */
 export async function calculateV2Household(
   request: V2HouseholdCalculationRequest,

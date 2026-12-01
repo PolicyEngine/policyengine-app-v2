@@ -39,6 +39,14 @@ export type HouseholdBreakdownView = (typeof HOUSEHOLD_BREAKDOWN_VIEWS)[number][
  */
 const VARIATION_EXPECTED_MS = 3 * 60 * 1000;
 
+/** How a variation's progress is shown: from when it started, and whether one view alone uses it. */
+export interface VariationProgress {
+  /** When the calculation shown started, if not when the caller started the variation. */
+  startedAt?: number;
+  /** A picked variable's calculation, which only Varying earnings uses. */
+  forOneView?: boolean;
+}
+
 /** What the v2 breakdowns read: the household run, its policies and its year. */
 export interface HouseholdBreakdownSource {
   countryId: string;
@@ -271,23 +279,22 @@ export default function HouseholdBreakdowns({
     policyIds,
     enabled: needsPolicies && V3_API_ROUTES !== 'v2',
   });
-  // The variation's progress; on the v2 routes, a variable picked on Varying
-  // earnings that the variation lacks is calculated on its own, from when it
-  // was picked (`pickedAt`), and serves that view alone.
-  const renderVariationLoading = (pickedAt?: number) => (
+  // The variation's progress, from when the caller started it. On the v2
+  // routes a calculation started again (Try again) counts from then, and a
+  // variable picked on Varying earnings that the variation lacks is
+  // calculated on its own, from when it was picked, for that view alone.
+  const renderVariationLoading = ({ startedAt, forOneView = false }: VariationProgress = {}) => (
     <RunProgress
-      key={pickedAt ?? 'variation'}
+      key={startedAt ?? 'variation'}
       title={
         view === 'earnings-variation'
           ? 'Calculating the household across earnings'
           : 'Calculating marginal tax rates across earnings'
       }
       expectedMs={VARIATION_EXPECTED_MS}
-      startedAt={pickedAt ?? variationStartedAt}
+      startedAt={startedAt ?? variationStartedAt}
       note={
-        pickedAt === undefined
-          ? 'Both views use this one calculation, so the other opens at once.'
-          : undefined
+        forOneView ? undefined : 'Both views use this one calculation, so the other opens at once.'
       }
     />
   );

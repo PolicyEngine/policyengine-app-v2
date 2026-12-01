@@ -9,7 +9,7 @@ import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
-import type { HouseholdBreakdownSource } from './HouseholdBreakdowns';
+import type { HouseholdBreakdownSource, VariationProgress } from './HouseholdBreakdowns';
 
 /**
  * The earnings variation or the marginal tax rates of a v3 household on
@@ -41,8 +41,8 @@ export default function V2HouseholdVariation({
   baseline: HouseholdCalculationOutput;
   reform: HouseholdCalculationOutput | null;
   simulations: Simulation[];
-  /** The variation's progress; `pickedAt` for a picked variable's own calculation. */
-  renderLoading: (pickedAt?: number) => ReactNode;
+  /** The variation's progress: from a retry or a pick, when it started from one. */
+  renderLoading: (progress?: VariationProgress) => ReactNode;
 }) {
   const { countryId, year, householdId } = source;
   const variableMetadata = useSelector((state: RootState) => state.metadata.variables);
@@ -51,6 +51,8 @@ export default function V2HouseholdVariation({
   // The variable Varying earnings charts, once the reader picks one, and when.
   const [picked, setPicked] = useState<{ variable: string; at: number } | null>(null);
   const pickVariable = (variable: string) => setPicked({ variable, at: Date.now() });
+  // When the shared calculations were last started again (Try again), if they were.
+  const [sharedRetriedAt, setSharedRetriedAt] = useState<number | null>(null);
   // A pick the shared calculations lack has calculations of its own, kept
   // while either page shows.
   const calculatedOnPick =
@@ -123,18 +125,33 @@ export default function V2HouseholdVariation({
     );
   }
   if (failedQuery) {
-    const failedRole = failedQuery === shownBaseline ? 'baseline' : 'reform';
+    const failedRoles =
+      failedQueries.length > 1
+        ? 'the baseline and the reform'
+        : failedQuery === shownBaseline
+          ? 'the baseline'
+          : 'the reform';
     return (
       <ErrorState
         compact
-        title={`Could not calculate the ${failedRole} across earnings`}
+        title={`Could not calculate ${failedRoles} across earnings`}
         description={failedQuery.error?.message}
-        onRetry={retryFailed}
+        onRetry={() => {
+          // The calculations start again, and their progress with them.
+          setSharedRetriedAt(Date.now());
+          return retryFailed();
+        }}
       />
     );
   }
   if (!shownBaseline.data || (reform && !shownReform.data)) {
-    return <>{renderLoading(shownPick?.at)}</>;
+    return (
+      <>
+        {shownPick
+          ? renderLoading({ startedAt: shownPick.at, forOneView: true })
+          : renderLoading({ startedAt: sharedRetriedAt ?? undefined })}
+      </>
+    );
   }
 
   return (
