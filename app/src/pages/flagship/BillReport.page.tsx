@@ -221,6 +221,7 @@ function FullResultsStatus({
       expectedMs={getDurationForRegion(countryId, economy.region)}
       startedAt={economy.startedAt}
       note="Later visits load from the cache."
+      waitsForServerTime
     />
   );
 }
