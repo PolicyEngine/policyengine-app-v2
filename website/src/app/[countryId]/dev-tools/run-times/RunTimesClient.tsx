@@ -257,7 +257,9 @@ function RunTimesChart({
             stroke={colors.gray[500]}
             strokeWidth={2}
             strokeDasharray="4 4"
-            dot={{ r: 3 }}
+            // Solid markers: the line's dashes would break their outlines.
+            dot={{ r: 3, strokeDasharray: "0" }}
+            activeDot={{ r: 4, strokeDasharray: "0" }}
             isAnimationActive={false}
           />
         </LineChart>
