@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
+import { NOT_RUN_MESSAGE } from '@/api/v2Reports';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -1984,6 +1985,22 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    test('given a link naming no run, to a report with no run this browser has no record of, then it says the report has not been calculated', async () => {
+      // Given: API v2 lists no run of the report
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRunId: null }),
+      });
+
+      // When
+      renderPage({ auth: null, link: V2_ECONOMY_REPORT_ID });
+
+      // Then: it is the report, not a saved report, that has no results
+      expect(await screen.findByText(NOT_RUN_MESSAGE)).toBeInTheDocument();
+      expect(screen.queryByText(/saved report/)).not.toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([]);
     });
   });
 });
