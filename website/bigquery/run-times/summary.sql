@@ -25,8 +25,9 @@
 --   * A period that began before the table's first record is partial, and
 --     covered_from says where its data starts.
 --   * A .py version row covers all of the version's calls the table holds. It
---     is partial when the version already ran on the table's first day, since
---     its earlier calls are then probably missing.
+--     is partial when the version's first record in the table is less than 24
+--     hours after the table's first record, since the version then probably
+--     ran before the table begins.
 WITH
 table_coverage AS (
   SELECT

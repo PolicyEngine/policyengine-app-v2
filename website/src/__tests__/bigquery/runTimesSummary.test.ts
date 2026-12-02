@@ -459,3 +459,104 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     );
   });
 });
+
+// A second table, for edges: its first record and the latest copy both fall
+// exactly on a Monday at 00:00 UTC.
+const EDGE_TABLE_FIRST_RECORD_AT = "2026-11-02T00:00:00Z";
+const EDGE_COPY_RAN_AT = "2026-11-16T00:00:00Z";
+
+function edgeRow(changes: Partial<RunsTableRow>): RunsTableRow {
+  return runsTableRow({ copiedAt: EDGE_COPY_RAN_AT, ...changes });
+}
+
+const EDGE_FIXTURE_ROWS: RunsTableRow[] = [
+  edgeRow({ finishedAt: EDGE_TABLE_FIRST_RECORD_AT, durationSeconds: 100 }),
+  // A call preempted on Sunday night and successful on Monday.
+  edgeRow({
+    callId: "fc-across-the-week-end",
+    finishedAt: "2026-11-08T23:50:00Z",
+    durationSeconds: 60,
+    outcome: "interrupted",
+    attributes: { job_attempts: 1 },
+  }),
+  edgeRow({
+    callId: "fc-across-the-week-end",
+    finishedAt: "2026-11-09T00:20:00Z",
+    durationSeconds: 300,
+    attributes: { job_attempts: 2 },
+  }),
+  // Two records of one call without attempt numbers: the later one decides.
+  edgeRow({
+    callId: "fc-without-attempt-numbers",
+    finishedAt: "2026-11-10T10:00:00Z",
+    durationSeconds: 30,
+    outcome: "error",
+    attributes: {},
+  }),
+  edgeRow({
+    callId: "fc-without-attempt-numbers",
+    finishedAt: "2026-11-10T10:30:00Z",
+    durationSeconds: 200,
+    attributes: {},
+  }),
+  // Two records without call IDs: each counts as a call of its own.
+  edgeRow({
+    callId: null,
+    finishedAt: "2026-11-11T10:00:00Z",
+    durationSeconds: 400,
+  }),
+  edgeRow({
+    callId: null,
+    finishedAt: "2026-11-11T11:00:00Z",
+    durationSeconds: 500,
+  }),
+  // A successful call with no recorded run time.
+  edgeRow({ finishedAt: "2026-11-12T10:00:00Z", durationSeconds: null }),
+];
+
+describe.skipIf(!BIGQUERY_TEST_PROJECT)(
+  "run-times summary query at period edges",
+  () => {
+    let edgeRows: BigQueryRow[] = [];
+
+    beforeAll(() => {
+      edgeRows = runBigQuery(summarySql(EDGE_FIXTURE_ROWS));
+    }, 120_000);
+
+    test("given a call whose attempts finish either side of a week's end then only its last attempt's week counts it", () => {
+      expect(periodRow(edgeRows, "week", "2026-11-02", "uk_wide")?.runs).toBe(
+        "1",
+      );
+    });
+
+    test("given calls without attempt numbers or call IDs and a success without a time then the week counts each call once and times only the timed ones", () => {
+      expect(
+        measures(periodRow(edgeRows, "week", "2026-11-09", "uk_wide")),
+      ).toEqual({
+        runs: "5",
+        failed_runs: "0",
+        successful_runs: "5",
+        min_seconds: "200.0",
+        p50_seconds: "350.0",
+        p95_seconds: null,
+        max_seconds: "500.0",
+      });
+    });
+
+    test("given the latest copy ran exactly at a week's end then that week is complete and its month is not", () => {
+      const weekStarts = [
+        ...new Set(rowsOfView(edgeRows, "week").map((row) => row.period_start)),
+      ];
+      expect(weekStarts.sort()).toEqual(["2026-11-02", "2026-11-09"]);
+      expect(rowsOfView(edgeRows, "month")).toEqual([]);
+    });
+
+    test("given the table's first record exactly at a week's start then that week is not partial", () => {
+      const firstWeek = periodRow(edgeRows, "week", "2026-11-02", "uk_wide");
+      expect([firstWeek?.partial, firstWeek?.covered_from]).toEqual([
+        "false",
+        EDGE_TABLE_FIRST_RECORD_AT,
+      ]);
+    });
+  },
+);

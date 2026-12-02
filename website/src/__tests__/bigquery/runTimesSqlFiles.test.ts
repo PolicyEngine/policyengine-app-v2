@@ -33,18 +33,28 @@ describe("run-times SQL files", () => {
     expect(undocumented).toEqual([]);
   });
 
-  test("given the run-times SQL files then they name tables and logs only through placeholders", () => {
+  test("given the run-times SQL files then they name tables and logs only through placeholders, quoted or not", () => {
     const namedDirectly = SQL_FILE_NAMES.flatMap((fileName) => {
       const text = readRunTimesFile(fileName);
       const quotedNames = (text.match(/`[^`]*`/g) ?? []).filter(
         (name) => !/^`\{\{[a-z_]+\}\}`$/.test(name),
       );
       const logNames = text.match(/projects\/[a-z0-9-]+/g) ?? [];
-      return [...quotedNames, ...logNames].map(
+      // JSON paths such as '$."service.name"' hold dotted keys, not tables.
+      const withoutJsonPaths = text.replace(/'\$[^']*'/g, "''");
+      const dottedNames =
+        withoutJsonPaths.match(/\b[a-z][\w-]*\.[a-z_]\w*\.[a-z_]\w*\b/gi) ?? [];
+      return [...quotedNames, ...logNames, ...dottedNames].map(
         (name) => `${fileName}: ${name}`,
       );
     });
     expect(namedDirectly).toEqual([]);
+  });
+
+  test("given the README then it names no log except through a placeholder", () => {
+    expect(
+      readRunTimesFile("README.md").match(/projects\/[a-z0-9-]+/g),
+    ).toBeNull();
   });
 
   test("given the summary query then it reads the runs table through its placeholder", () => {

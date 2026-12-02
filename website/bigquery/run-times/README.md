@@ -28,23 +28,23 @@ BigQuery scheduled queries of the observability Google Cloud project.
 One row per view, period or .py version, and report row. The rows of a
 complete period are all present, with 0 runs where nothing ran.
 
-| Column            | Meaning                                                                                                               |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `view`            | `week`, `month` or `py_version`.                                                                                      |
-| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its first run in the table.                |
-| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest run.                             |
-| `py_version`      | The .py version, in `py_version` rows only.                                                                           |
-| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                 |
-| `runs`            | Calls counted, whatever their outcome.                                                                                |
-| `failed_runs`     | Calls whose last attempt ended in an error or was interrupted.                                                        |
-| `successful_runs` | Calls whose last attempt succeeded.                                                                                   |
-| `min_seconds`     | The shortest successful run time, in seconds, rounded to 0.1 s. Blank without a successful run.                       |
-| `p50_seconds`     | The median successful run time (exact, interpolated between the two middle runs).                                     |
-| `p95_seconds`     | The 95th percentile of successful run times; blank below 20 successful runs.                                          |
-| `max_seconds`     | The longest successful run time.                                                                                      |
-| `partial`         | True when the period began before the table's first record, or the .py version already ran on the table's first day.  |
-| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later. |
-| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.  |
+| Column            | Meaning                                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view`            | `week`, `month` or `py_version`.                                                                                                                                                                                 |
+| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its first `run_simulation` record in the table.                                                                                       |
+| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest `run_simulation` record.                                                                                                    |
+| `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                      |
+| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                                                                                                            |
+| `runs`            | Calls counted, whatever their outcome.                                                                                                                                                                           |
+| `failed_runs`     | Calls whose last attempt didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                      |
+| `successful_runs` | Calls whose last attempt succeeded.                                                                                                                                                                              |
+| `min_seconds`     | The shortest successful run time, in seconds, rounded to 0.1 s. Blank without a successful run.                                                                                                                  |
+| `p50_seconds`     | The median successful run time (exact, interpolated between the two middle runs).                                                                                                                                |
+| `p95_seconds`     | The 95th percentile of successful run times; blank below 20 successful runs.                                                                                                                                     |
+| `max_seconds`     | The longest successful run time.                                                                                                                                                                                 |
+| `partial`         | True when the period began before the table's first record, or when the .py version's first record is less than 24 hours after the table's first record (the version then probably ran before the table begins). |
+| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, its first record in the table.                                          |
+| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                             |
 
 A run time is the worker's own measure (`duration_ms`). It leaves out saving
 the report, API v1's handling of the request, Modal's scheduling and the app's
