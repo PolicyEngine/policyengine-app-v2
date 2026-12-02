@@ -14,9 +14,9 @@ National Insurance is reserved to Westminster and is the same in Scotland as in 
 
 ## What the Budget set for 2027-28
 
-Scotland sets six income tax bands for earnings, pensions and other non-savings income; savings and dividend income are taxed on the UK schedule. The rest of the UK has three bands. Both share the £12,570 personal allowance, which is frozen to 2030-31 and withdrawn by £1 for every £2 of income above £100,000.
+Scotland sets six income tax bands for earnings and pensions; savings and dividend income are taxed on the UK schedule. The rest of the UK has three bands. Both share the £12,570 personal allowance, which is frozen to 2030-31 and withdrawn by £1 for every £2 of income above £100,000.
 
-The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, so they are already law for 2027-28. The SNP's 2026 manifesto pledged no new bands and no higher rates in this parliament, and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
+The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, and our baseline holds them there in 2027-28. The SNP's 2026 manifesto pledged no new bands and no higher rates in this parliament, and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
 
 **Table 1: Income tax bands on earnings in Scotland and the rest of the UK, 2026-27 and 2027-28**
 
@@ -30,7 +30,7 @@ The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds a
 | Top (48%) | Above £125,140 | Above £125,140 | Above £125,140 | [[FILL: from the statement]] |
 | Rest of the UK | 20% to £50,270, 40% to £125,140, 45% above | The same | The same | The same |
 
-All bands start above the £12,570 personal allowance. Scenario A is our current-law baseline: policyengine-uk raises the starter and basic band limits above the personal allowance (£3,967 and £16,956 in 2026-27) by the Consumer Prices Index on the OBR's October 2026 forecast, 3.4%, and does not round them, so the band tops are £16,672.67 and £30,105.91, up 0.8% and 2.0% on 2026-27. No law sets these thresholds for 2027-28 until the Scottish rate resolution; scenario A is an assumption, not a legislated schedule. Scenario B holds both limits at their 2026-27 cash values. Source: policyengine-uk 2.179.2; the 2026-27 values are the Scottish rate resolution's.
+All bands start above the £12,570 personal allowance. Scenario A is our current-law baseline: policyengine-uk raises the starter and basic band limits above the personal allowance (£3,967 and £16,956 in 2026-27) by the Consumer Prices Index on the OBR's October 2026 forecast, 3.4%, and does not round them, so the band tops are £16,672.67 and £30,105.91, up 0.8% and 2.0% on 2026-27. No law sets these thresholds for 2027-28 until the Scottish rate resolution; scenario A is an assumption, not a legislated schedule. Scenario B holds both limits at their 2026-27 cash values. Source: policyengine-uk 2.179.2, whose 2026-27 values cite the [Scottish rate resolution 2026-27](https://www.parliament.scot/chamber-and-committees/votes-and-motions/S6M-20844) (S6M-20844).
 
 ## Income tax at a range of salaries
 
@@ -172,9 +172,9 @@ The remaining taxpayers pay within £1 a year of the same. The comparison change
 Parties and commentators framed the threshold decision in different ways:
 
 - The Scottish Conservatives said they had asked for the higher rate to fall from 42p to 40p and for the higher and advanced thresholds to rise with inflation, and that talks with the Government had failed ([Highland Times, 30 November 2026](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). They put the extra income tax paid in Scotland at £1.8 billion against UK rates and thresholds.
-- Reform UK MSP Angela Ross criticised threshold freezes, and the IFS's David Phillips was reported as saying the SNP's manifesto wording leaves room to freeze or lower thresholds ([Scottish Daily Express, 2 December 2026](https://www.scottishdailyexpress.co.uk/news/politics/former-cbi-scotland-boss-says-37937307)).
+- Reform UK MSP Angela Ross criticised threshold freezes, and the IFS's David Phillips was reported as saying the SNP's manifesto wording leaves room to freeze or lower the higher or advanced threshold ([Scottish Daily Express, 2 December 2026](https://www.scottishdailyexpress.co.uk/news/politics/former-cbi-scotland-boss-says-37937307)).
 - IPPR Scotland proposed raising the starter, basic and intermediate rates by 2p, which it estimated would raise about £1.2 billion ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)).
-- The Fraser of Allander Institute set the decision against a £720 million negative income tax reconciliation for the Scottish budget, and a resource borrowing limit of about £670 million ([27 November 2026](https://fraserofallander.org/scotlands-budget-report-2027-28/)).
+- The Fraser of Allander Institute reported a £720 million negative income tax reconciliation for the Scottish budget, against a resource borrowing limit of about £670 million ([27 November 2026](https://fraserofallander.org/scotlands-budget-report-2027-28/)).
 
 ## Methodology
 
@@ -182,9 +182,9 @@ The household figures come from [PolicyEngine UK](https://www.policyengine.org/u
 
 - **Households.** Each example is a hypothetical single adult aged 35 with employment income only, no pension contributions, no student loan and no other income, living in Scotland. Its rest-of-UK twin is the same person taxed on the rest-of-UK income tax schedule; nothing else changes.
 - **Take-home pay.** Gross earnings less income tax and employee National Insurance. It leaves out council tax and other deductions, so it is not the same as the household net income in the dashboard's example households.
-- **Scenarios.** Scenario A is policyengine-uk's current-law baseline for 2027-28, with the starter and basic band limits raised by CPI and not rounded. Scenario B sets the starter and basic limits above the personal allowance at £3,967 and £16,956, their 2026-27 values. Both keep the higher, advanced and top thresholds frozen, as already legislated. Neither is a forecast of the Budget.
-- **Crossover.** The lowest whole-pound salary at which Scottish income tax exceeds rest-of-UK income tax, from a £1 grid between £30,000 and £40,000.
-- **Static.** All figures hold behaviour fixed. The Scottish Fiscal Commission's costings include behavioural responses.
+- **Scenarios.** Scenario A is policyengine-uk's current-law baseline for 2027-28, with the starter and basic band limits raised by CPI and not rounded. Scenario B sets the starter and basic limits above the personal allowance at £3,967 and £16,956, their 2026-27 values. Both keep the higher, advanced and top thresholds frozen, as decided in the Scottish Budget 2026-27. Neither is a forecast of the Budget.
+- **Crossover.** The salary, to the nearest pound, at which Scottish and rest-of-UK income tax are equal, from a £1 grid between £30,000 and £40,000.
+- **Static.** All figures hold behaviour fixed. Where the Scottish Fiscal Commission's costing includes behavioural responses, the difference from ours includes the behaviour ours leaves out.
 - **Population figures.** Figures for all Scottish taxpayers come from the dashboard's static microsimulation of Microcosm UK data. We withhold a figure that rests on fewer than [[FILL: meta.disclosure_floor]] survey households.
 
 [[FILL: funding line, if any]]
