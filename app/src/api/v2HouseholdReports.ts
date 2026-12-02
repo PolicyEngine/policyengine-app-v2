@@ -1,4 +1,9 @@
 import {
+  reportPath,
+  type FlagshipReportRecord,
+  type FlagshipReportStore,
+} from '@/api/flagshipReportStore';
+import {
   createPublicApiClient,
   publicApiCountryId,
   requireResult,
@@ -8,6 +13,8 @@ import type { components } from '@/api/publicApi/schema';
 import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
+import type { CountryId } from '@/libs/countries';
+import { clampStoreText } from '@/libs/flagship/storeText';
 
 /**
  * Household reports on API v2 (`/v2/reports`, kind household): one stored
@@ -174,4 +181,49 @@ export async function waitForV2HouseholdReport(
     throw failureOf(item);
   }
   return item;
+}
+
+/** A household report saved by the session: its record, and the page path that opens it. */
+export interface SavedV2HouseholdReport {
+  record: FlagshipReportRecord;
+  path: string;
+}
+
+/**
+ * Saves a household report the session has calculated, at the run it
+ * calculated, as economy reports are saved: with an account, a
+ * `/v2/user-reports` row naming the report with that run as current, whose
+ * ID is the link anyone can open; without one, a record in this browser,
+ * linked by the report's ID with the run (`?run=`), since nothing else
+ * stores that run. Nothing is calculated again. A name left empty saves
+ * none.
+ */
+export async function saveV2HouseholdReport(
+  store: FlagshipReportStore,
+  {
+    countryId,
+    year,
+    report,
+    name,
+  }: {
+    countryId: CountryId;
+    year: string;
+    report: { reportId: string; runId: string };
+    name: string;
+  }
+): Promise<SavedV2HouseholdReport> {
+  const record = await store.create({
+    countryId,
+    apiReportId: null,
+    reportId: report.reportId,
+    reportRunId: report.runId,
+    title: clampStoreText(name.trim()) || null,
+    sourceNote: null,
+    provisions: [],
+    year,
+    reformId: null,
+    budgetWindowYears: null,
+    baselineReformId: null,
+  });
+  return { record, path: reportPath(countryId, record) };
 }
