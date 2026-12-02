@@ -96,14 +96,19 @@ export const FIRST_REPORT_WEEK_START = '2026-12-02';
 export const WEEKLY_REFORM_STEP = 0.0001;
 
 /**
- * How much a run that is not a scheduled run's first attempt adds per step
- * of its seed (unscheduledRunSeed), on top of its week's value: a
- * hundredth of a week's step, so 1 to 99 of these never add up to a week's
- * step. Such a run then never takes a week's scheduled value, whose stored
- * result would leave that week's scheduled run with no new run, and never
- * repeats the attempt before it, whose stored failure it would answer.
+ * How much a run that is not a scheduled run's first attempt adds per extra
+ * step (unscheduledRunSteps), on top of its week's value: a hundred-millionth.
+ * Such a run takes 2 to 9,990 of these, always less than a week's step, so
+ * it never takes a week's scheduled value, whose stored result would leave
+ * that week's scheduled run with no new run.
  */
-export const UNSCHEDULED_RUN_STEP = 0.000001;
+export const UNSCHEDULED_RUN_STEP = 0.00000001;
+
+/** Attempts of one run that get extra steps of their own; later ones share the ninth's. */
+const ATTEMPTS_WITH_OWN_STEPS = 9;
+
+/** Runs in a row whose extra steps differ; runs this many apart share them. */
+const RUNS_WITH_OWN_STEPS = 999;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
@@ -126,36 +131,38 @@ export interface WorkflowRun {
 
 /**
  * Null for a scheduled run's first attempt, which takes its week's value;
- * otherwise a number that differs between runs and between attempts of a
- * run (a run started by hand, or any re-run), from which the run's reform
- * gets its own small extra steps.
+ * otherwise the extra steps of a run started by hand or of a re-run: ten
+ * for each run number and one for each attempt, so runs fewer than 999
+ * apart, and each of a run's first nine attempts, get values of their own.
+ * Such a run then never answers with the stored result or failure of
+ * another run or attempt.
  */
-export function unscheduledRunSeed(run: WorkflowRun): number | null {
+export function unscheduledRunSteps(run: WorkflowRun): number | null {
   if (run.eventName === 'schedule' && run.runAttempt === 1) {
     return null;
   }
-  return run.runNumber * 100 + run.runAttempt;
+  const attempt = Math.min(Math.max(run.runAttempt, 1), ATTEMPTS_WITH_OWN_STEPS);
+  return (run.runNumber % RUNS_WITH_OWN_STEPS) * 10 + attempt + 1;
 }
 
-/** A value rounded to the millionth, so equal steps give equal values. */
-function roundToMillionths(value: number): number {
-  return Math.round(value * 1_000_000) / 1_000_000;
+/** A value rounded to the hundred-millionth, so equal steps give equal values. */
+function roundToHundredMillionths(value: number): number {
+  return Math.round(value * 100_000_000) / 100_000_000;
 }
 
 /**
  * The reform's value for a run: current law plus one step for each report
- * week, and, for a run with an unscheduled-run seed, 1 to 99 smaller steps
- * from that seed.
+ * week, and, for a run other than a scheduled run's first attempt, its
+ * extra steps (unscheduledRunSteps).
  */
 export function weeklyReformValue(
   baselineValue: number,
   date: Date,
-  unscheduledSeed: number | null
+  extraSteps: number | null
 ): number {
-  const weeklySteps = reportWeekNumber(date) * WEEKLY_REFORM_STEP;
-  const extraSteps =
-    unscheduledSeed === null ? 0 : ((unscheduledSeed % 99) + 1) * UNSCHEDULED_RUN_STEP;
-  return roundToMillionths(baselineValue + weeklySteps + extraSteps);
+  const weeklyChange = reportWeekNumber(date) * WEEKLY_REFORM_STEP;
+  const extraChange = (extraSteps ?? 0) * UNSCHEDULED_RUN_STEP;
+  return roundToHundredMillionths(baselineValue + weeklyChange + extraChange);
 }
 
 /** The number in force on an ISO date: the latest dated value starting on or before it. */
@@ -169,6 +176,3 @@ export function valueInForceOn(values: ValuesList, date: string): number {
   }
   return value;
 }
-
-/** Placeholder until each run gets its own extra steps. */
-export const unscheduledRunSteps = unscheduledRunSeed;

@@ -111,7 +111,7 @@ const TIME_LIMIT_MESSAGE = `The run did not finish within ${WEEKLY_RUN_TIME_LIMI
  */
 export async function planWeeklyReform(
   definition: WeeklyReportDefinition,
-  when: { date: Date; unscheduledSeed: number | null },
+  when: { date: Date; extraSteps: number | null },
   routeClient: PublicApiClient
 ): Promise<WeeklyReformPlan> {
   const metadata = await fetchV2ModelCatalogMetadata(definition.countryId, routeClient);
@@ -141,7 +141,7 @@ export async function planWeeklyReform(
     parameterId,
     parameters: loaded.parameters,
     baselineValue,
-    reformValue: weeklyReformValue(baselineValue, when.date, when.unscheduledSeed),
+    reformValue: weeklyReformValue(baselineValue, when.date, when.extraSteps),
   };
 }
 
@@ -455,6 +455,8 @@ async function apiV2ReportRequest(
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
+    // Never carry the token to wherever a redirect points.
+    redirect: 'error',
   });
   const text = await response.text();
   let parsed: unknown = null;
@@ -463,7 +465,23 @@ async function apiV2ReportRequest(
   } catch {
     // Not JSON, such as a load balancer's HTML page; the message says so below.
   }
-  const envelope = (parsed ?? {}) as { message?: unknown; result?: { item?: unknown } };
+  const envelope = (parsed ?? {}) as {
+    message?: unknown;
+    result?: { item?: unknown };
+    report_id?: unknown;
+    run_id?: unknown;
+  };
+  // API v2 created the report but could not read it back
+  // (CreatedReportUnreadableResponse): follow the run it names rather than
+  // submit the report again.
+  if (
+    method === 'POST' &&
+    response.status === 502 &&
+    typeof envelope.report_id === 'string' &&
+    typeof envelope.run_id === 'string'
+  ) {
+    return { id: envelope.report_id, run: { id: envelope.run_id, status: 'pending' } };
+  }
   if (!response.ok) {
     const message =
       typeof envelope.message === 'string' ? envelope.message : text.slice(0, 200) || '';
@@ -693,11 +711,12 @@ export function weeklyReportSummary(
   ].join('\n');
 }
 
-/** Placeholder until a job that stops early writes a summary. */
-export function weeklySetupFailureSummary(
-  _reportName: string,
-  _api: string,
-  _error: unknown
-): string {
-  return '';
+/** The job's summary when it stops before submitting the report, with why. */
+export function weeklySetupFailureSummary(reportName: string, api: string, error: unknown): string {
+  return [
+    `### Weekly scheduled report: ${reportName || '(no report named)'} (API ${api || '(none named)'})`,
+    '',
+    `The job stopped before submitting the report: ${errorMessageOf(error)}`,
+    '',
+  ].join('\n');
 }

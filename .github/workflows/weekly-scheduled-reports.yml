@@ -11,7 +11,7 @@ name: Weekly scheduled reports
 # reports to production and starts production runs. Start it by hand only
 # with the go-ahead of whoever looks after the run-time tracker. A run
 # started by hand, and any re-run, uses a reform value of its own that no
-# scheduled run uses (unscheduledRunSeed in
+# scheduled run uses (unscheduledRunSteps in
 # app/src/libs/weeklyReports/weeklyReportPlan.ts).
 #
 # API v1's jobs need no secret. API v2's jobs use the job's own Auth0
@@ -38,9 +38,9 @@ jobs:
     if: github.repository == 'PolicyEngine/policyengine-app-v2'
     runs-on: ubuntu-latest
     # Each run is followed for at most 30 minutes (WEEKLY_RUN_TIME_LIMIT_MS),
-    # checked when an answer arrives; a request through app.policyengine.org's
-    # route can wait up to 12.5 minutes for one. This leaves room for both and
-    # for the install, so the job ends on its own and writes its summary.
+    # checked when an answer arrives; Node's fetch gives up on a request after
+    # 5 minutes without an answer. This leaves room for both and for the
+    # install, so the job ends on its own and writes its summary.
     timeout-minutes: 60
     strategy:
       # Each report's failure shows on its own.

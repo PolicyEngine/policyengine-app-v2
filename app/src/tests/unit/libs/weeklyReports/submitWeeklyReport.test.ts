@@ -81,7 +81,7 @@ async function planFor(reportName: string): Promise<WeeklyReformPlan> {
   answerCatalogRequests(server, definition.countryId);
   return planWeeklyReform(
     definition,
-    { date: FIRST_WEEK_SCHEDULED_RUN, unscheduledSeed: null },
+    { date: FIRST_WEEK_SCHEDULED_RUN, extraSteps: null },
     createPublicApiClient({ baseUrl: ROUTE_BASE_URL })
   );
 }
@@ -126,7 +126,7 @@ describe('planWeeklyReform', () => {
     // When
     const planning = planWeeklyReform(
       findWeeklyReport('uk'),
-      { date: FIRST_WEEK_SCHEDULED_RUN, unscheduledSeed: null },
+      { date: FIRST_WEEK_SCHEDULED_RUN, extraSteps: null },
       createPublicApiClient({ baseUrl: ROUTE_BASE_URL })
     );
 

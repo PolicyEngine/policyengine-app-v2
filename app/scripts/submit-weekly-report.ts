@@ -13,18 +13,19 @@
  * - GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT, which
  *   GitHub Actions sets: any run but a scheduled run's first attempt (a
  *   run started by hand, or a re-run) gets a reform value of its own
- *   (unscheduledRunSeed). Without them the script refuses to run.
+ *   (unscheduledRunSteps). Without them the script refuses to run.
  *
  * Every run writes new policies, simulations and reports to production and
  * starts production runs, so it is never a way to try something out. It
  * exits 1 when any run did not succeed, and appends its summary to
  * GITHUB_STEP_SUMMARY when that is set.
  *
- * Runs with vite-node, which resolves the app's `@/` imports and gives
- * `import.meta.env` the values a development build has: Vite's own, and
- * any `VITE_*` in an `.env` file in app/ (none is checked in). The script
- * names the app's origin and the Public API itself, so no such value
- * changes where it sends requests.
+ * Runs with vite-node, which resolves the app's `@/` imports and runs in
+ * Vite's development mode: it loads an `.env` file in app/, if there is
+ * one (none is checked in), into the environment. The script names the
+ * app's origin and the Public API itself, so no such file changes where it
+ * sends requests; its check for GitHub Actions' variables guards against
+ * running it by accident, and is no protection against such a file.
  */
 import { appendFile } from 'node:fs/promises';
 import {
@@ -40,10 +41,11 @@ import {
   submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
+  weeklySetupFailureSummary,
   type WeeklyRunDependencies,
   type WeeklyRunOutcome,
 } from '../src/libs/weeklyReports/submitWeeklyReport';
-import { findWeeklyReport, unscheduledRunSeed } from '../src/libs/weeklyReports/weeklyReportPlan';
+import { findWeeklyReport, unscheduledRunSteps } from '../src/libs/weeklyReports/weeklyReportPlan';
 
 /**
  * The production calculator, whose route the app's requests go through.
@@ -67,7 +69,36 @@ function workflowRunNumber(variableName: string): number {
   return value;
 }
 
+/** Prints the job's summary and adds it to the workflow run's page. */
+async function writeSummary(summary: string): Promise<void> {
+  console.info(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  }
+}
+
 async function main(): Promise<number> {
+  let outcomes: WeeklyRunOutcome[];
+  let summary: string;
+  try {
+    ({ outcomes, summary } = await submitWeeklyReport());
+  } catch (error) {
+    // Stopped before submitting: settings, the catalog or the parameter.
+    await writeSummary(
+      weeklySetupFailureSummary(
+        process.env.WEEKLY_REPORT_ID ?? '',
+        process.env.WEEKLY_REPORT_API ?? '',
+        error
+      )
+    );
+    return 1;
+  }
+  await writeSummary(summary);
+  return outcomes.length > 0 && outcomes.every((outcome) => outcome.status === 'succeeded') ? 0 : 1;
+}
+
+/** Plans the report, submits it and follows its runs, and answers how each ended. */
+async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; summary: string }> {
   const definition = findWeeklyReport(process.env.WEEKLY_REPORT_ID ?? '');
   const api = process.env.WEEKLY_REPORT_API;
   if (api !== 'v1' && api !== 'v2') {
@@ -79,7 +110,7 @@ async function main(): Promise<number> {
       'GITHUB_EVENT_NAME is not set: the weekly report job runs in GitHub Actions only'
     );
   }
-  const unscheduledSeed = unscheduledRunSeed({
+  const extraSteps = unscheduledRunSteps({
     eventName,
     runNumber: workflowRunNumber('GITHUB_RUN_NUMBER'),
     runAttempt: workflowRunNumber('GITHUB_RUN_ATTEMPT'),
@@ -92,12 +123,8 @@ async function main(): Promise<number> {
   globalThis.fetch = fetchResolvingAgainst(APP_ORIGIN, networkFetch);
   const routeClient = createPublicApiClient({ baseUrl: new URL(BASE_URL, APP_ORIGIN).href });
 
-  const plan = await planWeeklyReform(
-    definition,
-    { date: new Date(), unscheduledSeed },
-    routeClient
-  );
-  const runNote = unscheduledSeed === null ? '' : ` (${eventName} run, seed ${unscheduledSeed})`;
+  const plan = await planWeeklyReform(definition, { date: new Date(), extraSteps }, routeClient);
+  const runNote = extraSteps === null ? '' : ` (${eventName} run, ${extraSteps} extra steps)`;
   log(
     `${definition.title} through API ${api}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${runNote}`
   );
@@ -125,12 +152,7 @@ async function main(): Promise<number> {
     });
   }
 
-  const summary = weeklyReportSummary(definition, api, outcomes);
-  console.info(summary);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
-  }
-  return outcomes.length > 0 && outcomes.every((outcome) => outcome.status === 'succeeded') ? 0 : 1;
+  return { outcomes, summary: weeklyReportSummary(definition, api, outcomes) };
 }
 
 main().then(

@@ -195,7 +195,7 @@ describe('unscheduledRunSteps', () => {
     const runs = [10, 11, 12, 13, 14, 40, 41, 120, 121].flatMap((runNumber) =>
       [1, 2, 3, 4, 9].flatMap((runAttempt) => [
         ...(runAttempt > 1 ? [{ eventName: 'schedule', runNumber, runAttempt }] : []),
-        { eventName: 'workflow_dispatch', runNumber: runNumber + 1000, runAttempt },
+        { eventName: 'workflow_dispatch', runNumber: runNumber + 500, runAttempt },
       ])
     );
 
