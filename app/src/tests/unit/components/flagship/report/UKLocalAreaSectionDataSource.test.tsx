@@ -158,8 +158,9 @@ describe('UKLocalAreaSection on the API v2 routes', () => {
     renderV2Section();
 
     // Then
-    expect(await screen.findByText(COMPUTING_MESSAGE)).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    // The panel shows a bar once the created run's start time is known.
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByText(COMPUTING_MESSAGE)).toBeInTheDocument();
     expect(mockSubmit).toHaveBeenCalledWith(ukNationalReport(), expect.anything());
     expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
   });
