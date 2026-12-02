@@ -7,7 +7,7 @@
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
     "image": "scottish-budget-2026-27.webp",
-    "unfilled": "[[FILL: confirm the title against the statement (it assumes the Budget used the new power), the authors, the cover image (reused from the 2026-27 Scottish Budget post) and the publication time, then delete this field]]"
+    "unfilled": "[[FILL: confirm the title against the statement (it assumes the Budget used the new power), the authors, the cover image (reused from the 2026-27 Scottish Budget post), the tags (scotland and budget were left out because they have no display label in postTransformers.ts) and the publication time, then delete this field]]"
   },
   {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",

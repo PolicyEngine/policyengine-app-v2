@@ -14,7 +14,7 @@ Key findings:
 
 ## The new power and the rates
 
-The Fraser of Allander Institute [estimates](https://fraserofallander.org/scotlands-budget-nine-things-to-watch-on-3-december/) that the UK Government's rise in property income rates costs the Scottish Budget about £69 million a year, through the block grant adjustment and higher finance cost relief. In its [Budget report](https://fraserofallander.org/scotlands-budget-report-2027-28/) it said it expected the Scottish Government to use the new power to offset that cost. It also estimates that matching the UK's four-point rise would raise only about £45 million in Scotland.
+The Fraser of Allander Institute [estimates](https://fraserofallander.org/scotlands-budget-nine-things-to-watch-on-3-december/) that the UK Government's rise in property income rates costs the Scottish Budget about £69 million a year, through the block grant adjustment and higher finance cost relief. In its [Budget report](https://fraserofallander.org/scotlands-budget-report-2027-28/) it said it expected the Scottish Government to use the new power to offset that cost. It also estimates that matching the UK's four-point rise would raise about £45 million in Scotland.
 
 Scottish property rates apply to the same bands as other income: employment, pension and trading income fill the bands first, and property profit sits on top. A landlord's other income therefore decides which rate applies to each pound of rental profit. Where a taxpayer lives decides which rates apply, not where the property is.
 
@@ -30,25 +30,25 @@ Scottish property rates apply to the same bands as other income: employment, pen
 | £75,001 to £125,140 (advanced) | 45% | 47% | 49% | [[FILL: advanced property rate]] | 44% |
 | Over £125,140 (top) | 48% | 50% | 52% | [[FILL: top property rate]] | 49% |
 
-_Note: the rest-of-UK basic band runs to £50,270 and its higher band to £125,140, so the Scottish higher band is split at £50,270. The starter and basic band limits are those of our baseline, with the thresholds raised by inflation on the Office for Budget Responsibility's October 2026 forecast. [[FILL: replace the starter and basic band limits with those the Budget set, or delete this sentence if they match]] Above £100,000 the personal allowance is withdrawn, which moves every band limit down._
+_Note: the rest-of-UK basic band runs to £50,270 and its higher band to £125,140, so the Scottish higher band is split at £50,270. The starter and basic band limits are those of our baseline, with the thresholds raised by inflation on the Office for Budget Responsibility's October 2026 forecast. [[FILL: replace the starter and basic band limits with those the Budget set, or delete this sentence if they match]] Above £100,000 the personal allowance is withdrawn, which moves every band limit except £125,140 down._
 
 A uniform add-on keeps the gaps between the Scottish bands. No uniform add-on reproduces the rest-of-UK rates, because the Scottish bands differ from the UK's: at +4p, rates on the starter and basic bands are at or below 24%, while rates from the intermediate band up are above the rest-of-UK rate for the same income.
 
 ## Example landlords
 
-We compare the same person in Scotland and in England in 2027-28: the same earnings or pension and the same rental profit, taxed on the Scottish or the rest-of-UK income tax schedule. Table 2 shows the income tax on the rental profit: the person's income tax with the profit less their income tax without it, holding everything else fixed.
+We compare the same person in Scotland and in England in 2027-28: the same earnings or pension and the same rental profit, taxed on the Scottish or the rest-of-UK income tax schedule. Table 2 shows the income tax charged on the rental profit, with the profit stacked on top of the person's other income.
 
 **Table 2: Income tax on rental profit for example landlords, 2027-28 (£ a year)**
 
 | Example | Scotland, current law | England | Scotland less England | Scotland, main rates + 2p (scenario) | Scotland, main rates + 4p (scenario) | Scotland + 4p less England | Scotland, as set by the Budget |
 | - | -: | -: | -: | -: | -: | -: | -: |
-| Employee on £30,000, £10,000 rental profit | 2,099 | 2,400 | −301 | 2,299 | 2,499 | +99 | [[FILL: from the dashboard calculator]] |
-| Employee on £45,000, £5,000 rental profit | 2,100 | 1,200 | +900 | 2,200 | 2,300 | +1,100 | [[FILL: from the dashboard calculator]] |
-| Employee on £50,000, £15,000 rental profit | 6,300 | 6,546 | −246 | 6,600 | 6,900 | +354 | [[FILL: from the dashboard calculator]] |
-| Employee on £90,000, £10,000 rental profit | 4,500 | 4,400 | +100 | 4,700 | 4,900 | +500 | [[FILL: from the dashboard calculator]] |
-| Employee on £130,000, £20,000 rental profit | 9,600 | 9,800 | −200 | 10,000 | 10,400 | +600 | [[FILL: from the dashboard calculator]] |
-| Retired, full new State Pension, £25,000 rental profit | 5,043 | 6,000 | −957 | 5,543 | 6,043 | +43 | [[FILL: from the dashboard calculator]] |
-| Rental profit of £20,000 and no other income | 1,445 | 1,783 | −338 | 1,594 | 1,742 | −41 | [[FILL: from the dashboard calculator]] |
+| Employee on £30,000, £10,000 rental profit | 2,099 | 2,400 | −301 | 2,299 | 2,499 | +99 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Employee on £45,000, £5,000 rental profit | 2,100 | 1,200 | +900 | 2,200 | 2,300 | +1,100 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Employee on £50,000, £15,000 rental profit | 6,300 | 6,546 | −246 | 6,600 | 6,900 | +354 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Employee on £90,000, £10,000 rental profit | 4,500 | 4,400 | +100 | 4,700 | 4,900 | +500 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Employee on £130,000, £20,000 rental profit | 9,600 | 9,800 | −200 | 10,000 | 10,400 | +600 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Retired, full new State Pension, £25,000 rental profit | 5,043 | 6,000 | −957 | 5,543 | 6,043 | +43 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
+| Rental profit of £20,000 and no other income | 1,445 | 1,783 | −338 | 1,594 | 1,742 | −41 | [[FILL: for a uniform add-on, current law plus the add-on times taxable profit (£7,430 for the rent-only row, the full profit otherwise); for rates by band, rerun the household calculation]] |
 
 _Note: single adults, PolicyEngine UK household calculations. Rental profit is profit after allowable expenses, with no mortgage interest or other finance costs, so no finance cost relief. Employees are aged 40 to 50; the retired landlord is aged 70 on the full new State Pension of £13,036 a year in 2027-28. "England" is the same person on the rest-of-UK income tax schedule, with property rates of 24%, 44% and 49%. Scenarios add 2p or 4p to every Scottish rate on property income from 2027-28; they are illustrations, not the Budget's choice. [[FILL: recompute the £30,000 row if the Budget's starter or basic thresholds differ from those in Table 1, then delete this sentence]]_
 
@@ -85,7 +85,7 @@ Three patterns run through the examples:
 - **Landlords between £43,663 and £50,270.** Here the Scottish higher rate of 42% meets the rest-of-UK basic property rate of 24%. The employee on £45,000 pays £900 more on £5,000 of rental profit under current law, and £1,100 more at +4p.
 - **Higher-income landlords.** In the Scottish advanced band (45%) a landlord pays slightly more than in England (44%) under current law; in the top band (48% against 49%) slightly less. At +4p the employee on £90,000 pays £500 more than in England and the employee on £130,000 £600 more.
 
-The retired landlord's profit falls mostly in the Scottish basic and intermediate bands, so they pay £957 less than in England under current law and £43 more at +4p. For them, total income tax rises by more than the tax on rental profit in both nations: the rent takes their income above £35,000, where the winter fuel payment charge of £219 applies, and it removes the Pension Tax Allowance of £89 in Scotland or £93 in England.
+The retired landlord's profit falls mostly in the Scottish basic and intermediate bands, so they pay £957 less than in England under current law and £43 more at +4p. Their total income tax rises by more than the tax charged on the profit: the rent removes the Pension Tax Allowance (£89 in Scotland, £93 in England), and in Scotland it takes their income above £35,000, where the model recovers £219 of the winter heating payment through income tax.
 
 The landlord with no other income uses the personal allowance against the first £12,570 of profit and pays tax on the remaining £7,430: £1,445 in Scotland, £1,783 in England and £1,742 at +4p.
 
@@ -114,7 +114,7 @@ Our estimates hold behaviour fixed. Landlords may respond to higher rates by cha
 
 Our examples have no finance costs. Under the Finance Act 2026 rules, finance cost relief for residential landlords follows the UK property basic rate of 24% for Scottish taxpayers too, as our [Autumn Budget 2026 post](/uk/research/uk-autumn-budget-2026-property-income-tax) explains. [[FILL: whether the Budget's Scottish property rates change the rate of finance cost relief for Scottish taxpayers, or delete]]
 
-The model applies a Scottish add-on to the main Scottish rates on property income. It does this with one add-on for every band; rates that differ by band need the model to split property income across Scottish bands, which policyengine-uk [does not yet do](https://github.com/PolicyEngine/policyengine-uk/issues/2891). [[FILL: if the Budget set different add-ons by band, say how the dashboard models them, or delete]]
+The model applies a Scottish add-on to the main Scottish rates on property income. It does this with one add-on for every band; rates that differ by band need the model to split property income across Scottish bands, which policyengine-uk 2.179.2 does not do ([issue #2891](https://github.com/PolicyEngine/policyengine-uk/issues/2891)). [[FILL: if the Budget set different add-ons by band, say how the dashboard models them, or delete]]
 
 ## Methodology
 
