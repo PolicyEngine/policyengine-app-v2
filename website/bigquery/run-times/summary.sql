@@ -1,3 +1,250 @@
--- Stand-in: the summary query comes in the next commit.
-SELECT CAST(NULL AS STRING) AS view
-LIMIT 0
+-- The run-times summary: run counts, failures and run times of API v1's
+-- run_simulation calls for six report rows, per complete week, per complete
+-- month and per .py version. Its rows are the public summary file's rows;
+-- README.md describes each column and {{run_table}}.
+--
+-- What counts:
+--   * One row per call. Modal runs a preempted call again under the same call
+--     ID, and each attempt writes its own record; the call's last attempt
+--     decides its outcome, its run time and the period it falls in.
+--   * Production calls (the only ones the copy keeps) of scope macro, for the
+--     simulation year the call finished in (UTC) or the next one.
+--   * Not the per-year runs inside a multi-year report, which carry
+--     segmented = false. Multi-year reports before about 8 November 2026 sent
+--     one ordinary request per year, which this can't tell apart.
+--   * Run time is the worker's duration_ms, in seconds.
+-- Periods:
+--   * Weeks run Monday to Sunday and months by calendar, in UTC. Each is
+--     computed from its own calls: weekly percentiles can't be combined.
+--   * A week or month is complete once it ended at or before the latest copy's
+--     run time (data_through); later ones are left out. Every complete period
+--     has a row for each report row, with 0 runs if none.
+--   * A period that began before the table's first record is partial, and
+--     covered_from says where its data starts.
+--   * A .py version row covers all of the version's calls the table holds. It
+--     is partial when the version already ran on the table's first day, since
+--     its earlier calls are then probably missing.
+WITH
+table_coverage AS (
+  SELECT
+    MIN(finished_at) AS covered_from,
+    MAX(copied_at) AS data_through
+  FROM `{{run_table}}`
+),
+
+report_rows AS (
+  SELECT *
+  FROM UNNEST([
+    STRUCT(
+      1 AS row_order,
+      'uk_wide' AS row_id,
+      'uk' AS country,
+      'uk' AS region,
+      CAST(NULL AS STRING) AS breakdown
+    ),
+    STRUCT(2, 'uk_local_areas', 'uk', 'uk', 'local_areas'),
+    STRUCT(3, 'us_nationwide', 'us', 'us', NULL),
+    STRUCT(4, 'california', 'us', 'state/ca', NULL),
+    STRUCT(5, 'utah', 'us', 'state/ut', NULL),
+    STRUCT(6, 'rhode_island', 'us', 'state/ri', NULL)
+  ])
+),
+
+run_simulation_attempts AS (
+  SELECT
+    COALESCE(call_id, log_entry_id) AS call_key,
+    log_entry_id,
+    finished_at,
+    SAFE_CAST(JSON_VALUE(attributes, '$.job_attempts') AS INT64) AS attempt_number,
+    outcome,
+    duration_seconds,
+    py_version,
+    country,
+    region,
+    breakdown,
+    scope,
+    simulation_year,
+    segmented
+  FROM `{{run_table}}`
+  WHERE api = 'v1'
+    AND operation_name = 'run_simulation'
+),
+
+calls AS (
+  SELECT *
+  FROM run_simulation_attempts
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY call_key
+    ORDER BY attempt_number DESC NULLS LAST, finished_at DESC, log_entry_id DESC
+  ) = 1
+),
+
+counted_calls AS (
+  SELECT
+    report_rows.row_id,
+    calls.finished_at,
+    COALESCE(calls.outcome = 'success', FALSE) AS succeeded,
+    calls.duration_seconds,
+    calls.py_version
+  FROM calls
+  JOIN report_rows
+    ON calls.country = report_rows.country
+    AND calls.region = report_rows.region
+    AND calls.breakdown IS NOT DISTINCT FROM report_rows.breakdown
+  WHERE calls.scope = 'macro'
+    AND calls.segmented IS NOT FALSE
+    AND calls.simulation_year IN (
+      EXTRACT(YEAR FROM calls.finished_at),
+      EXTRACT(YEAR FROM calls.finished_at) + 1
+    )
+),
+
+-- Each counted call once per view: its week, its month and its .py version.
+call_periods AS (
+  SELECT
+    'week' AS view,
+    CAST(DATE_TRUNC(DATE(finished_at), WEEK(MONDAY)) AS STRING) AS period_key,
+    row_id,
+    succeeded,
+    duration_seconds
+  FROM counted_calls
+  UNION ALL
+  SELECT
+    'month',
+    CAST(DATE_TRUNC(DATE(finished_at), MONTH) AS STRING),
+    row_id,
+    succeeded,
+    duration_seconds
+  FROM counted_calls
+  UNION ALL
+  SELECT 'py_version', py_version, row_id, succeeded, duration_seconds
+  FROM counted_calls
+  WHERE py_version IS NOT NULL
+),
+
+period_counts AS (
+  SELECT
+    view,
+    period_key,
+    row_id,
+    COUNT(*) AS runs,
+    COUNTIF(NOT succeeded) AS failed_runs,
+    COUNTIF(succeeded) AS successful_runs,
+    COUNTIF(succeeded AND duration_seconds IS NOT NULL) AS timed_runs,
+    MIN(IF(succeeded, duration_seconds, NULL)) AS min_seconds,
+    MAX(IF(succeeded, duration_seconds, NULL)) AS max_seconds
+  FROM call_periods
+  GROUP BY view, period_key, row_id
+),
+
+period_percentiles AS (
+  SELECT DISTINCT
+    view,
+    period_key,
+    row_id,
+    PERCENTILE_CONT(duration_seconds, 0.5) OVER run_times AS p50_seconds,
+    PERCENTILE_CONT(duration_seconds, 0.95) OVER run_times AS p95_seconds
+  FROM call_periods
+  WHERE succeeded
+    AND duration_seconds IS NOT NULL
+  WINDOW run_times AS (PARTITION BY view, period_key, row_id)
+),
+
+complete_periods AS (
+  SELECT
+    'week' AS view,
+    week_start AS period_start,
+    DATE_ADD(week_start, INTERVAL 6 DAY) AS period_end
+  FROM
+    table_coverage,
+    UNNEST(GENERATE_DATE_ARRAY(
+      DATE_TRUNC(DATE(covered_from), WEEK(MONDAY)),
+      DATE_SUB(DATE_TRUNC(DATE(data_through), WEEK(MONDAY)), INTERVAL 1 WEEK),
+      INTERVAL 1 WEEK
+    )) AS week_start
+  UNION ALL
+  SELECT
+    'month',
+    month_start,
+    LAST_DAY(month_start, MONTH)
+  FROM
+    table_coverage,
+    UNNEST(GENERATE_DATE_ARRAY(
+      DATE_TRUNC(DATE(covered_from), MONTH),
+      DATE_SUB(DATE_TRUNC(DATE(data_through), MONTH), INTERVAL 1 MONTH),
+      INTERVAL 1 MONTH
+    )) AS month_start
+),
+
+version_spans AS (
+  SELECT
+    py_version,
+    MIN(finished_at) AS first_run_at,
+    MAX(finished_at) AS latest_run_at
+  FROM run_simulation_attempts
+  WHERE py_version IN (SELECT py_version FROM counted_calls)
+  GROUP BY py_version
+),
+
+output_periods AS (
+  SELECT
+    complete_periods.view,
+    CAST(complete_periods.period_start AS STRING) AS period_key,
+    complete_periods.period_start,
+    complete_periods.period_end,
+    CAST(NULL AS STRING) AS py_version,
+    TIMESTAMP(complete_periods.period_start) < table_coverage.covered_from AS partial,
+    GREATEST(TIMESTAMP(complete_periods.period_start), table_coverage.covered_from)
+      AS covered_from
+  FROM complete_periods
+  CROSS JOIN table_coverage
+  UNION ALL
+  SELECT
+    'py_version',
+    version_spans.py_version,
+    DATE(version_spans.first_run_at),
+    DATE(version_spans.latest_run_at),
+    version_spans.py_version,
+    version_spans.first_run_at
+      < TIMESTAMP_ADD(table_coverage.covered_from, INTERVAL 1 DAY),
+    version_spans.first_run_at
+  FROM version_spans
+  CROSS JOIN table_coverage
+)
+
+SELECT
+  output_periods.view,
+  output_periods.period_start,
+  output_periods.period_end,
+  output_periods.py_version,
+  report_rows.row_id,
+  IFNULL(period_counts.runs, 0) AS runs,
+  IFNULL(period_counts.failed_runs, 0) AS failed_runs,
+  IFNULL(period_counts.successful_runs, 0) AS successful_runs,
+  ROUND(period_counts.min_seconds, 1) AS min_seconds,
+  ROUND(period_percentiles.p50_seconds, 1) AS p50_seconds,
+  IF(
+    period_counts.timed_runs >= 20,
+    ROUND(period_percentiles.p95_seconds, 1),
+    NULL
+  ) AS p95_seconds,
+  ROUND(period_counts.max_seconds, 1) AS max_seconds,
+  output_periods.partial,
+  FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', output_periods.covered_from) AS covered_from,
+  FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', table_coverage.data_through) AS data_through
+FROM output_periods
+CROSS JOIN report_rows
+CROSS JOIN table_coverage
+LEFT JOIN period_counts
+  ON period_counts.view = output_periods.view
+  AND period_counts.period_key = output_periods.period_key
+  AND period_counts.row_id = report_rows.row_id
+LEFT JOIN period_percentiles
+  ON period_percentiles.view = output_periods.view
+  AND period_percentiles.period_key = output_periods.period_key
+  AND period_percentiles.row_id = report_rows.row_id
+ORDER BY
+  CASE output_periods.view WHEN 'week' THEN 1 WHEN 'month' THEN 2 ELSE 3 END,
+  output_periods.period_start,
+  output_periods.py_version,
+  report_rows.row_order

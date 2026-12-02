@@ -36,9 +36,11 @@ describe("run-times SQL files", () => {
   test("given the run-times SQL files then they name tables and logs only through placeholders", () => {
     const namedDirectly = SQL_FILE_NAMES.flatMap((fileName) => {
       const text = readRunTimesFile(fileName);
-      const dottedNames = text.match(/`[^`{}]*\.[^`]*`/g) ?? [];
+      const quotedNames = (text.match(/`[^`]*`/g) ?? []).filter(
+        (name) => !/^`\{\{[a-z_]+\}\}`$/.test(name),
+      );
       const logNames = text.match(/projects\/[a-z0-9-]+/g) ?? [];
-      return [...dottedNames, ...logNames].map(
+      return [...quotedNames, ...logNames].map(
         (name) => `${fileName}: ${name}`,
       );
     });
