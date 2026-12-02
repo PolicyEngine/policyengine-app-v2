@@ -518,7 +518,8 @@ export function useNewestV2ReportRun(countryId: string, reportId: string | undef
     retry: retryUnlessRefused(3),
   });
   const read = query.data;
-  // A failed read again keeps what was read: only a run with nothing read counts as failed.
+  // A failed read again keeps what was read: only a run with nothing read
+  // counts as failed. Only a direct refetch() reads again once a run is read.
   const unloadedError = read === undefined ? query.error : null;
   return {
     runId: read?.runId ?? null,

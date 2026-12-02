@@ -50,7 +50,8 @@ function NotFound() {
  * - A UUID where accounts don't exist (sign-in off, or outside the US and
  *   UK) is a v2 report's own ID, as a report saved only in this browser
  *   links it, at the run `?run=` names; without one, at the report's
- *   newest run, whatever its status.
+ *   newest run, whatever its status, where the v2 routes serve the
+ *   country (elsewhere it is not found).
  * - Anything else is an old link the v1 page says no longer opens.
  */
 export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2ReportLinkPageProps) {
