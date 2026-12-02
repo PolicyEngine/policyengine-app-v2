@@ -66,6 +66,25 @@ describe('useV3ModelAssumptions with v3 on the v2 routes', () => {
     });
   });
 
+  describe('given the model catalog failed to load', () => {
+    let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+    beforeEach(async () => {
+      fetchStub = stubPublicApiFetch({
+        '/v2/model-catalog': () => errorResponse(503, 'Model catalog unavailable'),
+        [DYNAMIC_PARAMETERS_PATH]: answerUsCategory,
+      });
+      await seedV2ModelCatalog();
+    });
+
+    test('then the status is error and the category is not requested', async () => {
+      const { result } = renderHook(() => useV3ModelAssumptions(), { wrapper: v3Wrapper() });
+
+      await waitFor(() => expect(result.current.status).toBe('error'));
+      expect(result.current.catalog.addablePaths.size).toBe(0);
+      expect(requestsTo(fetchStub, DYNAMIC_PARAMETERS_PATH)).toHaveLength(0);
+    });
+  });
+
   describe('given the request fails', () => {
     let failing = true;
     beforeEach(async () => {

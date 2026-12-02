@@ -10,7 +10,6 @@ import {
   UK_INCOME_ELASTICITY,
   UK_MARGINAL_RATE_DELTA,
   UK_OBR_LABOUR_SUPPLY,
-  US_CAPITAL_GAINS_ELASTICITY,
   US_DYNAMIC_PARAMETERS_RESULT,
   US_INCOME_ELASTICITY,
   US_INCOME_ELASTICITY_ID,
@@ -136,12 +135,27 @@ describe('filterModelAssumptions', () => {
   });
 
   test('given more matches than policy search lists then every match is listed', () => {
-    const catalog = usCatalog();
+    // Given: twelve elasticities, more than the ten policy search lists.
+    const elasticityCount = 12;
+    const catalog = buildModelAssumptionCatalog(
+      modelAssumptionsFromResult({
+        ...US_DYNAMIC_PARAMETERS_RESULT,
+        parameters: Array.from({ length: elasticityCount }, (_, position) =>
+          catalogAssumption(
+            `00000000-0000-4000-8000-${String(position).padStart(12, '0')}`,
+            `gov.simulation.responses.elasticity_${position}`,
+            { label: `Elasticity of response ${position}` }
+          )
+        ),
+        node_labels: {},
+      })
+    );
 
-    const matches = filterModelAssumptions(catalog, 'elasticity').map((entry) => entry.path);
+    // When
+    const matches = filterModelAssumptions(catalog, 'elasticity');
 
-    expect(matches).toEqual(expect.arrayContaining([US_CAPITAL_GAINS_ELASTICITY]));
-    expect(matches).toHaveLength(3);
+    // Then
+    expect(matches).toHaveLength(elasticityCount);
   });
 
   test('given assumptions in different top folders then the folder does not lower one below another', () => {
