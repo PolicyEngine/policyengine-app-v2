@@ -15,6 +15,11 @@ interface ReportRerunNoticeProps {
    * 2026-12-02), so they see the notice without its action.
    */
   canRerun: boolean;
+  /**
+   * The run calculating is the one the page shows (a saved report's first
+   * run), so the results below are its own so far, not an earlier run's.
+   */
+  showsRunningRun?: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;
   /** How long a run like this one typically takes, for the progress bar. */
@@ -95,27 +100,31 @@ function OutOfDateNotice({
 export default function ReportRerunNotice({
   countryId,
   canRerun,
+  showsRunningRun = false,
   offer,
   rerun,
   expectedMs,
   onRerun,
 }: ReportRerunNoticeProps) {
   if (rerun.status === 'running') {
+    const versions = rerun.versions
+      ? runVersionsText(rerun.versions, countryId)
+      : 'the current version of the model';
     return (
       <Stack style={{ gap: spacing.sm }}>
         <RunProgress
-          title={
-            rerun.versions
-              ? `Recalculating on ${runVersionsText(rerun.versions, countryId)}`
-              : 'Recalculating on the current version of the model'
-          }
+          title={showsRunningRun ? `Calculating on ${versions}` : `Recalculating on ${versions}`}
           detail={rerun.detail}
           expectedMs={expectedMs}
           startedAt={rerun.startedAt}
         />
-        <Text style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-          The results below are from the earlier run until the new one finishes.
-        </Text>
+        {!showsRunningRun && (
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+          >
+            The results below are from the earlier run until the new one finishes.
+          </Text>
+        )}
       </Stack>
     );
   }

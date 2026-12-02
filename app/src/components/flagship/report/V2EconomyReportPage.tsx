@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { reportLinkPath } from '@/api/flagshipReportStore';
+import { pathWithReportRun } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -27,6 +27,7 @@ import { EmptyState, ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
+import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportRerunContext } from '@/contexts/ReportRerunContext';
@@ -128,9 +129,10 @@ export default function V2EconomyReportPage({
   const currentRunId = shared
     ? (shared.record.reportRunId ?? null)
     : (ownRecord?.reportRunId ?? null);
-  const currentHref = shared
-    ? reportLinkPath(countryId, link)
-    : reportLinkPath(countryId, link, currentRunId);
+  // Links to the page's runs keep the page's other parameters (`?tab=`).
+  const { search } = useAppLocation();
+  const linkPath = `/${countryId}/report/${link}`;
+  const currentHref = pathWithReportRun(linkPath, search, shared ? null : currentRunId);
   // Opened at a run other than the current one (its link's `?run=`), and
   // not moved since by a re-run: the page links back to the current results.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
@@ -243,6 +245,7 @@ export default function V2EconomyReportPage({
     readYears,
     setShownRuns,
     canRerun,
+    sessionKey: ownRecord?.id,
     // The owner's saved report with no current run starts its first run.
     startFirstRun: canRerun && !runId,
     onSwitched: saveCurrentRun.save,
@@ -319,6 +322,13 @@ export default function V2EconomyReportPage({
     // have been calculated, so a reader is told only that the saved report
     // has no results.
     if (!shownRunId) {
+      // Whether the reader owns the saved report is unknown: its first run
+      // waits until its record can be read.
+      if (recordQuery.isError) {
+        return withTitle(
+          <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
+        );
+      }
       if (recordQuery.isLoading) {
         return layout(
           <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
@@ -579,7 +589,7 @@ export default function V2EconomyReportPage({
                         ? undefined
                         : run.id === currentRunId
                           ? currentHref
-                          : reportLinkPath(countryId, link, run.id)
+                          : pathWithReportRun(linkPath, search, run.id)
                     }
                     onOpenRun={nav.push}
                   />
@@ -589,6 +599,14 @@ export default function V2EconomyReportPage({
                 <Stack style={{ gap: spacing.sm }}>
                   {atOtherRun && (
                     <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
+                  )}
+                  {recordQuery.isError && (
+                    <ErrorState
+                      compact
+                      title="Could not load your saved report"
+                      description="Running it again waits until it loads."
+                      onRetry={() => void recordQuery.refetch()}
+                    />
                   )}
                   {saveCurrentRun.failedRunId && (
                     <ErrorState
@@ -601,6 +619,10 @@ export default function V2EconomyReportPage({
                   <ReportRerunNotice
                     countryId={countryId}
                     canRerun={canRerun}
+                    // A saved report's first run shows as it calculates.
+                    showsRunningRun={
+                      rerunState.status === 'running' && rerunState.runs?.[reportId] === shownRunId
+                    }
                     offer={offer}
                     rerun={rerunState}
                     expectedMs={getDurationForRegion(countryId, region)}

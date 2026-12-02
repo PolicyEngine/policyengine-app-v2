@@ -36,6 +36,13 @@ export interface UseV2ReportPageRerunInput {
    */
   canRerun: boolean;
   /**
+   * The owner's saved report (its record's ID), which this session keeps
+   * the page's re-run under: two saved reports of one report each have
+   * their own. None for a reader who isn't the owner, whose page keeps
+   * and takes up no re-run.
+   */
+  sessionKey: string | undefined;
+  /**
    * The saved report has no current run (one migrated from API v1, not
    * run since), and its owner has opened it: its first run starts, or
    * joins one already under way, and the page shows that run at once.
@@ -82,6 +89,7 @@ export function useV2ReportPageRerun({
   readYears,
   setShownRuns,
   canRerun,
+  sessionKey,
   startFirstRun,
   onSwitched,
 }: UseV2ReportPageRerunInput): V2ReportPageRerun {
@@ -100,14 +108,17 @@ export function useV2ReportPageRerun({
   const writingOwnRerun = useRef(false);
   const keepRerun = useCallback(
     (pageRerun: SessionPageRerun) => {
+      if (!sessionKey) {
+        return;
+      }
       writingOwnRerun.current = true;
       try {
-        sessionPageReruns.set(reportId, pageRerun);
+        sessionPageReruns.set(sessionKey, pageRerun);
       } finally {
         writingOwnRerun.current = false;
       }
     },
-    [reportId]
+    [sessionKey]
   );
   const switched = useRef(onSwitched);
   switched.current = onSwitched;
@@ -163,38 +174,45 @@ export function useV2ReportPageRerun({
     },
   });
   // What this session kept of the page's re-run when it was last open, or
-  // heard since from a re-run started before the page opened again.
-  const kept = useRef(sessionPageReruns.get(reportId));
+  // heard since from a re-run started before the page opened again: looked
+  // up once the owner's saved report is known (`keptFor`).
+  const kept = useRef<SessionPageRerun | undefined>(undefined);
+  const [keptFor, setKeptFor] = useState<string | undefined>(undefined);
   // A failure kept from when the page was last open, shown over its
   // results until the reader runs the report again.
-  const [keptFailure, setKeptFailure] = useState<{ message: string; force: boolean } | null>(() =>
-    kept.current?.kind === 'failed'
-      ? { message: kept.current.message, force: kept.current.force }
-      : null
-  );
+  const [keptFailure, setKeptFailure] = useState<{ message: string; force: boolean } | null>(null);
 
   // A re-run still calculating when the page was last open is followed
   // again: one kept then, or one answered since, by the page that started
   // it. A first run is followed before anything is read, and shown at once.
   const resumed = useRef(false);
   const [heardRerun, setHeardRerun] = useState(0);
-  useEffect(
-    () =>
-      sessionPageReruns.subscribe(reportId, (pageRerun) => {
-        if (writingOwnRerun.current || pageRerun.kind !== 'followed') {
-          return;
-        }
-        kept.current = pageRerun;
-        resumed.current = false;
-        setKeptFailure(null);
-        setHeardRerun((count) => count + 1);
-      }),
-    [reportId]
-  );
+  useEffect(() => {
+    if (!sessionKey) {
+      return;
+    }
+    const keptRerun = sessionPageReruns.get(sessionKey);
+    kept.current = keptRerun;
+    resumed.current = false;
+    setKeptFailure(
+      keptRerun?.kind === 'failed' ? { message: keptRerun.message, force: keptRerun.force } : null
+    );
+    setKeptFor(sessionKey);
+    return sessionPageReruns.subscribe(sessionKey, (pageRerun) => {
+      if (writingOwnRerun.current || pageRerun.kind !== 'followed') {
+        return;
+      }
+      kept.current = pageRerun;
+      resumed.current = false;
+      setKeptFailure(null);
+      setHeardRerun((count) => count + 1);
+    });
+  }, [sessionKey]);
   const { follow, state: pageRerunState, rerun: pageRerunCall } = pageRerun;
+  const keptKnown = !!sessionKey && keptFor === sessionKey;
   useEffect(() => {
     const followed = kept.current?.kind === 'followed' ? kept.current : undefined;
-    if (resumed.current || !followed || (!report && !startFirstRun)) {
+    if (!keptKnown || resumed.current || !followed || (!report && !startFirstRun)) {
       return;
     }
     resumed.current = true;
@@ -206,19 +224,19 @@ export function useV2ReportPageRerun({
       force: followed.force,
       startedAt: followed.startedAt,
     });
-  }, [report, startFirstRun, follow, setShownRuns, heardRerun]);
+  }, [keptKnown, report, startFirstRun, follow, setShownRuns, heardRerun]);
 
   // The owner's saved report with no current run starts its first run
   // once, unless this session already ran it: a run it follows is taken up
   // above, and a failure it kept shows with a way to try again.
   const firstRunStarted = useRef(false);
   useEffect(() => {
-    if (!startFirstRun || firstRunStarted.current || kept.current) {
+    if (!startFirstRun || !keptKnown || firstRunStarted.current || kept.current) {
       return;
     }
     firstRunStarted.current = true;
     void pageRerunCall({ force: false }).catch(() => undefined);
-  }, [startFirstRun, pageRerunCall]);
+  }, [startFirstRun, keptKnown, pageRerunCall]);
 
   const switchingNow = !!switching;
   const rerun = useCallback(
@@ -265,11 +283,11 @@ export function useV2ReportPageRerun({
       }
     } else if (state.status === 'failed') {
       keepRerun({ kind: 'failed', message: state.message, force: state.force });
-    } else if (kept.current?.kind !== 'followed' || resumed.current) {
+    } else if (keptKnown && (kept.current?.kind !== 'followed' || resumed.current)) {
       // Kept until a re-run the page was following has been taken up again.
-      sessionPageReruns.forget(reportId);
+      sessionPageReruns.forget(sessionKey);
     }
-  }, [state, reportId, keepRerun]);
+  }, [state, sessionKey, keptKnown, keepRerun]);
   const reportRerun = useMemo<ReportRerun>(
     () => ({ state, rerun, canRerun }),
     [state, rerun, canRerun]

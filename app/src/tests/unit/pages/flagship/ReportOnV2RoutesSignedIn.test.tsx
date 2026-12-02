@@ -215,7 +215,9 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(
       await screen.findByRole('status', { name: 'Starting the calculation' })
     ).toBeInTheDocument();
-    expect(requestsTo(fetchStub, `${reportPath(V2_ECONOMY_REPORT_ID)}/runs`)).toHaveLength(1);
+    await waitFor(() =>
+      expect(requestsTo(fetchStub, `${reportPath(V2_ECONOMY_REPORT_ID)}/runs`)).toHaveLength(1)
+    );
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     expect(rowPatches).toEqual([]);
   });
