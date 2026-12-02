@@ -14,9 +14,11 @@ Key findings:
 
 ## The new power and the rates
 
-The Fraser of Allander Institute [estimates](https://fraserofallander.org/scotlands-budget-nine-things-to-watch-on-3-december/) that the UK Government's rise in property income rates costs the Scottish Budget about £69 million a year, through the block grant adjustment and higher finance cost relief. In its [Budget report](https://fraserofallander.org/scotlands-budget-report-2027-28/) it said it expected the Scottish Government to use the new power to offset that cost. It also estimates that matching the UK's four-point rise would raise about £45 million in Scotland.
+The Fraser of Allander Institute [estimates](https://fraserofallander.org/scotlands-budget-nine-things-to-watch-on-3-december/) that the UK Government's rise in property income rates costs the Scottish Budget about £69 million a year from 2027-28. Higher rates in England and Northern Ireland raise the block grant adjustment by about £57 million, and finance cost relief, which is not devolved and rises to 24% for Scottish landlords too, reduces Scottish revenue by about £12 million. In its [Budget report](https://fraserofallander.org/scotlands-budget-report-2027-28/) ([PDF](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf)) it said it expected the Scottish Government to use the new power to offset that cost. It also estimates that matching the UK's four-point rise would raise about £45 million in Scotland, about £24 million short of the cost.
 
-Scottish property rates apply to the same bands as other income: employment, pension and trading income fill the bands first, and property profit sits on top. A landlord's other income therefore decides which rate applies to each pound of rental profit. Where a taxpayer lives decides which rates apply, not where the property is.
+The gap arises because property income is a smaller part of Scotland's tax base. In 2022-23, on the Institute's analysis of the Survey of Personal Incomes, 3.8% of Scottish taxpayers had property income, against 5.4% in England and Northern Ireland, and their average property income was £8,342, against £10,992. Property income made up 1.25% of non-savings, non-dividend income in Scotland and 2.22% in England and Northern Ireland.
+
+Scottish property rates apply to the same bands as other income: employment, pension and trading income fill the bands first, and property profit sits on top. A landlord's other income therefore decides which rate applies to each pound of rental profit. Where a taxpayer lives decides which rates apply, not where the property is. The Scottish Government can change the rates on property income, but not where each band starts and ends.
 
 **Table 1: Income tax rates on property income by band, 2027-28**
 
@@ -101,6 +103,19 @@ The landlord with no other income uses the personal allowance against the first 
 | Scottish Fiscal Commission | [[FILL: SFC costing 2027-28]] | [[FILL: SFC costing 2028-29]] | [[FILL: SFC costing 2029-30]] | [[FILL: SFC costing 2030-31]] | [[FILL: SFC costing 2031-32]] |
 
 For comparison, the Fraser of Allander Institute estimates that a four-point rise matching the rest of the UK would raise about £45 million. [[FILL: one sentence comparing PolicyEngine's figure with the Commission's and with FAI's, giving reasons for any gap (data, behaviour, finance cost relief), or delete]]
+
+The Institute also set out options in which the rise differs by band (Table 4). Its two "budget neutral" options each raise roughly enough to cover the £69 million. The first raises rates by 7 points up to the higher band, with smaller rises above so that no rate exceeds 50%. The second keeps the lower bands close to the UK's four-point rise and raises the higher, advanced and top rates by 7 to 8 points, taking the top rate to 55%.
+
+**Table 4: The Fraser of Allander Institute's property income rate options for Scotland, from 2027-28**
+
+| Option | Starter | Basic | Intermediate | Higher | Advanced | Top | Effect on the Scottish Budget (£ million) |
+| - | -: | -: | -: | -: | -: | -: | -: |
+| No change | 19% | 20% | 21% | 42% | 45% | 48% | −69 |
+| Match the UK (+4 points) | 23% | 24% | 25% | 46% | 49% | 52% | −24 |
+| "Budget neutral" 1 | 26% | 27% | 28% | 49% | 50% | 50% | +1 |
+| "Budget neutral" 2 | 23% | 25% | 27% | 50% | 52% | 55% | −1 |
+
+_Note: Fraser of Allander Institute, Scotland's Budget Report 2027-28, Table 5. The effect on the Scottish Budget is the block grant adjustment increase (−£57 million) and the higher finance cost relief (−£12 million) plus the revenue from the Scottish rate change (£0, £45 million, £70 million and £68 million); figures may not sum due to rounding. The Institute bases the block grant and finance cost relief effects on OBR policy costings and uses the 2026-27 band limits. Our dashboard's property income measure currently models one add-on for every band (see Data limits), so a choice that varies by band would be computed separately._
 
 [[FILL: number of Scottish taxpayers paying more, and the average rise in their income tax, from the dashboard's results.json, or "withheld" if below the disclosure floor]]
 
