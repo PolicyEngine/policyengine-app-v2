@@ -5,6 +5,7 @@ import {
   filterModelAssumptions,
 } from '@/libs/flagship/modelAssumptionCatalog';
 import {
+  catalogAssumption,
   UK_DYNAMIC_PARAMETERS_RESULT,
   UK_INCOME_ELASTICITY,
   UK_MARGINAL_RATE_DELTA,
@@ -74,6 +75,37 @@ describe('buildModelAssumptionCatalog', () => {
     expect(nodeAt(catalog.tree, US_ITEMIZATION_BRANCH)).toBeUndefined();
   });
 
+  test('given every assumption under one folder then that folder is the one top folder, holding its own assumptions', () => {
+    // Given: a UK version without gov.dynamic.
+    const result = {
+      ...UK_DYNAMIC_PARAMETERS_RESULT,
+      parameters: UK_DYNAMIC_PARAMETERS_RESULT.parameters.filter(
+        (parameter) => parameter.name !== UK_OBR_LABOUR_SUPPLY
+      ),
+    };
+
+    // When
+    const catalog = buildModelAssumptionCatalog(modelAssumptionsFromResult(result));
+
+    // Then
+    expect(childNames(catalog.tree)).toEqual(['gov.simulation']);
+    expect(childNames(nodeAt(catalog.tree, 'gov.simulation'))).toEqual([
+      'gov.simulation.labour_supply_responses',
+      UK_MARGINAL_RATE_DELTA,
+    ]);
+  });
+
+  test('given a US top-level simulation assumption then its breadcrumb starts with its top folder', () => {
+    const catalog = usCatalog();
+
+    expect(catalog.entriesByPath.get(US_MARGINAL_RATE_DELTA)?.breadcrumb).toBe(
+      'Simulation → Marginal tax rate earnings increase'
+    );
+    expect(catalog.entriesByPath.get(US_INCOME_ELASTICITY)?.breadcrumb).toMatch(
+      /^Simulation → Labor supply responses → /
+    );
+  });
+
   test('given settable assumptions whose current value a draft can edit then each can be added', () => {
     const catalog = usCatalog();
 
@@ -110,6 +142,32 @@ describe('filterModelAssumptions', () => {
 
     expect(matches).toEqual(expect.arrayContaining([US_CAPITAL_GAINS_ELASTICITY]));
     expect(matches).toHaveLength(3);
+  });
+
+  test('given assumptions in different top folders then the folder does not lower one below another', () => {
+    // Given: the exact match under gov.simulation, a looser one under the US top-level simulation.
+    const exactMatch = 'gov.simulation.labor_supply_responses.income_elasticity';
+    const looserMatch = 'simulation.income_elasticity_of_hours_worked';
+    const catalog = buildModelAssumptionCatalog(
+      modelAssumptionsFromResult({
+        ...US_DYNAMIC_PARAMETERS_RESULT,
+        parameters: [
+          catalogAssumption('c284e0a6-93b5-41d7-b28a-05e6f7193c40', exactMatch, {
+            label: 'Income elasticity',
+          }),
+          catalogAssumption('d395f1b7-a4c6-42e8-839b-16f708a24d51', looserMatch, {
+            label: 'Income elasticity of hours worked',
+          }),
+        ],
+        node_labels: {},
+      })
+    );
+
+    // When
+    const matches = filterModelAssumptions(catalog, 'income elasticity').map((entry) => entry.path);
+
+    // Then
+    expect(matches).toEqual([exactMatch, looserMatch]);
   });
 
   test('given an empty query then every assumption is listed', () => {

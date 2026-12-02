@@ -31,7 +31,8 @@ export const US_SETTABLE_ASSUMPTIONS = [
   US_MARGINAL_RATE_DELTA,
 ];
 
-function assumption(
+/** One catalog parameter as the route lists it: settable, unitless, zero at current law, unless `fields` say otherwise. */
+export function catalogAssumption(
   id: string,
   name: string,
   fields: Partial<CatalogParameter> = {}
@@ -55,21 +56,21 @@ export const US_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
   policyengine_version: TEST_POLICYENGINE_VERSION,
   catalog_format: 2,
   parameters: [
-    assumption('0a1b2c3d-1111-4a5b-8c6d-7e8f9a0b1c2d', US_AIME_LOOKBACK_YEARS, {
+    catalogAssumption('0a1b2c3d-1111-4a5b-8c6d-7e8f9a0b1c2d', US_AIME_LOOKBACK_YEARS, {
       data_type: 'int',
       unit: 'year',
       economy: null,
       household: null,
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: 35 }],
     }),
-    assumption('1b2c3d4e-2222-4b6c-9d7e-8f9a0b1c2d3e', US_ITEMIZATION_BRANCH, {
+    catalogAssumption('1b2c3d4e-2222-4b6c-9d7e-8f9a0b1c2d3e', US_ITEMIZATION_BRANCH, {
       data_type: 'bool',
       unit: 'bool',
       economy: false,
       household: false,
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: true }],
     }),
-    assumption(US_CAPITAL_GAINS_ELASTICITY_ID, US_CAPITAL_GAINS_ELASTICITY, {
+    catalogAssumption(US_CAPITAL_GAINS_ELASTICITY_ID, US_CAPITAL_GAINS_ELASTICITY, {
       label: 'Capital gains elasticity',
       economy: false,
       household: true,
@@ -78,16 +79,16 @@ export const US_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
         { start_date: '2024-01-01T00:00:00', end_date: null, value: -0.62 },
       ],
     }),
-    assumption(US_INCOME_ELASTICITY_ID, US_INCOME_ELASTICITY, {
+    catalogAssumption(US_INCOME_ELASTICITY_ID, US_INCOME_ELASTICITY, {
       label: 'Income elasticity of labor supply',
       description: 'Percent change in hours worked for a 1% change in income.',
     }),
-    assumption(US_SUBSTITUTION_ELASTICITY_ID, US_SUBSTITUTION_ELASTICITY, {
+    catalogAssumption(US_SUBSTITUTION_ELASTICITY_ID, US_SUBSTITUTION_ELASTICITY, {
       label: 'Substitution elasticity of labor supply',
       economy: true,
       household: false,
     }),
-    assumption(US_MARGINAL_RATE_DELTA_ID, US_MARGINAL_RATE_DELTA, {
+    catalogAssumption(US_MARGINAL_RATE_DELTA_ID, US_MARGINAL_RATE_DELTA, {
       label: 'Marginal tax rate earnings increase',
       unit: 'currency-USD',
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: 1000 }],
@@ -116,18 +117,18 @@ export const UK_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
   policyengine_version: TEST_POLICYENGINE_VERSION,
   catalog_format: 2,
   parameters: [
-    assumption('9f51bd73-6082-4ea4-8f57-d2b3e4608195', UK_OBR_LABOUR_SUPPLY, {
+    catalogAssumption('9f51bd73-6082-4ea4-8f57-d2b3e4608195', UK_OBR_LABOUR_SUPPLY, {
       label: 'Follow OBR labour supply response assumptions',
       data_type: 'bool',
       unit: 'bool',
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: true }],
     }),
-    assumption('b173df95-82a4-40c6-a179-f4d5068203b7', UK_MARGINAL_RATE_DELTA, {
+    catalogAssumption('b173df95-82a4-40c6-a179-f4d5068203b7', UK_MARGINAL_RATE_DELTA, {
       label: 'Marginal tax rate earnings increase',
       unit: 'currency-GBP',
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: 1000 }],
     }),
-    assumption('a062ce84-7193-4fb5-9068-e3c4f57192a6', UK_INCOME_ELASTICITY, {
+    catalogAssumption('a062ce84-7193-4fb5-9068-e3c4f57192a6', UK_INCOME_ELASTICITY, {
       label: 'Income elasticity',
     }),
   ],
