@@ -16,8 +16,9 @@
 --     failed before the worker recorded its simulation year is judged by its
 --     request's time period.
 --   * Not the per-year runs inside a multi-year report. A record that carries
---     budget_window_child, which the budget-window batch sets on each year's
---     request, is decided by it. A record without it is a per-year run when
+--     report_type is decided by it: budget_window_year, which the
+--     budget-window batch sets on each year's request, is a per-year run, and
+--     single_year is not. A record without report_type is a per-year run when
 --     its request says segmented: false and it recorded no queue time: until
 --     the batch set that marker it started each year itself with
 --     segmented: false, and with no queue time. A year run in segments
@@ -88,7 +89,7 @@ run_simulation_attempts AS (
       SAFE_CAST(JSON_VALUE(attributes, '$.time_period') AS INT64)
     ) AS simulation_year,
     COALESCE(
-      SAFE_CAST(JSON_VALUE(attributes, '$.budget_window_child') AS BOOL),
+      JSON_VALUE(attributes, '$.report_type') = 'budget_window_year',
       COALESCE(SAFE_CAST(JSON_VALUE(attributes, '$.segmented') AS BOOL) = FALSE, FALSE)
         AND JSON_VALUE(attributes, '$.job_queue_seconds') IS NULL
     ) AS multi_year_report_year
