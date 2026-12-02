@@ -7,6 +7,10 @@
 --   * One row per call. Modal runs a preempted call again under the same call
 --     ID, and each attempt writes its own record; the call's last attempt
 --     decides its outcome, its run time and the period it falls in.
+--   * Only calls API v1 requested: its economy requests always carry
+--     include_cliffs. Requests sent straight to the simulation gateway, such
+--     as the simulation API's release check on each deploy, don't, and are
+--     left out.
 --   * Production calls (the only ones the copy keeps) of scope macro, for the
 --     simulation year the call finished in (UTC) or the next one. A call that
 --     failed before the worker recorded its simulation year is judged by its
@@ -15,9 +19,10 @@
 --     batch starts them itself with segmented: false in the request, so they
 --     carry that flag and no queue time. Since 1 December 2026 the gateway
 --     also sends segmented: false on an ordinary US nationwide request it runs
---     as one process, but every call the gateway starts records its queue
---     time (job_queue_seconds, recorded since about 27 November 2026, before
---     that change), so such calls still count. The table's segmented column
+--     as one process, but such a call records its queue time
+--     (job_queue_seconds), so it still counts. Worker apps deployed since about
+--     27 November 2026 record that time for every call the gateway starts;
+--     a call routed to an older worker app would be taken for a per-year run. The table's segmented column
 --     isn't used: it is also false for a single-process call whose request
 --     had no flag. Multi-year reports before about 8 November 2026 sent one
 --     ordinary request per year, which this can't tell apart.
@@ -83,6 +88,7 @@ run_simulation_attempts AS (
   FROM `{{run_table}}`
   WHERE api = 'v1'
     AND operation_name = 'run_simulation'
+    AND JSON_VALUE(attributes, '$.include_cliffs') IS NOT NULL
 ),
 
 calls AS (
