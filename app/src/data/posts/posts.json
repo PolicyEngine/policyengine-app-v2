@@ -1,5 +1,15 @@
 [
   {
+    "title": "Scottish income tax in 2027-28: how bills compare with the rest of the UK",
+    "description": "With the starter and basic thresholds raised with inflation, a single employee in Scotland pays up to £41 a year less income tax than in the rest of the UK below about £34,200, and £1,489 more at £50,000. [[FILL: one sentence with the thresholds as set and the share of taxpayers paying less]]",
+    "date": "2026-12-03",
+    "tags": ["uk", "policy", "tax"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-income-tax-rest-of-uk.md",
+    "image": "scottish-budget-2026-27.webp",
+    "unfilled": "[[FILL: confirm the authors, the cover image, the tags and the publication time, then delete this field]]"
+  },
+  {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",
     "description": "PolicyEngine's static estimates show that making PIP daily living the only route to the UC health element would raise UC spending by £0.5 billion in 2029-30 if existing awards are protected, or cut it by £3.2 billion if applied to every award.",
     "date": "2026-11-29 09:00:00",
