@@ -40,6 +40,7 @@ import {
   PAGE_RERUN_FAILURE_MESSAGE,
   PAGE_RERUN_REFUSAL_MESSAGE,
   pageRerun,
+  readerPageRerun,
   RUN_UNDER_WAY_MESSAGE,
   runListOf,
   runningPageRerunState,
@@ -244,6 +245,27 @@ describe('useV2LocalAreaReport', () => {
     expect(result.current.blocked).toMatchObject({ rerun: null });
     expect(mockSubmit).not.toHaveBeenCalled();
     expect(mockFetchReport).not.toHaveBeenCalled();
+  });
+
+  test('given a reader who may not re-run the page’s report and a national run on older versions then the older-versions notice offers no re-run', async () => {
+    // Given
+    searchFinds(ukLocalAreaReport());
+    mockListRuns.mockResolvedValue(
+      runListOf(UK_LOCAL_AREA_REPORT_ID, [localAreaRunOn(UK_CURRENT_VERSIONS)])
+    );
+    const nationalRerun = readerPageRerun();
+
+    // When
+    const { result } = renderHook(
+      () => useV2LocalAreaReport({ national: olderNationalReport(), enabled: true, nationalRerun }),
+      { wrapper: wrapperFor(createQueryClient()) }
+    );
+
+    // Then
+    await waitFor(() => expect(result.current.blocked?.reason).toBe('older_versions'));
+    expect(result.current.blocked).toMatchObject({ rerun: null });
+    expect(nationalRerun.rerun).not.toHaveBeenCalled();
+    expect(mockSubmit).not.toHaveBeenCalled();
   });
 
   test('given a national run on older versions with a local-area run on them then that run is shown', async () => {

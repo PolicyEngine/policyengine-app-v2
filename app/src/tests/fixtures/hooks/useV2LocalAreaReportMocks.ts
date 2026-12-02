@@ -126,6 +126,23 @@ export function pageRerun(
   return { state, rerun: vi.fn(rerun), canRerun: true };
 }
 
+/** Why the page refuses a re-run to a reader of someone else's shared report. */
+export const NOT_OWNER_RERUN_MESSAGE = 'Only the owner of this saved report can run it again.';
+
+/**
+ * The page's re-run as ReportRerunContext gives it to a reader of someone
+ * else's shared report, who may not run it again: asking is refused.
+ */
+export function readerPageRerun(): ReportRerun {
+  return {
+    state: { status: 'idle' },
+    rerun: vi.fn(async () => {
+      throw new Error(NOT_OWNER_RERUN_MESSAGE);
+    }),
+    canRerun: false,
+  };
+}
+
 /** The page's re-run while its reports calculate. */
 export function runningPageRerunState(): ReportRerunState {
   return { status: 'running', force: false, startedAt: Date.now() };

@@ -46,6 +46,7 @@ import {
   olderNationalReport,
   PAGE_RERUN_FAILURE_MESSAGE,
   pageRerun,
+  readerPageRerun,
   runListOf,
   runningPageRerunState,
 } from '@/tests/fixtures/hooks/useV2LocalAreaReportMocks';
@@ -248,6 +249,20 @@ describe('UKLocalAreaSection on the API v2 routes', () => {
 
     // When
     renderV2Section({ shown: { report: olderNationalReport() }, reportRerun: null });
+
+    // Then
+    expect(await screen.findByText(OLDER_VERSIONS_TEXT)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: RERUN_WITH_LOCAL_AREAS_LABEL })
+    ).not.toBeInTheDocument();
+  });
+
+  test('given a reader of someone else’s shared report and a national run on an older version then the tab explains with no button', async () => {
+    // Given
+    localAreaReportFound();
+
+    // When
+    renderV2Section({ shown: { report: olderNationalReport() }, reportRerun: readerPageRerun() });
 
     // Then
     expect(await screen.findByText(OLDER_VERSIONS_TEXT)).toBeInTheDocument();
