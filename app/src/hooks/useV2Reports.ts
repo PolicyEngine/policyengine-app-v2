@@ -7,11 +7,12 @@ import {
   useQueryClient,
   type QueryFunctionContext,
 } from '@tanstack/react-query';
+import { isPublicApiCountryId } from '@/api/publicApi/client';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
   economyReportState,
-  fetchNewestV2ReportRunId,
+  fetchNewestV2ReportRun,
   fetchV2Report,
   fetchV2ReportSummary,
   fetchV2WindowYear,
@@ -494,21 +495,39 @@ export function useV2ReportSummary(countryId: string, reportId: string | null | 
 /**
  * The newest run of a v2 report, whatever its status, for a link that
  * names none: a report saved only in this browser, linked by its own ID
- * without `?run=`. `runId` is null for a report with no run; `notFound`
- * says there is no such report. Nothing is read without an ID.
+ * without `?run=`. `runId` is null for a report with no run. `notFound`
+ * says the link opens no economy report or budget window: there is no
+ * such report, it is a household report, or the v2 routes don't serve
+ * the country. Nothing is read without an ID.
  */
 export function useNewestV2ReportRun(countryId: string, reportId: string | undefined) {
+  const servedCountry = isPublicApiCountryId(countryId);
+  const enabled = !!reportId && servedCountry;
   const query = useQuery({
     queryKey: ['v2-report-newest-run', countryId, reportId ?? ''] as const,
-    queryFn: () => fetchNewestV2ReportRunId(countryId, reportId!),
-    enabled: !!reportId,
-    retry: retryUnlessMissing,
+    queryFn: () => fetchNewestV2ReportRun(countryId, reportId!),
+    enabled,
+    // Read once each time the link opens: never again while the page is
+    // open, where a newer run someone else started would replace the run
+    // shown, and dropped once it closes, so opening the link again reads
+    // the newest run anew rather than an earlier answer.
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: retryUnlessRefused(3),
   });
+  const read = query.data;
+  // A failed read again keeps what was read: only a run with nothing read counts as failed.
+  const unloadedError = read === undefined ? query.error : null;
   return {
-    runId: query.data ?? null,
-    isLoading: query.isLoading,
-    notFound: !!query.error && isMissing(query.error),
-    error: query.error,
+    runId: read?.runId ?? null,
+    // Pending, not fetching: a first read held while offline, or while a
+    // hidden tab holds its retry, is still loading.
+    isLoading: enabled && query.isPending,
+    notFound:
+      (!!reportId && !servedCountry) ||
+      (!!unloadedError && isMissing(unloadedError)) ||
+      read?.kind === 'household',
+    error: unloadedError,
     refetch: () => query.refetch(),
   };
 }
