@@ -111,7 +111,7 @@ const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
 const runListEnvelope = (
   reportId: string,
-  kind: 'economy' | 'budget_window',
+  kind: 'economy' | 'budget_window' | 'household',
   items: Array<ReturnType<typeof v2EconomyRun> | ReturnType<typeof v2BudgetWindowRun>>
 ) => ({
   status: 'ok',
@@ -173,6 +173,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_REPORT_RUN_ID)
     );
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -203,10 +204,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // When
     renderPage(V2_ECONOMY_REPORT_ID);
 
-    // Then: every read of the report names the newest run
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0)
-    );
+    // Then: the newest run's progress shows, and every read of the report names that run
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
     const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_OTHER_REPORT_RUN_ID)
@@ -247,6 +246,42 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0);
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
+  });
+
+  test("given a household report's own link naming no run then it says the report is not found", async () => {
+    // Given: a household report, with no run yet
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'household', [])),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+  });
+
+  test("given a report's own link naming no run whose runs can't be read then trying again reads them again", async () => {
+    // Given: the first read of the runs is refused, the next answers
+    let runsAnswer = () => jsonResponse(v2ErrorBody('Unprocessable'), 422);
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () => runsAnswer(),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    renderPage(V2_ECONOMY_REPORT_ID);
+    expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
+
+    // When
+    runsAnswer = () =>
+      jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()]));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(2);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
