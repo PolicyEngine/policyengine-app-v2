@@ -11,6 +11,7 @@ import {
   budgetWindowRequest,
   budgetWindowResponse,
   economyReportState,
+  fetchNewestV2ReportRunId,
   fetchV2Report,
   fetchV2ReportSummary,
   fetchV2WindowYear,
@@ -488,4 +489,26 @@ export function useV2ReportSummary(countryId: string, reportId: string | null | 
     staleTime: 60_000,
     retry: false,
   }).data;
+}
+
+/**
+ * The newest run of a v2 report, whatever its status, for a link that
+ * names none: a report saved only in this browser, linked by its own ID
+ * without `?run=`. `runId` is null for a report with no run; `notFound`
+ * says there is no such report. Nothing is read without an ID.
+ */
+export function useNewestV2ReportRun(countryId: string, reportId: string | undefined) {
+  const query = useQuery({
+    queryKey: ['v2-report-newest-run', countryId, reportId ?? ''] as const,
+    queryFn: () => fetchNewestV2ReportRunId(countryId, reportId!),
+    enabled: !!reportId,
+    retry: retryUnlessMissing,
+  });
+  return {
+    runId: query.data ?? null,
+    isLoading: query.isLoading,
+    notFound: !!query.error && isMissing(query.error),
+    error: query.error,
+    refetch: () => query.refetch(),
+  };
 }

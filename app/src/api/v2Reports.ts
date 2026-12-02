@@ -197,6 +197,28 @@ export async function fetchV2Report(
 }
 
 /**
+ * The ID of a report's newest run, whatever its status, from API v2's list
+ * of its runs (newest first): an economy report's report run, or a budget
+ * window's budget-window run. Null for a report with no run. A report that
+ * isn't there answers 404. Listing starts no run.
+ */
+export async function fetchNewestV2ReportRunId(
+  countryId: string,
+  reportId: string,
+  client: PublicApiClient = createPublicApiClient()
+): Promise<string | null> {
+  const runs = await requireResult(
+    client.GET('/v2/reports/{report_id}/runs', {
+      params: {
+        path: { report_id: reportId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+    })
+  );
+  return runs.items[0]?.id ?? null;
+}
+
+/**
  * One year of a budget window's report, in full: the window's report run
  * for that year in the window run `runId` names (or, without one, the
  * window run API v2 chooses as for any read), as an economy report under
