@@ -6,17 +6,13 @@
 -- next success. The first run is the backfill. copied_at records the copy's
 -- run time, which the summary query reads as the time its data runs through.
 -- See README.md for {{run_table}}, {{log_view}} and {{log_name}}.
-MERGE `{{run_table}}` AS runs
+MERGE `{{run_table}}` AS stored
 USING (
   -- Source query begins.
   SELECT
     insert_id AS log_entry_id,
     timestamp AS finished_at,
-    IF(
-      STARTS_WITH(JSON_VALUE(json_payload, '$."service.name"'), 'policyengine-stage12-'),
-      'v2',
-      'v1'
-    ) AS api,
+    IF(STARTS_WITH(JSON_VALUE(json_payload, '$."service.name"'), 'policyengine-stage12-'), 'v2', 'v1') AS api,
     JSON_VALUE(json_payload, '$."operation.name"') AS operation_name,
     JSON_VALUE(json_payload, '$."service.name"') AS service_name,
     JSON_VALUE(json_payload, '$.attributes.modal_app_name') AS modal_app_name,
@@ -59,21 +55,10 @@ USING (
     )
   QUALIFY ROW_NUMBER() OVER (PARTITION BY insert_id, timestamp ORDER BY receive_timestamp) = 1
   -- Source query ends.
-) AS records
-ON runs.log_entry_id = records.log_entry_id
-  AND runs.finished_at = records.finished_at
-WHEN NOT MATCHED THEN
-  INSERT (
-    log_entry_id, finished_at, api, operation_name, service_name, modal_app_name,
-    py_version, outcome, duration_seconds, country, region, breakdown, scope,
-    simulation_year, segmented, call_id, observability_id, simulation_role,
-    execution_mode, attributes, copied_at
-  )
-  VALUES (
-    records.log_entry_id, records.finished_at, records.api, records.operation_name,
-    records.service_name, records.modal_app_name, records.py_version, records.outcome,
-    records.duration_seconds, records.country, records.region, records.breakdown,
-    records.scope, records.simulation_year, records.segmented, records.call_id,
-    records.observability_id, records.simulation_role, records.execution_mode,
-    records.attributes, CURRENT_TIMESTAMP()
-  );
+) AS fresh
+ON stored.log_entry_id = fresh.log_entry_id AND stored.finished_at = fresh.finished_at
+WHEN NOT MATCHED THEN INSERT (
+  log_entry_id, finished_at, api, operation_name, service_name, modal_app_name, py_version, outcome, duration_seconds, country, region, breakdown, scope, simulation_year, segmented, call_id, observability_id, simulation_role, execution_mode, attributes, copied_at
+) VALUES (
+  fresh.log_entry_id, fresh.finished_at, fresh.api, fresh.operation_name, fresh.service_name, fresh.modal_app_name, fresh.py_version, fresh.outcome, fresh.duration_seconds, fresh.country, fresh.region, fresh.breakdown, fresh.scope, fresh.simulation_year, fresh.segmented, fresh.call_id, fresh.observability_id, fresh.simulation_role, fresh.execution_mode, fresh.attributes, CURRENT_TIMESTAMP()
+)
