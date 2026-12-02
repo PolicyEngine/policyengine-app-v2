@@ -105,7 +105,7 @@ Figure 1 shows the gap at each salary under both scenarios.
 }
 ```
 
-With the thresholds raised with inflation, the crossover is at about £34,200 (£34,209 to the nearest pound). With the thresholds frozen in cash, it is at about £33,500 (£33,493), the same as in 2026-27, because the rest-of-UK schedule doesn't change between the two years either. The figures in circulation before the statement, about £40 a year less below about £33,500 and more than £1,500 more at £50,000 ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)), are close to the 2026-27 schedule and our scenario B, which give £40 less and £1,496 more.
+With the thresholds raised with inflation, the crossover is at about £34,200 (£34,209 to the nearest pound). With the thresholds frozen in cash, it is at about £33,500 (£33,493), the same as in 2026-27, because the rest-of-UK schedule doesn't change between the two years either. The figures in circulation before the statement, about £40 a year less below about £33,500 and more than £1,500 more at £50,000 ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)), are close to the 2026-27 schedule and our scenario B, which give £40 less and £1,496 more. The Fraser of Allander Institute's crossover of about £33,500, in the section below, is also close to scenario B.
 
 ## Thresholds raised with inflation or frozen in cash
 
@@ -166,6 +166,17 @@ Deciles rank people in Scotland by their household's net income under current la
 | With the Budget's measures | [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] | [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_more]] |
 
 The remaining taxpayers pay within £1 a year of the same. The comparison changes only the income tax schedule and holds everything else as in Scotland.
+
+## What the Fraser of Allander Institute estimated
+
+Before the statement, the Fraser of Allander Institute published illustrative estimates of the revenue at stake in its [Scotland's Budget Report 2027-28](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf) (27 November 2026). Its revenue changes allow for behavioural responses, while our figures hold behaviour fixed, and they rest on publicly available 2022-23 Survey of Personal Incomes data, so they may differ from the Scottish Government's or the Scottish Fiscal Commission's.
+
+- **Current policy.** The Institute put the 2027-28 income tax net position, Scottish income tax revenue less the block grant adjustment, at about £903 million: the Scottish Fiscal Commission's January revenue forecast of £22.8 billion against the OBR's October forecast of the block grant adjustment, £21.9 billion. It said the figure was likely to change with the Commission's new forecasts on 3 December.
+- **UK rates and thresholds.** Adopting the rest-of-UK rates and thresholds would reduce revenue by about £1.1 billion in 2027-28, leaving it about £210 million below the block grant adjustment. Taxpayers earning above about £33,500 would pay less, and those earning less slightly more.
+- **Starter rate at 20%.** Raising the starter rate from 19% to 20% would raise about £107 million, with each taxpayer above the personal allowance paying up to £40 a year more on 2026-27 thresholds.
+- **Higher rate threshold at £48,000.** Raising the higher rate threshold to £48,000 would cost about £670 million in revenue and leave a net position of about £232 million.
+
+These net positions exclude the UK's rise in property income rates and the higher finance cost relief that comes with it, which the Institute estimates would reduce the net position by about a further £69 million.
 
 ## The debate before the statement
 
