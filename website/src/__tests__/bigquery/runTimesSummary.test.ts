@@ -43,6 +43,8 @@ const TWENTY_US_NATIONWIDE_RUNS = Array.from({ length: 20 }, (_, index) =>
     durationSeconds: (index + 1) * 10,
     pyVersion: "6.20.0",
     segmented: index === 0 ? true : null,
+    attributes:
+      index === 0 ? { job_attempts: 1, segmented: true } : { job_attempts: 1 },
   }),
 );
 
@@ -103,13 +105,29 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     attributes: { job_attempts: 2 },
   }),
   // US nationwide, week of 23 November: twenty successful runs, and one
-  // per-year run of a multi-year report, which isn't counted.
+  // per-year run of a multi-year report, whose request says segmented: false
+  // and which isn't counted.
   ...TWENTY_US_NATIONWIDE_RUNS,
   usNationwide({
     finishedAt: "2026-11-24T12:00:00Z",
     durationSeconds: 500,
     segmented: false,
     pyVersion: "6.20.0",
+    attributes: { job_attempts: 1, segmented: false },
+  }),
+  // US nationwide, week of 30 November: an ordinary request the worker ran as
+  // one process (here because it asked for cliffs). Its request has no
+  // segmented flag; the copy's segmented column says false all the same.
+  usNationwide({
+    finishedAt: "2026-12-01T10:00:00Z",
+    durationSeconds: 700,
+    segmented: false,
+    pyVersion: "6.20.4",
+    attributes: {
+      job_attempts: 1,
+      include_cliffs: true,
+      national_execution: "monolithic",
+    },
   }),
   // California, week of 9 November: years 2026 and 2027 are counted, 2025 and
   // 2028 aren't.
@@ -165,10 +183,10 @@ const FIXTURE_ROWS: RunsTableRow[] = [
   }),
 ];
 
-// Calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 (US
+// Calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 + 1 (US
 // nationwide) + 2 (California) + 1 (UK local areas) + 1 (UK-wide, 23
 // November) + 1 (Utah).
-const CALLS_COUNTED_IN_COMPLETE_WEEKS = 33;
+const CALLS_COUNTED_IN_COMPLETE_WEEKS = 34;
 
 function summarySql(rows: RunsTableRow[]): string {
   return fillPlaceholder(
@@ -281,6 +299,20 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
       p50_seconds: null,
       p95_seconds: null,
       max_seconds: null,
+    });
+  });
+
+  test("given a US nationwide call run as one process with no segmented flag in its request then it is counted", () => {
+    expect(
+      measures(periodRow(summaryRows, "week", "2026-11-30", "us_nationwide")),
+    ).toEqual({
+      runs: "1",
+      failed_runs: "0",
+      successful_runs: "1",
+      min_seconds: "700.0",
+      p50_seconds: "700.0",
+      p95_seconds: null,
+      max_seconds: "700.0",
     });
   });
 
