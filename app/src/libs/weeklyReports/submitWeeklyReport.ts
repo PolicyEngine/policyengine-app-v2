@@ -692,3 +692,12 @@ export function weeklyReportSummary(
     '',
   ].join('\n');
 }
+
+/** Placeholder until a job that stops early writes a summary. */
+export function weeklySetupFailureSummary(
+  _reportName: string,
+  _api: string,
+  _error: unknown
+): string {
+  return '';
+}

@@ -25,10 +25,12 @@ export const US_TOP_RATE_VALUE = 0.37;
 export const UK_FIRST_WEEK_REFORM_VALUE = 0.2001;
 /** The US top rate three steps above current law, as the third week's reform sets it. */
 export const US_THIRD_WEEK_REFORM_VALUE = 0.3703;
-/** A first-week run whose unscheduled-run seed is 1: one week's step plus 2 small steps. */
-export const UK_FIRST_WEEK_MANUAL_RUN_1_VALUE = 0.200102;
-/** A first-week run whose unscheduled-run seed is 99: 99 wraps to one small step. */
-export const UK_FIRST_WEEK_MANUAL_RUN_99_VALUE = 0.200101;
+/** A first-week run with one extra step: one week's step plus a hundred-millionth. */
+export const UK_FIRST_WEEK_ONE_EXTRA_STEP_VALUE = 0.20010001;
+/** The most extra steps an unscheduled run takes. */
+export const MOST_UNSCHEDULED_RUN_STEPS = 9990;
+/** A first-week run with the most extra steps: still below the second week's value. */
+export const UK_FIRST_WEEK_MOST_EXTRA_STEPS_VALUE = 0.2001999;
 
 export const SIMULATED_YEAR = '2026';
 export const UK_CURRENT_LAW_ID = 1;
@@ -58,7 +60,7 @@ export const SERVER_TOKEN = 'server-token-for-tests';
 
 export const NATIONAL_POLL_INTERVAL_MS = 1000;
 export const LOCAL_AREA_POLL_INTERVAL_MS = 2000;
-/** Longer than the job's time limit for one run. */
+/** How far each wait moves the clock, so a run passes the job's 30-minute limit after a few polls. */
 export const PAST_THE_TIME_LIMIT_MS = 10 * 60 * 1000;
 
 export const NATIONAL_RESULT = { budget: { budgetary_impact: -1_000_000 } };
@@ -70,6 +72,27 @@ export const LOCAL_AREA_RESULT = {
 export const API_V1_FAILURE_MESSAGE = 'The worker ran out of memory';
 export const API_V2_FAILURE_MESSAGE = 'The simulation worker ran out of memory';
 export const API_V2_UNAVAILABLE_MESSAGE = 'The simulation service is unavailable';
+
+/**
+ * API v2's 502 answer when it created the report but could not read it back:
+ * it names the report and its run, to read rather than submit again.
+ */
+export function answerApiV2ReportCreatedButUnreadable(server: FakePolicyEngineServer): void {
+  server.on(
+    (request) =>
+      request.url.origin === PUBLIC_API_TEST_URL && requestTo('POST', /^\/v2\/reports$/)(request),
+    () =>
+      jsonResponse(
+        {
+          status: 'error',
+          message: 'The report was created but could not be read back',
+          report_id: V2_NATIONAL_REPORT_ID,
+          run_id: V2_NATIONAL_RUN_ID,
+        },
+        502
+      )
+  );
+}
 
 /** The load balancer's answer to a request without a credential it accepts. */
 export function answerApiV2ReportCreationRefused(server: FakePolicyEngineServer): void {

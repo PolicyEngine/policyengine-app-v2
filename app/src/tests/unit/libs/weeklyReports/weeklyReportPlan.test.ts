@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   findWeeklyReport,
   reportWeekNumber,
-  unscheduledRunSeed,
+  unscheduledRunSteps,
   valueInForceOn,
   WEEKLY_REPORTS,
   weeklyReformValue,
@@ -13,12 +13,13 @@ import {
   FIRST_WEEK_SCHEDULED_RUN,
   FIRST_WEEK_START,
   MONDAY_AFTER_FIRST_SCHEDULED_RUN,
+  MOST_UNSCHEDULED_RUN_STEPS,
   SECOND_WEEK_START,
   THIRD_WEEK_SCHEDULED_RUN,
   UK_BASIC_RATE,
   UK_BASIC_RATE_VALUE,
-  UK_FIRST_WEEK_MANUAL_RUN_1_VALUE,
-  UK_FIRST_WEEK_MANUAL_RUN_99_VALUE,
+  UK_FIRST_WEEK_MOST_EXTRA_STEPS_VALUE,
+  UK_FIRST_WEEK_ONE_EXTRA_STEP_VALUE,
   UK_FIRST_WEEK_REFORM_VALUE,
   US_THIRD_WEEK_REFORM_VALUE,
   US_TOP_RATE,
@@ -135,15 +136,15 @@ describe('weeklyReformValue', () => {
     );
   });
 
-  test('given a manual run then it adds a smaller step from the run number', () => {
+  test('given extra steps then each adds a hundred-millionth', () => {
     // Then
     expect([
       weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, 1),
-      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, 99),
-    ]).toEqual([UK_FIRST_WEEK_MANUAL_RUN_1_VALUE, UK_FIRST_WEEK_MANUAL_RUN_99_VALUE]);
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, MOST_UNSCHEDULED_RUN_STEPS),
+    ]).toEqual([UK_FIRST_WEEK_ONE_EXTRA_STEP_VALUE, UK_FIRST_WEEK_MOST_EXTRA_STEPS_VALUE]);
   });
 
-  test('given any manual run number then the value never equals a scheduled week value', () => {
+  test('given any unscheduled run then the value never equals a scheduled week value', () => {
     // Given
     const scheduledValues = new Set(
       [1, 2, 3, 4, 5].map((week) =>
@@ -156,43 +157,69 @@ describe('weeklyReformValue', () => {
     );
 
     // When
-    const manualValues = Array.from({ length: 300 }, (_unused, runIndex) =>
-      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, runIndex + 1)
-    );
-
-    // Then
-    expect(manualValues.filter((value) => scheduledValues.has(value))).toEqual([]);
-  });
-});
-
-describe('unscheduledRunSeed', () => {
-  test("given a scheduled run's first attempt then it adds nothing to the week's value", () => {
-    // Then
-    expect(unscheduledRunSeed({ eventName: 'schedule', runNumber: 12, runAttempt: 1 })).toBeNull();
-  });
-
-  test("given a re-run of a scheduled run then its value differs from the scheduled run's", () => {
-    // Given
-    const rerunSeed = unscheduledRunSeed({ eventName: 'schedule', runNumber: 12, runAttempt: 2 });
-
-    // Then
-    expect(weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, rerunSeed)).not.toBe(
-      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, null)
-    );
-  });
-
-  test('given two attempts of a manual run then their values differ', () => {
-    // When
-    const [firstAttempt, secondAttempt] = [1, 2].map((runAttempt) =>
+    const unscheduledValues = Array.from({ length: 2000 }, (_unused, runIndex) =>
       weeklyReformValue(
         UK_BASIC_RATE_VALUE,
         FIRST_WEEK_SCHEDULED_RUN,
-        unscheduledRunSeed({ eventName: 'workflow_dispatch', runNumber: 12, runAttempt })
+        unscheduledRunSteps({
+          eventName: 'workflow_dispatch',
+          runNumber: runIndex + 1,
+          runAttempt: 1,
+        })
       )
     );
 
     // Then
-    expect(firstAttempt).not.toBe(secondAttempt);
+    expect(unscheduledValues.filter((value) => scheduledValues.has(value))).toEqual([]);
+  });
+});
+
+describe('unscheduledRunSteps', () => {
+  test("given a scheduled run's first attempt then it adds nothing to the week's value", () => {
+    // Then
+    expect(unscheduledRunSteps({ eventName: 'schedule', runNumber: 12, runAttempt: 1 })).toBeNull();
+  });
+
+  test("given a re-run of a scheduled run then its value differs from the scheduled run's", () => {
+    // Given
+    const rerunSteps = unscheduledRunSteps({ eventName: 'schedule', runNumber: 12, runAttempt: 2 });
+
+    // Then
+    expect(weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, rerunSteps)).not.toBe(
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, null)
+    );
+  });
+
+  test('given different runs and attempts in one week then their values all differ', () => {
+    // Given: re-runs of scheduled runs and runs started by hand, close together.
+    const runs = [10, 11, 12, 13, 14, 40, 41, 120, 121].flatMap((runNumber) =>
+      [1, 2, 3, 4, 9].flatMap((runAttempt) => [
+        ...(runAttempt > 1 ? [{ eventName: 'schedule', runNumber, runAttempt }] : []),
+        { eventName: 'workflow_dispatch', runNumber: runNumber + 1000, runAttempt },
+      ])
+    );
+
+    // When
+    const values = runs.map((run) =>
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, unscheduledRunSteps(run))
+    );
+
+    // Then
+    expect(new Set(values).size).toBe(runs.length);
+  });
+
+  test("given the most extra steps then the value stays below the next week's scheduled value", () => {
+    // Given
+    const mostSteps = unscheduledRunSteps({
+      eventName: 'workflow_dispatch',
+      runNumber: 998,
+      runAttempt: 9,
+    });
+
+    // Then
+    expect(
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, mostSteps)
+    ).toBeLessThan(weeklyReformValue(UK_BASIC_RATE_VALUE, SECOND_WEEK_START, null));
   });
 });
 

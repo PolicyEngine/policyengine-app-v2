@@ -7,6 +7,7 @@ import {
   submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
+  weeklySetupFailureSummary,
   type WeeklyReformPlan,
 } from '@/libs/weeklyReports/submitWeeklyReport';
 import { findWeeklyReport } from '@/libs/weeklyReports/weeklyReportPlan';
@@ -14,6 +15,7 @@ import {
   answerApiV1EconomyRuns,
   answerApiV1RecordRequests,
   answerApiV2PolicyRequest,
+  answerApiV2ReportCreatedButUnreadable,
   answerApiV2ReportCreationRefused,
   answerApiV2ReportRequests,
   answerCatalogRequests,
@@ -518,6 +520,32 @@ describe('submitApiV2WeeklyReport', () => {
     expect(outcomes.map((outcome) => outcome.status)).toEqual(['timed out']);
   });
 
+  test('given API v2 created the report but could not read it back then it follows that run', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportCreatedButUnreadable(server);
+    answerApiV2ReportRequests(server);
+    const { sleep } = createRecordingSleep();
+
+    // When
+    const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
+    // Then
+    const creations = server.requests.filter(
+      (request) => request.method === 'POST' && request.url.origin === PUBLIC_API_TEST_URL
+    );
+    expect({
+      creations: creations.length,
+      outcomes: outcomes.map(({ status, ids }) => ({ status, ids })),
+    }).toEqual({
+      creations: 1,
+      outcomes: [
+        { status: 'succeeded', ids: { report: V2_NATIONAL_REPORT_ID, run: V2_NATIONAL_RUN_ID } },
+      ],
+    });
+  });
+
   test('given the Public API refuses the report then the outcome fails with its status', async () => {
     // Given
     const plan = await planFor('us');
@@ -615,6 +643,27 @@ describe('fetchResolvingAgainst', () => {
       'https://app.example.org/api/policyengine/uk/policy',
       'https://other.example.org/v2/reports',
     ]);
+  });
+});
+
+describe('weeklySetupFailureSummary', () => {
+  test('given the job stops before submitting then the summary says so with the error', () => {
+    // When
+    const summary = weeklySetupFailureSummary(
+      'utah',
+      'v2',
+      new Error('API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET')
+    );
+
+    // Then
+    expect(summary).toBe(
+      [
+        '### Weekly scheduled report: utah (API v2)',
+        '',
+        'The job stopped before submitting the report: API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET',
+        '',
+      ].join('\n')
+    );
   });
 });
 
