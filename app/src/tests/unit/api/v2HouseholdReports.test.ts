@@ -4,13 +4,13 @@
 import { describe, expect, test } from 'vitest';
 import {
   fetchV2HouseholdReport,
-  householdRunFromV2Report,
   submitV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
   V2NotHouseholdReportError,
   waitForV2HouseholdReport,
 } from '@/api/v2HouseholdReports';
+import { householdRunFromV2Report } from '@/libs/flagship/v2HouseholdRun';
 import {
   noWait,
   requestsFor,

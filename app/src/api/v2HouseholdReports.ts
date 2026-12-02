@@ -8,9 +8,6 @@ import type { components } from '@/api/publicApi/schema';
 import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
-import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
-import { householdRunFromV2Sides, type V2CalculatedSide } from '@/libs/flagship/v2HouseholdRun';
-import type { V2HouseholdItem } from '@/types/v2Households';
 
 /**
  * Household reports on API v2 (`/v2/reports`, kind household): one stored
@@ -26,6 +23,9 @@ import type { V2HouseholdItem } from '@/types/v2Households';
  */
 
 type Schemas = components['schemas'];
+
+/** One side's calculated household in a succeeded report, as `/v2/household-calculations` answers one. */
+export type V2HouseholdReportSideOutput = Schemas['HouseholdCalculationOutputItem'];
 
 export type V2HouseholdReportItem = Schemas['HouseholdReportItem'];
 
@@ -174,32 +174,4 @@ export async function waitForV2HouseholdReport(
     throw failureOf(item);
   }
   return item;
-}
-
-/**
- * A succeeded household report as app v3's household run: each side's
- * calculated household in the v1 names of the stored household it
- * calculated, what the reform changes, how each side was calculated, and
- * the report and run it is.
- */
-export function householdRunFromV2Report(
-  item: V2HouseholdReportItem,
-  stored: V2HouseholdItem
-): FlagshipHouseholdRun {
-  if (!item.run || !item.result) {
-    throw new V2HouseholdReportNotRunError();
-  }
-  const { run } = item;
-  const side = (output: Schemas['HouseholdCalculationOutputItem']): V2CalculatedSide => ({
-    output,
-    policyengineVersion: run.policyengine_version,
-    countryPackageVersion: run.country_package_version,
-  });
-  const baseline = side(item.result.baseline);
-  const reform = item.result.reform ? side(item.result.reform) : baseline;
-  const year = String(item.year ?? stored.default_year);
-  return {
-    ...householdRunFromV2Sides(stored, year, baseline, reform),
-    report: { reportId: item.id, runId: run.id },
-  };
 }
