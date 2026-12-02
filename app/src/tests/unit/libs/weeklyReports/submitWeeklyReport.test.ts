@@ -28,9 +28,11 @@ import {
   NATIONAL_RESULT,
   NATIONAL_RUN_FAILS,
   NATIONAL_RUN_KEEPS_COMPUTING,
+  NATIONAL_RUN_STORED_FAILURE,
   NATIONAL_RUN_SUCCEEDS,
   PAST_THE_TIME_LIMIT_MS,
   PUBLIC_API_TEST_URL,
+  REPORT_WRITE_FAILS,
   SERVER_CREDENTIAL_ENVIRONMENT,
   SERVER_TOKEN,
   SIMULATED_YEAR,
@@ -279,9 +281,49 @@ describe('submitApiV1WeeklyReport', () => {
         id: V1_REPORT_ID,
         status: 'error',
         output: null,
-        error_message: `[SOCIETY_WIDE_CALC_FAILED] ${API_V1_FAILURE_MESSAGE}`,
+        error_message: `[SOCIETY_WIDE_CALC_ERROR] ${API_V1_FAILURE_MESSAGE}`,
       },
     });
+  });
+
+  test('given API v1 answers with a failure it keeps then the run fails at once as the page does', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV1RecordRequests(server, 'us');
+    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_STORED_FAILURE);
+    const { sleep } = createRecordingSleep();
+
+    // When
+    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
+
+    // Then
+    const nationalRequests = server.requests.filter(
+      (request) => request.method === 'GET' && request.url.pathname.includes('/economy/')
+    );
+    const reportWrite = server.requests.find((request) => request.method === 'PATCH');
+    expect({
+      // The request sent without waiting, the poll that computes, and the failure.
+      nationalRequests: nationalRequests.length,
+      status: outcomes.at(0)?.status,
+      errorCode: String(reportWrite?.body.error_message).split(' ')[0],
+    }).toEqual({ nationalRequests: 3, status: 'failed', errorCode: '[SOCIETY_WIDE_CALC_FAILED]' });
+  });
+
+  test('given the report write fails once then it writes again as the page does', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV1RecordRequests(server, 'us', [REPORT_WRITE_FAILS]);
+    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_SUCCEEDS);
+    const { sleep } = createRecordingSleep();
+
+    // When
+    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
+
+    // Then
+    expect({
+      writes: server.requests.filter((request) => request.method === 'PATCH').length,
+      status: outcomes.at(0)?.status,
+    }).toEqual({ writes: 2, status: 'succeeded' });
   });
 
   test('given the national run computes past the time limit then it times out and writes nothing', async () => {

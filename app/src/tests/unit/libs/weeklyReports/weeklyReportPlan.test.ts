@@ -2,15 +2,18 @@ import { describe, expect, test } from 'vitest';
 import {
   findWeeklyReport,
   reportWeekNumber,
+  unscheduledRunSeed,
   valueInForceOn,
   WEEKLY_REPORTS,
   weeklyReformValue,
 } from '@/libs/weeklyReports/weeklyReportPlan';
 import {
   BEFORE_FIRST_WEEK,
-  FIRST_WEEK_MONDAY,
+  FIRST_WEEK_LAST_MOMENT,
   FIRST_WEEK_SCHEDULED_RUN,
-  SECOND_WEEK_MONDAY,
+  FIRST_WEEK_START,
+  MONDAY_AFTER_FIRST_SCHEDULED_RUN,
+  SECOND_WEEK_START,
   THIRD_WEEK_SCHEDULED_RUN,
   UK_BASIC_RATE,
   UK_BASIC_RATE_VALUE,
@@ -88,23 +91,31 @@ describe('findWeeklyReport', () => {
 });
 
 describe('reportWeekNumber', () => {
-  test('given the first week from its Monday to its Sunday then the week number is 1', () => {
+  test('given the first week from its Wednesday to the next Tuesday then the week number is 1', () => {
     // Then
     expect([
-      reportWeekNumber(FIRST_WEEK_MONDAY),
+      reportWeekNumber(FIRST_WEEK_START),
       reportWeekNumber(FIRST_WEEK_SCHEDULED_RUN),
-    ]).toEqual([1, 1]);
+      reportWeekNumber(FIRST_WEEK_LAST_MOMENT),
+    ]).toEqual([1, 1, 1]);
   });
 
-  test('given the next Monday then the week number is 2', () => {
+  test('given a run on the Monday after the scheduled Sunday then the week number is that Sunday week', () => {
     // Then
-    expect(reportWeekNumber(SECOND_WEEK_MONDAY)).toBe(2);
+    expect(reportWeekNumber(MONDAY_AFTER_FIRST_SCHEDULED_RUN)).toBe(
+      reportWeekNumber(FIRST_WEEK_SCHEDULED_RUN)
+    );
+  });
+
+  test('given the next Wednesday then the week number is 2', () => {
+    // Then
+    expect(reportWeekNumber(SECOND_WEEK_START)).toBe(2);
   });
 
   test('given a date before the first week then it throws', () => {
     // Then
     expect(() => reportWeekNumber(BEFORE_FIRST_WEEK)).toThrow(
-      'The weekly reports start in the week of 2026-11-30'
+      'The weekly reports start in the week of 2026-12-02'
     );
   });
 });
@@ -138,7 +149,7 @@ describe('weeklyReformValue', () => {
       [1, 2, 3, 4, 5].map((week) =>
         weeklyReformValue(
           UK_BASIC_RATE_VALUE,
-          new Date(FIRST_WEEK_MONDAY.getTime() + (week - 1) * 7 * 24 * 60 * 60 * 1000),
+          new Date(FIRST_WEEK_START.getTime() + (week - 1) * 7 * 24 * 60 * 60 * 1000),
           null
         )
       )
@@ -151,6 +162,37 @@ describe('weeklyReformValue', () => {
 
     // Then
     expect(manualValues.filter((value) => scheduledValues.has(value))).toEqual([]);
+  });
+});
+
+describe('unscheduledRunSeed', () => {
+  test("given a scheduled run's first attempt then it adds nothing to the week's value", () => {
+    // Then
+    expect(unscheduledRunSeed({ eventName: 'schedule', runNumber: 12, runAttempt: 1 })).toBeNull();
+  });
+
+  test("given a re-run of a scheduled run then its value differs from the scheduled run's", () => {
+    // Given
+    const rerunSeed = unscheduledRunSeed({ eventName: 'schedule', runNumber: 12, runAttempt: 2 });
+
+    // Then
+    expect(weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, rerunSeed)).not.toBe(
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, null)
+    );
+  });
+
+  test('given two attempts of a manual run then their values differ', () => {
+    // When
+    const [firstAttempt, secondAttempt] = [1, 2].map((runAttempt) =>
+      weeklyReformValue(
+        UK_BASIC_RATE_VALUE,
+        FIRST_WEEK_SCHEDULED_RUN,
+        unscheduledRunSeed({ eventName: 'workflow_dispatch', runNumber: 12, runAttempt })
+      )
+    );
+
+    // Then
+    expect(firstAttempt).not.toBe(secondAttempt);
   });
 });
 

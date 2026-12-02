@@ -140,3 +140,12 @@ export function valueInForceOn(values: ValuesList, date: string): number {
   }
   return value;
 }
+
+/** Placeholder until re-runs get their own value. */
+export function unscheduledRunSeed(_run: {
+  eventName: string;
+  runNumber: number;
+  runAttempt: number;
+}): number | null {
+  return null;
+}

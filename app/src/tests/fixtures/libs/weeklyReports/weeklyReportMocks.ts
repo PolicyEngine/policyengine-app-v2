@@ -1,16 +1,20 @@
 import { vi } from 'vitest';
 import { requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 
-/** A Sunday in the first report week (the week from Monday 30 November 2026). */
+/** The Sunday run of the first report week (Wednesday 2 to Tuesday 8 December 2026). */
 export const FIRST_WEEK_SCHEDULED_RUN = new Date('2026-12-06T18:17:00Z');
-/** The Monday the first report week starts, at midnight UTC. */
-export const FIRST_WEEK_MONDAY = new Date('2026-11-30T00:00:00Z');
-/** The Monday of the second report week. */
-export const SECOND_WEEK_MONDAY = new Date('2026-12-07T00:00:00Z');
-/** A Sunday in the third report week. */
+/** The Wednesday the first report week starts, at midnight UTC. */
+export const FIRST_WEEK_START = new Date('2026-12-02T00:00:00Z');
+/** The Monday after the first week's Sunday run, when a failed run might be run again. */
+export const MONDAY_AFTER_FIRST_SCHEDULED_RUN = new Date('2026-12-07T09:00:00Z');
+/** The last second of the first report week. */
+export const FIRST_WEEK_LAST_MOMENT = new Date('2026-12-08T23:59:59Z');
+/** The Wednesday the second report week starts. */
+export const SECOND_WEEK_START = new Date('2026-12-09T00:00:00Z');
+/** The Sunday run of the third report week. */
 export const THIRD_WEEK_SCHEDULED_RUN = new Date('2026-12-20T18:17:00Z');
-/** A day before the first report week. */
-export const BEFORE_FIRST_WEEK = new Date('2026-11-29T23:59:59Z');
+/** The last second before the first report week. */
+export const BEFORE_FIRST_WEEK = new Date('2026-12-01T23:59:59Z');
 
 export const UK_BASIC_RATE = 'gov.hmrc.income_tax.rates.uk[0].rate';
 export const US_TOP_RATE = 'gov.irs.income.bracket.rates.7';
@@ -21,9 +25,9 @@ export const US_TOP_RATE_VALUE = 0.37;
 export const UK_FIRST_WEEK_REFORM_VALUE = 0.2001;
 /** The US top rate three steps above current law, as the third week's reform sets it. */
 export const US_THIRD_WEEK_REFORM_VALUE = 0.3703;
-/** A manual run numbered 1 in the first week: one week's step plus 2 manual steps. */
+/** A first-week run whose unscheduled-run seed is 1: one week's step plus 2 small steps. */
 export const UK_FIRST_WEEK_MANUAL_RUN_1_VALUE = 0.200102;
-/** A manual run numbered 99 in the first week: 99 wraps to one manual step. */
+/** A first-week run whose unscheduled-run seed is 99: 99 wraps to one small step. */
 export const UK_FIRST_WEEK_MANUAL_RUN_99_VALUE = 0.200101;
 
 export const SIMULATED_YEAR = '2026';
@@ -229,8 +233,23 @@ function isBreakdown(request: RecordedRequest): boolean {
  */
 export function answerApiV1RecordRequests(
   server: FakePolicyEngineServer,
-  countryId: 'uk' | 'us'
+  countryId: 'uk' | 'us',
+  /** Answers to the report's writes before the ones that succeed. */
+  failedReportWrites: Answer[] = []
 ): void {
+  if (failedReportWrites.length > 0) {
+    let writesAnswered = 0;
+    server.on(
+      (request) =>
+        requestTo('PATCH', new RegExp(`/api/policyengine/${countryId}/report$`))(request) &&
+        writesAnswered < failedReportWrites.length,
+      (request) => {
+        const answer = failedReportWrites[writesAnswered];
+        writesAnswered += 1;
+        return answer(request);
+      }
+    );
+  }
   server.on(requestTo('POST', new RegExp(`/api/policyengine/${countryId}/policy$`)), () =>
     jsonResponse({ status: 'ok', message: null, result: { policy_id: V1_REFORM_POLICY_ID } })
   );
@@ -312,6 +331,14 @@ export const NATIONAL_RUN_SUCCEEDS: Answer = () =>
   jsonResponse({ status: 'ok', result: NATIONAL_RESULT });
 export const NATIONAL_RUN_FAILS: Answer = () =>
   jsonResponse({ status: 'error', result: null, error: API_V1_FAILURE_MESSAGE });
+/** API v1's 502 answer naming a failed calculation it keeps for a while (failedCalculationOf). */
+export const NATIONAL_RUN_STORED_FAILURE: Answer = () =>
+  jsonResponse(
+    { status: 'error', message: API_V1_FAILURE_MESSAGE, result: null, retry_after_seconds: 120 },
+    502
+  );
+export const REPORT_WRITE_FAILS: Answer = () =>
+  jsonResponse({ status: 'error', message: 'The database is busy' }, 500);
 export const NATIONAL_RUN_KEEPS_COMPUTING: Answer = COMPUTING;
 
 /** API v2's policy creation through the app's route. */
