@@ -7,7 +7,8 @@ Key results for Scotland, from PolicyEngine's static microsimulation:
 - [[FILL: sentence on cost in the first and the last year]]
 - In 2027-28, average household net income changes by [[FILL: decile_impact.package.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.package.2027.10.avg_change_gbp]] in the highest.
 - In 2027-28, [[FILL: winners_losers.package.2027.gain_share]] of people live in households whose net income rises by more than £1 a year, and [[FILL: winners_losers.package.2027.lose_share]] in households whose net income falls by more than £1.
-- The share of children in relative poverty after housing costs goes from [[FILL: poverty.package.ahc.2027.baseline_rate]] under current law to [[FILL: poverty.package.ahc.2027.reform_rate]] with the measures in 2027-28.
+- The share of people in relative poverty after housing costs goes from [[FILL: poverty.package.all.ahc.2027.baseline_rate]] under current law to [[FILL: poverty.package.all.ahc.2027.reform_rate]] with the measures in 2027-28.
+- The share of children in relative poverty after housing costs goes from [[FILL: poverty.package.children.ahc.2027.baseline_rate]] under current law to [[FILL: poverty.package.children.ahc.2027.reform_rate]] with the measures in 2027-28.
 - With the measures, [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] of Scottish income taxpayers pay less income tax than they would on the rest-of-UK schedule in 2027-28, against [[FILL: scotland_vs_rest_of_uk.current_law.2027.share_paying_less]] under current law.
 
 These figures cover only the measures in Table 1, and none of the Budget's other measures.
@@ -158,17 +159,19 @@ A household gains or loses when its net income changes by more than £1 a year.
 
 [[FILL: one or two sentences on who gains and loses, and which measure accounts for it]]
 
-### Relative child poverty
+### Relative poverty
+
+[[FILL: one to three sentences on poverty, for all people and for children]]
 
 ```chart
 {
   "type": "bar",
-  "title": "Figure 3: Change in relative child poverty in Scotland, all measures together",
-  "subtitle": "Percentage points. [[FILL: data: poverty, package rows]]",
+  "title": "Figure 3: Change in relative poverty in Scotland, all measures together",
+  "subtitle": "Percentage points, after housing costs. [[FILL: data: poverty, package rows]]",
   "xKey": "year",
   "series": [
-    {"key": "ahc", "name": "After housing costs", "color": "primary"},
-    {"key": "bhc", "name": "Before housing costs", "color": "quinary"}
+    {"key": "all", "name": "All people", "color": "primary"},
+    {"key": "children", "name": "Children", "color": "quinary"}
   ],
   "data": [
     {"year": "2027-28"},
@@ -184,17 +187,27 @@ A household gains or loses when its net income changes by more than £1 a year.
 }
 ```
 
-**Table 6: Children in relative poverty in Scotland, all measures together**
+**Table 6: People in relative poverty in Scotland, all measures together**
+
+| Year | After housing costs, current law | After housing costs, with the measures | After housing costs, change in people | Before housing costs, current law | Before housing costs, with the measures | Before housing costs, change in people |
+| - | -: | -: | -: | -: | -: | -: |
+| 2027-28 | [[FILL: poverty.package.all.ahc.2027.baseline_rate]] | [[FILL: poverty.package.all.ahc.2027.reform_rate]] | [[FILL: poverty.package.all.ahc.2027.change_count]] | [[FILL: poverty.package.all.bhc.2027.baseline_rate]] | [[FILL: poverty.package.all.bhc.2027.reform_rate]] | [[FILL: poverty.package.all.bhc.2027.change_count]] |
+| 2028-29 | [[FILL: poverty.package.all.ahc.2028.baseline_rate]] | [[FILL: poverty.package.all.ahc.2028.reform_rate]] | [[FILL: poverty.package.all.ahc.2028.change_count]] | [[FILL: poverty.package.all.bhc.2028.baseline_rate]] | [[FILL: poverty.package.all.bhc.2028.reform_rate]] | [[FILL: poverty.package.all.bhc.2028.change_count]] |
+| 2029-30 | [[FILL: poverty.package.all.ahc.2029.baseline_rate]] | [[FILL: poverty.package.all.ahc.2029.reform_rate]] | [[FILL: poverty.package.all.ahc.2029.change_count]] | [[FILL: poverty.package.all.bhc.2029.baseline_rate]] | [[FILL: poverty.package.all.bhc.2029.reform_rate]] | [[FILL: poverty.package.all.bhc.2029.change_count]] |
+| 2030-31 | [[FILL: poverty.package.all.ahc.2030.baseline_rate]] | [[FILL: poverty.package.all.ahc.2030.reform_rate]] | [[FILL: poverty.package.all.ahc.2030.change_count]] | [[FILL: poverty.package.all.bhc.2030.baseline_rate]] | [[FILL: poverty.package.all.bhc.2030.reform_rate]] | [[FILL: poverty.package.all.bhc.2030.change_count]] |
+| 2031-32 | [[FILL: poverty.package.all.ahc.2031.baseline_rate]] | [[FILL: poverty.package.all.ahc.2031.reform_rate]] | [[FILL: poverty.package.all.ahc.2031.change_count]] | [[FILL: poverty.package.all.bhc.2031.baseline_rate]] | [[FILL: poverty.package.all.bhc.2031.reform_rate]] | [[FILL: poverty.package.all.bhc.2031.change_count]] |
+
+**Table 7: Children in relative poverty in Scotland, all measures together**
 
 | Year | After housing costs, current law | After housing costs, with the measures | After housing costs, change in children | Before housing costs, current law | Before housing costs, with the measures | Before housing costs, change in children |
 | - | -: | -: | -: | -: | -: | -: |
-| 2027-28 | [[FILL: poverty.package.ahc.2027.baseline_rate]] | [[FILL: poverty.package.ahc.2027.reform_rate]] | [[FILL: poverty.package.ahc.2027.change_count]] | [[FILL: poverty.package.bhc.2027.baseline_rate]] | [[FILL: poverty.package.bhc.2027.reform_rate]] | [[FILL: poverty.package.bhc.2027.change_count]] |
-| 2028-29 | [[FILL: poverty.package.ahc.2028.baseline_rate]] | [[FILL: poverty.package.ahc.2028.reform_rate]] | [[FILL: poverty.package.ahc.2028.change_count]] | [[FILL: poverty.package.bhc.2028.baseline_rate]] | [[FILL: poverty.package.bhc.2028.reform_rate]] | [[FILL: poverty.package.bhc.2028.change_count]] |
-| 2029-30 | [[FILL: poverty.package.ahc.2029.baseline_rate]] | [[FILL: poverty.package.ahc.2029.reform_rate]] | [[FILL: poverty.package.ahc.2029.change_count]] | [[FILL: poverty.package.bhc.2029.baseline_rate]] | [[FILL: poverty.package.bhc.2029.reform_rate]] | [[FILL: poverty.package.bhc.2029.change_count]] |
-| 2030-31 | [[FILL: poverty.package.ahc.2030.baseline_rate]] | [[FILL: poverty.package.ahc.2030.reform_rate]] | [[FILL: poverty.package.ahc.2030.change_count]] | [[FILL: poverty.package.bhc.2030.baseline_rate]] | [[FILL: poverty.package.bhc.2030.reform_rate]] | [[FILL: poverty.package.bhc.2030.change_count]] |
-| 2031-32 | [[FILL: poverty.package.ahc.2031.baseline_rate]] | [[FILL: poverty.package.ahc.2031.reform_rate]] | [[FILL: poverty.package.ahc.2031.change_count]] | [[FILL: poverty.package.bhc.2031.baseline_rate]] | [[FILL: poverty.package.bhc.2031.reform_rate]] | [[FILL: poverty.package.bhc.2031.change_count]] |
+| 2027-28 | [[FILL: poverty.package.children.ahc.2027.baseline_rate]] | [[FILL: poverty.package.children.ahc.2027.reform_rate]] | [[FILL: poverty.package.children.ahc.2027.change_count]] | [[FILL: poverty.package.children.bhc.2027.baseline_rate]] | [[FILL: poverty.package.children.bhc.2027.reform_rate]] | [[FILL: poverty.package.children.bhc.2027.change_count]] |
+| 2028-29 | [[FILL: poverty.package.children.ahc.2028.baseline_rate]] | [[FILL: poverty.package.children.ahc.2028.reform_rate]] | [[FILL: poverty.package.children.ahc.2028.change_count]] | [[FILL: poverty.package.children.bhc.2028.baseline_rate]] | [[FILL: poverty.package.children.bhc.2028.reform_rate]] | [[FILL: poverty.package.children.bhc.2028.change_count]] |
+| 2029-30 | [[FILL: poverty.package.children.ahc.2029.baseline_rate]] | [[FILL: poverty.package.children.ahc.2029.reform_rate]] | [[FILL: poverty.package.children.ahc.2029.change_count]] | [[FILL: poverty.package.children.bhc.2029.baseline_rate]] | [[FILL: poverty.package.children.bhc.2029.reform_rate]] | [[FILL: poverty.package.children.bhc.2029.change_count]] |
+| 2030-31 | [[FILL: poverty.package.children.ahc.2030.baseline_rate]] | [[FILL: poverty.package.children.ahc.2030.reform_rate]] | [[FILL: poverty.package.children.ahc.2030.change_count]] | [[FILL: poverty.package.children.bhc.2030.baseline_rate]] | [[FILL: poverty.package.children.bhc.2030.reform_rate]] | [[FILL: poverty.package.children.bhc.2030.change_count]] |
+| 2031-32 | [[FILL: poverty.package.children.ahc.2031.baseline_rate]] | [[FILL: poverty.package.children.ahc.2031.reform_rate]] | [[FILL: poverty.package.children.ahc.2031.change_count]] | [[FILL: poverty.package.children.bhc.2031.baseline_rate]] | [[FILL: poverty.package.children.bhc.2031.reform_rate]] | [[FILL: poverty.package.children.bhc.2031.change_count]] |
 
-A child is in relative poverty when their household's income is below 60% of the UK median in the same year. The change in children is to the nearest 100. Figures may not subtract exactly because of rounding. Scotland's statutory targets also use absolute poverty, low income with material deprivation and persistent poverty, which this briefing does not estimate.
+A person is in relative poverty when their household's income is below 60% of the UK median in the same year. Changes in the number of people are to the nearest 100. Figures may not subtract exactly because of rounding. Scotland's statutory child poverty targets also use absolute poverty, low income with material deprivation and persistent poverty, which this briefing does not estimate.
 
 ### Inequality
 
@@ -297,7 +310,7 @@ The sum adds up the effects of the measures run one at a time. We do not run the
 
 ### Scottish taxpayers and the rest of the UK
 
-**Table 7: Scottish income taxpayers compared with the rest-of-UK income tax schedule**
+**Table 8: Scottish income taxpayers compared with the rest-of-UK income tax schedule**
 
 | Year | Pay less, current law | Pay more, current law | Pay less, with the measures | Pay more, with the measures |
 | - | -: | -: | -: | -: |
@@ -344,7 +357,7 @@ The remaining taxpayers pay within £1 a year of the same. The comparison change
 
 ## Example households
 
-**Table 8: Net income of example households, 2027-28 (£ a year)**
+**Table 9: Net income of example households, 2027-28 (£ a year)**
 
 | Household | Current law | With the measures | Change | On the rest-of-UK income tax schedule | With the measures, less rest-of-UK schedule |
 | - | -: | -: | -: | -: | -: |
@@ -361,15 +374,15 @@ These are constructed households, not households in the survey. Each claims ever
 
 ## Measure by measure
 
-**[[FILL: measures.m1.name]].** [[FILL: what m1 changes, with its dates and a gov.scot link]] We estimate [[FILL: m1: a cost or yield in 2027-28]] and [[FILL: m1: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m1.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m1.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes relative child poverty after housing costs from [[FILL: poverty.m1.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.ahc.2027.reform_rate]]. [[FILL: a caveat for m1, from its caveats and basis_note, or delete]]
+**[[FILL: measures.m1.name]].** [[FILL: what m1 changes, with its dates and a gov.scot link]] We estimate [[FILL: m1: a cost or yield in 2027-28]] and [[FILL: m1: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m1.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m1.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m1.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.all.ahc.2027.reform_rate]]. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m1.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.children.ahc.2027.reform_rate]]. [[FILL: a caveat for m1, from its caveats and basis_note, or delete]]
 
-**[[FILL: measures.m2.name]].** [[FILL: what m2 changes, with its dates and a gov.scot link]] We estimate [[FILL: m2: a cost or yield in 2027-28]] and [[FILL: m2: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m2.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m2.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes relative child poverty after housing costs from [[FILL: poverty.m2.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.ahc.2027.reform_rate]]. [[FILL: a caveat for m2, from its caveats and basis_note, or delete]]
+**[[FILL: measures.m2.name]].** [[FILL: what m2 changes, with its dates and a gov.scot link]] We estimate [[FILL: m2: a cost or yield in 2027-28]] and [[FILL: m2: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m2.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m2.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m2.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.all.ahc.2027.reform_rate]]. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m2.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.children.ahc.2027.reform_rate]]. [[FILL: a caveat for m2, from its caveats and basis_note, or delete]]
 
 ## How our estimates compare with the official costings
 
 We compare each measure with the Scottish Fiscal Commission's costing. [[FILL: a sentence linking the Commission's December 2026 publication]] Our estimates are static. Where the costing is static, we compare ours with it, and show the Commission's figure after behaviour beside it where we have one. Where the costing is a figure after behaviour, we compare ours with that, and the difference includes the behaviour ours leaves out.
 
-**Table 9: PolicyEngine and Scottish Fiscal Commission costings by measure (£ million)**
+**Table 10: PolicyEngine and Scottish Fiscal Commission costings by measure (£ million)**
 
 | Measure | Estimate | 2027-28 | 2028-29 | 2029-30 | 2030-31 | 2031-32 |
 | - | - | -: | -: | -: | -: | -: |
@@ -394,12 +407,12 @@ Our baseline projects incomes in Scotland under current law, on the OBR's Octobe
 ```chart
 {
   "type": "bar",
-  "title": "Figure 7: Relative child poverty in Scotland under current law",
-  "subtitle": "Share of children, 2024-25 to 2031-32, before any measure in the Budget. [[FILL: data: outlook.json poverty, children]]",
+  "title": "Figure 7: Relative poverty in Scotland under current law",
+  "subtitle": "Share of each group after housing costs, 2024-25 to 2031-32, before any measure in the Budget. [[FILL: data: outlook.json poverty]]",
   "xKey": "year",
   "series": [
-    {"key": "ahc", "name": "After housing costs", "color": "primary"},
-    {"key": "bhc", "name": "Before housing costs", "color": "quinary"}
+    {"key": "all", "name": "All people", "color": "primary"},
+    {"key": "children", "name": "Children", "color": "quinary"}
   ],
   "data": [
     {"year": "2024-25"},
@@ -412,30 +425,43 @@ Our baseline projects incomes in Scotland under current law, on the OBR's Octobe
     {"year": "2031-32"}
   ],
   "source": "PolicyEngine UK microsimulation, Scottish Budget 2027-28 dashboard, current-law outlook",
-  "yLabel": "Share of children (%)",
+  "yLabel": "Share of the group (%)",
   "format": {"decimals": 1, "suffix": "%"},
   "valueLabels": false
 }
 ```
 
-**Table 10: Incomes and relative child poverty in Scotland under current law**
+**Table 11: Median income in Scotland under current law**
 
-| Year | Median income before housing costs (£ a year) | Median income after housing costs (£ a year) | Children in relative poverty before housing costs | Children in relative poverty after housing costs |
+| Year | After housing costs (£ a year) | Before housing costs (£ a year) |
+| - | -: | -: |
+| 2024-25 | [[FILL: outlook.median_income.2024.ahc]] | [[FILL: outlook.median_income.2024.bhc]] |
+| 2025-26 | [[FILL: outlook.median_income.2025.ahc]] | [[FILL: outlook.median_income.2025.bhc]] |
+| 2026-27 | [[FILL: outlook.median_income.2026.ahc]] | [[FILL: outlook.median_income.2026.bhc]] |
+| 2027-28 | [[FILL: outlook.median_income.2027.ahc]] | [[FILL: outlook.median_income.2027.bhc]] |
+| 2028-29 | [[FILL: outlook.median_income.2028.ahc]] | [[FILL: outlook.median_income.2028.bhc]] |
+| 2029-30 | [[FILL: outlook.median_income.2029.ahc]] | [[FILL: outlook.median_income.2029.bhc]] |
+| 2030-31 | [[FILL: outlook.median_income.2030.ahc]] | [[FILL: outlook.median_income.2030.bhc]] |
+| 2031-32 | [[FILL: outlook.median_income.2031.ahc]] | [[FILL: outlook.median_income.2031.bhc]] |
+
+**Table 12: Relative poverty in Scotland under current law**
+
+| Year | All people, after housing costs | All people, before housing costs | Children, after housing costs | Children, before housing costs |
 | - | -: | -: | -: | -: |
-| 2024-25 | [[FILL: outlook.median_income.2024.bhc]] | [[FILL: outlook.median_income.2024.ahc]] | [[FILL: outlook.poverty.2024.relative_bhc.children]] | [[FILL: outlook.poverty.2024.relative_ahc.children]] |
-| 2025-26 | [[FILL: outlook.median_income.2025.bhc]] | [[FILL: outlook.median_income.2025.ahc]] | [[FILL: outlook.poverty.2025.relative_bhc.children]] | [[FILL: outlook.poverty.2025.relative_ahc.children]] |
-| 2026-27 | [[FILL: outlook.median_income.2026.bhc]] | [[FILL: outlook.median_income.2026.ahc]] | [[FILL: outlook.poverty.2026.relative_bhc.children]] | [[FILL: outlook.poverty.2026.relative_ahc.children]] |
-| 2027-28 | [[FILL: outlook.median_income.2027.bhc]] | [[FILL: outlook.median_income.2027.ahc]] | [[FILL: outlook.poverty.2027.relative_bhc.children]] | [[FILL: outlook.poverty.2027.relative_ahc.children]] |
-| 2028-29 | [[FILL: outlook.median_income.2028.bhc]] | [[FILL: outlook.median_income.2028.ahc]] | [[FILL: outlook.poverty.2028.relative_bhc.children]] | [[FILL: outlook.poverty.2028.relative_ahc.children]] |
-| 2029-30 | [[FILL: outlook.median_income.2029.bhc]] | [[FILL: outlook.median_income.2029.ahc]] | [[FILL: outlook.poverty.2029.relative_bhc.children]] | [[FILL: outlook.poverty.2029.relative_ahc.children]] |
-| 2030-31 | [[FILL: outlook.median_income.2030.bhc]] | [[FILL: outlook.median_income.2030.ahc]] | [[FILL: outlook.poverty.2030.relative_bhc.children]] | [[FILL: outlook.poverty.2030.relative_ahc.children]] |
-| 2031-32 | [[FILL: outlook.median_income.2031.bhc]] | [[FILL: outlook.median_income.2031.ahc]] | [[FILL: outlook.poverty.2031.relative_bhc.children]] | [[FILL: outlook.poverty.2031.relative_ahc.children]] |
+| 2024-25 | [[FILL: outlook.poverty.2024.relative_ahc.all]] | [[FILL: outlook.poverty.2024.relative_bhc.all]] | [[FILL: outlook.poverty.2024.relative_ahc.children]] | [[FILL: outlook.poverty.2024.relative_bhc.children]] |
+| 2025-26 | [[FILL: outlook.poverty.2025.relative_ahc.all]] | [[FILL: outlook.poverty.2025.relative_bhc.all]] | [[FILL: outlook.poverty.2025.relative_ahc.children]] | [[FILL: outlook.poverty.2025.relative_bhc.children]] |
+| 2026-27 | [[FILL: outlook.poverty.2026.relative_ahc.all]] | [[FILL: outlook.poverty.2026.relative_bhc.all]] | [[FILL: outlook.poverty.2026.relative_ahc.children]] | [[FILL: outlook.poverty.2026.relative_bhc.children]] |
+| 2027-28 | [[FILL: outlook.poverty.2027.relative_ahc.all]] | [[FILL: outlook.poverty.2027.relative_bhc.all]] | [[FILL: outlook.poverty.2027.relative_ahc.children]] | [[FILL: outlook.poverty.2027.relative_bhc.children]] |
+| 2028-29 | [[FILL: outlook.poverty.2028.relative_ahc.all]] | [[FILL: outlook.poverty.2028.relative_bhc.all]] | [[FILL: outlook.poverty.2028.relative_ahc.children]] | [[FILL: outlook.poverty.2028.relative_bhc.children]] |
+| 2029-30 | [[FILL: outlook.poverty.2029.relative_ahc.all]] | [[FILL: outlook.poverty.2029.relative_bhc.all]] | [[FILL: outlook.poverty.2029.relative_ahc.children]] | [[FILL: outlook.poverty.2029.relative_bhc.children]] |
+| 2030-31 | [[FILL: outlook.poverty.2030.relative_ahc.all]] | [[FILL: outlook.poverty.2030.relative_bhc.all]] | [[FILL: outlook.poverty.2030.relative_ahc.children]] | [[FILL: outlook.poverty.2030.relative_bhc.children]] |
+| 2031-32 | [[FILL: outlook.poverty.2031.relative_ahc.all]] | [[FILL: outlook.poverty.2031.relative_bhc.all]] | [[FILL: outlook.poverty.2031.relative_ahc.children]] | [[FILL: outlook.poverty.2031.relative_bhc.children]] |
 
 Median income is equivalised household net income, in [[FILL: outlook.json price_base]] prices. [[FILL: one or two sentences on the path, or delete]]
 
 ## Measures outside our estimates
 
-**Table 11: Measures we don't model**
+**Table 13: Measures we don't model**
 
 | Measure | Why | Scottish Fiscal Commission, 2027-28 (£ million) |
 | - | - | -: |
