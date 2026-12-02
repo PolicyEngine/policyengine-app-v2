@@ -29,6 +29,7 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', '/us/economy/98765/over/2/budget-window', 'budget-window economy comparison'],
   ['GET', '/v2/model-catalog', 'model catalog'],
   ['GET', '/v2/model-catalog/parameters', 'catalog parameters'],
+  ['GET', '/v2/model-catalog/dynamic-parameters', 'catalog dynamic parameters'],
   ['GET', '/v2/model-catalog/variables', 'catalog variables'],
   ['GET', '/v2/parameters/children', 'parameter children'],
   ['GET', '/v2/parameters/search-file', 'parameter search file'],
@@ -181,6 +182,7 @@ describe('CACHE_CONTROL', () => {
     // Then
     expect(cachedNames.sort()).toEqual(
       [
+        'catalog dynamic parameters',
         'catalog parameters',
         'catalog variables',
         'metadata',

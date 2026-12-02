@@ -1,0 +1,121 @@
+import { describe, expect, test } from 'vitest';
+import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
+import {
+  buildModelAssumptionCatalog,
+  filterModelAssumptions,
+} from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  UK_DYNAMIC_PARAMETERS_RESULT,
+  UK_INCOME_ELASTICITY,
+  UK_OBR_LABOUR_SUPPLY,
+  US_CAPITAL_GAINS_ELASTICITY,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+  US_INCOME_ELASTICITY_ID,
+  US_ITEMIZATION_BRANCH,
+  US_MARGINAL_RATE_DELTA,
+  US_SETTABLE_ASSUMPTIONS,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import type { ParameterTreeNode } from '@/types/metadata';
+
+const usCatalog = () =>
+  buildModelAssumptionCatalog(modelAssumptionsFromResult(US_DYNAMIC_PARAMETERS_RESULT));
+const ukCatalog = () =>
+  buildModelAssumptionCatalog(modelAssumptionsFromResult(UK_DYNAMIC_PARAMETERS_RESULT));
+
+/** The tree node at `path`, searching depth first. */
+function nodeAt(tree: ParameterTreeNode, path: string): ParameterTreeNode | undefined {
+  if (tree.name === path) {
+    return tree;
+  }
+  for (const child of tree.children ?? []) {
+    const found = nodeAt(child, path);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+const childNames = (node: ParameterTreeNode | undefined) =>
+  (node?.children ?? []).map((child) => child.name).sort();
+
+describe('buildModelAssumptionCatalog', () => {
+  test('given US assumptions then the top folders are gov.simulation and the top-level simulation folder', () => {
+    // When
+    const catalog = usCatalog();
+
+    // Then
+    expect(childNames(catalog.tree)).toEqual(['gov.simulation', 'simulation']);
+  });
+
+  test('given UK assumptions then gov.simulation and gov.dynamic are the top folders', () => {
+    const catalog = ukCatalog();
+
+    expect(childNames(catalog.tree)).toEqual(['gov.dynamic', 'gov.simulation']);
+    expect(childNames(nodeAt(catalog.tree, 'gov.dynamic'))).toEqual([UK_OBR_LABOUR_SUPPLY]);
+  });
+
+  test('given a folder then it holds its subfolders and assumptions, labelled', () => {
+    const catalog = usCatalog();
+
+    expect(childNames(nodeAt(catalog.tree, 'gov.simulation'))).toEqual([
+      'gov.simulation.capital_gains_responses',
+      'gov.simulation.labor_supply_responses',
+    ]);
+    expect(nodeAt(catalog.tree, 'gov.simulation.labor_supply_responses')?.label).toBe(
+      'Labor supply responses'
+    );
+    expect(nodeAt(catalog.tree, US_INCOME_ELASTICITY)).toMatchObject({
+      type: 'parameter',
+      label: 'Income elasticity of labor supply',
+    });
+    expect(nodeAt(catalog.tree, US_ITEMIZATION_BRANCH)).toBeUndefined();
+  });
+
+  test('given settable assumptions whose current value a draft can edit then each can be added', () => {
+    const catalog = usCatalog();
+
+    expect([...catalog.addablePaths].sort()).toEqual([...US_SETTABLE_ASSUMPTIONS].sort());
+    expect(catalog.parameterIds[US_INCOME_ELASTICITY]).toBe(US_INCOME_ELASTICITY_ID);
+  });
+});
+
+describe('filterModelAssumptions', () => {
+  test('given a query then the matching assumptions are listed, the best match first', () => {
+    // Given
+    const catalog = usCatalog();
+
+    // When
+    const matches = filterModelAssumptions(catalog, 'income elasticity').map((entry) => entry.path);
+
+    // Then
+    expect(matches[0]).toBe(US_INCOME_ELASTICITY);
+    expect(matches).not.toContain(US_MARGINAL_RATE_DELTA);
+  });
+
+  test('given a query naming a US top-level simulation parameter then it is found', () => {
+    const catalog = usCatalog();
+
+    const matches = filterModelAssumptions(catalog, 'marginal tax rate').map((entry) => entry.path);
+
+    expect(matches[0]).toBe(US_MARGINAL_RATE_DELTA);
+  });
+
+  test('given more matches than policy search lists then every match is listed', () => {
+    const catalog = usCatalog();
+
+    const matches = filterModelAssumptions(catalog, 'elasticity').map((entry) => entry.path);
+
+    expect(matches).toEqual(expect.arrayContaining([US_CAPITAL_GAINS_ELASTICITY]));
+    expect(matches).toHaveLength(3);
+  });
+
+  test('given an empty query then every assumption is listed', () => {
+    const catalog = ukCatalog();
+
+    const listed = filterModelAssumptions(catalog, '  ').map((entry) => entry.path);
+
+    expect(listed.sort()).toEqual([UK_OBR_LABOUR_SUPPLY, UK_INCOME_ELASTICITY].sort());
+  });
+});
