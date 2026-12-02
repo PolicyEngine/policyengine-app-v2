@@ -26,6 +26,7 @@ import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { storedBillMetrics } from '@/libs/flagship/billMetrics';
+import { introducedLine } from '@/libs/flagship/billOverview';
 import {
   billAlreadyCurrentLaw,
   billReportProvisions,
@@ -56,11 +57,12 @@ function Caption({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The bill's summary, analysis date, bill text, and tracker page. Its
- * validation verdict lives in Validation.
+ * The bill's summary, who introduced it and when, its analysis date, bill
+ * text, and tracker page. Its validation verdict lives in Validation.
  */
 function BillOverviewLead({ bill }: { bill: TrackedBill }) {
-  const billTextUrl = bill.sourceUrl ?? bill.legiscanUrl;
+  const billTextUrl = bill.billTextUrl ?? bill.sourceUrl ?? bill.legiscanUrl;
+  const introduced = introducedLine(bill);
   return (
     <Stack style={{ gap: spacing.sm }}>
       {bill.summary && (
@@ -74,6 +76,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
           {bill.summary}
         </Text>
       )}
+      {introduced && <Caption>{introduced}</Caption>}
       {(bill.date || billTextUrl || bill.trackerUrl) && (
         <Stack
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}

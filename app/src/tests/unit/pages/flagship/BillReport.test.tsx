@@ -9,7 +9,11 @@ import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draf
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import { CALCULATOR_ROUTES_NOT_SERVED } from '@/tests/fixtures/libs/flagship/calculatorRouteMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
-import { TRACKED_BILL, UNLISTED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
+import {
+  INTAKE_TRACKED_BILL,
+  TRACKED_BILL,
+  UNLISTED_BILL,
+} from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const mockCalibrationMatchesForPaths = vi.fn();
@@ -219,6 +223,21 @@ describe('BillReportPage', () => {
     expect(
       within(screen.getByRole('tabpanel')).getAllByText(/Within fiscal-note range/).length
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  test('given a 2027 bill then the overview says who introduced it and links its text', async () => {
+    mockFetchTrackerBills.mockResolvedValue([INTAKE_TRACKED_BILL]);
+    renderReport();
+
+    expect(
+      await screen.findByText(
+        'Introduced January 12, 2027 by Primary Name (R-7) and 1 other · 2027-2028 Regular Session'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /bill text/i })).toHaveAttribute(
+      'href',
+      INTAKE_TRACKED_BILL.billTextUrl
+    );
   });
 
   test('given a tracked bill then the overview links to its tracker page', async () => {
