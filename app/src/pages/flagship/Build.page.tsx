@@ -6,7 +6,7 @@ import DraftTable from '@/components/flagship/reform/DraftTable';
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
-import { spacing } from '@/designTokens';
+import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
@@ -47,7 +47,8 @@ export default function BuildPage() {
   // table can't group breakdowns (their members would show apart, then
   // merge), so the page waits on one loader rather than two. On the v2
   // routes it waits for the draft's parameters too (with their groups and
-  // the indexes a value can grow with), which load in one request.
+  // the indexes a value can grow with), which load together (see
+  // useEnsureV3Parameters).
   const catalog = useV3SearchCatalog();
   const provisions = current?.provisions;
   const draftNames = useMemo(
@@ -63,6 +64,9 @@ export default function BuildPage() {
         : null;
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
+  // How many picks are waiting for their parameters to load. A load that
+  // fails is retried first, so the wait can run to several seconds.
+  const [picksLoading, setPicksLoading] = useState(0);
 
   // A picked parameter joins the draft at current law, so on the v2
   // routes its values (and its group's) load first; on v1 they are in.
@@ -78,7 +82,11 @@ export default function BuildPage() {
     };
     const pending = loadParameters(groupMemberPaths(entry.path, catalog.addablePaths));
     if (pending) {
-      pending.then(add, () => setPickError('Could not load that parameter. Try picking it again.'));
+      setPickError(null);
+      setPicksLoading((count) => count + 1);
+      pending
+        .then(add, () => setPickError('Could not load that parameter. Try picking it again.'))
+        .finally(() => setPicksLoading((count) => count - 1));
     } else {
       add();
     }
@@ -128,6 +136,15 @@ export default function BuildPage() {
             </Title>
             <AddParameterBar onPick={pick} autoFocus />
           </>
+        )}
+        {picksLoading > 0 && (
+          <p
+            role="status"
+            aria-label="Loading the parameter"
+            style={{ margin: 0, textAlign: 'center', color: colors.text.secondary }}
+          >
+            Loading the parameter…
+          </p>
         )}
         {pickError && (
           <p role="alert" style={{ margin: 0, textAlign: 'center' }}>

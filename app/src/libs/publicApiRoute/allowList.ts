@@ -75,10 +75,10 @@ function operation(
 }
 
 /**
- * Every API v1 and API v2 operation the calculator sends (app/src/api/), checked
- * against the code on 2026-11-09, with the v2 report operations added on
- * 2026-11-28. Add an operation here when the calculator starts calling a
- * new one.
+ * Every API v1 and API v2 operation the calculator sends (app/src/api/),
+ * checked against the code on 2026-11-09, and for the v2 report operations
+ * and the saved-household store on 2026-11-28. Add an operation here when
+ * the calculator starts calling a new one.
  */
 export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Country metadata (api/metadata.ts).
@@ -172,6 +172,13 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),
   operation('saved report', ['GET', 'PATCH'], `/v2/user-reports/${UUID}`),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
+  // A saved household's read, its changes (a new name, or the stored
+  // household it names) and its deletion, and the stored households
+  // themselves (api/savedHouseholdStore.ts). A stored household never
+  // changes, so it is only created and read.
+  operation('saved household', ['GET', 'PATCH', 'DELETE'], `/v2/user-households/${UUID}`),
+  operation('stored household creation', ['POST'], '/v2/households'),
+  operation('stored household', ['GET'], `/v2/households/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */

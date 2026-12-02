@@ -10,6 +10,14 @@ export function testQueryClient(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
 }
 
+/**
+ * A query client like the app's, which sets no retries of its own (so
+ * react-query's three apply), but without their back-off.
+ */
+export function retryingTestQueryClient(): QueryClient {
+  return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+}
+
 export function v3Wrapper(queryClient: QueryClient = testQueryClient()) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (

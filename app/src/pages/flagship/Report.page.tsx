@@ -156,7 +156,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const baselinePolicy = policies.find((policy) => policy.id === baselinePolicyId);
   // Names and current law for what the report changes (and what it is
   // compared with): with the whole metadata on the v1 routes; on the v2
-  // routes they load in one request once the report's policies are in.
+  // routes they load together once the report's policies are in (see
+  // useEnsureV3Parameters).
   const storedMeta = readReportMeta(userReportId);
   const reportParameterNames = useMemo(
     () => [
@@ -544,6 +545,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
             // The run's start time as its cached status keeps it, which its
             // progress at each poll is measured from.
             startedAt={'metadata' in calcStatus ? calcStatus.metadata?.startedAt : undefined}
+            waitsForServerTime
           />
         ) : (
           <RunLoading label="Loading report" />
@@ -602,6 +604,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
           runStage={yearEconomy?.runStage}
           expectedMs={getDurationForRegion(report?.countryId ?? 'us', region)}
           startedAt={yearEconomy?.startedAt}
+          waitsForServerTime
         />
       )
     ) : undefined;
