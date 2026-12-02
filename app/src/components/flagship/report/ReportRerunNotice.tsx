@@ -16,10 +16,11 @@ interface ReportRerunNoticeProps {
    */
   canRerun: boolean;
   /**
-   * The run calculating is the one the page shows (a saved report's first
-   * run), so the results below are its own so far, not an earlier run's.
+   * The page shows the saved report's first run, which hasn't succeeded:
+   * the results below are its own so far, not an earlier run's, whether
+   * it calculates or has failed.
    */
-  showsRunningRun?: boolean;
+  firstRun?: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;
   /** How long a run like this one typically takes, for the progress bar. */
@@ -100,7 +101,7 @@ function OutOfDateNotice({
 export default function ReportRerunNotice({
   countryId,
   canRerun,
-  showsRunningRun = false,
+  firstRun = false,
   offer,
   rerun,
   expectedMs,
@@ -113,12 +114,12 @@ export default function ReportRerunNotice({
     return (
       <Stack style={{ gap: spacing.sm }}>
         <RunProgress
-          title={showsRunningRun ? `Calculating on ${versions}` : `Recalculating on ${versions}`}
+          title={firstRun ? `Calculating on ${versions}` : `Recalculating on ${versions}`}
           detail={rerun.detail}
           expectedMs={expectedMs}
           startedAt={rerun.startedAt}
         />
-        {!showsRunningRun && (
+        {!firstRun && (
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
@@ -132,8 +133,8 @@ export default function ReportRerunNotice({
     return (
       <ErrorState
         compact
-        title="The re-run failed"
-        description={`${rerun.message} ${EARLIER_RESULTS_NOTE}`}
+        title={firstRun ? 'The calculation failed' : 'The re-run failed'}
+        description={firstRun ? rerun.message : `${rerun.message} ${EARLIER_RESULTS_NOTE}`}
         onRetry={() => onRerun({ force: rerun.force })}
       />
     );

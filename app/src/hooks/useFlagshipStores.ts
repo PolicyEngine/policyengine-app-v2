@@ -240,7 +240,8 @@ export function cacheSharedReport(
 /**
  * Puts a saved report's new current run where useSharedReport reads it,
  * once the owner's update of it succeeded: its page, open now or cached,
- * then shows that run.
+ * then shows that run. The earlier run's validation pin goes with it, as
+ * the update dropped it.
  */
 export function setSharedReportRun(
   queryClient: QueryClient,
@@ -249,7 +250,7 @@ export function setSharedReportRun(
   reportRunId: string
 ): void {
   queryClient.setQueryData<SharedReport | null>(sharedReportKey(countryId, link), (shared) =>
-    shared ? { ...shared, record: { ...shared.record, reportRunId } } : shared
+    shared ? { ...shared, record: { ...shared.record, reportRunId, validation: null } } : shared
   );
 }
 

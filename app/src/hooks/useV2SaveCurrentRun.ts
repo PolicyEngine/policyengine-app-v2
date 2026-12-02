@@ -40,8 +40,8 @@ export interface V2SaveCurrentRun {
  * as nothing outside this browser stores it. A run the saved report
  * already shows is not saved again; only the link moves. A save that
  * fails is kept until `retry` saves it. One that ends after the page has
- * closed still saves the run, but leaves the URL alone: the reader has
- * moved on.
+ * closed, or after the reader opened another run or tab, still saves the
+ * run, but leaves the URL alone: the reader has moved on.
  */
 export function useV2SaveCurrentRun({
   countryId,
@@ -57,6 +57,10 @@ export function useV2SaveCurrentRun({
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
   const pageOpen = useRef(true);
+  // Where the page is now: a save that ends after the reader went elsewhere
+  // (another run, another tab) leaves their choice alone.
+  const location = useRef({ pathname, search });
+  location.current = { pathname, search };
   useEffect(() => {
     pageOpen.current = true;
     return () => {
@@ -72,7 +76,8 @@ export function useV2SaveCurrentRun({
       const saveNumber = ++latestSave.current;
       setFailedRunId(null);
       const moveLink = () => {
-        if (!pageOpen.current || saveNumber !== latestSave.current) {
+        const moved = location.current.pathname !== pathname || location.current.search !== search;
+        if (!pageOpen.current || moved || saveNumber !== latestSave.current) {
           return;
         }
         const path = pathWithReportRun(pathname, search, isAccount ? null : reportRunId);

@@ -116,6 +116,10 @@ export default function V2EconomyReportPage({
   });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
+  // A saved report with no current run whose first run the page shows,
+  // calculating or failed: its results so far are that run's own.
+  const firstRunShown =
+    !runId && !!shownRuns[reportId] && !!report?.run && report.run.status !== 'succeeded';
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
   // The reader's own saved report of this report: an account's row reads
@@ -124,6 +128,9 @@ export default function V2EconomyReportPage({
   // link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
+  // The reader's saved report could not be read, and never has been: the
+  // page can't tell whether they own it. (A failed re-read keeps the record.)
+  const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
   // The run the saved report shows as current: the shared read's, which
   // any reader gets, else this browser's record's.
   const currentRunId = shared
@@ -246,8 +253,9 @@ export default function V2EconomyReportPage({
     setShownRuns,
     canRerun,
     sessionKey: ownRecord?.id,
-    // The owner's saved report with no current run starts its first run.
-    startFirstRun: canRerun && !runId,
+    // The owner's saved report with no current run starts its first run,
+    // shown as soon as API v2 names it while the page shows no other.
+    startFirstRun: canRerun && !runId && !shownRuns[reportId],
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
@@ -324,7 +332,7 @@ export default function V2EconomyReportPage({
     if (!shownRunId) {
       // Whether the reader owns the saved report is unknown: its first run
       // waits until its record can be read.
-      if (recordQuery.isError) {
+      if (ownerUnknown) {
         return withTitle(
           <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
         );
@@ -600,11 +608,11 @@ export default function V2EconomyReportPage({
                   {atOtherRun && (
                     <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
                   )}
-                  {recordQuery.isError && (
+                  {ownerUnknown && (
                     <ErrorState
                       compact
-                      title="Could not load your saved report"
-                      description="Running it again waits until it loads."
+                      title="Could not check whether this saved report is yours"
+                      description="Running it again waits until that is known."
                       onRetry={() => void recordQuery.refetch()}
                     />
                   )}
@@ -619,10 +627,7 @@ export default function V2EconomyReportPage({
                   <ReportRerunNotice
                     countryId={countryId}
                     canRerun={canRerun}
-                    // A saved report's first run shows as it calculates.
-                    showsRunningRun={
-                      rerunState.status === 'running' && rerunState.runs?.[reportId] === shownRunId
-                    }
+                    firstRun={firstRunShown}
                     offer={offer}
                     rerun={rerunState}
                     expectedMs={getDurationForRegion(countryId, region)}
