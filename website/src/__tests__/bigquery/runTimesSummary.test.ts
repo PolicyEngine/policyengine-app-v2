@@ -148,7 +148,8 @@ const FIXTURE_ROWS: RunsTableRow[] = [
   }),
   // US nationwide, week of 30 November: one year of a multi-year report that
   // runs in segments, so its request doesn't say segmented: false. The
-  // budget-window batch marks it budget_window_child: not counted.
+  // budget-window batch sets its report_type to budget_window_year, so it
+  // isn't counted.
   usNationwide({
     finishedAt: "2026-12-02T11:00:00Z",
     durationSeconds: 900,
@@ -157,12 +158,12 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     attributes: {
       job_attempts: 1,
       segmented: true,
-      budget_window_child: true,
+      report_type: "budget_window_year",
     },
   }),
   // Rhode Island, week of 16 November: a call whose request says segmented:
-  // false and that recorded no queue time, but which is marked
-  // budget_window_child: false, so it is counted.
+  // false and that recorded no queue time, but whose record says
+  // report_type: single_year, so it is counted.
   usNationwide({
     region: "state/ri",
     finishedAt: "2026-11-17T10:00:00Z",
@@ -171,7 +172,7 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     attributes: {
       job_attempts: 1,
       segmented: false,
-      budget_window_child: false,
+      report_type: "single_year",
     },
   }),
   // California, week of 30 November: a call that failed before the worker
@@ -383,13 +384,13 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     });
   });
 
-  test("given a year of a multi-year report marked budget_window_child that runs in segments then no row counts it", () => {
+  test("given a year of a multi-year report with report_type budget_window_year that runs in segments then no row counts it", () => {
     expect(
       periodRow(summaryRows, "week", "2026-11-30", "us_nationwide")?.runs,
     ).toBe("2");
   });
 
-  test("given a call marked budget_window_child: false then it is counted, even with segmented: false and no queue time", () => {
+  test("given a call with report_type single_year then it is counted, even with segmented: false and no queue time", () => {
     expect(
       periodRow(summaryRows, "week", "2026-11-16", "rhode_island")?.runs,
     ).toBe("1");
