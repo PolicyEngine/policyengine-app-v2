@@ -55,6 +55,11 @@ const ROOT_PATH = '';
 
 const isFolder = (node: ParameterTreeNode) => node.type === 'parameterNode';
 
+/** The tree's root, holding the category's top folders. */
+function rootNode(children: ParameterTreeNode[]): ParameterTreeNode {
+  return { name: ROOT_PATH, label: 'Model assumptions', index: 0, type: 'parameterNode', children };
+}
+
 /**
  * The top folders of a forest: while the top is one folder holding only
  * folders, its children are the top instead; and a top folder that holds
@@ -84,14 +89,7 @@ function modelAssumptionTree(parameters: ParameterMetadataCollection): Parameter
   const assumptions = Object.values(parameters).filter(
     (parameter): parameter is ParameterMetadata => parameter.type === 'parameter'
   );
-  const children = sortTreeInPlace(topFolders(buildParameterForest(parameters, assumptions)));
-  return {
-    name: ROOT_PATH,
-    label: 'Model assumptions',
-    index: 0,
-    type: 'parameterNode',
-    children,
-  };
+  return rootNode(sortTreeInPlace(topFolders(buildParameterForest(parameters, assumptions))));
 }
 
 /** The policy tree's root, which policy search's breadcrumbs leave out. */
@@ -147,13 +145,7 @@ export const EMPTY_MODEL_ASSUMPTION_CATALOG: ModelAssumptionCatalog = {
   policyengineVersion: null,
   parameters: {},
   parameterIds: {},
-  tree: {
-    name: ROOT_PATH,
-    label: 'Model assumptions',
-    index: 0,
-    type: 'parameterNode',
-    children: [],
-  },
+  tree: rootNode([]),
   entries: [],
   entriesByPath: new Map(),
   addablePaths: new Set(),
