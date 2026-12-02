@@ -78,7 +78,9 @@ export type V2LocalAreaBlock =
    * The national run is on older versions than API v2 runs now, and no
    * local-area run is on them: local areas are calculated only on the
    * current versions. `rerun` runs the page's reports and then the
-   * local-area report again on them; null where the page offers no re-run.
+   * local-area report again on them; null where the page offers no re-run,
+   * or the reader may not run its report again (a reader of someone
+   * else's shared report).
    */
   | { reason: 'older_versions'; rerun: (() => void) | null }
   /** The release gives local areas no dataset of their own: the national result's areas are all there is. */
@@ -92,7 +94,10 @@ export interface V2LocalAreaReportInput {
    * or read while it is not; what was found stays shown.
    */
   enabled: boolean;
-  /** The page's re-run of its reports (ReportRerunContext); absent where the page offers none. */
+  /**
+   * The page's re-run of its reports (ReportRerunContext); absent where the
+   * page offers none. It is offered only when its `canRerun` is true.
+   */
   nationalRerun?: ReportRerun | null;
 }
 
@@ -249,6 +254,9 @@ export function useV2LocalAreaReport({
   const queryClient = useQueryClient();
   const client = useV2ReportClient();
   const nationalRun = national?.status === 'succeeded' ? national.run : null;
+  // Only a reader who may run the page's report again (its saved report's
+  // owner) is offered the re-run of it and its local areas.
+  const offeredRerun = nationalRerun?.canRerun ? nationalRerun : null;
   const countryId = national?.country_id ?? '';
   const locationKey = localAreaQueryKeys.location(
     countryId,
@@ -407,7 +415,7 @@ export function useV2LocalAreaReport({
         breakdown: breakdownState({ status: 'idle' }),
         blocked: {
           reason: 'older_versions',
-          rerun: nationalRerun ? () => void runAction({ kind: 'rerun_both' }) : null,
+          rerun: offeredRerun ? () => void runAction({ kind: 'rerun_both' }) : null,
         },
       };
     case 'no_local_area_dataset':
@@ -430,7 +438,7 @@ export function useV2LocalAreaReport({
         if (pageRerunState?.status !== 'running') {
           return {
             breakdown: breakdownState({ status: 'idle' }),
-            blocked: { reason: 'older_versions', rerun: nationalRerun ? retryAction : null },
+            blocked: { reason: 'older_versions', rerun: offeredRerun ? retryAction : null },
           };
         }
       }
