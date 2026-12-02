@@ -7,6 +7,7 @@ import {
 import {
   UK_DYNAMIC_PARAMETERS_RESULT,
   UK_INCOME_ELASTICITY,
+  UK_MARGINAL_RATE_DELTA,
   UK_OBR_LABOUR_SUPPLY,
   US_CAPITAL_GAINS_ELASTICITY,
   US_DYNAMIC_PARAMETERS_RESULT,
@@ -116,6 +117,8 @@ describe('filterModelAssumptions', () => {
 
     const listed = filterModelAssumptions(catalog, '  ').map((entry) => entry.path);
 
-    expect(listed.sort()).toEqual([UK_OBR_LABOUR_SUPPLY, UK_INCOME_ELASTICITY].sort());
+    expect(listed.sort()).toEqual(
+      [UK_OBR_LABOUR_SUPPLY, UK_INCOME_ELASTICITY, UK_MARGINAL_RATE_DELTA].sort()
+    );
   });
 });

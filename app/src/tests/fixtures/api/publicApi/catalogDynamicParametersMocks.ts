@@ -106,6 +106,8 @@ export const US_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
 
 /** The UK's income elasticity of labour supply. */
 export const UK_INCOME_ELASTICITY = 'gov.simulation.labour_supply_responses.income_elasticity';
+/** Directly in the UK's `gov.simulation`, beside its folders, as in policyengine-uk. */
+export const UK_MARGINAL_RATE_DELTA = 'gov.simulation.marginal_tax_rate_delta';
 /** The UK's one `gov.dynamic` parameter, a yes/no switch. */
 export const UK_OBR_LABOUR_SUPPLY = 'gov.dynamic.obr_labour_supply_assumptions';
 
@@ -119,6 +121,11 @@ export const UK_DYNAMIC_PARAMETERS_RESULT: DynamicParametersResult = {
       data_type: 'bool',
       unit: 'bool',
       values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: true }],
+    }),
+    assumption('b173df95-82a4-40c6-a179-f4d5068203b7', UK_MARGINAL_RATE_DELTA, {
+      label: 'Marginal tax rate earnings increase',
+      unit: 'currency-GBP',
+      values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: 1000 }],
     }),
     assumption('a062ce84-7193-4fb5-9068-e3c4f57192a6', UK_INCOME_ELASTICITY, {
       label: 'Income elasticity',
