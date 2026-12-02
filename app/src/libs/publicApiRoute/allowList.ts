@@ -120,6 +120,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // The v2 model catalog (api/publicApi/).
   operation('model catalog', ['GET'], '/v2/model-catalog', 'catalog'),
   operation('catalog parameters', ['GET'], '/v2/model-catalog/parameters', 'catalog'),
+  operation(
+    'catalog dynamic parameters',
+    ['GET'],
+    '/v2/model-catalog/dynamic-parameters',
+    'catalog'
+  ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
   operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
