@@ -13,6 +13,7 @@ import {
   runsTableRow,
   runsTableSubquery,
   type RunsTableRow,
+  sentStraightToGateway,
 } from "../helpers/runTimesFixtures";
 
 // Runs website/bigquery/run-times/summary.sql on BigQuery over fixture rows of
@@ -154,6 +155,19 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     simulationYear: null,
     attributes: { job_attempts: 1, time_period: "2026" },
   }),
+  // Another such call, whose request was for 2030: not counted.
+  california({
+    finishedAt: "2026-12-03T11:00:00Z",
+    durationSeconds: 5,
+    outcome: "error",
+    simulationYear: null,
+    attributes: { job_attempts: 1, time_period: "2030" },
+  }),
+  // UK-wide, week of 30 November: a request sent straight to the simulation
+  // gateway (as its release check on each deploy does), not by API v1.
+  sentStraightToGateway(
+    runsTableRow({ finishedAt: "2026-12-01T09:00:00Z", durationSeconds: 150 }),
+  ),
   // California, week of 9 November: years 2026 and 2027 are counted, 2025 and
   // 2028 aren't.
   california({ finishedAt: "2026-11-10T09:00:00Z", durationSeconds: 60 }),
@@ -341,7 +355,13 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     });
   });
 
-  test("given a call that failed before recording its simulation year then its request's time period decides whether it counts", () => {
+  test("given a request sent straight to the simulation gateway, not by API v1, then no row counts it", () => {
+    expect(periodRow(summaryRows, "week", "2026-11-30", "uk_wide")?.runs).toBe(
+      "0",
+    );
+  });
+
+  test("given calls that failed before recording their simulation year then their requests' time periods decide whether they count", () => {
     expect(
       measures(periodRow(summaryRows, "week", "2026-11-30", "california")),
     ).toEqual({

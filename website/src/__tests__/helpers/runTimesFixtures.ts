@@ -33,9 +33,14 @@ export const FIRST_COPY_RAN_AT = "2026-12-07T03:00:00Z";
 
 let nextRunNumber = 1;
 
-/** A successful UK-wide run_simulation call of API v1, with `changes` applied. */
+/**
+ * A successful UK-wide run_simulation call of API v1, with `changes` applied.
+ * Its attributes always hold include_cliffs, which API v1 sends on every
+ * economy request; `changes.attributes` adds to them (default: attempt 1).
+ */
 export function runsTableRow(changes: Partial<RunsTableRow>): RunsTableRow {
   const runNumber = nextRunNumber++;
+  const { attributes = { job_attempts: 1 }, ...otherChanges } = changes;
   return {
     logEntryId: `log-entry-${runNumber}`,
     finishedAt: "2026-11-10T10:00:00Z",
@@ -56,10 +61,20 @@ export function runsTableRow(changes: Partial<RunsTableRow>): RunsTableRow {
     observabilityId: `report-${runNumber}`,
     simulationRole: null,
     executionMode: null,
-    attributes: { job_attempts: 1 },
     copiedAt: FIRST_COPY_RAN_AT,
-    ...changes,
+    ...otherChanges,
+    attributes: { include_cliffs: false, ...attributes },
   };
+}
+
+/** `row` as a request sent straight to the simulation gateway, not by API v1. */
+export function sentStraightToGateway(row: RunsTableRow): RunsTableRow {
+  const attributes = Object.fromEntries(
+    Object.entries(row.attributes).filter(
+      ([name]) => name !== "include_cliffs",
+    ),
+  );
+  return { ...row, attributes };
 }
 
 function nullableString(value: string | null): string {
