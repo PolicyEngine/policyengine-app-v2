@@ -35,6 +35,7 @@ import {
   COMPLETE_RESPONSE_WITH_WITHHELD_LISTS,
   FAILED_RESPONSE,
   QUEUED_RESPONSE,
+  TIMED_QUEUED_RESPONSE,
   UK_LISTED_WITHHELD_CONSTITUENCY_CODES,
   UK_LISTED_WITHHELD_LOCAL_AUTHORITY_CODES,
   WITHHELD_LOCAL_AUTHORITIES_WITH_ARDS_AND_NORTH_DOWN,
@@ -98,7 +99,8 @@ describe('UKLocalAreaSection', () => {
   test('given the breakdown computing then it shows its progress', async () => {
     // Given
     const user = userEvent.setup();
-    mockFetchLocalAreaBreakdown.mockResolvedValue(QUEUED_RESPONSE);
+    // An answer with the server's time, so the bar shows
+    mockFetchLocalAreaBreakdown.mockResolvedValue(TIMED_QUEUED_RESPONSE);
     renderSection();
 
     // When

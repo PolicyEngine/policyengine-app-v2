@@ -134,7 +134,7 @@ describe('useV2BudgetWindow inside a report page', () => {
     const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(
       () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
-      { wrapper: wrapperFor({ reportRerun: { state: { status: 'idle' }, rerun } }) }
+      { wrapper: wrapperFor({ reportRerun: { state: { status: 'idle' }, rerun, canRerun: true } }) }
     );
     await waitFor(() => expect(result.current.data?.status).toBe('error'));
 
@@ -157,7 +157,7 @@ describe('useV2BudgetWindow inside a report page', () => {
     const rerun = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(
       () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
-      { wrapper: wrapperFor({ reportRerun: { state: { status: 'idle' }, rerun } }) }
+      { wrapper: wrapperFor({ reportRerun: { state: { status: 'idle' }, rerun, canRerun: true } }) }
     );
     await waitFor(() => expect(result.current.data?.status).toBe('error'));
 
@@ -166,6 +166,38 @@ describe('useV2BudgetWindow inside a report page', () => {
 
     // Then
     expect(rerun).toHaveBeenCalledWith({ force: false });
+  });
+
+  test('given a reader who may not re-run the report then trying a failed window again reads it again', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [`/v2/reports/${V2_BUDGET_WINDOW_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(failedWindow())),
+    });
+    const rerun = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(
+      () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
+      {
+        wrapper: wrapperFor({
+          reportRerun: { state: { status: 'idle' }, rerun, canRerun: false },
+        }),
+      }
+    );
+    await waitFor(() => expect(result.current.data?.status).toBe('error'));
+    const readsBefore = requestsTo(fetchStub, `/v2/reports/${V2_BUDGET_WINDOW_REPORT_ID}`).length;
+
+    // When
+    await result.current.refetch();
+
+    // Then
+    expect(rerun).not.toHaveBeenCalled();
+    expect(requestsTo(fetchStub, `/v2/reports/${V2_BUDGET_WINDOW_REPORT_ID}`).length).toBe(
+      readsBefore + 1
+    );
+    const posts = fetchStub.mock.calls
+      .map(([input]) => input as Request)
+      .filter((request) => request.method === 'POST');
+    expect(posts).toHaveLength(0);
   });
 
   test('given the page’s re-run calculating then a failed window shows as calculating', async () => {
@@ -180,7 +212,11 @@ describe('useV2BudgetWindow inside a report page', () => {
       () => useV2BudgetWindow('us', V2_BUDGET_WINDOW_REPORT_ID, { enabled: true }),
       {
         wrapper: wrapperFor({
-          reportRerun: { state: { status: 'running', force: false }, rerun: vi.fn() },
+          reportRerun: {
+            state: { status: 'running', force: false },
+            rerun: vi.fn(),
+            canRerun: true,
+          },
         }),
       }
     );

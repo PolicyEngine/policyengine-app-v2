@@ -516,7 +516,7 @@ export default function ReformsPage() {
     : null;
   // The detail's names and current law: on the v2 routes the store holds
   // only what has been loaded, so the reform's (or bill's) parameters load
-  // in one request when it opens.
+  // together when it opens (see useEnsureV3Parameters).
   const viewedNames = useMemo(
     () => [
       ...(selectedReform ? reformParameterNames([selectedReform]) : []),

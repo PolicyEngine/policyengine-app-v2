@@ -37,69 +37,39 @@ export function isRunOutOfDate(
   return !!run && namesVersions(run) && !onVersions(run, currentVersions);
 }
 
-/** A forced run: a budget window's that calculated every year again. Nobody joins one. */
-const isForced = (run: V2ListedRun) => 'recalculate' in run && run.recalculate;
-
-/**
- * The newest run on the current versions, other than the shown one, that
- * has not failed: one someone else started, which running the report
- * again joins. Forced runs are left out, since a re-run never joins them.
- */
-export function newerRunOnCurrentVersions<Run extends V2ListedRun>(
-  runs: readonly Run[],
-  shownRunId: string | undefined,
-  currentVersions: V2PackageVersions
-): Run | undefined {
-  return runs.find(
-    (run) =>
-      run.id !== shownRunId &&
-      run.status !== 'failed' &&
-      !isForced(run) &&
-      onVersions(run, currentVersions)
-  );
-}
-
 /** What a report's page offers about its shown run. */
 export type RerunOffer =
   /** Nothing: the run is on the current versions, still calculating, or there is none. */
   | { kind: 'none' }
-  /** The run is out of date; running the report again calculates it on the current versions. */
+  /**
+   * The run is out of date. Running the report again calculates it on the
+   * current versions, or joins a run someone else already has on them.
+   */
   | { kind: 'out_of_date'; currentVersions: V2PackageVersions }
-  /** The run is out of date, and a newer run on the current versions exists to join. */
-  | { kind: 'newer_result'; currentVersions: V2PackageVersions; newerRun: V2ListedRun }
   /** The run is on the current versions, and an admin may calculate it again. */
   | { kind: 'recalculate' };
 
 export interface RerunOfferInput {
   /** The run the page shows; none for a report that has not run. */
   shownRun: (RunVersions & { id: string; status: RunStatus }) | null | undefined;
-  /** The report's runs, newest first, once listed. */
-  runs: readonly V2ListedRun[] | undefined;
   currentVersions: V2PackageVersions;
   /** Whether the reader is an admin user, the only users API v2 lets force a run. */
   isAdmin: boolean;
 }
 
 /**
- * What the page offers: a newer result someone else calculated on the
- * current versions, else a re-run when the shown run is out of date, else
+ * What the page offers: a re-run when the shown run is out of date, else
  * a forced recalculation for an admin. Nothing while the shown run is
- * still calculating, or for a report with no run.
+ * still calculating, or for a report with no run. A newer run someone
+ * else calculated is not offered on its own: the re-run joins it, so its
+ * results show at once (Anthony's decision of 2026-12-02).
  */
-export function rerunOffer({
-  shownRun,
-  runs,
-  currentVersions,
-  isAdmin,
-}: RerunOfferInput): RerunOffer {
+export function rerunOffer({ shownRun, currentVersions, isAdmin }: RerunOfferInput): RerunOffer {
   if (!shownRun || shownRun.status === 'pending' || shownRun.status === 'running') {
     return { kind: 'none' };
   }
   if (isRunOutOfDate(shownRun, currentVersions)) {
-    const newerRun = newerRunOnCurrentVersions(runs ?? [], shownRun.id, currentVersions);
-    return newerRun
-      ? { kind: 'newer_result', currentVersions, newerRun }
-      : { kind: 'out_of_date', currentVersions };
+    return { kind: 'out_of_date', currentVersions };
   }
   return isAdmin ? { kind: 'recalculate' } : { kind: 'none' };
 }

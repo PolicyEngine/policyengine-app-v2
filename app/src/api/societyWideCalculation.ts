@@ -60,6 +60,24 @@ export interface EconomyCalculationResponse<Result> {
   progress_max?: number;
   stage_started_at?: string;
   segments?: { completed: number; total: number };
+  // Optional measured times while computing, from the simulation API's job
+  // status as API v1 relays them; any may be missing. The elapsed times are
+  // measured by the server when it answers, and come with stage reporting.
+  // The others come only when the job's progress plan was measured from
+  // earlier runs of its kind; `progress` and `progress_max` then come from
+  // measured stage shares.
+  /** Seconds since the job was submitted. */
+  elapsed_seconds?: number;
+  /** Seconds since the current stage started. */
+  stage_elapsed_seconds?: number;
+  /** The current stage's typical length in seconds (median). */
+  stage_expected_seconds?: number;
+  /** A run's typical length in seconds from submission, queue included (median). */
+  expected_duration_seconds?: number;
+  /** The 90th percentile of the same. */
+  expected_duration_p90_seconds?: number;
+  /** How many runs the measured figures come from. */
+  estimate_sample_count?: number;
 }
 
 export type SocietyWideCalculationResponse = EconomyCalculationResponse<SocietyWideReportOutput>;

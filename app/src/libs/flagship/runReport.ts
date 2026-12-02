@@ -741,8 +741,11 @@ async function runV2FlagshipReport(
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
   }
-  // A report built again shows that run: its page drops the re-run it kept.
-  sessionPageReruns.forget(report.id);
+  // A saved report moved onto this run shows it: its page drops the
+  // re-run it kept, by the saved report it was kept for.
+  if (savedReportId) {
+    sessionPageReruns.forget(savedReportId);
+  }
 
   const meta: FlagshipReportMeta = {
     title,

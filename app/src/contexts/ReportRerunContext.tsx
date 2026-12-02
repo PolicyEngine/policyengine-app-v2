@@ -15,6 +15,12 @@ export interface ReportRerun {
    * `state`.
    */
   rerun: (options: { force: boolean }) => Promise<void>;
+  /**
+   * Whether the reader may run the report again: the owner of its saved
+   * report may; a reader of someone else's shared link may not (Anthony's
+   * decision of 2026-12-02). Views offer no re-run when this is false.
+   */
+  canRerun: boolean;
 }
 
 /** The report page's re-run; null outside an API v2 report page. */

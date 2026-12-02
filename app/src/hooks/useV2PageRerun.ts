@@ -179,8 +179,8 @@ export function useV2PageRerun({
   rerun: (options: { force: boolean }) => Promise<void>;
   /**
    * Follows runs already under way, by report ID, as a re-run's, with each
-   * report read by its run: the reader's own newest run, still calculating
-   * when the page opens.
+   * report read by its run, when known: a re-run this session started
+   * before the page opened again.
    */
   follow: (runs: Record<string, string>, options: FollowOptions) => void;
 } {
@@ -282,8 +282,10 @@ export function useV2PageRerun({
       { reports = {}, versions, force = false, startedAt }: FollowOptions
     ) => {
       const [firstReport] = Object.values(reports);
+      // Unknown versions (a saved report's first run, followed before
+      // anything was read) show as the current version of the model.
       const followedVersions = versions ?? firstReport?.current_versions;
-      if (inFlight.current || Object.keys(runs).length === 0 || !followedVersions) {
+      if (inFlight.current || Object.keys(runs).length === 0) {
         return;
       }
       inFlight.current = true;

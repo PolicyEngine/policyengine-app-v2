@@ -128,14 +128,18 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 
 **Articles:** Automatically appear (from `posts.json`)
 
-**Interactive Apps:** Only appear when explicitly configured:
+**Interactive apps**
+
+To list an app in Research, use an entry without `toolsMenu` and set these fields.
+
 1. Set `displayWithResearch: true`
 2. Add `image` field (filename from `/public/images/posts/`)
 3. Add `date` field (YYYY-MM-DD)
 4. Add `authors` array (author IDs from `authors.json`)
-5. Any app `type` can be displayed on the Research page as long as it has these fields
 
-**Note:** The app type (streamlit, iframe, etc.) determines how it's embedded, but any type can be displayed on the Research page if it has the required metadata fields.
+**Tools stay off the Research page.** A tool works for any household under current law, and the Research page holds work on one policy, bill, event or finding. An entry with `toolsMenu` lists under Tools (the header menus and the homepage Tools grid), so leave `displayWithResearch` off it. `posts-and-apps-data.test.ts` fails if a tool sets both.
+
+The Research listing accepts any app type that meets these requirements. The `type` field determines how the app is embedded.
 
 ## Quick Reference
 
@@ -159,6 +163,9 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 3. App is accessible at `/{countryId}/{slug}`
 
 ### Adding an interactive to Research page
+
+Use this workflow for entries without `toolsMenu`.
+
 1. Host the app externally
 2. Add image to `/public/images/posts/{image-name}.jpg`
 3. Add entry to `apps.json` with appropriate `type` (usually `iframe`)
@@ -172,6 +179,6 @@ Both articles and interactive apps can appear on the Research page (`/us/researc
 - **Images**: Use descriptive names, store in `/public/images/posts/`
 - **Tags**: Include both location (`us`, `uk`) and topic tags (`policy`, `featured`, `interactives`)
 - **Type selection**: Use `iframe` for most embeds, `streamlit` for Streamlit apps, `obbba-iframe` for OBBBA visualizations
-- **Research page apps**: Any app type can appear on the Research page - just set `displayWithResearch: true` and include the required metadata
+- Follow the [Research Page Display](#research-page-display) requirements when listing an app with research
 - **Country routing**: Always set correct `countryId` - users accessing wrong country are auto-redirected
 - **Validation**: If you set `displayWithResearch: true`, make sure to include `image`, `date`, and `authors` to avoid console errors

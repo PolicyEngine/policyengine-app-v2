@@ -216,7 +216,7 @@ describe('UKLocalAreaSection on the API v2 routes', () => {
     // When
     redraw({
       reportRerun: {
-        rerun: reportRerun.rerun,
+        ...reportRerun,
         state: { status: 'failed', force: false, message: PAGE_RERUN_FAILURE_MESSAGE },
       },
     });

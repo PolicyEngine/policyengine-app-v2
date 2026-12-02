@@ -118,12 +118,12 @@ export function failedOlderLocalAreaReport(): V2EconomyReportItem {
 /** Why the page's re-run of the national report failed after it started. */
 export const PAGE_RERUN_FAILURE_MESSAGE = 'The re-run of the national report failed.';
 
-/** The page's re-run, as ReportRerunContext gives it, with the given re-run and state. */
+/** The page's re-run, as ReportRerunContext gives it to the saved report's owner, with the given re-run and state. */
 export function pageRerun(
   rerun: () => Promise<void> = async () => undefined,
   state: ReportRerunState = { status: 'idle' }
 ): ReportRerun {
-  return { state, rerun: vi.fn(rerun) };
+  return { state, rerun: vi.fn(rerun), canRerun: true };
 }
 
 /** The page's re-run while its reports calculate. */

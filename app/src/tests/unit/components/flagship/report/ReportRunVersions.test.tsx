@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import {
   budgetWindowRunItem,
+  CURRENT_RUN_ID,
   currentReportRunItem,
   FAILED_RUN_ID,
   reportRunItem,
@@ -176,5 +177,44 @@ describe('ReportRunVersions', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent(
       'November 12, 2026 · Complete · Versions not recorded'
     );
+  });
+
+  test('given links to other runs then each linked run opens by its link, and the current run is marked', async () => {
+    // Given
+    const user = userEvent.setup();
+    const openRun = vi.fn();
+    const currentPath = '/us/report/44444444-4444-4444-8444-444444444444';
+    render(
+      <ReportRunVersions
+        countryId="us"
+        shownRun={SHOWN_RUN}
+        runs={[currentReportRunItem(), SHOWN_RUN]}
+        runsFailed={false}
+        onRetryRuns={vi.fn()}
+        currentRunId={CURRENT_RUN_ID}
+        runHref={(run) => (run.id === CURRENT_RUN_ID ? currentPath : undefined)}
+        onOpenRun={openRun}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: 'Run history' }));
+    const history = screen.getByRole('list', { name: 'Run history' });
+
+    // Then
+    expect(
+      within(history)
+        .getAllByRole('listitem')
+        .map((entry) => entry.textContent)
+    ).toEqual([
+      'November 26, 2026 · Complete · PolicyEngine.py 4.20.0, policyengine-us 1.410.0 · Current · View',
+      'November 12, 2026 · Complete · PolicyEngine.py 4.18.11, policyengine-us 1.400.2 · Shown',
+    ]);
+    const link = within(history).getByRole('link', { name: 'View' });
+    expect(link).toHaveAttribute('href', currentPath);
+
+    // When
+    await user.click(link);
+
+    // Then
+    expect(openRun).toHaveBeenCalledWith(currentPath);
   });
 });

@@ -9,6 +9,18 @@ import {
 import { SocietyWideCalcStrategy } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 import {
+  DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
+  MEASURED_RUN_EXPECTED_MS,
+  MEASURED_RUN_P90_MS,
+  MEASURED_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_STAGE_EXPECTED_MS,
+  MEASURED_STAGE_FLOOR,
+  MEASURED_STAGE_MAX,
+  MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
+import {
   FAILED_CALCULATION_ERROR,
   FAILED_REQUEST_ERRORS,
   mockComputingSocietyWideStatus,
@@ -393,19 +405,23 @@ describe('SocietyWideCalcStrategy', () => {
       ['us', 'state/ca', US_STATE_SOCIETY_WIDE_DURATION_MS],
       ['us', 'congressional_district/CA-46', US_DISTRICT_SOCIETY_WIDE_DURATION_MS],
     ])(
-      'given estimateByRegion and a %s run on %s then progress follows the clock for the %i ms region estimate',
+      'given estimateByRegion and a %s run on %s then progress follows the server’s clock for the %i ms region estimate',
       async (countryId, region, regionEstimateMs) => {
-        // Given - half of the region estimate has passed
+        // Given - the server submitted the job half of the region estimate ago; this
+        // browser's saved start time is a whole estimate ago
         const params = mockSocietyWideCalcParams({
           countryId,
           region,
           populationId: region,
           estimateByRegion: true,
         });
-        mockFetchSocietyWideCalculation.mockResolvedValue(mockSocietyWideComputingResponse());
+        mockFetchSocietyWideCalculation.mockResolvedValue({
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: regionEstimateMs / 2 / 1000,
+        });
 
         // When
-        const result = await strategy.execute(params, startedAgo(regionEstimateMs / 2));
+        const result = await strategy.execute(params, startedAgo(regionEstimateMs));
 
         // Then
         expect(result.status).toBe('pending');
@@ -482,7 +498,12 @@ describe('SocietyWideCalcStrategy', () => {
       const metadata = startedAgo(60_000);
       const previous = mockComputingSocietyWideStatus({
         progress: QUEUED_STAGE_MAX,
-        runStage: { stage: 'queued', floor: 0, max: QUEUED_STAGE_MAX },
+        runStage: {
+          stage: 'queued',
+          floor: 0,
+          max: QUEUED_STAGE_MAX,
+          submittedAt: metadata.startedAt,
+        },
         metadata,
       });
       mockFetchSocietyWideCalculation.mockResolvedValue({
@@ -754,6 +775,326 @@ describe('SocietyWideCalcStrategy', () => {
       expect(result.status).toBe('complete');
       expect(result.progress).toBeUndefined();
       expect(result.result).toBeDefined();
+    });
+  });
+
+  describe('the server’s measured times', () => {
+    /** When the browser receives the tests' answers. */
+    const ANSWER_RECEIVED_AT = Date.UTC(2026, 11, 1, 12, 0, 0);
+
+    /** A run first requested from this browser `elapsedMs` before the answer. */
+    const requestedBeforeAnswer = (elapsedMs: number) => ({
+      calcId: 'test-report',
+      calcType: 'societyWide' as const,
+      targetType: 'report' as const,
+      startedAt: ANSWER_RECEIVED_AT - elapsedMs,
+    });
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(ANSWER_RECEIVED_AT);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('given estimateByRegion and no server time yet then progress counts nothing from the browser’s clock', () => {
+      // Given - the report's saved request time is an hour old, but the job was just submitted
+      const staleStart = requestedBeforeAnswer(60 * 60_000);
+
+      // When - the answer that submits the job carries no server times
+      const result = strategy.transformResponseWithMetadata(
+        mockSocietyWideComputingResponse(),
+        staleStart,
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.progress).toBe(0);
+    });
+
+    it('given a stale start then the first poll with the server’s time starts inside its stage', () => {
+      // Given - a saved request time an hour old; the answer that submitted the job had no server times
+      const staleStart = requestedBeforeAnswer(60 * 60_000);
+      const submittingPoll = strategy.transformResponseWithMetadata(
+        mockSocietyWideComputingResponse(),
+        staleStart,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next answer has a measured queued stage, 2 s in
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_QUEUED_RESPONSE_FIELDS },
+        staleStart,
+        'us',
+        { estimateByRegion: true },
+        submittingPoll
+      );
+
+      // Then - not the hour's 95% by the browser's clock
+      expect(result.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
+    });
+
+    it('given the server replaced the job then the bar and elapsed time follow the new job', () => {
+      // Given - 600 s into a measured run, its bar at 86%
+      const metadata = requestedBeforeAnswer(600_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: 86,
+        runStage: {
+          stage: 'simulating',
+          floor: MEASURED_STAGE_FLOOR,
+          max: MEASURED_STAGE_MAX,
+          submittedAt: ANSWER_RECEIVED_AT - 600_000,
+          stageStartedAt: ANSWER_RECEIVED_AT - 300_000,
+          stageExpectedMs: MEASURED_STAGE_EXPECTED_MS,
+          expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+        },
+        metadata,
+      });
+
+      // When - API v1 submitted a new job, queued for 1 s
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'queued',
+          progress: 0,
+          progress_max: 1,
+          elapsed_seconds: 1,
+          stage_elapsed_seconds: 1,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 1_000);
+      expect(result.progress).toBeLessThanOrEqual(1);
+    });
+
+    it('given a second tab’s first poll without the stage fields then the bar keeps to the next poll’s stage', () => {
+      // Given - 400 s into a run that typically takes 300 s, stuck loading its data;
+      // this tab's first poll lost the stage fields on the way
+      const metadata = requestedBeforeAnswer(1_000);
+      const firstPoll = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: 400,
+          stage_elapsed_seconds: 380,
+          stage_expected_seconds: 40,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next poll reports loading the data, 2–9%
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'loading_data',
+          progress: 2,
+          progress_max: 9,
+          elapsed_seconds: 402,
+          stage_elapsed_seconds: 382,
+          stage_expected_seconds: 40,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        firstPoll
+      );
+
+      // Then - inside the stage, not held at the whole run's 88%
+      expect(result.progress).toBeLessThanOrEqual(9);
+    });
+
+    it('given estimateByRegion and a measured plan then the run stage carries its times by the browser clock', () => {
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_SIMULATING_RESPONSE_FIELDS },
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.runStage).toEqual({
+        stage: 'simulating',
+        floor: MEASURED_STAGE_FLOOR,
+        max: MEASURED_STAGE_MAX,
+        submittedAt: ANSWER_RECEIVED_AT - 150_000,
+        stageStartedAt: ANSWER_RECEIVED_AT - 120_000,
+        stageExpectedMs: MEASURED_STAGE_EXPECTED_MS,
+        expectedDurationMs: MEASURED_RUN_EXPECTED_MS,
+        expectedDurationP90Ms: MEASURED_RUN_P90_MS,
+      });
+    });
+
+    it('given a measured stage then progress at the poll follows the stage’s typical length', () => {
+      // Given - the stage has run for its typical length; this browser asked a second ago
+      const response = {
+        ...mockSocietyWideComputingResponse(),
+        ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+        stage_elapsed_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+      };
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        response,
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true }
+      );
+
+      // Then
+      expect(result.progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH, 1);
+    });
+
+    it('given an earlier poll of the run measured an earlier submission then it is kept', () => {
+      // Given - the last poll's answer arrived sooner after the server sent it
+      const metadata = requestedBeforeAnswer(1_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: MEASURED_STAGE_FLOOR,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 150_400 },
+        metadata,
+      });
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_400);
+    });
+
+    it('given a poll without the server’s elapsed time then the run keeps its submission time', () => {
+      // Given
+      const metadata = requestedBeforeAnswer(1_000);
+      const previous = mockComputingSocietyWideStatus({
+        progress: MEASURED_STAGE_FLOOR,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 150_000 },
+        metadata,
+      });
+
+      // When - this answer carries the stage alone
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'simulating',
+          progress: 5,
+          progress_max: 96,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_000);
+    });
+
+    it('given a poll that reports no stage then the bar stays on the run’s last measured stage', () => {
+      // Given - a poll 200 s into the measured stage; this browser asked a second ago
+      const metadata = requestedBeforeAnswer(1_000);
+      const measuredPoll = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+          elapsed_seconds: 280,
+          stage_elapsed_seconds: 200,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the next answer has the server's times but not the stage or its range
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          elapsed_seconds: 282,
+          stage_elapsed_seconds: 202,
+          stage_expected_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+          expected_duration_seconds: MEASURED_RUN_EXPECTED_MS / 1000,
+          expected_duration_p90_seconds: MEASURED_RUN_P90_MS / 1000,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        measuredPoll
+      );
+
+      // Then - 10 + 79 × (202 / 240 × 85) / 95 ≈ 69.5, not the whole run's clock
+      // (282 of 300 s, about 80%)
+      expect(result.progress).toBeCloseTo(69.49, 1);
+    });
+
+    it('given a poll without the plan’s figures then the run keeps its 90th percentile', () => {
+      // Given - a poll in the measured stage
+      const metadata = requestedBeforeAnswer(1_000);
+      const measuredPoll = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...MEASURED_SIMULATING_RESPONSE_FIELDS },
+        metadata,
+        'us',
+        { estimateByRegion: true }
+      );
+      vi.setSystemTime(ANSWER_RECEIVED_AT + 2_000);
+
+      // When - the worker reports a stage the plan lacks: the stage and elapsed times alone
+      const result = strategy.transformResponseWithMetadata(
+        {
+          ...mockSocietyWideComputingResponse(),
+          stage: 'outputs',
+          elapsed_seconds: 152,
+          stage_elapsed_seconds: 1,
+        },
+        metadata,
+        'us',
+        { estimateByRegion: true },
+        measuredPoll
+      );
+
+      // Then
+      expect(result.runStage?.expectedDurationP90Ms).toBe(MEASURED_RUN_P90_MS);
+    });
+
+    it('given the last poll is of another run then its submission time does not carry over', () => {
+      // Given - the run failed and was tried again
+      const previous = mockComputingSocietyWideStatus({
+        progress: 80,
+        runStage: { stage: 'simulating', submittedAt: ANSWER_RECEIVED_AT - 600_000 },
+        metadata: requestedBeforeAnswer(700_000),
+      });
+
+      // When
+      const result = strategy.transformResponseWithMetadata(
+        { ...mockSocietyWideComputingResponse(), ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS },
+        requestedBeforeAnswer(1_000),
+        'us',
+        { estimateByRegion: true },
+        previous
+      );
+
+      // Then
+      expect(result.runStage?.submittedAt).toBe(ANSWER_RECEIVED_AT - 150_000);
     });
   });
 });

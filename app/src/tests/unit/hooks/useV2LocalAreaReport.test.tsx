@@ -669,7 +669,7 @@ describe('useV2LocalAreaReport', () => {
 
     // When
     const failedRerun: ReportRerun = {
-      rerun: startedRerun.rerun,
+      ...startedRerun,
       state: { status: 'failed', force: false, message: PAGE_RERUN_FAILURE_MESSAGE },
     };
     rerender({ national, enabled: true, nationalRerun: failedRerun });
