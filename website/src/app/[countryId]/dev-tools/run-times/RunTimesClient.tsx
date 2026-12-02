@@ -62,6 +62,14 @@ const PERIOD_HEADINGS: Record<RunTimeView, string> = {
   py_version: ".py version",
 };
 
+// What a row says when a view has no period for it: weeks and months
+// appear once complete, and .py versions once a counted run recorded one.
+const NO_PERIODS_TEXT: Record<RunTimeView, string> = {
+  week: "No complete week yet.",
+  month: "No complete month yet.",
+  py_version: "No .py version recorded yet.",
+};
+
 const BLANK = "—";
 
 const CHART_HEIGHT = 220;
@@ -380,7 +388,7 @@ function RunTimesRowCard({
         {series.row.label}
       </h3>
       {series.periods.length === 0 ? (
-        <p style={mutedText}>No runs yet.</p>
+        <p style={mutedText}>{NO_PERIODS_TEXT[view]}</p>
       ) : (
         <>
           <RunTimesChart series={series} view={view} />
@@ -494,7 +502,12 @@ export default function RunTimesClient() {
           </TabsList>
         </div>
         {VIEW_OPTIONS.map((option) => (
-          <TabsContent key={option.value} value={option.value}>
+          <TabsContent
+            key={option.value}
+            value={option.value}
+            // The panel takes keyboard focus; show where it is.
+            className="tw:rounded-md tw:focus-visible:ring-[3px] tw:focus-visible:ring-ring/50"
+          >
             <CountrySections summary={summary} view={option.value} />
           </TabsContent>
         ))}

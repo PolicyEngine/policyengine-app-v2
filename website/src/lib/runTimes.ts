@@ -87,7 +87,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isRunTimeView(value: unknown): value is RunTimeView {
+function isRunTimeView(value: unknown): value is RunTimeView {
   return (RUN_TIME_VIEWS as readonly unknown[]).includes(value);
 }
 
@@ -128,8 +128,16 @@ function readSeconds(value: unknown, field: string): number | null {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+// A calendar date that exists: 2026-13-01 and 2026-02-30 are refused.
 function readDate(value: unknown, field: string): string {
   if (typeof value !== "string" || !DATE_PATTERN.test(value)) {
+    refuse(field, value);
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
+  ) {
     refuse(field, value);
   }
   return value;
