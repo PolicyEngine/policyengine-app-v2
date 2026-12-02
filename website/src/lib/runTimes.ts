@@ -83,24 +83,196 @@ export type FetchLike = (
   init?: RequestInit & { next?: { revalidate?: number } },
 ) => Promise<Response>;
 
-// Stand-in until the change: reads nothing.
-export function parseRunTimesSummary(_body: unknown): RunTimesSummary {
-  return { generated_at: null, data_through: null, periods: [] };
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Stand-in until the change: reads nothing.
+function isRunTimeView(value: unknown): value is RunTimeView {
+  return (RUN_TIME_VIEWS as readonly unknown[]).includes(value);
+}
+
+function isRunTimeRowId(value: unknown): value is RunTimeRowId {
+  return (RUN_TIME_ROW_IDS as readonly unknown[]).includes(value);
+}
+
+function refuse(field: string, value: unknown): never {
+  throw new RunTimesSummaryError(
+    `The run-time summary's ${field} is not valid: ${JSON.stringify(value)}`,
+  );
+}
+
+// BigQuery's JSON export writes INT64 values as strings, so a number may
+// arrive as "5" as well as 5.
+function readNumber(value: unknown): number | null {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return null;
+}
+
+function readCount(value: unknown, field: string): number {
+  const count = readNumber(value);
+  if (count === null || !Number.isInteger(count) || count < 0) {
+    refuse(field, value);
+  }
+  return count;
+}
+
+function readSeconds(value: unknown, field: string): number | null {
+  if (value === null || value === undefined) return null;
+  const seconds = readNumber(value);
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
+    refuse(field, value);
+  }
+  return seconds;
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function readDate(value: unknown, field: string): string {
+  if (typeof value !== "string" || !DATE_PATTERN.test(value)) {
+    refuse(field, value);
+  }
+  return value;
+}
+
+function readTime(value: unknown, field: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) {
+    refuse(field, value);
+  }
+  return value;
+}
+
+const VIEW_ORDER: Record<RunTimeView, number> = {
+  week: 0,
+  month: 1,
+  py_version: 2,
+};
+
+const ROW_ORDER = new Map(
+  RUN_TIME_REPORT_ROWS.map((row, index) => [row.id, index]),
+);
+
+// Compares .py versions part by part, so 6.9.0 comes before 6.10.0.
+function comparePyVersions(first: string | null, second: string | null) {
+  return (first ?? "").localeCompare(second ?? "", "en", { numeric: true });
+}
+
+// By date, then .py version: a .py version's date is its first record's.
+function comparePeriodsInView(first: RunTimePeriod, second: RunTimePeriod) {
+  return (
+    first.period_start.localeCompare(second.period_start) ||
+    comparePyVersions(first.py_version, second.py_version)
+  );
+}
+
+function comparePeriods(first: RunTimePeriod, second: RunTimePeriod) {
+  return (
+    VIEW_ORDER[first.view] - VIEW_ORDER[second.view] ||
+    comparePeriodsInView(first, second) ||
+    (ROW_ORDER.get(first.row_id) ?? 0) - (ROW_ORDER.get(second.row_id) ?? 0)
+  );
+}
+
+function readPeriod(summaryRow: Record<string, unknown>, view: RunTimeView) {
+  const pyVersion =
+    view === "py_version"
+      ? typeof summaryRow.py_version === "string" &&
+        summaryRow.py_version !== ""
+        ? summaryRow.py_version
+        : refuse("py_version", summaryRow.py_version)
+      : null;
+  const partial = summaryRow.partial ?? false;
+  if (typeof partial !== "boolean") refuse("partial", partial);
+  return {
+    view,
+    period_start: readDate(summaryRow.period_start, "period_start"),
+    period_end: readDate(summaryRow.period_end, "period_end"),
+    py_version: pyVersion,
+    row_id: summaryRow.row_id as RunTimeRowId,
+    runs: readCount(summaryRow.runs, "runs"),
+    failed_runs: readCount(summaryRow.failed_runs, "failed_runs"),
+    successful_runs: readCount(summaryRow.successful_runs, "successful_runs"),
+    min_seconds: readSeconds(summaryRow.min_seconds, "min_seconds"),
+    p50_seconds: readSeconds(summaryRow.p50_seconds, "p50_seconds"),
+    p95_seconds: readSeconds(summaryRow.p95_seconds, "p95_seconds"),
+    max_seconds: readSeconds(summaryRow.max_seconds, "max_seconds"),
+    partial,
+    covered_from: readTime(summaryRow.covered_from, "covered_from"),
+  };
+}
+
+// Reads the published file, `{"generated_at": ..., "rows": [...]}`, whose
+// rows are the summary query's rows (website/bigquery/run-times/README.md
+// lists their columns). Rows of a view or report row this page doesn't know
+// are left out; a malformed or repeated row refuses the whole file, so the
+// page never shows figures it can't vouch for.
+export function parseRunTimesSummary(body: unknown): RunTimesSummary {
+  if (!isRecord(body) || !Array.isArray(body.rows)) {
+    throw new RunTimesSummaryError(
+      "The run-time summary is not a document with a list of rows",
+    );
+  }
+  const periods: RunTimePeriod[] = [];
+  const seen = new Set<string>();
+  let dataThrough: string | null = null;
+  for (const summaryRow of body.rows) {
+    if (!isRecord(summaryRow)) refuse("row", summaryRow);
+    if (!isRunTimeView(summaryRow.view)) continue;
+    if (!isRunTimeRowId(summaryRow.row_id)) continue;
+    const runTimePeriod = readPeriod(summaryRow, summaryRow.view);
+    const key = [
+      runTimePeriod.view,
+      runTimePeriod.period_start,
+      runTimePeriod.py_version ?? "",
+      runTimePeriod.row_id,
+    ].join("|");
+    if (seen.has(key)) refuse("row (repeated)", summaryRow);
+    seen.add(key);
+    periods.push(runTimePeriod);
+    // The same on every row: the latest copy's run time.
+    const rowDataThrough = readTime(summaryRow.data_through, "data_through");
+    if (
+      rowDataThrough !== null &&
+      (dataThrough === null ||
+        Date.parse(rowDataThrough) > Date.parse(dataThrough))
+    ) {
+      dataThrough = rowDataThrough;
+    }
+  }
+  periods.sort(comparePeriods);
+  return {
+    generated_at: readTime(body.generated_at, "generated_at"),
+    data_through: dataThrough,
+    periods,
+  };
+}
+
 export async function loadRunTimesSummary(
-  _url: string,
-  _fetchImpl: FetchLike,
-  _revalidate: number,
+  url: string,
+  fetchImpl: FetchLike,
+  revalidate: number,
 ): Promise<RunTimesSummary> {
-  return { generated_at: null, data_through: null, periods: [] };
+  const response = await fetchImpl(url, { next: { revalidate } });
+  if (!response.ok) {
+    throw new Error(`The run-time summary answered ${response.status}`);
+  }
+  return parseRunTimesSummary(await response.json());
 }
 
-// Stand-in until the change: groups nothing.
+// The six report rows in page order, each with its periods in one view,
+// oldest first.
 export function seriesForView(
-  _summary: RunTimesSummary,
-  _view: RunTimeView,
+  summary: RunTimesSummary,
+  view: RunTimeView,
 ): RunTimeRowSeries[] {
-  return [];
+  return RUN_TIME_REPORT_ROWS.map((row) => ({
+    row,
+    periods: summary.periods
+      .filter(
+        (runTimePeriod) =>
+          runTimePeriod.view === view && runTimePeriod.row_id === row.id,
+      )
+      .sort(comparePeriodsInView),
+  }));
 }
