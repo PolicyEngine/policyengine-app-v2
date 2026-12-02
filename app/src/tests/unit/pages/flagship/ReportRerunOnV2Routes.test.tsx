@@ -1691,6 +1691,167 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       ).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+
+    test("given a closed page's first-run request refused after the page opened again started its own then the refusal doesn't show, nor is it kept", async () => {
+      // Given: the first request is answered late, with a refusal; later ones start the run
+      const firstAnswer = holdAnswer();
+      let rerunCalls = 0;
+      let newRunRead = pendingNewReport;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: async () => {
+            if (rerunCalls++ === 0) {
+              await firstAnswer.released;
+              return jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503);
+            }
+            return pendingNewReport();
+          },
+        }),
+      });
+      const first = renderPage();
+      await waitFor(() => expect(posts(fetchStub)).toHaveLength(1));
+
+      // When: the page is opened again, starts its own request, and then the first is refused
+      first.unmount();
+      const second = renderPage({ queryClient: first.queryClient });
+      await screen.findByText('Calculating the results for California');
+      firstAnswer.release();
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+          { current_run_id: NEW_RUN_ID, validation: null },
+        ])
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      // When
+      second.unmount();
+      renderPage({ queryClient: first.queryClient });
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }, 10_000);
+
+    test('given a first run whose save failed then going back to the saved report from another run shows it again and saves it', async () => {
+      // Given: the first run joins a run that succeeded, and its first save fails
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport, [V2_REPORT_RUN_ID]: outOfDateReport },
+          rerun: succeededNewReport,
+          failUpdates: 1,
+        }),
+      });
+      const page = renderPage();
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not save these results to the report'
+      );
+
+      // When: the reader opens another run, then the saved report again
+      page.openAt(`?run=${V2_REPORT_RUN_ID}`);
+      await screen.findByText(OLD_LINE);
+      page.openAt('');
+
+      // Then: the run is joined again, shown and saved
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('status', { name: 'Starting the calculation' })
+      ).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    test("given a budget window's first run that succeeds then its years read at the run are not called an earlier run's", async () => {
+      // Given: the first run has calculated 2026; reads of its other years are held
+      const otherYears = holdAnswer();
+      const firstRunRunning = () =>
+        v2BudgetWindowReport({
+          current_versions: { ...NEW_VERSIONS },
+          status: 'running',
+          run: newWindowRun({
+            status: 'running',
+            completed_at: null,
+            years: [
+              v2BudgetWindowYear(2026, { ...NEW_VERSIONS }),
+              v2BudgetWindowYear(2027, { ...NEW_VERSIONS, status: 'running', completed_at: null }),
+              v2BudgetWindowYear(2028, {
+                ...NEW_VERSIONS,
+                status: 'pending',
+                started_at: null,
+                completed_at: null,
+              }),
+            ],
+          }),
+        });
+      let firstRunRead: () => ReturnType<typeof v2BudgetWindowReport> = firstRunRunning;
+      const routes = windowRoutes({
+        currentRunId: null,
+        readByRun: { [NEW_WINDOW_RUN_ID]: () => firstRunRead() },
+        rerun: firstRunRunning,
+      });
+      const windowRead = routes[reportPath(V2_BUDGET_WINDOW_REPORT_ID)];
+      routes[reportPath(V2_BUDGET_WINDOW_REPORT_ID)] = async (url, request) => {
+        const year = url.searchParams.get('year');
+        if (year && year !== '2026') {
+          await otherYears.released;
+        }
+        return windowRead(url, request);
+      };
+      const fetchStub = stubPublicApiFetch({ ...baseRoutes, ...routes });
+      renderPage({ link: WINDOW_ROW_ID });
+      await screen.findByText(`Calculating on ${NEW_VERSIONS_TEXT}`);
+
+      // When: the run succeeds, and its years are read at it
+      firstRunRead = newWindow;
+      await screen.findByText('Loading the new results', {}, FOLLOW_TIMEOUT);
+
+      // Then
+      expect(screen.queryByText(/^Recalculating on/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/from the earlier run/)).not.toBeInTheDocument();
+      otherYears.release();
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, WINDOW_ROW_ID)).toEqual([
+          { current_run_id: NEW_WINDOW_RUN_ID, validation: null },
+        ])
+      );
+    }, 10_000);
+
+    test('given the reader changes tab while the new run is being saved then the save drops ?run= and keeps the tab', async () => {
+      // Given: a re-run that succeeds at once, whose save is held
+      const user = userEvent.setup();
+      const updates = holdAnswer();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: succeededNewReport,
+          holdUpdates: updates,
+        }),
+      });
+      const page = renderPage({ search: `?run=${V2_REPORT_RUN_ID}` });
+      await rerunFromNotice(user);
+      await screen.findByText(NEW_LINE);
+      await waitFor(() => expect(requestsWithMethod(fetchStub, 'PATCH').length).toBeGreaterThan(0));
+
+      // When: the reader changes tab, then the save answers
+      page.openAt(`?run=${V2_REPORT_RUN_ID}&tab=economy`);
+      updates.release();
+
+      // Then
+      await waitFor(() =>
+        expect(page.navigation.replace).toHaveBeenCalledWith(`/us/report/${ROW_ID}?tab=economy`)
+      );
+    });
   });
 
   describe('a reader of a shared link', () => {
