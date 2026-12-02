@@ -4,7 +4,7 @@ In the Scottish Budget on 3 December 2026, the Finance Secretary [[FILL: the sta
 
 Key results for Scotland, from PolicyEngine's static microsimulation:
 
-- [[FILL: sentence on cost in 2027-28 and 2031-32]]
+- [[FILL: sentence on cost in the first and the last year]]
 - In 2027-28, average household net income changes by [[FILL: decile_impact.package.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.package.2027.10.avg_change_gbp]] in the highest.
 - In 2027-28, [[FILL: winners_losers.package.2027.gain_share]] of people live in households whose net income rises by more than £1 a year, and [[FILL: winners_losers.package.2027.lose_share]] in households whose net income falls by more than £1.
 - The share of children in relative poverty after housing costs goes from [[FILL: poverty.package.ahc.2027.baseline_rate]] under current law to [[FILL: poverty.package.ahc.2027.reform_rate]] with the measures in 2027-28.
@@ -245,9 +245,9 @@ Figure 4 shows each band's average across all households in the band in Scotland
   "subtitle": "Average, £ a year per household. Choose a measure. [[FILL: data: council_impact.avg_change_gbp]]",
   "xKey": "council",
   "series": [
-    {"key": "package", "name": "All measures together", "color": "primary"},
-    {"key": "m1", "name": "[[FILL: measures.m1.name]]", "color": "tertiary"},
-    {"key": "m2", "name": "[[FILL: measures.m2.name]]", "color": "quinary"}
+    {"key": "m1", "name": "[[FILL: measures.m1.name]]", "color": "primary"},
+    {"key": "m2", "name": "[[FILL: measures.m2.name]]", "color": "tertiary"},
+    {"key": "sum", "name": "Sum of each measure's own effect", "color": "quinary"}
   ],
   "data": [
     {"council": "Aberdeen City"},
@@ -287,11 +287,13 @@ Figure 4 shows each band's average across all households in the band in Scotland
   "yLabel": "Average change (£ a year)",
   "orientation": "horizontal",
   "format": {"decimals": 0, "prefix": "£", "signed": true, "separator": true},
-  "select": {"label": "Measure", "default": "package"}
+  "select": {"label": "Measure", "default": "m1"}
 }
 ```
 
-Council figures come from a separate local-area dataset, which reweights the Scottish sample to each council, so they do not add up to the Scotland-wide figures exactly. Differences between councils come out narrower than in official figures. All measures together adds up the measures' own figures for a council, and is withheld where any of them is withheld. [[FILL: if a council tax measure is shown: it follows the council tax bills households report in the survey, not each council's rates; otherwise delete]]
+Council figures come from a separate local-area dataset, which reweights the Scottish sample to each council, so they do not add up to the Scotland-wide figures exactly. Differences between councils come out narrower than in official figures. [[FILL: if a council tax measure is shown: it follows the council tax bills households report in the survey, not each council's rates; otherwise delete]]
+
+The sum adds up the effects of the measures run one at a time. We do not run the measures together by council, so it leaves out how they interact. It is withheld where any of its parts is withheld.
 
 ### Scottish taxpayers and the rest of the UK
 
@@ -365,20 +367,20 @@ These are constructed households, not households in the survey. Each claims ever
 
 ## How our estimates compare with the official costings
 
-We compare each measure with the Scottish Fiscal Commission's costing. [[FILL: a sentence linking the Commission's December 2026 publication]] For a tax measure the Commission publishes a static costing, which we compare ours with, and a costing after behaviour, which we show beside it. For a social security measure it publishes one figure.
+We compare each measure with the Scottish Fiscal Commission's costing. [[FILL: a sentence linking the Commission's December 2026 publication]] Our estimates are static. Where the costing is static, we compare ours with it, and show the Commission's figure after behaviour beside it where we have one. Where the costing is a figure after behaviour, we compare ours with that, and the difference includes the behaviour ours leaves out.
 
 **Table 9: PolicyEngine and Scottish Fiscal Commission costings by measure (£ million)**
 
 | Measure | Estimate | 2027-28 | 2028-29 | 2029-30 | 2030-31 | 2031-32 |
 | - | - | -: | -: | -: | -: | -: |
 | [[FILL: measures.m1.name]] | PolicyEngine, static | [[FILL: m1.2027.value_bn]] | [[FILL: m1.2028.value_bn]] | [[FILL: m1.2029.value_bn]] | [[FILL: m1.2030.value_bn]] | [[FILL: m1.2031.value_bn]] |
-| [[FILL: measures.m1.name]] | Commission, static | [[FILL: m1.2027.official_value_bn]] | [[FILL: m1.2028.official_value_bn]] | [[FILL: m1.2029.official_value_bn]] | [[FILL: m1.2030.official_value_bn]] | [[FILL: m1.2031.official_value_bn]] |
-| [[FILL: measures.m1.name]] | Commission, after behaviour | [[FILL: m1.2027.official_post_behavioural_bn]] | [[FILL: m1.2028.official_post_behavioural_bn]] | [[FILL: m1.2029.official_post_behavioural_bn]] | [[FILL: m1.2030.official_post_behavioural_bn]] | [[FILL: m1.2031.official_post_behavioural_bn]] |
+| [[FILL: measures.m1.name]] | Commission, static | [[FILL: m1.2027.official static]] | [[FILL: m1.2028.official static]] | [[FILL: m1.2029.official static]] | [[FILL: m1.2030.official static]] | [[FILL: m1.2031.official static]] |
+| [[FILL: measures.m1.name]] | Commission, after behaviour | [[FILL: m1.2027.official after behaviour]] | [[FILL: m1.2028.official after behaviour]] | [[FILL: m1.2029.official after behaviour]] | [[FILL: m1.2030.official after behaviour]] | [[FILL: m1.2031.official after behaviour]] |
 | [[FILL: measures.m2.name]] | PolicyEngine, static | [[FILL: m2.2027.value_bn]] | [[FILL: m2.2028.value_bn]] | [[FILL: m2.2029.value_bn]] | [[FILL: m2.2030.value_bn]] | [[FILL: m2.2031.value_bn]] |
-| [[FILL: measures.m2.name]] | Commission, static | [[FILL: m2.2027.official_value_bn]] | [[FILL: m2.2028.official_value_bn]] | [[FILL: m2.2029.official_value_bn]] | [[FILL: m2.2030.official_value_bn]] | [[FILL: m2.2031.official_value_bn]] |
-| [[FILL: measures.m2.name]] | Commission, after behaviour | [[FILL: m2.2027.official_post_behavioural_bn]] | [[FILL: m2.2028.official_post_behavioural_bn]] | [[FILL: m2.2029.official_post_behavioural_bn]] | [[FILL: m2.2030.official_post_behavioural_bn]] | [[FILL: m2.2031.official_post_behavioural_bn]] |
+| [[FILL: measures.m2.name]] | Commission, static | [[FILL: m2.2027.official static]] | [[FILL: m2.2028.official static]] | [[FILL: m2.2029.official static]] | [[FILL: m2.2030.official static]] | [[FILL: m2.2031.official static]] |
+| [[FILL: measures.m2.name]] | Commission, after behaviour | [[FILL: m2.2027.official after behaviour]] | [[FILL: m2.2028.official after behaviour]] | [[FILL: m2.2029.official after behaviour]] | [[FILL: m2.2030.official after behaviour]] | [[FILL: m2.2031.official after behaviour]] |
 
-A negative number is a cost. Where the Commission publishes one figure, it is in its static row, and its row after behaviour reads "not published".
+A negative number is a cost. A cell reads "not available" where our record of the costings has no figure on that basis.
 
 Why each differs:
 
@@ -429,7 +431,7 @@ Our baseline projects incomes in Scotland under current law, on the OBR's Octobe
 | 2030-31 | [[FILL: outlook.median_income.2030.bhc]] | [[FILL: outlook.median_income.2030.ahc]] | [[FILL: outlook.poverty.2030.relative_bhc.children]] | [[FILL: outlook.poverty.2030.relative_ahc.children]] |
 | 2031-32 | [[FILL: outlook.median_income.2031.bhc]] | [[FILL: outlook.median_income.2031.ahc]] | [[FILL: outlook.poverty.2031.relative_bhc.children]] | [[FILL: outlook.poverty.2031.relative_ahc.children]] |
 
-Median income is equivalised household net income, in 2027-28 prices. [[FILL: one or two sentences on the path, or delete]]
+Median income is equivalised household net income, in [[FILL: outlook.json price_base]] prices. [[FILL: one or two sentences on the path, or delete]]
 
 ## Measures outside our estimates
 
@@ -437,8 +439,8 @@ Median income is equivalised household net income, in 2027-28 prices. [[FILL: on
 
 | Measure | Why | Scottish Fiscal Commission, 2027-28 (£ million) |
 | - | - | -: |
-| [[FILL: measures.u1.name]] | [[FILL: measures.u1.reason]] | [[FILL: u1.2027.official_value_bn]] |
-| [[FILL: measures.u2.name]] | [[FILL: measures.u2.reason]] | [[FILL: u2.2027.official_value_bn]] |
+| [[FILL: measures.u1.name]] | [[FILL: measures.u1.reason]] | [[FILL: u1.2027.official]] |
+| [[FILL: measures.u2.name]] | [[FILL: measures.u2.reason]] | [[FILL: u2.2027.official]] |
 
 Our baseline leaves out some current Scottish payments, which the model has no variables for: Child Winter Heating Payment, Winter Heating Payment, Best Start Grant and Best Start Foods, Young Carer Grant, Job Start Payment and Carer Additional Person Payment. It leaves out council tax Bands I and J, which apply from April 2028 to homes worth over £1 million. It also leaves out the £100 credit on council tax accounts announced on 30 November 2026, which falls in 2026-27, before the Budget's years.
 
