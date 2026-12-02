@@ -21,8 +21,8 @@ _[Use PolicyEngine's Scottish Budget 2027-28 dashboard](https://www.policyengine
 
 | Measure | What changes | When |
 | - | - | - |
-| [[FILL: measures.m1.name]] | [[FILL: measures.m1.description and what_changes]] | [[FILL: measures.m1.first_year, or From April 2027]] |
-| [[FILL: measures.m2.name]] | [[FILL: measures.m2.description and what_changes]] | [[FILL: measures.m2.first_year, or From April 2027]] |
+| [[FILL: measures.m1.name]] | [[FILL: measures.m1.description and what_changes]] | [[FILL: measures.m1.first_year, or From 2027-28]] |
+| [[FILL: measures.m2.name]] | [[FILL: measures.m2.description and what_changes]] | [[FILL: measures.m2.first_year, or From 2027-28]] |
 
 Sources: [[FILL: gov.scot Scottish Budget 2027-28, linked; Scottish Fiscal Commission, linked]]
 
@@ -211,7 +211,7 @@ A person is in relative poverty when their household's income is below 60% of th
 
 ### Inequality
 
-The Gini index of income inequality in Scotland changes by [[FILL: gini_change.package.bhc.2027.value]] before housing costs and by [[FILL: gini_change.package.ahc.2027.value]] after housing costs in 2027-28. [[FILL: one sentence on later years, or delete]]
+The Gini coefficient of household income in Scotland changes by [[FILL: gini_change.package.bhc.2027.value]] before housing costs and by [[FILL: gini_change.package.ahc.2027.value]] after housing costs in 2027-28. [[FILL: one sentence on later years, or delete]]
 
 ### Council tax bands
 
@@ -359,24 +359,24 @@ The remaining taxpayers pay within £1 a year of the same. The comparison change
 
 **Table 9: Net income of example households, 2027-28 (£ a year)**
 
-| Household | Current law | With the measures | Change | On the rest-of-UK income tax schedule | With the measures, less rest-of-UK schedule |
+| Household | Current law | With the measures | Change | With the measures, on the rest-of-UK income tax schedule | With the measures, less rest-of-UK schedule |
 | - | -: | -: | -: | -: | -: |
-| [[FILL: households.single_25k.label]] | [[FILL: households.single_25k.baseline_net_income]] | [[FILL: households.single_25k.reform_net_income]] | [[FILL: households.single_25k.change]] | [[FILL: households.single_25k.rest_of_uk_net_income]] | [[FILL: households.single_25k.scotland_minus_rest_of_uk]] |
-| [[FILL: households.single_45k.label]] | [[FILL: households.single_45k.baseline_net_income]] | [[FILL: households.single_45k.reform_net_income]] | [[FILL: households.single_45k.change]] | [[FILL: households.single_45k.rest_of_uk_net_income]] | [[FILL: households.single_45k.scotland_minus_rest_of_uk]] |
-| [[FILL: households.single_60k.label]] | [[FILL: households.single_60k.baseline_net_income]] | [[FILL: households.single_60k.reform_net_income]] | [[FILL: households.single_60k.change]] | [[FILL: households.single_60k.rest_of_uk_net_income]] | [[FILL: households.single_60k.scotland_minus_rest_of_uk]] |
-| [[FILL: households.single_100k.label]] | [[FILL: households.single_100k.baseline_net_income]] | [[FILL: households.single_100k.reform_net_income]] | [[FILL: households.single_100k.change]] | [[FILL: households.single_100k.rest_of_uk_net_income]] | [[FILL: households.single_100k.scotland_minus_rest_of_uk]] |
-| [[FILL: households.couple_two_children_uc.label]] | [[FILL: households.couple_two_children_uc.baseline_net_income]] | [[FILL: households.couple_two_children_uc.reform_net_income]] | [[FILL: households.couple_two_children_uc.change]] | [[FILL: households.couple_two_children_uc.rest_of_uk_net_income]] | [[FILL: households.couple_two_children_uc.scotland_minus_rest_of_uk]] |
-| [[FILL: households.lone_parent_under_one.label]] | [[FILL: households.lone_parent_under_one.baseline_net_income]] | [[FILL: households.lone_parent_under_one.reform_net_income]] | [[FILL: households.lone_parent_under_one.change]] | [[FILL: households.lone_parent_under_one.rest_of_uk_net_income]] | [[FILL: households.lone_parent_under_one.scotland_minus_rest_of_uk]] |
-| [[FILL: households.pensioner_full_state_pension.label]] | [[FILL: households.pensioner_full_state_pension.baseline_net_income]] | [[FILL: households.pensioner_full_state_pension.reform_net_income]] | [[FILL: households.pensioner_full_state_pension.change]] | [[FILL: households.pensioner_full_state_pension.rest_of_uk_net_income]] | [[FILL: households.pensioner_full_state_pension.scotland_minus_rest_of_uk]] |
-| [[FILL: households.carer_part_time.label]] | [[FILL: households.carer_part_time.baseline_net_income]] | [[FILL: households.carer_part_time.reform_net_income]] | [[FILL: households.carer_part_time.change]] | [[FILL: households.carer_part_time.rest_of_uk_net_income]] | [[FILL: households.carer_part_time.scotland_minus_rest_of_uk]] |
+| [[FILL: households.single_25k.label]] | [[FILL: households.single_25k.2027.baseline_net_income]] | [[FILL: households.single_25k.2027.reform_net_income]] | [[FILL: households.single_25k.2027.change]] | [[FILL: households.single_25k.2027.rest_of_uk_net_income]] | [[FILL: households.single_25k.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.single_45k.label]] | [[FILL: households.single_45k.2027.baseline_net_income]] | [[FILL: households.single_45k.2027.reform_net_income]] | [[FILL: households.single_45k.2027.change]] | [[FILL: households.single_45k.2027.rest_of_uk_net_income]] | [[FILL: households.single_45k.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.single_60k.label]] | [[FILL: households.single_60k.2027.baseline_net_income]] | [[FILL: households.single_60k.2027.reform_net_income]] | [[FILL: households.single_60k.2027.change]] | [[FILL: households.single_60k.2027.rest_of_uk_net_income]] | [[FILL: households.single_60k.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.single_100k.label]] | [[FILL: households.single_100k.2027.baseline_net_income]] | [[FILL: households.single_100k.2027.reform_net_income]] | [[FILL: households.single_100k.2027.change]] | [[FILL: households.single_100k.2027.rest_of_uk_net_income]] | [[FILL: households.single_100k.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.couple_two_children_uc.label]] | [[FILL: households.couple_two_children_uc.2027.baseline_net_income]] | [[FILL: households.couple_two_children_uc.2027.reform_net_income]] | [[FILL: households.couple_two_children_uc.2027.change]] | [[FILL: households.couple_two_children_uc.2027.rest_of_uk_net_income]] | [[FILL: households.couple_two_children_uc.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.lone_parent_under_one.label]] | [[FILL: households.lone_parent_under_one.2027.baseline_net_income]] | [[FILL: households.lone_parent_under_one.2027.reform_net_income]] | [[FILL: households.lone_parent_under_one.2027.change]] | [[FILL: households.lone_parent_under_one.2027.rest_of_uk_net_income]] | [[FILL: households.lone_parent_under_one.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.pensioner_full_state_pension.label]] | [[FILL: households.pensioner_full_state_pension.2027.baseline_net_income]] | [[FILL: households.pensioner_full_state_pension.2027.reform_net_income]] | [[FILL: households.pensioner_full_state_pension.2027.change]] | [[FILL: households.pensioner_full_state_pension.2027.rest_of_uk_net_income]] | [[FILL: households.pensioner_full_state_pension.2027.scotland_minus_rest_of_uk]] |
+| [[FILL: households.carer_part_time.label]] | [[FILL: households.carer_part_time.2027.baseline_net_income]] | [[FILL: households.carer_part_time.2027.reform_net_income]] | [[FILL: households.carer_part_time.2027.change]] | [[FILL: households.carer_part_time.2027.rest_of_uk_net_income]] | [[FILL: households.carer_part_time.2027.scotland_minus_rest_of_uk]] |
 
 These are constructed households, not households in the survey. Each claims every benefit it is eligible for, and net income is after council tax, from Scotland's average Band D charge and the household's band. [[FILL: one or two sentences, or delete]]
 
 ## Measure by measure
 
-**[[FILL: measures.m1.name]].** [[FILL: what m1 changes, with its dates and a gov.scot link]] We estimate [[FILL: m1: a cost or yield in 2027-28]] and [[FILL: m1: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m1.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m1.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m1.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.all.ahc.2027.reform_rate]]. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m1.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.children.ahc.2027.reform_rate]]. [[FILL: a caveat for m1, from its caveats and basis_note, or delete]]
+**[[FILL: measures.m1.name]].** [[FILL: what m1 changes, with its dates and a gov.scot link]] We estimate [[FILL: m1: a cost or yield in 2027-28]] and [[FILL: m1: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m1.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m1.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m1.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.all.ahc.2027.reform_rate]] in 2027-28. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m1.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m1.children.ahc.2027.reform_rate]] in 2027-28. [[FILL: a caveat for m1, from its caveats and basis_note, or delete]]
 
-**[[FILL: measures.m2.name]].** [[FILL: what m2 changes, with its dates and a gov.scot link]] We estimate [[FILL: m2: a cost or yield in 2027-28]] and [[FILL: m2: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m2.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m2.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m2.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.all.ahc.2027.reform_rate]]. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m2.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.children.ahc.2027.reform_rate]]. [[FILL: a caveat for m2, from its caveats and basis_note, or delete]]
+**[[FILL: measures.m2.name]].** [[FILL: what m2 changes, with its dates and a gov.scot link]] We estimate [[FILL: m2: a cost or yield in 2027-28]] and [[FILL: m2: a cost or yield in 2031-32]]. In 2027-28 it changes average net income by [[FILL: decile_impact.m2.2027.1.avg_change_gbp]] a year in the lowest income decile and by [[FILL: decile_impact.m2.2027.10.avg_change_gbp]] in the highest. Run on its own, it takes the share of people in relative poverty after housing costs from [[FILL: poverty.m2.all.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.all.ahc.2027.reform_rate]] in 2027-28. Run on its own, it takes the share of children in relative poverty after housing costs from [[FILL: poverty.m2.children.ahc.2027.baseline_rate]] to [[FILL: poverty.m2.children.ahc.2027.reform_rate]] in 2027-28. [[FILL: a caveat for m2, from its caveats and basis_note, or delete]]
 
 ## How our estimates compare with the official costings
 
@@ -463,7 +463,7 @@ Median income is equivalised household net income, in [[FILL: outlook.json price
 
 **Table 13: Measures we don't model**
 
-| Measure | Why | Scottish Fiscal Commission, 2027-28 (£ million) |
+| Measure | Why | Scottish Fiscal Commission, first year (£ million) |
 | - | - | -: |
 | [[FILL: measures.u1.name]] | [[FILL: measures.u1.reason]] | [[FILL: u1.2027.official]] |
 | [[FILL: measures.u2.name]] | [[FILL: measures.u2.reason]] | [[FILL: u2.2027.official]] |
@@ -490,7 +490,7 @@ Our estimates come from PolicyEngine's [Scottish Budget 2027-28 dashboard](https
 - **Years.** Each figure is for a fiscal year, April to March, from 2027-28 to 2031-32, in cash terms unless we say otherwise. A change that stops early returns to current law afterwards.
 - **Baseline.** Current law and the decisions in Table 2.
 - **Net income.** Earnings, pensions, other income and benefits, less direct taxes, council tax, student loan repayments and pension contributions.
-- **Withheld figures.** We withhold a figure that rests on fewer than three survey households, and other figures where subtraction would give it back. The tables read "withheld" in its place, and a chart has no bar there and says so.
+- **Withheld figures.** We withhold a figure that rests on fewer than [[FILL: meta.disclosure_floor and headline_floor]] survey households. Where the parts of one run add up to a total, as a measure's deciles add up to its cost, we withhold other parts with it, so that the total less the parts shown does not give it back. The tables read "withheld" in its place, and a chart has no bar there and says so.
 
 Every PolicyEngine figure in this briefing comes from the dashboard's published results (SHA-256 starting [[FILL: receipt.json results_sha256]]). Every official figure comes from the Scottish Budget 2027-28 documents or the Scottish Fiscal Commission's December 2026 publication, linked above.
 
