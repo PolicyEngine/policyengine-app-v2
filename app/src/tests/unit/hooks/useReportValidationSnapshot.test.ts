@@ -1,8 +1,17 @@
+import { createElement, type ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
+import { CountryProvider } from '@/contexts/CountryContext';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { AuthContext } from '@/libs/auth/AuthContext';
 import { snapshotFromLive, type LiveValidation } from '@/libs/flagship/reportValidation';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import { NEWER_RELEASE_ID } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
@@ -41,6 +50,15 @@ const settledLive: LiveValidation = {
   programs: ['ctc_refund'],
 };
 
+/** A signed-in session in the US, which has an account: a UUID link is a saved report's ID. */
+function AccountSession({ children }: { children: ReactNode }) {
+  return createElement(
+    CountryProvider,
+    { value: 'us' },
+    createElement(AuthContext.Provider, { value: signedInAuthValue() }, children)
+  );
+}
+
 async function createRecord() {
   return new LocalStorageFlagshipReportStore().create({
     countryId: 'us',
@@ -75,7 +93,7 @@ describe('useReportValidationSnapshot', () => {
     const { result, rerender } = renderHook(
       ({ runId }: { runId: string }) =>
         useReportValidationSnapshot(reportRowId, settledLive, null, runId),
-      { initialProps: { runId: API_REPORT_ID } }
+      { initialProps: { runId: API_REPORT_ID }, wrapper: AccountSession }
     );
     await waitFor(() => expect(result.current.snapshot).toEqual(oldRunPin));
 
@@ -104,7 +122,7 @@ describe('useReportValidationSnapshot', () => {
     const { rerender } = renderHook(
       ({ runId }: { runId?: string }) =>
         useReportValidationSnapshot(REPORT_ROW_ID, settledLive, null, runId),
-      { initialProps: { runId: undefined as string | undefined } }
+      { initialProps: { runId: undefined as string | undefined }, wrapper: AccountSession }
     );
     await waitFor(() => expect(store.saveValidation).toHaveBeenCalledTimes(1));
 
@@ -182,5 +200,41 @@ describe('useReportValidationSnapshot', () => {
     expect(result.current.snapshot).toEqual(ownersPin);
     expect(result.current.drift).toHaveLength(1);
     expect(await new LocalStorageFlagshipReportStore().findMine()).toEqual([]);
+  });
+
+  test("given a v2 report's link and run without an account then the browser record of that run is pinned", async () => {
+    // Given: two records of one report, the newer one of another run
+    const browserStore = new LocalStorageFlagshipReportStore();
+    const recordOfRun = await browserStore.create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'First run',
+      sourceNote: null,
+      provisions: [],
+      year: '2026',
+    });
+    const recordOfOtherRun = await browserStore.create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+      title: 'Second run',
+      sourceNote: null,
+      provisions: [],
+      year: '2026',
+    });
+
+    // When
+    renderHook(() =>
+      useReportValidationSnapshot(V2_ECONOMY_REPORT_ID, settledLive, null, V2_REPORT_RUN_ID)
+    );
+
+    // Then
+    await waitFor(async () =>
+      expect((await browserStore.findById(recordOfRun.id))?.validation).not.toBeNull()
+    );
+    expect((await browserStore.findById(recordOfOtherRun.id))?.validation).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ import { BillExternalEstimates, useModelTrackRecord } from '@/components/flagshi
 import { Button, Stack, Text } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBillEconomy, type BillEconomy } from '@/hooks/useBillEconomy';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -31,6 +32,7 @@ import {
   billScoresOtherThanWriteUp,
 } from '@/libs/flagship/billProvisions';
 import { findTrackedBill, trackerUrlForBillId } from '@/libs/flagship/billTracker';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 
 interface BillReportPageProps {
@@ -336,73 +338,77 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
       .filter(Boolean)
       .join(' · ');
 
+  // Its sections calculate more (the budget window, districts, local areas)
+  // on the routes its policies are on: v2 policies after the switch.
   return (
-    <ReportView
-      title={bill.title}
-      // The title says which bill; no place-and-status line under it.
-      sourceNote=""
-      provisions={provisions}
-      // The changes as scored: once a bill is law, today's values include it.
-      changes={bill.changes}
-      priorLawBaseline={alreadyCurrentLaw}
-      // Until the metadata arrives, provisions have no names or units.
-      provisionsLoading={!metadataLoaded && !metadataError}
-      year={economy.year}
-      region={economy.region}
-      reformPolicyId={economy.reformPolicyId}
-      baselinePolicyId={economy.baselinePolicyId}
-      output={runState === 'complete' ? economy.output : null}
-      storedMetrics={storedBillMetrics(bill, countryId)}
-      storedMetricsNote={STORED_NOTE[runState]}
-      pending={
-        <FullResultsStatus
-          runState={runState}
-          economy={economy}
-          onStart={startRun}
-          onRetryParameters={billParameters.retry}
-        />
-      }
-      economyPending={
-        <Stack style={{ gap: spacing.lg }}>
+    <ReportCalculationRoutesContext.Provider value={V3_API_ROUTES}>
+      <ReportView
+        title={bill.title}
+        // The title says which bill; no place-and-status line under it.
+        sourceNote=""
+        provisions={provisions}
+        // The changes as scored: once a bill is law, today's values include it.
+        changes={bill.changes}
+        priorLawBaseline={alreadyCurrentLaw}
+        // Until the metadata arrives, provisions have no names or units.
+        provisionsLoading={!metadataLoaded && !metadataError}
+        year={economy.year}
+        region={economy.region}
+        reformPolicyId={economy.reformPolicyId}
+        baselinePolicyId={economy.baselinePolicyId}
+        output={runState === 'complete' ? economy.output : null}
+        storedMetrics={storedBillMetrics(bill, countryId)}
+        storedMetricsNote={STORED_NOTE[runState]}
+        pending={
           <FullResultsStatus
             runState={runState}
             economy={economy}
             onStart={startRun}
             onRetryParameters={billParameters.retry}
           />
-          <StoredImpactCharts bill={bill} countryId={countryId} />
-        </Stack>
-      }
-      districtsPending={
-        <Stack style={{ gap: spacing.lg }}>
-          <FullResultsStatus
-            runState={runState}
-            economy={economy}
-            onStart={startRun}
-            onRetryParameters={billParameters.retry}
-          />
-          {storedDistricts && storedDistricts.length > 0 && (
-            // The tracker's districts, until the full results bring their own.
-            <CongressionalDistrictDataProvider
-              reformPolicyId=""
-              baselinePolicyId=""
-              year={economy.year}
-              region={economy.region}
-            >
-              <DistrictImpactCard districts={storedDistricts} modes={STORED_DISTRICT_MODES} />
-            </CongressionalDistrictDataProvider>
-          )}
-        </Stack>
-      }
-      overviewLead={<BillOverviewLead bill={bill} />}
-      calibration={calibration}
-      trackRecord={trackRecord}
-      externalEstimates={
-        bill.validation && <BillExternalEstimates billId={bill.id} validation={bill.validation} />
-      }
-      externalEstimatesNote={
-        provenanceNote && <Caption>Tracker estimate: {provenanceNote}</Caption>
-      }
-    />
+        }
+        economyPending={
+          <Stack style={{ gap: spacing.lg }}>
+            <FullResultsStatus
+              runState={runState}
+              economy={economy}
+              onStart={startRun}
+              onRetryParameters={billParameters.retry}
+            />
+            <StoredImpactCharts bill={bill} countryId={countryId} />
+          </Stack>
+        }
+        districtsPending={
+          <Stack style={{ gap: spacing.lg }}>
+            <FullResultsStatus
+              runState={runState}
+              economy={economy}
+              onStart={startRun}
+              onRetryParameters={billParameters.retry}
+            />
+            {storedDistricts && storedDistricts.length > 0 && (
+              // The tracker's districts, until the full results bring their own.
+              <CongressionalDistrictDataProvider
+                reformPolicyId=""
+                baselinePolicyId=""
+                year={economy.year}
+                region={economy.region}
+              >
+                <DistrictImpactCard districts={storedDistricts} modes={STORED_DISTRICT_MODES} />
+              </CongressionalDistrictDataProvider>
+            )}
+          </Stack>
+        }
+        overviewLead={<BillOverviewLead bill={bill} />}
+        calibration={calibration}
+        trackRecord={trackRecord}
+        externalEstimates={
+          bill.validation && <BillExternalEstimates billId={bill.id} validation={bill.validation} />
+        }
+        externalEstimatesNote={
+          provenanceNote && <Caption>Tracker estimate: {provenanceNote}</Caption>
+        }
+      />
+    </ReportCalculationRoutesContext.Provider>
   );
 }

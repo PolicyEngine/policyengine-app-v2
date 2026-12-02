@@ -1,6 +1,7 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaComputePanel from '@/components/report/UKLocalAreaComputePanel';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing } from '@/designTokens';
 import { useUKLocalAreaOutput } from '@/hooks/useUKLocalAreaOutput';
 
@@ -29,12 +30,13 @@ export default function UKLocalAreaSection({
   reformPolicyId?: string;
   baselinePolicyId?: string;
 }) {
-  const { canCompute, breakdown, areaOutput, withheld } = useUKLocalAreaOutput(output, {
-    reformPolicyId,
-    baselinePolicyId,
-    region,
-    year,
-  });
+  // A v2 report's policies are v2 policies, which v1's breakdown request
+  // cannot run: its result shows the areas it holds.
+  const routes = useReportCalculationRoutes();
+  const { canCompute, breakdown, areaOutput, withheld } = useUKLocalAreaOutput(
+    output,
+    routes === 'v2' ? null : { reformPolicyId, baselinePolicyId, region, year }
+  );
 
   // A result from an older release reads as before: no breakdown to offer.
   if (!canCompute) {

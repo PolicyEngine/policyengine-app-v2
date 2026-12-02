@@ -35,6 +35,17 @@ function comparisonChangesNothing(missingParameters: string[]): string {
 }
 
 /**
+ * The v1 report a transfer replaces. Only a saved report that names one
+ * holds a v1 policy to transfer; a v2 report's record has none.
+ */
+function requiredV1ReportId(apiReportId: string | null): string {
+  if (!apiReportId) {
+    throw new Error('The report names no v1 report to transfer');
+  }
+  return apiReportId;
+}
+
+/**
  * Moves one of the user's saved reforms onto a new policy without the
  * parameters the model no longer has. The store saves the other changes as
  * a v1 policy (`POST /{country}/policy`, which answers an identical one if
@@ -119,9 +130,12 @@ export function useSavedReportTransfer() {
         const removed = [
           ...new Set([
             ...missingParameters,
-            ...(await reportMissingParameters(countryId, report.apiReportId, readPolicy, {
-              requireEveryPolicy: true,
-            })),
+            ...(await reportMissingParameters(
+              countryId,
+              requiredV1ReportId(report.apiReportId),
+              readPolicy,
+              { requireEveryPolicy: true }
+            )),
           ]),
         ];
         const provisions = provisionsWithout(report.provisions, removed);

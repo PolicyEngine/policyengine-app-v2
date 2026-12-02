@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
+import { readsV2Report, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
@@ -10,23 +11,23 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
 import ReportView from '@/components/flagship/report/ReportView';
-import ReportYearSwitcher, {
-  ALL_YEARS,
-  type YearStatus,
-} from '@/components/flagship/report/ReportYearSwitcher';
-import RunProgress, { RunLoading } from '@/components/flagship/report/RunProgress';
+import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
+import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
+import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import { ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
+import { useAppLocation } from '@/contexts/LocationContext';
 import { colors, spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
@@ -43,7 +44,9 @@ import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
+import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import {
   isUntitledReform,
@@ -58,26 +61,12 @@ import {
 } from '@/libs/flagship/reportBaseline';
 import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
 import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
+import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { allSimulationsLoaded } from '@/utils/reportSimulations';
-
-/** A failed load at the top of the overview, in a dashed box. */
-function LeadError({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px dashed ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * The budget-window years asked for on reports opened by a saved report's
@@ -87,9 +76,23 @@ function LeadError({ children }: { children: React.ReactNode }) {
  */
 const sharedLinkRequestedYears = new Map<string, string[]>();
 
+/** Where a link's requested years are kept, when not in this browser's storage. */
+interface RequestedYearsStore {
+  get: (link: string) => string[] | undefined;
+  set: (link: string, years: string[]) => void;
+}
+
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
+  /**
+   * On the v2 routes, a numbered link opens its API v1 report here with
+   * accounts too: API v2 keeps no record of which of its reports an API v1
+   * report became. A reader's saved row it finds may also name an API v2
+   * report, which the one-time migration linked; that row is offered no
+   * transfer (readsV2Report).
+   */
+  openNumberedLink?: boolean;
 }
 
 /**
@@ -99,17 +102,8 @@ interface FlagshipReportPageProps {
  * The calculation auto-starts and streams in via the standard report
  * machinery.
  */
-/** When the report's run started: the details this browser saved, else the API's record. */
-function runStartedAt(...stamps: Array<string | null | undefined>): number | undefined {
-  // The latest one: a report asked for again (its earlier run lost or
-  // failed) starts its clock over, not from when it was first created.
-  const times = stamps
-    .map((stamp) => (stamp ? Date.parse(stamp) : Number.NaN))
-    .filter((time) => Number.isFinite(time));
-  return times.length > 0 ? Math.max(...times) : undefined;
-}
 
-export default function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
+function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
   const userReportId = propId ?? params.userReportId ?? '';
   // On v2, the variables (household builder, breakdown, programme names) start loading at once.
@@ -120,8 +114,9 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   // accounts exist, such a link is an old one and no longer opens, nor does
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
+  const signedIn = useAuthStatus().status === 'signed_in';
   const sharedLink = isAccountId(userReportId);
-  const browserLink = !isAccount && isApiReportId(userReportId);
+  const browserLink = (!isAccount || !!openNumberedLink) && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
   const sharedQuery = useSharedReport(sharedLink ? userReportId : undefined);
   const shared = sharedQuery.data ?? null;
@@ -319,22 +314,24 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   // A budget window's years. The run scored the first in full; another
   // year runs once it is opened, or with the rest from the All years view.
   // Blocked, the report shows its own year only: another would need a run.
-  const windowYears =
-    runsAllowed && meta?.budgetWindow && meta.budgetWindow.windowSize > 1 && report?.year
-      ? Array.from({ length: meta.budgetWindow.windowSize }, (_, index) =>
-          String(meta.budgetWindow!.startYear + index)
-        )
-      : [];
+  const windowYears = runsAllowed ? budgetWindowYears(meta?.budgetWindow, report?.year) : [];
   const reportYear = report?.year ?? '';
   const [view, setView] = useState<string | null>(null);
   // The years asked for keep running on the server after the page closes,
   // so the browser remembers them: back on the report, they show where they
   // stand rather than as never run. A saved report's link keeps them for
-  // this page session only (see sharedLinkRequestedYears).
+  // this page session only (see sharedLinkRequestedYears); a signed-in
+  // session, which writes nothing to this browser's storage, keeps a
+  // numbered link's until it ends (see signedInRequestedYears).
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
+  const yearsInMemory: RequestedYearsStore | null = sharedLink
+    ? sharedLinkRequestedYears
+    : signedIn
+      ? signedInRequestedYears
+      : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
-    if (sharedLink) {
-      return sharedLinkRequestedYears.get(userReportId) ?? [];
+    if (yearsInMemory) {
+      return yearsInMemory.get(userReportId) ?? [];
     }
     try {
       const stored = JSON.parse(localStorage.getItem(yearsKey) ?? '[]');
@@ -346,8 +343,8 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   const setRequestedYears = (update: (current: string[]) => string[]) =>
     setRequestedYearsState((current) => {
       const next = update(current);
-      if (sharedLink) {
-        sharedLinkRequestedYears.set(userReportId, next);
+      if (yearsInMemory) {
+        yearsInMemory.set(userReportId, next);
         return next;
       }
       try {
@@ -386,7 +383,9 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
 
-  const transferDialog = reportRecord && runsBlocked && (
+  // The transfer moves a saved item that names only a v1 report; a row the
+  // one-time migration linked to a v2 report is read through that report.
+  const transferDialog = reportRecord && runsBlocked && !readsV2Report(reportRecord) && (
     <SavedReportTransferDialog
       open={transferPutOffFor !== userReportId}
       onOpenChange={(open) => !open && setTransferPutOffFor(userReportId)}
@@ -570,24 +569,7 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
   const year = allYears || !windowYears.includes(shownView) ? reportYear : shownView;
   const otherYear = year !== reportYear;
   const yearEconomy = yearEconomies[year];
-  const statusByYear: Record<string, YearStatus> = Object.fromEntries(
-    windowYears.map((windowYear) => {
-      if (windowYear === reportYear) {
-        return [windowYear, output ? 'done' : 'computing'];
-      }
-      const economy = yearEconomies[windowYear];
-      return [
-        windowYear,
-        !economy
-          ? 'not-run'
-          : economy.status === 'complete'
-            ? 'done'
-            : economy.status === 'error'
-              ? 'error'
-              : 'computing',
-      ];
-    })
-  );
+  const statusByYear = windowYearStatuses(windowYears, reportYear, !!output, yearEconomies);
   const requestYears = (years: string[]) =>
     setRequestedYears((current) => [...new Set([...current, ...years])]);
   const selectView = (next: string) => {
@@ -736,3 +718,26 @@ export default function FlagshipReportPage({ userReportId: propId }: FlagshipRep
     reportView
   );
 }
+
+/**
+ * The report page on the v2 routes: a link is resolved to a v2 report
+ * (V2ReportLinkPage), at the run its `?run=` names, or to the v1 report
+ * page above for what is not on v2 yet. The query string is the app's
+ * location (as the report's tabs read theirs), which the Next.js routes
+ * provide as well as react-router.
+ */
+function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
+  const params = useParams<{ userReportId: string }>();
+  const { search } = useAppLocation();
+  return (
+    <V2ReportLinkPage
+      link={propId ?? params.userReportId ?? ''}
+      // An empty `?run=` names no run.
+      runId={new URLSearchParams(search).get(REPORT_RUN_PARAM) || null}
+      renderV1Report={(v1Props) => <FlagshipReportPage {...v1Props} />}
+    />
+  );
+}
+
+/** The report page for the routes v3 uses (V3_API_ROUTES, a constant). */
+export default V3_API_ROUTES === 'v2' ? V2RoutesReportPage : FlagshipReportPage;
