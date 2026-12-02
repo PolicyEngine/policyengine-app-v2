@@ -15,8 +15,15 @@ function valueKey(
   )}`;
 }
 
-/** A report with the policy its baseline simulation ran, when the API's record was read. */
-export type ReportWithBaseline = FlagshipReportRecord & { baselinePolicyId?: string };
+/**
+ * A report with the policy its baseline simulation ran, when the API's
+ * record was read: a v1 report's policy, or for a v2 report whether its
+ * baseline ran a policy at all (current law runs none).
+ */
+export type ReportWithBaseline = FlagshipReportRecord & {
+  baselinePolicyId?: string;
+  baselineRanReform?: boolean;
+};
 
 /**
  * Whether a report was compared with something other than current law:
@@ -31,6 +38,7 @@ function comparedWithSavedReform(
   return (
     !!readReportMeta(reportLink(report))?.baseline ||
     !!report.baselineReformId ||
+    report.baselineRanReform === true ||
     ranAgainstReform(report.baselinePolicyId, currentLawPolicyId) === true
   );
 }

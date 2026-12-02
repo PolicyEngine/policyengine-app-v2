@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { NavigationProvider } from '@/contexts/NavigationContext';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -11,6 +12,13 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_REPORT_RUN_ID,
+  v2EconomyReport,
+  v2ItemEnvelope,
+  v2ItemsEnvelope,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   REMOVED_US_PARAMETER,
@@ -305,6 +313,123 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent)
     ).toEqual([REMOVED_US_PARAMETER]);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+  test("given a report of the reform's values kept only in this browser then View full impact report opens it at its run", async () => {
+    // Given: a browser record of an API v2 report of the same values, against current law
+    releaseParameters();
+    const sameReport = v2EconomyReport({ year: 2026 });
+    fetchStub = stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () => jsonResponse(v2ItemsEnvelope([{ ...sameReport, result: undefined }])),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () => jsonResponse(v2ItemEnvelope(sameReport)),
+    });
+    mockFindReports.mockResolvedValue([
+      {
+        id: 'lfr-local3',
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId: V2_REPORT_RUN_ID,
+        title: 'Standard deduction report',
+        sourceNote: null,
+        provisions: [
+          {
+            path: STANDARD_DEDUCTION_SINGLE,
+            breadcrumb: 'Standard deduction',
+            unit: 'currency-USD',
+            baselineValue: 15000,
+            value: 20000,
+            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
+          },
+        ],
+        year: '2026',
+        createdAt: '2026-11-20T09:00:00Z',
+        reformId: DEDUCTION_REFORM.id,
+      },
+    ]);
+    const push = vi.fn();
+    renderWithCountry(
+      <QueryClientProvider client={testQueryClient()}>
+        <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+          <ReformsPage />
+        </NavigationProvider>
+      </QueryClientProvider>,
+      'us',
+      '/us/reforms?filter=yours'
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('A larger standard deduction'));
+    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
+    await waitFor(() => expect(viewReport).toBeEnabled());
+
+    // When
+    await user.click(viewReport);
+
+    // Then
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+      )
+    );
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses removed parameters', () => {
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('given a v2 report whose changes include a parameter the catalog lacks then Re-run names it and offers no transfer', async () => {
+    // Given: a report run on the v2 routes, which names no v1 report to transfer
+    mockFindReports.mockResolvedValue([
+      {
+        id: 'lfr-local2',
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        title: 'Standard deduction',
+        sourceNote: 'Hand-built',
+        provisions: [REMOVED_PROVISION],
+        year: '2026',
+        createdAt: '2026-11-14T09:00:00Z',
+        reformId: DEDUCTION_REFORM.id,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('A larger standard deduction'));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /re-run/i }));
+
+    // Then: the notice names the parameter; no transfer is offered, and nothing runs
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('This report cannot be run');
+    expect(notice).toHaveTextContent(REMOVED_US_PARAMETER);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
   });
 });

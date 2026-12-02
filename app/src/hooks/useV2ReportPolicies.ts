@@ -1,0 +1,73 @@
+import { useMemo } from 'react';
+import { useQueries } from '@tanstack/react-query';
+import { fetchV2PolicyItem, parametersFromV2Policy } from '@/api/reformStore';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { V2_POLICY_GC_TIME, v2PolicyKey } from '@/libs/queryKeys';
+import type { Policy } from '@/types/ingredients/Policy';
+
+export interface V2ReportPolicies {
+  /** The policies read, in the app's model; current law is none of them. */
+  policies: Policy[];
+  /** The policies that failed to load, with nothing to show. */
+  failedPolicyIds: string[];
+  isLoading: boolean;
+  /** Asks again for whatever failed. */
+  retry: () => Promise<unknown>;
+}
+
+/**
+ * A v2 report's policies (`GET /v2/policies/{id}`) as the report page
+ * reads them: each with its dated values as parameters, under the same
+ * query keys the reform store reads them with. Current law has no policy,
+ * so nothing is read for it. Policies never change, so each is read once.
+ */
+export function useV2ReportPolicies(
+  countryId: string,
+  policyIds: (string | undefined)[]
+): V2ReportPolicies {
+  const ids = [
+    ...new Set(
+      policyIds.filter(
+        (policyId): policyId is string => !!policyId && policyId !== V2_CURRENT_LAW_POLICY_ID
+      )
+    ),
+  ];
+  const stored = useQueries({
+    queries: ids.map((policyId) => ({
+      queryKey: v2PolicyKey(countryId, policyId),
+      queryFn: () => fetchV2PolicyItem(countryId, policyId),
+      staleTime: Infinity,
+      gcTime: V2_POLICY_GC_TIME,
+    })),
+    // Kept by the query library while nothing changes (it compares this
+    // result deeply), so the policies keep their identity between renders.
+    combine: (results) => ({
+      items: results.map((result) => result.data),
+      failed: results.map((result) => !!result.error && !result.data),
+      isLoading: results.some((result) => result.isLoading),
+      refetchFailed: () =>
+        Promise.all(results.filter((result) => result.error).map((result) => result.refetch())),
+    }),
+  });
+  const policies = useMemo(
+    () =>
+      stored.items.flatMap((item): Policy[] =>
+        item
+          ? [
+              {
+                id: item.id,
+                countryId: item.country_id as Policy['countryId'],
+                parameters: parametersFromV2Policy(item),
+              },
+            ]
+          : []
+      ),
+    [stored.items]
+  );
+  return {
+    policies,
+    failedPolicyIds: ids.filter((_, index) => stored.failed[index]),
+    isLoading: stored.isLoading,
+    retry: stored.refetchFailed,
+  };
+}

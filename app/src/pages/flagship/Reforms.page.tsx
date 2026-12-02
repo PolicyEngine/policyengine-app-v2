@@ -11,9 +11,15 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import {
+  fetchV2ReportSummary,
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  v2ReportYear,
+} from '@/api/v2Reports';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -45,6 +51,7 @@ import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/
 import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import {
   loadProvisionsIntoDraft,
@@ -383,10 +390,14 @@ export default function ReformsPage() {
     if (report.year) {
       return report.year;
     }
+    if (!report.apiReportId) {
+      return undefined;
+    }
+    const apiReportId = report.apiReportId;
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       return apiReport.year ?? undefined;
@@ -399,10 +410,14 @@ export default function ReformsPage() {
   const reportBaselinePolicyId = async (
     report: FlagshipReportRecord
   ): Promise<string | undefined> => {
+    const apiReportId = report.apiReportId;
+    if (!apiReportId) {
+      return undefined;
+    }
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       const simulation = await queryClient.fetchQuery({
@@ -413,6 +428,31 @@ export default function ReformsPage() {
       return simulation.policy_id ? String(simulation.policy_id) : undefined;
     } catch {
       return undefined;
+    }
+  };
+
+  /**
+   * A v2 report's year and whether its baseline ran a policy (current law
+   * runs none), from its summary; neither is known when it cannot be read.
+   */
+  const v2ReportStanding = async (
+    reportId: string
+  ): Promise<{ year?: string; baselineRanReform?: boolean }> => {
+    try {
+      const summary = await queryClient.fetchQuery({
+        queryKey: v2ReportQueryKeys.summary(countryId, reportId),
+        queryFn: () => fetchV2ReportSummary(countryId, reportId),
+        staleTime: 60_000,
+      });
+      return summary
+        ? {
+            year: v2ReportYear(summary) === undefined ? undefined : String(v2ReportYear(summary)),
+            baselineRanReform:
+              simulationPolicyId(summary.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID,
+          }
+        : {};
+    } catch {
+      return {};
     }
   };
 
@@ -830,11 +870,15 @@ export default function ReformsPage() {
                     // computing: open it at its link rather than starting the
                     // wait again.
                     const reformReports = await Promise.all(
-                      reportsFor(selectedReform.id).map(async (report) => ({
-                        ...report,
-                        year: await reportYear(report),
-                        baselinePolicyId: await reportBaselinePolicyId(report),
-                      }))
+                      reportsFor(selectedReform.id).map(async (report) =>
+                        readsV2Report(report)
+                          ? { ...report, ...(await v2ReportStanding(report.reportId)) }
+                          : {
+                              ...report,
+                              year: await reportYear(report),
+                              baselinePolicyId: await reportBaselinePolicyId(report),
+                            }
+                      )
                     );
                     const latest = latestMatchingReport(
                       selectedReform,
@@ -843,7 +887,7 @@ export default function ReformsPage() {
                       currentLawPolicyId
                     );
                     if (latest) {
-                      nav.push(`/${countryId}/report/${reportLink(latest)}`);
+                      nav.push(reportPath(countryId, latest));
                       return;
                     }
                     void runReport.run(
@@ -961,10 +1005,16 @@ export default function ReformsPage() {
               const changesLoaded = Promise.resolve(loadParameters(changedPaths)).catch(
                 () => undefined
               );
-              const reportedMissing = await reportMissingParameters(
-                countryId,
-                report.apiReportId,
-                (policyCountryId, policyId) => readV1Policy(queryClient, policyCountryId, policyId)
+              // A v2 report's record names no v1 report: its check is the fallback below.
+              const reportedMissing = await (
+                report.apiReportId
+                  ? reportMissingParameters(
+                      countryId,
+                      report.apiReportId,
+                      (policyCountryId, policyId) =>
+                        readV1Policy(queryClient, policyCountryId, policyId)
+                    )
+                  : Promise.reject(new Error('The report names no v1 report'))
               )
                 // Without the report, the re-run compares with the saved
                 // comparison reform's own policy (see rerunSettings): check
@@ -1002,7 +1052,11 @@ export default function ReformsPage() {
               );
               if (missing.length > 0) {
                 setRerunMissingParameters(missing);
-                setReportToTransfer({ report, missingParameters: missing });
+                // Only a saved item that names a v1 report has one to transfer;
+                // a report run on the v2 routes shows the notice alone.
+                if (!readsV2Report(report)) {
+                  setReportToTransfer({ report, missingParameters: missing });
+                }
                 return;
               }
               // The same report on today's model: its reform as it ran, its
@@ -1233,8 +1287,8 @@ export default function ReformsPage() {
                 }
                 badge={(() => {
                   const latest = latestReport(reform.id);
-                  return latest?.apiReportId ? (
-                    <LatestReportBadge countryId={countryId} apiReportId={latest.apiReportId} />
+                  return latest?.apiReportId || (latest && readsV2Report(latest)) ? (
+                    <LatestReportBadge countryId={countryId} report={latest} />
                   ) : undefined;
                 })()}
                 title={reform.label || 'Untitled reform'}

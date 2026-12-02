@@ -6,10 +6,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiFlagshipReportStore } from '@/api/flagshipReportStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import type { CountryId } from '@/libs/countries';
 import { flagshipReportQueryKeys, type RunReportProvision } from '@/libs/flagship/runReport';
+import { v2PolicyKey } from '@/libs/queryKeys';
 import { store } from '@/store';
 import {
   seedDeductionMetadata,
@@ -167,6 +169,24 @@ describe('useRunFlagshipReport', () => {
       expect(runArguments().reformPolicyId).toBe(SAVED_REFORM_POLICY_ID);
     });
 
+    test('given the saved reform’s policies then the run is handed its API v2 policy too', async () => {
+      // Given
+      const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
+
+      // When
+      await act(() =>
+        result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS, RUN_REFORM_ID, 2026, {
+          reformPolicies: {
+            policyId: SAVED_REFORM_POLICY_ID,
+            v2PolicyId: SAVED_REFORM_V2_POLICY_ID,
+          },
+        })
+      );
+
+      // Then
+      expect(runArguments().reformV2PolicyId).toBe(SAVED_REFORM_V2_POLICY_ID);
+    });
+
     test('given no saved reform’s policies then the run is given none to reuse', async () => {
       // Given
       const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
@@ -176,6 +196,61 @@ describe('useRunFlagshipReport', () => {
 
       // Then
       expect(runArguments().reformPolicyId).toBeUndefined();
+    });
+  });
+
+  describe('the report page a run on API v2 opens', () => {
+    /** The account's saved report, as the run's write of it answered. */
+    const SAVED_V2_ROW = {
+      id: '77777777-7777-4777-8777-777777777777',
+      countryId: 'us',
+      apiReportId: null,
+      reportId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      title: RUN_TITLE,
+      sourceNote: null,
+      provisions: RUN_PROVISIONS,
+      year: '2026',
+      createdAt: '2026-12-01T09:00:00Z',
+      reformId: null,
+      budgetWindowYears: null,
+      baselineReformId: null,
+    };
+    /** The reform's API v2 policy, as the run's create of it answered. */
+    const RUN_V2_POLICY = {
+      id: SAVED_REFORM_V2_POLICY_ID,
+      country_id: 'us',
+      tax_benefit_model_id: 'd0000000-0000-4000-8000-000000000001',
+      created_at: '2026-12-01T09:00:00Z',
+      updated_at: '2026-12-01T09:00:00Z',
+      parameter_values: [],
+    };
+
+    test('given a run with accounts then its saved report and policies are where its page reads them', async () => {
+      // Given: the run hands back what it made
+      mockRunFlagshipReport.mockImplementation(
+        async (runArgs: { onV2RecordsCreated?: (records: unknown) => void }) => {
+          runArgs.onV2RecordsCreated?.({ savedReport: SAVED_V2_ROW, policies: [RUN_V2_POLICY] });
+          return SAVED_V2_ROW.id;
+        }
+      );
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { result } = renderRunWithAuth(signedInAuthValue(), vi.fn(), queryClient);
+
+      // When
+      await act(() => result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS));
+
+      // Then
+      const cached = (queryKey: readonly unknown[]) =>
+        queryClient.getQueriesData({ queryKey }).map(([, data]) => data);
+      expect(cached(savedReportQueryKeys.shared)).toContainEqual(
+        expect.objectContaining({ record: expect.objectContaining({ id: SAVED_V2_ROW.id }) })
+      );
+      // Under the key the page's record lookup reads: the session's scope, then the link.
+      expect(queryClient.getQueriesData({ queryKey: savedReportQueryKeys.record })).toContainEqual([
+        [...savedReportQueryKeys.record, expect.any(String), SAVED_V2_ROW.id],
+        expect.objectContaining({ id: SAVED_V2_ROW.id }),
+      ]);
+      expect(queryClient.getQueryData(v2PolicyKey('us', RUN_V2_POLICY.id))).toEqual(RUN_V2_POLICY);
     });
   });
 

@@ -75,10 +75,10 @@ function operation(
 }
 
 /**
- * Every API v1 operation the calculator sends (app/src/api/), checked
- * against the code on 2026-11-09, and for the saved-household store on
- * 2026-11-28. Add an operation here when the calculator starts calling a
- * new one.
+ * Every API v1 and API v2 operation the calculator sends (app/src/api/),
+ * checked against the code on 2026-11-09, and for the v2 report operations
+ * and the saved-household store on 2026-11-28. Add an operation here when
+ * the calculator starts calling a new one.
  */
 export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Country metadata (api/metadata.ts).
@@ -131,6 +131,15 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Calculations of stored v2 households, polled (api/v2HouseholdCalculations.ts).
   operation('household calculation submission', ['POST'], '/v2/household-calculations'),
   operation('household calculation', ['GET'], `/v2/household-calculations/${UUID}`),
+
+  // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
+  // reports, create one, read one at a run. Never cached: a report's run
+  // and result change while it calculates.
+  operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
+  operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
+  // A report's runs, newest first: the newest one is the run a report saved
+  // only in this browser shows when its link names none (api/v2Reports.ts).
+  operation('v2 report runs', ['GET'], `/v2/reports/${UUID}/runs`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),

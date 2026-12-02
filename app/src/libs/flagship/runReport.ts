@@ -5,13 +5,24 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
+import {
+  createV2ReformPolicyItem,
+  parametersFromPolicyJson,
+  V2CatalogUnavailableError,
+  type V2PolicyItem,
+} from '@/api/reformStore';
 import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
-import { isLegacyId } from '@/api/v2Associations';
+import { isAccountId, isLegacyId } from '@/api/v2Associations';
+import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Reports';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
+import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
+import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { ReportMetadata } from '@/types/metadata/reportMetadata';
 import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
@@ -198,6 +209,21 @@ export interface RunReportBaseline {
   parameters?: Parameter[];
   /** The baseline policy itself, when a report already has one. */
   policyId?: number;
+  /** On the v2 routes: the baseline's v2 policy, when a report or saved reform already has one. */
+  v2PolicyId?: string;
+}
+
+/** What a run on the v2 routes needs from the model catalog app v3 loads on demand. */
+export interface V2ReportRunContext {
+  /** The loaded catalog version (its .py version and model); null until it loads. */
+  catalog: V2CatalogReference | null | undefined;
+  /** The country's regions as the catalog lists them (`economy_options.region`). */
+  regions: readonly Pick<MetadataRegionEntry, 'name' | 'label' | 'type'>[];
+  /** The catalog IDs of the named parameters, loading any not loaded yet. */
+  resolveParameterIds: (
+    countryId: string,
+    names: readonly string[]
+  ) => Promise<Record<string, string>>;
 }
 
 export interface RunFlagshipReportArgs {
@@ -217,6 +243,13 @@ export interface RunFlagshipReportArgs {
    * reform's policy itself.
    */
   reformPolicyId?: string | number | null;
+  /**
+   * The API v2 policy the caller's save of that reform made from these
+   * `provisions`: a run on API v2 uses it rather than send another
+   * `POST /v2/policies` (which would answer the same policy, as API v2
+   * finds an identical one). Without it, that run makes the policy.
+   */
+  reformV2PolicyId?: string | null;
   /** The year to simulate; the current year when unset. */
   year?: number;
   /**
@@ -239,6 +272,10 @@ export interface RunFlagshipReportArgs {
   accountReportStore?: FlagshipReportStore | null;
   /** The model's parameters, to check and type each value as v2 does. */
   parameters?: ParameterMetadataCollection;
+  /** Which routes to run on: V3_API_ROUTES unless a test names them. */
+  routes?: V3ApiRoutes;
+  /** On the v2 routes, the loaded catalog the run's policies and region come from. */
+  v2?: V2ReportRunContext;
   /**
    * A saved report this run replaces: its record is repointed at the new
    * v1 report, with the provisions run, instead of a new record saved.
@@ -251,6 +288,28 @@ export interface RunFlagshipReportArgs {
    * than read them back.
    */
   onRecordsCreated?: (records: FlagshipRunRecords) => void;
+  /**
+   * A run on API v2's counterpart of onRecordsCreated: called once the run
+   * has saved its report, with the saved row and the policies API v2
+   * answered, so the report page can open on them rather than read them
+   * back.
+   */
+  onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
+}
+
+/** What a run on API v2 created, as API v2 and, with accounts, the account answered it. */
+export interface V2FlagshipRunRecords {
+  /** With accounts, the saved report's row as the account answered the run's write; else null. */
+  savedReport: FlagshipReportRecord | null;
+  /** The policies the run made (`POST /v2/policies`); none it reused. */
+  policies: V2PolicyItem[];
+  /**
+   * The run the report's page path names (`?run=`, see reportLinkPath):
+   * the run API v2 started (or joined) for a report saved only in this
+   * browser, as nothing outside it stores that run; null with accounts,
+   * whose saved row stores it.
+   */
+  pathRunId: string | null;
 }
 
 /** What a run created, as the Public API and, with accounts, the account answered it. */
@@ -401,7 +460,9 @@ export async function createReportRecords(
 
 /**
  * Runs a report and records it. Answers the report's link: the account
- * row's ID with accounts, otherwise the v1 report's (see reportLink).
+ * row's ID with accounts, otherwise the report's own (see reportLink): the
+ * v1 report's number, or on the v2 routes the v2 report's ID, whose page
+ * path also names the run (onV2RecordsCreated's `pathRunId`).
  */
 export async function runFlagshipReport({
   countryId,
@@ -417,11 +478,36 @@ export async function runFlagshipReport({
   baseline: requestedBaseline,
   accountReportStore,
   parameters,
+  routes = V3_API_ROUTES,
+  v2,
   savedReportId,
   onRecordsCreated,
+  reformV2PolicyId,
+  onV2RecordsCreated,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
+  }
+  if (routes === 'v2') {
+    return runV2FlagshipReport(
+      {
+        countryId,
+        title,
+        sourceNote,
+        provisions,
+        reformId,
+        year,
+        region,
+        windowYears,
+        baseline: requestedBaseline,
+        accountReportStore,
+        parameters,
+        savedReportId,
+        reformV2PolicyId,
+        onV2RecordsCreated,
+      },
+      v2
+    );
   }
 
   // Compared with current law, unless a saved reform is chosen instead.
@@ -531,6 +617,199 @@ export async function runFlagshipReport({
   }
 
   onRecordsCreated?.({ report: reportMetadata, simulations, savedReport });
+  return link;
+}
+
+/** A run's provisions as the parameters of a policy: each dated change, or its value from this year on. */
+export function provisionParameters(
+  provisions: Array<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>
+): Parameter[] {
+  return provisions.map((provision) => ({
+    name: provision.path,
+    values:
+      provision.intervals && provision.intervals.length > 0
+        ? provision.intervals
+        : [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: provision.value }],
+  }));
+}
+
+/**
+ * What a run on the v2 routes compares with, when not current law: a
+ * saved reform's (or a report's) v2 policy, or parameters to make one
+ * from. A baseline known only by its v1 policy (a report from before the
+ * switch, not yet migrated) is made from that policy's parameters, read
+ * through `GET /{country}/policy/{id}`, as a saved reform's parameters
+ * are until the one-time migration.
+ */
+async function v2CustomBaseline(
+  countryId: CountryId,
+  baseline: RunReportBaseline | undefined,
+  parameters: ParameterMetadataCollection | undefined
+): Promise<RunReportBaseline | undefined> {
+  if (!baseline) {
+    return undefined;
+  }
+  if (baseline.v2PolicyId || (baseline.parameters && baseline.parameters.length > 0)) {
+    return baseline;
+  }
+  if (baseline.policyId === undefined) {
+    return undefined;
+  }
+  const v1Parameters = parametersFromPolicyJson(
+    (await fetchV1Policy(countryId, String(baseline.policyId))).policy_json,
+    parameters
+  );
+  if (v1Parameters.length === 0) {
+    throw new Error('The report’s comparison could not be read');
+  }
+  return { reformId: baseline.reformId, label: baseline.label, parameters: v1Parameters };
+}
+
+/**
+ * runFlagshipReport on the v2 routes. The reform (and a saved reform it
+ * is compared with) become `/v2/policies` policies of the loaded catalog
+ * version; API v2 deduplicates identical ones. The report is a v2
+ * economy report for the year, in the region the catalog names by its
+ * code; with a budget window it is a budget-window report of the same
+ * comparison instead, which calculates every year of the window in full,
+ * the first included. Then exactly one record names that report and the
+ * run API v2 answered its submission with, as on v1, with the window's
+ * size. Answers the report's link.
+ */
+async function runV2FlagshipReport(
+  {
+    countryId,
+    title,
+    sourceNote,
+    provisions,
+    reformId,
+    year,
+    region,
+    windowYears,
+    baseline: requestedBaseline,
+    accountReportStore,
+    parameters,
+    savedReportId,
+    reformV2PolicyId,
+    onV2RecordsCreated,
+  }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
+  context: V2ReportRunContext | undefined
+): Promise<string> {
+  const catalog = context?.catalog;
+  if (!context || !catalog) {
+    throw new V2CatalogUnavailableError();
+  }
+  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
+  const madePolicies: V2PolicyItem[] = [];
+  const makePolicy = async (policyParameters: Parameter[]) => {
+    const policy = await createV2ReformPolicyItem(
+      countryId,
+      policyParameters,
+      catalog,
+      await context.resolveParameterIds(
+        countryId,
+        policyParameters.map((parameter) => parameter.name)
+      ),
+      parameters
+    );
+    madePolicies.push(policy);
+    return policy.id;
+  };
+  // A saved reform's own policy (and a compared reform's) is used as it is.
+  const [reformPolicyId, baselinePolicyId] = await Promise.all([
+    reformV2PolicyId && isAccountId(reformV2PolicyId)
+      ? reformV2PolicyId
+      : makePolicy(provisionParameters(provisions)),
+    comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
+  ]);
+
+  const compared = {
+    countryId,
+    regionCode: catalogRegionCode(region, countryId, context.regions),
+    baselinePolicyId,
+    reformPolicyId,
+  };
+  const budgetWindow =
+    windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;
+  const report = budgetWindow
+    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
+    : await submitV2EconomyReport({ ...compared, year });
+  // API v2 answers a submission with the run it started, or the run of the
+  // same report it joined: the run the saved report shows.
+  const reportRunId = report.run?.id;
+  if (!reportRunId) {
+    throw new Error('API v2 answered the report without a run to show.');
+  }
+
+  const meta: FlagshipReportMeta = {
+    title,
+    sourceNote,
+    provisions,
+    createdAt: new Date().toISOString(),
+    ...(budgetWindow && { budgetWindow }),
+    ...(comparison &&
+      baselinePolicyId && {
+        baseline: {
+          reformId: comparison.reformId ?? null,
+          policyId: baselinePolicyId,
+          label: comparison.label,
+        },
+      }),
+  };
+  const record = {
+    countryId,
+    apiReportId: null,
+    reportId: report.id,
+    reportRunId,
+    title: title || null,
+    sourceNote: sourceNote || null,
+    provisions,
+    year: String(year),
+    reformId: reformId ?? null,
+    budgetWindowYears: budgetWindow?.windowSize ?? null,
+    baselineReformId: comparison?.reformId ?? null,
+  };
+
+  // A saved report moved onto this run (a transfer) keeps its record and
+  // its account link, now naming the v2 report and its run and no v1
+  // report, with this run's window (shortened to the years the model
+  // covers, or none).
+  const repointed = {
+    apiReportId: null,
+    reportId: report.id,
+    reportRunId,
+    provisions,
+    year: String(year),
+    budgetWindowYears: budgetWindow?.windowSize ?? null,
+  };
+  let link = report.id;
+  let savedReport: FlagshipReportRecord | null = null;
+  if (accountReportStore) {
+    // A failure fails the run, so a report that opens is one that was saved.
+    savedReport = savedReportId
+      ? await accountReportStore.update(savedReportId, repointed)
+      : await accountReportStore.create(record);
+    link = savedReport.id;
+    rememberAccountReportMeta(link, meta);
+  } else if (savedReportId) {
+    // The saved record must move, or it would still point at the old run.
+    await new LocalStorageFlagshipReportStore().update(savedReportId, repointed);
+    saveReportMeta(link, meta);
+  } else {
+    saveReportMeta(link, meta);
+    // Best-effort: the run already succeeded, and the link opens without it.
+    try {
+      await new LocalStorageFlagshipReportStore().create(record);
+    } catch {
+      // The report still opens by its v2 report ID and run.
+    }
+  }
+  onV2RecordsCreated?.({
+    savedReport,
+    policies: madePolicies,
+    // A link kept only in this browser names its run; an account row stores it.
+    pathRunId: accountReportStore ? null : reportRunId,
+  });
   return link;
 }
 

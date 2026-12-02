@@ -27,6 +27,16 @@
  *      `baselineReformId` came with the account rows; a record without
  *      them reads as having no window and current law as its baseline.
  *  2 — the same fields, stamped, with defaults filled and no `userId`.
+ *      Records of reports run on the v2 routes name the v2 report
+ *      (`reportId`: an economy report, or a budget window's report for
+ *      a report with a window) in place of the v1 report's number
+ *      (`apiReportId`, then null). A record of either kind reads the same
+ *      in every version; one naming no report at all is unreadable.
+ *      Records written on the v2 routes before 2026-12 could also keep a
+ *      budget window's report apart (`budgetWindowReportId`); it is
+ *      dropped on read, as a field this version does not know.
+ *      Since 2026-12 such a record also names the run of its v2 report
+ *      it shows (`reportRunId`); a record without one names none.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -312,10 +322,14 @@ const metaRule = shape<ReportMetaFields>({
   baseline: optional(baselineRule),
 });
 
-const recordRule = shape<FlagshipReportRecord>({
+const recordFields = shape<FlagshipReportRecord>({
   id: requiredText,
   countryId: country,
-  apiReportId: requiredText,
+  // Absent on a record of a v2 report run since the switch (reportId).
+  apiReportId: (value, field) => (isAbsent(value) ? null : requiredText(value, field)),
+  reportId: optional(requiredText),
+  // The run of the v2 report the record shows; absent, it names none.
+  reportRunId: optional(requiredText),
   title: nullableText,
   sourceNote: nullableText,
   provisions: provisionsRule,
@@ -336,6 +350,14 @@ const recordRule = shape<FlagshipReportRecord>({
   ),
   baselineReformId: nullableText,
 });
+
+/** A record names the report it points at: a v1 report output, a v2 report, or both. */
+const recordRule: Rule<FlagshipReportRecord> = (value, field) => {
+  const record = recordFields(value, field);
+  return record.apiReportId || record.reportId
+    ? record
+    : fail('apiReportId', 'a non-empty string, unless reportId names a v2 report');
+};
 
 /* Upgrades, keyed by the version they upgrade from. */
 

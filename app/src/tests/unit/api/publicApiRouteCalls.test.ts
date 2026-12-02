@@ -41,6 +41,7 @@ import {
   revokeInvitation,
 } from '@/api/v2Invitations';
 import { deleteMe, dismissTypeChange, exportMe, fetchMe, upgradeAccount } from '@/api/v2Me';
+import { fetchNewestV2ReportRun } from '@/api/v2Reports';
 import { createV2UserClient } from '@/api/v2UserClient';
 import { matchAllowedOperation, PUBLIC_API_ROUTE_PREFIX } from '@/libs/publicApiRoute/allowList';
 import { FAMILY_HOUSEHOLD, userHouseholdItem } from '@/tests/fixtures/api/savedHouseholdMocks';
@@ -304,6 +305,12 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => fetchSharedReport('us', SAVED_RECORD_ID),
     'GET',
     `/v2/shared-reports/${SAVED_RECORD_ID}`,
+  ],
+  [
+    "a report's runs, for its newest run",
+    () => fetchNewestV2ReportRun('us', SAVED_RECORD_ID),
+    'GET',
+    `/v2/reports/${SAVED_RECORD_ID}/runs`,
   ],
   ['the saved reports', () => savedRecords('user-reports').list(), 'GET', '/v2/user-reports'],
   [

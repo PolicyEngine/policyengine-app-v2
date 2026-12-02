@@ -453,7 +453,7 @@ export class ApiReformStore implements ReformStore {
 
 /* Saved reforms on the v2 routes (V3_API_ROUTES 'v2'). */
 
-type V2PolicyItem = components['schemas']['PolicyItem'];
+export type V2PolicyItem = components['schemas']['PolicyItem'];
 type V2PolicyCreateBody = components['schemas']['PolicyCreateRequest'];
 
 /** A v2 policy's JSON value: infinities as the API spells them (JSON has none). */
@@ -535,6 +535,23 @@ export async function createV2ReformPolicy(
   metadata?: ParameterMetadataCollection,
   client: PublicApiClient = createPublicApiClient()
 ): Promise<string> {
+  return (
+    await createV2ReformPolicyItem(countryId, parameters, catalog, parameterIds, metadata, client)
+  ).id;
+}
+
+/**
+ * createV2ReformPolicy's policy as API v2 answered it: the same item
+ * `GET /v2/policies/{id}` reads, so a caller can cache it for that read.
+ */
+export async function createV2ReformPolicyItem(
+  countryId: string,
+  parameters: Parameter[],
+  catalog: V2CatalogReference,
+  parameterIds: Record<string, string>,
+  metadata?: ParameterMetadataCollection,
+  client: PublicApiClient = createPublicApiClient()
+): Promise<V2PolicyItem> {
   const body = v2ReformPolicyBody(countryId, parameters, catalog, parameterIds, metadata);
   const result = await requireResult(
     client.POST('/v2/policies', {
@@ -547,7 +564,7 @@ export async function createV2ReformPolicy(
       body,
     })
   );
-  return result.item.id;
+  return result.item;
 }
 
 /** A v2 policy. Policies never change, so callers may cache them. */
