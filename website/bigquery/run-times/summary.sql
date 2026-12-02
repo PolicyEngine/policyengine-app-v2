@@ -9,9 +9,12 @@
 --     decides its outcome, its run time and the period it falls in.
 --   * Production calls (the only ones the copy keeps) of scope macro, for the
 --     simulation year the call finished in (UTC) or the next one.
---   * Not the per-year runs inside a multi-year report, which carry
---     segmented = false. Multi-year reports before about 8 November 2026 sent
---     one ordinary request per year, which this can't tell apart.
+--   * Not the per-year runs inside a multi-year report, whose requests say
+--     segmented: false. This reads that flag from the request's attributes,
+--     not the table's segmented column, which is also false for an ordinary
+--     US nationwide request the worker ran as one process. Multi-year reports
+--     before about 8 November 2026 sent one ordinary request per year, which
+--     this can't tell apart.
 --   * Run time is the worker's duration_ms, in seconds.
 -- Periods:
 --   * Weeks run Monday to Sunday and months by calendar, in UTC. Each is
@@ -64,7 +67,7 @@ run_simulation_attempts AS (
     breakdown,
     scope,
     simulation_year,
-    segmented
+    SAFE_CAST(JSON_VALUE(attributes, '$.segmented') AS BOOL) AS requested_segmented
   FROM `{{run_table}}`
   WHERE api = 'v1'
     AND operation_name = 'run_simulation'
@@ -92,7 +95,7 @@ counted_calls AS (
     AND calls.region = report_rows.region
     AND calls.breakdown IS NOT DISTINCT FROM report_rows.breakdown
   WHERE calls.scope = 'macro'
-    AND calls.segmented IS NOT FALSE
+    AND calls.requested_segmented IS NOT FALSE
     AND calls.simulation_year IN (
       EXTRACT(YEAR FROM calls.finished_at),
       EXTRACT(YEAR FROM calls.finished_at) + 1
