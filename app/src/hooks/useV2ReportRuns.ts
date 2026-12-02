@@ -7,9 +7,8 @@ export const v2ReportRunsQueryKey = (countryId: string, reportId: string) =>
 
 /**
  * An API v2 report's runs, newest first, with the versions API v2
- * runs now: its run history, and where a newer result someone else
- * calculated is found. Reading starts no run. Nothing is read without an
- * ID.
+ * runs now: the page's run history. Reading starts no run. Nothing is
+ * read without an ID.
  */
 export function useV2ReportRuns(countryId: string, reportId: string | undefined) {
   return useQuery({
