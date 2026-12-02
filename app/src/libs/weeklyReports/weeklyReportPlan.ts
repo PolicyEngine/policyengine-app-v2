@@ -96,13 +96,21 @@ export const FIRST_REPORT_WEEK_START = '2026-12-02';
 export const WEEKLY_REFORM_STEP = 0.0001;
 
 /**
- * How much a run that is not a scheduled run's first attempt adds per extra
- * step (unscheduledRunSteps), on top of its week's value: a hundred-millionth.
- * Such a run takes 2 to 9,990 of these, always less than a week's step, so
- * it never takes a week's scheduled value, whose stored result would leave
- * that week's scheduled run with no new run.
+ * The extra step every run adds on top of its week's value: a
+ * hundred-millionth. A scheduled run's first attempt takes one
+ * (SCHEDULED_RUN_EXTRA_STEPS); any other run takes 2 to 9,990
+ * (unscheduledRunSteps), always less than a week's step. So no run takes
+ * another's value, whose stored result would leave it with no new run.
  */
-export const UNSCHEDULED_RUN_STEP = 0.00000001;
+export const EXTRA_STEP = 0.00000001;
+
+/**
+ * The extra steps of a scheduled run's first attempt. With none, some weeks
+ * would reach round rates people also run (week 50 gives a UK basic rate of
+ * 0.205 and a US top rate of 0.375), and API v1 would answer their stored
+ * result.
+ */
+export const SCHEDULED_RUN_EXTRA_STEPS = 1;
 
 /** Attempts of one run that get extra steps of their own; later ones share the ninth's. */
 const ATTEMPTS_WITH_OWN_STEPS = 9;
@@ -152,8 +160,8 @@ function roundToHundredMillionths(value: number): number {
 
 /**
  * The reform's value for a run: current law plus one step for each report
- * week, and, for a run other than a scheduled run's first attempt, its
- * extra steps (unscheduledRunSteps).
+ * week, plus its extra steps: those of a run other than a scheduled run's
+ * first attempt (unscheduledRunSteps), or, given null, a scheduled run's.
  */
 export function weeklyReformValue(
   baselineValue: number,
@@ -161,7 +169,7 @@ export function weeklyReformValue(
   extraSteps: number | null
 ): number {
   const weeklyChange = reportWeekNumber(date) * WEEKLY_REFORM_STEP;
-  const extraChange = (extraSteps ?? 0) * UNSCHEDULED_RUN_STEP;
+  const extraChange = (extraSteps ?? SCHEDULED_RUN_EXTRA_STEPS) * EXTRA_STEP;
   return roundToHundredMillionths(baselineValue + weeklyChange + extraChange);
 }
 

@@ -27,9 +27,11 @@ on:
 permissions:
   contents: read
 
-# A run started by hand waits for one under way rather than overlapping it.
+# Runs started by hand wait for one another rather than overlap. Scheduled
+# runs have a group of their own: GitHub cancels a run waiting in a group
+# when another joins it, and a scheduled run must never be cancelled that way.
 concurrency:
-  group: weekly-scheduled-reports
+  group: weekly-scheduled-reports-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
