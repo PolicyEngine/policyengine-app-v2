@@ -107,6 +107,16 @@ const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherPara
 /** The path of a report's runs, as API v2 lists them. */
 const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 
+/**
+ * Opens the page's run history and waits for its list. By then the page has
+ * sent every request listing the report's runs: the history lists them only
+ * once the report has been read, after any look-up of the newest run.
+ */
+async function openRunHistory() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Run history' }));
+  await screen.findByRole('list', { name: 'Run history' });
+}
+
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
 const runListEnvelope = (
   reportId: string,
@@ -160,6 +170,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()])),
     });
 
     // When
@@ -172,7 +184,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_REPORT_RUN_ID)
     );
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    // The one listing of its runs is the run history's: the link looked up no newest run
+    await openRunHistory();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(1);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -280,7 +294,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(2);
+    // Two look-ups of the newest run (refused, then tried again), and the run history's listing
+    await openRunHistory();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(3);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
