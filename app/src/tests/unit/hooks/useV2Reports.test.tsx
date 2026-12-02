@@ -1139,6 +1139,54 @@ describe('useNewestV2ReportRun', () => {
     });
   });
 
+  test('given a first read that finds no report then showing the tab again reads nothing more', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [runsPath]: () => jsonResponse(v2ErrorBody('Report not found'), 404),
+    });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.notFound).toBe(true));
+
+    // When
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current).toMatchObject({ notFound: true, isLoading: false });
+    expect(requestsTo(fetchStub, runsPath)).toHaveLength(1);
+  });
+
+  test('given a read again that fails then showing the tab again keeps the run read first', async () => {
+    // Given: the run read, then a failed read again, then a newer run
+    let answer = () => runList(V2_REPORT_RUN_ID);
+    stubPublicApiFetch({ [runsPath]: () => answer() });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.runId).toBe(V2_REPORT_RUN_ID));
+    // A refused read is not tried again, so the failure is at once.
+    answer = () => jsonResponse(v2ErrorBody('Unprocessable'), 422);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    answer = () => runList(V2_OTHER_REPORT_RUN_ID);
+
+    // When
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current.runId).toBe(V2_REPORT_RUN_ID);
+  });
+
   test('given a first read waiting for the network then it is still loading', async () => {
     // Given
     const queryClient = testQueryClient();
@@ -1151,11 +1199,14 @@ describe('useNewestV2ReportRun', () => {
     });
 
     // Then
-    expect(result.current).toMatchObject({ runId: null, isLoading: true, notFound: false });
-    // The paused read must not resume once the network is back, after the test.
-    unmount();
-    await queryClient.cancelQueries();
-    queryClient.clear();
+    try {
+      expect(result.current).toMatchObject({ runId: null, isLoading: true, notFound: false });
+    } finally {
+      // The paused read must not resume once the network is back, after the test.
+      unmount();
+      await queryClient.cancelQueries();
+      queryClient.clear();
+    }
   });
 
   test('given a country the v2 routes do not serve then the report is not found, and nothing is read', () => {
