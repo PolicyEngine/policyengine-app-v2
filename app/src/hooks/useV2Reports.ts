@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   focusManager,
   useIsMutating,
@@ -7,7 +8,11 @@ import {
   useQueryClient,
   type QueryFunctionContext,
 } from '@tanstack/react-query';
-import { isPublicApiCountryId } from '@/api/publicApi/client';
+import {
+  createPublicApiClient,
+  isPublicApiCountryId,
+  type PublicApiClient,
+} from '@/api/publicApi/client';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
@@ -29,8 +34,10 @@ import {
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
+import { useReportRerun } from '@/contexts/ReportRerunContext';
 import type { PolledBudgetWindow } from '@/hooks/useBudgetWindow';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
+import { useV2SessionCredentials } from '@/libs/auth/useV2UserClient';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { comparisonReports, type V2Comparison } from '@/libs/flagship/comparisonReports';
 
@@ -80,6 +87,18 @@ export const v2ReportQueryKeys = {
   summary: (countryId: string, reportId: string) =>
     ['v2-report-summary', countryId, reportId] as const,
 };
+
+/**
+ * The API v2 client for `/v2/reports` reads, sent as the session's user.
+ * API v2 answers a read without a run ID with the requesting user's
+ * newest recorded run, so a reader keeps seeing their own run rather than
+ * a newer one someone else started; a read that names nobody would get
+ * the newest succeeded run instead.
+ */
+export function useV2ReportClient(): PublicApiClient {
+  const credentials = useV2SessionCredentials();
+  return useMemo(() => createPublicApiClient({ credentials }), [credentials]);
+}
 
 const isMissing = (error: unknown) => isV2ApiError(error, 404);
 /**
@@ -137,13 +156,23 @@ export interface V2ReportData {
 const v2ReportQuery = (
   countryId: string,
   reportId: string,
-  runId: string | null,
-  pollIntervalMs?: number
+  {
+    runId,
+    pollIntervalMs,
+    client,
+  }: {
+    /** The run to read; without one, API v2 picks the run. */
+    runId: string | null;
+    pollIntervalMs?: number;
+    /** Reads as the session's user (useV2ReportClient). */
+    client: PublicApiClient;
+  }
 ) => ({
   queryKey: v2ReportQueryKeys.report(countryId, reportId, runId),
-  queryFn: ({ client, queryKey }: QueryFunctionContext) =>
+  queryFn: ({ client: queryClient, queryKey }: QueryFunctionContext) =>
     fetchV2Report(countryId, reportId, {
-      runId: client.getQueryData<V2ReportItem>(queryKey)?.run?.id ?? runId,
+      runId: queryClient.getQueryData<V2ReportItem>(queryKey)?.run?.id ?? runId,
+      client,
     }),
   refetchInterval: (query: { state: { data?: V2ReportItem } }) => {
     const report = query.state.data;
@@ -173,8 +202,9 @@ export function useV2Report(
   reportId: string | undefined,
   { runId = null, pollIntervalMs }: { runId?: string | null; pollIntervalMs?: number } = {}
 ): V2ReportData {
+  const client = useV2ReportClient();
   const query = useQuery({
-    ...v2ReportQuery(countryId, reportId ?? '', runId, pollIntervalMs),
+    ...v2ReportQuery(countryId, reportId ?? '', { runId, pollIntervalMs, client }),
     enabled: !!reportId,
   });
   const read = query.data;
@@ -203,9 +233,12 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
  * A budget window's report (`windowReportId`, the page's own, at the run
  * the page shows, `runId`), in the response shape the budget-window views
  * read, from the read the page shares. Nothing is read without one.
- * Trying a failed window again submits its own comparison and years
+ * Inside a report page, trying a failed window again is the page's re-run
+ * (ReportRerunContext), by the window's ID, which the page follows until
+ * it switches; for a reader who may not re-run the report, it reads the
+ * window again. Outside one, it submits its own comparison and years
  * again: API v2 finds the same report and, as its run failed, starts a
- * new run, which the page then shows (until it is opened again, at the
+ * new run, which is then read (until the window is opened again, at the
  * run its link or saved report names). An answer naming another report
  * (one whose key changed, say on a dataset another release made the
  * default) is not the page's window, so the failure still shows, as it
@@ -214,11 +247,12 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
  * or could not be read, is read again instead. One submission at a time,
  * from whichever view asks.
  *
- * `isFetching` is true only while trying again, or reading a window
- * nothing has been read of: the views show those as calculating, and a
- * failed window read again while its started years finish (see
- * isV2ReportCalculating) still shows its failure. `isError` holds only
- * while nothing has been read: a window read before keeps what was read.
+ * `isFetching` is true only while trying again (a submission, or the
+ * page's re-run of a failed window), or reading a window nothing has been
+ * read of: the views show those as calculating, and a failed window read
+ * again while its started years finish (see isV2ReportCalculating) still
+ * shows its failure. `isError` holds only while nothing has been read: a
+ * window read before keeps what was read.
  */
 export function useV2BudgetWindow(
   countryId: string,
@@ -226,6 +260,9 @@ export function useV2BudgetWindow(
   { enabled, runId = null }: { enabled: boolean; runId?: string | null }
 ) {
   const queryClient = useQueryClient();
+  const client = useV2ReportClient();
+  // Inside a report page, trying a failed window again is the page's re-run.
+  const reportRerun = useReportRerun();
   const submissionKey = ['v2-budget-window-submission', countryId, windowReportId] as const;
   const submitting = useIsMutating({ mutationKey: submissionKey }) > 0;
   const submission = useMutation({
@@ -235,19 +272,26 @@ export function useV2BudgetWindow(
       submitV2BudgetWindowReport(request),
   });
   const query = useQuery<V2ReportItem, Error, PolledBudgetWindow>({
-    ...v2ReportQuery(countryId, windowReportId ?? '', runId),
+    ...v2ReportQuery(countryId, windowReportId ?? '', { runId, client }),
     enabled: enabled && !!windowReportId,
     select: windowResponse,
   });
   const refetch = async (): Promise<unknown> => {
     const queryKey = v2ReportQueryKeys.report(countryId, windowReportId ?? '', runId);
     const report = queryClient.getQueryData<V2ReportItem>(queryKey);
-    const request =
+    const retryable =
       report?.kind === 'budget_window' &&
       report.status === 'failed' &&
-      describeCalculationError(report.run?.error_message).retryable
-        ? budgetWindowRequest(report)
-        : undefined;
+      describeCalculationError(report.run?.error_message).retryable;
+    if (retryable && reportRerun) {
+      // By the window's ID, recorded for the reader, and followed by the
+      // page until it switches: a refused re-run shows in the page's notice.
+      // A reader who may not re-run it starts nothing.
+      return reportRerun.canRerun
+        ? reportRerun.rerun({ force: false }).catch(() => undefined)
+        : query.refetch();
+    }
+    const request = retryable ? budgetWindowRequest(report) : undefined;
     if (!request) {
       return query.refetch();
     }
@@ -270,7 +314,11 @@ export function useV2BudgetWindow(
   };
   return {
     ...query,
-    isFetching: submitting || (query.isFetching && query.data === undefined),
+    // A failed window shows as calculating while the page's re-run runs it again.
+    isFetching:
+      submitting ||
+      (query.isFetching && query.data === undefined) ||
+      (reportRerun?.state.status === 'running' && query.data?.status === 'error'),
     isError: query.isError && query.data === undefined,
     refetch,
   };

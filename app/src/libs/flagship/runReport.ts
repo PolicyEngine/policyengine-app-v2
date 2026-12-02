@@ -21,6 +21,7 @@ import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -739,6 +740,11 @@ async function runV2FlagshipReport(
   const reportRunId = report.run?.id;
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
+  }
+  // A saved report moved onto this run shows it: its page drops the
+  // re-run it kept, by the saved report it was kept for.
+  if (savedReportId) {
+    sessionPageReruns.forget(savedReportId);
   }
 
   const meta: FlagshipReportMeta = {

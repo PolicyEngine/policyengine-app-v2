@@ -7,6 +7,7 @@ import {
 } from '@/api/flagshipReportStore';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -712,6 +713,25 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
       apiReportId: null,
     });
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
+  });
+
+  test('given a saved report moved onto a new run whose page kept a failed re-run then the page drops it', async () => {
+    // Given: the saved report's page kept a re-run that failed
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
+    const saved = await browserStore.create(savedFields);
+    sessionPageReruns.set(saved.id, {
+      kind: 'failed',
+      message: 'The worker was lost.',
+      force: false,
+    });
+    stubRunRoutes();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, savedReportId: saved.id, v2: v2Context() });
+
+    // Then
+    expect(sessionPageReruns.get(saved.id)).toBeUndefined();
   });
 
   test('given a browser record to move then it keeps the run API v2 started, which its page path names', async () => {
