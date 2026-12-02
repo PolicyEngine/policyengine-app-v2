@@ -182,6 +182,25 @@ describe("parseRunTimesSummary", () => {
     expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
   });
 
+  test("given a week listed twice then the file is refused", () => {
+    // Given
+    const file = summaryFile();
+    const weekRow = file.rows.find((summaryRow) => summaryRow.view === "week");
+    file.rows.push({ ...weekRow, period_end: "2026-11-30" });
+
+    // Then
+    expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
+  });
+
+  test("given a date that doesn't exist then the file is refused", () => {
+    // Given
+    const file = summaryFile();
+    file.rows[0] = { ...file.rows[0], period_end: "2026-13-01" };
+
+    // Then
+    expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
+  });
+
   test("given no rows then the data's end is unknown", () => {
     // When
     const summary = parseRunTimesSummary({

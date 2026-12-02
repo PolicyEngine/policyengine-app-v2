@@ -284,7 +284,19 @@ describe("Run times page", () => {
     ).toBeInTheDocument();
   });
 
-  test("given a view with no periods then each row says it has no runs yet", async () => {
+  test("given the page then it reads the summary from the run-times route", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    await screen.findByRole("tablist", { name: "View" });
+
+    // Then
+    expect(fetch).toHaveBeenCalledWith("/api/run-times");
+  });
+
+  test("given a view with no periods then each row says nothing is recorded for it yet", async () => {
     // Given
     const summary = runTimesSummary();
     stubFetch({
@@ -301,7 +313,9 @@ describe("Run times page", () => {
     );
 
     // Then
-    expect(await screen.findAllByText("No runs yet.")).toHaveLength(6);
+    expect(
+      await screen.findAllByText("No .py version recorded yet."),
+    ).toHaveLength(6);
   });
 
   test("given an error answer that is not JSON then its status is shown", async () => {
