@@ -210,7 +210,8 @@ describe('submitApiV1WeeklyReport', () => {
       writes: reportWrites.map((request) => ({
         id: request.body.id,
         status: request.body.status,
-        output: request.body.output,
+        // The app sends the output as JSON text (convertReportOutputToJson).
+        output: request.body.output && JSON.parse(request.body.output),
       })),
       outcomes: outcomes.map(({ api, run, status }) => ({ api, run, status })),
     }).toEqual({

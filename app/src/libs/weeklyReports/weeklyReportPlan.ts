@@ -1,40 +1,142 @@
 import type { ValuesList } from '@/types/subIngredients/valueInterval';
 
-/** A report the weekly scheduled job submits. Placeholder until the job is built. */
+/**
+ * The reports the weekly scheduled job submits
+ * (`.github/workflows/weekly-scheduled-reports.yml`), so the developer
+ * tools' Run times page has at least one new run for each of its rows every
+ * week, even when no one submits that kind of report.
+ *
+ * Each week's reform changes one income tax rate a little more than the
+ * week before: API v1 reuses a policy with the same values and answers
+ * stored results for the same reform, baseline, region, year and versions,
+ * so an unchanged reform would start no run.
+ */
 export interface WeeklyReportDefinition {
+  /** The name the workflow's matrix gives the job (`WEEKLY_REPORT_ID`). */
   id: string;
   countryId: 'uk' | 'us';
+  /** The population as both APIs name it; null for the whole country. */
   region: string | null;
+  /** The report's name: API v2's label, and the app's title on API v1. */
   title: string;
+  /** The rate the reform changes. */
   parameterPath: string;
+  /**
+   * Whether the report page also starts a local-area breakdown, as it does
+   * for a UK-wide report (`UKLocalAreaAutoStart`).
+   */
   withLocalAreas: boolean;
 }
 
-export const WEEKLY_REPORTS: readonly WeeklyReportDefinition[] = [];
+const UK_BASIC_RATE = 'gov.hmrc.income_tax.rates.uk[0].rate';
+const US_TOP_RATE = 'gov.irs.income.bracket.rates.7';
 
-export function findWeeklyReport(_reportName: string): WeeklyReportDefinition {
-  return {
-    id: '',
+export const WEEKLY_REPORTS: readonly WeeklyReportDefinition[] = [
+  {
+    id: 'uk',
     countryId: 'uk',
     region: null,
-    title: '',
-    parameterPath: '',
+    title: 'Weekly scheduled report: UK',
+    parameterPath: UK_BASIC_RATE,
+    withLocalAreas: true,
+  },
+  {
+    id: 'us',
+    countryId: 'us',
+    region: null,
+    title: 'Weekly scheduled report: US',
+    parameterPath: US_TOP_RATE,
     withLocalAreas: false,
-  };
+  },
+  {
+    id: 'california',
+    countryId: 'us',
+    region: 'state/ca',
+    title: 'Weekly scheduled report: California',
+    parameterPath: US_TOP_RATE,
+    withLocalAreas: false,
+  },
+  {
+    id: 'utah',
+    countryId: 'us',
+    region: 'state/ut',
+    title: 'Weekly scheduled report: Utah',
+    parameterPath: US_TOP_RATE,
+    withLocalAreas: false,
+  },
+  {
+    id: 'rhode-island',
+    countryId: 'us',
+    region: 'state/ri',
+    title: 'Weekly scheduled report: Rhode Island',
+    parameterPath: US_TOP_RATE,
+    withLocalAreas: false,
+  },
+];
+
+/** The weekly report with this name; an unknown name throws, naming the known ones. */
+export function findWeeklyReport(reportName: string): WeeklyReportDefinition {
+  const definition = WEEKLY_REPORTS.find((candidate) => candidate.id === reportName);
+  if (!definition) {
+    const knownNames = WEEKLY_REPORTS.map((candidate) => candidate.id).join(', ');
+    throw new Error(`Unknown weekly report "${reportName}". Known reports: ${knownNames}.`);
+  }
+  return definition;
 }
 
-export function reportWeekNumber(_date: Date): number {
-  return 0;
+/** The Monday (UTC) of the first week the job runs in: week 1. */
+export const FIRST_REPORT_WEEK_START = '2026-11-30';
+
+/** How much each week's reform adds to the rate: 0.01 percentage points. */
+export const WEEKLY_REFORM_STEP = 0.0001;
+
+/**
+ * How much a manual run adds per step of its run number, on top of its
+ * week's value: a hundredth of a week's step, so 1 to 99 of these never add
+ * up to a week's step, and a manual run never takes its week's value (whose
+ * stored result would leave that week's scheduled run with no new run).
+ */
+export const MANUAL_RUN_STEP = 0.000001;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
+
+/** The report week a date falls in: 1 from Monday 30 November 2026 (UTC), 2 the week after. */
+export function reportWeekNumber(date: Date): number {
+  const firstWeekStart = Date.parse(`${FIRST_REPORT_WEEK_START}T00:00:00Z`);
+  if (date.getTime() < firstWeekStart) {
+    throw new Error(`The weekly reports start in the week of ${FIRST_REPORT_WEEK_START}`);
+  }
+  return Math.floor((date.getTime() - firstWeekStart) / WEEK_MS) + 1;
 }
 
+/** A value rounded to the millionth, so equal steps give equal values. */
+function roundToMillionths(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+/**
+ * The reform's value for a run: current law plus one step for each report
+ * week, and, for a manual run, 1 to 99 smaller steps from its run number.
+ */
 export function weeklyReformValue(
   baselineValue: number,
-  _date: Date,
-  _manualRunNumber: number | null
+  date: Date,
+  manualRunNumber: number | null
 ): number {
-  return baselineValue;
+  const weeklySteps = reportWeekNumber(date) * WEEKLY_REFORM_STEP;
+  const manualSteps = manualRunNumber === null ? 0 : ((manualRunNumber % 99) + 1) * MANUAL_RUN_STEP;
+  return roundToMillionths(baselineValue + weeklySteps + manualSteps);
 }
 
-export function valueInForceOn(_values: ValuesList, _date: string): number {
-  return Number.NaN;
+/** The number in force on an ISO date: the latest dated value starting on or before it. */
+export function valueInForceOn(values: ValuesList, date: string): number {
+  const startDates = Object.keys(values)
+    .filter((startDate) => startDate <= date)
+    .sort();
+  const value = startDates.length > 0 ? values[startDates[startDates.length - 1]] : undefined;
+  if (typeof value !== 'number') {
+    throw new Error(`No numeric value is in force on ${date}`);
+  }
+  return value;
 }

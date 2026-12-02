@@ -1,0 +1,116 @@
+name: Weekly scheduled reports
+
+# Each Sunday, submits new UK, US nationwide, California, Utah and Rhode
+# Island reports through API v1 as the app does (through
+# app.policyengine.org's route), and the same reports through API v2's
+# report routes, so the developer tools' Run times page gets at least one
+# new run for each of its rows every week. It finishes before the early
+# Monday copy of production run records into BigQuery.
+#
+# Every run, a manual one included, writes new policies, simulations and
+# reports to production and starts production runs. Start it by hand only
+# with the go-ahead of whoever looks after the run-time tracker. A manual
+# run's reform uses a value no scheduled run uses
+# (app/src/libs/weeklyReports/weeklyReportPlan.ts).
+#
+# API v1's jobs need no secret. API v2's jobs use the job's own Auth0
+# server client, from the four WEEKLY_REPORTS_AUTH0_* secrets; the Public
+# API accepts its tokens once its client ID is on the production
+# deployment's PUBLIC_API_SERVER_CLIENT_IDS.
+
+on:
+  schedule:
+    - cron: "17 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run started by hand waits for one under way rather than overlapping it.
+concurrency:
+  group: weekly-scheduled-reports
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    name: Submit ${{ matrix.report }} through API ${{ matrix.api }}
+    if: github.repository == 'PolicyEngine/policyengine-app-v2'
+    runs-on: ubuntu-latest
+    # Each run is followed for at most 30 minutes (WEEKLY_RUN_TIME_LIMIT_MS);
+    # this leaves room for the install.
+    timeout-minutes: 45
+    strategy:
+      # Each report's failure shows on its own.
+      fail-fast: false
+      matrix:
+        # The names in app/src/libs/weeklyReports/weeklyReportPlan.ts.
+        report: [uk, us, california, utah, rhode-island]
+        api: [v1, v2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Like the app-zone shell audit, this connects to production sites over
+      # HTTPS, so it uses a Node 24 release without the compromised eMudhra
+      # (emSign) CAs. check-latest skips the runner's cached 24.x, which can
+      # be older than 24.22.1, the first 24.x release without them.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          check-latest: true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2.21"
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Submit the report and follow its runs
+        working-directory: ./app
+        env:
+          WEEKLY_REPORT_ID: ${{ matrix.report }}
+          WEEKLY_REPORT_API: ${{ matrix.api }}
+          WEEKLY_REPORT_MANUAL_RUN_NUMBER: ${{ github.event_name == 'workflow_dispatch' && github.run_number || '' }}
+          # Only API v2's jobs receive the server credential.
+          POLICYENGINE_API_AUTH0_DOMAIN: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_DOMAIN || '' }}
+          POLICYENGINE_API_AUTH0_AUDIENCE: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_AUDIENCE || '' }}
+          POLICYENGINE_API_AUTH0_CLIENT_ID: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_CLIENT_ID || '' }}
+          POLICYENGINE_API_AUTH0_CLIENT_SECRET: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_CLIENT_SECRET || '' }}
+        run: bun run weekly-report
+
+  report:
+    name: File, bump or close the failure issue
+    needs: submit
+    if: always() && github.event_name == 'schedule' && github.repository == 'PolicyEngine/policyengine-app-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Update the issue for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.submit.result }}
+        run: |
+          title="Weekly scheduled reports are failing"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ "$RESULT" = "success" ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+                --comment "Passing again: $run_url"
+            fi
+          elif [ "$RESULT" != "failure" ] && [ "$RESULT" != "cancelled" ]; then
+            echo "The submit jobs ended $RESULT; leaving the issue as it is."
+          elif [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+              --body "Still failing: $run_url"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "A weekly scheduled report failed or did not finish: $run_url
+
+          Each job's summary names its report, the API it went through, the records it created and the error. A failed run counts in the developer tools' Run times page as a failed run, and a report that did not run leaves its row without this week's run. The job is .github/workflows/weekly-scheduled-reports.yml; its code is app/src/libs/weeklyReports and app/scripts/submit-weekly-report.ts."
+          fi

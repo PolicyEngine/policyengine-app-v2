@@ -10,6 +10,7 @@
     "public-api:generate": "tsx scripts/public-api-client.ts generate",
     "public-api:check": "tsx scripts/public-api-client.ts check",
     "public-api:refresh": "tsx scripts/public-api-client.ts refresh",
+    "weekly-report": "vite-node scripts/submit-weekly-report.ts",
     "typecheck": "tsc --noEmit",
     "lint": "bun run eslint && bun run stylelint",
     "eslint": "eslint . --cache --max-warnings 0",
