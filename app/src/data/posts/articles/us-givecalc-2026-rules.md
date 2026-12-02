@@ -1,5 +1,7 @@
 Congress changed three federal tax rules that affect charitable gifts from the 2026 tax year on, so the new rules cover what you give by December 31. It enacted them in sections 70424, 70425 and 70111 of the [One Big Beautiful Bill Act](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) (Public Law 119-21), which President Trump signed on July 4, 2025. [GiveCalc](https://givecalc.org), our free calculator, applies all three, along with state income taxes, and shows what a gift costs you after tax.
 
+<div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://givecalc.org">Try GiveCalc →</a></div>
+
 Each household below lives in Texas, which has no state income tax, so the table shows federal income tax only. Open the links to see the 2026 GiveCalc calculations.
 
 | Household | Gift | Tax saved, 2025 | Tax saved, 2026 |
@@ -32,6 +34,8 @@ For a 2026 gift, GiveCalc also compares giving it in each of 2026 and 2027 with 
 ## What GiveCalc counts
 
 GiveCalc runs PolicyEngine's open-source model of your household twice, with and without the gift, and reports how much the gift lowers your taxes, net of any change in benefits. It counts federal income tax, your state's income tax as PolicyEngine models it, and some local income taxes, such as New York City's. GiveCalc models cash gifts; it leaves out gifts of shares or property, and state tax credits that depend on which charity you choose. For Texas itemizers, GiveCalc estimates the state sales tax deduction from the IRS tables and counts no local sales tax.
+
+<center><iframe width="560" height="315" src="https://www.youtube.com/embed/zHXum_L1vIk" frameborder="0" allowfullscreen></iframe></center>
 
 [Try GiveCalc](https://givecalc.org) with your own household, or read its [code](https://github.com/PolicyEngine/givecalc).
 
