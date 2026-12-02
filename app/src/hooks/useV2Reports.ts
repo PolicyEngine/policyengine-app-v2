@@ -344,6 +344,11 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
    * yet.
    */
   queued: boolean;
+  /**
+   * The year read as an economy report under the window's ID, once read:
+   * the Local areas tab finds or creates the year's local-area report from it.
+   */
+  report: V2EconomyReportItem | undefined;
 }
 
 /**
@@ -414,6 +419,7 @@ export function useV2WindowYearEconomies({
           readError,
           queued,
           retry: () => (unread ? query.refetch() : retryWindow()),
+          report: query.data,
         },
       ];
     })
