@@ -276,7 +276,7 @@ export interface paths {
     put?: never;
     /**
      * Save a report for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Names a detailed-save report (report_id), which must be stored in the country (404 otherwise), or a v1 report output (legacy_report_id), checked in the v1 database; naming both is refused with 400, since v1 report numbers are not connected to detailed-save reports. A request naming a detailed-save report must give that report's budget window as budget_window_years, or null for a report without a window of two or more years; otherwise it is refused with 400. An optional user_policy_id must name the same user's saved policy in the same country.
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Names a detailed-save report (report_id), which must be stored in the country (404 otherwise), or a v1 report output (legacy_report_id), checked in the v1 database; naming both is refused with 400, since v1 report numbers are not connected to detailed-save reports. A request naming a detailed-save report must give that report's budget window as budget_window_years, or null for a report without a window of two or more years; otherwise it is refused with 400. An optional user_policy_id must name the same user's saved policy in the same country. A saved report naming a detailed-save report answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null, whatever the request sends; one naming only a v1 report output keeps the value sent.
      */
     post: operations['create_user_report_v2_user_reports_post'];
     delete?: never;
@@ -300,7 +300,10 @@ export interface paths {
     delete: operations['delete_user_report_route_v2_user_reports__association_id__delete'];
     options?: never;
     head?: never;
-    /** Update or repoint one of the current user's saved reports */
+    /**
+     * Update or repoint one of the current user's saved reports
+     * @description Updates the fields sent. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null.
+     */
     patch: operations['patch_user_report_route_v2_user_reports__association_id__patch'];
     trace?: never;
   };
@@ -562,14 +565,14 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List chosen reports
-     * @description Lists the country's reports among the report_id values (at most 25), in the order named and once each, with their newest runs, and each budget window's years, but without results, read in two queries. Unknown reports and other countries' are left out.
+     * List chosen reports, or find reports by their dataset-independent key
+     * @description Lists the country's reports among the report_id values (at most 25), in the order named and once each, each with the run a read of it without run_id answers, and each budget window's years, but without results. With a user credential, each report's label and description are that user's saved report's, and a report the user asked to run shows the run of their newest request; without one, the label is null. Unknown reports and other countries' are left out. With dataset_independent_key in place of report_id, lists the same way the country's reports whose dataset_independent_key it is, newest created first, at most the 25 created last: reports that differ only in their dataset, such as a national report and its local-area report (data_source local_area_dataset), and the same reports on another data release. Give one of the two, never both.
      */
     get: operations['list_reports_v2_reports_get'];
     put?: never;
     /**
      * Create an economy report, a household report or a budget window
-     * @description Checks that the country has economy reports and stores each named policy, and that the running catalog version has every parameter those policies set, then has the simulation service create the report, its two simulations and their runs on its default worker's PolicyEngine.py version, and start the run. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. Answers the report as stored, with its pending run; read it again to follow the run. A created report that cannot be read back answers 502 with its report_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
+     * @description Checks that the country has economy reports and stores each named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the report, its two simulations and their runs on its default worker's PolicyEngine.py version, and start the run. With data_source local_area_dataset, an economy report calculates on the dataset the catalog version gives local areas, and its result also has each constituency's and local authority's impact and the codes of those withheld; the simulation service takes it for uk and its four nations only, on a release that gives local areas a dataset of their own, and the Public API answers its refusal with 422. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report's two simulation runs that has none, or whose newest one failed, and joins one under way. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and creates nothing. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. label and description are optional and stored nowhere: a report's name and description are each user's saved report's (/v2/user-reports). Answers the report as stored, with the run the simulation service named: its new pending run, or, once the simulation service finds reports and runs by key, the existing run the request joined, which needn't be the newest. Read it again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger initial), or each year's report run of a budget window's run; without one, nothing is recorded. A created report that cannot be read back answers 502 with its report_id and run_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
      */
     post: operations['create_report_v2_reports_post'];
     delete?: never;
@@ -587,7 +590,7 @@ export interface paths {
     };
     /**
      * Read a report
-     * @description Returns the report, its newest run whatever its status and versions, the versions the Public API runs now, and, once the newest run has succeeded, its result. An economy report's run is one report run and its result today's economy result. A household report's result is each simulation's calculated household, as /v2/household-calculations answers one, and a failed run gives each side's error. A budget window's run is a budget-window run with a report run per year, and its result today's budget-window format: each year's budget figures and their totals. A report with no run, such as one migrated from v1, answers its definition with no result; reading starts no run.
+     * @description Returns the report as the requesting user sees it: its run named by run_id (404 when it is not one of the report's runs); without run_id, the run of the user's newest request for one, else its newest succeeded run that wasn't forced, else its newest run that wasn't forced, on whatever versions (a forced run is never the default, and a newer run someone else started is listed by GET /v2/reports/{report_id}/runs, not shown in its place); the versions the Public API runs now; and, once that run has succeeded, its result. Its label and description are the requesting user's saved report's name and description, null without a user credential or a saved report. An economy report's run is one report run and its result today's economy result; its cliffs say how far the cliff calculations of the run's two simulation runs have got, whatever the run's status, and the result's cliff_impact holds them once both have succeeded. A household report's result is each simulation's calculated household, as /v2/household-calculations answers one, and a failed run gives each side's error. A budget window's run is a budget-window run with a report run per year, and its result today's budget-window format: each year's budget figures and their totals. A report with no run, such as one migrated from v1, answers its definition with no result; reading starts no run.
      */
     get: operations['get_report_v2_reports__report_id__get'];
     put?: never;
@@ -613,7 +616,7 @@ export interface paths {
     put?: never;
     /**
      * Run a report again
-     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on its default worker's PolicyEngine.py version, and start it. Every earlier run is kept. Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, whose newest run is then the new one, since no other run starts while it is pending or running: a report with a run pending or running answers 409 naming that run. Read the report again to follow the run.
+     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on its default worker's PolicyEngine.py version, and start it, or join the run already pending, running or succeeded on those versions, once the simulation service finds runs by key. Every earlier run is kept. Only an admin user may send force (401 without a user credential, 403 below admin, before anything is asked). Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report run's simulation runs that has none, or whose newest one failed, and the answer's cliffs says how far they have got. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and starts no run. A household report or budget window asking for cliffs answers 422 before anything is asked. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, with the run the simulation service named (a budget window's budget-window run), which needn't be its newest. A simulation service that refuses because a run is pending or running answers 409 naming that run. Read the report again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger manual), or each year's report run of a budget window's run; without one, nothing is recorded.
      */
     post: operations['rerun_report_v2_reports__report_id__runs_post'];
     delete?: never;
@@ -1349,9 +1352,15 @@ export interface components {
        * @enum {string}
        */
       kind: 'budget_window';
-      /** Label */
-      label: string;
-      /** Description */
+      /**
+       * Label
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
+      label?: string | null;
+      /**
+       * Description
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
       description?: string | null;
       /**
        * Year
@@ -1360,8 +1369,6 @@ export interface components {
       year: number;
       /** Region Code */
       region_code: string;
-      /** Dataset Name */
-      dataset_name?: string | null;
       baseline: components['schemas']['PolicyChoice'];
       reform: components['schemas']['PolicyChoice'];
       /** Spm */
@@ -1380,11 +1387,11 @@ export interface components {
     };
     /**
      * BudgetWindowReportItem
-     * @description A budget window with its newest run's result.
+     * @description A budget window with its run's result.
      *
      *     ``result`` is the budget-window result, in the format the app reads
      *     today: each year's budget figures, in year order, and their totals. It is
-     *     there once the newest run has succeeded, and null otherwise.
+     *     there once the run read has succeeded, and null otherwise.
      */
     BudgetWindowReportItem: {
       /**
@@ -1403,6 +1410,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       /** Budget Window Size */
@@ -1438,12 +1447,14 @@ export interface components {
      *     The window is ``budget_window_size`` years from ``year``, in the region
      *     and dataset named. ``baseline_simulation`` and ``reform_simulation`` are
      *     the first year's; each year's run names that year's own simulation runs.
-     *     ``status`` is the newest run's, or ``not_run`` for a
-     *     report with no run. ``run`` is the newest budget-window run, whatever its
-     *     status and versions, with its years; ``current_versions`` are the
-     *     versions the Public API runs now, so a newest run on other versions is
-     *     out of date. ``options`` are the options the report was created with.
-     *     ``label`` is null for a shared report, which records no one caller's label.
+     *     ``run`` is the budget-window run the read answers, chosen as for an
+     *     economy report (a recalculated window run is a forced one), with its
+     *     years; ``status`` is that run's, or ``not_run`` without one.
+     *     ``current_versions`` are the versions the Public API runs now, so a run
+     *     on other versions is out of date. ``options`` are the options the report
+     *     was created with. ``label`` and ``description`` are the requesting user's
+     *     saved report's, null otherwise. ``dataset_independent_key`` is as
+     *     ``ReportDefinitionItem`` describes it.
      */
     BudgetWindowReportSummaryItem: {
       /**
@@ -1462,6 +1473,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       /** Budget Window Size */
@@ -1519,9 +1532,7 @@ export interface components {
      *
      *     ``status`` is ``pending`` until a year starts running, ``running`` while
      *     its years run, ``failed`` once a year has failed, with ``error_message``
-     *     saying which, and ``succeeded`` once every year has. ``trigger`` is
-     *     ``initial`` for the run the report's creation started (null for a shared
-     *     run, which records no one request's trigger), and ``recalculate`` says
+     *     saying which, and ``succeeded`` once every year has. ``recalculate`` says
      *     whether its years calculate their simulations again rather than reusing
      *     successful runs.
      *     ``country_package_version`` and ``policyengine_version`` are the versions
@@ -1538,8 +1549,6 @@ export interface components {
        * @enum {string}
        */
       status: 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Trigger */
-      trigger: ('initial' | 'manual' | 'system') | null;
       /** Recalculate */
       recalculate: boolean;
       /** Country Package Version */
@@ -1625,8 +1634,6 @@ export interface components {
        * @enum {string}
        */
       status: 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Trigger */
-      trigger: ('initial' | 'manual' | 'system') | null;
       /** Country Package Version */
       country_package_version: string;
       /** Policyengine Version */
@@ -1675,6 +1682,25 @@ export interface components {
       households: number;
       /** Baseline Net Income */
       baseline_net_income: number;
+    };
+    /**
+     * CliffCalculationItem
+     * @description How far one side's cliff calculation of its simulation run has got.
+     *
+     *     ``status`` is ``not_calculated`` while the simulation run has no cliff
+     *     calculation, ``pending`` or ``running`` while one is under way,
+     *     ``succeeded`` once it has its result, and ``failed`` once its newest
+     *     calculation failed and none is under way; ``error_message`` then says
+     *     why, and is null otherwise.
+     */
+    CliffCalculationItem: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
+      /** Error Message */
+      error_message: string | null;
     };
     /**
      * CliffImpact
@@ -1796,8 +1822,10 @@ export interface components {
      * CreatedReportUnreadableResponse
      * @description The 502 answer when the created report cannot be read back.
      *
-     *     The simulation service created ``report_id``, so the caller reads it
-     *     with ``GET /v2/reports/{report_id}`` rather than submitting it again.
+     *     The simulation service created ``report_id`` with the run ``run_id`` (a
+     *     report run, or a budget window's budget-window run), so the caller reads
+     *     it with ``GET /v2/reports/{report_id}?run_id={run_id}`` rather than
+     *     submitting it again.
      */
     CreatedReportUnreadableResponse: {
       /**
@@ -1813,6 +1841,11 @@ export interface components {
        * Format: uuid
        */
       report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
     };
     /**
      * CreatedSimulationUnreadableResponse
@@ -1885,9 +1918,15 @@ export interface components {
        * @enum {string}
        */
       kind: 'economy';
-      /** Label */
-      label: string;
-      /** Description */
+      /**
+       * Label
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
+      label?: string | null;
+      /**
+       * Description
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
       description?: string | null;
       /**
        * Year
@@ -1896,8 +1935,6 @@ export interface components {
       year: number;
       /** Region Code */
       region_code: string;
-      /** Dataset Name */
-      dataset_name?: string | null;
       baseline: components['schemas']['PolicyChoice'];
       reform: components['schemas']['PolicyChoice'];
       /** Spm */
@@ -1907,6 +1944,11 @@ export interface components {
        * @default false
        */
       include_cliffs: boolean;
+      /**
+       * Data Source
+       * @constant
+       */
+      data_source?: 'local_area_dataset';
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -1926,8 +1968,16 @@ export interface components {
      *     keys), or null. ``wealth_decile`` and ``intra_wealth_decile`` are UK-only;
      *     ``poverty_by_race`` and ``congressional_district_impact`` US-only; the
      *     constituency and local-authority impacts are UK-only and null when the
-     *     run did not compute them. ``labor_supply_response`` and ``cliff_impact``
-     *     are null when the run did not compute them.
+     *     run did not compute them; a local-area report's run computes both, so a
+     *     level whose every area was withheld is empty. ``constituency_withheld_codes``
+     *     and ``local_authority_withheld_codes`` are a local-area report's sorted
+     *     codes of the areas each level withheld, empty when it withheld none; for
+     *     every other report they are null and left out of the JSON, as the
+     *     simulation service leaves them out. ``labor_supply_response`` is null
+     *     when the run did not compute it, and ``cliff_impact`` until both
+     *     simulation runs' cliff calculations have succeeded: a run's cliffs are
+     *     calculated apart from it, and the report's ``cliffs`` says how far they
+     *     have got.
      */
     EconomyResult: {
       spm_provenance: components['schemas']['SPMComparisonProvenance'] | null;
@@ -1954,6 +2004,10 @@ export interface components {
       /** Local Authority Impact */
       local_authority_impact: components['schemas']['LocalAuthorityImpact'][] | null;
       congressional_district_impact: components['schemas']['CongressionalDistrictImpacts'] | null;
+      /** Constituency Withheld Codes */
+      constituency_withheld_codes?: string[] | null;
+      /** Local Authority Withheld Codes */
+      local_authority_withheld_codes?: string[] | null;
       cliff_impact: components['schemas']['CliffImpact'] | null;
     };
     FiniteJsonValue:
@@ -2386,11 +2440,17 @@ export interface components {
     };
     /**
      * HouseholdPolicyChoice
-     * @description A household simulation's stored policy; none means current law.
+     * @description A household simulation's stored policy and dynamic; neither means current law.
+     *
+     *     No policy is current law, and no dynamic no model assumptions beyond the
+     *     model's defaults. The simulation service applies the dynamic's values
+     *     with the policy's, and refuses a parameter both set.
      */
     HouseholdPolicyChoice: {
       /** Policy Id */
       policy_id?: string | null;
+      /** Dynamic Id */
+      dynamic_id?: string | null;
     };
     /**
      * HouseholdReportCreateRequest
@@ -2407,9 +2467,15 @@ export interface components {
        * @enum {string}
        */
       kind: 'household';
-      /** Label */
-      label: string;
-      /** Description */
+      /**
+       * Label
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
+      label?: string | null;
+      /**
+       * Description
+       * @description Optional, and stored nowhere: a report's label and description are the name and description of each user's saved report (/v2/user-reports).
+       */
       description?: string | null;
       /**
        * Household Id
@@ -2441,9 +2507,9 @@ export interface components {
     };
     /**
      * HouseholdReportItem
-     * @description A household report with its newest run's outcome.
+     * @description A household report with its run's outcome.
      *
-     *     ``result`` holds the calculated households once the newest run has
+     *     ``result`` holds the calculated households once the run read has
      *     succeeded, and ``failure`` each side's error once it has failed; each is
      *     null otherwise.
      */
@@ -2459,6 +2525,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       baseline_simulation: components['schemas']['ReportSimulationItem'] | null;
@@ -2532,9 +2600,9 @@ export interface components {
      *
      *     Both simulations calculate the household ``household_id`` in its default
      *     year, ``year``; ``reform_simulation`` is null for a report of the
-     *     baseline alone. ``status`` is the newest run's, or ``not_run`` for a
-     *     report with no run. ``run`` is the newest run, whatever its status and
-     *     versions, naming each simulation's run.
+     *     baseline alone. ``run`` is the run the read answers, chosen as for an
+     *     economy report, naming each simulation's run; ``status`` is that run's,
+     *     or ``not_run`` without one.
      */
     HouseholdReportSummaryItem: {
       /**
@@ -2548,6 +2616,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       baseline_simulation: components['schemas']['ReportSimulationItem'] | null;
@@ -4332,6 +4402,33 @@ export interface components {
       relative_error?: number | null;
     };
     /**
+     * ReportCliffsItem
+     * @description How far the cliff calculations of the run read's two simulation runs have got.
+     *
+     *     A simulation run's cliffs are calculated apart from it, once, when a
+     *     create or re-run asks with ``include_cliffs``, and every report naming
+     *     the run shares them. ``status`` is ``succeeded`` once both sides are;
+     *     otherwise ``failed`` when either side is, else ``not_calculated`` when
+     *     either side is, else ``running`` when either side is, else ``pending``.
+     *     Running the report again with ``include_cliffs`` on the current versions
+     *     starts a new calculation for each side that is ``not_calculated`` or
+     *     ``failed``, and joins one under way; a run on older versions is not run
+     *     again, so its re-run answers another run, with that run's ``cliffs``. A
+     *     report naming one simulation run on both sides gives its calculation for
+     *     each. A simulation service that doesn't calculate cliffs per simulation
+     *     run starts none, so a side with no calculation stays ``not_calculated``,
+     *     and it refuses ``include_cliffs: true`` with 422.
+     */
+    ReportCliffsItem: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
+      baseline: components['schemas']['CliffCalculationItem'];
+      reform: components['schemas']['CliffCalculationItem'];
+    };
+    /**
      * ReportDetailResponse
      * @description Success response holding one report.
      */
@@ -4359,10 +4456,14 @@ export interface components {
     };
     /**
      * ReportItem
-     * @description An economy report with its newest run's result.
+     * @description An economy report with its run's result.
      *
      *     ``result`` is the single-year economy result, in the format the app reads
-     *     today, once the newest run has succeeded, and null otherwise.
+     *     today, once the run read has succeeded, and null otherwise. Its
+     *     ``cliff_impact`` is the two simulation runs' cliff results once ``cliffs``
+     *     is ``succeeded``, and null otherwise. ``cliffs`` says how far their cliff
+     *     calculations have got, whatever the run's status, and is null for a
+     *     report with no run.
      */
     ReportItem: {
       /**
@@ -4376,6 +4477,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       baseline_simulation: components['schemas']['ReportSimulationItem'] | null;
@@ -4399,6 +4502,8 @@ export interface components {
       region_code: string | null;
       /** Dataset Name */
       dataset_name: string | null;
+      /** Data Source */
+      data_source: 'local_area_dataset' | null;
       /**
        * Status
        * @enum {string}
@@ -4406,6 +4511,7 @@ export interface components {
       status: 'not_run' | 'pending' | 'running' | 'succeeded' | 'failed';
       run: components['schemas']['ReportRunItem'] | null;
       result: components['schemas']['EconomyResult'] | null;
+      cliffs: components['schemas']['ReportCliffsItem'] | null;
     };
     /**
      * ReportListResponse
@@ -4424,7 +4530,10 @@ export interface components {
     };
     /**
      * ReportListResult
-     * @description The listed reports in ``items``, in the order named, without results.
+     * @description The listed reports in ``items``, without results.
+     *
+     *     Reports chosen by ``report_id`` are in the order named; reports found by
+     *     ``dataset_independent_key`` are newest created first.
      */
     ReportListResult: {
       /** Items */
@@ -4554,7 +4663,14 @@ export interface components {
      *     Without ``force`` (``{}``), each side reuses a run of its own simulation
      *     that succeeded on those versions; with it, both simulations are
      *     calculated again. A household report's sides are always calculated
-     *     again. The new run is kept beside every earlier one.
+     *     again. The new run is kept beside every earlier one. ``include_cliffs``
+     *     also starts a cliff calculation for each of the run's two simulation
+     *     runs that has none, or whose newest one failed, and joins one under way;
+     *     the report's ``cliffs`` then says how far they have got. Only an
+     *     economy report has cliffs: a household report or budget window asking
+     *     for them is refused with 422. A simulation service that doesn't
+     *     calculate cliffs per simulation run refuses ``include_cliffs: true`` with
+     *     422 and starts no run.
      */
     ReportRerunRequest: {
       /**
@@ -4562,16 +4678,18 @@ export interface components {
        * @default false
        */
       force: boolean;
+      /**
+       * Include Cliffs
+       * @default false
+       */
+      include_cliffs: boolean;
     };
     /**
      * ReportRunItem
      * @description One calculation of a report, on one country package and .py version.
      *
      *     ``status`` is ``pending``, ``running``, ``succeeded`` or ``failed``, and
-     *     ``error_message`` says why a failed run failed. ``trigger`` is
-     *     ``initial`` for the run the report's creation started, and null for a run
-     *     the simulation service shares between requests, which records no one
-     *     request's trigger.
+     *     ``error_message`` says why a failed run failed.
      */
     ReportRunItem: {
       /**
@@ -4584,8 +4702,6 @@ export interface components {
        * @enum {string}
        */
       status: 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Trigger */
-      trigger: ('initial' | 'manual' | 'system') | null;
       /** Country Package Version */
       country_package_version: string;
       /** Policyengine Version */
@@ -4653,6 +4769,36 @@ export interface components {
       current_versions: components['schemas']['PackageVersionsItem'];
     };
     /**
+     * ReportRunNotRecordedResponse
+     * @description The 503 answer when a user's request for a run could not be recorded.
+     *
+     *     The simulation service created or joined the run ``run_id`` of
+     *     ``report_id`` (a report run, or a budget window's budget-window run), so
+     *     the caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.
+     *     Sending the request again records it, once the simulation service finds
+     *     runs by key, since the request then ends on the same run.
+     */
+    ReportRunNotRecordedResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+    };
+    /**
      * ReportScorecard
      * @description The programs on the report's validation scorecard, at most 200 names.
      */
@@ -4687,9 +4833,17 @@ export interface components {
      * ReportSummaryItem
      * @description An economy report comparing a baseline and a reform simulation.
      *
-     *     Both simulations use the region and dataset named. ``status`` is the
-     *     newest run's, or ``not_run`` for a report with no run. ``run`` is the
-     *     newest run, whatever its status and versions.
+     *     Both simulations use the region and dataset named. ``data_source`` is
+     *     ``local_area_dataset`` for a local-area report: a UK-wide or nation
+     *     report on the dataset the catalog version gives local areas, whose
+     *     result also has each constituency's and local authority's impact and the
+     *     codes of those withheld. A request with that data_source creates one,
+     *     but the request's field isn't stored: the read derives it from the
+     *     report's region and dataset. It is null for every other report.
+     *     ``run`` is the run the read answers: the one it names, else the
+     *     requesting user's newest recorded run, else the newest succeeded run
+     *     that wasn't forced, else the newest run that wasn't forced, whatever its
+     *     versions. ``status`` is that run's, or ``not_run`` without one.
      */
     ReportSummaryItem: {
       /**
@@ -4703,6 +4857,8 @@ export interface components {
       label: string | null;
       /** Description */
       description: string | null;
+      /** Dataset Independent Key */
+      dataset_independent_key: string | null;
       /** Year */
       year: number | null;
       baseline_simulation: components['schemas']['ReportSimulationItem'] | null;
@@ -4726,6 +4882,8 @@ export interface components {
       region_code: string | null;
       /** Dataset Name */
       dataset_name: string | null;
+      /** Data Source */
+      data_source: 'local_area_dataset' | null;
       /**
        * Status
        * @enum {string}
@@ -4765,10 +4923,14 @@ export interface components {
     };
     /**
      * RerunReportUnreadableResponse
-     * @description The 502 answer when the report cannot be read back after its new run started.
+     * @description The 502 answer when the run a re-run started cannot be answered.
      *
-     *     The simulation service started the run, so the caller reads the report
-     *     with ``GET /v2/reports/{report_id}`` rather than running it again.
+     *     Either the report cannot be read back with the run ``run_id``, which the
+     *     caller then reads with ``GET /v2/reports/{report_id}?run_id={run_id}``,
+     *     or a budget window's answer named no budget-window run, when ``run_id``
+     *     is null and the caller finds the run in ``GET
+     *     /v2/reports/{report_id}/runs``. Either way the run exists, so the caller
+     *     doesn't run the report again.
      */
     RerunReportUnreadableResponse: {
       /**
@@ -4784,6 +4946,8 @@ export interface components {
        * Format: uuid
        */
       report_id: string;
+      /** Run Id */
+      run_id: string | null;
     };
     /**
      * SPMComparisonProvenance
@@ -4938,6 +5102,11 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id: string | null;
+      /**
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
+       */
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5477,6 +5646,11 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id?: string | null;
+      /**
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when left out.
+       */
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
@@ -5537,6 +5711,11 @@ export interface components {
       user_id: string;
       /** Report Id */
       report_id: string | null;
+      /**
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
+       */
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5619,6 +5798,11 @@ export interface components {
       last_run_at?: string | null;
       /** Report Id */
       report_id?: string | null;
+      /**
+       * Current Run Id
+       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id. A change of report_id clears it unless a run of the new report is sent with it. Only the saved report's owner may change it.
+       */
+      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
@@ -5893,11 +6077,11 @@ export interface components {
     };
     /**
      * V2MissingParametersErrorResponse
-     * @description A refused calculation whose policy sets parameters the catalog lacks.
+     * @description A refused calculation whose policy or dynamic sets parameters the catalog lacks.
      *
-     *     ``missing_parameters`` names each parameter the policy sets that the
-     *     running catalog version does not have, sorted; the calculation would
-     *     otherwise run without those values.
+     *     ``missing_parameters`` names each parameter the policy or dynamic sets
+     *     that the running catalog version does not have, sorted; the calculation
+     *     would otherwise run without those values.
      */
     V2MissingParametersErrorResponse: {
       /**
@@ -10493,8 +10677,10 @@ export interface operations {
       query: {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
-        /** @description A report to list; repeat the key for each report */
-        report_id: string[];
+        /** @description A report to list; repeat the key for each report. Not with dataset_independent_key */
+        report_id?: string[];
+        /** @description Find the country's reports with this dataset_independent_key, which a national report shares with its local-area report. Not with report_id */
+        dataset_independent_key?: string | null;
       };
       header?: never;
       path?: never;
@@ -10509,6 +10695,24 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ReportListResponse'];
+        };
+      };
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: reports are read as users see them. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
       /** @description The request does not match the schema. */
@@ -10577,7 +10781,25 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description A policy the report names, or a household report's household, is not stored in the country. */
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. Nothing was started. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: these routes record requests for users only. Nothing was started. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A policy or dynamic the report names, or a household report's household, is not stored in the country. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -10595,7 +10817,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the baseline's policy is checked first); or the simulation service cannot run the report: its 422, or its 400 for a region, dataset or dynamic it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. */
+      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -10615,7 +10837,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The simulation service may have created the report, but its answer does not say so. The answer was lost after the request may have reached it, or a proxy in front of it answered 502 or 504 in its place: the message says the service may have received the request, but its answer was lost. Or it failed (500), answered 503 in a shape the Public API cannot read or naming only another record, or answered a status the Public API does not expect, which its route may answer after writing rows: the message says it may have created the report, but failed, with its status and code but not its reason. Either message asks the caller to submit the report again, which creates a second report if the first request went through. Or it created the report, but its answer cannot be read. Or it created the report, but the report cannot be read back: the answer gives its report_id, to read with GET /v2/reports/{report_id} rather than submitting it again. */
+      /** @description The simulation service may have created the report, but its answer does not say so. The answer was lost after the request may have reached it, or a proxy in front of it answered 502 or 504 in its place: the message says the service may have received the request, but its answer was lost. Or it failed (500), answered 503 in a shape the Public API cannot read or naming only another record, or answered a status the Public API does not expect, which its route may answer after writing rows: the message says it may have created the report, but failed, with its status and code but not its reason. Either message asks the caller to submit the report again, which creates a second report if the first request went through. Or it created the report, but its answer cannot be read. Or it created the report, but the report cannot be read back: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id} rather than submitting it again. */
       502: {
         headers: {
           [name: string]: unknown;
@@ -10626,7 +10848,7 @@ export interface operations {
             | components['schemas']['CreatedReportUnreadableResponse'];
         };
       };
-      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 naming no region, dataset or dynamic of the caller's (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the service created the report, then Modal refused the run's call and the service failed the run: its 503 named the report, with its status and code, and the answer gives its report_id. */
+      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 for anything but a missing region, dynamic or region dataset (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the service created the report, then Modal refused the run's call and the service failed the run: its 503 named the report, with its status and code, and the answer gives its report_id. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -10634,7 +10856,8 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['V2ErrorResponse']
-            | components['schemas']['UnavailableAfterReportCreatedResponse'];
+            | components['schemas']['UnavailableAfterReportCreatedResponse']
+            | components['schemas']['ReportRunNotRecordedResponse'];
         };
       };
     };
@@ -10644,6 +10867,10 @@ export interface operations {
       query: {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
+        /** @description The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced. */
+        run_id?: string | null;
+        /** @description A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it. */
+        year?: number | null;
       };
       header?: never;
       path: {
@@ -10662,7 +10889,25 @@ export interface operations {
           'application/json': components['schemas']['ReportDetailResponse'];
         };
       };
-      /** @description No report has this ID in this country. */
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: reports are read as users see them. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No report has this ID in this country, or run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs). */
       404: {
         headers: {
           [name: string]: unknown;
@@ -10680,7 +10925,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The newest run succeeded but its stored result cannot be read (for a household report, a simulation run's calculated household; for a budget window, a year has no succeeded run or no budget figures), or the operation could not be completed. */
+      /** @description The run read succeeded but its stored result cannot be read (for a household report, a simulation run's calculated household; for a budget window, a year has no succeeded run or no budget figures), or the operation could not be completed. */
       500: {
         headers: {
           [name: string]: unknown;
@@ -10788,6 +11033,24 @@ export interface operations {
           'application/json': components['schemas']['ReportDetailResponse'];
         };
       };
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. Nothing was started. Or the request forces a re-run without a user credential: only an admin user may force one. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: these routes record requests for users only. Nothing was started. Or the request forces a re-run, and its user is not an admin: only an admin user may force one. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
       /** @description No report has this ID in this country. Or a policy a simulation of the report names is no longer stored in the country. */
       404: {
         headers: {
@@ -10815,7 +11078,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; the country has no economy reports, or no household calculations for a household report; a policy of the report's simulations sets parameters the running catalog version does not have (code missing_parameters, which names them); or the simulation service cannot run the report as stored: its 422, or its 400 for a region, dataset or dynamic the report names that the current catalog version does not have, with its code and reason. */
+      /** @description The request does not match the schema; a household report or budget window asks for cliffs (include_cliffs), which only an economy report has; a simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true; the country has no economy reports, or no household calculations for a household report; a policy of the report's simulations sets parameters the running catalog version does not have (code missing_parameters, which names them), where a dynamic that does is the simulation service's 422 instead; or the simulation service cannot run the report as stored: its 422, or its 400 for a region, dataset or dynamic the report names that the current catalog version does not have, with its code and reason. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -10835,7 +11098,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The simulation service may have started a new run, but its answer does not say so: its answer was lost, a proxy answered in its place, it failed (500), or it answered in a shape or status the Public API does not expect. The message asks the caller to read the report to see whether it has a new run before running it again; while that run is pending or running, running it again answers 409. Or it started the run, but the report cannot be read back: the answer gives its report_id. */
+      /** @description The simulation service may have started a new run, but its answer does not say so: its answer was lost, a proxy answered in its place, it failed (500), or it answered in a shape or status the Public API does not expect. The message asks the caller to read the report to see whether it has a new run before running it again; while that run is pending or running, running it again answers 409. Or it started the run, but the report cannot be read back: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. Or it started a budget window's run, but its answer named no budget-window run: run_id is null, and the message points to GET /v2/reports/{report_id}/runs. */
       502: {
         headers: {
           [name: string]: unknown;
@@ -10846,13 +11109,15 @@ export interface operations {
             | components['schemas']['RerunReportUnreadableResponse'];
         };
       };
-      /** @description The simulation service started nothing that runs: it cannot be reached or is not configured; it answered a readable 503, and the message gives its status and code, and names the new run it failed when Modal refused the run's call; it answered a 400 about its own state rather than a row the report names (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400, 409 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which it sends before writing anything. Or the v2 database, or the catalog the policies are checked against, cannot be read. */
+      /** @description The simulation service started nothing that runs: it cannot be reached or is not configured; it answered a readable 503, and the message gives its status and code, and names the new run it failed when Modal refused the run's call; it answered a 400 about its own state rather than a row the report names (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400, 409 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which it sends before writing anything. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
       503: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['ReportRunNotRecordedResponse'];
         };
       };
     };
