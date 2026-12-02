@@ -186,15 +186,16 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(screen.queryByText(/on this or any earlier model version/)).not.toBeInTheDocument();
   });
 
-  test('given its owner opens a saved report with no current run then no validation snapshot is saved to it', async () => {
-    // Given: the reader's own row, with no current run and no snapshot
+  test('given its owner opens a saved report with no current run then its first run starts, and no validation snapshot is saved to it', async () => {
+    // Given: the reader's own row, with no current run and no snapshot, and
+    // a first run whose request is not answered yet
     const ownRow = reportItem({
       report_id: V2_ECONOMY_REPORT_ID,
       current_run_id: null,
       legacy_report_id: null,
     });
     const rowPatches: unknown[] = [];
-    stubPublicApiFetch({
+    const fetchStub = stubPublicApiFetch({
       ...stubbedSavedReportRoutes(null),
       [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: async (_url, request) => {
         if (request.method === 'PATCH') {
@@ -204,13 +205,17 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
         }
         return itemResponse(ownRow);
       },
+      [`${reportPath(V2_ECONOMY_REPORT_ID)}/runs`]: () => new Promise<Response>(() => {}),
     });
 
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
-    // Then: nothing is shown to validate, so the row is not changed
-    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    // Then: its first run is starting; nothing is shown to validate, so the row is not changed
+    expect(
+      await screen.findByRole('status', { name: 'Starting the calculation' })
+    ).toBeInTheDocument();
+    expect(requestsTo(fetchStub, `${reportPath(V2_ECONOMY_REPORT_ID)}/runs`)).toHaveLength(1);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     expect(rowPatches).toEqual([]);
   });

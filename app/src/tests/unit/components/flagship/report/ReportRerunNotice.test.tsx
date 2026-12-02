@@ -1,10 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
-import {
-  currentReportRunItem,
-  currentVersions,
-} from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
+import { currentVersions } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
 
 const EXPECTED_MS = 60_000;
 const OUT_OF_DATE_TITLE = 'These results are out of date';
@@ -17,6 +14,7 @@ describe('ReportRerunNotice', () => {
     render(
       <ReportRerunNotice
         countryId="us"
+        canRerun
         offer={{ kind: 'out_of_date', currentVersions: currentVersions() }}
         rerun={{ status: 'idle' }}
         expectedMs={EXPECTED_MS}
@@ -36,57 +34,6 @@ describe('ReportRerunNotice', () => {
     expect(rerun).toHaveBeenCalledWith({ force: false });
   });
 
-  test('given a newer result someone else calculated then it is offered, not shown', async () => {
-    // Given
-    const user = userEvent.setup();
-    const rerun = vi.fn();
-    render(
-      <ReportRerunNotice
-        countryId="us"
-        offer={{
-          kind: 'newer_result',
-          currentVersions: currentVersions(),
-          newerRun: currentReportRunItem(),
-        }}
-        rerun={{ status: 'idle' }}
-        expectedMs={EXPECTED_MS}
-        onRerun={rerun}
-      />
-    );
-
-    // When
-    const notice = screen.getByRole('region', { name: OUT_OF_DATE_TITLE });
-    await user.click(within(notice).getByRole('button', { name: 'Show the updated results' }));
-
-    // Then
-    expect(notice).toHaveTextContent(
-      'Results on PolicyEngine.py 4.20.0, policyengine-us 1.410.0 are ready.'
-    );
-    expect(rerun).toHaveBeenCalledWith({ force: false });
-  });
-
-  test('given a newer run still calculating then it says the updated results are on their way', () => {
-    // When
-    render(
-      <ReportRerunNotice
-        countryId="us"
-        offer={{
-          kind: 'newer_result',
-          currentVersions: currentVersions(),
-          newerRun: currentReportRunItem({ status: 'running' }),
-        }}
-        rerun={{ status: 'idle' }}
-        expectedMs={EXPECTED_MS}
-        onRerun={vi.fn()}
-      />
-    );
-
-    // Then
-    expect(screen.getByRole('region', { name: OUT_OF_DATE_TITLE })).toHaveTextContent(
-      'Results on PolicyEngine.py 4.20.0, policyengine-us 1.410.0 are being calculated.'
-    );
-  });
-
   test('given an admin and a run on the current versions then a forced recalculation is offered', async () => {
     // Given
     const user = userEvent.setup();
@@ -94,6 +41,7 @@ describe('ReportRerunNotice', () => {
     render(
       <ReportRerunNotice
         countryId="us"
+        canRerun
         offer={{ kind: 'recalculate' }}
         rerun={{ status: 'idle' }}
         expectedMs={EXPECTED_MS}
@@ -115,6 +63,7 @@ describe('ReportRerunNotice', () => {
     const { container } = render(
       <ReportRerunNotice
         countryId="us"
+        canRerun
         offer={{ kind: 'none' }}
         rerun={{ status: 'idle' }}
         expectedMs={EXPECTED_MS}
@@ -131,6 +80,7 @@ describe('ReportRerunNotice', () => {
     render(
       <ReportRerunNotice
         countryId="us"
+        canRerun
         offer={{ kind: 'out_of_date', currentVersions: currentVersions() }}
         rerun={{
           status: 'running',
@@ -162,6 +112,7 @@ describe('ReportRerunNotice', () => {
     render(
       <ReportRerunNotice
         countryId="us"
+        canRerun
         offer={{ kind: 'recalculate' }}
         rerun={{ status: 'failed', force: true, message: 'The calculation failed (worker_lost).' }}
         expectedMs={EXPECTED_MS}
@@ -178,5 +129,43 @@ describe('ReportRerunNotice', () => {
     expect(failure).toHaveTextContent('The calculation failed (worker_lost).');
     expect(failure).toHaveTextContent('The results below are from the earlier run.');
     expect(rerun).toHaveBeenCalledWith({ force: true });
+  });
+
+  test('given a reader who may not re-run the report and an out-of-date run then it says so, with no action', () => {
+    // When
+    render(
+      <ReportRerunNotice
+        countryId="us"
+        canRerun={false}
+        offer={{ kind: 'out_of_date', currentVersions: currentVersions() }}
+        rerun={{ status: 'idle' }}
+        expectedMs={EXPECTED_MS}
+        onRerun={vi.fn()}
+      />
+    );
+
+    // Then
+    const notice = screen.getByRole('region', { name: OUT_OF_DATE_TITLE });
+    expect(notice).toHaveTextContent(
+      'A new version of the model has been released since this report was calculated.'
+    );
+    expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('given an admin who may not re-run the report then no recalculation is offered', () => {
+    // When
+    const { container } = render(
+      <ReportRerunNotice
+        countryId="us"
+        canRerun={false}
+        offer={{ kind: 'recalculate' }}
+        rerun={{ status: 'idle' }}
+        expectedMs={EXPECTED_MS}
+        onRerun={vi.fn()}
+      />
+    );
+
+    // Then
+    expect(container).toBeEmptyDOMElement();
   });
 });

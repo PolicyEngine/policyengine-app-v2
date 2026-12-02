@@ -1,12 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
+import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
-import { getBrowserUserId } from '@/libs/auth/browserUser';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
@@ -21,6 +20,7 @@ import {
   V2_BUDGET_WINDOW_RUN_ID,
   V2_CREATED_AT,
   V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
@@ -33,7 +33,14 @@ import {
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
-import { mockMeItem } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  ASSOCIATION_IDS,
+  errorResponse,
+  itemResponse,
+  mockMeItem,
+  reportItem,
+  sharedReportItem,
+} from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   AuthTestProvider,
@@ -77,13 +84,24 @@ const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version:
 const NEW_VERSIONS_TEXT = 'PolicyEngine.py 4.20.0, policyengine-us 1.430.0';
 const OLD_LINE =
   'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026';
+const NEW_LINE = `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`;
 const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
 const OUT_OF_DATE = 'These results are out of date';
+const RERUN_BUTTON = 'Re-run on the new version';
 const FAILED_RUN_ID = 'c5d6e7f8-a9b0-4c1d-8e2f-4a5b6c7d8e9f';
+/** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
+const FOLLOW_TIMEOUT = { timeout: 6000 };
+
+/** The saved report (a `/v2/user-reports` row) of the economy report, which its link names. */
+const ROW_ID = ASSOCIATION_IDS.REPORT;
+/** The saved report of the budget window. */
+const WINDOW_ROW_ID = '77777777-7777-4777-8777-777777777777';
 
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 const runsPath = (reportId: string) => `/v2/reports/${reportId}/runs`;
+const sharedReportPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
+const savedReportPath = (rowId: string) => `/v2/user-reports/${rowId}`;
 
 const reformPolicy = {
   id: V2_REFORM_POLICY_ID,
@@ -103,6 +121,13 @@ const reformPolicy = {
   ],
 };
 
+const adminMe = () =>
+  jsonResponse({
+    status: 'ok',
+    message: null,
+    result: { item: { ...mockMeItem, user_type: 'admin' } },
+  });
+
 const baseRoutes: Record<string, RouteHandler> = {
   [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(reformPolicy)),
   '/v2/model-catalog/parameters': (url: URL) =>
@@ -111,10 +136,9 @@ const baseRoutes: Record<string, RouteHandler> = {
       message: null,
       result: catalogParametersResult(url.searchParams.getAll('name')),
     }),
-  [`/v2/shared-reports/${V2_ECONOMY_REPORT_ID}`]: () => jsonResponse(v2ErrorBody('Not found'), 404),
 };
 
-/** The report on the fixtures' versions, read when the page opens: out of date. */
+/** The report on the fixtures' versions, its saved report's current run: out of date. */
 const outOfDateReport = () => v2EconomyReport({ current_versions: { ...NEW_VERSIONS } });
 const newRun = (overrides: Parameters<typeof v2EconomyRun>[0] = {}) =>
   v2EconomyRun({
@@ -134,6 +158,13 @@ const pendingNewReport = () =>
   });
 const succeededNewReport = () =>
   v2EconomyReport({ current_versions: { ...NEW_VERSIONS }, run: newRun() });
+const failedNewReport = () =>
+  v2EconomyReport({
+    current_versions: { ...NEW_VERSIONS },
+    status: 'failed',
+    result: null,
+    run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+  });
 
 const runList = (items: unknown[]) =>
   jsonResponse({
@@ -148,34 +179,93 @@ const runList = (items: unknown[]) =>
   });
 
 /**
- * A report's routes: its read (by run when `run_id` is sent, else the
- * page's first read), its run list, and its re-run.
+ * A saved report's routes: its shared read, and its owner's read and
+ * update, which stores the current run it is sent. A reader who isn't its
+ * owner gets no owner's read (`owner: false`).
  */
-function reportRoutes(
-  reportId: string,
-  {
-    firstRead,
-    readByRun = {},
-    runs = () => runList([]),
-    rerun,
-  }: {
-    firstRead: () => unknown;
-    /** Each run's read; one may answer later, as a promise. */
-    readByRun?: Record<string, () => unknown>;
-    runs?: () => Response;
-    /** The re-run's answer (a report, or a Response for an error); it may answer later. */
-    rerun?: () => unknown;
-  }
-): Record<string, RouteHandler> {
+function savedReportRoutes({
+  rowId,
+  reportId,
+  currentRunId,
+  owner = true,
+  failUpdates = 0,
+}: {
+  rowId: string;
+  reportId: string;
+  currentRunId: string | null;
+  owner?: boolean;
+  /** How many updates fail before one succeeds. */
+  failUpdates?: number;
+}): Record<string, RouteHandler> {
+  let storedRunId = currentRunId;
+  let updatesToFail = failUpdates;
+  const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
   return {
-    [reportPath(reportId)]: async (url) => {
+    [sharedReportPath(rowId)]: () =>
+      jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
+    [savedReportPath(rowId)]: async (_url, request) => {
+      if (!owner) {
+        return errorResponse(404, 'Not found');
+      }
+      if (request.method === 'PATCH') {
+        if (updatesToFail > 0) {
+          updatesToFail -= 1;
+          return errorResponse(503, 'The database is unavailable.');
+        }
+        const body = await request.clone().json();
+        if ('current_run_id' in body) {
+          storedRunId = body.current_run_id;
+        }
+      }
+      return itemResponse(reportItem({ id: rowId, ...row() }));
+    },
+  };
+}
+
+/**
+ * An economy report's routes: its reads by run (the saved report's
+ * current run answers `currentRead`), its run list and its re-run, with
+ * its saved report's routes.
+ */
+function reportRoutes({
+  currentRead,
+  currentRunId = V2_REPORT_RUN_ID,
+  readByRun = {},
+  runs = () => runList([]),
+  rerun,
+  owner,
+  failUpdates,
+}: {
+  currentRead?: () => unknown;
+  currentRunId?: string | null;
+  /** Each run's read; one may answer later, as a promise. */
+  readByRun?: Record<string, () => unknown>;
+  runs?: () => Response;
+  /** The re-run's answer (a report, or a Response for an error); it may answer later. */
+  rerun?: () => unknown;
+  owner?: boolean;
+  failUpdates?: number;
+}): Record<string, RouteHandler> {
+  const reads: Record<string, () => unknown> = {
+    ...(currentRunId && currentRead ? { [currentRunId]: currentRead } : {}),
+    ...readByRun,
+  };
+  return {
+    ...savedReportRoutes({
+      rowId: ROW_ID,
+      reportId: V2_ECONOMY_REPORT_ID,
+      currentRunId,
+      owner,
+      failUpdates,
+    }),
+    [reportPath(V2_ECONOMY_REPORT_ID)]: async (url) => {
       const runId = url.searchParams.get('run_id');
-      const read = runId ? readByRun[runId] : firstRead;
+      const read = runId ? reads[runId] : undefined;
       return read
         ? jsonResponse(v2ItemEnvelope(await read()))
         : jsonResponse(v2ErrorBody('No such run'), 404);
     },
-    [runsPath(reportId)]: async (_url, request) => {
+    [runsPath(V2_ECONOMY_REPORT_ID)]: async (_url, request) => {
       if (request.method !== 'POST') {
         return runs();
       }
@@ -190,7 +280,7 @@ function reportRoutes(
 
 /** A finished window's result: each year's budget figures and their totals. */
 const windowResult = () => v2FinishedBudgetWindowReport().result;
-/** The budget window the page shows, on the fixtures' versions: out of date. */
+/** The budget window its saved report shows, on the fixtures' versions: out of date. */
 const outOfDateWindow = () =>
   v2BudgetWindowReport({
     current_versions: { ...NEW_VERSIONS },
@@ -259,32 +349,27 @@ const failedNewWindow = () =>
   });
 
 /**
- * A budget window's routes, as the page's own report: the window read by
- * run (`run_id`, else the first read), each year read with `year` as an
- * economy report under the window's ID, the window's run list, and its
- * re-run.
+ * A budget window's routes, with its saved report, whose current run is
+ * the window's run in the fixtures: the window read by run (`run_id`),
+ * each year read with `year` as an economy report under the window's ID,
+ * the window's run list, and its re-run.
  */
 function windowRoutes({
-  firstRead,
   readByRun,
   rerun,
-  runs = [],
   holdYearReadsAt,
-  holdRunList,
 }: {
-  firstRead: () => ReturnType<typeof v2BudgetWindowReport>;
   readByRun: Record<string, () => ReturnType<typeof v2BudgetWindowReport>>;
   rerun: () => ReturnType<typeof v2BudgetWindowReport>;
-  /** The window's runs, newest first, as its run list answers them. */
-  runs?: unknown[];
   /** Year reads at this run wait until the hold is released. */
   holdYearReadsAt?: { runId: string; hold: HeldAnswer };
-  /** The run list waits until this hold is released. */
-  holdRunList?: HeldAnswer;
 }): Record<string, RouteHandler> {
   return {
-    [`/v2/shared-reports/${V2_BUDGET_WINDOW_REPORT_ID}`]: () =>
-      jsonResponse(v2ErrorBody('Not found'), 404),
+    ...savedReportRoutes({
+      rowId: WINDOW_ROW_ID,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      currentRunId: V2_BUDGET_WINDOW_RUN_ID,
+    }),
     [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: async (url) => {
       const runId = url.searchParams.get('run_id');
       const year = url.searchParams.get('year');
@@ -304,7 +389,7 @@ function windowRoutes({
           )
         );
       }
-      const read = runId ? readByRun[runId] : firstRead;
+      const read = runId ? readByRun[runId] : undefined;
       return read
         ? jsonResponse(v2ItemEnvelope(read()))
         : jsonResponse(v2ErrorBody('No such run'), 404);
@@ -313,16 +398,13 @@ function windowRoutes({
       if (request.method === 'POST') {
         return jsonResponse(v2ItemEnvelope(rerun()), 201);
       }
-      if (holdRunList) {
-        await holdRunList.released;
-      }
       return jsonResponse({
         status: 'ok',
         message: null,
         result: {
           report_id: V2_BUDGET_WINDOW_REPORT_ID,
           kind: 'budget_window',
-          items: runs,
+          items: [],
           current_versions: NEW_VERSIONS,
         },
       });
@@ -344,38 +426,57 @@ function holdAnswer(): HeldAnswer {
   return { released, release };
 }
 
-/** The POST requests the stub received, in order. */
-const postRequests = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+/** The requests the stub received with this method, in order. */
+const requestsWithMethod = (fetchStub: ReturnType<typeof stubPublicApiFetch>, method: string) =>
   fetchStub.mock.calls
     .map(([input, init]) =>
       input instanceof Request
         ? input
         : new Request(new URL(String(input), 'http://localhost'), init)
     )
-    .filter((request) => request.method === 'POST');
+    .filter((request) => request.method === method);
 
 /** The API paths of the POST requests the stub received, in order. */
 const posts = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
-  postRequests(fetchStub).map((request) => publicApiPathOf(new URL(request.url)));
+  requestsWithMethod(fetchStub, 'POST').map((request) => publicApiPathOf(new URL(request.url)));
 
-function renderPage(
-  auth: AuthContextValue = makeAuthValue(),
+/** The bodies of the updates of a saved report, in order. */
+const savedReportUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>, rowId: string) =>
+  Promise.all(
+    requestsWithMethod(fetchStub, 'PATCH')
+      .filter((request) => publicApiPathOf(new URL(request.url)) === savedReportPath(rowId))
+      .map((request) => request.clone().json())
+  );
+
+interface RenderPageOptions {
+  /** The session; null when sign-in is off and reports are saved only in this browser. */
+  auth?: AuthContextValue | null;
+  queryClient?: QueryClient;
+  /** The link: a saved report's ID, or, without an account, a v2 report's own. */
+  link?: string;
+  search?: string;
+}
+
+function renderPage({
+  auth = makeAuthValue(),
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-  link: string = V2_ECONOMY_REPORT_ID,
-  search = ''
-) {
-  const { unmount } = render(
+  link = ROW_ID,
+  search = '',
+}: RenderPageOptions = {}) {
+  const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
+  const page = (
     <QueryClientProvider client={queryClient}>
-      <AuthTestProvider value={auth}>
-        <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
-          <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
-            <FlagshipReportPage userReportId={link} />
-          </NavigationProvider>
-        </LocationProvider>
-      </AuthTestProvider>
+      <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
+        <NavigationProvider value={navigation}>
+          <FlagshipReportPage userReportId={link} />
+        </NavigationProvider>
+      </LocationProvider>
     </QueryClientProvider>
   );
-  return { queryClient, unmount };
+  const { unmount } = render(
+    auth ? <AuthTestProvider value={auth}>{page}</AuthTestProvider> : page
+  );
+  return { queryClient, unmount, navigation };
 }
 
 /** The keys of the queries a view is reading now, of one kind. */
@@ -384,6 +485,12 @@ const activeQueryKeys = (queryClient: QueryClient, kind: string) =>
     .getQueryCache()
     .findAll({ queryKey: [kind], type: 'active' })
     .map((query) => query.queryKey);
+
+/** Clicks the out-of-date notice's re-run. */
+async function rerunFromNotice(user: ReturnType<typeof userEvent.setup>) {
+  const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+  await user.click(within(notice).getByRole('button', { name: RERUN_BUTTON }));
+}
 
 describe('FlagshipReportPage re-runs on the API v2 routes', () => {
   beforeEach(async () => {
@@ -398,897 +505,828 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given a report calculated on an older version then its results show, marked out of date', async () => {
-    // Given
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, { firstRead: outOfDateReport }),
-    });
-
-    // When
-    renderPage();
-
-    // Then
-    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    expect(notice).toHaveTextContent(NEW_VERSIONS_TEXT);
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-    expect(posts(fetchStub)).toHaveLength(0);
-  });
-
-  test('when the reader re-runs it then the earlier results stay until the new run succeeds', async () => {
-    // Given
-    const user = userEvent.setup();
-    let newRunRead = pendingNewReport;
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: outOfDateReport,
-        readByRun: { [NEW_RUN_ID]: () => newRunRead() },
-        rerun: pendingNewReport,
-      }),
-    });
-    renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-
-    // When
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-
-    // Then
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-    expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
-
-    // When
-    newRunRead = succeededNewReport;
-
-    // Then
-    expect(
-      await screen.findByText(
-        `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`,
-        {},
-        { timeout: 6000 }
-      )
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
-    expect(screen.queryByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).not.toBeInTheDocument();
-  });
-
-  test('given a re-run calculating then reading the report again keeps the earlier results', async () => {
-    // Given
-    const user = userEvent.setup();
-    // As API v2 answers a read without a run: the reader's newest
-    // requested run, which the re-run's request becomes.
-    let rerunRecorded = false;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => (rerunRecorded ? pendingNewReport() : outOfDateReport()),
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
-        rerun: () => {
-          rerunRecorded = true;
-          return pendingNewReport();
-        },
-      }),
-    });
-    const { queryClient } = renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-    await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
-
-    // When
-    await act(() => queryClient.invalidateQueries({ queryKey: ['v2-report'] }));
-
-    // Then
-    await waitFor(() =>
-      expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument()
-    );
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
-  });
-
-  test('given the reader’s newest run failed then their newest succeeded run shows, with the failure and a re-run', async () => {
-    // Given
-    const user = userEvent.setup();
-    const failedNewReport = () =>
-      v2EconomyReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'failed',
-        result: null,
-        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
-      });
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: failedNewReport,
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
-        runs: () =>
-          runList([
-            newRun({ status: 'failed', error_message: 'The worker was lost.' }),
-            v2EconomyRun(),
-          ]),
-        rerun: pendingNewReport,
-      }),
-    });
-
-    // When
-    renderPage();
-
-    // Then
-    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
-    expect(vi.mocked(ReportCalculationError)).not.toHaveBeenCalled();
-    const failure = screen.getByRole('alert');
-    expect(failure).toHaveTextContent('The re-run failed');
-    expect(failure).toHaveTextContent('The worker was lost.');
-    expect(failure).toHaveTextContent('The results below are from the earlier run.');
-
-    // When
-    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
-
-    // Then
-    await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-  });
-
-  test('given the reader’s only run failed then the error page’s Try again re-runs the report', async () => {
-    // Given
-    const user = userEvent.setup();
-    const failedRun = newRun({
-      id: FAILED_RUN_ID,
-      status: 'failed',
-      error_message: 'The worker was lost.',
-    });
-    const failedOnlyReport = () =>
-      v2EconomyReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'failed',
-        result: null,
-        run: failedRun,
-      });
-    let newRunRead = pendingNewReport;
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: failedOnlyReport,
-        readByRun: { [FAILED_RUN_ID]: failedOnlyReport, [NEW_RUN_ID]: () => newRunRead() },
-        runs: () => runList([failedRun]),
-        rerun: pendingNewReport,
-      }),
-    });
-    renderPage();
-
-    // When
-    await user.click(await screen.findByRole('button', { name: 'Try again' }));
-
-    // Then
-    await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
-    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-
-    // When
-    newRunRead = succeededNewReport;
-
-    // Then
-    expect(
-      await screen.findByText(
-        `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`,
-        {},
-        { timeout: 6000 }
-      )
-    ).toBeInTheDocument();
-  });
-
-  test('given a re-run that switched then the page opened again shows the new run', async () => {
-    // Given
-    const user = userEvent.setup();
-    let rerunRecorded = false;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => (rerunRecorded ? succeededNewReport() : outOfDateReport()),
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: succeededNewReport },
-        runs: () => runList(rerunRecorded ? [newRun(), v2EconomyRun()] : [v2EconomyRun()]),
-        rerun: () => {
-          rerunRecorded = true;
-          return succeededNewReport();
-        },
-      }),
-    });
-    const { queryClient, unmount } = renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-    await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`);
-
-    // When
-    unmount();
-    renderPage(makeAuthValue(), queryClient);
-
-    // Then
-    expect(
-      await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`)
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
-  });
-
-  test('given the reader’s newest run still calculating then their earlier results show while it is followed', async () => {
-    // Given
-    let newRunRead = pendingNewReport;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => newRunRead(),
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: () => newRunRead() },
-        runs: () => runList([newRun({ status: 'pending', completed_at: null }), v2EconomyRun()]),
-      }),
-    });
-
-    // When
-    renderPage();
-
-    // Then
-    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
-    expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-
-    // When
-    newRunRead = succeededNewReport;
-
-    // Then
-    expect(
-      await screen.findByText(
-        `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`,
-        {},
-        { timeout: 6000 }
-      )
-    ).toBeInTheDocument();
-  });
-
-  test('given the reader’s newest run still calculating and then failing then the earlier results stay, with the failure', async () => {
-    // Given
-    let newRunRead = pendingNewReport;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => newRunRead(),
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: () => newRunRead() },
-        runs: () => runList([newRun({ status: 'pending', completed_at: null }), v2EconomyRun()]),
-      }),
-    });
-    renderPage();
-    await screen.findByText(OLD_LINE);
-
-    // When
-    newRunRead = () =>
-      v2EconomyReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'failed',
-        result: null,
-        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+  describe("the owner's saved report", () => {
+    test('given a report calculated on an older version then its results show, marked out of date', async () => {
+      // Given
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRead: outOfDateReport }),
       });
 
-    // Then
-    const failure = await screen.findByRole('alert', {}, { timeout: 6000 });
-    expect(failure).toHaveTextContent('The worker was lost.');
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-  });
+      // When
+      renderPage();
 
-  test('given someone else’s run succeeded after the reader’s failed one then the reader’s earlier run shows', async () => {
-    // Given
-    const othersRunId = 'b4c5d6e7-f8a9-4b0c-9d1e-3f4a5b6c7d8e';
-    const failedNewReport = () =>
-      v2EconomyReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'failed',
-        result: null,
-        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+      // Then
+      expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(notice).toHaveTextContent(NEW_VERSIONS_TEXT);
+      expect(await within(notice).findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(posts(fetchStub)).toHaveLength(0);
+    });
+
+    test('when the owner re-runs it then the earlier results stay until the new run succeeds, which the saved report then names', async () => {
+      // Given
+      const user = userEvent.setup();
+      let newRunRead = pendingNewReport;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
       });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: failedNewReport,
-        readByRun: {
-          [V2_REPORT_RUN_ID]: outOfDateReport,
-          [othersRunId]: () =>
-            v2EconomyReport({
-              current_versions: { ...NEW_VERSIONS },
-              run: newRun({ id: othersRunId, created_at: '2026-11-27T12:00:00Z' }),
-            }),
-        },
-        runs: () =>
-          runList([
-            newRun({ id: othersRunId, created_at: '2026-11-27T12:00:00Z' }),
-            newRun({ status: 'failed', error_message: 'The worker was lost.' }),
-            v2EconomyRun(),
-          ]),
-      }),
-    });
+      renderPage();
 
-    // When
-    renderPage();
+      // When
+      await rerunFromNotice(user);
 
-    // Then
-    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The results below are from the earlier run.'
-    );
-  });
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
 
-  test('given a newer result someone else calculated then it is offered, and showing it joins that run', async () => {
-    // Given
-    const user = userEvent.setup();
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: outOfDateReport,
-        readByRun: { [NEW_RUN_ID]: succeededNewReport },
-        runs: () => runList([newRun(), v2EconomyRun()]),
-        rerun: succeededNewReport,
-      }),
-    });
-    renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await waitFor(() =>
-      expect(notice).toHaveTextContent(`Results on ${NEW_VERSIONS_TEXT} are ready.`)
-    );
+      // When
+      newRunRead = succeededNewReport;
 
-    // When
-    await user.click(within(notice).getByRole('button', { name: 'Show the updated results' }));
-
-    // Then
-    expect(
-      await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`)
-    ).toBeInTheDocument();
-    expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
-  });
-
-  test("given a budget window's report then one re-run runs the window alone, and its years are read at the new run", async () => {
-    // Given
-    const user = userEvent.setup();
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: outOfDateWindow,
-        readByRun: { [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow, [NEW_WINDOW_RUN_ID]: newWindow },
-        rerun: newWindow,
-      }),
-    });
-    const { queryClient } = renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-
-    // When
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-
-    // Then
-    expect(
-      await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`)
-    ).toBeInTheDocument();
-    expect(posts(fetchStub)).toEqual([runsPath(V2_BUDGET_WINDOW_REPORT_ID)]);
-    const yearRunIds = requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID))
-      .filter((url) => url.searchParams.has('year'))
-      .map((url) => url.searchParams.get('run_id'));
-    expect(yearRunIds).toContain(NEW_WINDOW_RUN_ID);
-    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
-    // Every read of the window and its years, the page's own and its views', is at the new run.
-    await waitFor(() => {
-      const windowReads = activeQueryKeys(queryClient, 'v2-report').filter((key) =>
-        key.includes(V2_BUDGET_WINDOW_REPORT_ID)
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(screen.queryByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).not.toBeInTheDocument();
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+          { current_run_id: NEW_RUN_ID },
+        ])
       );
-      const yearReads = activeQueryKeys(queryClient, 'v2-report-window-year');
-      expect(windowReads.length).toBeGreaterThan(0);
-      expect(yearReads.length).toBeGreaterThan(0);
-      expect(windowReads.every((key) => key.includes(NEW_WINDOW_RUN_ID))).toBe(true);
-      expect(yearReads.every((key) => key.includes(NEW_WINDOW_RUN_ID))).toBe(true);
     });
-  });
 
-  test("given a budget window's re-run that fails then its earlier years stay, with the failure", async () => {
-    // Given
-    const user = userEvent.setup();
-    let newWindowRead = pendingNewWindow;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: outOfDateWindow,
-        readByRun: {
-          [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
-          [NEW_WINDOW_RUN_ID]: () => newWindowRead(),
-        },
-        rerun: pendingNewWindow,
-      }),
-    });
-    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-    await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
-
-    // When
-    newWindowRead = failedNewWindow;
-
-    // Then
-    const failure = await screen.findByRole('alert', {}, { timeout: 6000 });
-    expect(failure).toHaveTextContent('A year failed');
-    expect(screen.getByText(OLD_WINDOW_LINE)).toBeInTheDocument();
-  });
-
-  test("given a budget window's re-run succeeded then its progress stays until its years are read at the new run", async () => {
-    // Given
-    const user = userEvent.setup();
-    const yearReadsAtNewRun = holdAnswer();
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: outOfDateWindow,
-        readByRun: { [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow, [NEW_WINDOW_RUN_ID]: newWindow },
-        rerun: newWindow,
-        holdYearReadsAt: { runId: NEW_WINDOW_RUN_ID, hold: yearReadsAtNewRun },
-      }),
-    });
-    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-
-    // When
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    // Then: the new run succeeded, but its years are still being read
-    expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Re-run on the new version' })
-    ).not.toBeInTheDocument();
-
-    // When
-    yearReadsAtNewRun.release();
-
-    // Then
-    expect(
-      await screen.findByText(`Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`)
-    ).toBeInTheDocument();
-  });
-
-  test('given a budget window whose newest run is unfinished then the page shows it is loading until it has chosen the earlier run', async () => {
-    // Given
-    const runList = holdAnswer();
-    const unfinishedWindow = () =>
-      v2BudgetWindowReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'running',
-        run: newWindowRun({
-          status: 'running',
-          completed_at: null,
-          years: [
-            v2BudgetWindowYear(2026, { ...NEW_VERSIONS }),
-            v2BudgetWindowYear(2027, { ...NEW_VERSIONS, status: 'running', completed_at: null }),
-            v2BudgetWindowYear(2028, {
-              ...NEW_VERSIONS,
-              status: 'pending',
-              started_at: null,
-              completed_at: null,
-            }),
-          ],
+    test('given a re-run calculating then reading the report again keeps the earlier results', async () => {
+      // Given
+      const user = userEvent.setup();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
         }),
       });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: unfinishedWindow,
-        readByRun: {
-          [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
-          [NEW_WINDOW_RUN_ID]: unfinishedWindow,
-        },
-        rerun: newWindow,
-        runs: [unfinishedWindow().run, outOfDateWindow().run],
-        holdRunList: runList,
-      }),
+      const { queryClient } = renderPage();
+      await rerunFromNotice(user);
+      await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
+
+      // When
+      await act(() => queryClient.invalidateQueries({ queryKey: ['v2-report'] }));
+
+      // Then
+      await waitFor(() =>
+        expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument()
+      );
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+      expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
     });
 
-    // When
-    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // Then: nothing of the unfinished run shows while the page chooses
-    expect(screen.queryByText(/^Calculated with PolicyEngine.py 4.20.0/)).not.toBeInTheDocument();
-
-    // When
-    runList.release();
-
-    // Then
-    expect(await screen.findByText(OLD_WINDOW_LINE)).toBeInTheDocument();
-    expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-  });
-
-  test('given a re-run still calculating then the page opened again shows its progress and switches when it succeeds', async () => {
-    // Given
-    const user = userEvent.setup();
-    let newRunRead = pendingNewReport;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: outOfDateReport,
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: () => newRunRead() },
-        rerun: pendingNewReport,
-      }),
-    });
-    const { queryClient, unmount } = renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-    await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
-
-    // When
-    unmount();
-    renderPage(makeAuthValue(), queryClient);
-
-    // Then
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-
-    // When
-    newRunRead = succeededNewReport;
-
-    // Then
-    expect(
-      await screen.findByText(
-        `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`,
-        {},
-        { timeout: 6000 }
-      )
-    ).toBeInTheDocument();
-  });
-
-  test('given the reader’s newest run failed then the page opened again still says so', async () => {
-    // Given
-    const failedNewReport = () =>
-      v2EconomyReport({
-        current_versions: { ...NEW_VERSIONS },
+    test("given the saved report's run failed then the error page's Try again re-runs the report, and its success is saved", async () => {
+      // Given
+      const user = userEvent.setup();
+      const failedRun = newRun({
+        id: FAILED_RUN_ID,
         status: 'failed',
-        result: null,
-        run: newRun({ status: 'failed', error_message: 'The worker was lost.' }),
+        error_message: 'The worker was lost.',
       });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: failedNewReport,
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport },
-        runs: () =>
-          runList([
-            newRun({ status: 'failed', error_message: 'The worker was lost.' }),
-            v2EconomyRun(),
-          ]),
-      }),
-    });
-    const { queryClient, unmount } = renderPage();
-    await screen.findByText(OLD_LINE);
-    expect(screen.getByRole('alert')).toHaveTextContent('The worker was lost.');
-
-    // When
-    unmount();
-    renderPage(makeAuthValue(), queryClient);
-
-    // Then
-    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('The worker was lost.');
-  });
-
-  test('given the page has just chosen an earlier run then it shows loading, not the newest run’s progress, while it reads it', async () => {
-    // Given
-    const earlierRunRead = holdAnswer();
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: pendingNewReport,
-        readByRun: {
-          [V2_REPORT_RUN_ID]: async () => {
-            await earlierRunRead.released;
-            return outOfDateReport();
-          },
-          [NEW_RUN_ID]: pendingNewReport,
-        },
-        runs: () => runList([newRun({ status: 'pending', completed_at: null }), v2EconomyRun()]),
-      }),
-    });
-
-    // When
-    renderPage();
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // Then
-    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
-    expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
-
-    // When
-    earlierRunRead.release();
-
-    // Then
-    expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
-    expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-  });
-
-  test('given the reader leaves while the re-run request is answered then the page opened again follows it', async () => {
-    // Given
-    const user = userEvent.setup();
-    const rerunAnswer = holdAnswer();
-    let newRunRead = pendingNewReport;
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: outOfDateReport,
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: () => newRunRead() },
-        rerun: async () => {
-          await rerunAnswer.released;
-          return pendingNewReport();
-        },
-      }),
-    });
-    const { queryClient, unmount } = renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-
-    // When
-    unmount();
-    rerunAnswer.release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    renderPage(makeAuthValue(), queryClient);
-
-    // Then
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-
-    // When
-    newRunRead = succeededNewReport;
-
-    // Then
-    expect(
-      await screen.findByText(
-        `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`,
-        {},
-        { timeout: 6000 }
-      )
-    ).toBeInTheDocument();
-  });
-
-  test('given a failed later year tried again then it shows as calculating while the window runs again', async () => {
-    // Given
-    const user = userEvent.setup();
-    const windowWithFailedYear = () =>
-      v2BudgetWindowReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'failed',
-        result: windowResult(),
-        run: v2BudgetWindowRun({
+      const failedOnlyReport = () =>
+        v2EconomyReport({
+          current_versions: { ...NEW_VERSIONS },
           status: 'failed',
-          error_message: 'A year failed',
-          completed_at: V2_CREATED_AT,
-          years: [
-            v2BudgetWindowYear(2026),
-            v2BudgetWindowYear(2027, { status: 'failed', error_message: 'A year failed' }),
-            v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
-          ],
+          result: null,
+          run: failedRun,
+        });
+      let newRunRead = pendingNewReport;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: FAILED_RUN_ID,
+          currentRead: failedOnlyReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          runs: () => runList([failedRun]),
+          rerun: pendingNewReport,
         }),
       });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: windowWithFailedYear,
-        readByRun: {
-          [V2_BUDGET_WINDOW_RUN_ID]: windowWithFailedYear,
-          [NEW_WINDOW_RUN_ID]: pendingNewWindow,
-        },
-        rerun: pendingNewWindow,
-      }),
+      renderPage();
+
+      // When
+      await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+          { current_run_id: NEW_RUN_ID },
+        ])
+      );
     });
-    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID, '?tab=economy');
-    await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
-    expect(await screen.findByText('Could not calculate 2027')).toBeInTheDocument();
 
-    // When
-    await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
-
-    // Then
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-    expect(screen.queryByText('Could not calculate 2027')).not.toBeInTheDocument();
-    expect(screen.getByText('Calculating 2027')).toBeInTheDocument();
-  });
-
-  test('given a budget window reading the first year of the run it has just chosen then it shows loading, not the followed run’s progress', async () => {
-    // Given
-    const runList = holdAnswer();
-    const earlierFirstYear = holdAnswer();
-    const unfinishedWindow = () =>
-      v2BudgetWindowReport({
-        current_versions: { ...NEW_VERSIONS },
-        status: 'running',
-        run: newWindowRun({
-          status: 'running',
-          completed_at: null,
-          years: [
-            v2BudgetWindowYear(2026, { ...NEW_VERSIONS }),
-            v2BudgetWindowYear(2027, { ...NEW_VERSIONS, status: 'running', completed_at: null }),
-            v2BudgetWindowYear(2028, {
-              ...NEW_VERSIONS,
-              status: 'pending',
-              started_at: null,
-              completed_at: null,
-            }),
-          ],
+    test('given a re-run that switched then the page opened again shows the new run', async () => {
+      // Given
+      const user = userEvent.setup();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          runs: () => runList([newRun(), v2EconomyRun()]),
+          rerun: succeededNewReport,
         }),
       });
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...windowRoutes({
-        firstRead: unfinishedWindow,
-        readByRun: {
-          [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
-          [NEW_WINDOW_RUN_ID]: unfinishedWindow,
-        },
-        rerun: newWindow,
-        runs: [unfinishedWindow().run, outOfDateWindow().run],
-        holdRunList: runList,
-        holdYearReadsAt: { runId: V2_BUDGET_WINDOW_RUN_ID, hold: earlierFirstYear },
-      }),
+      const first = renderPage();
+      await rerunFromNotice(user);
+      await screen.findByText(NEW_LINE);
+
+      // When
+      first.unmount();
+      renderPage();
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
     });
-    renderPage(makeAuthValue(), undefined, V2_BUDGET_WINDOW_REPORT_ID);
 
-    // When: the page chooses the earlier run, whose first year is still being read
-    runList.release();
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // Then
-    expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
-    expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
-
-    // When
-    earlierFirstYear.release();
-
-    // Then
-    expect(await screen.findByText(OLD_WINDOW_LINE)).toBeInTheDocument();
-  });
-
-  test('given an admin’s refused recalculation then the page opened again tries it again forced', async () => {
-    // Given
-    const user = userEvent.setup();
-    let rerunAnswers = 0;
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      '/v2/me': () =>
-        jsonResponse({
-          status: 'ok',
-          message: null,
-          result: { item: { ...mockMeItem, user_type: 'admin' } },
+    test('given someone else already calculated the report on the current versions then only the re-run is offered, and it joins their run', async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          runs: () => runList([newRun(), v2EconomyRun()]),
+          rerun: succeededNewReport,
         }),
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => v2EconomyReport(),
-        readByRun: { [V2_REPORT_RUN_ID]: () => v2EconomyReport() },
-        rerun: () => {
-          rerunAnswers += 1;
-          return jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503);
-        },
-      }),
-    });
-    const { queryClient, unmount } = renderPage(signedInAuthValue());
-    await user.click(
-      await screen.findByRole('button', { name: 'Recalculate on the same version' })
-    );
-    await screen.findByText(/The simulation service is unavailable./);
+      });
+      renderPage();
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      await waitFor(() =>
+        expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).not.toHaveLength(0)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
 
-    // When
-    unmount();
-    renderPage(signedInAuthValue(), queryClient);
-    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+      // Then
+      expect(
+        within(notice).queryByRole('button', { name: 'Show the updated results' })
+      ).not.toBeInTheDocument();
+      expect(notice).not.toHaveTextContent('are ready');
 
-    // Then
-    await waitFor(() => expect(rerunAnswers).toBe(2));
-    const bodies = await Promise.all(
-      postRequests(fetchStub).map((request) => request.clone().json())
-    );
-    expect(bodies).toEqual([
-      { force: true, include_cliffs: false },
-      { force: true, include_cliffs: false },
-    ]);
-  });
+      // When
+      await user.click(within(notice).getByRole('button', { name: RERUN_BUTTON }));
 
-  test('given the page opened again before the re-run request is answered then it follows the re-run once answered', async () => {
-    // Given
-    const user = userEvent.setup();
-    const rerunAnswer = holdAnswer();
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: outOfDateReport,
-        readByRun: { [V2_REPORT_RUN_ID]: outOfDateReport, [NEW_RUN_ID]: pendingNewReport },
-        rerun: async () => {
-          await rerunAnswer.released;
-          return pendingNewReport();
-        },
-      }),
-    });
-    const { queryClient, unmount } = renderPage();
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await user.click(within(notice).getByRole('button', { name: 'Re-run on the new version' }));
-
-    // When
-    unmount();
-    renderPage(makeAuthValue(), queryClient);
-    await screen.findByText(OLD_LINE);
-    rerunAnswer.release();
-
-    // Then
-    expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
-  });
-
-  test("given someone else's newer run beside the reader's own then the reader's run shows, the newer one offered", async () => {
-    // Given
-    const answeredAsReader = (request: Request) =>
-      request.headers.get(UNAUTHENTICATED_USER_HEADER) === getBrowserUserId();
-    stubPublicApiFetch({
-      ...baseRoutes,
-      // API v2 answers the reader's newest recorded run to the reader, and
-      // its newest succeeded run to a request that names nobody.
-      [reportPath(V2_ECONOMY_REPORT_ID)]: (_url, request) =>
-        jsonResponse(
-          v2ItemEnvelope(answeredAsReader(request) ? outOfDateReport() : succeededNewReport())
-        ),
-      [runsPath(V2_ECONOMY_REPORT_ID)]: () => runList([newRun(), v2EconomyRun()]),
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
     });
 
-    // When
-    renderPage();
-
-    // Then
-    const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-    await waitFor(() =>
-      expect(notice).toHaveTextContent(`Results on ${NEW_VERSIONS_TEXT} are ready.`)
-    );
-    expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
-  });
-
-  test('given an admin reader and a run on the current versions then a forced recalculation is offered', async () => {
-    // Given
-    const user = userEvent.setup();
-    const fetchStub = stubPublicApiFetch({
-      ...baseRoutes,
-      '/v2/me': () =>
-        jsonResponse({
-          status: 'ok',
-          message: null,
-          result: { item: { ...mockMeItem, user_type: 'admin' } },
+    test('given a re-run still calculating then the page opened again shows its progress and switches when it succeeds', async () => {
+      // Given
+      const user = userEvent.setup();
+      let newRunRead = pendingNewReport;
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
         }),
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, {
-        firstRead: () => v2EconomyReport(),
-        rerun: () => v2EconomyReport(),
-      }),
+      });
+      const first = renderPage();
+      await rerunFromNotice(user);
+      await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
+
+      // When
+      first.unmount();
+      renderPage({ queryClient: first.queryClient });
+
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
     });
-    renderPage(signedInAuthValue());
 
-    // When
-    await user.click(
-      await screen.findByRole('button', { name: 'Recalculate on the same version' })
-    );
+    test('given a re-run that failed then the earlier results stay with the failure, also when the page is opened again', async () => {
+      // Given
+      const user = userEvent.setup();
+      let newRunRead = pendingNewReport;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
+      });
+      const first = renderPage();
+      await rerunFromNotice(user);
+      await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
 
-    // Then
-    expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
-    await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
-    const [forced] = postRequests(fetchStub);
-    expect(await forced.clone().json()).toEqual({ force: true, include_cliffs: false });
+      // When
+      newRunRead = failedNewReport;
+
+      // Then
+      const failure = await screen.findByRole('alert', {}, FOLLOW_TIMEOUT);
+      expect(failure).toHaveTextContent('The re-run failed');
+      expect(failure).toHaveTextContent('The worker was lost.');
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(vi.mocked(ReportCalculationError)).not.toHaveBeenCalled();
+
+      // When
+      first.unmount();
+      renderPage({ queryClient: first.queryClient });
+
+      // Then
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('The worker was lost.');
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
+    });
+
+    test('given the reader leaves while the re-run request is answered then the page opened again follows it', async () => {
+      // Given
+      const user = userEvent.setup();
+      const rerunAnswer = holdAnswer();
+      let newRunRead = pendingNewReport;
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: async () => {
+            await rerunAnswer.released;
+            return pendingNewReport();
+          },
+        }),
+      });
+      const first = renderPage();
+      await rerunFromNotice(user);
+
+      // When
+      first.unmount();
+      rerunAnswer.release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      renderPage({ queryClient: first.queryClient });
+
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+    });
+
+    test('given the page opened again before the re-run request is answered then it follows the re-run once answered', async () => {
+      // Given
+      const user = userEvent.setup();
+      const rerunAnswer = holdAnswer();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: async () => {
+            await rerunAnswer.released;
+            return pendingNewReport();
+          },
+        }),
+      });
+      const first = renderPage();
+      await rerunFromNotice(user);
+
+      // When
+      first.unmount();
+      renderPage({ queryClient: first.queryClient });
+      await screen.findByText(OLD_LINE);
+      rerunAnswer.release();
+
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+    });
+
+    test('given the new run could not be saved as current then its results show with the failure, and Try again saves it', async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: succeededNewReport,
+          failUpdates: 1,
+        }),
+      });
+      renderPage();
+      await rerunFromNotice(user);
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      const failure = await screen.findByRole('alert');
+      expect(failure).toHaveTextContent('Could not save these results to the report');
+
+      // When
+      await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID },
+        { current_run_id: NEW_RUN_ID },
+      ]);
+    });
+
+    test('given a saved report with no current run then opening it starts its first run, shows its progress, and saves the run once it succeeds', async () => {
+      // Given
+      let newRunRead = pendingNewReport;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
+      });
+
+      // When
+      renderPage();
+
+      // Then
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+      expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+          { current_run_id: NEW_RUN_ID },
+        ])
+      );
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test('given the run history then each other run that succeeded links to it by ?run=', async () => {
+      // Given
+      const user = userEvent.setup();
+      const failedRun = newRun({ id: FAILED_RUN_ID, status: 'failed', completed_at: null });
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          runs: () => runList([newRun(), failedRun, v2EconomyRun()]),
+        }),
+      });
+      renderPage();
+
+      // When
+      await user.click(await screen.findByRole('button', { name: 'Run history' }));
+
+      // Then
+      const history = await screen.findByRole('list', { name: 'Run history' });
+      const links = within(history).getAllByRole('link');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        `/us/report/${ROW_ID}?run=${NEW_RUN_ID}`,
+      ]);
+    });
+
+    test("given a page opened at a run other than the saved report's current one then it links back to the current results, offering no other change", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: {
+            [V2_OTHER_REPORT_RUN_ID]: () =>
+              v2EconomyReport({
+                current_versions: { ...NEW_VERSIONS },
+                run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID }),
+              }),
+          },
+          runs: () => runList([v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID }), v2EconomyRun()]),
+        }),
+      });
+      const { navigation } = renderPage({ search: `?run=${V2_OTHER_REPORT_RUN_ID}` });
+
+      // When
+      const back = await screen.findByRole('link', { name: 'View the current results' });
+
+      // Then
+      expect(back).toHaveAttribute('href', `/us/report/${ROW_ID}`);
+      expect(screen.queryByRole('button', { name: /current/i })).not.toBeInTheDocument();
+
+      // When
+      await user.click(back);
+
+      // Then
+      expect(navigation.push).toHaveBeenCalledWith(`/us/report/${ROW_ID}`);
+    });
+
+    test('given the owner re-runs from a page opened at another run then the saved report names the new run and the link names none', async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: succeededNewReport,
+          currentRunId: NEW_RUN_ID,
+          readByRun: {
+            [V2_OTHER_REPORT_RUN_ID]: () =>
+              v2EconomyReport({
+                current_versions: { ...NEW_VERSIONS },
+                run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID }),
+              }),
+          },
+          rerun: succeededNewReport,
+        }),
+      });
+      const { navigation } = renderPage({ search: `?run=${V2_OTHER_REPORT_RUN_ID}&tab=economy` });
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      await waitFor(() =>
+        expect(navigation.replace).toHaveBeenCalledWith(`/us/report/${ROW_ID}?tab=economy`)
+      );
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([{ current_run_id: NEW_RUN_ID }]);
+    });
+
+    test("given a budget window's report then one re-run runs the window alone, reads its years at the new run, and saves that run", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...windowRoutes({
+          readByRun: { [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow, [NEW_WINDOW_RUN_ID]: newWindow },
+          rerun: newWindow,
+        }),
+      });
+      const { queryClient } = renderPage({ link: WINDOW_ROW_ID });
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_BUDGET_WINDOW_REPORT_ID)]);
+      const yearRunIds = requestsTo(fetchStub, reportPath(V2_BUDGET_WINDOW_REPORT_ID))
+        .filter((url) => url.searchParams.has('year'))
+        .map((url) => url.searchParams.get('run_id'));
+      expect(yearRunIds).toContain(NEW_WINDOW_RUN_ID);
+      expect(screen.queryByText('Calculating the results for California')).not.toBeInTheDocument();
+      // Every read of the window and its years, the page's own and its views', is at the new run.
+      await waitFor(() => {
+        const windowReads = activeQueryKeys(queryClient, 'v2-report').filter((key) =>
+          key.includes(V2_BUDGET_WINDOW_REPORT_ID)
+        );
+        const yearReads = activeQueryKeys(queryClient, 'v2-report-window-year');
+        expect(windowReads.length).toBeGreaterThan(0);
+        expect(yearReads.length).toBeGreaterThan(0);
+        expect(windowReads.every((key) => key.includes(NEW_WINDOW_RUN_ID))).toBe(true);
+        expect(yearReads.every((key) => key.includes(NEW_WINDOW_RUN_ID))).toBe(true);
+      });
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, WINDOW_ROW_ID)).toEqual([
+          { current_run_id: NEW_WINDOW_RUN_ID },
+        ])
+      );
+    });
+
+    test("given a budget window's re-run that fails then its earlier years stay, with the failure", async () => {
+      // Given
+      const user = userEvent.setup();
+      let newWindowRead = pendingNewWindow;
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...windowRoutes({
+          readByRun: {
+            [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
+            [NEW_WINDOW_RUN_ID]: () => newWindowRead(),
+          },
+          rerun: pendingNewWindow,
+        }),
+      });
+      renderPage({ link: WINDOW_ROW_ID });
+      await rerunFromNotice(user);
+      await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`);
+
+      // When
+      newWindowRead = failedNewWindow;
+
+      // Then
+      const failure = await screen.findByRole('alert', {}, FOLLOW_TIMEOUT);
+      expect(failure).toHaveTextContent('A year failed');
+      expect(screen.getByText(OLD_WINDOW_LINE)).toBeInTheDocument();
+    });
+
+    test("given a budget window's re-run succeeded then its progress stays until its years are read at the new run", async () => {
+      // Given
+      const user = userEvent.setup();
+      const yearReadsAtNewRun = holdAnswer();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...windowRoutes({
+          readByRun: { [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow, [NEW_WINDOW_RUN_ID]: newWindow },
+          rerun: newWindow,
+          holdYearReadsAt: { runId: NEW_WINDOW_RUN_ID, hold: yearReadsAtNewRun },
+        }),
+      });
+      renderPage({ link: WINDOW_ROW_ID });
+
+      // When
+      await rerunFromNotice(user);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Then: the new run succeeded, but its years are still being read
+      expect(screen.getByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
+
+      // When
+      yearReadsAtNewRun.release();
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+    });
+
+    test('given a failed later year tried again then it shows as calculating while the window runs again', async () => {
+      // Given
+      const user = userEvent.setup();
+      const windowWithFailedYear = () =>
+        v2BudgetWindowReport({
+          current_versions: { ...NEW_VERSIONS },
+          status: 'failed',
+          result: windowResult(),
+          run: v2BudgetWindowRun({
+            status: 'failed',
+            error_message: 'A year failed',
+            completed_at: V2_CREATED_AT,
+            years: [
+              v2BudgetWindowYear(2026),
+              v2BudgetWindowYear(2027, { status: 'failed', error_message: 'A year failed' }),
+              v2BudgetWindowYear(2028, { status: 'failed', error_message: null }),
+            ],
+          }),
+        });
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...windowRoutes({
+          readByRun: {
+            [V2_BUDGET_WINDOW_RUN_ID]: windowWithFailedYear,
+            [NEW_WINDOW_RUN_ID]: pendingNewWindow,
+          },
+          rerun: pendingNewWindow,
+        }),
+      });
+      renderPage({ link: WINDOW_ROW_ID, search: '?tab=economy' });
+      await user.click(await screen.findByRole('tab', { name: /^2027,/ }));
+      expect(await screen.findByText('Could not calculate 2027')).toBeInTheDocument();
+
+      // When
+      await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
+
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+      expect(screen.queryByText('Could not calculate 2027')).not.toBeInTheDocument();
+      expect(screen.getByText('Calculating 2027')).toBeInTheDocument();
+    });
+
+    test('given an admin owner and a run on the current versions then a forced recalculation is offered', async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        '/v2/me': adminMe,
+        ...reportRoutes({
+          currentRead: () => v2EconomyReport(),
+          rerun: () => v2EconomyReport(),
+        }),
+      });
+      renderPage({ auth: signedInAuthValue() });
+
+      // When
+      await user.click(
+        await screen.findByRole('button', { name: 'Recalculate on the same version' })
+      );
+
+      // Then
+      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      await waitFor(() => expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]));
+      const [forced] = requestsWithMethod(fetchStub, 'POST');
+      expect(await forced.clone().json()).toEqual({ force: true, include_cliffs: false });
+    });
+
+    test('given an admin’s refused recalculation then the page opened again tries it again forced', async () => {
+      // Given
+      const user = userEvent.setup();
+      let rerunAnswers = 0;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        '/v2/me': adminMe,
+        ...reportRoutes({
+          currentRead: () => v2EconomyReport(),
+          rerun: () => {
+            rerunAnswers += 1;
+            return jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503);
+          },
+        }),
+      });
+      const first = renderPage({ auth: signedInAuthValue() });
+      await user.click(
+        await screen.findByRole('button', { name: 'Recalculate on the same version' })
+      );
+      await screen.findByText(/The simulation service is unavailable./);
+
+      // When
+      first.unmount();
+      renderPage({ auth: signedInAuthValue(), queryClient: first.queryClient });
+      await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(() => expect(rerunAnswers).toBe(2));
+      const bodies = await Promise.all(
+        requestsWithMethod(fetchStub, 'POST').map((request) => request.clone().json())
+      );
+      expect(bodies).toEqual([
+        { force: true, include_cliffs: false },
+        { force: true, include_cliffs: false },
+      ]);
+    });
+
+    test('given an owner who is not an admin and a run on the current versions then nothing is offered', async () => {
+      // Given
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRead: () => v2EconomyReport() }),
+      });
+
+      // When
+      renderPage();
+
+      // Then
+      expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Recalculate on the same version' })
+      ).not.toBeInTheDocument();
+    });
   });
 
-  test('given a reader who is not an admin and a run on the current versions then nothing is offered', async () => {
-    // Given
-    stubPublicApiFetch({
-      ...baseRoutes,
-      ...reportRoutes(V2_ECONOMY_REPORT_ID, { firstRead: () => v2EconomyReport() }),
+  describe('a reader of a shared link', () => {
+    test("given someone else's saved report on an older version then it shows marked out of date, with no re-run", async () => {
+      // Given
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRead: outOfDateReport, owner: false }),
+      });
+
+      // When
+      renderPage();
+
+      // Then
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      await waitFor(() =>
+        expect(requestsTo(fetchStub, savedReportPath(ROW_ID)).length).toBeGreaterThan(0)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
     });
 
-    // When
-    renderPage();
+    test("given an admin reading someone else's saved report on the current versions then no recalculation is offered", async () => {
+      // Given
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        '/v2/me': adminMe,
+        ...reportRoutes({ currentRead: () => v2EconomyReport(), owner: false }),
+      });
 
-    // Then
-    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026'
-      )
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Recalculate on the same version' })
-    ).not.toBeInTheDocument();
+      // When
+      renderPage({ auth: signedInAuthValue() });
+
+      // Then
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
+      await waitFor(() => expect(requestsTo(fetchStub, '/v2/me').length).toBeGreaterThan(0));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        screen.queryByRole('button', { name: 'Recalculate on the same version' })
+      ).not.toBeInTheDocument();
+    });
+
+    test("given someone else's saved report with no current run then it says it has no results and starts no run", async () => {
+      // Given
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRunId: null, owner: false, rerun: pendingNewReport }),
+      });
+
+      // When
+      renderPage();
+
+      // Then
+      expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(requestsTo(fetchStub, savedReportPath(ROW_ID)).length).toBeGreaterThan(0)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(posts(fetchStub)).toEqual([]);
+    });
+  });
+
+  describe('a report saved only in this browser', () => {
+    const browserStore = new LocalStorageFlagshipReportStore();
+    const saveInBrowser = (reportRunId: string) =>
+      browserStore.create({
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId,
+        title: 'Larger Child Tax Credit',
+        sourceNote: null,
+        provisions: [
+          {
+            path: CTC_AMOUNT,
+            breadcrumb: 'Child Tax Credit → Base amount',
+            unit: 'currency-USD',
+            baselineValue: 2000,
+            value: 2500,
+          },
+        ],
+        year: '2026',
+      });
+
+    test("when the owner re-runs it then this browser's record and the link name the new run", async () => {
+      // Given
+      const user = userEvent.setup();
+      await saveInBrowser(V2_REPORT_RUN_ID);
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: succeededNewReport,
+        }),
+      });
+      const { navigation } = renderPage({
+        auth: null,
+        link: V2_ECONOMY_REPORT_ID,
+        search: `?run=${V2_REPORT_RUN_ID}`,
+      });
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(navigation.replace).toHaveBeenCalledWith(
+          `/us/report/${V2_ECONOMY_REPORT_ID}?run=${NEW_RUN_ID}`
+        )
+      );
+      expect(
+        (await browserStore.findByReportId(V2_ECONOMY_REPORT_ID, NEW_RUN_ID))?.reportRunId
+      ).toBe(NEW_RUN_ID);
+    });
+
+    test('given a link to a report this browser has no record of then it shows with no re-run', async () => {
+      // Given
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({ currentRead: outOfDateReport }),
+      });
+
+      // When
+      renderPage({ auth: null, link: V2_ECONOMY_REPORT_ID, search: `?run=${V2_REPORT_RUN_ID}` });
+
+      // Then
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+    });
   });
 });
