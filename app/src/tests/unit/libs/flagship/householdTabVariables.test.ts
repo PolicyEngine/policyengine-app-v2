@@ -120,7 +120,7 @@ describe('householdTabVariables', () => {
 });
 
 describe('HOUSEHOLD_VARIATION_VARIABLES', () => {
-  test("given the variation charts then they ask for net income, the marginal tax rate and the varied earnings", () => {
+  test('given the variation charts then they ask for net income, the marginal tax rate and the varied earnings', () => {
     expect([...HOUSEHOLD_VARIATION_VARIABLES].sort()).toEqual(
       ['employment_income', 'household_net_income', 'marginal_tax_rate'].sort()
     );
