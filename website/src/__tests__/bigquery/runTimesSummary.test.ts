@@ -115,9 +115,12 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     pyVersion: "6.20.0",
     attributes: { job_attempts: 1, segmented: false },
   }),
-  // US nationwide, week of 30 November: an ordinary request the worker ran as
-  // one process (here because it asked for cliffs). Its request has no
-  // segmented flag; the copy's segmented column says false all the same.
+  // US nationwide, week of 30 November: two ordinary requests the worker ran
+  // as one process (here because they asked for cliffs). The first has no
+  // segmented flag, as before 1 December 2026, though the copy's segmented
+  // column says false. The second is from after the gateway began sending
+  // segmented: false on such requests; like every call the gateway starts, it
+  // records its queue time.
   usNationwide({
     finishedAt: "2026-12-01T10:00:00Z",
     durationSeconds: 700,
@@ -128,6 +131,28 @@ const FIXTURE_ROWS: RunsTableRow[] = [
       include_cliffs: true,
       national_execution: "monolithic",
     },
+  }),
+  usNationwide({
+    finishedAt: "2026-12-02T10:00:00Z",
+    durationSeconds: 800,
+    segmented: false,
+    pyVersion: "6.20.4",
+    attributes: {
+      job_attempts: 1,
+      include_cliffs: true,
+      national_execution: "monolithic",
+      segmented: false,
+      job_queue_seconds: 4.2,
+    },
+  }),
+  // California, week of 30 November: a call that failed before the worker
+  // recorded its simulation year; its request's time period stands in.
+  california({
+    finishedAt: "2026-12-03T10:00:00Z",
+    durationSeconds: 5,
+    outcome: "error",
+    simulationYear: null,
+    attributes: { job_attempts: 1, time_period: "2026" },
   }),
   // California, week of 9 November: years 2026 and 2027 are counted, 2025 and
   // 2028 aren't.
@@ -183,10 +208,10 @@ const FIXTURE_ROWS: RunsTableRow[] = [
   }),
 ];
 
-// Calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 + 1 (US
-// nationwide) + 2 (California) + 1 (UK local areas) + 1 (UK-wide, 23
+// Calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 + 2 (US
+// nationwide) + 2 + 1 (California) + 1 (UK local areas) + 1 (UK-wide, 23
 // November) + 1 (Utah).
-const CALLS_COUNTED_IN_COMPLETE_WEEKS = 34;
+const CALLS_COUNTED_IN_COMPLETE_WEEKS = 36;
 
 function summarySql(rows: RunsTableRow[]): string {
   return fillPlaceholder(
@@ -302,17 +327,31 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     });
   });
 
-  test("given a US nationwide call run as one process with no segmented flag in its request then it is counted", () => {
+  test("given US nationwide calls run as one process then they are counted, whether or not the gateway sent segmented: false", () => {
     expect(
       measures(periodRow(summaryRows, "week", "2026-11-30", "us_nationwide")),
     ).toEqual({
-      runs: "1",
+      runs: "2",
       failed_runs: "0",
-      successful_runs: "1",
+      successful_runs: "2",
       min_seconds: "700.0",
-      p50_seconds: "700.0",
+      p50_seconds: "750.0",
       p95_seconds: null,
-      max_seconds: "700.0",
+      max_seconds: "800.0",
+    });
+  });
+
+  test("given a call that failed before recording its simulation year then its request's time period decides whether it counts", () => {
+    expect(
+      measures(periodRow(summaryRows, "week", "2026-11-30", "california")),
+    ).toEqual({
+      runs: "1",
+      failed_runs: "1",
+      successful_runs: "0",
+      min_seconds: null,
+      p50_seconds: null,
+      p95_seconds: null,
+      max_seconds: null,
     });
   });
 
