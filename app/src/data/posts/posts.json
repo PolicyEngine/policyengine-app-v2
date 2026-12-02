@@ -1,5 +1,15 @@
 [
   {
+    "title": "Scottish Child Payment in 2027-28: what families receive and what a rise would do",
+    "description": "PolicyEngine's household simulations show what the Scottish Child Payment is worth to example families in 2027-28, what rates of £30, £35 and £40 a week would add, and how the payment interacts with the benefit cap and the end of the two-child limit.",
+    "date": "2026-12-03",
+    "tags": ["uk", "policy", "benefit"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-scottish-child-payment.md",
+    "image": "scottish-budget-2026-27.webp",
+    "unfilled": "[[FILL: confirm the title against the statement, the authors, the cover image, the tags and the publication time, then delete this field]]"
+  },
+  {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",
     "description": "PolicyEngine's static estimates show that making PIP daily living the only route to the UC health element would raise UC spending by £0.5 billion in 2029-30 if existing awards are protected, or cut it by £3.2 billion if applied to every award.",
     "date": "2026-11-29 09:00:00",
