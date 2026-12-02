@@ -16,11 +16,18 @@ import {
 import {
   V2_ECONOMY_REPORT_ID,
   V2_REFORM_POLICY_ID,
+  V2_REPORT_RUN_ID,
   v2EconomyReport,
   v2ErrorBody,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import {
+  ASSOCIATION_IDS,
+  itemResponse,
+  reportItem,
+  sharedReportItem,
+} from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 
@@ -78,6 +85,12 @@ const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 const reportPath = `/v2/reports/${V2_ECONOMY_REPORT_ID}`;
 const runsPath = `${reportPath}/runs`;
 
+const savedReport = {
+  report_id: V2_ECONOMY_REPORT_ID,
+  current_run_id: V2_REPORT_RUN_ID,
+  legacy_report_id: null,
+};
+
 const pageRoutes = (rerun: () => Response): Record<string, RouteHandler> => ({
   [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
     jsonResponse(v2ItemEnvelope({ id: V2_REFORM_POLICY_ID, parameter_values: [] })),
@@ -87,7 +100,11 @@ const pageRoutes = (rerun: () => Response): Record<string, RouteHandler> => ({
       message: null,
       result: catalogParametersResult(url.searchParams.getAll('name')),
     }),
-  [`/v2/shared-reports/${V2_ECONOMY_REPORT_ID}`]: () => jsonResponse(v2ErrorBody('Not found'), 404),
+  // The reader's own saved report of the economy report, at its current run.
+  [`/v2/shared-reports/${ASSOCIATION_IDS.REPORT}`]: () =>
+    jsonResponse(v2ItemEnvelope(sharedReportItem({ ...savedReport }))),
+  [`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`]: () =>
+    itemResponse(reportItem({ ...savedReport })),
   [reportPath]: () =>
     jsonResponse(v2ItemEnvelope(v2EconomyReport({ current_versions: { ...NEW_VERSIONS } }))),
   [runsPath]: (_url, request) =>
@@ -110,9 +127,9 @@ function renderPage() {
   render(
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={makeAuthValue()}>
-        <LocationProvider value={{ pathname: `/us/report/${V2_ECONOMY_REPORT_ID}`, search: '' }}>
+        <LocationProvider value={{ pathname: `/us/report/${ASSOCIATION_IDS.REPORT}`, search: '' }}>
           <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
-            <FlagshipReportPage userReportId={V2_ECONOMY_REPORT_ID} />
+            <FlagshipReportPage userReportId={ASSOCIATION_IDS.REPORT} />
           </NavigationProvider>
         </LocationProvider>
       </AuthTestProvider>

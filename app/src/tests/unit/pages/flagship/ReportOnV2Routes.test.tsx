@@ -387,6 +387,19 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
 
   const windowReportPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
   const windowRunsPath = `${windowReportPath}/runs`;
+  /** This browser's record of the window at its run: its reader is the window's owner. */
+  const saveWindowInBrowser = () =>
+    new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      reportRunId: V2_BUDGET_WINDOW_RUN_ID,
+      title: 'Larger Child Tax Credit',
+      sourceNote: null,
+      provisions: [],
+      year: '2026',
+      budgetWindowYears: 3,
+    });
   /** The API paths of the POST requests the stub received: re-runs and submissions alike. */
   const rerunRequests = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
     fetchStub.mock.calls
@@ -528,6 +541,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         ],
       }),
     });
+    await saveWindowInBrowser();
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
       [windowRunsPath]: (_url, request) => {
@@ -569,6 +583,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         ],
       }),
     });
+    await saveWindowInBrowser();
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
       [windowRunsPath]: (_url, request) => {

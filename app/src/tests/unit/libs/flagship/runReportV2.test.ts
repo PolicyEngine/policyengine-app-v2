@@ -235,22 +235,6 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
   });
 
-  test('given a report built again whose page kept a failed re-run then the page drops it', async () => {
-    // Given
-    stubRunRoutes();
-    sessionPageReruns.set(V2_ECONOMY_REPORT_ID, {
-      kind: 'failed',
-      message: 'The worker was lost.',
-      force: false,
-    });
-
-    // When
-    await runFlagshipReport({ ...baseArgs, v2: v2Context() });
-
-    // Then
-    expect(sessionPageReruns.get(V2_ECONOMY_REPORT_ID)).toBeUndefined();
-  });
-
   test('given a budget window then only its budget-window report is submitted, and the record names it', async () => {
     // Given
     const fetchStub = stubRunRoutes();
@@ -729,6 +713,25 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
       apiReportId: null,
     });
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
+  });
+
+  test('given a saved report moved onto a new run whose page kept a failed re-run then the page drops it', async () => {
+    // Given: the saved report's page kept a re-run that failed
+    const browserStore = new LocalStorageFlagshipReportStore('v2');
+    const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
+    const saved = await browserStore.create(savedFields);
+    sessionPageReruns.set(saved.id, {
+      kind: 'failed',
+      message: 'The worker was lost.',
+      force: false,
+    });
+    stubRunRoutes();
+
+    // When
+    await runFlagshipReport({ ...baseArgs, savedReportId: saved.id, v2: v2Context() });
+
+    // Then
+    expect(sessionPageReruns.get(saved.id)).toBeUndefined();
   });
 
   test('given a browser record to move then it keeps the run API v2 started, which its page path names', async () => {
