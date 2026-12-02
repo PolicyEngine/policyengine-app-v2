@@ -1,7 +1,7 @@
 /**
  * v3's household features that work only on API v1's v2 routes,
- * gathered in one place: the standalone household report and saved
- * households.
+ * gathered in one place: the standalone household report, saved
+ * household reports opened by their links, and saved households.
  *
  * Saved households live on API v1's `/v2/households` and
  * `/v2/user-households`, and household reports will be saved through
@@ -17,21 +17,27 @@
  *    household, and Build's run opens `HouseholdReportPage` with that
  *    household, the draft reform, and the run bar's year and baseline.
  * 2. A report whose simulations are households shows `ReportNotSocietyWide`
- *    (`pages/flagship/Report.page.tsx`, its `householdReport` branch). The
- *    change renders `HouseholdReportPage` there for household reports saved
- *    through `/v2/reports` and `/v2/user-reports`.
+ *    (`pages/flagship/Report.page.tsx`, its `householdReport` branch), and
+ *    API v2's report link page (`components/flagship/report/V2ReportLinkPage.tsx`)
+ *    opens every API v2 report as an economy report. The change renders
+ *    `SavedHouseholdReportPage` for a link whose report is a household
+ *    report: a saved report (`/v2/user-reports`) naming one, or, without
+ *    accounts, a household report's own ID (its kind is in
+ *    `fetchNewestV2ReportRun`'s answer), passing the link's `?run=`. It also
+ *    shows saved household reports in the report list.
  * 3. Saved households have no route. The change adds
  *    `calculator-app/src/app/[countryId]/(workspace)/households/page.tsx`
  *    rendering `SavedHouseholdsPage`, a "households" screen in
  *    `workspaceRoutes.ts` and `libs/flagship/shellRoutes.ts`, and a link in
  *    the workspace navigation.
  *
- * Before then, `HouseholdReportPage`'s calculations move from the Public
- * API's v1 household routes to `/v2/household-calculations`, and saving
- * changes to a saved household needs `PATCH /v2/user-households` to accept
- * `household_id`.
+ * Once V3_API_ROUTES is 'v2', `HouseholdReportPage` calculates each
+ * household as an API v2 household report (`/v2/reports`) and saves it at
+ * that run. Saving changes to a saved household needs
+ * `PATCH /v2/user-households` to accept `household_id`.
  */
 export { default as HouseholdReportPage } from '@/pages/flagship/HouseholdReport.page';
+export { default as SavedHouseholdReportPage } from '@/pages/flagship/SavedHouseholdReport.page';
 export { default as SavedHouseholdsPage } from '@/pages/flagship/SavedHouseholds.page';
 export { default as SavedHouseholdPicker } from '@/components/flagship/household/SavedHouseholdPicker';
 export { default as SaveHouseholdForm } from '@/components/flagship/household/SaveHouseholdForm';
