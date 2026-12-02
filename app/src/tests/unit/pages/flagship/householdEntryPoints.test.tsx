@@ -28,8 +28,10 @@ const CALCULATOR_SOURCE = resolve(APP_SOURCE, '../../calculator-app/src');
 const UNROUTED_MODULES = [
   '@/pages/flagship/householdEntryPoints',
   '@/pages/flagship/HouseholdReport.page',
+  '@/pages/flagship/SavedHouseholdReport.page',
   '@/pages/flagship/SavedHouseholds.page',
   '@/components/flagship/household/SaveHouseholdForm',
+  '@/components/flagship/household/SaveHouseholdReportForm',
   '@/components/flagship/household/SavedHouseholdPicker',
   '@/components/flagship/household/SavedHouseholdsList',
   '@/components/flagship/household/savedHouseholdDisplay',
@@ -116,11 +118,12 @@ describe('household entry points before v3 moves to the v2 routes', () => {
     expect(importsAHouseholdModule(routedPage, source)).toBe(true);
   });
 
-  test('given the entry points then the report, the saved households page, the picker and the save form are gathered there', () => {
+  test('given the entry points then the report, the saved household report, the saved households page, the picker and the save form are gathered there', () => {
     expect(Object.keys(householdEntryPoints).sort()).toEqual([
       'HouseholdReportPage',
       'SaveHouseholdForm',
       'SavedHouseholdPicker',
+      'SavedHouseholdReportPage',
       'SavedHouseholdsPage',
     ]);
   });
