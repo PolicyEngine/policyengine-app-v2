@@ -507,11 +507,13 @@ export function useNewestV2ReportRun(countryId: string, reportId: string | undef
     queryKey: ['v2-report-newest-run', countryId, reportId ?? ''] as const,
     queryFn: () => fetchNewestV2ReportRun(countryId, reportId!),
     enabled,
-    // Read once each time the link opens: never again while the page is
-    // open, where a newer run someone else started would replace the run
-    // shown, and dropped once it closes, so opening the link again reads
-    // the newest run anew rather than an earlier answer.
-    staleTime: Infinity,
+    // Read once each time the link opens: never again on focus, reconnect
+    // or remount while the page is open, even after a failed read (where a
+    // newer run someone else started would replace the run shown; only
+    // "Try again" reads again), and dropped once it closes, so opening the
+    // link again reads the newest run anew rather than an earlier answer.
+    // `Infinity` would still read again once a read had failed.
+    staleTime: 'static',
     gcTime: 0,
     retry: retryUnlessRefused(3),
   });
