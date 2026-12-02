@@ -124,6 +124,34 @@ export function useV2ReportPageRerun({
   );
   const switched = useRef(onSwitched);
   switched.current = onSwitched;
+  // What this session kept of the page's re-run when it was last open, or
+  // heard since from a re-run started before the page opened again: looked
+  // up once the owner's saved report is known (`keptFor`).
+  const kept = useRef<SessionPageRerun | undefined>(undefined);
+  const [keptFor, setKeptFor] = useState<string | undefined>(undefined);
+  // A failure kept from when the page was last open, shown over its
+  // results until the reader runs the report again.
+  const [keptFailure, setKeptFailure] = useState<{ message: string; force: boolean } | null>(null);
+
+  // The page's newest re-run request, as the session numbered it: a page
+  // closed and opened again sends its own, and the closed page's answer to
+  // the older request is then left out rather than kept over it.
+  const request = useRef<number | undefined>(undefined);
+  const keepRequestAnswer = useCallback(
+    (pageRerun: SessionPageRerun) => {
+      if (!sessionKey || request.current === undefined) {
+        keepRerun(pageRerun);
+        return;
+      }
+      writingOwnRerun.current = true;
+      try {
+        sessionPageReruns.setFromRequest(sessionKey, request.current, pageRerun);
+      } finally {
+        writingOwnRerun.current = false;
+      }
+    },
+    [sessionKey, keepRerun]
+  );
   const isWindow = report?.kind === 'budget_window';
   const runList = useV2ReportRuns(countryId, report ? reportId : undefined);
   const isAdmin = useIsAdminUser();
@@ -134,10 +162,13 @@ export function useV2ReportPageRerun({
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
     onRerunStarted: ({ runs, force, startedAt }) =>
-      keepRerun({ kind: 'followed', runs, force, startedAt }),
-    onRerunRefused: ({ message, force }) => keepRerun({ kind: 'failed', message, force }),
+      keepRequestAnswer({ kind: 'followed', runs, force, startedAt }),
+    onRerunRefused: ({ message, force }) => keepRequestAnswer({ kind: 'failed', message, force }),
     onRerunSucceeded: (runs, reports, { force, startedAt }) => {
       const newRunId = runs[reportId];
+      // The run succeeded: nothing kept from before it still describes the page.
+      kept.current = undefined;
+      setKeptFailure(null);
       const switchRuns = () => {
         setShownRuns((current) => ({ ...current, ...runs }));
         setSwitching(null);
@@ -168,15 +199,6 @@ export function useV2ReportPageRerun({
       ).then(switchRuns);
     },
   });
-  // What this session kept of the page's re-run when it was last open, or
-  // heard since from a re-run started before the page opened again: looked
-  // up once the owner's saved report is known (`keptFor`).
-  const kept = useRef<SessionPageRerun | undefined>(undefined);
-  const [keptFor, setKeptFor] = useState<string | undefined>(undefined);
-  // A failure kept from when the page was last open, shown over its
-  // results until the reader runs the report again.
-  const [keptFailure, setKeptFailure] = useState<{ message: string; force: boolean } | null>(null);
-
   // A re-run still calculating when the page was last open is followed
   // again: one kept then, or one answered since, by the page that started
   // it. A first run is followed before anything is read, and shown at once.
@@ -223,17 +245,14 @@ export function useV2ReportPageRerun({
     });
   }, [keptKnown, report, startFirstRun, follow, heardRerun]);
 
-  // The owner's saved report with no current run starts its first run
-  // once, unless this session already ran it: a run it follows is taken up
-  // above, and a failure it kept shows with a way to try again.
-  const firstRunStarted = useRef(false);
-  useEffect(() => {
-    if (!startFirstRun || !keptKnown || firstRunStarted.current || kept.current) {
-      return;
-    }
-    firstRunStarted.current = true;
-    void pageRerunCall({ force: false }).catch(() => undefined);
-  }, [startFirstRun, keptKnown, pageRerunCall]);
+  // Each request is numbered for the session first (see `request`).
+  const sendRequest = useCallback(
+    (options: { force: boolean }) => {
+      request.current = sessionKey ? sessionPageReruns.startRequest(sessionKey) : undefined;
+      return pageRerunCall(options);
+    },
+    [sessionKey, pageRerunCall]
+  );
 
   const switchingNow = !!switching;
   const rerun = useCallback(
@@ -241,13 +260,14 @@ export function useV2ReportPageRerun({
       if (!canRerun) {
         throw new Error(NOT_THE_OWNER_MESSAGE);
       }
-      if (switchingNow) {
+      // One at a time: a request sent now would be left out.
+      if (switchingNow || pageRerunState.status === 'running') {
         return;
       }
       setKeptFailure(null);
-      return pageRerunCall(options);
+      return sendRequest(options);
     },
-    [pageRerunCall, switchingNow, canRerun]
+    [sendRequest, switchingNow, canRerun, pageRerunState.status]
   );
   const state = useMemo<ReportRerunState>(
     () =>
@@ -265,6 +285,24 @@ export function useV2ReportPageRerun({
           : pageRerunState,
     [switching, pageRerunState, keptFailure]
   );
+
+  // The owner's saved report with no current run starts its first run when
+  // the page shows no run, unless one is under way, failed, or was kept:
+  // a run it follows is taken up above, and a failure it kept shows with a
+  // way to try again. Back on the saved report after another run, with its
+  // first run's save failed, it starts (and joins) the run again.
+  const firstRunStarted = useRef(false);
+  useEffect(() => {
+    if (!startFirstRun) {
+      firstRunStarted.current = false;
+      return;
+    }
+    if (!keptKnown || firstRunStarted.current || kept.current || state.status !== 'idle') {
+      return;
+    }
+    firstRunStarted.current = true;
+    void sendRequest({ force: false }).catch(() => undefined);
+  }, [startFirstRun, keptKnown, state.status, sendRequest]);
 
   // A first run shows as soon as API v2 names it, whether this page
   // started it or took it up again: there are no earlier results to keep.

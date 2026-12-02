@@ -14,6 +14,9 @@ import {
 } from '@/hooks/useFlagshipStores';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 
+/** The run a page's query string names (`?run=`); an empty one names none. */
+const linkRunOf = (search: string) => new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+
 export interface UseV2SaveCurrentRunInput {
   countryId: string;
   /** The page's link: the saved report's ID, or, without an account, the v2 report's own. */
@@ -40,8 +43,9 @@ export interface V2SaveCurrentRun {
  * as nothing outside this browser stores it. A run the saved report
  * already shows is not saved again; only the link moves. A save that
  * fails is kept until `retry` saves it. One that ends after the page has
- * closed, or after the reader opened another run or tab, still saves the
- * run, but leaves the URL alone: the reader has moved on.
+ * closed, or after the reader opened another run, still saves the run,
+ * but leaves the URL alone: the reader has moved on. Other parameters the
+ * reader changed meanwhile, such as `?tab=`, are kept.
  */
 export function useV2SaveCurrentRun({
   countryId,
@@ -76,14 +80,16 @@ export function useV2SaveCurrentRun({
       const saveNumber = ++latestSave.current;
       setFailedRunId(null);
       const moveLink = () => {
-        const moved = location.current.pathname !== pathname || location.current.search !== search;
+        // The reader opened another run or page meanwhile: leave it. Another
+        // tab of the same run is still this run's page.
+        const now = location.current;
+        const moved = now.pathname !== pathname || linkRunOf(now.search) !== linkRunOf(search);
         if (!pageOpen.current || moved || saveNumber !== latestSave.current) {
           return;
         }
-        const path = pathWithReportRun(pathname, search, isAccount ? null : reportRunId);
-        const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
-        if (linkRunId !== (isAccount ? null : reportRunId)) {
-          nav.replace(path);
+        const wantedRunId = isAccount ? null : reportRunId;
+        if (linkRunOf(now.search) !== wantedRunId) {
+          nav.replace(pathWithReportRun(now.pathname, now.search, wantedRunId));
         }
       };
       if (record.reportRunId === reportRunId) {

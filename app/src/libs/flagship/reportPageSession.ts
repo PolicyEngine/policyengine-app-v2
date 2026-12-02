@@ -17,6 +17,9 @@ export type SessionPageRerun =
 
 const pageRerunsByPage = new Map<string, SessionPageRerun>();
 const listenersByPage = new Map<string, Set<(pageRerun: SessionPageRerun) => void>>();
+// The newest re-run request each page sent, numbered across the session.
+const newestRequestByPage = new Map<string, number>();
+let requestsSent = 0;
 
 /**
  * A report page's re-run. A page open on the report hears each change: a
@@ -34,6 +37,22 @@ export const sessionPageReruns = {
   forget(pageReportId: string): void {
     pageRerunsByPage.delete(pageReportId);
   },
+  /**
+   * Numbers a re-run request the page is about to send. An answer to an
+   * older request, from a page closed since and opened again, is then
+   * left out (setFromRequest): the open page's own request replaced it.
+   */
+  startRequest(pageReportId: string): number {
+    requestsSent += 1;
+    newestRequestByPage.set(pageReportId, requestsSent);
+    return requestsSent;
+  },
+  /** Keeps a request's answer, unless the page has sent a newer request since. */
+  setFromRequest(pageReportId: string, request: number, pageRerun: SessionPageRerun): void {
+    if (newestRequestByPage.get(pageReportId) === request) {
+      sessionPageReruns.set(pageReportId, pageRerun);
+    }
+  },
   /** Hears each change to the page's re-run; answers the call that stops it. */
   subscribe(pageReportId: string, listener: (pageRerun: SessionPageRerun) => void): () => void {
     const listeners = listenersByPage.get(pageReportId) ?? new Set();
@@ -48,4 +67,5 @@ export const sessionPageReruns = {
 /** Forgets every page's re-runs: when a signed-in session ends, and between tests. */
 export function forgetReportPageSessions(): void {
   pageRerunsByPage.clear();
+  newestRequestByPage.clear();
 }

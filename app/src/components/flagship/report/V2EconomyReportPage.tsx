@@ -116,10 +116,6 @@ export default function V2EconomyReportPage({
   });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
-  // A saved report with no current run whose first run the page shows,
-  // calculating or failed: its results so far are that run's own.
-  const firstRunShown =
-    !runId && !!shownRuns[reportId] && !!report?.run && report.run.status !== 'succeeded';
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
   // The reader's own saved report of this report: an account's row reads
@@ -259,6 +255,15 @@ export default function V2EconomyReportPage({
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
+  // A saved report with no current run whose first run the page shows:
+  // calculating, failed, or succeeded with its years still being read.
+  // Its results so far are that run's own, not an earlier run's.
+  const firstRunShown =
+    !runId &&
+    !!shownRuns[reportId] &&
+    !!report?.run &&
+    (report.run.status !== 'succeeded' ||
+      (rerunState.status === 'running' && rerunState.runs?.[reportId] === shownRuns[reportId]));
   // A refusal shows in the page's notice or error page, from the re-run's state.
   const runAgain = () => reportRerun.rerun({ force: false }).catch(() => undefined);
   // Trying a failed window (or one of its years) again runs it again by its
