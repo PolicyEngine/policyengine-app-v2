@@ -40,11 +40,15 @@ describe("run-times SQL files", () => {
         (name) => !/^`\{\{[a-z_]+\}\}`$/.test(name),
       );
       const logNames = text.match(/projects\/[a-z0-9-]+/g) ?? [];
-      // JSON paths such as '$."service.name"' hold dotted keys, not tables.
-      const withoutJsonPaths = text.replace(/'\$[^']*'/g, "''");
-      const dottedNames =
-        withoutJsonPaths.match(/\b[a-z][\w-]*\.[a-z_]\w*\.[a-z_]\w*\b/gi) ?? [];
-      return [...quotedNames, ...logNames, ...dottedNames].map(
+      // An unquoted project.dataset.table or project:dataset.table after an
+      // upper-case FROM, JOIN, INTO, MERGE or TABLE. A two-part name can't be
+      // told from a column such as calls.finished_at, so it isn't checked.
+      const unquotedTables = [
+        ...text.matchAll(
+          /\b(?:FROM|JOIN|INTO|MERGE|TABLE)\s+([a-z0-9][\w-]*(?::[\w-]+(?:\.[\w-]+)?|\.[\w-]+\.[\w-]+))/g,
+        ),
+      ].map((match) => match[1]);
+      return [...quotedNames, ...logNames, ...unquotedTables].map(
         (name) => `${fileName}: ${name}`,
       );
     });

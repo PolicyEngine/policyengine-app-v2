@@ -13,7 +13,7 @@ export interface RunsTableRow {
   serviceName: string | null;
   modalAppName: string | null;
   pyVersion: string | null;
-  outcome: "success" | "error" | "interrupted";
+  outcome: "success" | "error" | "interrupted" | null;
   durationSeconds: number | null;
   country: string | null;
   region: string | null;
@@ -83,7 +83,7 @@ function runsTableRowStruct(row: RunsTableRow): string {
     ${nullableString(row.serviceName)} AS service_name,
     ${nullableString(row.modalAppName)} AS modal_app_name,
     ${nullableString(row.pyVersion)} AS py_version,
-    ${sqlString(row.outcome)} AS outcome,
+    ${nullableString(row.outcome)} AS outcome,
     ${nullableNumber(row.durationSeconds, "FLOAT64")} AS duration_seconds,
     ${nullableString(row.country)} AS country,
     ${nullableString(row.region)} AS region,

@@ -486,7 +486,7 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     expect(versionRow(summaryRows, "6.16.0", "uk_wide")?.runs).toBe("5");
   });
 
-  test("given a .py version first seen on the table's first day then it is marked partial", () => {
+  test("given a .py version first seen less than 24 hours after the table's first record then it is marked partial", () => {
     expect(versionRow(summaryRows, "6.12.0", "uk_wide")?.partial).toBe("true");
     expect(versionRow(summaryRows, "6.16.0", "uk_wide")?.partial).toBe("false");
   });
@@ -551,6 +551,27 @@ const EDGE_FIXTURE_ROWS: RunsTableRow[] = [
   }),
   // A successful call with no recorded run time.
   edgeRow({ finishedAt: "2026-11-12T10:00:00Z", durationSeconds: null }),
+  // Utah: a call with no recorded outcome.
+  edgeRow({
+    finishedAt: "2026-11-12T11:00:00Z",
+    region: "state/ut",
+    country: "us",
+    outcome: null,
+  }),
+  // Rhode Island: two .py versions first seen 23 and 25 hours after the
+  // table's first record.
+  edgeRow({
+    finishedAt: "2026-11-02T23:00:00Z",
+    region: "state/ri",
+    country: "us",
+    pyVersion: "6.16.1",
+  }),
+  edgeRow({
+    finishedAt: "2026-11-03T01:00:00Z",
+    region: "state/ri",
+    country: "us",
+    pyVersion: "6.16.2",
+  }),
 ];
 
 describe.skipIf(!BIGQUERY_TEST_PROJECT)(
@@ -588,6 +609,29 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       ];
       expect(weekStarts.sort()).toEqual(["2026-11-02", "2026-11-09"]);
       expect(rowsOfView(edgeRows, "month")).toEqual([]);
+    });
+
+    test("given a call with no recorded outcome then it counts as a failed run", () => {
+      expect(
+        measures(periodRow(edgeRows, "week", "2026-11-09", "utah")),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "1",
+        successful_runs: "0",
+        min_seconds: null,
+        p50_seconds: null,
+        p95_seconds: null,
+        max_seconds: null,
+      });
+    });
+
+    test("given .py versions first seen 23 and 25 hours after the table's first record then only the first is partial", () => {
+      expect(versionRow(edgeRows, "6.16.1", "rhode_island")?.partial).toBe(
+        "true",
+      );
+      expect(versionRow(edgeRows, "6.16.2", "rhode_island")?.partial).toBe(
+        "false",
+      );
     });
 
     test("given the table's first record exactly at a week's start then that week is not partial", () => {

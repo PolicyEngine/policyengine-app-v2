@@ -38,18 +38,23 @@ complete period are all present, with 0 runs where nothing ran.
 | `runs`            | Calls counted, whatever their outcome.                                                                                                                                                                           |
 | `failed_runs`     | Calls whose last attempt didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                      |
 | `successful_runs` | Calls whose last attempt succeeded.                                                                                                                                                                              |
-| `min_seconds`     | The shortest successful run time, in seconds, rounded to 0.1 s. Blank without a successful run.                                                                                                                  |
-| `p50_seconds`     | The median successful run time (exact, interpolated between the two middle runs).                                                                                                                                |
-| `p95_seconds`     | The 95th percentile of successful run times; blank below 20 successful runs.                                                                                                                                     |
-| `max_seconds`     | The longest successful run time.                                                                                                                                                                                 |
+| `min_seconds`     | The shortest run time of the successful calls that recorded one, in seconds, rounded to 0.1 s. Blank when there is none.                                                                                         |
+| `p50_seconds`     | The median of those run times (exact, interpolated between the two middle values).                                                                                                                               |
+| `p95_seconds`     | The 95th percentile of those run times; blank below 20 of them.                                                                                                                                                  |
+| `max_seconds`     | The longest of those run times.                                                                                                                                                                                  |
 | `partial`         | True when the period began before the table's first record, or when the .py version's first record is less than 24 hours after the table's first record (the version then probably ran before the table begins). |
 | `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, its first record in the table.                                          |
 | `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                             |
 
 A run time is the worker's own measure (`duration_ms`). It leaves out saving
 the report, API v1's handling of the request, Modal's scheduling and the app's
-polling, and for US nationwide runs it includes the time their region-group
-jobs wait for containers.
+polling. For a US nationwide run split into region-group jobs, it includes the
+time those jobs wait for containers.
+
+BigQuery's JSON export writes one object per row, in no fixed order, and
+writes the INT64 columns (`runs`, `failed_runs`, `successful_runs`) as strings,
+such as `"5"`; the seconds columns are numbers. Readers should sort the rows and
+convert the counts.
 
 Two known limits:
 
