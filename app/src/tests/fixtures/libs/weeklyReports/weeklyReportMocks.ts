@@ -21,10 +21,14 @@ export const US_TOP_RATE = 'gov.irs.income.bracket.rates.7';
 export const UK_BASIC_RATE_VALUE = 0.2;
 export const US_TOP_RATE_VALUE = 0.37;
 
-/** The UK basic rate one step above current law, as the first week's reform sets it. */
-export const UK_FIRST_WEEK_REFORM_VALUE = 0.2001;
-/** The US top rate three steps above current law, as the third week's reform sets it. */
-export const US_THIRD_WEEK_REFORM_VALUE = 0.3703;
+/** The UK basic rate one week's step and the scheduled run's extra step above current law. */
+export const UK_FIRST_WEEK_REFORM_VALUE = 0.20010001;
+/** The US top rate three weeks' steps and the scheduled run's extra step above current law. */
+export const US_THIRD_WEEK_REFORM_VALUE = 0.37030001;
+/** A Sunday in report week 50, when 50 weeks' steps alone would give round rates. */
+export const FIFTIETH_WEEK_SCHEDULED_RUN = new Date('2027-11-14T18:17:00Z');
+/** Round rates people also run, which week 50's steps alone would reach. */
+export const ROUND_RATES = [0.205, 0.375];
 /** A first-week run with one extra step: one week's step plus a hundred-millionth. */
 export const UK_FIRST_WEEK_ONE_EXTRA_STEP_VALUE = 0.20010001;
 /** The most extra steps an unscheduled run takes. */

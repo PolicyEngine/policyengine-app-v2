@@ -9,11 +9,13 @@ import {
 } from '@/libs/weeklyReports/weeklyReportPlan';
 import {
   BEFORE_FIRST_WEEK,
+  FIFTIETH_WEEK_SCHEDULED_RUN,
   FIRST_WEEK_LAST_MOMENT,
   FIRST_WEEK_SCHEDULED_RUN,
   FIRST_WEEK_START,
   MONDAY_AFTER_FIRST_SCHEDULED_RUN,
   MOST_UNSCHEDULED_RUN_STEPS,
+  ROUND_RATES,
   SECOND_WEEK_START,
   THIRD_WEEK_SCHEDULED_RUN,
   UK_BASIC_RATE,
@@ -127,6 +129,20 @@ describe('weeklyReformValue', () => {
     expect(weeklyReformValue(UK_BASIC_RATE_VALUE, FIRST_WEEK_SCHEDULED_RUN, null)).toBe(
       UK_FIRST_WEEK_REFORM_VALUE
     );
+  });
+
+  test('given a scheduled run in week 50 then its values are not round rates people also run', () => {
+    // When
+    const values = [
+      weeklyReformValue(UK_BASIC_RATE_VALUE, FIFTIETH_WEEK_SCHEDULED_RUN, null),
+      weeklyReformValue(US_TOP_RATE_VALUE, FIFTIETH_WEEK_SCHEDULED_RUN, null),
+    ];
+
+    // Then
+    expect({
+      week: reportWeekNumber(FIFTIETH_WEEK_SCHEDULED_RUN),
+      roundValues: values.filter((value) => ROUND_RATES.includes(value)),
+    }).toEqual({ week: 50, roundValues: [] });
   });
 
   test('given a scheduled run in the third week then the value is three steps above current law', () => {
