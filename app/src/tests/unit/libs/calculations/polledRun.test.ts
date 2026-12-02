@@ -20,6 +20,14 @@ import {
   UNREADABLE_MESSAGE,
   UNREADABLE_RESPONSE,
 } from '@/tests/fixtures/libs/calculations/polledRunMocks';
+import {
+  DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
+  MEASURED_SIMULATING_RESPONSE_FIELDS,
+  MEASURED_STAGE_EXPECTED_MS,
+  MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
 
 describe('pollRun', () => {
   beforeEach(() => {
@@ -60,6 +68,108 @@ describe('pollRun', () => {
 
     // Then
     expect(run.progress).toBeCloseTo(clockProgress(elapsed, EXPECTED_MS));
+  });
+
+  test('given a measured stage then the progress follows the stage’s typical length', async () => {
+    // Given - the stage has run for its typical length; the run was sent a second ago
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const response = {
+      ...QUEUED_RESPONSE,
+      ...MEASURED_SIMULATING_RESPONSE_FIELDS,
+      stage_elapsed_seconds: MEASURED_STAGE_EXPECTED_MS / 1000,
+    };
+
+    // When
+    const run = await pollRun(async () => response, computingRun({ progress: 0 }), POLL_OPTIONS);
+
+    // Then
+    expect(run.progress).toBeCloseTo(MEASURED_STAGE_PROGRESS_AT_ITS_LENGTH, 1);
+  });
+
+  test('given the job submitted before the run was sent then the clock runs from the submission', async () => {
+    // Given - another request submitted the job 150 s before this answer; the run was sent a second ago
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const response = { ...QUEUED_RESPONSE, ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS };
+
+    // When
+    const run = await pollRun(async () => response, computingRun({ progress: 0 }), POLL_OPTIONS);
+
+    // Then - held inside the stage's fixed range
+    expect(run.progress).toBeCloseTo(clockProgress(150_000, EXPECTED_MS));
+  });
+
+  test('given a poll without the server’s times after one with them then the run keeps its submission time', async () => {
+    // Given - the last poll measured the job's submission 150 s before its answer
+    vi.setSystemTime(STARTED_AT + 1_000);
+    const timedRun = await pollRun(
+      async () => ({ ...QUEUED_RESPONSE, ...DEFAULT_PLAN_SIMULATING_RESPONSE_FIELDS }),
+      computingRun({ progress: 0 }),
+      POLL_OPTIONS
+    );
+    vi.setSystemTime(STARTED_AT + 3_000);
+
+    // When
+    const run = await pollRun(async () => LOADING_DATA_RESPONSE, timedRun, POLL_OPTIONS);
+
+    // Then
+    expect(run.runStage?.submittedAt).toBe(STARTED_AT + 1_000 - 150_000);
+  });
+
+  describe('given a run that waits for the server’s time', () => {
+    const WAITING_OPTIONS = { ...POLL_OPTIONS, waitsForServerTime: true };
+
+    /** The answer that submits the job, arriving 20 s after the request. */
+    const slowSubmittingAnswer = async () => {
+      vi.setSystemTime(STARTED_AT + 20_000);
+      return QUEUED_RESPONSE;
+    };
+
+    test('then an answer without the server’s time gives no progress', async () => {
+      // When
+      const run = await pollRun(slowSubmittingAnswer, undefined, WAITING_OPTIONS);
+
+      // Then
+      expect(run.progress).toBe(0);
+    });
+
+    test('then the first answer with it starts inside its stage', async () => {
+      // Given
+      const submitted = await pollRun(slowSubmittingAnswer, undefined, WAITING_OPTIONS);
+      vi.setSystemTime(STARTED_AT + 22_000);
+
+      // When - a measured queued stage, 2 s in
+      const run = await pollRun(
+        async () => ({ ...QUEUED_RESPONSE, ...MEASURED_QUEUED_RESPONSE_FIELDS }),
+        submitted,
+        WAITING_OPTIONS
+      );
+
+      // Then - not the browser clock's 17% for the 20 s before
+      expect(run.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
+    });
+  });
+
+  test('given the server replaced the job then the progress follows the new job', async () => {
+    // Given - a run 600 s in at 86%, its job submitted when the run was sent
+    vi.setSystemTime(STARTED_AT + 600_000);
+    const previous = computingRun({ progress: 86, runStage: { submittedAt: STARTED_AT } });
+
+    // When - API v1 submitted a new job, queued for 1 s (0–1%)
+    const run = await pollRun(
+      async () => ({
+        ...QUEUED_RESPONSE,
+        stage: 'queued',
+        progress: 0,
+        progress_max: 1,
+        elapsed_seconds: 1,
+        stage_elapsed_seconds: 1,
+      }),
+      previous,
+      POLL_OPTIONS
+    );
+
+    // Then
+    expect(run.progress).toBeLessThanOrEqual(1);
   });
 
   test('given a reported stage then the clock is held inside it', async () => {
@@ -252,7 +362,11 @@ describe('pollRun', () => {
 
 describe('runStageOf', () => {
   test('given a response with its stage range then it is the stage', () => {
-    expect(runStageOf(LOADING_DATA_RESPONSE)).toEqual({ floor: 10, max: 40 });
+    expect(runStageOf(LOADING_DATA_RESPONSE)).toEqual({
+      stage: 'loading_data',
+      floor: 10,
+      max: 40,
+    });
   });
 
   test('given a response without a stage range then there is none', () => {

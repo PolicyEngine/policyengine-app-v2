@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ReportYearEconomy } from '@/hooks/useReportYearEconomy';
 import type { FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
+import {
+  MEASURED_STAGE_EXPECTED_MS,
+  measuredSimulatingStage,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 import type { RunStage } from '@/types/calculation';
 
@@ -132,14 +136,14 @@ describe('FlagshipReportPage, the bars of a budget window’s other years', () =
     vi.unstubAllGlobals();
   });
 
-  test('given another year computing then its bar follows the clock from its first request', async () => {
-    // Given - half of a typical run since the year's first request, running the regions
+  test('given another year computing then its bar follows the clock from the job’s submission', async () => {
+    // Given - the server received the year's job half of a typical run ago, running the regions
     const user = userEvent.setup();
     mockYearEconomies.mockReturnValue({
       '2027': computingYear({
         progress: SIMULATING_STAGE.floor,
-        runStage: SIMULATING_STAGE,
-        startedAt: Date.now() - US_NATIONWIDE_RUN_MS / 2,
+        runStage: { ...SIMULATING_STAGE, submittedAt: Date.now() - US_NATIONWIDE_RUN_MS / 2 },
+        startedAt: Date.now(),
       }),
     });
     renderPage();
@@ -153,12 +157,51 @@ describe('FlagshipReportPage, the bars of a budget window’s other years', () =
     ).toBeInTheDocument();
   });
 
+  test('given another year in a measured stage then its bar follows the stage’s typical length', async () => {
+    // Given - the stage has run for its typical length; the year was first requested a second ago
+    const user = userEvent.setup();
+    const now = Date.now();
+    mockYearEconomies.mockReturnValue({
+      '2027': computingYear({
+        progress: 10,
+        runStage: measuredSimulatingStage(now - MEASURED_STAGE_EXPECTED_MS, now - 270_000),
+        startedAt: now - 1_000,
+      }),
+    });
+    renderPage();
+
+    // When
+    await openYear(user, '2027');
+
+    // Then - 10 + 79 × 85 / 95 ≈ 81%
+    expect(
+      screen.getByRole('progressbar', { name: 'Calculating 2027, about 81%' })
+    ).toBeInTheDocument();
+  });
+
+  test('given another year waiting for the server’s time then its card shows no bar yet', async () => {
+    // Given - the answer that submitted the year's job, with no server times
+    const user = userEvent.setup();
+    mockYearEconomies.mockReturnValue({
+      '2027': computingYear({ progress: 0, startedAt: Date.now() }),
+    });
+    renderPage();
+
+    // When
+    await openYear(user, '2027');
+
+    // Then
+    expect(screen.getByText('Calculating 2027')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: /Calculating 2027/ })).not.toBeInTheDocument();
+  });
+
   test('given two other years computing then each year shows its own progress', async () => {
     // Given
     const user = userEvent.setup();
+    const runningJustNow = { ...SIMULATING_STAGE, submittedAt: Date.now() };
     mockYearEconomies.mockReturnValue({
-      '2027': computingYear({ progress: 30, runStage: SIMULATING_STAGE, startedAt: Date.now() }),
-      '2028': computingYear({ progress: 60, runStage: SIMULATING_STAGE, startedAt: Date.now() }),
+      '2027': computingYear({ progress: 30, runStage: runningJustNow, startedAt: Date.now() }),
+      '2028': computingYear({ progress: 60, runStage: runningJustNow, startedAt: Date.now() }),
     });
     renderPage();
     await openYear(user, '2028');
@@ -178,10 +221,14 @@ describe('FlagshipReportPage, the bars of a budget window’s other years', () =
     mockYearEconomies.mockReturnValue({
       '2027': computingYear({
         progress: QUEUED_STAGE_MAX,
-        runStage: SEGMENTED_LOADING_DATA_STAGE,
+        runStage: { ...SEGMENTED_LOADING_DATA_STAGE, submittedAt: Date.now() - 60_000 },
         startedAt: Date.now() - 60_000,
       }),
-      '2028': computingYear({ progress: 1, runStage: SIMULATING_STAGE, startedAt: Date.now() }),
+      '2028': computingYear({
+        progress: 1,
+        runStage: { ...SIMULATING_STAGE, submittedAt: Date.now() },
+        startedAt: Date.now(),
+      }),
     });
     renderPage();
     await openYear(user, '2027');
@@ -225,19 +272,19 @@ describe('FlagshipReportPage, the bar of the report’s own year', () => {
     );
   });
 
-  test('given the report’s own year computing then its bar measures from the run’s cached start time', () => {
-    // Given - the run's start time, as its cached status keeps it
+  test('given the report’s own year computing then its bar measures from the job’s submission', () => {
+    // Given - the server received the job half of a typical run ago
     mockCalcStatus.mockReturnValue({
       status: 'pending',
       isComplete: false,
       isError: false,
       progress: SIMULATING_STAGE.floor,
-      runStage: SIMULATING_STAGE,
+      runStage: { ...SIMULATING_STAGE, submittedAt: Date.now() - US_NATIONWIDE_RUN_MS / 2 },
       metadata: {
         calcId: 'r1',
         calcType: 'societyWide',
         targetType: 'report',
-        startedAt: Date.now() - US_NATIONWIDE_RUN_MS / 2,
+        startedAt: Date.now(),
       },
       result: null,
     });
@@ -249,5 +296,31 @@ describe('FlagshipReportPage, the bar of the report’s own year', () => {
     expect(
       screen.getByRole('progressbar', { name: 'Calculating the nationwide results, about 43%' })
     ).toBeInTheDocument();
+  });
+
+  test('given the report’s own year waiting for the server’s time then its card shows no bar yet', () => {
+    // Given - a saved request time an hour old, and no server times yet
+    mockCalcStatus.mockReturnValue({
+      status: 'pending',
+      isComplete: false,
+      isError: false,
+      progress: 0,
+      metadata: {
+        calcId: 'r1',
+        calcType: 'societyWide',
+        targetType: 'report',
+        startedAt: Date.now() - 60 * 60_000,
+      },
+      result: null,
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('progressbar', { name: /Calculating the nationwide results/ })
+    ).not.toBeInTheDocument();
   });
 });

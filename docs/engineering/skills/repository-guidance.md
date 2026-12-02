@@ -9,7 +9,7 @@ The `app/` directory holds the calculator code. `calculator-app/` (Next.js) comp
 - `app/src/libs/countries.ts` holds the calculator's country list, `countryIds`. The website imports it by relative path to decide which country pages link to the calculator, so the module must not use the `@/` alias.
 - `app/src/data/` holds data the website shares (posts.json and the article files, authors.json, citations.json, apps.json, events.json); `website/src/data/` links to these files.
 - `app/public/assets/` holds static assets that the website build copies in. `calculator-app/public` is a symlink to `app/public`, so everything in `app/public` is served on app.policyengine.org.
-- Website pages and components go in `website/src/`. New website rewrites go in `website/next.config.ts`, not `website/vercel.json`.
+- Website pages and components go in `website/src/`. Add multizone rewrites to `website/src/data/appZoneRoutes.ts` and other new website rewrites to `website/next.config.ts`.
 
 ## Visual standards
 
@@ -56,7 +56,7 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
 
 ### Logo asset locations
 
-All logos are in `app/public/assets/logos/policyengine/`:
+The PolicyEngine wordmark and icon assets are in `app/public/assets/logos/policyengine/`:
 
 | File               | Type   | Description                       |
 | ------------------ | ------ | --------------------------------- |
@@ -93,7 +93,7 @@ const PolicyEngineLogo = "/assets/logos/policyengine/white.svg";
 - `calculator-app/` - the Next.js calculator, deployed to app.policyengine.org (Vercel project `policyengine-calculator-next`)
 - `app/src/` - calculator source shared by `calculator-app/`, plus the data files the website reads
 - `app/public/` - static files; served on app.policyengine.org through the `calculator-app/public` symlink, and `app/public/assets/` is copied into the website build
-- `packages/` - workspace packages shared by the website and the calculator. `packages/public-api-forwarding/` is the server-side code their route handlers use to call the Public API with PolicyEngine's server credential; it ships TypeScript source, so each Next.js app that imports it lists it in `transpilePackages`. `packages/api-client/` is `@policyengine/api-client`, the npm package dashboards use to call the website's dashboard API; it builds to `dist/` and is published by the hand-started `publish-api-client.yaml` workflow
+- `packages/` - workspace packages for API access. `packages/public-api-forwarding/` is shared by the website and calculator route handlers. It calls the Public API with PolicyEngine's server credential when configured and ships TypeScript source, so both Next.js apps list it in `transpilePackages`. `packages/api-client/` is `@policyengine/api-client`, the npm package dashboards use to call the website's dashboard API. It builds to `dist/`. The `publish-api-client.yaml` workflow runs on pushes to `main` and can also be started manually on `main`.
 - Run both apps locally with `bun run dev` (the website on the first free port from 3000, the calculator on the next free port after it)
 
 ## Embedded sites
@@ -108,10 +108,10 @@ External PolicyEngine Next.js apps are stitched into `policyengine.org` as **Nex
 
 **To add a new zone embed, edit two files — and _not_ `website/vercel.json`:**
 
-1. `website/src/data/appZoneRoutes.ts` — add a `{ source, destination }` entry. `appZoneRewrites` flattens this into the deep-path rewrite pair and feeds `beforeFiles` in `website/next.config.ts`.
+1. `website/src/data/appZoneRoutes.ts` — add a `{ source, destination }` entry. `appZoneRewrites` expands it into a pair of exact and deep-path rewrites and feeds `beforeFiles` in `website/next.config.ts`. If the zone uses `assetPrefix`, add its matching asset rewrite to `appZoneAssetRoutes`.
 2. The zone repo — set `basePath: '/us/<slug>'` (path-mounted) or `assetPrefix: '/_zones/<slug>'` (root-served). The zone's route configuration must match the host rewrite.
 
-Why not `website/vercel.json`? It retains a few legacy zone rewrites and host-only routes, but multizone is the source of truth going forward — new entries will collide with the website's own `beforeFiles` ordering and bypass the multizone audit CI. Adding to `appZoneRoutes.ts` is the only path that gets validated by `app-zone-shell-audit` and `multizone-tracking-audit`. The `guard-vercel-zone-rewrites` workflow fails the PR if a new country-prefixed `*.vercel.app` rewrite slips into `website/vercel.json`.
+`website/vercel.json` retains legacy external proxies and host-only routes. Use `appZoneRoutes.ts` for new entries so they follow the website's `beforeFiles` ordering and are covered by `app-zone-shell-audit`. The `multizone-tracking-audit` workflow checks eligible destinations declared inline in `website/next.config.ts`, so it misses registry-only changes. The `guard-vercel-zone-rewrites` workflow rejects country-prefixed rewrites to `*.vercel.app` whose slug is outside its legacy allowlist.
 
 Reference PRs to copy from: [#1047 South Carolina 2026](https://github.com/PolicyEngine/policyengine-app-v2/pull/1047), [#1027 multizone apps registry](https://github.com/PolicyEngine/policyengine-app-v2/pull/1027).
 
@@ -119,7 +119,7 @@ Once the route is live, the zone adds the direct-host redirect below.
 
 ### The direct-host redirect
 
-**Every zone 308s a direct visit to its production Vercel host to the same page on policyengine.org, and leaves requests that policyengine.org proxies alone.** The website proxies each route to `<project>.vercel.app`, so that host serves the same page outside the site, and its links leak into newsletters, posts and READMEs. Public text links to policyengine.org only; this redirect catches the links that slipped through. The 29 October 2026 US newsletter, for one, linked `ballot-measures-2026.vercel.app` seven times.
+**A direct visit to a zone's production Vercel host should get a 308 to the same page on policyengine.org, and the zone should keep serving requests proxied from policyengine.org.** Some zones still serve direct visits. Public text should link to policyengine.org so readers get the site URL. The redirect catches direct links that already appear in newsletters, posts and READMEs. The 29 October 2026 US newsletter, for one, linked `ballot-measures-2026.vercel.app` seven times.
 
 **How a zone tells the two apart.** Both requests reach the zone with the same `host`. Vercel sets `x-forwarded-host` to the host the visitor asked for, and overwrites any value the visitor sends:
 
@@ -223,7 +223,7 @@ In the same change, make sure the page's `<link rel="canonical">` and `og:url` n
   - the encoding isn't Big5, EUC-JP, EUC-KR, ISO-2022-JP or Shift_JIS, whose bytes Node decodes unlike Chromium (measured in the PR's seventh review, 2026-10-30);
   - neither a header nor a `<meta>` sets a `Content-Security-Policy` with `sandbox` (which turns scripting off) or `base-uri` (which can block a `<base>`), or refreshes the page, and every `Link` header parses and names no canonical.
 
-  All 66 zone routes in `appZoneRoutes.ts` answer 200 on policyengine.org with one `text/html; charset=utf-8` value and no `http-equiv` `<meta>`. Four send preload `Link` headers and `/us/qbi-calculator` a `frame-ancestors` policy, so the audit reads each (2026-10-30). The audit parses the page as a browser with scripting on does (with parse5). It resolves the URLs against the page's URL and its first `<base href>` (unless that is a `data:` or `javascript:` URL); it counts only HTML `<link>` and `<meta>` elements, not SVG or MathML ones; and it ignores markup inside comments, scripts, `<noscript>`, templates and attribute values. A parse gets 10 seconds, in a worker the audit stops. It reports a page it won't read, or can't parse in time, without failing the zone.
+  On 2026-10-30, the audit could read all 66 zone routes it checked. They returned 200 on policyengine.org with one `text/html; charset=utf-8` value and no `http-equiv` `<meta>`. Four sent preload `Link` headers and `/us/qbi-calculator` sent a `frame-ancestors` policy. The audit uses parse5 with scripting enabled. It resolves URLs against the page's URL and its first `<base href>` (unless that is a `data:` or `javascript:` URL). It counts only HTML `<link>` and `<meta>` elements and ignores markup inside comments, scripts, `<noscript>`, templates and attribute values. A parse runs in a worker for up to 10 seconds. The audit reports pages it cannot read or parse in time without failing the zone.
 
 It also warns when policyengine.org adds hops on the way, such as the apex's or a trailing slash's. When it passes, add the source to `DIRECT_HOST_REDIRECTS` in that script. The `zone-direct-host-audit` workflow runs it daily and on route changes. It fails if a listed zone stops redirecting at either path, or if any zone's redirect goes wrong, including a temporary redirect off its host to anywhere but vercel.com, or a `Location` that is empty or isn't a URL. Only Fetch's redirect statuses (301, 302, 303, 307 and 308) count as redirects; a browser shows any other 3xx where it is, so a listed zone that answers one fails. It retries a request that fails or answers 408, 425, 429 or 5xx. It reports a zone without failing it when the audit still can't reach the zone after retries, or the zone, or a policyengine.org URL on the way, answers 401 or 403 or a temporary redirect to vercel.com, or a `Location` holding ", ": `fetch` joins repeated `Location` headers that way, so the audit can't tell one URL from several. A protected preview deployment answers 302 to `https://vercel.com/sso-api` (2026-10-29). No request, retry or parse runs past 12 minutes: each one's time is cut to the time left, and the audit reports the zones it didn't finish the same way, so an outage ends the run before the job's 20-minute limit. It reports zones without the redirect, and their statuses, without failing them either.
 
@@ -235,7 +235,7 @@ Pitfalls:
 - **Hosts that serve paths unlike the website's.** CliffWatch (`/us/cliffwatch`) and the student loan visualisation serve from their host's root, `/us/pe84` rewrites to `/us/pe84/calculator`, and the 2025 year in review's pages reach its host through `/2025-year-in-review/...`. Map each host path to the public path that serves it: `"destination": "https://www.policyengine.org/us/cliffwatch/$1"` for a root-served zone. The audit maps every redirect back through the website's zone rewrites and fails one that lands on another page.
 - **Hosts that two routes share.** `/uk/marriage` and `/uk/ai-inequality` rewrite to the US path with `?country=uk`. The plain rules send a UK reader to `/us/marriage?country=uk`, which serves the UK view at a US address. To send them to `/uk/marriage`, add copies of the bare-basePath and `/:path*` rules ahead of the others, each with a second `has` condition, `{ type: "query", key: "country", value: "uk" }`, and with `https://www.policyengine.org/uk/<slug>` (and `/uk/<slug>/:path*`) as the destination. Both public URLs serve the page, so the audit passes either form; it warns when a redirect lands on the US path while the UK route serves the page by name.
 - **Assets and APIs.** On Vercel these rules also redirect direct requests for `_next` assets (observed on Next 16.2), although Next's own router skips `/_next` for redirects. Pages served through policyengine.org load their assets through policyengine.org, so readers there never meet the redirect. Browser code that calls the zone's own host by absolute URL would, though: a browser blocks a cross-origin call whose redirect carries no CORS headers. So would outside clients of an API on the host, such as CliffWatch's Python `/api/*` functions. CliffWatch's frontend calls relative paths, or the Modal backend that `NEXT_PUBLIC_CLIFF_WATCH_API_ORIGIN` names; check a zone's own before adding the redirect.
-- **Frameworks.** The Next.js form ran on Next 16.2. The `vercel.json` form ran on a static site and on a Next 16.2 static export built with Vercel's Next.js preset. The six zones that build as static exports take the `vercel.json` form: CliffWatch, UK CliffWatch, the SPM calculator, AI inequality, taxation of benefits and the UK spring statement 2026. So do Vite, Create React App and SvelteKit zones. Run the audit after deploying either form.
+- **Frameworks.** The Next.js form ran on Next 16.2. The `vercel.json` form ran on a static site and on a Next 16.2 static export built with Vercel's Next.js preset. Use the `vercel.json` form for static exports, including property tax relief, and for Vite, Create React App and SvelteKit zones. Run the audit after deploying either form.
 
 ### GitHub Pages iframes (legacy)
 
@@ -247,7 +247,7 @@ No route embeds a GitHub Pages site as a whole page any more: the 2025 year in r
 
 ## Before committing
 
-1. Run `make format` to format `app/`, `website/` and `calculator-app/` with Prettier. `app/` has its own Prettier config; `website/` and `calculator-app/` use Prettier's defaults.
+1. Run `make format` to format `app/`, `website/`, `calculator-app/` and both workspace packages with Prettier. `app/` has its own Prettier config. `website/` and `calculator-app/` use Prettier's defaults.
 2. Run `make lint` to run ESLint (and Stylelint in `app/`) in all three, and the Prettier checks CI runs, including the packages'.
 3. Run `make typecheck` to type-check all three and the workspace packages, and `make test` to run the `app/`, `website/` and package tests (`calculator-app/` has none). These match CI's type checking and tests jobs. They don't match CI's Node version, though. vitest's launcher starts with `#!/usr/bin/env node`, so `bun run test` runs the tests on the `node` first on your PATH, not on Bun. CI's Tests job pins Node 26 (in `pr.yaml` and `push.yaml`) because `Intl` number formatting differs between Node versions. `make test` uses your local Node, and `app/.nvmrc` says v24.22.1, so a test that checks formatted numbers can pass locally and fail in CI, or the reverse. Run the tests on Node 26 to match CI.
 4. CI fails on ESLint warnings as well as errors (`--max-warnings 0`), and on files Prettier would reformat, so fix all of them.
