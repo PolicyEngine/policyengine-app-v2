@@ -196,6 +196,35 @@ export async function fetchV2Report(
   return result.item;
 }
 
+/** A report's kind and its newest run, as the list of its runs names them. */
+export interface V2NewestReportRun {
+  kind: 'economy' | 'budget_window' | 'household';
+  /** Null for a report with no run. */
+  runId: string | null;
+}
+
+/**
+ * A report's newest run, whatever its status, from API v2's list of its
+ * runs (newest first): an economy report's report run, or a budget
+ * window's budget-window run, with the report's kind. A report that isn't
+ * there answers 404. Listing starts no run.
+ */
+export async function fetchNewestV2ReportRun(
+  countryId: string,
+  reportId: string,
+  client: PublicApiClient = createPublicApiClient()
+): Promise<V2NewestReportRun> {
+  const runs = await requireResult(
+    client.GET('/v2/reports/{report_id}/runs', {
+      params: {
+        path: { report_id: reportId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+    })
+  );
+  return { kind: runs.kind, runId: runs.items[0]?.id ?? null };
+}
+
 /**
  * One year of a budget window's report, in full: the window's report run
  * for that year in the window run `runId` names (or, without one, the

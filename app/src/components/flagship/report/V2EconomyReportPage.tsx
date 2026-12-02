@@ -69,9 +69,11 @@ interface V2EconomyReportPageProps {
   /** The v2 report the link opens: an economy report, or a budget window's. */
   reportId: string;
   /**
-   * The run of the report to show: the one the link names (`?run=`), else
-   * the saved report's current run. None shows no run's results: the
-   * report has not been calculated for this saved report.
+   * The run of the report to show: the one the link names (`?run=`); else,
+   * for a saved report's link, its current run, and for a report's own
+   * link (a report saved only in a browser), the report's newest run. None
+   * shows no run's results: the saved report has no current run, or the
+   * report has no run at all.
    */
   runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
@@ -100,9 +102,9 @@ export default function V2EconomyReportPage({
 }: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
   // The runs a re-run in this page has switched it to (useV2ReportPageRerun),
-  // by report ID. Until one has, the page shows the run its link names
-  // (`?run=`), else its saved report's current run. They hold only for the
-  // run the page was opened at: opened at another, it shows that one.
+  // by report ID. Until one has, the page shows the run it was opened at
+  // (`runId`). They hold only for that run: opened at another, it shows
+  // that one.
   const [shownRuns, setShownRuns] = useState<Record<string, string>>({});
   const [shownRunsFor, setShownRunsFor] = useState(runId);
   if (shownRunsFor !== runId) {
@@ -110,8 +112,9 @@ export default function V2EconomyReportPage({
     setShownRuns({});
   }
   const shownRunId = shownRuns[reportId] ?? runId ?? undefined;
-  // Without a run nothing is read: API v2 would pick a run, perhaps one
-  // another reader started.
+  // Without a run nothing is read: a saved report with no current run
+  // shows no run's results, and a report's own link with none names a
+  // report with no run.
   const reportRead = useV2Report(countryId, shownRunId ? reportId : undefined, {
     runId: shownRunId,
   });
@@ -330,11 +333,13 @@ export default function V2EconomyReportPage({
   const output = state?.status === 'complete' ? state.output : null;
   if (!output || awaitingProvisions) {
     // A saved report with no current run (one migrated from v1, not run
-    // since) shows no run's results, even one another reader started. Its
-    // owner's page starts its first run, shown as soon as API v2 answers
-    // which; a failure to start it can be tried again. Its report may well
-    // have been calculated, so a reader is told only that the saved report
-    // has no results.
+    // since) shows no run's results, even one another reader started; a
+    // report's own link with no run names a report with no run at all. The
+    // owner's page starts the first run, shown as soon as API v2 answers
+    // which; a failure to start it can be tried again. A saved report's
+    // report may well have been calculated, so its reader is told only
+    // that the saved report has no results; a report's own reader, that
+    // the report has not been calculated.
     if (!shownRunId) {
       // Whether the reader owns the saved report is unknown: its first run
       // waits until its record can be read.
@@ -352,7 +357,10 @@ export default function V2EconomyReportPage({
       }
       if (!canRerun) {
         return withTitle(
-          <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
+          <EmptyState
+            title="Not calculated yet"
+            description={link === reportId ? NOT_RUN_MESSAGE : NO_CURRENT_RUN_MESSAGE}
+          />
         );
       }
       return rerunState.status === 'failed'

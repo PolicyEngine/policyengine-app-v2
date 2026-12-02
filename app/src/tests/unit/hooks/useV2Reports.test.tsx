@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
@@ -7,6 +7,7 @@ import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRout
 import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
 import {
+  useNewestV2ReportRun,
   useV2Report,
   useV2ReportYearEconomies,
   useV2WindowYearEconomies,
@@ -31,6 +32,7 @@ import {
   v2BudgetWindowYear,
   v2EconomyReport,
   v2EconomyRun,
+  v2ErrorBody,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
   v2RunningEconomyReport,
@@ -1040,5 +1042,184 @@ describe('API v2 reports read again while the tab is hidden', () => {
 
     // Then
     expect(reads).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('useNewestV2ReportRun', () => {
+  const runsPath = `${reportPath(V2_ECONOMY_REPORT_ID)}/runs`;
+  /** API v2's list of the report's runs, newest first. */
+  const runList = (...runIds: string[]) =>
+    jsonResponse({
+      status: 'ok',
+      message: null,
+      result: {
+        report_id: V2_ECONOMY_REPORT_ID,
+        kind: 'economy',
+        items: runIds.map((runId) => v2EconomyRun({ id: runId })),
+        current_versions: {
+          country_package_version: v2EconomyRun().country_package_version,
+          policyengine_version: v2EconomyRun().policyengine_version,
+        },
+      },
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    onlineManager.setOnline(true);
+    restoreBrowserTabTracking();
+  });
+
+  test('given a newer run once the tab is shown again then it keeps the run it opened, reading the runs once', async () => {
+    // Given
+    let newestRunId = V2_REPORT_RUN_ID;
+    const fetchStub = stubPublicApiFetch({ [runsPath]: () => runList(newestRunId) });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.runId).toBe(V2_REPORT_RUN_ID));
+
+    // When: someone else's submission adds a newer run, and the tab is hidden and shown again
+    newestRunId = V2_OTHER_REPORT_RUN_ID;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current.runId).toBe(V2_REPORT_RUN_ID);
+    expect(requestsTo(fetchStub, runsPath)).toHaveLength(1);
+  });
+
+  test('given the link opened again then it reads the newest run anew, showing no earlier answer', async () => {
+    // Given: the link was open once, and its run read
+    const queryClient = testQueryClient();
+    let newestRunId = V2_REPORT_RUN_ID;
+    stubPublicApiFetch({ [runsPath]: () => runList(newestRunId) });
+    const first = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(undefined, null, queryClient),
+    });
+    await waitFor(() => expect(first.result.current.runId).toBe(V2_REPORT_RUN_ID));
+    first.unmount();
+    newestRunId = V2_OTHER_REPORT_RUN_ID;
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    // When
+    const second = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(undefined, null, queryClient),
+    });
+
+    // Then
+    expect(second.result.current).toMatchObject({ runId: null, isLoading: true });
+    await waitFor(() => expect(second.result.current.runId).toBe(V2_OTHER_REPORT_RUN_ID));
+  });
+
+  test('given a read again that fails then the run read first stays, with no error', async () => {
+    // Given
+    let answer = () => runList(V2_REPORT_RUN_ID);
+    stubPublicApiFetch({ [runsPath]: () => answer() });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.runId).toBe(V2_REPORT_RUN_ID));
+
+    // When
+    answer = () => jsonResponse(v2ErrorBody('Report not found'), 404);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    // The query tells the hook of the failure after the read settles.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current).toMatchObject({
+      runId: V2_REPORT_RUN_ID,
+      error: null,
+      notFound: false,
+    });
+  });
+
+  test('given a first read that finds no report then showing the tab again reads nothing more', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [runsPath]: () => jsonResponse(v2ErrorBody('Report not found'), 404),
+    });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.notFound).toBe(true));
+
+    // When
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current).toMatchObject({ notFound: true, isLoading: false });
+    expect(requestsTo(fetchStub, runsPath)).toHaveLength(1);
+  });
+
+  test('given a read again that fails then showing the tab again keeps the run read first', async () => {
+    // Given: the run read, then a failed read again, then a newer run
+    let answer = () => runList(V2_REPORT_RUN_ID);
+    stubPublicApiFetch({ [runsPath]: () => answer() });
+    const { result } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+    await waitFor(() => expect(result.current.runId).toBe(V2_REPORT_RUN_ID));
+    // A refused read is not tried again, so the failure is at once.
+    answer = () => jsonResponse(v2ErrorBody('Unprocessable'), 422);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    answer = () => runList(V2_OTHER_REPORT_RUN_ID);
+
+    // When
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Then
+    expect(result.current.runId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test('given a first read waiting for the network then it is still loading', async () => {
+    // Given
+    const queryClient = testQueryClient();
+    onlineManager.setOnline(false);
+    stubPublicApiFetch({ [runsPath]: () => runList(V2_REPORT_RUN_ID) });
+
+    // When
+    const { result, unmount } = renderHook(() => useNewestV2ReportRun('us', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(undefined, null, queryClient),
+    });
+
+    // Then
+    try {
+      expect(result.current).toMatchObject({ runId: null, isLoading: true, notFound: false });
+    } finally {
+      // The paused read must not resume once the network is back, after the test.
+      unmount();
+      await queryClient.cancelQueries();
+      queryClient.clear();
+    }
+  });
+
+  test('given a country the v2 routes do not serve then the report is not found, and nothing is read', () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({ [runsPath]: () => runList(V2_REPORT_RUN_ID) });
+
+    // When
+    const { result } = renderHook(() => useNewestV2ReportRun('ca', V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(),
+    });
+
+    // Then
+    expect(result.current).toMatchObject({ runId: null, isLoading: false, notFound: true });
+    expect(requestsTo(fetchStub, runsPath)).toHaveLength(0);
   });
 });
