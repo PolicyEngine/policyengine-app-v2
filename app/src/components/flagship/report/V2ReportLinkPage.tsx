@@ -5,8 +5,10 @@ import { RunLoading } from '@/components/flagship/report/RunProgress';
 import V2EconomyReportPage from '@/components/flagship/report/V2EconomyReportPage';
 import { Stack } from '@/components/ui';
 import { spacing } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { useFlagshipReportStore, useSharedReport } from '@/hooks/useFlagshipStores';
+import { useNewestV2ReportRun } from '@/hooks/useV2Reports';
 
 interface V2ReportLinkPageProps {
   link: string;
@@ -47,7 +49,9 @@ function NotFound() {
  *   UUID that is no saved report's is not found.
  * - A UUID where accounts don't exist (sign-in off, or outside the US and
  *   UK) is a v2 report's own ID, as a report saved only in this browser
- *   links it, at the run `?run=` names; without one it is not found.
+ *   links it, at the run `?run=` names; without one, at the report's
+ *   newest run, whatever its status, where the v2 routes serve the
+ *   country (elsewhere it is not found).
  * - Anything else is an old link the v1 page says no longer opens.
  */
 export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2ReportLinkPageProps) {
@@ -55,6 +59,11 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   const { isAccount } = useFlagshipReportStore();
   const uuidLink = isAccountId(link);
   const sharedQuery = useSharedReport(uuidLink && isAccount ? link : undefined);
+  const countryId = useCurrentCountry();
+  const newestRun = useNewestV2ReportRun(
+    countryId,
+    uuidLink && !isAccount && !runId ? link : undefined
+  );
 
   if (isApiReportId(link)) {
     return renderV1Report({ userReportId: link, openNumberedLink: true });
@@ -63,10 +72,20 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     return renderV1Report({ userReportId: link, openNumberedLink: false });
   }
   if (!isAccount) {
-    return runId ? (
-      <V2EconomyReportPage link={link} reportId={link} runId={runId} shared={null} />
-    ) : (
-      <NotFound />
+    if (runId) {
+      return <V2EconomyReportPage link={link} reportId={link} runId={runId} shared={null} />;
+    }
+    if (newestRun.isLoading) {
+      return <Loading />;
+    }
+    if (newestRun.notFound) {
+      return <NotFound />;
+    }
+    if (newestRun.error) {
+      return <ReportLoadError notFound={false} onRetry={() => newestRun.refetch()} />;
+    }
+    return (
+      <V2EconomyReportPage link={link} reportId={link} runId={newestRun.runId} shared={null} />
     );
   }
   if (sharedQuery.isLoading) {

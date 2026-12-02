@@ -133,8 +133,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // and result change while it calculates.
   operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
   operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
-  // A report's runs: its run history, and a re-run, which carries the
-  // reader's credential so API v2 records it for them (api/v2ReportRuns.ts).
+  // A report's runs, newest first: its run history, and the run a report
+  // saved only in this browser shows when its link names none
+  // (api/v2Reports.ts). POST is a re-run, which carries the reader's
+  // credential so API v2 records it for them (api/v2ReportRuns.ts).
   operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
 
   // The signed-in account (api/v2Me.ts).

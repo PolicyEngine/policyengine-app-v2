@@ -104,6 +104,28 @@ function renderPage(
  */
 const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherParameters}`;
 
+/** The path of a report's runs, as API v2 lists them. */
+const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
+
+/** API v2's answer listing a report's runs, newest first, whatever their status. */
+const runListEnvelope = (
+  reportId: string,
+  kind: 'economy' | 'budget_window' | 'household',
+  items: Array<ReturnType<typeof v2EconomyRun> | ReturnType<typeof v2BudgetWindowRun>>
+) => ({
+  status: 'ok',
+  message: null,
+  result: {
+    report_id: reportId,
+    kind,
+    items,
+    current_versions: {
+      country_package_version: v2EconomyRun().country_package_version,
+      policyengine_version: v2EconomyRun().policyengine_version,
+    },
+  },
+});
+
 describe('FlagshipReportPage on the v2 report routes', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -150,12 +172,52 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_REPORT_RUN_ID)
     );
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
   });
 
-  test("given a report's own link naming no run then it says the report is not found, and reads nothing", async () => {
-    // Given: the report exists, with runs
+  test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
+    // Given: the newest run is still running; an older one succeeded
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [
+            v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, status: 'running', completed_at: null }),
+            v2EconomyRun(),
+          ])
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2RunningEconomyReport({
+              run: v2EconomyRun({
+                id: V2_OTHER_REPORT_RUN_ID,
+                status: 'running',
+                completed_at: null,
+              }),
+            })
+          )
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then: the newest run's progress shows, and every read of the report names that run
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
+    const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
+    expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      reads.map(() => V2_OTHER_REPORT_RUN_ID)
+    );
+    expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
+  });
+
+  test("given a report's own link naming no run, of a report with no run, then it says the report has not been calculated, and reads nothing else", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [])),
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
 
@@ -163,9 +225,62 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     renderPage(V2_ECONOMY_REPORT_ID);
 
     // Then
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+  });
+
+  test("given a report's own link naming no run, of no report, then it says the report is not found, and reads nothing else", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Report not found'), 404),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then: the answer listing its runs said so
     expect(await screen.findByText('Report not found')).toBeInTheDocument();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0);
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
+  });
+
+  test("given a household report's own link naming no run then it says the report is not found", async () => {
+    // Given: a household report, with no run yet
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'household', [])),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+  });
+
+  test("given a report's own link naming no run whose runs can't be read then trying again reads them again", async () => {
+    // Given: the first read of the runs is refused, the next answers
+    let runsAnswer = () => jsonResponse(v2ErrorBody('Unprocessable'), 422);
+    const fetchStub = stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () => runsAnswer(),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    renderPage(V2_ECONOMY_REPORT_ID);
+    expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
+
+    // When
+    runsAnswer = () =>
+      jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()]));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(2);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
@@ -741,6 +856,31 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(
       screen.queryByRole('progressbar', { name: /^Calculating 2028/ })
     ).not.toBeInTheDocument();
+  });
+
+  test("given a budget window's own link naming no run then it shows the window's newest run", async () => {
+    // Given: the window's newest run waits to start; an older one is running
+    const fetchStub = stubPublicApiFetch({
+      ...budgetWindowPageRoutes(windowStartedAgain),
+      [runsPath(V2_BUDGET_WINDOW_REPORT_ID)]: () =>
+        jsonResponse(
+          runListEnvelope(V2_BUDGET_WINDOW_REPORT_ID, 'budget_window', [
+            windowStartedAgain().run!,
+            v2BudgetWindowRun(),
+          ])
+        ),
+    });
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID);
+
+    // Then: every read of the window names its newest run
+    await waitFor(() => expect(requestsTo(fetchStub, windowReportPath).length).toBeGreaterThan(0));
+    const reads = requestsTo(fetchStub, windowReportPath);
+    expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      reads.map(() => NEW_WINDOW_RUN_ID)
+    );
+    expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
   test('given a budget window with no run then it says it has not been calculated', async () => {

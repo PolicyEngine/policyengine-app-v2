@@ -8,11 +8,16 @@ import {
   useQueryClient,
   type QueryFunctionContext,
 } from '@tanstack/react-query';
-import { createPublicApiClient, type PublicApiClient } from '@/api/publicApi/client';
+import {
+  createPublicApiClient,
+  isPublicApiCountryId,
+  type PublicApiClient,
+} from '@/api/publicApi/client';
 import {
   budgetWindowRequest,
   budgetWindowResponse,
   economyReportState,
+  fetchNewestV2ReportRun,
   fetchV2Report,
   fetchV2ReportSummary,
   fetchV2WindowYear,
@@ -533,4 +538,47 @@ export function useV2ReportSummary(countryId: string, reportId: string | null | 
     staleTime: 60_000,
     retry: false,
   }).data;
+}
+
+/**
+ * The newest run of a v2 report, whatever its status, for a link that
+ * names none: a report saved only in this browser, linked by its own ID
+ * without `?run=`. `runId` is null for a report with no run. `notFound`
+ * says the link opens no economy report or budget window: there is no
+ * such report, it is a household report, or the v2 routes don't serve
+ * the country. Nothing is read without an ID.
+ */
+export function useNewestV2ReportRun(countryId: string, reportId: string | undefined) {
+  const servedCountry = isPublicApiCountryId(countryId);
+  const enabled = !!reportId && servedCountry;
+  const query = useQuery({
+    queryKey: ['v2-report-newest-run', countryId, reportId ?? ''] as const,
+    queryFn: () => fetchNewestV2ReportRun(countryId, reportId!),
+    enabled,
+    // Read once each time the link opens: never again on focus, reconnect
+    // or remount while the page is open, even after a failed read (where a
+    // newer run someone else started would replace the run shown; only
+    // "Try again" reads again), and dropped once it closes, so opening the
+    // link again reads the newest run anew rather than an earlier answer.
+    // `Infinity` would still read again once a read had failed.
+    staleTime: 'static',
+    gcTime: 0,
+    retry: retryUnlessRefused(3),
+  });
+  const read = query.data;
+  // A failed read again keeps what was read: only a run with nothing read
+  // counts as failed. Only a direct refetch() reads again once a run is read.
+  const unloadedError = read === undefined ? query.error : null;
+  return {
+    runId: read?.runId ?? null,
+    // Pending, not fetching: a first read held while offline, or while a
+    // hidden tab holds its retry, is still loading.
+    isLoading: enabled && query.isPending,
+    notFound:
+      (!!reportId && !servedCountry) ||
+      (!!unloadedError && isMissing(unloadedError)) ||
+      read?.kind === 'household',
+    error: unloadedError,
+    refetch: () => query.refetch(),
+  };
 }
