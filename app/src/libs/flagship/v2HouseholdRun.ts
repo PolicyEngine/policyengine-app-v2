@@ -75,18 +75,43 @@ export function spmOfV2Calculation(output: V2HouseholdCalculationOutput): {
 }
 
 /**
+ * One policy's calculated household and the versions it was calculated
+ * with: a household calculation's, or one side of a household report's run.
+ */
+export interface V2CalculatedSide {
+  output: V2HouseholdCalculationOutput;
+  policyengineVersion: string;
+  countryPackageVersion: string;
+}
+
+/** A succeeded household calculation as one policy's calculated household. */
+export function calculatedSideOfV2Calculation(
+  calculation: V2SucceededHouseholdCalculation
+): V2CalculatedSide {
+  return {
+    output: calculation.result,
+    policyengineVersion: calculation.policyengine_version,
+    countryPackageVersion: calculation.country_package_version,
+  };
+}
+
+/**
  * How a calculation was made, as v1's responses say it: the .py and
  * country package versions it ran with, and its SPM settings and receipt.
  */
 export function provenanceOfV2Calculation(
   calculation: V2SucceededHouseholdCalculation
 ): HouseholdCalculationProvenance {
+  return provenanceOfV2Side(calculatedSideOfV2Calculation(calculation));
+}
+
+function provenanceOfV2Side(side: V2CalculatedSide): HouseholdCalculationProvenance {
   return {
     policyengineBundle: {
-      policyengine_version: calculation.policyengine_version,
-      model_version: calculation.country_package_version,
+      policyengine_version: side.policyengineVersion,
+      model_version: side.countryPackageVersion,
     },
-    ...spmOfV2Calculation(calculation.result),
+    ...spmOfV2Calculation(side.output),
   };
 }
 
@@ -118,12 +143,28 @@ export function householdRunFromV2Calculations(
   baseline: V2SucceededHouseholdCalculation,
   reform: V2SucceededHouseholdCalculation
 ): FlagshipHouseholdRun {
-  const readCalculated = (calculation: V2SucceededHouseholdCalculation) =>
-    householdDataFromV2Calculation(
-      stored.country_id,
-      stored.household_data,
-      calculation.result.household
-    );
+  const baselineSide = calculatedSideOfV2Calculation(baseline);
+  return householdRunFromV2Sides(
+    stored,
+    year,
+    baselineSide,
+    reform === baseline ? baselineSide : calculatedSideOfV2Calculation(reform)
+  );
+}
+
+/**
+ * The run of a household already stored, from its calculated household
+ * under the baseline and the reform (the same side when they are one
+ * policy), in the v1 names its stored records give.
+ */
+export function householdRunFromV2Sides(
+  stored: V2HouseholdItem,
+  year: string,
+  baseline: V2CalculatedSide,
+  reform: V2CalculatedSide
+): FlagshipHouseholdRun {
+  const readCalculated = (side: V2CalculatedSide) =>
+    householdDataFromV2Calculation(stored.country_id, stored.household_data, side.output.household);
   const baselineData = readCalculated(baseline);
   const reformData = reform === baseline ? baselineData : readCalculated(reform);
   return {
@@ -131,8 +172,8 @@ export function householdRunFromV2Calculations(
     baseline: baselineData,
     reform: reformData,
     provenance: {
-      baseline: provenanceOfV2Calculation(baseline),
-      reform: provenanceOfV2Calculation(reform),
+      baseline: provenanceOfV2Side(baseline),
+      reform: provenanceOfV2Side(reform),
     },
     ...compareHouseholds(baselineData, reformData, year, stored.country_id),
   };
