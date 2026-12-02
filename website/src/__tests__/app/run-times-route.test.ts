@@ -59,7 +59,9 @@ describe("GET /api/run-times", () => {
     // Then
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(runTimesSummary());
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(SUMMARY_FILE_URL);
+    expect(fetchMock).toHaveBeenCalledWith(SUMMARY_FILE_URL, {
+      next: { revalidate: 3600 },
+    });
   });
 
   test("given the summary is read then shared caches keep it for an hour", async () => {

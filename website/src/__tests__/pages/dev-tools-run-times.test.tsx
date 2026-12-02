@@ -27,6 +27,9 @@ vi.mock("recharts", async (importOriginal) => {
 
 const BLANK = "—";
 
+// The view switch's tabs become active on mouse down (Radix Tabs), so the
+// tests press them with fireEvent.mouseDown.
+
 function stubFetch(body: unknown, ok = true, status = 200) {
   vi.stubGlobal(
     "fetch",
@@ -174,7 +177,7 @@ describe("Run times page", () => {
 
     // Then
     expect(
-      await screen.findByText("Data through 2026-11-30 05:00 UTC"),
+      await screen.findByText("Data through 2026-12-02 14:40 UTC"),
     ).toBeInTheDocument();
   });
 
@@ -188,7 +191,7 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findByText(
-        "Times are worker run times, in seconds. They change with the mix of reports and with Modal's container choices as well as with code. p95 is blank below 20 runs.",
+        "Times are worker run times, in seconds. They change with the mix of reports and with Modal's container choices as well as with code. p95 is blank below 20 successful runs.",
       ),
     ).toBeInTheDocument();
   });
@@ -260,6 +263,70 @@ describe("Run times page", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("figure")).toHaveLength(6);
+  });
+
+  test("given the view switch then it is a named tab list whose tabs control the rows below", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+
+    // Then
+    expect(
+      await screen.findByRole("tablist", { name: "View" }),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Weekly" })).getByRole(
+        "table",
+        { name: "UK-wide run times by week" },
+      ),
+    ).toBeInTheDocument();
+  });
+
+  test("given a view with no periods then each row says it has no runs yet", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.filter(
+        (summaryPeriod) => summaryPeriod.view !== "py_version",
+      ),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    expect(await screen.findAllByText("No runs yet.")).toHaveLength(6);
+  });
+
+  test("given an error answer that is not JSON then its status is shown", async () => {
+    // Given
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          ({
+            ok: false,
+            status: 504,
+            json: async () => {
+              throw new SyntaxError("Unexpected token '<'");
+            },
+          }) as unknown as Response,
+      ),
+    );
+
+    // When
+    render(<RunTimesPage />);
+
+    // Then
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Failed to read run times (504)",
+    );
   });
 
   test("given the route cannot read the summary then the error is shown", async () => {

@@ -1,6 +1,7 @@
 // A run-time summary as the weekly BigQuery job publishes it, and as the
 // server route returns it. The values follow production's November 2026
-// weeks; the records start on 2 November 2026 at 13:34 UTC.
+// weeks; the records start on 2 November 2026 at 13:34 UTC, and the copy
+// that ran on 2 December 2026 makes November's weeks and month complete.
 import {
   RUN_TIME_REPORT_ROWS,
   type RunTimePeriod,
@@ -11,8 +12,8 @@ import {
 
 export const SUMMARY_FILE_URL =
   "https://storage.example.test/run-times/summary-000000000000.json";
-export const GENERATED_AT = "2026-11-30T05:01:12Z";
-export const DATA_THROUGH = "2026-11-30T05:00:00Z";
+export const GENERATED_AT = "2026-12-02T14:41:12Z";
+export const DATA_THROUGH = "2026-12-02T14:40:00Z";
 export const FIRST_RECORD_AT = "2026-11-02T13:34:00Z";
 
 export const WEEK_STARTS = [

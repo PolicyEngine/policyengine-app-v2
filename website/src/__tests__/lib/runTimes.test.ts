@@ -144,6 +144,44 @@ describe("parseRunTimesSummary", () => {
     expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
   });
 
+  test("given rows written as JSON strings then they are read", () => {
+    // Given
+    const file = summaryFile();
+    const rowsAsStrings = {
+      ...file,
+      rows: file.rows.map((summaryRow) => JSON.stringify(summaryRow)),
+    };
+
+    // When
+    const summary = parseRunTimesSummary(rowsAsStrings);
+
+    // Then
+    expect(summary).toEqual(runTimesSummary());
+  });
+
+  test("given a row written as a string that is not JSON then the file is refused", () => {
+    // Given
+    const file = summaryFile();
+    const rows: unknown[] = [...file.rows, "not json"];
+
+    // Then
+    expect(() => parseRunTimesSummary({ ...file, rows })).toThrow(
+      RunTimesSummaryError,
+    );
+  });
+
+  test("given a .py version listed twice under different dates then the file is refused", () => {
+    // Given
+    const file = summaryFile();
+    const versionRow = file.rows.find(
+      (summaryRow) => summaryRow.view === "py_version",
+    );
+    file.rows.push({ ...versionRow, period_start: "2026-11-01" });
+
+    // Then
+    expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
+  });
+
   test("given no rows then the data's end is unknown", () => {
     // When
     const summary = parseRunTimesSummary({
@@ -176,9 +214,9 @@ describe("seriesForView", () => {
     const [ukWide] = seriesForView(runTimesSummary(), "week");
 
     // Then
-    expect(ukWide.periods.map((weekPeriod) => weekPeriod.period_start)).toEqual(
-      ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"],
-    );
+    expect(
+      ukWide?.periods.map((weekPeriod) => weekPeriod.period_start),
+    ).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
   });
 
   test("given the .py version view then each row's versions run oldest first", () => {
@@ -187,8 +225,41 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      ukWide.periods.map((versionPeriod) => versionPeriod.py_version),
+      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
     ).toEqual(["6.19.0", "6.20.0"]);
+  });
+
+  test("given two .py versions that start on the same date then they are ordered part by part", () => {
+    // Given
+    const summary = runTimesSummary();
+    const versionPeriods = summary.periods.filter(
+      (summaryPeriod) =>
+        summaryPeriod.view === "py_version" &&
+        summaryPeriod.row_id === "uk_wide",
+    );
+    const sameDayVersions = {
+      ...summary,
+      periods: [
+        {
+          ...versionPeriods[0],
+          py_version: "6.10.0",
+          period_start: "2026-11-12",
+        },
+        {
+          ...versionPeriods[0],
+          py_version: "6.9.0",
+          period_start: "2026-11-12",
+        },
+      ],
+    };
+
+    // When
+    const [ukWide] = seriesForView(sameDayVersions, "py_version");
+
+    // Then
+    expect(
+      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
+    ).toEqual(["6.9.0", "6.10.0"]);
   });
 });
 
