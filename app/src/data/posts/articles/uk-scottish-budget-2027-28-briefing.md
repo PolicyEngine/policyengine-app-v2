@@ -478,7 +478,8 @@ These results:
 - cover only the measures in Table 1, and no spending other than cash payments to households;
 - rest on a baseline without the payments listed above, so the baseline incomes of some low-income families run below their actual incomes;
 - treat Adult Disability Payment as Personal Independence Payment, and are not calibrated to Social Security Scotland's caseloads for Adult Disability Payment and Carer Support Payment;
-- [[FILL: the baseline's assumptions as decided for the final run: the under-one premium's start date and benefit cap mitigation take-up, from METHOD, Baseline]];
+- [[FILL: the baseline's benefit cap mitigation as decided for the final run, from METHOD, Baseline]];
+- [[FILL: the start date the baseline gives the under-one premium, from METHOD, Baseline, or delete if the statement sets it]];
 - [[FILL: further limits that apply to the published measures, from their caveats, or delete]];
 - use the council tax bill each survey household reports, and cover main homes only.
 
@@ -492,6 +493,6 @@ Our estimates come from PolicyEngine's [Scottish Budget 2027-28 dashboard](https
 - **Net income.** Earnings, pensions, other income and benefits, less direct taxes, council tax, student loan repayments and pension contributions.
 - **Withheld figures.** We withhold a figure that rests on fewer than [[FILL: meta.disclosure_floor and headline_floor]] survey households. Where the parts of one run add up to a total, as a measure's deciles add up to its cost, we withhold other parts with it, so that the total less the parts shown does not give it back. The tables read "withheld" in its place, and a chart has no bar there and says so.
 
-Every PolicyEngine figure in this briefing comes from the dashboard's published results (SHA-256 starting [[FILL: receipt.json results_sha256]]). Every official figure comes from the Scottish Budget 2027-28 documents or the Scottish Fiscal Commission's December 2026 publication, linked above.
+Every PolicyEngine figure in this briefing comes from the dashboard's published results (SHA-256 starting [[FILL: receipt.json results_sha256]]). Every official costing comes from the Scottish Budget 2027-28 documents or the Scottish Fiscal Commission's December 2026 publication, linked above.
 
 [[FILL: funding line, if any]]
