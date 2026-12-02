@@ -21,12 +21,15 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  SegmentedControl,
   Spinner,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from "@/components/ui";
 import { colors, spacing, typography } from "@/designTokens";
 import {
-  RUN_TIME_VIEWS,
+  isRecord,
   seriesForView,
   type RunTimeCountry,
   type RunTimePeriod,
@@ -139,14 +142,6 @@ function partialNote(runTimePeriod: RunTimePeriod): string | null {
   return runTimePeriod.covered_from
     ? `Partial: from ${formatUtcTime(runTimePeriod.covered_from)}`
     : "Partial";
-}
-
-function isRunTimeView(value: string): value is RunTimeView {
-  return (RUN_TIME_VIEWS as readonly string[]).includes(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function useRunTimes() {
@@ -279,10 +274,13 @@ function RunTimesTable({
   const cell = "tw:px-3 tw:py-2 tw:align-top tw:text-right";
   const measureHeadings = [
     { label: "Runs" },
-    { label: "Failed", title: "Ended in an error or interrupted" },
+    {
+      label: "Failed",
+      title: "Ended in an error, was interrupted or has no recorded outcome",
+    },
     { label: "Min (s)" },
     { label: "p50 (s)" },
-    { label: "p95 (s)", title: "Blank below 20 runs" },
+    { label: "p95 (s)", title: "Blank below 20 successful runs" },
     { label: "Max (s)" },
   ];
   // Newest first.
@@ -382,7 +380,7 @@ function RunTimesRowCard({
         {series.row.label}
       </h3>
       {series.periods.length === 0 ? (
-        <p style={mutedText}>No complete {VIEW_NAMES[view]} yet.</p>
+        <p style={mutedText}>No runs yet.</p>
       ) : (
         <>
           <RunTimesChart series={series} view={view} />
@@ -393,9 +391,48 @@ function RunTimesRowCard({
   );
 }
 
+function CountrySections({
+  summary,
+  view,
+}: {
+  summary: RunTimesSummary;
+  view: RunTimeView;
+}) {
+  const series = seriesForView(summary, view);
+  return COUNTRY_SECTIONS.map((section) => (
+    <section
+      key={section.country}
+      aria-labelledby={`run-times-${section.country}`}
+      style={{ marginBottom: spacing["2xl"] }}
+    >
+      <h2
+        id={`run-times-${section.country}`}
+        style={{
+          fontSize: typography.fontSize.xl,
+          fontWeight: typography.fontWeight.semibold,
+          color: colors.text.primary,
+          marginBottom: spacing.md,
+        }}
+      >
+        {section.label}
+      </h2>
+      <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-2 tw:gap-xl">
+        {series
+          .filter((rowSeries) => rowSeries.row.country === section.country)
+          .map((rowSeries) => (
+            <RunTimesRowCard
+              key={rowSeries.row.id}
+              series={rowSeries}
+              view={view}
+            />
+          ))}
+      </div>
+    </section>
+  ));
+}
+
 export default function RunTimesClient() {
   const { summary, error, loading } = useRunTimes();
-  const [view, setView] = useState<RunTimeView>("week");
 
   if (loading) {
     return (
@@ -419,73 +456,49 @@ export default function RunTimesClient() {
     );
   }
 
-  const series = seriesForView(summary, view);
-
+  // Each view is a tab panel holding the six report rows; only the chosen
+  // one is rendered.
   return (
     <div style={sectionStyle}>
-      <div
-        style={{
-          ...cardStyle,
-          padding: spacing.xl,
-          marginBottom: spacing["2xl"],
-        }}
-      >
-        <p style={mutedText}>
-          Times are worker run times, in seconds. They change with the mix of
-          reports and with Modal&apos;s container choices as well as with code.
-          p95 is blank below 20 runs.
-        </p>
-        <p
+      <Tabs defaultValue="week" className="tw:gap-0">
+        <div
           style={{
-            ...mutedText,
-            color: colors.text.primary,
-            marginTop: spacing.sm,
-            marginBottom: spacing.md,
+            ...cardStyle,
+            padding: spacing.xl,
+            marginBottom: spacing["2xl"],
           }}
         >
-          {summary.data_through
-            ? `Data through ${formatUtcTime(summary.data_through)}`
-            : "No data yet"}
-        </p>
-        <SegmentedControl
-          value={view}
-          onValueChange={(value) => {
-            if (isRunTimeView(value)) setView(value);
-          }}
-          options={VIEW_OPTIONS}
-        />
-      </div>
-
-      {COUNTRY_SECTIONS.map((section) => (
-        <section
-          key={section.country}
-          aria-labelledby={`run-times-${section.country}`}
-          style={{ marginBottom: spacing["2xl"] }}
-        >
-          <h2
-            id={`run-times-${section.country}`}
+          <p style={mutedText}>
+            Times are worker run times, in seconds. They change with the mix of
+            reports and with Modal&apos;s container choices as well as with
+            code. p95 is blank below 20 successful runs.
+          </p>
+          <p
             style={{
-              fontSize: typography.fontSize.xl,
-              fontWeight: typography.fontWeight.semibold,
+              ...mutedText,
               color: colors.text.primary,
+              marginTop: spacing.sm,
               marginBottom: spacing.md,
             }}
           >
-            {section.label}
-          </h2>
-          <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-2 tw:gap-xl">
-            {series
-              .filter((rowSeries) => rowSeries.row.country === section.country)
-              .map((rowSeries) => (
-                <RunTimesRowCard
-                  key={rowSeries.row.id}
-                  series={rowSeries}
-                  view={view}
-                />
-              ))}
-          </div>
-        </section>
-      ))}
+            {summary.data_through
+              ? `Data through ${formatUtcTime(summary.data_through)}`
+              : "No data yet"}
+          </p>
+          <TabsList aria-label="View">
+            {VIEW_OPTIONS.map((option) => (
+              <TabsTrigger key={option.value} value={option.value}>
+                {option.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        {VIEW_OPTIONS.map((option) => (
+          <TabsContent key={option.value} value={option.value}>
+            <CountrySections summary={summary} view={option.value} />
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

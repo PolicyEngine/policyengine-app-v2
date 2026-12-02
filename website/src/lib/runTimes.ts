@@ -83,11 +83,11 @@ export type FetchLike = (
   init?: RequestInit & { next?: { revalidate?: number } },
 ) => Promise<Response>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isRunTimeView(value: unknown): value is RunTimeView {
+export function isRunTimeView(value: unknown): value is RunTimeView {
   return (RUN_TIME_VIEWS as readonly unknown[]).includes(value);
 }
 
@@ -141,6 +141,31 @@ function readTime(value: unknown, field: string): string | null {
     refuse(field, value);
   }
   return value;
+}
+
+// A row is an object, or an object written as a JSON string: BigQuery's
+// JSON export may write the elements of an array of JSON values that way.
+function readRow(value: unknown): Record<string, unknown> {
+  if (isRecord(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (isRecord(parsed)) return parsed;
+    } catch {
+      // Refused below.
+    }
+  }
+  return refuse("row", value);
+}
+
+// What identifies a summary row: a week or month by its start date, a .py
+// version by the version itself.
+function periodKey(runTimePeriod: RunTimePeriod): string {
+  const periodId =
+    runTimePeriod.view === "py_version"
+      ? (runTimePeriod.py_version ?? "")
+      : runTimePeriod.period_start;
+  return [runTimePeriod.view, periodId, runTimePeriod.row_id].join("|");
 }
 
 const VIEW_ORDER: Record<RunTimeView, number> = {
@@ -204,9 +229,10 @@ function readPeriod(summaryRow: Record<string, unknown>, view: RunTimeView) {
 
 // Reads the published file, `{"generated_at": ..., "rows": [...]}`, whose
 // rows are the summary query's rows (website/bigquery/run-times/README.md
-// lists their columns). Rows of a view or report row this page doesn't know
-// are left out; a malformed or repeated row refuses the whole file, so the
-// page never shows figures it can't vouch for.
+// lists their columns), as objects or as JSON strings. Rows of a view or
+// report row this page doesn't know are left out; a malformed or repeated
+// row refuses the whole file, so the page never shows figures it can't
+// vouch for.
 export function parseRunTimesSummary(body: unknown): RunTimesSummary {
   if (!isRecord(body) || !Array.isArray(body.rows)) {
     throw new RunTimesSummaryError(
@@ -216,17 +242,12 @@ export function parseRunTimesSummary(body: unknown): RunTimesSummary {
   const periods: RunTimePeriod[] = [];
   const seen = new Set<string>();
   let dataThrough: string | null = null;
-  for (const summaryRow of body.rows) {
-    if (!isRecord(summaryRow)) refuse("row", summaryRow);
+  for (const rowValue of body.rows) {
+    const summaryRow = readRow(rowValue);
     if (!isRunTimeView(summaryRow.view)) continue;
     if (!isRunTimeRowId(summaryRow.row_id)) continue;
     const runTimePeriod = readPeriod(summaryRow, summaryRow.view);
-    const key = [
-      runTimePeriod.view,
-      runTimePeriod.period_start,
-      runTimePeriod.py_version ?? "",
-      runTimePeriod.row_id,
-    ].join("|");
+    const key = periodKey(runTimePeriod);
     if (seen.has(key)) refuse("row (repeated)", summaryRow);
     seen.add(key);
     periods.push(runTimePeriod);
