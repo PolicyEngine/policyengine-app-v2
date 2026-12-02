@@ -8,19 +8,23 @@
  * - WEEKLY_REPORT_ID: uk, us, california, utah or rhode-island.
  * - WEEKLY_REPORT_API: v1 (as the app sends it, through app.policyengine.org's
  *   route) or v2 (API v2's report routes on the Public API).
- * - WEEKLY_REPORT_MANUAL_RUN_NUMBER: the workflow's run number for a run
- *   started by hand, which gives the reform a value no scheduled run uses;
- *   empty for a scheduled run.
  * - POLICYENGINE_API_AUTH0_DOMAIN, _AUDIENCE, _CLIENT_ID and _CLIENT_SECRET:
  *   the job's own Auth0 server client, for API v2 only.
+ * - GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT, which
+ *   GitHub Actions sets: any run but a scheduled run's first attempt (a
+ *   run started by hand, or a re-run) gets a reform value of its own
+ *   (unscheduledRunSeed). Without them the script refuses to run.
  *
  * Every run writes new policies, simulations and reports to production and
  * starts production runs, so it is never a way to try something out. It
  * exits 1 when any run did not succeed, and appends its summary to
  * GITHUB_STEP_SUMMARY when that is set.
  *
- * Runs with vite-node, which resolves the app's `@/` imports and
- * `import.meta.env` as the app's own build does.
+ * Runs with vite-node, which resolves the app's `@/` imports and gives
+ * `import.meta.env` the values a development build has: Vite's own, and
+ * any `VITE_*` in an `.env` file in app/ (none is checked in). The script
+ * names the app's origin and the Public API itself, so no such value
+ * changes where it sends requests.
  */
 import { appendFile } from 'node:fs/promises';
 import {
@@ -39,7 +43,7 @@ import {
   type WeeklyRunDependencies,
   type WeeklyRunOutcome,
 } from '../src/libs/weeklyReports/submitWeeklyReport';
-import { findWeeklyReport } from '../src/libs/weeklyReports/weeklyReportPlan';
+import { findWeeklyReport, unscheduledRunSeed } from '../src/libs/weeklyReports/weeklyReportPlan';
 
 /**
  * The production calculator, whose route the app's requests go through.
@@ -52,16 +56,15 @@ function log(message: string): void {
   console.info(`[${new Date().toISOString()}] ${message}`);
 }
 
-function manualRunNumberOf(text: string | undefined): number | null {
-  const trimmed = text?.trim();
-  if (!trimmed) {
-    return null;
+/** A positive whole number GitHub Actions sets, or a refusal to run without it. */
+function workflowRunNumber(variableName: string): number {
+  const value = Number(process.env[variableName]);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(
+      `${variableName} is not set: the weekly report job runs in GitHub Actions only`
+    );
   }
-  const runNumber = Number(trimmed);
-  if (!Number.isInteger(runNumber) || runNumber < 1) {
-    throw new Error('WEEKLY_REPORT_MANUAL_RUN_NUMBER must be a positive whole number');
-  }
-  return runNumber;
+  return value;
 }
 
 async function main(): Promise<number> {
@@ -70,7 +73,17 @@ async function main(): Promise<number> {
   if (api !== 'v1' && api !== 'v2') {
     throw new Error('WEEKLY_REPORT_API must be v1 or v2');
   }
-  const manualRunNumber = manualRunNumberOf(process.env.WEEKLY_REPORT_MANUAL_RUN_NUMBER);
+  const eventName = process.env.GITHUB_EVENT_NAME;
+  if (!eventName) {
+    throw new Error(
+      'GITHUB_EVENT_NAME is not set: the weekly report job runs in GitHub Actions only'
+    );
+  }
+  const unscheduledSeed = unscheduledRunSeed({
+    eventName,
+    runNumber: workflowRunNumber('GITHUB_RUN_NUMBER'),
+    runAttempt: workflowRunNumber('GITHUB_RUN_ATTEMPT'),
+  });
   // Read before any request, so a missing secret sends nothing.
   const serverCredential = api === 'v2' ? readServerCredential(process.env) : null;
 
@@ -81,12 +94,12 @@ async function main(): Promise<number> {
 
   const plan = await planWeeklyReform(
     definition,
-    { date: new Date(), manualRunNumber },
+    { date: new Date(), unscheduledSeed },
     routeClient
   );
-  const manualRunNote = manualRunNumber === null ? '' : ` (manual run ${manualRunNumber})`;
+  const runNote = unscheduledSeed === null ? '' : ` (${eventName} run, seed ${unscheduledSeed})`;
   log(
-    `${definition.title} through API ${api}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${manualRunNote}`
+    `${definition.title} through API ${api}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${runNote}`
   );
 
   const dependencies: WeeklyRunDependencies = {

@@ -3,30 +3,25 @@ import {
   type EnvironmentVariables,
   type ServerCredentialSettings,
 } from '@policyengine/public-api-forwarding';
+import { QueryClient } from '@tanstack/react-query';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import type { PublicApiClient } from '@/api/publicApi/client';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
 import { createV2ReformPolicy } from '@/api/reformStore';
-import { markReportCompleted, markReportError } from '@/api/report';
-import {
-  fetchLocalAreaBreakdown,
-  fetchSocietyWideCalculation,
-  type SocietyWideReportOutput,
-} from '@/api/societyWideCalculation';
+import { fetchLocalAreaBreakdown } from '@/api/societyWideCalculation';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { getDurationForRegion } from '@/constants/calculationDurations';
 import {
   UK_LOCAL_AREA_BREAKDOWN_POLL_INTERVAL_MS,
   UK_LOCAL_AREA_BREAKDOWN_POLL_OPTIONS,
 } from '@/hooks/useUKLocalAreaBreakdown';
-import { SOCIETY_WIDE_POLL_INTERVAL_MS } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import {
-  MAX_FAILED_POLLS,
-  pollRun,
-  type PolledRun,
-  type PollRunOptions,
-} from '@/libs/calculations/polledRun';
+  SOCIETY_WIDE_POLL_INTERVAL_MS,
+  SocietyWideCalcStrategy,
+} from '@/libs/calculations/economy/SocietyWideCalcStrategy';
+import { MAX_FAILED_POLLS, pollRun, type PolledRun } from '@/libs/calculations/polledRun';
+import { ResultPersister } from '@/libs/calculations/ResultPersister';
 import { runFlagshipReport, type FlagshipRunRecords } from '@/libs/flagship/runReport';
+import type { CalcMetadata, CalcParams, CalcStatus } from '@/types/calculation';
 import type { V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { valueInForceOn, weeklyReformValue, type WeeklyReportDefinition } from './weeklyReportPlan';
@@ -108,9 +103,6 @@ export const WEEKLY_RUN_TIME_LIMIT_MS = 30 * 60 * 1000;
 
 const TIME_LIMIT_MESSAGE = `The run did not finish within ${WEEKLY_RUN_TIME_LIMIT_MS / 60_000} minutes`;
 
-/** What the app's report page writes to a report whose society-wide run failed. */
-const SOCIETY_WIDE_FAILURE_CODE = 'SOCIETY_WIDE_CALC_FAILED';
-
 /**
  * Reads what the app reads before a run, through the app's route: the
  * model catalog (current law, and the catalog version an API v2 policy is
@@ -119,7 +111,7 @@ const SOCIETY_WIDE_FAILURE_CODE = 'SOCIETY_WIDE_CALC_FAILED';
  */
 export async function planWeeklyReform(
   definition: WeeklyReportDefinition,
-  when: { date: Date; manualRunNumber: number | null },
+  when: { date: Date; unscheduledSeed: number | null },
   routeClient: PublicApiClient
 ): Promise<WeeklyReformPlan> {
   const metadata = await fetchV2ModelCatalogMetadata(definition.countryId, routeClient);
@@ -149,7 +141,7 @@ export async function planWeeklyReform(
     parameterId,
     parameters: loaded.parameters,
     baselineValue,
-    reformValue: weeklyReformValue(baselineValue, when.date, when.manualRunNumber),
+    reformValue: weeklyReformValue(baselineValue, when.date, when.unscheduledSeed),
   };
 }
 
@@ -175,16 +167,49 @@ async function followPolledRun<Kept>(
   return run;
 }
 
-function nationalPollOptions(
-  definition: WeeklyReportDefinition
-): PollRunOptions<SocietyWideReportOutput, SocietyWideReportOutput> {
-  return {
-    expectedMs: getDurationForRegion(definition.countryId, definition.region ?? undefined),
-    timeLimitMs: WEEKLY_RUN_TIME_LIMIT_MS,
-    timeLimitMessage: TIME_LIMIT_MESSAGE,
-    failureMessage: 'Society-wide calculation failed',
-    readResult: (result) => ({ result }),
+/**
+ * Follows a report's national run as the report page does: the app's own
+ * strategy (SocietyWideCalcStrategy) polls it at once, then every second
+ * while it computes, with the page's handling of failed requests and failed
+ * calculations. Answers its last status, or null once it has computed for
+ * longer than WEEKLY_RUN_TIME_LIMIT_MS.
+ */
+async function followNationalRun(
+  plan: WeeklyReformPlan,
+  reportId: string,
+  policyIds: { baseline: string; reform: string },
+  sleep: (milliseconds: number) => Promise<void>
+): Promise<CalcStatus | null> {
+  const { countryId, region } = plan.definition;
+  const population = region ?? countryId;
+  const params: CalcParams = {
+    countryId,
+    calcType: 'societyWide',
+    policyIds,
+    populationId: population,
+    region: population,
+    year: plan.year,
+    calcId: reportId,
+    // As app v3's report page asks.
+    estimateByRegion: true,
   };
+  const followingSince = Date.now();
+  const metadata: CalcMetadata = {
+    calcId: reportId,
+    calcType: 'societyWide',
+    targetType: 'report',
+    startedAt: followingSince,
+  };
+  const strategy = new SocietyWideCalcStrategy();
+  let status = await strategy.execute(params, metadata);
+  while (status.status === 'pending') {
+    if (Date.now() - followingSince > WEEKLY_RUN_TIME_LIMIT_MS) {
+      return null;
+    }
+    await sleep(SOCIETY_WIDE_POLL_INTERVAL_MS);
+    status = await strategy.execute(params, metadata, status);
+  }
+  return status;
 }
 
 /** A finished polled run as an outcome; the app's own time limit counts as timing out. */
@@ -279,25 +304,22 @@ export async function submitApiV1WeeklyReport(
   );
   const economyParams = { region: definition.region ?? countryId, time_period: year };
 
-  const options = nationalPollOptions(definition);
-  const national = followPolledRun<SocietyWideReportOutput>(
-    (previous) =>
-      pollRun(
-        () =>
-          fetchSocietyWideCalculation(countryId, reformPolicyId, baselinePolicyId, economyParams),
-        previous,
-        options
-      ),
-    SOCIETY_WIDE_POLL_INTERVAL_MS,
+  const national = followNationalRun(
+    plan,
+    reportId,
+    { baseline: baselinePolicyId, reform: reformPolicyId },
     sleep
-  ).then(async (run) => {
-    const outcome = polledRunOutcome(
-      run,
-      { api: 'v1', run: 'national', ids, startedAt },
-      TIME_LIMIT_MESSAGE
-    );
-    log(`API v1 national run: ${outcome.status}${outcome.error ? ` (${outcome.error})` : ''}`);
-    return writeApiV1Result(plan, reportId, run, outcome);
+  ).then(async (status) => {
+    const outcome = await writeApiV1Result(plan, status, {
+      api: 'v1',
+      run: 'national',
+      ids,
+      seconds: 0,
+      status: 'succeeded',
+    });
+    const finished = { ...outcome, seconds: secondsSince(startedAt) };
+    log(`API v1 national run: ${finished.status}${finished.error ? ` (${finished.error})` : ''}`);
+    return finished;
   });
 
   const localAreas = definition.withLocalAreas
@@ -328,52 +350,49 @@ export async function submitApiV1WeeklyReport(
 }
 
 /**
- * Writes a finished national run to its report as the report page does
- * (ResultPersister): the result when it succeeded, the failure when the API
- * said it failed. A write that fails fails the outcome.
+ * Writes a finished national run to its report with the report page's own
+ * ResultPersister: the result once it is complete (written again once if
+ * the write fails), or the failure, as app v3 records it. A run the job
+ * stopped waiting for (null) is left as it is: it may still finish, and the
+ * page would write it then. A write that fails fails the outcome.
  */
 async function writeApiV1Result(
   plan: WeeklyReformPlan,
-  reportId: string,
-  run: PolledRun<SocietyWideReportOutput>,
+  status: CalcStatus | null,
   outcome: WeeklyRunOutcome
 ): Promise<WeeklyRunOutcome> {
-  if (outcome.status === 'timed out') {
-    return outcome;
+  if (status === null) {
+    return { ...outcome, status: 'timed out', error: TIME_LIMIT_MESSAGE };
   }
   const { countryId } = plan.definition;
-  const report = {
-    id: reportId,
-    countryId,
-    year: plan.year,
-    apiVersion: null,
-    simulationIds: [],
-  };
+  // Nothing is cached: the persister writes and reads no other state.
+  const persister = new ResultPersister(
+    new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
+  );
+  const succeeded = status.status === 'complete';
+  const runOutcome: WeeklyRunOutcome = succeeded
+    ? outcome
+    : {
+        ...outcome,
+        status: 'failed',
+        error: status.error?.message ?? 'Society-wide calculation failed',
+      };
   try {
-    if (run.status === 'complete' && run.result) {
-      await markReportCompleted(countryId, reportId, {
-        ...report,
-        status: 'complete',
-        output: run.result,
-      });
+    if (succeeded) {
+      await persister.persist(status, countryId, plan.year);
     } else {
-      await markReportError(
-        countryId,
-        reportId,
-        { ...report, status: 'error', output: null },
-        `[${SOCIETY_WIDE_FAILURE_CODE}] ${outcome.error}`
-      );
+      await persister.persistReportError(status, countryId, plan.year);
     }
   } catch (error) {
     return {
-      ...outcome,
+      ...runOutcome,
       status: 'failed',
-      error: [outcome.error, `The report's result could not be saved: ${errorMessageOf(error)}`]
+      error: [runOutcome.error, `The report's result could not be saved: ${errorMessageOf(error)}`]
         .filter(Boolean)
         .join('; '),
     };
   }
-  return outcome;
+  return runOutcome;
 }
 
 /** An API v2 run, as `GET /v2/reports/{report_id}` answers it. */

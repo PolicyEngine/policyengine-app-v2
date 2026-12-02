@@ -69,6 +69,16 @@ export const LOCAL_AREA_RESULT = {
 };
 export const API_V1_FAILURE_MESSAGE = 'The worker ran out of memory';
 export const API_V2_FAILURE_MESSAGE = 'The simulation worker ran out of memory';
+export const API_V2_UNAVAILABLE_MESSAGE = 'The simulation service is unavailable';
+
+/** The load balancer's answer to a request without a credential it accepts. */
+export function answerApiV2ReportCreationRefused(server: FakePolicyEngineServer): void {
+  server.on(
+    (request) =>
+      request.url.origin === PUBLIC_API_TEST_URL && requestTo('POST', /^\/v2\/reports$/)(request),
+    () => new Response('<!doctype html><title>403</title>403 Forbidden', { status: 403 })
+  );
+}
 
 /** One request the fake server received. */
 export interface RecordedRequest {
@@ -363,7 +373,7 @@ function v2ReportItem(reportId: string, runId: string, runStatus: string) {
 /** API v2's report creation and reads on the Public API: pending, running, then as given. */
 export function answerApiV2ReportRequests(
   server: FakePolicyEngineServer,
-  finalStatus: 'succeeded' | 'failed' = 'succeeded'
+  finalStatus: 'succeeded' | 'failed' | 'running' | 'unreadable' = 'succeeded'
 ): void {
   server.on(
     (request) =>
@@ -389,15 +399,19 @@ export function answerApiV2ReportRequests(
       (request) =>
         request.url.origin === PUBLIC_API_TEST_URL &&
         requestTo('GET', new RegExp(`^/v2/reports/${reportId}$`))(request),
-      ok(v2ReportItem(reportId, runId, 'running')),
+      ...(finalStatus === 'unreadable' ? [] : [ok(v2ReportItem(reportId, runId, 'running'))]),
       finalStatus === 'succeeded'
         ? ok(v2ReportItem(reportId, runId, 'succeeded'))
-        : ok({
-            item: {
-              ...v2ReportItem(reportId, runId, 'failed').item,
-              run: { id: runId, status: 'failed', error_message: API_V2_FAILURE_MESSAGE },
-            },
-          })
+        : finalStatus === 'running'
+          ? ok(v2ReportItem(reportId, runId, 'running'))
+          : finalStatus === 'unreadable'
+            ? () => jsonResponse({ status: 'error', message: API_V2_UNAVAILABLE_MESSAGE }, 503)
+            : ok({
+                item: {
+                  ...v2ReportItem(reportId, runId, 'failed').item,
+                  run: { id: runId, status: 'failed', error_message: API_V2_FAILURE_MESSAGE },
+                },
+              })
     );
   }
 }

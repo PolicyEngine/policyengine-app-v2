@@ -9,9 +9,10 @@ name: Weekly scheduled reports
 #
 # Every run, a manual one included, writes new policies, simulations and
 # reports to production and starts production runs. Start it by hand only
-# with the go-ahead of whoever looks after the run-time tracker. A manual
-# run's reform uses a value no scheduled run uses
-# (app/src/libs/weeklyReports/weeklyReportPlan.ts).
+# with the go-ahead of whoever looks after the run-time tracker. A run
+# started by hand, and any re-run, uses a reform value of its own that no
+# scheduled run uses (unscheduledRunSeed in
+# app/src/libs/weeklyReports/weeklyReportPlan.ts).
 #
 # API v1's jobs need no secret. API v2's jobs use the job's own Auth0
 # server client, from the four WEEKLY_REPORTS_AUTH0_* secrets; the Public
@@ -36,9 +37,11 @@ jobs:
     name: Submit ${{ matrix.report }} through API ${{ matrix.api }}
     if: github.repository == 'PolicyEngine/policyengine-app-v2'
     runs-on: ubuntu-latest
-    # Each run is followed for at most 30 minutes (WEEKLY_RUN_TIME_LIMIT_MS);
-    # this leaves room for the install.
-    timeout-minutes: 45
+    # Each run is followed for at most 30 minutes (WEEKLY_RUN_TIME_LIMIT_MS),
+    # checked when an answer arrives; a request through app.policyengine.org's
+    # route can wait up to 12.5 minutes for one. This leaves room for both and
+    # for the install, so the job ends on its own and writes its summary.
+    timeout-minutes: 60
     strategy:
       # Each report's failure shows on its own.
       fail-fast: false
@@ -73,7 +76,6 @@ jobs:
         env:
           WEEKLY_REPORT_ID: ${{ matrix.report }}
           WEEKLY_REPORT_API: ${{ matrix.api }}
-          WEEKLY_REPORT_MANUAL_RUN_NUMBER: ${{ github.event_name == 'workflow_dispatch' && github.run_number || '' }}
           # Only API v2's jobs receive the server credential.
           POLICYENGINE_API_AUTH0_DOMAIN: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_DOMAIN || '' }}
           POLICYENGINE_API_AUTH0_AUDIENCE: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_AUDIENCE || '' }}

@@ -14,11 +14,13 @@ import {
   answerApiV1EconomyRuns,
   answerApiV1RecordRequests,
   answerApiV2PolicyRequest,
+  answerApiV2ReportCreationRefused,
   answerApiV2ReportRequests,
   answerCatalogRequests,
   answerCatalogWithoutParameter,
   API_V1_FAILURE_MESSAGE,
   API_V2_FAILURE_MESSAGE,
+  API_V2_UNAVAILABLE_MESSAGE,
   CATALOG_PY_VERSION,
   createFakePolicyEngineServer,
   createRecordingSleep,
@@ -77,7 +79,7 @@ async function planFor(reportName: string): Promise<WeeklyReformPlan> {
   answerCatalogRequests(server, definition.countryId);
   return planWeeklyReform(
     definition,
-    { date: FIRST_WEEK_SCHEDULED_RUN, manualRunNumber: null },
+    { date: FIRST_WEEK_SCHEDULED_RUN, unscheduledSeed: null },
     createPublicApiClient({ baseUrl: ROUTE_BASE_URL })
   );
 }
@@ -122,7 +124,7 @@ describe('planWeeklyReform', () => {
     // When
     const planning = planWeeklyReform(
       findWeeklyReport('uk'),
-      { date: FIRST_WEEK_SCHEDULED_RUN, manualRunNumber: null },
+      { date: FIRST_WEEK_SCHEDULED_RUN, unscheduledSeed: null },
       createPublicApiClient({ baseUrl: ROUTE_BASE_URL })
     );
 
@@ -500,6 +502,66 @@ describe('submitApiV2WeeklyReport', () => {
     expect(outcomes.map(({ status, error }) => ({ status, error }))).toEqual([
       { status: 'failed', error: API_V2_FAILURE_MESSAGE },
     ]);
+  });
+
+  test('given the run is still running past the time limit then it times out', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportRequests(server, 'running');
+    const { sleep } = createRecordingSleep(PAST_THE_TIME_LIMIT_MS);
+
+    // When
+    const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
+    // Then
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['timed out']);
+  });
+
+  test('given the Public API refuses the report then the outcome fails with its status', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportCreationRefused(server);
+    const { sleep } = createRecordingSleep();
+
+    // When
+    const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
+    // Then
+    expect(outcomes.map(({ status, error }) => ({ status, error }))).toEqual([
+      {
+        status: 'failed',
+        error: expect.stringContaining('API v2 POST /v2/reports answered 403'),
+      },
+    ]);
+  });
+
+  test('given four failed reads in a row then the run fails, after waiting between them', async () => {
+    // Given
+    const plan = await planFor('us');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportRequests(server, 'unreadable');
+    const { sleep, waits } = createRecordingSleep();
+
+    // When
+    const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
+    // Then
+    const reads = server.requests.filter(
+      (request) => request.method === 'GET' && request.url.origin === PUBLIC_API_TEST_URL
+    );
+    expect({
+      reads: reads.length,
+      waits,
+      status: outcomes.at(0)?.status,
+      error: outcomes.at(0)?.error,
+    }).toEqual({
+      reads: 4,
+      waits: [NATIONAL_POLL_INTERVAL_MS, NATIONAL_POLL_INTERVAL_MS, NATIONAL_POLL_INTERVAL_MS],
+      status: 'failed',
+      error: expect.stringContaining(API_V2_UNAVAILABLE_MESSAGE),
+    });
   });
 });
 
