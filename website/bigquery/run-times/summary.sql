@@ -15,17 +15,22 @@
 --     simulation year the call finished in (UTC) or the next one. A call that
 --     failed before the worker recorded its simulation year is judged by its
 --     request's time period.
---   * Not the per-year runs inside a multi-year report. The budget-window
---     batch starts them itself with segmented: false in the request, so they
---     carry that flag and no queue time. Since 1 December 2026 the gateway
---     also sends segmented: false on an ordinary US nationwide request it runs
---     as one process, but such a call records its queue time
+--   * Not the per-year runs inside a multi-year report. A record that carries
+--     budget_window_child, which the budget-window batch sets on each year's
+--     request, is decided by it. A record without it is a per-year run when
+--     its request says segmented: false and it recorded no queue time: until
+--     the batch set that marker it started each year itself with
+--     segmented: false, and with no queue time. A year run in segments
+--     without the marker would be counted. Since 1 December 2026 the
+--     gateway also sends segmented: false on an ordinary US nationwide request
+--     it runs as one process, but such a call records its queue time
 --     (job_queue_seconds), so it still counts. Worker apps deployed since about
---     27 November 2026 record that time for every call the gateway starts;
---     a call routed to an older worker app would be taken for a per-year run. The table's segmented column
---     isn't used: it is also false for a single-process call whose request
---     had no flag. Multi-year reports before about 8 November 2026 sent one
---     ordinary request per year, which this can't tell apart.
+--     27 November 2026 record that time for every call the gateway starts; an
+--     unmarked call routed to an older worker app would be taken for a
+--     per-year run. The table's segmented column isn't used: it is also false
+--     for a single-process call whose request had no flag. Multi-year reports
+--     before about 8 November 2026 sent one ordinary request per year, which
+--     this can't tell apart.
 --   * Run time is the worker's duration_ms, in seconds.
 -- Periods:
 --   * Weeks run Monday to Sunday and months by calendar, in UTC. Each is
@@ -82,9 +87,11 @@ run_simulation_attempts AS (
       simulation_year,
       SAFE_CAST(JSON_VALUE(attributes, '$.time_period') AS INT64)
     ) AS simulation_year,
-    COALESCE(SAFE_CAST(JSON_VALUE(attributes, '$.segmented') AS BOOL) = FALSE, FALSE)
-      AND JSON_VALUE(attributes, '$.job_queue_seconds') IS NULL
-      AS multi_year_report_year
+    COALESCE(
+      SAFE_CAST(JSON_VALUE(attributes, '$.budget_window_child') AS BOOL),
+      COALESCE(SAFE_CAST(JSON_VALUE(attributes, '$.segmented') AS BOOL) = FALSE, FALSE)
+        AND JSON_VALUE(attributes, '$.job_queue_seconds') IS NULL
+    ) AS multi_year_report_year
   FROM `{{run_table}}`
   WHERE api = 'v1'
     AND operation_name = 'run_simulation'
