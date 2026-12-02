@@ -6,7 +6,7 @@ import {
 } from '@/api/publicApi/client';
 import { v1DatedValues } from '@/api/publicApi/datedValues';
 import type { components } from '@/api/publicApi/schema';
-import { v1FallbackLabel } from '@/libs/flagship/v2ParameterSearch';
+import { ancestorPaths, v1FallbackLabel } from '@/libs/flagship/v2ParameterSearch';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /**
@@ -41,17 +41,6 @@ export interface LoadedModelAssumptions {
 /** Whether a dynamic may set the parameter: its economy or household flag is true. */
 export function isSettableByDynamic(parameter: Pick<CatalogParameter, 'economy' | 'household'>) {
   return parameter.economy === true || parameter.household === true;
-}
-
-/** Every node above `path`: `a.b[0].c` has `a`, `a.b` and `a.b[0]`. */
-function ancestorPaths(path: string): string[] {
-  const ancestors: string[] = [];
-  for (let index = 1; index < path.length; index += 1) {
-    if (path[index] === '.' || path[index] === '[') {
-      ancestors.push(path.slice(0, index));
-    }
-  }
-  return ancestors;
 }
 
 /**

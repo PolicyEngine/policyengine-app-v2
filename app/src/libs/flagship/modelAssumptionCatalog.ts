@@ -14,6 +14,7 @@ import type {
   ParameterMetadata,
   ParameterMetadataCollection,
 } from '@/types/metadata/parameterMetadata';
+import { formatLabelParts } from '@/utils/parameterLabels';
 
 /**
  * App v3's model assumptions on the API v2 routes, kept apart from policy
@@ -55,13 +56,19 @@ const ROOT_PATH = '';
 const isFolder = (node: ParameterTreeNode) => node.type === 'parameterNode';
 
 /**
- * The top folders of a forest: while the top holds one folder, its
- * children are the top instead; and a top folder that holds only one
- * folder gives way to that folder.
+ * The top folders of a forest: while the top is one folder holding only
+ * folders, its children are the top instead; and a top folder that holds
+ * only one folder gives way to that folder. A folder holding assumptions
+ * of its own stays, since the policy browser shows only folders at the top.
  */
 function topFolders(forest: ParameterTreeNode[]): ParameterTreeNode[] {
   let top = forest;
-  while (top.length === 1 && isFolder(top[0]) && (top[0].children?.length ?? 0) > 0) {
+  while (
+    top.length === 1 &&
+    isFolder(top[0]) &&
+    (top[0].children?.length ?? 0) > 0 &&
+    top[0].children!.every(isFolder)
+  ) {
     top = top[0].children!;
   }
   return top.map((node) => {
@@ -87,13 +94,35 @@ function modelAssumptionTree(parameters: ParameterMetadataCollection): Parameter
   };
 }
 
+/** The policy tree's root, which policy search's breadcrumbs leave out. */
+const POLICY_ROOT = 'gov';
+
+/**
+ * An entry whose path starts outside `gov` (the US top-level `simulation`)
+ * with its top node's label first in its breadcrumb. Policy search's
+ * breadcrumbs leave a path's first key out, since for a policy parameter it
+ * is always `gov`.
+ */
+function withTopNodeInBreadcrumb(
+  entry: ParameterSearchEntry,
+  parameters: ParameterMetadataCollection
+): ParameterSearchEntry {
+  const topKey = entry.path.split(/[.[]/)[0];
+  const topLabel = parameters[topKey]?.label;
+  if (topKey === POLICY_ROOT || !topLabel) {
+    return entry;
+  }
+  const capitalized = topLabel.charAt(0).toUpperCase() + topLabel.slice(1);
+  return { ...entry, breadcrumb: formatLabelParts([capitalized, entry.breadcrumb]) };
+}
+
 export function buildModelAssumptionCatalog(
   loaded: LoadedModelAssumptions
 ): ModelAssumptionCatalog {
   const { parameters } = loaded;
-  const entries = buildParameterSearchEntries(parameters).sort((first, second) =>
-    first.path.localeCompare(second.path)
-  );
+  const entries = buildParameterSearchEntries(parameters)
+    .map((entry) => withTopNodeInBreadcrumb(entry, parameters))
+    .sort((first, second) => first.path.localeCompare(second.path));
   return {
     policyengineVersion: loaded.policyengineVersion,
     parameters,
@@ -102,10 +131,13 @@ export function buildModelAssumptionCatalog(
     entries,
     entriesByPath: new Map(entries.map((entry) => [entry.path, entry])),
     addablePaths: new Set(entries.map((entry) => entry.path)),
+    // Every entry is a model assumption, so none ranks lower for its path.
     index: createParameterSearchIndex(
       entries,
       buildConceptClusters(parameters),
-      buildConceptAliases(parameters)
+      buildConceptAliases(parameters),
+      undefined,
+      { ranksPathsLower: false }
     ),
   };
 }
