@@ -238,6 +238,22 @@ export function cacheSharedReport(
 }
 
 /**
+ * Puts a saved report's new current run where useSharedReport reads it,
+ * once the owner's update of it succeeded: its page, open now or cached,
+ * then shows that run.
+ */
+export function setSharedReportRun(
+  queryClient: QueryClient,
+  countryId: string,
+  link: string,
+  reportRunId: string
+): void {
+  queryClient.setQueryData<SharedReport | null>(sharedReportKey(countryId, link), (shared) =>
+    shared ? { ...shared, record: { ...shared.record, reportRunId } } : shared
+  );
+}
+
+/**
  * The saved report a link names (an account row's ID), read with no
  * credential, so whoever opens the link sees the report as its owner ran
  * it. Null data when no saved report has that ID; an unreadable one is an

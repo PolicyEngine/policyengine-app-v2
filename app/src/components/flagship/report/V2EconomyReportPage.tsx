@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { reportLinkPath } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -16,6 +17,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
+import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
@@ -25,6 +27,7 @@ import { EmptyState, ErrorState } from '@/components/flagship/states';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
+import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportRerunContext } from '@/contexts/ReportRerunContext';
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
@@ -35,6 +38,7 @@ import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
+import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
@@ -113,6 +117,25 @@ export default function V2EconomyReportPage({
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
+  // The reader's own saved report of this report: an account's row reads
+  // only for its owner, and this browser's record is this browser's. Only
+  // its owner runs the report again; a reader of someone else's shared
+  // link doesn't (Anthony's decision of 2026-12-02).
+  const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
+  const canRerun = !!ownRecord;
+  // The run the saved report shows as current: the shared read's, which
+  // any reader gets, else this browser's record's.
+  const currentRunId = shared
+    ? (shared.record.reportRunId ?? null)
+    : (ownRecord?.reportRunId ?? null);
+  const currentHref = shared
+    ? reportLinkPath(countryId, link)
+    : reportLinkPath(countryId, link, currentRunId);
+  // Opened at a run other than the current one (its link's `?run=`), and
+  // not moved since by a re-run: the page links back to the current results.
+  const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
+  const nav = useAppNavigate();
+  const saveCurrentRun = useV2SaveCurrentRun({ countryId, link, record: ownRecord });
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
@@ -213,19 +236,23 @@ export default function V2EconomyReportPage({
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
-  const { runList, offer, reportRerun, choosingRun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun } = useV2ReportPageRerun({
     countryId,
     reportId,
     report,
-    shownRunId,
     readYears,
     setShownRuns,
+    canRerun,
+    // The owner's saved report with no current run starts its first run.
+    startFirstRun: canRerun && !runId,
+    onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
   // A refusal shows in the page's notice or error page, from the re-run's state.
   const runAgain = () => reportRerun.rerun({ force: false }).catch(() => undefined);
-  // Trying a failed window (or one of its years) again runs it again by its ID.
-  const retryWindow = runAgain;
+  // Trying a failed window (or one of its years) again runs it again by its
+  // ID; a reader who may not run it again reads it again.
+  const retryWindow = canRerun ? runAgain : () => reportRead.refetch();
   const yearEconomies = useV2WindowYearEconomies({
     countryId,
     window: windowReport,
@@ -284,17 +311,39 @@ export default function V2EconomyReportPage({
     );
 
   const output = state?.status === 'complete' ? state.output : null;
-  // While the page chooses which run to show, nothing of the unfinished
-  // newest run shows, though a window's first year may have its results.
-  if (!output || awaitingProvisions || choosingRun) {
+  if (!output || awaitingProvisions) {
     // A saved report with no current run (one migrated from v1, not run
     // since) shows no run's results, even one another reader started. Its
-    // report may well have been calculated, so the message says only that
-    // the saved report has none.
+    // owner's page starts its first run, shown as soon as API v2 answers
+    // which; a failure to start it can be tried again. Its report may well
+    // have been calculated, so a reader is told only that the saved report
+    // has no results.
     if (!shownRunId) {
-      return withTitle(
-        <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
-      );
+      if (recordQuery.isLoading) {
+        return layout(
+          <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+            <RunLoading label="Loading report" />
+          </Stack>
+        );
+      }
+      if (!canRerun) {
+        return withTitle(
+          <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
+        );
+      }
+      return rerunState.status === 'failed'
+        ? withTitle(
+            <ReportCalculationError
+              message={rerunState.message}
+              scope={scopeLabel}
+              onRetry={runAgain}
+            />
+          )
+        : layout(
+            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+              <RunLoading label="Starting the calculation" />
+            </Stack>
+          );
     }
     if (reportRead.error || reportRead.notFound) {
       return withTitle(
@@ -312,12 +361,13 @@ export default function V2EconomyReportPage({
     }
     // A run that failed with nothing earlier to show: "Try again" re-runs
     // the report, and its progress shows here until it switches.
-    if (state?.status === 'error' && !choosingRun && rerunState.status !== 'running') {
+    if (state?.status === 'error' && rerunState.status !== 'running') {
       return withTitle(
         <ReportCalculationError
           message={rerunState.status === 'failed' ? rerunState.message : state.message}
           scope={scopeLabel}
-          onRetry={runAgain}
+          // A reader who may not run the report again can only reload it.
+          onRetry={canRerun ? runAgain : undefined}
           // The reform comes back as a draft to edit; without it, Build starts blank.
           onEdit={
             meta?.provisions.length
@@ -344,8 +394,7 @@ export default function V2EconomyReportPage({
           alignItems: 'center',
         }}
       >
-        {!choosingRun &&
-        !firstYearUnread &&
+        {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
             title={
@@ -522,18 +571,43 @@ export default function V2EconomyReportPage({
                     runs={runList.data?.items}
                     runsFailed={runList.isError}
                     onRetryRuns={() => void runList.refetch()}
+                    currentRunId={currentRunId}
+                    // Each other run that succeeded opens by its link: the
+                    // current one at the saved report's own, any other by `?run=`.
+                    runHref={(run) =>
+                      run.status !== 'succeeded' || run.id === report.run?.id
+                        ? undefined
+                        : run.id === currentRunId
+                          ? currentHref
+                          : reportLinkPath(countryId, link, run.id)
+                    }
+                    onOpenRun={nav.push}
                   />
                 ) : undefined
               }
               notice={
-                <ReportRerunNotice
-                  countryId={countryId}
-                  offer={offer}
-                  rerun={rerunState}
-                  expectedMs={getDurationForRegion(countryId, region)}
-                  // A refusal shows in the notice, from the re-run's state.
-                  onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
-                />
+                <Stack style={{ gap: spacing.sm }}>
+                  {atOtherRun && (
+                    <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
+                  )}
+                  {saveCurrentRun.failedRunId && (
+                    <ErrorState
+                      compact
+                      title="Could not save these results to the report"
+                      description="They show here, but the report opens on its earlier results until they are saved."
+                      onRetry={saveCurrentRun.retry}
+                    />
+                  )}
+                  <ReportRerunNotice
+                    countryId={countryId}
+                    canRerun={canRerun}
+                    offer={offer}
+                    rerun={rerunState}
+                    expectedMs={getDurationForRegion(countryId, region)}
+                    // A refusal shows in the notice, from the re-run's state.
+                    onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
+                  />
+                </Stack>
               }
             />
           </ReportRerunContext.Provider>

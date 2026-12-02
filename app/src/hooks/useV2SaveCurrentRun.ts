@@ -1,0 +1,99 @@
+import { useCallback, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { REPORT_RUN_PARAM, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { useAppLocation } from '@/contexts/LocationContext';
+import { useAppNavigate } from '@/contexts/NavigationContext';
+import {
+  savedReportQueryKeys,
+  setSharedReportRun,
+  useFlagshipReportStore,
+} from '@/hooks/useFlagshipStores';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+
+export interface UseV2SaveCurrentRunInput {
+  countryId: string;
+  /** The page's link: the saved report's ID, or, without an account, the v2 report's own. */
+  link: string;
+  /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
+  record: FlagshipReportRecord | null;
+}
+
+export interface V2SaveCurrentRun {
+  /** Saves a run as the one the saved report shows, and moves the link to it. */
+  save: (reportRunId: string) => void;
+  /** The run that could not be saved, until it is; none when nothing failed. */
+  failedRunId: string | null;
+  /** Saves the run that could not be saved again. */
+  retry: () => void;
+}
+
+/**
+ * Saves the run a re-run (or a saved report's first run) ended on as the
+ * saved report's current run, once it has succeeded. With an account the
+ * owner's row stores it (`current_run_id`, through the store's update),
+ * so the row's link opens on it: a `?run=` in the URL is dropped. Without
+ * one, this browser's record names it, and so does the link's `?run=`,
+ * as nothing outside this browser stores it. Each save sends the run it
+ * is given; one that fails is kept until `retry` saves it.
+ */
+export function useV2SaveCurrentRun({
+  countryId,
+  link,
+  record,
+}: UseV2SaveCurrentRunInput): V2SaveCurrentRun {
+  const queryClient = useQueryClient();
+  const { store, isAccount } = useFlagshipReportStore();
+  const { pathname, search } = useAppLocation();
+  const nav = useAppNavigate();
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  // Only the newest save's outcome counts: an older one answering later
+  // must not show a failure for a run the report no longer shows.
+  const latestSave = useRef(0);
+
+  const save = useCallback(
+    (reportRunId: string) => {
+      if (!record) {
+        return;
+      }
+      const saveNumber = ++latestSave.current;
+      setFailedRunId(null);
+      void store
+        .update(record.id, { reportRunId })
+        .then(() => {
+          if (isAccount) {
+            setSharedReportRun(queryClient, countryId, link, reportRunId);
+          }
+          void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
+          void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
+          if (saveNumber !== latestSave.current) {
+            return;
+          }
+          const parameters = new URLSearchParams(search);
+          const linkRunId = parameters.get(REPORT_RUN_PARAM);
+          if (isAccount) {
+            parameters.delete(REPORT_RUN_PARAM);
+          } else {
+            parameters.set(REPORT_RUN_PARAM, reportRunId);
+          }
+          if ((parameters.get(REPORT_RUN_PARAM) ?? null) !== (linkRunId || null)) {
+            const query = parameters.toString();
+            nav.replace(query ? `${pathname}?${query}` : pathname);
+          }
+        })
+        .catch(() => {
+          if (saveNumber === latestSave.current) {
+            setFailedRunId(reportRunId);
+          }
+        });
+    },
+    [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
+  );
+
+  const retry = useCallback(() => {
+    if (failedRunId) {
+      save(failedRunId);
+    }
+  }, [failedRunId, save]);
+
+  return { save, failedRunId, retry };
+}

@@ -9,6 +9,12 @@ import { runVersionsText, type RerunOffer } from '@/libs/flagship/reportRunVersi
 
 interface ReportRerunNoticeProps {
   countryId: string;
+  /**
+   * Whether the reader may run the report again: its owner may, a reader
+   * of someone else's shared link may not (Anthony's decision of
+   * 2026-12-02), so they see the notice without its action.
+   */
+  canRerun: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;
   /** How long a run like this one typically takes, for the progress bar. */
@@ -18,15 +24,16 @@ interface ReportRerunNoticeProps {
 
 const EARLIER_RESULTS_NOTE = 'The results below are from the earlier run.';
 
-/** The out-of-date notice: what changed, and the one action that brings the results up to date. */
+/**
+ * The out-of-date notice: what changed, and the one action that brings
+ * the results up to date, for a reader who may take it.
+ */
 function OutOfDateNotice({
   sentence,
-  actionLabel,
-  onAction,
+  action,
 }: {
-  sentence: string;
-  actionLabel: string;
-  onAction: () => void;
+  sentence?: string;
+  action?: { label: string; onClick: () => void };
 }) {
   const titleId = useId();
   return (
@@ -62,11 +69,14 @@ function OutOfDateNotice({
           These results are out of date
         </Text>
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          A new version of the model has been released since this report was calculated. {sentence}
+          A new version of the model has been released since this report was calculated.
+          {sentence && ` ${sentence}`}
         </Text>
-        <Button size="sm" onClick={onAction}>
-          {actionLabel}
-        </Button>
+        {action && (
+          <Button size="sm" onClick={action.onClick}>
+            {action.label}
+          </Button>
+        )}
       </Stack>
     </section>
   );
@@ -75,14 +85,16 @@ function OutOfDateNotice({
 /**
  * Above a report's results: whether they are out of date, and the action
  * that runs the report again. A run on older versions than API v2 runs
- * now is marked out of date, with a re-run, or, when someone else has
- * already run the report on the current versions, that newer result to
- * join. An admin may recalculate a report on the same versions. While a
- * re-run calculates its progress shows here, over the earlier results;
- * if it fails, they stay, with the error and a way to try again.
+ * now is marked out of date, with a re-run, which joins a run someone
+ * else already has on the current versions. An admin may recalculate a
+ * report on the same versions. Only a reader who may run the report
+ * again (`canRerun`) gets either action. While a re-run calculates its
+ * progress shows here, over the earlier results; if it fails, they stay,
+ * with the error and a way to try again.
  */
 export default function ReportRerunNotice({
   countryId,
+  canRerun,
   offer,
   rerun,
   expectedMs,
@@ -119,25 +131,16 @@ export default function ReportRerunNotice({
   }
   switch (offer.kind) {
     case 'out_of_date':
-      return (
+      return canRerun ? (
         <OutOfDateNotice
           sentence={`Re-run it to calculate the results on ${runVersionsText(offer.currentVersions, countryId)}.`}
-          actionLabel="Re-run on the new version"
-          onAction={() => onRerun({ force: false })}
+          action={{ label: 'Re-run on the new version', onClick: () => onRerun({ force: false }) }}
         />
+      ) : (
+        <OutOfDateNotice />
       );
-    case 'newer_result': {
-      const ready = offer.newerRun.status === 'succeeded';
-      return (
-        <OutOfDateNotice
-          sentence={`Results on ${runVersionsText(offer.currentVersions, countryId)} are ${ready ? 'ready' : 'being calculated'}.`}
-          actionLabel="Show the updated results"
-          onAction={() => onRerun({ force: false })}
-        />
-      );
-    }
     case 'recalculate':
-      return (
+      return !canRerun ? null : (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}

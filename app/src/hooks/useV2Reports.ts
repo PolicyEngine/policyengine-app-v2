@@ -230,7 +230,8 @@ const windowResponse = (report: V2ReportItem): PolledBudgetWindow =>
  * read, from the read the page shares. Nothing is read without one.
  * Inside a report page, trying a failed window again is the page's re-run
  * (ReportRerunContext), by the window's ID, which the page follows until
- * it switches. Outside one, it submits its own comparison and years
+ * it switches; for a reader who may not re-run the report, it reads the
+ * window again. Outside one, it submits its own comparison and years
  * again: API v2 finds the same report and, as its run failed, starts a
  * new run, which is then read (until the window is opened again, at the
  * run its link or saved report names). An answer naming another report
@@ -280,7 +281,10 @@ export function useV2BudgetWindow(
     if (retryable && reportRerun) {
       // By the window's ID, recorded for the reader, and followed by the
       // page until it switches: a refused re-run shows in the page's notice.
-      return reportRerun.rerun({ force: false }).catch(() => undefined);
+      // A reader who may not re-run it starts nothing.
+      return reportRerun.canRerun
+        ? reportRerun.rerun({ force: false }).catch(() => undefined)
+        : query.refetch();
     }
     const request = retryable ? budgetWindowRequest(report) : undefined;
     if (!request) {

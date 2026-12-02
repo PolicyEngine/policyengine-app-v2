@@ -24,6 +24,12 @@ interface ReportRunVersionsProps {
   runs: readonly V2ListedRun[] | undefined;
   runsFailed: boolean;
   onRetryRuns: () => void;
+  /** The run the saved report shows as its current one, marked in the history. */
+  currentRunId?: string | null;
+  /** The page path of a run the history links to; none for a run it doesn't link. */
+  runHref?: (run: V2ListedRun) => string | undefined;
+  /** Opens a run's page path in this tab. */
+  onOpenRun?: (href: string) => void;
 }
 
 const LINE_STYLE: React.CSSProperties = {
@@ -32,14 +38,54 @@ const LINE_STYLE: React.CSSProperties = {
   fontSize: typography.fontSize.xs,
 };
 
-/** One run of the history: its date, status and versions, and whether it is the one shown. */
+const MARK_STYLE: React.CSSProperties = { fontWeight: typography.fontWeight.semibold };
+
+/**
+ * A link to a run's page path: opened in this tab through the app's
+ * router (`onOpen`), or, with a modifier key, wherever the browser opens it.
+ */
+export function RunLink({
+  href,
+  onOpen,
+  children,
+}: {
+  href: string;
+  onOpen: ((href: string) => void) | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        if (onOpen && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+          event.preventDefault();
+          onOpen(href);
+        }
+      }}
+      style={{ color: 'inherit', textDecoration: 'underline' }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/**
+ * One run of the history: its date, status and versions, whether it is
+ * the one shown or the saved report's current one, and a link to it.
+ */
 function RunHistoryEntry({
   run,
   shown,
+  current,
+  href,
+  onOpen,
   countryId,
 }: {
   run: V2ListedRun;
   shown: boolean;
+  current: boolean;
+  href: string | undefined;
+  onOpen: ((href: string) => void) | undefined;
   countryId: string;
 }) {
   const parts = [
@@ -53,7 +99,21 @@ function RunHistoryEntry({
       {shown && (
         <>
           {' · '}
-          <strong style={{ fontWeight: typography.fontWeight.semibold }}>Shown</strong>
+          <strong style={MARK_STYLE}>Shown</strong>
+        </>
+      )}
+      {current && (
+        <>
+          {' · '}
+          <strong style={MARK_STYLE}>Current</strong>
+        </>
+      )}
+      {href && (
+        <>
+          {' · '}
+          <RunLink href={href} onOpen={onOpen}>
+            View
+          </RunLink>
         </>
       )}
     </li>
@@ -64,7 +124,8 @@ function RunHistoryEntry({
  * Under a report's heading: which versions of the model calculated the
  * results shown, and when, with the report's run history to open below
  * it. Every run is listed newest first with its date, status and
- * versions, the one shown marked.
+ * versions, the one shown and the saved report's current one marked, and
+ * a link to each run `runHref` names.
  */
 export default function ReportRunVersions({
   countryId,
@@ -72,6 +133,9 @@ export default function ReportRunVersions({
   runs,
   runsFailed,
   onRetryRuns,
+  currentRunId,
+  runHref,
+  onOpenRun,
 }: ReportRunVersionsProps) {
   const [open, setOpen] = useState(false);
   const versions = runVersionsText(shownRun, countryId);
@@ -115,6 +179,9 @@ export default function ReportRunVersions({
                 key={run.id}
                 run={run}
                 shown={run.id === shownRun.id}
+                current={!!currentRunId && run.id === currentRunId}
+                href={runHref?.(run)}
+                onOpen={onOpenRun}
                 countryId={countryId}
               />
             ))}
