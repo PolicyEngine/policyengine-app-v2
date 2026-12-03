@@ -6,8 +6,6 @@ Key points:
 - The Scottish Government says the payment will reach more than 1.9 million households in all, which implies more than £190 million (1.9 million × £100).
 - PolicyEngine estimates that the whole rule reaches about 1.86 million households and costs about £186 million in 2026-27. The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest.
 
-Our [briefing on the Scottish Budget 2027-28](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers the Budget's other measures for households.
-
 ## England's rule and Scotland's
 
 The UK Government's [Household Energy Payment](https://www.gov.uk/government/news/100-household-energy-payment-factsheet) covers England only, as our [post on the Autumn Budget's energy measures](https://www.policyengine.org/uk/research/budget-2026-energy-bills) sets out. The Deputy First Minister [set out Scotland's rule](https://www.parliament.scot/-/media/files/committees/session-7/social-justice-housing-and-local-government-committee/correspondence/2026/100-council-tax-credit-household-energy-payment.pdf) to a Scottish Parliament committee on 30 November 2026, and the Budget restates it.
