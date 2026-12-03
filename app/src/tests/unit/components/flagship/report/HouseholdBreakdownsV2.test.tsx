@@ -7,6 +7,7 @@ import {
   V2HouseholdRunCalculationFailedError,
   type V2HouseholdRunCalculationRequest,
 } from '@/api/v2HouseholdRunCalculations';
+import { V2ApiError } from '@/api/v2UserClient';
 import HouseholdBreakdowns, {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
@@ -520,11 +521,45 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(await screen.findByLabelText('Marginal tax rates')).toHaveTextContent('with reform');
     expect(requestsMade().map((request) => request.variables)).toEqual([
       [...HOUSEHOLD_VARIATION_VARIABLES],
-      ['marginal_tax_rate'],
+      ['marginal_tax_rate', 'employment_income'],
     ]);
   });
 
-  test("given marginal tax rates then the household's own marginal tax rate is calculated for the report's run, both sides, with no axes", async () => {
+  test("given the household's own marginal tax rate fails then the failure names that calculation, not the variation across earnings", async () => {
+    // Given
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) =>
+      request.axes === null
+        ? Promise.reject(new Error('The simulation service is unavailable.'))
+        : calculatedSides()
+    );
+
+    // When
+    renderBreakdowns('marginal-tax-rates');
+
+    // Then
+    expect(
+      await screen.findByText("Could not calculate the household's own marginal tax rate")
+    ).toBeInTheDocument();
+  });
+
+  test('given a run on older versions than the current ones then the chart says to re-run the report, with no Try again', async () => {
+    // Given
+    mockCalculate.mockRejectedValue(
+      new V2ApiError(
+        409,
+        'The run is on other versions than the current ones: re-run the report first.'
+      )
+    );
+
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    expect(await screen.findByText('Re-run this report to see this chart')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+  });
+
+  test("given marginal tax rates then the household's own marginal tax rate, and the earnings it marks, are calculated for the report's run, both sides, with no axes", async () => {
     // When
     renderBreakdowns('marginal-tax-rates');
 
@@ -534,7 +569,7 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
       countryId: 'us',
       reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
       runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
-      variables: ['marginal_tax_rate'],
+      variables: ['marginal_tax_rate', 'employment_income'],
       axes: null,
     });
   });

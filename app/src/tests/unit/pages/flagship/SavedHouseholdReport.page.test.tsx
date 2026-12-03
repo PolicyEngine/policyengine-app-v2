@@ -233,7 +233,7 @@ describe('SavedHouseholdReportPage', () => {
     expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
   });
 
-  test('given a run the report does not have then it says the report has not been calculated', async () => {
+  test('given a report read with no run then it says the report has not been calculated', async () => {
     // Given
     mockWaitForReport.mockRejectedValue(new V2HouseholdReportNotRunError());
 
