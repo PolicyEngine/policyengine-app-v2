@@ -5,6 +5,7 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
+import type { PublicApiClient } from '@/api/publicApi/client';
 import {
   createV2ReformPolicyItem,
   parametersFromPolicyJson,
@@ -21,6 +22,7 @@ import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -224,6 +226,13 @@ export interface V2ReportRunContext {
     countryId: string,
     names: readonly string[]
   ) => Promise<Record<string, string>>;
+  /**
+   * The client the run's API v2 requests go through: by default the app's
+   * route on this page's origin. A script outside the browser, where there
+   * is no page to resolve the route's path against, names the route's full
+   * address (the weekly scheduled report job).
+   */
+  client?: PublicApiClient;
 }
 
 export interface RunFlagshipReportArgs {
@@ -272,7 +281,11 @@ export interface RunFlagshipReportArgs {
   accountReportStore?: FlagshipReportStore | null;
   /** The model's parameters, to check and type each value as v2 does. */
   parameters?: ParameterMetadataCollection;
-  /** Which routes to run on: V3_API_ROUTES unless a test names them. */
+  /**
+   * Which routes to run on: V3_API_ROUTES unless the caller names them (a
+   * test, or the weekly scheduled report job, which runs each API's
+   * reports on that API's routes).
+   */
   routes?: V3ApiRoutes;
   /** On the v2 routes, the loaded catalog the run's policies and region come from. */
   v2?: V2ReportRunContext;
@@ -710,7 +723,8 @@ async function runV2FlagshipReport(
         countryId,
         policyParameters.map((parameter) => parameter.name)
       ),
-      parameters
+      parameters,
+      context.client
     );
     madePolicies.push(policy);
     return policy.id;
@@ -732,13 +746,18 @@ async function runV2FlagshipReport(
   const budgetWindow =
     windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;
   const report = budgetWindow
-    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
-    : await submitV2EconomyReport({ ...compared, year });
+    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow }, context.client)
+    : await submitV2EconomyReport({ ...compared, year }, context.client);
   // API v2 answers a submission with the run it started, or the run of the
   // same report it joined: the run the saved report shows.
   const reportRunId = report.run?.id;
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
+  }
+  // A saved report moved onto this run shows it: its page drops the
+  // re-run it kept, by the saved report it was kept for.
+  if (savedReportId) {
+    sessionPageReruns.forget(savedReportId);
   }
 
   const meta: FlagshipReportMeta = {

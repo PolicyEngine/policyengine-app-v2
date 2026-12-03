@@ -5,6 +5,7 @@ import { fetchHouseholdCalculation } from '@/api/householdCalculation';
 import { fetchHouseholdVariation } from '@/api/householdVariation';
 import { fetchMetadata } from '@/api/metadata';
 import { createPolicy, fetchPolicyById } from '@/api/policy';
+import { fetchCatalogDynamicParameters } from '@/api/publicApi/catalogDynamicParameters';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
@@ -178,6 +179,12 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => fetchCatalogParameters('us', POLICYENGINE_VERSION, ['gov.irs.credits.ctc.amount']),
     'GET',
     '/v2/model-catalog/parameters',
+  ],
+  [
+    "a catalog version's model assumptions",
+    () => fetchCatalogDynamicParameters('us', POLICYENGINE_VERSION),
+    'GET',
+    '/v2/model-catalog/dynamic-parameters',
   ],
   [
     'catalog variables',

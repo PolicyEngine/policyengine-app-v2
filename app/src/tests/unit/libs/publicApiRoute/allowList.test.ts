@@ -29,6 +29,7 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', '/us/economy/98765/over/2/budget-window', 'budget-window economy comparison'],
   ['GET', '/v2/model-catalog', 'model catalog'],
   ['GET', '/v2/model-catalog/parameters', 'catalog parameters'],
+  ['GET', '/v2/model-catalog/dynamic-parameters', 'catalog dynamic parameters'],
   ['GET', '/v2/model-catalog/variables', 'catalog variables'],
   ['GET', '/v2/parameters/children', 'parameter children'],
   ['GET', '/v2/parameters/search-file', 'parameter search file'],
@@ -38,6 +39,7 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['POST', '/v2/reports', 'v2 reports'],
   ['GET', `/v2/reports/${SAVED_RECORD_ID}`, 'v2 report'],
   ['GET', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
+  ['POST', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
   ['GET', '/v2/me', 'account'],
   ['DELETE', '/v2/me', 'account'],
   ['GET', '/v2/me/export', 'account export'],
@@ -102,6 +104,9 @@ const REFUSED_REQUESTS: ReadonlyArray<[string, string]> = [
   ['DELETE', `/v2/reports/${SAVED_RECORD_ID}`],
   ['GET', '/v2/reports/not-a-uuid'],
   ['GET', '/v2/reports/by-legacy-number/9001'],
+  ['DELETE', `/v2/reports/${SAVED_RECORD_ID}/runs`],
+  ['GET', '/v2/reports/not-a-uuid/runs'],
+  ['POST', `/v2/reports/${SAVED_RECORD_ID}/runs/extra`],
   ['GET', '/v2/user-simulations'],
   ['PATCH', '/v2/me'],
   ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}`],
@@ -194,6 +199,7 @@ describe('CACHE_CONTROL', () => {
     // Then
     expect(cachedNames.sort()).toEqual(
       [
+        'catalog dynamic parameters',
         'catalog parameters',
         'catalog variables',
         'metadata',

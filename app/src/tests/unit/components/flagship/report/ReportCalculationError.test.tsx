@@ -17,6 +17,19 @@ describe('ReportCalculationError', () => {
     expect(screen.getByRole('button', { name: 'Back to Build' })).toBeInTheDocument();
   });
 
+  test('given a retry of its own then Try again runs it rather than reloading the page', async () => {
+    // Given
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<ReportCalculationError message={SERVER_FAILURE} onRetry={retry} />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   test('given the reform can come back then editing restores it first', async () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();
