@@ -103,7 +103,7 @@ The Scottish Government and the Scottish Fiscal Commission publish the cost and 
   "data": [
     {"source": "Scottish Government", "children": 12000, "cost": 3.5},
     {"source": "Fiscal Commission", "children": 12000, "cost": 3.4},
-    {"source": "PolicyEngine", "children": 15300, "cost": 4.3}
+    {"source": "PolicyEngine", "children": 15000, "cost": 4.3}
   ],
   "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine-uk 2.179.2, Microcosm UK data",
   "select": {"label": "Measure", "default": "children"}
