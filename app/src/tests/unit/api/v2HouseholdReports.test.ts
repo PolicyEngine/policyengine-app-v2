@@ -85,6 +85,18 @@ describe('submitV2HouseholdReport', () => {
     ]);
   });
 
+  test('given an empty list of variables then the household report asks for every variable, not none', async () => {
+    // Given
+    const { client, fetchMock } = routedClient(householdReportRoutes());
+
+    // When
+    await submitV2HouseholdReport({ ...SINGLE_PARENT_UNDER_REFORM, variables: [] }, client);
+
+    // Then
+    const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
+    expect(await request.json()).not.toHaveProperty('variables');
+  });
+
   test('given the same policy as baseline and reform then the report is of the baseline alone', async () => {
     // Given
     const { client, fetchMock } = routedClient(householdReportRoutes({ reform: false }));
