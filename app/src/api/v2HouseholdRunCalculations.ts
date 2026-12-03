@@ -1,28 +1,140 @@
-import type { PublicApiClient } from '@/api/publicApi/client';
+import {
+  createPublicApiClient,
+  publicApiCountryId,
+  requireResult,
+  type PublicApiClient,
+} from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
 import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
+import { pollUntilFinished } from '@/api/v2Polling';
 
 /**
- * Stored extra calculations of a household report's run. Not built yet:
- * each function fails until the change that builds it.
+ * Stored extra calculations of a household report's run (API v2,
+ * D2 · 3c): what a view needs beyond the variables the run itself
+ * calculated, such as the earnings variation (axes) or one more variable.
+ * API v2 keeps one per side of the run, so a request with the same
+ * variables and axes finds the one already stored, or joins the one under
+ * way, and a calculation that failed is started again. It runs only for a
+ * run on the current versions: an older run answers 409, and the report
+ * must be re-run first.
  */
 
-export type V2HouseholdRunCalculationItem = components['schemas']['HouseholdRunCalculationItem'];
+type Schemas = components['schemas'];
+
+export type V2HouseholdRunCalculationItem = Schemas['HouseholdRunCalculationItem'];
+export type V2HouseholdRunCalculationAxis = Schemas['HouseholdCalculationAxis'];
 
 export interface V2HouseholdRunCalculationRequest {
   countryId: string;
+  /** The household report and the run of it whose sides are calculated. */
   reportId: string;
   runId: string;
+  /** The variables to calculate at each point. */
   variables: readonly string[];
-  axes: components['schemas']['HouseholdCalculationAxis'][][] | null;
+  /** The inputs to vary across points; null for the household as entered. */
+  axes: V2HouseholdRunCalculationAxis[][] | null;
 }
 
-export async function calculateV2HouseholdRunSides(
-  _request: V2HouseholdRunCalculationRequest,
-  _options: CalculateV2HouseholdOptions & { client?: PublicApiClient } = {}
-): Promise<{
+/** Each side's calculation once it has succeeded; no reform side for a report of the baseline alone. */
+export interface V2HouseholdRunSides {
   baseline: V2HouseholdRunCalculationItem;
   reform: V2HouseholdRunCalculationItem | null;
-}> {
-  throw new Error('Stored extra calculations are not built yet.');
+}
+
+/** An extra calculation that failed: its reason, as API v2 gives it. */
+export class V2HouseholdRunCalculationFailedError extends Error {
+  constructor(message: string | null) {
+    super(message || 'The calculation failed.');
+    this.name = 'V2HouseholdRunCalculationFailedError';
+  }
+}
+
+const hasFinished = ({ status }: V2HouseholdRunCalculationItem) =>
+  status === 'succeeded' || status === 'failed';
+
+async function requestSides(
+  { countryId, reportId, runId, variables, axes }: V2HouseholdRunCalculationRequest,
+  client: PublicApiClient,
+  signal?: AbortSignal
+) {
+  const result = await requireResult(
+    client.POST('/v2/reports/{report_id}/runs/{run_id}/household-calculations', {
+      signal,
+      params: {
+        path: { report_id: reportId, run_id: runId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+      body: { variables: [...variables], axes },
+    })
+  );
+  return result;
+}
+
+/** One extra calculation, as API v2 holds it now. */
+export async function fetchV2HouseholdRunCalculation(
+  countryId: string,
+  calculationId: string,
+  client: PublicApiClient = createPublicApiClient(),
+  signal?: AbortSignal
+): Promise<V2HouseholdRunCalculationItem> {
+  const result = await requireResult(
+    client.GET('/v2/household-run-calculations/{calculation_id}', {
+      signal,
+      params: {
+        path: { calculation_id: calculationId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+    })
+  );
+  return result.item;
+}
+
+/**
+ * Finds or starts the extra calculation of each side of a household
+ * report's run, then reads each side not yet finished until it has
+ * succeeded, returning both, or one has failed, rejecting with its reason;
+ * then the other side is no longer read (it still runs on the service).
+ * API v2's refusals reject with its status and message.
+ */
+export async function calculateV2HouseholdRunSides(
+  request: V2HouseholdRunCalculationRequest,
+  { client = createPublicApiClient(), ...pollOptions }: CalculateV2HouseholdOptions = {}
+): Promise<V2HouseholdRunSides> {
+  const stopWaiting = new AbortController();
+  const stopWithCaller = () => stopWaiting.abort(pollOptions.signal?.reason);
+  if (pollOptions.signal?.aborted) {
+    stopWithCaller();
+  }
+  pollOptions.signal?.addEventListener('abort', stopWithCaller, { once: true });
+  try {
+    const started = await requestSides(request, client, stopWaiting.signal);
+    const waitFor = async (calculation: V2HouseholdRunCalculationItem) => {
+      try {
+        const finished = hasFinished(calculation)
+          ? calculation
+          : await pollUntilFinished({
+              read: (signal) =>
+                fetchV2HouseholdRunCalculation(request.countryId, calculation.id, client, signal),
+              isFinished: hasFinished,
+              timeoutMessage: 'The household calculation timed out.',
+              ...pollOptions,
+              signal: stopWaiting.signal,
+            });
+        if (finished.status !== 'succeeded' || !finished.result) {
+          throw new V2HouseholdRunCalculationFailedError(finished.error_message);
+        }
+        return finished;
+      } catch (error) {
+        stopWaiting.abort();
+        throw error;
+      }
+    };
+    const [baseline, reform] = await Promise.all([
+      waitFor(started.baseline),
+      started.reform ? waitFor(started.reform) : null,
+    ]);
+    return { baseline, reform };
+  } finally {
+    pollOptions.signal?.removeEventListener('abort', stopWithCaller);
+  }
 }
