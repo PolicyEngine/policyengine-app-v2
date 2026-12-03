@@ -1,13 +1,13 @@
 [
   {
     "title": "Scotland sets its own income tax rates on property income",
-    "description": "[[FILL: one or two sentences: the property income rates the Scottish Budget set for 2027-28, PolicyEngine's static yield as about £X million (rounded to the nearest £5 million), and how a Scottish landlord's tax compares with a landlord's in England]]",
+    "description": "The Scottish Budget 2027-28 proposes property income rates six points above the main Scottish rates: 25% to 54%. A Scottish employee on £30,000 with £10,000 of rental profit pays £2,699 on it, against £2,400 in England. The Scottish Fiscal Commission estimates a yield of £76 million in 2027-28. [[FILL: PolicyEngine's static yield as about £X million (rounded to the nearest £5 million), from scottish_property_income_rates in the dashboard's results.json]]",
     "date": "2026-12-03",
     "tags": ["uk", "policy", "tax"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
     "image": "scottish-budget-2026-27.webp",
-    "unfilled": "[[FILL: confirm the title against the statement (it assumes the Budget used the new power), the authors, the cover image (reused from the 2026-27 Scottish Budget post), the tags (scotland and budget were left out because they have no display label in postTransformers.ts) and the publication time, then delete this field]]"
+    "unfilled": "[[FILL: confirm the title (the Budget used the new power: it proposes the rates, and the Scottish Parliament sets them by Scottish Rate Resolution), the authors, the cover image (reused from the 2026-27 Scottish Budget post), the tags (scotland and budget were left out because they have no display label in postTransformers.ts) and the publication time, then delete this field]]"
   },
   {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",
