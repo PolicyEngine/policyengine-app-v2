@@ -10997,6 +10997,188 @@
           }
         }
       }
+    },
+    "/v2/reports/{report_id}/runs/{run_id}/household-calculations": {
+      "post": {
+        "summary": "Find or start an extra calculation of each side of a household report's run",
+        "operationId": "request_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post",
+        "description": "For each side of the run, answers the stored extra calculation with these variables and axes that hasn't failed, or starts one. Only for a household report's run on the current versions (409 otherwise, naming a re-run). Added to the app's copy by hand from D2 · 3c's design until its document exists.",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseholdRunCalculationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdRunCalculationPairResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdRunCalculationPairResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The report or run does not exist in the country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is on other versions than the current ones: re-run the report first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The report is not a household report, or the request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The simulation service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/household-run-calculations/{calculation_id}": {
+      "get": {
+        "summary": "Read an extra calculation of a household run, and its result",
+        "operationId": "get_household_run_calculation_v2_household_run_calculations__calculation_id__get",
+        "description": "Added to the app's copy by hand from D2 · 3c's design until its document exists.",
+        "parameters": [
+          {
+            "name": "calculation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Calculation Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HouseholdRunCalculationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The calculation does not exist in the country.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14055,6 +14237,24 @@
             ],
             "title": "Country Id",
             "description": "Supported PolicyEngine country ID"
+          },
+          "variables": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 255,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variables",
+            "description": "The variables each side calculates for the household as entered; null or omitted calculates every variable. A run records them, and a request joining a run reads what that run holds."
           }
         },
         "additionalProperties": false,
@@ -22687,6 +22887,232 @@
         ],
         "title": "ReportRunNotRecordedResponse",
         "description": "The 503 answer when a user's request for a run could not be recorded.\n\nThe simulation service created or joined the run ``run_id`` of\n``report_id`` (a report run, or a budget window's budget-window run), so\nthe caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.\nSending the request again records it, once the simulation service finds\nruns by key, since the request then ends on the same run."
+      },
+      "HouseholdRunCalculationRequest": {
+        "properties": {
+          "variables": {
+            "items": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Variables"
+          },
+          "axes": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "$ref": "#/components/schemas/HouseholdCalculationAxis"
+                  },
+                  "type": "array",
+                  "maxItems": 32,
+                  "minItems": 1
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variables"
+        ],
+        "title": "HouseholdRunCalculationRequest",
+        "description": "An extra calculation of each side of a household report's run: the variables to calculate, for the household as entered (no axes) or across axes."
+      },
+      "HouseholdRunCalculationItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "axes": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "$ref": "#/components/schemas/HouseholdCalculationAxis"
+                  },
+                  "type": "array",
+                  "maxItems": 32,
+                  "minItems": 1
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axes"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdCalculationOutputItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "variables",
+          "axes",
+          "result",
+          "error_message",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "HouseholdRunCalculationItem",
+        "description": "One stored extra calculation of one side of a household report's run, with its result once it succeeds."
+      },
+      "HouseholdRunCalculationPairResult": {
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/HouseholdRunCalculationItem"
+          },
+          "reform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdRunCalculationItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "reform"
+        ],
+        "title": "HouseholdRunCalculationPairResult",
+        "description": "Each side's extra calculation; reform is null for a report of the baseline alone."
+      },
+      "HouseholdRunCalculationPairResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/HouseholdRunCalculationPairResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "HouseholdRunCalculationPairResponse",
+        "description": "Success response holding each side's extra calculation."
+      },
+      "HouseholdRunCalculationDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/HouseholdRunCalculationItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "title": "HouseholdRunCalculationDetailResult",
+        "description": "Result holding one extra calculation in item."
+      },
+      "HouseholdRunCalculationResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/HouseholdRunCalculationDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "HouseholdRunCalculationResponse",
+        "description": "Success response holding one extra calculation."
       }
     },
     "securitySchemes": {

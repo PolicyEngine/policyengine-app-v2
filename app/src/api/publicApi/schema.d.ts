@@ -1068,6 +1068,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/reports/{report_id}/runs/{run_id}/household-calculations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Find or start an extra calculation of each side of a household report's run
+     * @description For each side of the run, answers the stored extra calculation with these variables and axes that hasn't failed, or starts one. Only for a household report's run on the current versions (409 otherwise, naming a re-run). Added to the app's copy by hand from D2 · 3c's design until its document exists.
+     */
+    post: operations['request_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/household-run-calculations/{calculation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an extra calculation of a household run, and its result
+     * @description Added to the app's copy by hand from D2 · 3c's design until its document exists.
+     */
+    get: operations['get_household_run_calculation_v2_household_run_calculations__calculation_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2491,6 +2531,11 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
+      /**
+       * Variables
+       * @description The variables each side calculates for the household as entered; null or omitted calculates every variable. A run records them, and a request joining a run reads what that run holds.
+       */
+      variables?: string[] | null;
     };
     /**
      * HouseholdReportFailureItem
@@ -6198,6 +6243,91 @@ export interface components {
        * Format: uuid
        */
       run_id: string;
+    };
+    /**
+     * HouseholdRunCalculationRequest
+     * @description An extra calculation of each side of a household report's run: the variables to calculate, for the household as entered (no axes) or across axes.
+     */
+    HouseholdRunCalculationRequest: {
+      /** Variables */
+      variables: string[];
+      /** Axes */
+      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
+    };
+    /**
+     * HouseholdRunCalculationItem
+     * @description One stored extra calculation of one side of a household report's run, with its result once it succeeds.
+     */
+    HouseholdRunCalculationItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'pending' | 'running' | 'succeeded' | 'failed';
+      /** Variables */
+      variables: string[];
+      /** Axes */
+      axes: components['schemas']['HouseholdCalculationAxis'][][] | null;
+      result: components['schemas']['HouseholdCalculationOutputItem'] | null;
+      /** Error Message */
+      error_message: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * HouseholdRunCalculationPairResult
+     * @description Each side's extra calculation; reform is null for a report of the baseline alone.
+     */
+    HouseholdRunCalculationPairResult: {
+      baseline: components['schemas']['HouseholdRunCalculationItem'];
+      reform: components['schemas']['HouseholdRunCalculationItem'] | null;
+    };
+    /**
+     * HouseholdRunCalculationPairResponse
+     * @description Success response holding each side's extra calculation.
+     */
+    HouseholdRunCalculationPairResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationPairResult'];
+    };
+    /**
+     * HouseholdRunCalculationDetailResult
+     * @description Result holding one extra calculation in item.
+     */
+    HouseholdRunCalculationDetailResult: {
+      item: components['schemas']['HouseholdRunCalculationItem'];
+    };
+    /**
+     * HouseholdRunCalculationResponse
+     * @description Success response holding one extra calculation.
+     */
+    HouseholdRunCalculationResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationDetailResult'];
     };
   };
   responses: never;
@@ -13441,6 +13571,124 @@ export interface operations {
       };
       /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  request_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        report_id: string;
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HouseholdRunCalculationRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HouseholdRunCalculationPairResponse'];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HouseholdRunCalculationPairResponse'];
+        };
+      };
+      /** @description The report or run does not exist in the country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run is on other versions than the current ones: re-run the report first. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The report is not a household report, or the request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_household_run_calculation_v2_household_run_calculations__calculation_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        calculation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HouseholdRunCalculationResponse'];
+        };
+      };
+      /** @description The calculation does not exist in the country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
         headers: {
           [name: string]: unknown;
         };
