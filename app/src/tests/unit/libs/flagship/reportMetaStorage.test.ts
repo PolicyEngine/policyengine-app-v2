@@ -13,6 +13,7 @@ import {
   metaWithBudgetWindow,
   NEWER_SCHEMA_VERSION,
   REPORT_META_KEY,
+  withoutChangesCopy,
 } from '@/tests/fixtures/libs/flagship/reportSchemaMocks';
 
 const REPORT_ID = '4512';
@@ -46,10 +47,10 @@ describe('report provenance in localStorage', () => {
     expect(readReportMeta(REPORT_ID)).toEqual(currentMeta);
   });
 
-  test('given provenance an older version stashed then it reads in the current shape', () => {
+  test('given provenance an older version stashed then it reads in the current shape, without its copy of the changes', () => {
     seedMeta({ [REPORT_ID]: metaWithBudgetWindow });
 
-    expect(readReportMeta(REPORT_ID)).toEqual(metaWithBudgetWindow);
+    expect(readReportMeta(REPORT_ID)).toEqual(withoutChangesCopy(metaWithBudgetWindow));
   });
 
   test('given no provenance for the report then there is no result', () => {
@@ -60,11 +61,11 @@ describe('report provenance in localStorage', () => {
   });
 
   test('given unreadable provenance then the result says why and the plain read is null', () => {
-    seedMeta({ [REPORT_ID]: { ...metaFromRunBridge, provisions: 'oops' } });
+    seedMeta({ [REPORT_ID]: { ...metaFromRunBridge, title: 42 } });
 
     const result = readReportMetaResult(REPORT_ID);
 
-    expect(result?.ok ? null : result?.error.field).toBe('provisions');
+    expect(result?.ok ? null : result?.error.field).toBe('title');
     expect(readReportMeta(REPORT_ID)).toBeNull();
   });
 
