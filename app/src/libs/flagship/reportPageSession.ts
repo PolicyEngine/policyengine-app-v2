@@ -69,3 +69,11 @@ export function forgetReportPageSessions(): void {
   pageRerunsByPage.clear();
   newestRequestByPage.clear();
 }
+
+/** Not built yet: which saved reports this tab has re-run by itself. */
+export const sessionAutomaticReruns = {
+  sent(_pageReportId: string): boolean {
+    return false;
+  },
+  markSent(_pageReportId: string): void {},
+};
