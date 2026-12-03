@@ -1,17 +1,53 @@
+import { intervalsDifferFromCurrentLaw } from '@/libs/draftReform';
+import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
+/** A dynamic parameter's current-law values by start date, as metadata holds them. */
+export type CurrentLawLookup = (path: string) => Record<string, unknown> | undefined;
+
+/**
+ * Whether a dynamic parameter's values change what a simulation sees:
+ * some value differs from current law on some day it covers. A value
+ * equal to current law changes nothing, so a dynamic leaves it out, as a
+ * reform leaves out such a provision.
+ */
 export function parameterAdjusts(
-  _parameter: Parameter,
-  _currentLaw: Record<string, unknown> | undefined
+  parameter: Parameter,
+  currentLaw: Record<string, unknown> | undefined
 ): boolean {
-  return false;
+  return intervalsDifferFromCurrentLaw(parameter.values, currentLaw);
 }
 
+/** Only the parameters whose values differ from current law. */
+export function adjustingParameters(
+  parameters: Parameter[],
+  currentLaw: CurrentLawLookup | undefined
+): Parameter[] {
+  return parameters.filter((parameter) =>
+    parameterAdjusts(parameter, currentLaw?.(parameter.name))
+  );
+}
+
+/**
+ * The saved dynamic among `savedDynamics` whose values differ from
+ * current law exactly where `parameters` do, if any. A run reuses it
+ * rather than saving a copy. Values equal to current law are ignored on
+ * both sides, and a saved dynamic whose values could not be read never
+ * matches.
+ */
 export function findMatchingSavedDynamic(
-  _savedDynamics: SavedDynamic[],
-  _parameters: Parameter[],
-  _currentLaw?: (path: string) => Record<string, unknown> | undefined
+  savedDynamics: SavedDynamic[],
+  parameters: Parameter[],
+  currentLaw?: CurrentLawLookup
 ): SavedDynamic | undefined {
-  return undefined;
+  const wanted = adjustingParameters(parameters, currentLaw);
+  if (wanted.length === 0) {
+    return undefined;
+  }
+  return savedDynamics.find(
+    (saved) =>
+      !saved.parametersUnavailable &&
+      sameReformParameters(adjustingParameters(saved.parameters, currentLaw), wanted)
+  );
 }

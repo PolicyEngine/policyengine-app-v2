@@ -133,6 +133,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // v2 policies (api/reformStore.ts).
   operation('v2 policy creation', ['POST'], '/v2/policies'),
   operation('v2 policy', ['GET'], `/v2/policies/${OPAQUE_ID}`),
+  // API v2 dynamics (api/v2Dynamics.ts): dynamic-parameter values a report
+  // runs with. A dynamic never changes, so it is only created and read.
+  operation('dynamic creation', ['POST'], '/v2/dynamics'),
+  operation('dynamic', ['GET'], `/v2/dynamics/${UUID}`),
 
   // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
   // reports, create one, read one at a run. Never cached: a report's run
@@ -187,6 +191,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved household', ['GET', 'PATCH', 'DELETE'], `/v2/user-households/${UUID}`),
   operation('stored household creation', ['POST'], '/v2/households'),
   operation('stored household', ['GET'], `/v2/households/${UUID}`),
+  // Saved dynamics (api/savedDynamicStore.ts): a name for a dynamic, and
+  // its changes (a new name, or the dynamic it names) and deletion.
+  operation('saved dynamics', ['GET', 'POST'], '/v2/user-dynamics'),
+  operation('saved dynamic', ['GET', 'PATCH', 'DELETE'], `/v2/user-dynamics/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */

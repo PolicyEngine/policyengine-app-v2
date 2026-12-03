@@ -264,6 +264,12 @@ export interface RunFlagshipReportArgs {
   /** What the reform is compared with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
+   * The API v2 dynamic (`/v2/dynamics`) both sides of the report run
+   * with; unset, dynamic parameters keep their current-law values. Only
+   * API v2 has dynamics, so a run on the API v1 routes refuses one.
+   */
+  dynamicId?: string | null;
+  /**
    * With accounts (US/UK): the report store for this session's user, the
    * account or this browser's unauthenticated user. The run then writes
    * exactly one `/v2/user-reports` row — with the title, source note,
@@ -477,6 +483,7 @@ export async function runFlagshipReport({
   region,
   windowYears,
   baseline: requestedBaseline,
+  dynamicId,
   accountReportStore,
   parameters,
   routes = V3_API_ROUTES,
@@ -501,6 +508,7 @@ export async function runFlagshipReport({
         region,
         windowYears,
         baseline: requestedBaseline,
+        dynamicId,
         accountReportStore,
         parameters,
         savedReportId,
@@ -509,6 +517,9 @@ export async function runFlagshipReport({
       },
       v2
     );
+  }
+  if (dynamicId) {
+    throw new Error('API v1 has no dynamics, so this report cannot run with one.');
   }
 
   // Compared with current law, unless a saved reform is chosen instead.
@@ -688,6 +699,7 @@ async function runV2FlagshipReport(
     region,
     windowYears,
     baseline: requestedBaseline,
+    dynamicId,
     accountReportStore,
     parameters,
     savedReportId,
@@ -729,6 +741,7 @@ async function runV2FlagshipReport(
     regionCode: catalogRegionCode(region, countryId, context.regions),
     baselinePolicyId,
     reformPolicyId,
+    dynamicId,
   };
   const budgetWindow =
     windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;

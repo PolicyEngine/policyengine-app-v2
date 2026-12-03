@@ -6,8 +6,8 @@ import {
   US_SUBSTITUTION_ELASTICITY_ID,
 } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
-  TEST_TAX_BENEFIT_MODEL_ID,
   TEST_POLICYENGINE_VERSION,
+  TEST_TAX_BENEFIT_MODEL_ID,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { TIMESTAMPS } from '@/tests/fixtures/api/v2UserMocks';
 import type { V2CatalogReference } from '@/types/metadata';

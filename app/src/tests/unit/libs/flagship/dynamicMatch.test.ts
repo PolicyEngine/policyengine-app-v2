@@ -63,7 +63,10 @@ describe('findMatchingSavedDynamic', () => {
   it('given a saved dynamic with exactly these values then it is the match', () => {
     // Given
     const saved = [
-      savedDynamic({ id: OTHER_SAVED_DYNAMIC_ROW_ID, parameters: [SUBSTITUTION_ELASTICITY_CHANGE] }),
+      savedDynamic({
+        id: OTHER_SAVED_DYNAMIC_ROW_ID,
+        parameters: [SUBSTITUTION_ELASTICITY_CHANGE],
+      }),
       savedDynamic({}),
     ];
 

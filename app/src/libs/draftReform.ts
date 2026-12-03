@@ -147,12 +147,25 @@ export function provisionAdjusts(
   if (!provisionChanged(provision)) {
     return false;
   }
+  return intervalsDifferFromCurrentLaw(provisionIntervals(provision), currentLaw);
+}
+
+/**
+ * Whether dated values differ from current law on some day they cover:
+ * on each interval's first day, and on every day current law changes
+ * inside it. Without current law to compare, any value counts. Reforms'
+ * provisions and dynamics' values both leave out what this finds equal.
+ */
+export function intervalsDifferFromCurrentLaw(
+  intervals: ValueInterval[],
+  currentLaw: Record<string, unknown> | undefined
+): boolean {
   if (!currentLaw) {
-    return true;
+    return intervals.length > 0;
   }
   const baseline = new ValueIntervalCollection(currentLaw as Record<string, any>);
   const changeDates = Object.keys(currentLaw);
-  return provisionIntervals(provision).some((interval) =>
+  return intervals.some((interval) =>
     [
       interval.startDate,
       // Every day current law changes inside the interval, too.

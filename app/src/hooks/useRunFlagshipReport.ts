@@ -120,6 +120,7 @@ export function useRunFlagshipReport() {
       region,
       windowYears,
       baseline,
+      dynamicId,
       savedReportId,
       currentLink,
     }: {
@@ -139,6 +140,11 @@ export function useRunFlagshipReport() {
       windowYears?: number;
       /** A saved reform to compare with; current law when unset. */
       baseline?: RunReportBaseline;
+      /**
+       * The API v2 dynamic both sides run with; unset, dynamic parameters
+       * keep their current-law values.
+       */
+      dynamicId?: string | null;
       /** A saved report to move onto this run, instead of saving a new one. */
       savedReportId?: string;
       /** The report link the page shows: a run that answers it stays on the page. */
@@ -174,6 +180,7 @@ export function useRunFlagshipReport() {
         region,
         windowYears: runWindowYears,
         baseline,
+        dynamicId,
         // With accounts, the run's record goes through the API (the account,
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,

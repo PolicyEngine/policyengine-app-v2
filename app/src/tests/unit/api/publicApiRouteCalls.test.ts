@@ -12,7 +12,6 @@ import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
 import { fetchParameterChildren } from '@/api/publicApi/parameterChildren';
 import { fetchParameterSearchFile } from '@/api/publicApi/searchFile';
 import { createV2ReformPolicy, fetchV2PolicyItem } from '@/api/reformStore';
-import { createV2DynamicItem, fetchV2DynamicItem } from '@/api/v2Dynamics';
 import { createReport, fetchReportById, markReportCompleted } from '@/api/report';
 import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import { fetchSharedReport } from '@/api/sharedReport';
@@ -35,6 +34,7 @@ import {
 } from '@/api/v2AdminUsers';
 import { fetchAdminUserSavedItems } from '@/api/v2AdminUserSavedItems';
 import { AccountAssociationRoutes } from '@/api/v2Associations';
+import { createV2DynamicItem, fetchV2DynamicItem } from '@/api/v2Dynamics';
 import {
   acceptInvitation,
   createInvitation,
@@ -231,12 +231,7 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
   [
     'a new dynamic',
     () =>
-      createV2DynamicItem(
-        'us',
-        [INCOME_ELASTICITY_CHANGE],
-        DYNAMIC_CATALOG,
-        DYNAMIC_PARAMETER_IDS
-      ),
+      createV2DynamicItem('us', [INCOME_ELASTICITY_CHANGE], DYNAMIC_CATALOG, DYNAMIC_PARAMETER_IDS),
     'POST',
     '/v2/dynamics',
   ],
