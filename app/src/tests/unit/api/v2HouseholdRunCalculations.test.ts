@@ -2,7 +2,10 @@
 // These requests carry an abort signal, which Node's Request accepts only from
 // Node's own AbortController, not from jsdom's.
 import { describe, expect, test } from 'vitest';
-import { calculateV2HouseholdRunSides } from '@/api/v2HouseholdRunCalculations';
+import {
+  calculateV2HouseholdRunSides,
+  V2HouseholdRunCalculationFailedError,
+} from '@/api/v2HouseholdRunCalculations';
 import { V2ApiError } from '@/api/v2UserClient';
 import {
   EARNINGS_AXES,
@@ -151,6 +154,27 @@ describe('calculateV2HouseholdRunSides', () => {
     expect(
       requestsFor(fetchMock, readRunCalculation(V2_RUN_CALCULATION_IDS.BASELINE))
     ).toHaveLength(readsAtFailure);
+  });
+
+  test("given the reform's calculation fails then the failure names the reform side", async () => {
+    // Given
+    const { client } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        runCalculationPairResponse(
+          runCalculationItem('baseline'),
+          runCalculationItem('reform', 'failed')
+        ),
+    });
+
+    // When
+    const failure = await calculateV2HouseholdRunSides(EARNINGS_VARIATION, {
+      client,
+      wait: noWait,
+    }).catch((error: unknown) => error);
+
+    // Then
+    expect(failure).toBeInstanceOf(V2HouseholdRunCalculationFailedError);
+    expect((failure as V2HouseholdRunCalculationFailedError).side).toBe('reform');
   });
 
   test('given a run on older versions then the refusal says to re-run the report', async () => {
