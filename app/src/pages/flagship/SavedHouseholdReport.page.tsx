@@ -21,12 +21,15 @@ import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Spinner, Stack, Text, Title } from '@/components/ui';
+import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipReportStore,
   useReportRecordQuery,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
+import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
+import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
@@ -36,7 +39,9 @@ import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
+import PolicySubPage from '@/pages/report-output/PolicySubPage';
 import type { RootState } from '@/store';
+import type { Policy } from '@/types/ingredients/Policy';
 import type { MetadataState } from '@/types/metadata';
 
 export interface SavedHouseholdReportPageProps {
@@ -104,8 +109,9 @@ const NOT_FOUND = (
  * (`/v2/households`) gives the people's names and the inputs.
  *
  * It shows the saved report's name, the net income headline (the change in
- * it when the report has a reform), the breakdowns and the household's
- * inputs, with no SPM methodology footnote. A saved report with no current
+ * it when the report has a reform), the breakdowns, the household's inputs
+ * and the report's policies, read from the policies the report links
+ * (`/v2/policies`), with no SPM methodology footnote. A saved report with no current
  * run shows that it has not been calculated: re-running starts its first
  * run (D2 · 5). No route renders it until the switch: see
  * `pages/flagship/householdEntryPoints.ts`.
@@ -219,6 +225,23 @@ export default function SavedHouseholdReportPage({
     () => (opened?.household ? householdAmountInputs(opened.household) : []),
     [opened]
   );
+  // The policies the report links (`/v2/policies`), for its Policy section,
+  // with the parameters they set; current law has no policy to read.
+  const reportPolicies = useV2ReportPolicies(countryId, [
+    report.data?.baseline_simulation?.policy_id ?? undefined,
+    report.data?.reform_simulation?.policy_id ?? undefined,
+  ]);
+  const policyParameterNames = useMemo(
+    () => [
+      ...new Set(
+        reportPolicies.policies.flatMap(
+          (policy) => policy.parameters?.map((parameter) => parameter.name) ?? []
+        )
+      ),
+    ],
+    [reportPolicies.policies]
+  );
+  const policyParameters = useEnsureV3Parameters(policyParameterNames);
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
   const name = (isAccount ? sharedRecord?.title : browserRecord.data?.title) || 'Household report';
@@ -300,6 +323,26 @@ export default function SavedHouseholdReportPage({
       ? (report.data.reform_simulation?.policy_id ?? currentLaw)
       : baselinePolicyId;
     const summary = `${describeHousehold(household, year, countryId, metadata?.variables)} · ${year}`;
+    // The Policy section's policies, baseline first; current law is the
+    // catalog's current-law policy, which sets nothing.
+    const policyFor = (policyId: string): Policy[] => {
+      if (policyId === currentLaw) {
+        return [{ id: currentLaw, countryId: countryId as CountryId, parameters: [] }];
+      }
+      const policy = reportPolicies.policies.find((loaded) => loaded.id === policyId);
+      return policy ? [policy] : [];
+    };
+    const shownPolicies = (
+      runsReform ? [baselinePolicyId, reformPolicyId] : [baselinePolicyId]
+    ).flatMap(policyFor);
+    const policiesFailed =
+      reportPolicies.failedPolicyIds.length > 0 || policyParameters.status === 'error';
+    const retryPolicies = () => {
+      void reportPolicies.retry();
+      if (policyParameters.status === 'error') {
+        void policyParameters.retry();
+      }
+    };
     const breakdowns: HouseholdBreakdownSource = {
       countryId,
       year,
@@ -347,6 +390,26 @@ export default function SavedHouseholdReportPage({
         )}
         <ReportSection label="Household inputs">
           <HouseholdSubPage baselineHousehold={household} />
+        </ReportSection>
+        <ReportSection label="Policy">
+          {policiesFailed ? (
+            <ErrorState
+              compact
+              title="The report's policies could not be loaded"
+              description={
+                policyParameters.status === 'error'
+                  ? (policyParameters.message ?? undefined)
+                  : undefined
+              }
+              onRetry={retryPolicies}
+            />
+          ) : reportPolicies.isLoading || policyParameters.waiting ? (
+            <LoadingStatus>Loading the report&apos;s policies</LoadingStatus>
+          ) : (
+            <ReportYearProvider year={year}>
+              <PolicySubPage policies={shownPolicies} reportType="household" />
+            </ReportYearProvider>
+          )}
         </ReportSection>
       </V3VariablesGate>
     );

@@ -22,7 +22,7 @@ import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/rep
 const API_REPORT_ID = '4512';
 const OTHER_API_REPORT_ID = '9999';
 
-const newReport: NewFlagshipReport = {
+const newReport = {
   countryId: 'us',
   apiReportId: API_REPORT_ID,
   title: 'CTC to $2,500',
@@ -38,7 +38,7 @@ const newReport: NewFlagshipReport = {
   ],
   year: '2026',
   reformId: null,
-};
+} satisfies NewFlagshipReport;
 
 /** When a report first ran, and when it ran again. */
 const FIRST_RUN_AT = '2026-10-14T09:00:00.000Z';

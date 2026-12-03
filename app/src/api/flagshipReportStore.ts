@@ -81,7 +81,14 @@ export interface FlagshipReportRecord {
   baselineReformId?: string | null;
 }
 
-export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
+/**
+ * A record to create. A report saved without parameter values, such as a
+ * household report, whose page reads the report's own policies, sends none.
+ */
+export type NewFlagshipReport = Omit<
+  FlagshipReportRecord,
+  'id' | 'createdAt' | 'validation' | 'provisions'
+> & { provisions?: RunReportProvision[] };
 
 /**
  * What an update may change: the report a saved report points at (a v1
@@ -342,7 +349,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       legacy_report_id: Number(report.apiReportId),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
-      provisions: provisionsToWire(report.provisions),
+      ...(report.provisions ? { provisions: provisionsToWire(report.provisions) } : {}),
       ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
       ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
@@ -453,7 +460,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
-      provisions: provisionsToWire(report.provisions),
+      ...(report.provisions ? { provisions: provisionsToWire(report.provisions) } : {}),
       ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
       ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
@@ -611,6 +618,8 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     const record = unwrapReport(
       parseReportRecord({
         ...report,
+        // The record type still holds parameter values: a report saved without them keeps none.
+        provisions: report.provisions ?? [],
         id: `lfr-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         createdAt: new Date().toISOString(),
       })

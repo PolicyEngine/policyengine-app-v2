@@ -33,7 +33,7 @@ import {
 } from '@/tests/fixtures/api/v2UserMocks';
 
 /** A report run on the v2 routes: it names the v2 economy report, and no v1 report. */
-const newV2Report: NewFlagshipReport = {
+const newV2Report = {
   countryId: 'us',
   apiReportId: null,
   reportId: V2_ECONOMY_REPORT_ID,
@@ -51,7 +51,7 @@ const newV2Report: NewFlagshipReport = {
   year: '2026',
   reformId: null,
   budgetWindowYears: 10,
-};
+} satisfies NewFlagshipReport;
 
 /**
  * A household report saved at its run: it holds no parameter values, as its

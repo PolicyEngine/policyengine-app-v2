@@ -208,7 +208,8 @@ export interface SavedV2HouseholdReport {
  * stores that run. Nothing is calculated again. A name left empty saves
  * none. The saved reforms it ran and was compared with, when known, are
  * recorded as an economy report's are, so the report list shows it under
- * its reform.
+ * its reform. It holds no parameter values: its page reads the report's
+ * own policies.
  */
 export async function saveV2HouseholdReport(
   store: FlagshipReportStore,
@@ -237,7 +238,6 @@ export async function saveV2HouseholdReport(
     reportRunId: report.runId,
     title: clampStoreText(name.trim()) || null,
     sourceNote: null,
-    provisions: [],
     year,
     reformId,
     budgetWindowYears: null,
