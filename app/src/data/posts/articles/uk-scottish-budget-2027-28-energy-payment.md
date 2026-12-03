@@ -5,8 +5,8 @@ The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-
 Key points:
 
 - The Scottish Government says the credit will reach more than 1.9 million households. At £100 each, that comes to more than £190 million (1.9 million × £100).
-- The extension to bands E to H adds about 23,400 households, [the BBC reports](https://www.bbc.co.uk/news/articles/cvrlg20ynn38o) from Scottish Government statistics: about £2.3 million at £100 each.
-- The First Minister expects councils to pay it in early 2027, which falls in 2026-27, the year before the Budget's own.
+- The extension to bands E to H adds about 23,400 households on [Scottish Government statistics](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) for March 2026, as [the BBC reported](https://www.bbc.co.uk/news/articles/cvrlg20ynn38o): about £2.3 million at £100 each.
+- The First Minister expects payment in early 2027. Paid before April, it falls in 2026-27, the year before the Budget's own.
 - In our examples, a band C renter and a band F pensioner on Council Tax Reduction each get £100. A band F couple earning £75,000 between them get nothing.
 
 Our [briefing on the Scottish Budget 2027-28](/uk/research/uk-scottish-budget-2027-28-briefing) covers the Budget's other measures for households.
@@ -41,14 +41,14 @@ The renter qualifies through the band alone. The pensioner's income of £14,548 
 
 ## How many households and what it costs
 
-The Budget says Council Tax Reduction lowers bills for [over 450,000 households](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/). The BBC's 23,400 in bands E to H are 5.1% of recipients, and about 1% of the 1.9 million households the credit reaches.
+[458,950 households](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/5/) received Council Tax Reduction in March 2026, and [5.1% of them](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) lived in bands E to H: about 23,400 households (458,950 × 5.1%), or 1.2% of the 1.9 million the credit reaches.
 
 [[FILL: if a 2026-27 run of the dashboard's council_tax_energy_credit measure is added: one to three sentences with PolicyEngine's cost in 2026-27, the number of households reached, the split between bands A to D and bands E to H, and the average gain by income decile, each from results.json (budgetary_impact and decile_impact for council_tax_energy_credit, year 2026); otherwise delete this paragraph. The dashboard lists the payment as paid in 2026-27, before the Budget's years, and gives no figure for it]]
 
 ## Methodology and limits
 
-The household figures are PolicyEngine UK calculations on policyengine-uk 2.179.2 for 2026-27, the year in which the payment is expected. Each example is a constructed household. The model contains the UK payment for England only, so the £100 in Table 1 is the Scottish rule applied to each household's band and modelled Council Tax Reduction.
+The household figures are PolicyEngine UK calculations on policyengine-uk 2.179.2 for 2026-27. Each example is a constructed household. The model contains the UK payment for England only, so the £100 in Table 1 is the Scottish rule applied to each household's band and modelled Council Tax Reduction.
 
-Scotland's Council Tax Reduction scheme also gives [partial relief to households in bands E to H](https://www.citizensadvice.org.uk/scotland/benefits/help-if-on-a-low-income/help-with-your-council-tax-council-tax-reduction-s/can-you-get-council-tax-reduction-s) on incomes too high for the main scheme. PolicyEngine UK does not model that relief. The couple's earnings are well above its income limits.
+Scotland's Council Tax Reduction scheme also gives [partial relief to households in bands E to H](https://www.citizensadvice.org.uk/scotland/benefits/help-if-on-a-low-income/help-with-your-council-tax-council-tax-reduction-s/can-you-get-council-tax-reduction-s) on incomes too high for the main scheme. PolicyEngine UK does not model that relief, and the announcement does not say whether households receiving only that relief qualify. The couple's earnings are well above its income limits.
 
-The Scottish Government has not published the qualifying date or how a credit works for a household whose bill Council Tax Reduction already cuts to zero. The proposal needs the Scottish Parliament's approval.
+The Scottish Government has not published the qualifying date or how a credit works for a household whose bill Council Tax Reduction already cuts to zero. The BBC reports that the proposal needs the Scottish Parliament's approval.
