@@ -4,10 +4,10 @@ This post shows what the higher rate adds for two example families in 2027-28, a
 
 Key results, from PolicyEngine's household simulations for 2027-28:
 
-- A child under one receives £10.80 a week more from October 2027: £281 over the 26 weeks to the end of March 2028, and £562 over a full year at 2027-28 rates.
-- A lone parent with a baby receives £1,799 of Scottish Child Payment in 2027-28, against £1,518 at the standard rate. A couple with a baby and a four-year-old receives £3,318, against £3,037.
-- A family loses the whole payment when its only qualifying benefit ends. The example couple's net income is £3,296 lower with the earner on £68,600 a year than on £68,500, £281 more than at the standard rate.
-- The survey data behind our model holds 10 households in Scotland with a child under one receiving the payment, below our minimum of 30 for a population estimate. We report the Scottish Government's and the Scottish Fiscal Commission's figures for the cost and the number of children.
+- An eligible child under one receives £10.80 a week more from October 2027: about £281 if eligible for all 26 weeks to the end of March 2028. Over a full year at 2027-28 rates, the difference would be £562.
+- A lone parent whose baby is under one all year receives £1,799 of Scottish Child Payment in 2027-28, against £1,518 at the standard rate. A couple with a baby and a four-year-old receives £3,318, against £3,037.
+- A family loses the whole payment when it loses entitlement to its last qualifying benefit. The example couple's net income is £3,296 lower with the earner on £68,600 a year than on £68,500, £281 more than at the standard rate.
+- PolicyEngine estimates that about 15,000 children receive the higher rate, at a cost of about £4.3 million in 2027-28, against the Scottish Government's 12,000 children and £3.5 million. Our estimate rests on a small sample of survey households.
 
 ## What changes and for whom
 
@@ -44,7 +44,7 @@ We model two families in Scotland in 2027-28. Each rents its home and claims eve
 - **Lone parent with a baby:** aged 24, earning £10,000 a year, rent £6,600 a year.
 - **Couple with a baby and an older child:** aged 34 and 32, one earner on £18,000 a year, children aged under one and 4, rent £7,800 a year.
 
-Both families receive Universal Credit, so both receive the Scottish Child Payment. Each has one child under one, so each gains the same amount: £10.80 a week for the baby. That is £281 over the 26 weeks from October 2027 to March 2028, and £562 over a full year at 2027-28 rates.
+Both families receive Universal Credit, so both receive the Scottish Child Payment. Each has one child under one, so each gains the same amount: £10.80 a week for the baby. That is about £281 in 2027-28 if the baby is eligible for all 26 weeks from October 2027 to March 2028. The £562 is an illustration of a full year at 2027-28 rates, not an amount paid in 2027-28.
 
 ```chart
 {
@@ -75,17 +75,42 @@ These figures assume the baby is under one for the whole of October to March. A 
 
 ### Where the payment ends
 
-The payment depends on receiving a qualifying benefit, and stops in full when the family's last one does. Universal Credit is the example couple's only qualifying benefit. With the earner on £68,500 a year, the couple still receives £9 a year of Universal Credit, and so £3,318 of Scottish Child Payment in 2027-28. On £68,600 it receives neither, and its net income is £3,296 lower despite the higher pay. At the standard rate for both children the fall would be £3,015, and in a full year at £40 it is £3,577.
+The payment depends on an award of a qualifying benefit, and stops in full when the family loses entitlement to its last one. Universal Credit is the example couple's only qualifying benefit. With the earner on £68,500 a year, the couple is still entitled to £9 a year of Universal Credit, and so receives £3,318 of Scottish Child Payment in 2027-28. On £68,600 its earnings end the Universal Credit award, it receives neither, and its net income is £3,296 lower despite the higher pay. At the standard rate for both children the fall would be £3,015, and in a full year at £40 it is £3,577.
 
-Universal Credit reaches this far up the earnings scale for this family because it includes an amount for rent and an element for each child. A family with no rent to pay leaves Universal Credit at lower earnings. Universal Credit is assessed each month, so a family whose pay varies can qualify in some months and not in others; our figures are for a full year at steady pay.
+A Universal Credit award that a sanction or a deduction reduces to nothing still counts ([Scottish Child Payment Regulations 2020, regulation 15](https://www.legislation.gov.uk/ssi/2020/351/regulation/15)), so the payment ends only when the entitlement itself does.
+
+Universal Credit reaches this far up the earnings scale for this family because it includes an amount for rent and an element for each child. The couple rents privately for £650 a month, and the model places it in the Lothian rental market area, its default, where the Local Housing Allowance covers that rent. A lower rent, a lower Local Housing Allowance cap or no rent at all ends Universal Credit at lower earnings. Universal Credit is assessed each month, so a family whose pay varies can qualify in some months and not in others; our figures are for a full year at steady pay.
 
 ## The cost and the number of children
 
-We rely on official figures here. In the data behind our model, fewer than 30 survey households in Scotland with a child under one receive the Scottish Child Payment, so an estimate of the higher rate would rest on fewer than 30. We publish an estimate only when it rests on at least 30 survey households, so we give no estimate of our own for the number of children, the cost, or the average gain by income decile.
+The Scottish Government and the Scottish Fiscal Commission publish the cost and the number of children, and we set our own estimate beside theirs.
 
-- **Children:** the Scottish Government and the Scottish Fiscal Commission (Figure S5.9) both put the number receiving the higher rate at 12,000.
-- **Cost in 2027-28:** £3.5 million in the Budget, and £3.4 million in the Commission's forecast (Figure S5.5). The Commission's figure matches the rates: 12,000 children × £10.80 × 26 weeks = £3.4 million.
-- **Cost in a full year:** the Commission forecasts £7.0 million in 2028-29, the first full year: 12,000 children × £11.15 × 52 weeks, where £11.15 is the gap between that year's forecast rates.
+- **Children:** the Scottish Government and the Scottish Fiscal Commission (Figure S5.9) both put the number receiving the higher rate at 12,000. PolicyEngine estimates about 15,000.
+- **Cost in 2027-28:** £3.5 million in the Budget, and £3.4 million in the Commission's forecast (Figure S5.5). The Commission's figure matches the rates: 12,000 children × £10.80 × 26 weeks = £3.4 million. PolicyEngine estimates about £4.3 million.
+- **Cost in a full year:** the Commission forecasts £7.0 million in 2028-29, the first full year: 12,000 children × £11.15 × 52 weeks, where £11.15 is the gap between that year's forecast rates. PolicyEngine estimates about £8.6 million for a full year at 2027-28 rates, where the official 12,000 children would give £6.7 million (12,000 × £10.80 × 52 weeks).
+
+```chart
+{
+  "type": "bar",
+  "title": "Figure 3: The under-one rate in 2027-28, official figures and PolicyEngine's estimate",
+  "subtitle": "Choose the number of children receiving the higher rate or its cost from October 2027 to March 2028. PolicyEngine's estimate rests on a small sample.",
+  "xKey": "source",
+  "orientation": "horizontal",
+  "series": [
+    {"key": "children", "name": "Children", "color": "primary", "yLabel": "Children receiving the higher rate", "format": {"decimals": 0, "separator": true}},
+    {"key": "cost", "name": "Cost in 2027-28", "color": "primary", "yLabel": "Cost in 2027-28 (£ million)", "format": {"decimals": 1, "prefix": "£", "suffix": "m"}}
+  ],
+  "data": [
+    {"source": "Scottish Government", "children": 12000, "cost": 3.5},
+    {"source": "Fiscal Commission", "children": 12000, "cost": 3.4},
+    {"source": "PolicyEngine", "children": 15300, "cost": 4.3}
+  ],
+  "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine-uk 2.179.2, Microcosm UK data",
+  "select": {"label": "Measure", "default": "children"}
+}
+```
+
+Our estimate is about a quarter above the official one on both counts, and all of the gap comes from the number of children: the model pays every one of them the same £10.80 a week for 26 weeks. The estimate rests on a small number of survey households with a child under one who receive the payment (see Methodology), so it is imprecise, and we have not tested whether the gap exceeds sampling variation. We give no estimate by income decile, because some deciles rest on fewer than three survey households.
 
 The Budget plans £499.2 million for the Scottish Child Payment in 2027-28 ([Table 6.07](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/6/)). The higher rate for children under one is 0.7% of that (£3.5 million / £499.2 million).
 
@@ -93,7 +118,7 @@ The Budget plans £499.2 million for the Scottish Child Payment in 2027-28 ([Tab
 
 The household figures come from PolicyEngine UK household simulations: policyengine-uk 2.179.2, certified in policyengine 6.20.3, with prices and earnings from the Office for Budget Responsibility's [October 2026 Economic and fiscal outlook](https://obr.uk/efo/economic-and-fiscal-outlook-october-2026/). The scripts and results are in our [analysis of the measure](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/67).
 
-- **Families.** We construct the two households; they are not survey households. Each claims every benefit it is eligible for and keeps the same circumstances all year. We enter no council tax bill, so net income is before council tax and Council Tax Reduction.
+- **Families.** We construct the two households; they are not survey households. Each claims every benefit it is eligible for and keeps the same circumstances all year. Both rent privately, the lone parent for £550 a month and the couple for £650, in the model's default rental market area, Lothian. We enter no council tax bill, so net income is before council tax and Council Tax Reduction.
 - **Part year.** The model pays a yearly amount and treats the baby as under one all year. For 2027-28 we enter a child under one's rate as £34.60 a week, the average of £29.20 for 26 weeks and £40 for 26. The Budget gives the start as October 2027, and we count October to March as 26 weeks.
-- **Population.** We ran the measure on the certified dataset, Microcosm UK build b891aa69, and counted distinct survey households. We publish no estimate from that run, as set out above.
+- **Population.** We ran the measure on the certified dataset, Microcosm UK build b891aa69, for 2027-28, and took 26/52 of the full-year cost. The model treats every child under one who receives the payment as under one for all 26 weeks. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. The estimate of children and cost rests on 10 survey households in Scotland with a child under one who receive the payment, out of 30 with a child under one, so it is imprecise.
 - **Static.** People work, earn and claim the same with and without the higher rate.
