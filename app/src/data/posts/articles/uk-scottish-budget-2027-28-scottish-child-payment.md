@@ -81,7 +81,7 @@ Universal Credit reaches this far up the earnings scale for this family because 
 
 ## The cost and the number of children
 
-We rely on official figures here. The data behind our model holds 30 survey households in Scotland with a child under one, and 10 of them receive the Scottish Child Payment. An estimate of the higher rate would rest on those 10. We publish an estimate only when it rests on at least 30 survey households, so we give no estimate of our own for the number of children, the cost, or the average gain by income decile.
+We rely on official figures here. In the data behind our model, fewer than 30 survey households in Scotland with a child under one receive the Scottish Child Payment, so an estimate of the higher rate would rest on fewer than 30. We publish an estimate only when it rests on at least 30 survey households, so we give no estimate of our own for the number of children, the cost, or the average gain by income decile.
 
 - **Children:** the Scottish Government and the Scottish Fiscal Commission (Figure S5.9) both put the number receiving the higher rate at 12,000.
 - **Cost in 2027-28:** £3.5 million in the Budget, and £3.4 million in the Commission's forecast (Figure S5.5). The Commission's figure matches the rates: 12,000 children × £10.80 × 26 weeks = £3.4 million.
