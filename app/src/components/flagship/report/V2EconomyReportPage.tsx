@@ -32,6 +32,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportRerunContext } from '@/contexts/ReportRerunContext';
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
+import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
@@ -499,157 +500,169 @@ export default function V2EconomyReportPage({
       )
     ) : undefined;
   const shownOutput = otherYear ? (yearEconomy?.output ?? null) : output;
+  // The report the shown results come from, whose local-area report the
+  // Local areas tab finds or creates: the economy report, or the shown
+  // year of a budget window, read as an economy report.
+  const shownReport = windowReport
+    ? yearEconomy?.report
+    : report?.kind === 'economy'
+      ? report
+      : undefined;
 
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
       <V2BudgetWindowContext.Provider value={windowReport?.id ?? null}>
         <V2BudgetWindowRunContext.Provider value={windowReport ? (shownRunId ?? null) : null}>
           <ReportRerunContext.Provider value={reportRerun}>
-            <ReportView
-              title={title}
-              sourceNote={meta?.sourceNote || ''}
-              populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
-              budgetWindow={budgetWindow}
-              provisions={meta?.provisions ?? []}
-              overviewLead={
-                <>
-                  {!meta && reportParameters.status === 'error' && (
-                    <LeadError>
-                      <ErrorState
-                        compact
-                        title="Could not load the parameters"
-                        onRetry={reportParameters.retry}
-                      />
-                    </LeadError>
-                  )}
-                  {!meta && reformPolicyFailed && (
-                    <LeadError>
-                      <ErrorState
-                        compact
-                        title="Could not load the reform policy"
-                        description="The results show, but the changes it makes are missing."
-                        onRetry={reportPolicies.retry}
-                      />
-                    </LeadError>
-                  )}
-                  {baselineUnknown && (
-                    <LeadError>
-                      <ErrorState
-                        compact
-                        title="Could not load the baseline policy"
-                        description="The results compare with it, but its name and values are missing."
-                        onRetry={reportPolicies.retry}
-                      />
-                    </LeadError>
-                  )}
-                </>
-              }
-              customBaselineLabel={customBaselineLabel}
-              baselineUnknown={baselineUnknown}
-              baseline={runBaseline}
-              year={shownYear}
-              region={region}
-              reformPolicyId={reformPolicyId}
-              baselinePolicyId={baselinePolicyId}
-              output={shownOutput}
-              pending={yearPending}
-              coverYear={
-                allYears
-                  ? reportYearSpanLabel(
-                      windowYears[0],
-                      windowYears[windowYears.length - 1],
-                      countryId
-                    )
-                  : reportYearLabel(shownYear, countryId)
-              }
-              yearSwitcher={
-                windowYears.length > 1 ? (
-                  <ReportYearSwitcher
-                    years={windowYears}
-                    value={shownView}
-                    onChange={selectView}
-                    statusByYear={statusByYear}
-                    countryId={countryId}
-                  />
-                ) : undefined
-              }
-              sectionsOverride={
-                allYears ? (
-                  <AllYearsView
-                    countryId={countryId}
-                    reformPolicyId={reformPolicyId}
-                    baselinePolicyId={baselinePolicyId}
-                    region={region}
-                    years={windowYears}
-                    outputs={Object.fromEntries(
-                      windowYears.map((windowYear) => [
-                        windowYear,
-                        windowYear === year ? output : (yearEconomies[windowYear]?.output ?? null),
-                      ])
+            <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
+              <ReportView
+                title={title}
+                sourceNote={meta?.sourceNote || ''}
+                populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
+                budgetWindow={budgetWindow}
+                provisions={meta?.provisions ?? []}
+                overviewLead={
+                  <>
+                    {!meta && reportParameters.status === 'error' && (
+                      <LeadError>
+                        <ErrorState
+                          compact
+                          title="Could not load the parameters"
+                          onRetry={reportParameters.retry}
+                        />
+                      </LeadError>
                     )}
-                    statusByYear={statusByYear}
-                  />
-                ) : undefined
-              }
-              calibration={calibration}
-              calibrationPin={pin}
-              trackRecord={trackRecord}
-              coverDetails={
-                report?.run ? (
-                  <ReportRunVersions
-                    countryId={countryId}
-                    shownRun={report.run}
-                    runs={runList.data?.items}
-                    runsFailed={runList.isError}
-                    onRetryRuns={() => void runList.refetch()}
-                    currentRunId={currentRunId}
-                    // Each other run that succeeded opens by its link: the
-                    // current one at the saved report's own, any other by `?run=`.
-                    runHref={(run) =>
-                      run.status !== 'succeeded' || run.id === report.run?.id
-                        ? undefined
-                        : run.id === currentRunId
-                          ? currentHref
-                          : pathWithReportRun(linkPath, search, run.id)
-                    }
-                    onOpenRun={nav.push}
-                  />
-                ) : undefined
-              }
-              notice={
-                <Stack style={{ gap: spacing.sm }}>
-                  {atOtherRun && (
-                    <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
-                  )}
-                  {ownerUnknown && (
-                    <ErrorState
-                      compact
-                      title="Could not check whether this saved report is yours"
-                      description="Running it again waits until that is known."
-                      onRetry={() => void recordQuery.refetch()}
+                    {!meta && reformPolicyFailed && (
+                      <LeadError>
+                        <ErrorState
+                          compact
+                          title="Could not load the reform policy"
+                          description="The results show, but the changes it makes are missing."
+                          onRetry={reportPolicies.retry}
+                        />
+                      </LeadError>
+                    )}
+                    {baselineUnknown && (
+                      <LeadError>
+                        <ErrorState
+                          compact
+                          title="Could not load the baseline policy"
+                          description="The results compare with it, but its name and values are missing."
+                          onRetry={reportPolicies.retry}
+                        />
+                      </LeadError>
+                    )}
+                  </>
+                }
+                customBaselineLabel={customBaselineLabel}
+                baselineUnknown={baselineUnknown}
+                baseline={runBaseline}
+                year={shownYear}
+                region={region}
+                reformPolicyId={reformPolicyId}
+                baselinePolicyId={baselinePolicyId}
+                output={shownOutput}
+                pending={yearPending}
+                coverYear={
+                  allYears
+                    ? reportYearSpanLabel(
+                        windowYears[0],
+                        windowYears[windowYears.length - 1],
+                        countryId
+                      )
+                    : reportYearLabel(shownYear, countryId)
+                }
+                yearSwitcher={
+                  windowYears.length > 1 ? (
+                    <ReportYearSwitcher
+                      years={windowYears}
+                      value={shownView}
+                      onChange={selectView}
+                      statusByYear={statusByYear}
+                      countryId={countryId}
                     />
-                  )}
-                  {saveCurrentRun.failedRunId && (
-                    <ErrorState
-                      compact
-                      title="Could not save these results to the report"
-                      description="They show here, but the report opens on its earlier results until they are saved."
-                      onRetry={saveCurrentRun.retry}
+                  ) : undefined
+                }
+                sectionsOverride={
+                  allYears ? (
+                    <AllYearsView
+                      countryId={countryId}
+                      reformPolicyId={reformPolicyId}
+                      baselinePolicyId={baselinePolicyId}
+                      region={region}
+                      years={windowYears}
+                      outputs={Object.fromEntries(
+                        windowYears.map((windowYear) => [
+                          windowYear,
+                          windowYear === year
+                            ? output
+                            : (yearEconomies[windowYear]?.output ?? null),
+                        ])
+                      )}
+                      statusByYear={statusByYear}
                     />
-                  )}
-                  <ReportRerunNotice
-                    countryId={countryId}
-                    canRerun={canRerun}
-                    firstRun={firstRunShown}
-                    offer={offer}
-                    rerun={rerunState}
-                    expectedMs={getDurationForRegion(countryId, region)}
-                    // A refusal shows in the notice, from the re-run's state.
-                    onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
-                  />
-                </Stack>
-              }
-            />
+                  ) : undefined
+                }
+                calibration={calibration}
+                calibrationPin={pin}
+                trackRecord={trackRecord}
+                coverDetails={
+                  report?.run ? (
+                    <ReportRunVersions
+                      countryId={countryId}
+                      shownRun={report.run}
+                      runs={runList.data?.items}
+                      runsFailed={runList.isError}
+                      onRetryRuns={() => void runList.refetch()}
+                      currentRunId={currentRunId}
+                      // Each other run that succeeded opens by its link: the
+                      // current one at the saved report's own, any other by `?run=`.
+                      runHref={(run) =>
+                        run.status !== 'succeeded' || run.id === report.run?.id
+                          ? undefined
+                          : run.id === currentRunId
+                            ? currentHref
+                            : pathWithReportRun(linkPath, search, run.id)
+                      }
+                      onOpenRun={nav.push}
+                    />
+                  ) : undefined
+                }
+                notice={
+                  <Stack style={{ gap: spacing.sm }}>
+                    {atOtherRun && (
+                      <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
+                    )}
+                    {ownerUnknown && (
+                      <ErrorState
+                        compact
+                        title="Could not check whether this saved report is yours"
+                        description="Running it again waits until that is known."
+                        onRetry={() => void recordQuery.refetch()}
+                      />
+                    )}
+                    {saveCurrentRun.failedRunId && (
+                      <ErrorState
+                        compact
+                        title="Could not save these results to the report"
+                        description="They show here, but the report opens on its earlier results until they are saved."
+                        onRetry={saveCurrentRun.retry}
+                      />
+                    )}
+                    <ReportRerunNotice
+                      countryId={countryId}
+                      canRerun={canRerun}
+                      firstRun={firstRunShown}
+                      offer={offer}
+                      rerun={rerunState}
+                      expectedMs={getDurationForRegion(countryId, region)}
+                      // A refusal shows in the notice, from the re-run's state.
+                      onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
+                    />
+                  </Stack>
+                }
+              />
+            </V2ShownReportContext.Provider>
           </ReportRerunContext.Provider>
         </V2BudgetWindowRunContext.Provider>
       </V2BudgetWindowContext.Provider>

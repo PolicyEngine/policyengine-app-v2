@@ -42,7 +42,7 @@ import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { comparisonReports, type V2Comparison } from '@/libs/flagship/comparisonReports';
 
 /** How often a running economy report is read again. */
-const ECONOMY_POLL_MS = 3000;
+export const ECONOMY_POLL_MS = 3000;
 /** How often a running budget window is read again, as on v1. */
 const BUDGET_WINDOW_POLL_MS = 5000;
 
@@ -344,6 +344,11 @@ export interface V2WindowYearEconomy extends ReportYearEconomy {
    * yet.
    */
   queued: boolean;
+  /**
+   * The year read as an economy report under the window's ID, once read:
+   * the Local areas tab finds or creates the year's local-area report from it.
+   */
+  report: V2EconomyReportItem | undefined;
 }
 
 /**
@@ -414,6 +419,7 @@ export function useV2WindowYearEconomies({
           readError,
           queued,
           retry: () => (unread ? query.refetch() : retryWindow()),
+          report: query.data,
         },
       ];
     })

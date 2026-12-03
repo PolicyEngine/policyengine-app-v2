@@ -34,7 +34,7 @@ export function v1FallbackLabel(path: string): string {
 }
 
 /** Every node above `path`: `a.b[0].c` has `a`, `a.b`, `a.b[0]`. */
-function ancestorPaths(path: string): string[] {
+export function ancestorPaths(path: string): string[] {
   const ancestors: string[] = [];
   for (let index = 1; index < path.length; index += 1) {
     if (path[index] === '.' || path[index] === '[') {
