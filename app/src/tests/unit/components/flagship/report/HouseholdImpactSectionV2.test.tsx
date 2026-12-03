@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2HouseholdCalculationRequest } from '@/api/v2HouseholdCalculations';
 import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { store } from '@/store';
 import {
   calculationItem,
@@ -166,7 +167,7 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       householdId: STORED_V2_HOUSEHOLD_ID,
       baselinePolicyId: null,
       reformPolicyId: V2_REFORM_POLICY_ID,
-      variables: expect.arrayContaining(['household_net_income']),
+      variables: householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata),
     });
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
     const requests = mockCalculate.mock.calls.map(
