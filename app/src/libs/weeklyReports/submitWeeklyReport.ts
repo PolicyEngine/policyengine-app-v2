@@ -22,7 +22,7 @@ import { MAX_FAILED_POLLS, pollRun, type PolledRun } from '@/libs/calculations/p
 import { ResultPersister } from '@/libs/calculations/ResultPersister';
 import { runFlagshipReport, type FlagshipRunRecords } from '@/libs/flagship/runReport';
 import type { CalcMetadata, CalcParams, CalcStatus } from '@/types/calculation';
-import type { V2CatalogReference } from '@/types/metadata';
+import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { valueInForceOn, weeklyReformValue, type WeeklyReportDefinition } from './weeklyReportPlan';
 
@@ -63,6 +63,8 @@ export interface WeeklyReformPlan {
   baselineValue: number;
   /** The value this run's reform sets. */
   reformValue: number;
+  /** The country's regions as the model catalog lists them. */
+  regions: MetadataRegionEntry[];
 }
 
 export type WeeklyReportApi = 'v1' | 'v2';
@@ -142,6 +144,7 @@ export async function planWeeklyReform(
     parameters: loaded.parameters,
     baselineValue,
     reformValue: weeklyReformValue(baselineValue, when.date, when.extraSteps),
+    regions: [],
   };
 }
 

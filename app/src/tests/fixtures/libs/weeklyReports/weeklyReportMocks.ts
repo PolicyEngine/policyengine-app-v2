@@ -62,8 +62,11 @@ export const V2_LOCAL_AREA_RUN_ID = '44444444-4444-4444-8444-444444444444';
 export const PUBLIC_API_TEST_URL = 'https://public-api.test';
 export const SERVER_TOKEN = 'server-token-for-tests';
 
+/** How often API v1's report page polls a national run, and a UK local-area breakdown. */
 export const NATIONAL_POLL_INTERVAL_MS = 1000;
 export const LOCAL_AREA_POLL_INTERVAL_MS = 2000;
+/** How often app v3's report page reads an API v2 report, and its local-area report, again. */
+export const API_V2_POLL_INTERVAL_MS = 3000;
 /** How far each wait moves the clock, so a run passes the job's 30-minute limit after a few polls. */
 export const PAST_THE_TIME_LIMIT_MS = 10 * 60 * 1000;
 
@@ -76,34 +79,34 @@ export const LOCAL_AREA_RESULT = {
 export const API_V1_FAILURE_MESSAGE = 'The worker ran out of memory';
 export const API_V2_FAILURE_MESSAGE = 'The simulation worker ran out of memory';
 export const API_V2_UNAVAILABLE_MESSAGE = 'The simulation service is unavailable';
+export const API_V2_UNREADABLE_MESSAGE = 'The report was created but could not be read back';
+export const API_V2_REFUSAL_MESSAGE = 'The catalog version has no parameter of that name';
+
+/** The app's route to API v2's report routes: `/api/policyengine/v2/reports…`. */
+const ROUTE_REPORTS_PATH = /\/api\/policyengine\/v2\/reports$/;
 
 /**
- * API v2's 502 answer when it created the report but could not read it back:
- * it names the report and its run, to read rather than submit again.
+ * API v2's 502 answer, through the app's route, when it created the report
+ * but could not read it back: it names the report and its run.
  */
 export function answerApiV2ReportCreatedButUnreadable(server: FakePolicyEngineServer): void {
-  server.on(
-    (request) =>
-      request.url.origin === PUBLIC_API_TEST_URL && requestTo('POST', /^\/v2\/reports$/)(request),
-    () =>
-      jsonResponse(
-        {
-          status: 'error',
-          message: 'The report was created but could not be read back',
-          report_id: V2_NATIONAL_REPORT_ID,
-          run_id: V2_NATIONAL_RUN_ID,
-        },
-        502
-      )
+  server.on(requestTo('POST', ROUTE_REPORTS_PATH), () =>
+    jsonResponse(
+      {
+        status: 'error',
+        message: API_V2_UNREADABLE_MESSAGE,
+        report_id: V2_NATIONAL_REPORT_ID,
+        run_id: V2_NATIONAL_RUN_ID,
+      },
+      502
+    )
   );
 }
 
-/** The load balancer's answer to a request without a credential it accepts. */
+/** API v2's refusal of a report, through the app's route, with its reason. */
 export function answerApiV2ReportCreationRefused(server: FakePolicyEngineServer): void {
-  server.on(
-    (request) =>
-      request.url.origin === PUBLIC_API_TEST_URL && requestTo('POST', /^\/v2\/reports$/)(request),
-    () => new Response('<!doctype html><title>403</title>403 Forbidden', { status: 403 })
+  server.on(requestTo('POST', ROUTE_REPORTS_PATH), () =>
+    jsonResponse({ status: 'error', message: API_V2_REFUSAL_MESSAGE }, 422)
   );
 }
 
@@ -193,6 +196,17 @@ function ok(result: unknown): Answer {
   return () => jsonResponse({ status: 'ok', message: null, result });
 }
 
+/** The regions each country's model catalog offers for an economy report, by catalog code. */
+export const CATALOG_REGIONS = {
+  uk: [{ name: 'uk', label: 'the UK', type: 'national' }],
+  us: [
+    { name: 'us', label: 'the US', type: 'national' },
+    { name: 'state/ca', label: 'California', type: 'state' },
+    { name: 'state/ri', label: 'Rhode Island', type: 'state' },
+    { name: 'state/ut', label: 'Utah', type: 'state' },
+  ],
+} as const;
+
 /** The model catalog and the reform's parameter, as the app's route answers them. */
 export function answerCatalogRequests(
   server: FakePolicyEngineServer,
@@ -208,7 +222,7 @@ export function answerCatalogRequests(
       entities: [],
       basic_inputs: [],
       regions: [],
-      economy_options: { region: [], time_period: [], datasets: [] },
+      economy_options: { region: CATALOG_REGIONS[countryId], time_period: [], datasets: [] },
     })
   );
   server.on(
@@ -386,59 +400,98 @@ export function answerApiV2PolicyRequest(server: FakePolicyEngineServer): void {
   );
 }
 
-function v2ReportItem(reportId: string, runId: string, runStatus: string) {
+/** What an API v2 economy report compares, as its create request names it. */
+interface ApiV2ReportDefinition {
+  country_id: string;
+  year: number;
+  region_code: string;
+  baseline: { policy_id?: string };
+  reform: { policy_id?: string };
+  data_source?: string;
+}
+
+/** An API v2 economy report as API v2 answers it, at one run in the given status. */
+function v2ReportItem(
+  reportId: string,
+  runId: string,
+  runStatus: string,
+  definition: ApiV2ReportDefinition,
+  errorMessage: string | null = null
+) {
   return {
     item: {
       id: reportId,
       kind: 'economy',
+      country_id: definition.country_id,
+      year: definition.year,
+      region_code: definition.region_code,
+      data_source: definition.data_source ?? null,
+      baseline_simulation: {
+        id: `${reportId.slice(0, -1)}a`,
+        policy_id: definition.baseline.policy_id ?? null,
+        dynamic_id: null,
+      },
+      reform_simulation: {
+        id: `${reportId.slice(0, -1)}b`,
+        policy_id: definition.reform.policy_id ?? null,
+        dynamic_id: null,
+      },
       status: runStatus,
-      run: { id: runId, status: runStatus, error_message: null },
+      run: { id: runId, status: runStatus, error_message: errorMessage },
+      result: null,
     },
   };
 }
 
-/** API v2's report creation and reads on the Public API: pending, running, then as given. */
+/**
+ * API v2's report creation and reads, through the app's route: each report
+ * as created (the national report, and a local-area report for a request
+ * with `data_source: local_area_dataset`), then read as pending, running,
+ * and finally as given.
+ */
 export function answerApiV2ReportRequests(
   server: FakePolicyEngineServer,
   finalStatus: 'succeeded' | 'failed' | 'running' | 'unreadable' = 'succeeded'
 ): void {
-  server.on(
-    (request) =>
-      request.url.origin === PUBLIC_API_TEST_URL && requestTo('POST', /^\/v2\/reports$/)(request),
-    (request) =>
-      jsonResponse(
-        {
-          status: 'ok',
-          message: null,
-          result:
-            request.body.data_source === 'local_area_dataset'
-              ? v2ReportItem(V2_LOCAL_AREA_REPORT_ID, V2_LOCAL_AREA_RUN_ID, 'pending')
-              : v2ReportItem(V2_NATIONAL_REPORT_ID, V2_NATIONAL_RUN_ID, 'pending'),
-        },
-        201
-      )
-  );
+  const definitions = new Map<string, ApiV2ReportDefinition>();
+  const reportOf = (body: ApiV2ReportDefinition) =>
+    body.data_source === 'local_area_dataset'
+      ? { reportId: V2_LOCAL_AREA_REPORT_ID, runId: V2_LOCAL_AREA_RUN_ID }
+      : { reportId: V2_NATIONAL_REPORT_ID, runId: V2_NATIONAL_RUN_ID };
+  server.on(requestTo('POST', ROUTE_REPORTS_PATH), (request) => {
+    const { reportId, runId } = reportOf(request.body);
+    definitions.set(reportId, request.body);
+    return jsonResponse(
+      {
+        status: 'ok',
+        message: null,
+        result: v2ReportItem(reportId, runId, 'pending', request.body),
+      },
+      201
+    );
+  });
   for (const [reportId, runId] of [
     [V2_NATIONAL_REPORT_ID, V2_NATIONAL_RUN_ID],
     [V2_LOCAL_AREA_REPORT_ID, V2_LOCAL_AREA_RUN_ID],
   ]) {
+    const read =
+      (runStatus: string, errorMessage: string | null = null): Answer =>
+      () =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: v2ReportItem(reportId, runId, runStatus, definitions.get(reportId)!, errorMessage),
+        });
     server.on(
-      (request) =>
-        request.url.origin === PUBLIC_API_TEST_URL &&
-        requestTo('GET', new RegExp(`^/v2/reports/${reportId}$`))(request),
-      ...(finalStatus === 'unreadable' ? [] : [ok(v2ReportItem(reportId, runId, 'running'))]),
+      requestTo('GET', new RegExp(`/api/policyengine/v2/reports/${reportId}$`)),
+      ...(finalStatus === 'unreadable' ? [] : [read('running')]),
       finalStatus === 'succeeded'
-        ? ok(v2ReportItem(reportId, runId, 'succeeded'))
+        ? read('succeeded')
         : finalStatus === 'running'
-          ? ok(v2ReportItem(reportId, runId, 'running'))
+          ? read('running')
           : finalStatus === 'unreadable'
             ? () => jsonResponse({ status: 'error', message: API_V2_UNAVAILABLE_MESSAGE }, 503)
-            : ok({
-                item: {
-                  ...v2ReportItem(reportId, runId, 'failed').item,
-                  run: { id: runId, status: 'failed', error_message: API_V2_FAILURE_MESSAGE },
-                },
-              })
+            : read('failed', API_V2_FAILURE_MESSAGE)
     );
   }
 }

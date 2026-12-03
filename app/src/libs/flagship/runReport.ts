@@ -5,6 +5,7 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
+import type { PublicApiClient } from '@/api/publicApi/client';
 import {
   createV2ReformPolicyItem,
   parametersFromPolicyJson,
@@ -225,6 +226,8 @@ export interface V2ReportRunContext {
     countryId: string,
     names: readonly string[]
   ) => Promise<Record<string, string>>;
+  /** The client the run's API v2 requests go through. */
+  client?: PublicApiClient;
 }
 
 export interface RunFlagshipReportArgs {
