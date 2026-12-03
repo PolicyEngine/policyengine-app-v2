@@ -1,6 +1,6 @@
 The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/1/), published on 3 December 2026, sets October 2027 as the start of a higher [Scottish Child Payment](https://www.mygov.scot/scottish-child-payment) for children under one: £40 a week, against a standard rate of £29.20 in 2027-28. The Scottish Government announced the £40 rate in last year's Budget, the [Scottish Budget 2026-27](https://www.gov.scot/publications/scottish-budget-2026-2027/pages/7/), with payment to start in 2027-28 and no date given. This Budget gives the date and allocates £3.5 million for 2027-28. The estimate of 12,000 children is [unchanged](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/6/).
 
-This post shows what the higher rate adds for two example families in 2027-28, and in a full year at 2027-28 rates. It is a companion to our [briefing on the Budget](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing).
+This post shows what the higher rate adds for two example families in 2027-28, and in a full year at 2027-28 rates.
 
 Key results, from PolicyEngine's household simulations for 2027-28:
 
