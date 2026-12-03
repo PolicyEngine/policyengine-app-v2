@@ -29,6 +29,16 @@ export function loadingModelAssumptions(): V3ModelAssumptions {
   };
 }
 
+/** The dynamics category after its request failed: nothing is known to be dynamic. */
+export function failedModelAssumptions(): V3ModelAssumptions {
+  return {
+    status: 'error',
+    message: 'Could not load the model assumptions',
+    retry: () => undefined,
+    catalog: EMPTY_MODEL_ASSUMPTION_CATALOG,
+  };
+}
+
 /** The US income elasticity's name in the Model assumptions control: below its top folder. */
 export const US_INCOME_ELASTICITY_NAME =
   'Labor supply responses → Elasticities → Income elasticity of labor supply';

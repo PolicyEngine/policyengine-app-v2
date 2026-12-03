@@ -1,6 +1,30 @@
 import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import type { LiveValidation } from '@/libs/flagship/reportValidation';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
+
+/** What a report page knows of its reform, for the paths its changes set. */
+export interface ReportChangesState {
+  /** The reform policy's ID: undefined until the report (or its reform simulation) is read. */
+  reformPolicyId: string | undefined;
+  /** The reform runs current law, so it changes nothing. */
+  runsCurrentLaw: boolean;
+  /** The reform policy, or the parameters its changes are described with, failed to load. */
+  failed: boolean;
+  /** The changes, once the reform policy and those parameters are in; undefined until then. */
+  provisions: Pick<RunReportProvision, 'path'>[] | undefined;
+}
+
+/** Stub: the pages' current rule. */
+export function reportChangedPaths(state: ReportChangesState): string[] | null | undefined {
+  if (!state.reformPolicyId || state.runsCurrentLaw) {
+    return (state.provisions ?? []).map((provision) => provision.path);
+  }
+  if (state.failed) {
+    return null;
+  }
+  return state.provisions?.map((provision) => provision.path);
+}
 
 /** Neither check has an answer: the pin waits. */
 const UNSETTLED: LiveValidation = { calibration: undefined, programs: undefined };

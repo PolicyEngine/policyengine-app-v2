@@ -9,6 +9,7 @@ import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { store } from '@/store';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
+  failedModelAssumptions,
   loadedUsModelAssumptions,
   loadingModelAssumptions,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
@@ -266,6 +267,28 @@ describe('useSavedReportTransfer', () => {
         expect(result.current.error?.message).toBe('Could not transfer the report. Try again.')
       );
       expect(mockRun).not.toHaveBeenCalled();
+    });
+
+    test("given the dynamics category failed to load then the transfer runs the policy's changes, as other runs do", async () => {
+      // Given: a report whose reform policy sets no dynamic parameter.
+      mockModelAssumptions.current = failedModelAssumptions();
+      const { result } = renderTransfer();
+
+      // When
+      await act(async () => {
+        await result.current
+          .mutateAsync({
+            report: SAVED_REPORT,
+            missingParameters: [REMOVED_US_PARAMETER],
+            title: 'Bigger CTC',
+            sourceNote: 'Hand-built',
+          })
+          .catch(() => undefined);
+      });
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(runChanges()).toEqual([[KEPT_PARAMETER, 3600]]);
     });
   });
 });
