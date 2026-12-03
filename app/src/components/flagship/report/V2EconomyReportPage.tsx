@@ -670,21 +670,22 @@ export default function V2EconomyReportPage({
                       />
                     )}
                     {saveCurrentRun.failedRunId &&
-                      // A re-run that ended after the reader opened another
-                      // run: its results aren't the ones shown.
-                      (saveCurrentRun.failedLeavingLink ? (
-                        <ErrorState
-                          compact
-                          title="Could not save the new results to the report"
-                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
-                          onRetry={saveCurrentRun.retry}
-                        />
-                      ) : (
+                      (saveCurrentRun.failedRunId === shownRunId ? (
                         <ErrorState
                           compact
                           title="Could not save these results to the report"
                           description="They show here, but the report opens on its earlier results until they are saved."
-                          onRetry={saveCurrentRun.retry}
+                          onRetry={() => saveCurrentRun.retry()}
+                        />
+                      ) : (
+                        // The reader opened another run since: the unsaved
+                        // results aren't the ones shown, and saving them
+                        // again leaves the link on the run shown.
+                        <ErrorState
+                          compact
+                          title="Could not save the new results to the report"
+                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
+                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
                         />
                       ))}
                     {/* Beside the out-of-date notice, on every tab, as it says why

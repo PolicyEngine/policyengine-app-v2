@@ -33,13 +33,12 @@ export interface V2SaveCurrentRun {
   save: (reportRunId: string, options?: { leaveLink?: boolean }) => void;
   /** The run that could not be saved, until it is; none when nothing failed. */
   failedRunId: string | null;
+
   /**
-   * The run that could not be saved was to be saved leaving the link on
-   * another run the reader opened: the page doesn't show it.
+   * Saves the run that could not be saved again, as it was first saved,
+   * or leaving the link alone (`leaveLink`) when the page no longer shows it.
    */
-  failedLeavingLink: boolean;
-  /** Saves the run that could not be saved again. */
-  retry: () => void;
+  retry: (options?: { leaveLink?: boolean }) => void;
 }
 
 /**
@@ -126,17 +125,19 @@ export function useV2SaveCurrentRun({
     [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
   );
 
-  // Saved again as it was first: leaving the link alone if it did then.
-  const retry = useCallback(() => {
-    if (failedSave) {
-      save(failedSave.runId, { leaveLink: failedSave.leaveLink });
-    }
-  }, [failedSave, save]);
+  // Saved again as it was first, unless the page says to leave the link.
+  const retry = useCallback(
+    (options: { leaveLink?: boolean } = {}) => {
+      if (failedSave) {
+        save(failedSave.runId, { leaveLink: options.leaveLink ?? failedSave.leaveLink });
+      }
+    },
+    [failedSave, save]
+  );
 
   return {
     save,
     failedRunId: failedSave?.runId ?? null,
-    failedLeavingLink: !!failedSave?.leaveLink,
     retry,
   };
 }

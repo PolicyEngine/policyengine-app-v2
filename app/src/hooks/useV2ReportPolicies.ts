@@ -28,8 +28,8 @@ export interface V2ReportPolicies {
   missingParametersChecked: boolean;
   /**
    * A policy read hasn't answered yet, not even with a failure: until it
-   * has, whether the report can be run again is unknown. A read that
-   * failed and is being tried again doesn't count.
+   * has, whether the report can be run again is unknown. A read that has
+   * failed doesn't count, while it is tried again or read again later.
    */
   firstAnswerPending: boolean;
   isLoading: boolean;
@@ -67,7 +67,9 @@ export function useV2ReportPolicies(
       items: results.map((result) => result.data),
       // Without a read, or with a read that wasn't checked: false.
       checked: results.every((result) => Array.isArray(result.data?.missing_parameters)),
-      firstAnswerPending: results.some((result) => result.isLoading && result.failureCount === 0),
+      firstAnswerPending: results.some(
+        (result) => result.isLoading && result.failureCount === 0 && result.errorUpdateCount === 0
+      ),
       failed: results.map((result) => !!result.error && !result.data),
       isLoading: results.some((result) => result.isLoading),
       refetchFailed: () =>

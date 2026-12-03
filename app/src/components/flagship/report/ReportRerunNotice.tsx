@@ -135,8 +135,9 @@ export default function ReportRerunNotice({
       : 'the current version of the model';
     if (rerun.automatic && !firstRun) {
       const namesNewRun = Object.values(rerun.runs ?? {}).some((runId) => runId !== shownRunId);
+      // Until then, the run shown is described as it is.
       if (!namesNewRun) {
-        return <OutOfDateNotice />;
+        return offer.kind === 'out_of_date' ? <OutOfDateNotice /> : null;
       }
       return (
         <Stack style={{ gap: spacing.sm }}>
