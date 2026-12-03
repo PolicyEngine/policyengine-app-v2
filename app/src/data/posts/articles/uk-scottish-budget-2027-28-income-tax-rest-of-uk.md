@@ -16,7 +16,7 @@ National Insurance is reserved to Westminster and is the same in Scotland as in 
 
 Scotland sets six income tax bands for earnings and pensions; savings and dividend income are taxed on the UK schedule. The rest of the UK has three bands. Both share the £12,570 personal allowance, which is frozen to 2030-31 and withdrawn by £1 for every £2 of income above £100,000.
 
-The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, and our baseline holds them there in 2027-28. The SNP's 2026 manifesto pledged not to increase "the number of bands or rates", and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
+The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, and our baseline holds them there in 2027-28. The SNP's 2026 manifesto pledged not to increase the number of bands or rates, and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
 
 **Table 1: Income tax bands on earnings in Scotland and the rest of the UK, 2026-27 and 2027-28**
 
