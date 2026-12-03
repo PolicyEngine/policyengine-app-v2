@@ -18,6 +18,7 @@ import {
   REQUEST_RUN_CALCULATIONS,
   runCalculationItem,
   runCalculationPairResponse,
+  unknownVariablesResponse,
   V2_HOUSEHOLD_REPORT_IDS,
   V2_RUN_CALCULATION_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
@@ -199,5 +200,50 @@ describe('calculateV2HouseholdRunSides', () => {
     // Then
     await expect(calculation).rejects.toBeInstanceOf(V2ApiError);
     await expect(calculation).rejects.toThrow('re-run the report first');
+  });
+
+  test('given variables the model lacks then the extra calculations are requested again without them', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: [
+        () => unknownVariablesResponse(['retired_variable']),
+        () =>
+          runCalculationPairResponse(runCalculationItem('baseline'), runCalculationItem('reform')),
+      ],
+    });
+
+    // When
+    const sides = await calculateV2HouseholdRunSides(
+      { ...EARNINGS_VARIATION, variables: [...EARNINGS_VARIATION.variables, 'retired_variable'] },
+      { client, wait: noWait }
+    );
+
+    // Then
+    const requests = (await Promise.all(
+      requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS).map((request) => request.json())
+    )) as { variables: string[] }[];
+    expect(requests.map((body) => body.variables)).toEqual([
+      [...EARNINGS_VARIATION.variables, 'retired_variable'],
+      EARNINGS_VARIATION.variables,
+    ]);
+    expect(sides.baseline.id).toBe(V2_RUN_CALCULATION_IDS.BASELINE);
+  });
+
+  test('given only variables the model lacks then the calculation fails naming them, requested once', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () => unknownVariablesResponse(['retired_variable']),
+    });
+
+    // When
+    const failure = await calculateV2HouseholdRunSides(
+      { ...EARNINGS_VARIATION, variables: ['retired_variable'] },
+      { client, wait: noWait }
+    ).catch((error: unknown) => error);
+
+    // Then
+    expect((failure as Error).name).toBe('V2HouseholdRunVariablesUnknownError');
+    expect((failure as { variables?: unknown }).variables).toEqual(['retired_variable']);
+    expect(requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS)).toHaveLength(1);
   });
 });

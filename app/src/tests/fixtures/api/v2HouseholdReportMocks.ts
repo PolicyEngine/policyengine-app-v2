@@ -172,13 +172,30 @@ export function runCalculationItem(
   };
 }
 
-/** Each side's extra calculation, as the request route answers it. */
+/** Each side's extra calculation, as the request route answers it (201, found or created). */
 export function runCalculationPairResponse(
   baseline: V2HouseholdRunCalculationItem,
   reform: V2HouseholdRunCalculationItem | null
 ): Response {
   return new Response(
     JSON.stringify({ status: 'ok', message: null, result: { baseline, reform } }),
-    { status: 200, headers: { 'Content-Type': 'application/json' } }
+    { status: 201, headers: { 'Content-Type': 'application/json' } }
+  );
+}
+
+/**
+ * API v2's refusal of listed variables the model it runs lacks (422
+ * `unknown_variables`), as a household report's creation and its run's
+ * extra calculations answer it.
+ */
+export function unknownVariablesResponse(names: string[]): Response {
+  return new Response(
+    JSON.stringify({
+      status: 'error',
+      message: `Unknown variables: ${names.join(', ')}`,
+      code: 'unknown_variables',
+      unknown_variables: names,
+    }),
+    { status: 422, headers: { 'Content-Type': 'application/json' } }
   );
 }

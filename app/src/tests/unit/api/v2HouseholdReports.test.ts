@@ -12,6 +12,7 @@ import {
   V2NotHouseholdReportError,
   waitForV2HouseholdReport,
 } from '@/api/v2HouseholdReports';
+import { isV2ApiError } from '@/api/v2UserClient';
 import { householdRunFromV2Report } from '@/libs/flagship/v2HouseholdRun';
 import {
   noWait,
@@ -31,6 +32,7 @@ import {
   runCalculationItem,
   runCalculationPairResponse,
   SUBMIT_REPORT,
+  unknownVariablesResponse,
   V2_HOUSEHOLD_REPORT_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
@@ -125,6 +127,49 @@ describe('submitV2HouseholdReport', () => {
 
     // Then
     await expect(submission).rejects.toThrow('not of the household kind');
+  });
+
+  test('given variables the model lacks then the report is created again without them', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [SUBMIT_REPORT]: [
+        () => unknownVariablesResponse(['retired_variable']),
+        () => householdReportResponse(householdReportItem('pending'), 201),
+      ],
+    });
+
+    // When
+    const report = await submitV2HouseholdReport(
+      { ...SINGLE_PARENT_UNDER_REFORM, variables: ['household_net_income', 'retired_variable'] },
+      client
+    );
+
+    // Then
+    const submissions = (await Promise.all(
+      requestsFor(fetchMock, SUBMIT_REPORT).map((request) => request.json())
+    )) as { variables?: string[] }[];
+    expect(submissions.map((body) => body.variables)).toEqual([
+      ['household_net_income', 'retired_variable'],
+      ['household_net_income'],
+    ]);
+    expect(report.id).toBe(V2_HOUSEHOLD_REPORT_IDS.REPORT);
+  });
+
+  test('given only variables the model lacks then creating the report fails with that refusal, submitted once', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [SUBMIT_REPORT]: () => unknownVariablesResponse(['retired_variable']),
+    });
+
+    // When
+    const failure = await submitV2HouseholdReport(
+      { ...SINGLE_PARENT_UNDER_REFORM, variables: ['retired_variable'] },
+      client
+    ).catch((error: unknown) => error);
+
+    // Then
+    expect(isV2ApiError(failure, 422)).toBe(true);
+    expect(requestsFor(fetchMock, SUBMIT_REPORT)).toHaveLength(1);
   });
 });
 
@@ -394,5 +439,24 @@ describe('completeV2HouseholdReport', () => {
     expect(failure).toBeInstanceOf(V2HouseholdReportOutOfDateError);
     expect((failure as V2HouseholdReportOutOfDateError).report).toEqual(report);
     expect((failure as V2HouseholdReportOutOfDateError).lacking).toEqual(['eitc']);
+  });
+
+  test('given the only variables a run lacks are ones the model lacks then the report is answered as read, with nothing more calculated', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () => unknownVariablesResponse(['retired_variable']),
+    });
+    const report = reportWithoutEitc();
+
+    // When
+    const completed = await completeV2HouseholdReport(
+      report,
+      ['household_net_income', 'retired_variable'],
+      { client, wait: noWait }
+    );
+
+    // Then
+    expect(completed).toEqual(report);
+    expect(requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS)).toHaveLength(1);
   });
 });
