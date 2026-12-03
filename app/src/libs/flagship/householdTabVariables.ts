@@ -3,12 +3,14 @@ import { householdResultRowVariables } from '@/libs/flagship/householdRun';
 import type { MetadataState } from '@/types/metadata';
 
 /**
- * The variables app v3's Household tab reads from a household's
- * calculation under one policy, which is all API v2 is asked to calculate:
- * net income and its whole tree (the net income breakdown and the
- * programmes a reform changes), each summary and programme row's variable,
- * and the marginal tax rate the marginal tax rate chart marks at the
- * household's own earnings. Only variables the model has, each once.
+ * The variables app v3's household report shows first (its Summary, and
+ * the net income breakdown) from a household's calculation under one
+ * policy, which is all its household report is asked to calculate: net
+ * income and its whole tree (the net income breakdown and the programmes a
+ * reform changes) and each summary and programme row's variable. The
+ * marginal tax rate the marginal tax rate chart marks at the household's
+ * own earnings is that chart's own calculation (MARGINAL_TAX_RATE_AT_EARNINGS).
+ * Only variables the model has, each once.
  */
 export function householdTabVariables(
   countryId: string,
@@ -18,7 +20,6 @@ export function householdTabVariables(
   const requested = new Set([
     ...netIncomeTreeVariables(countryId, metadata, year),
     ...householdResultRowVariables(countryId),
-    'marginal_tax_rate',
   ]);
   return [...requested].filter((name) => metadata.variables[name]);
 }
@@ -33,3 +34,10 @@ export const HOUSEHOLD_VARIATION_VARIABLES: readonly string[] = [
   'marginal_tax_rate',
   'employment_income',
 ];
+
+/**
+ * What the marginal tax rate chart asks for at the household's own
+ * earnings, beside the variation: a calculation of its own, so the
+ * household report's first view needn't calculate it.
+ */
+export const MARGINAL_TAX_RATE_AT_EARNINGS: readonly string[] = ['marginal_tax_rate'];

@@ -31,6 +31,12 @@ export interface V2HouseholdRunVariationArgs {
    * earnings that they lack.
    */
   variables: readonly string[];
+  /**
+   * Across the head's earnings (the default), or for the household as
+   * entered, with no axes: the marginal tax rate chart's rate at the
+   * household's own earnings.
+   */
+  acrossEarnings?: boolean;
   enabled: boolean;
 }
 
@@ -64,18 +70,16 @@ export function useV2HouseholdRunVariation({
   report,
   personName,
   variables,
+  acrossEarnings = true,
   enabled,
 }: V2HouseholdRunVariationArgs) {
   const queryClient = useQueryClient();
+  const reportId = report?.reportId ?? '';
+  const runId = report?.runId ?? '';
   return useQuery({
-    queryKey: v2HouseholdVariationKeys.byRun(
-      countryId,
-      report?.reportId ?? '',
-      report?.runId ?? '',
-      year,
-      personName,
-      variables
-    ),
+    queryKey: acrossEarnings
+      ? v2HouseholdVariationKeys.byRun(countryId, reportId, runId, year, personName, variables)
+      : v2HouseholdVariationKeys.pointByRun(countryId, reportId, runId, variables),
     queryFn: async ({ signal }): Promise<V2HouseholdRunVariation> => {
       try {
         const stored = await queryClient.fetchQuery({
@@ -91,7 +95,9 @@ export function useV2HouseholdRunVariation({
             reportId: report!.reportId,
             runId: report!.runId,
             variables,
-            axes: v2EarningsVariationAxes(stored.household_data, year, personName),
+            axes: acrossEarnings
+              ? v2EarningsVariationAxes(stored.household_data, year, personName)
+              : null,
           },
           { signal }
         );

@@ -5,7 +5,10 @@ import HouseholdVariationPage from '@/components/flagship/report/household/House
 import { ErrorState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
 import { useV2HouseholdRunVariation } from '@/hooks/useV2HouseholdVariation';
-import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
+import {
+  HOUSEHOLD_VARIATION_VARIABLES,
+  MARGINAL_TAX_RATE_AT_EARNINGS,
+} from '@/libs/flagship/householdTabVariables';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
@@ -77,13 +80,22 @@ export default function V2HouseholdVariation({
     variables: pickedVariables,
     enabled: !!calculatedOnPick,
   });
+  // Marginal tax rates also marks each side's rate at the household's own
+  // earnings: a calculation of its own, as the report's run leaves it out.
+  const ownRate = useV2HouseholdRunVariation({
+    ...shared,
+    variables: MARGINAL_TAX_RATE_AT_EARNINGS,
+    acrossEarnings: false,
+    enabled: view === 'marginal-tax-rates',
+  });
   // Varying earnings shows the pick's calculation; Marginal tax rates the shared one.
   const shownPick = view === 'earnings-variation' ? calculatedOnPick : null;
   const shown = shownPick ? pickedVariation : variation;
+  const shownOwnRate = view === 'marginal-tax-rates' ? ownRate : null;
 
-  // Try again calculates the variation again, both sides at once.
-  const failedQuery = shown.error ? shown : null;
-  const retryFailed = () => shown.refetch();
+  // Try again calculates what failed again, both sides at once.
+  const failedQuery = shown.error ? shown : shownOwnRate?.error ? shownOwnRate : null;
+  const retryFailed = () => failedQuery?.refetch();
   if (failedQuery && shownPick) {
     const label = variableMetadata[shownPick.variable]?.label ?? shownPick.variable;
     return (
@@ -130,7 +142,11 @@ export default function V2HouseholdVariation({
       />
     );
   }
-  if (!shown.data || (reform && !shown.data.reform)) {
+  if (
+    !shown.data ||
+    (reform && !shown.data.reform) ||
+    (shownOwnRate && (!shownOwnRate.data || (reform && !shownOwnRate.data.reform)))
+  ) {
     return (
       <>
         {shownPick
@@ -144,8 +160,8 @@ export default function V2HouseholdVariation({
     <HouseholdVariationPage
       view={view}
       householdInputs={source.householdInputs}
-      baseline={baseline}
-      reform={reform}
+      baseline={shownOwnRate?.data?.baseline ?? baseline}
+      reform={reform ? (shownOwnRate?.data?.reform ?? reform) : null}
       simulations={simulations}
       baselineVariation={shown.data.baseline}
       reformVariation={reform ? shown.data.reform : null}

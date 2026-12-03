@@ -225,4 +225,7 @@ export const v2HouseholdVariationKeys = {
       personName ?? '',
       variables,
     ] as const,
+  /** A household report's run calculated again for more variables, the household as entered (no axes). */
+  pointByRun: (countryId: string, reportId: string, runId: string, variables: readonly string[]) =>
+    [...v2HouseholdVariationKeys.all, 'point', countryId, reportId, runId, variables] as const,
 };
