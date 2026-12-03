@@ -41,6 +41,7 @@ import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
@@ -51,8 +52,9 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
-import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
   reportMetaFromRecord,
@@ -162,12 +164,11 @@ export default function V2EconomyReportPage({
   const parameterNames = useMemo(
     () => [
       ...new Set([
-        ...(storedMeta?.provisions.map((provision) => provision.path) ?? []),
         ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
         ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
       ]),
     ],
-    [storedMeta, reformPolicy, baselinePolicy]
+    [reformPolicy, baselinePolicy]
   );
   const reportParameters = useEnsureV3Parameters(parameterNames);
   const sharedBaseline =
@@ -178,27 +179,35 @@ export default function V2EconomyReportPage({
           label: shared.baselineReform.name || 'Untitled reform',
         }
       : undefined;
+  // Provenance (its title, source, window and comparison): the run's
+  // details, else the saved report's. What the reform changes is never
+  // stored with either: it is read from the reform policy, in the report's
+  // year, with every dated value the run had.
   const meta =
     storedMeta ??
-    reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline) ??
-    provenanceFromPolicy(
-      reportParameters.status === 'ready' ? reformPolicy : undefined,
-      parameters,
-      undefined,
-      year || undefined,
-      countryId
-    );
+    reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
+  const provisions = useMemo(
+    () =>
+      reformPolicy && reportParameters.status === 'ready'
+        ? provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId)
+        : [],
+    [reformPolicy, reportParameters.status, parameters, year, countryId]
+  );
   const reformPolicyFailed =
     !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);
-  // Rebuilt from the reform's policy, the changes are on their way until it
-  // and its parameters load; a failure shows the report without them.
-  // A reform simulation that runs current law changes nothing to wait for.
-  const awaitingProvisions =
-    !meta &&
+  // The changes are on their way until the reform policy and its parameters
+  // load. The results do not wait for them: only the list of changes, the
+  // Adjust panel's rows and the edit actions do. A failure shows the report
+  // without them; a reform simulation that runs current law changes nothing.
+  const provisionsLoading =
     !!reformPolicyId &&
     reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
     !reformPolicyFailed &&
-    reportParameters.status !== 'error';
+    reportParameters.status !== 'error' &&
+    !(reformPolicy && reportParameters.status === 'ready');
+  // A report run before dynamics had their own control can set dynamic
+  // parameters in its reform: taken to Build, they go into its dynamics.
+  const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -290,7 +299,7 @@ export default function V2EconomyReportPage({
     !firstYear?.output &&
     !firstYear?.readError;
 
-  const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
+  const provisionPaths = provisions.map((provision) => provision.path);
   const trackRecord = useModelTrackRecord(provisionPaths, countryId);
   const calibration = useCalibrationMatches(provisionPaths, region, countryId);
   // The pin looks up only the record the page found: an account row by its
@@ -331,7 +340,7 @@ export default function V2EconomyReportPage({
     );
 
   const output = state?.status === 'complete' ? state.output : null;
-  if (!output || awaitingProvisions) {
+  if (!output) {
     // A saved report with no current run (one migrated from v1, not run
     // since) shows no run's results, even one another reader started; a
     // report's own link with no run names a report with no run at all. The
@@ -402,14 +411,15 @@ export default function V2EconomyReportPage({
           onRetry={canRerun ? runAgain : undefined}
           // The reform comes back as a draft to edit; without it, Build starts blank.
           onEdit={
-            meta?.provisions.length
+            provisions.length
               ? () =>
-                  loadProvisionsIntoDraft(countryId, meta.provisions, {
-                    label: isUntitledReform(meta.title) ? '' : meta.title,
+                  loadProvisionsIntoDraft(countryId, provisions, {
+                    label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
                     year: Number(year) || undefined,
                     region: region && region !== nationalRegion ? region : undefined,
                     reformId: reportRecord?.reformId,
-                    baselineReformId: meta.baseline?.reformId,
+                    baselineReformId: meta?.baseline?.reformId,
+                    isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                   })
               : undefined
           }
@@ -520,10 +530,11 @@ export default function V2EconomyReportPage({
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
                 budgetWindow={budgetWindow}
-                provisions={meta?.provisions ?? []}
+                provisions={provisions}
+                provisionsLoading={provisionsLoading}
                 overviewLead={
                   <>
-                    {!meta && reportParameters.status === 'error' && (
+                    {reportParameters.status === 'error' && (
                       <LeadError>
                         <ErrorState
                           compact
@@ -532,7 +543,7 @@ export default function V2EconomyReportPage({
                         />
                       </LeadError>
                     )}
-                    {!meta && reformPolicyFailed && (
+                    {reformPolicyFailed && (
                       <LeadError>
                         <ErrorState
                           compact

@@ -30,7 +30,9 @@ import {
   draftYear,
   provisionAdjusts,
   provisionsToRun,
+  removeDraftDynamic,
   setDraftBaseline,
+  setDraftDynamicValue,
   setDraftEditingReform,
   setDraftLabel,
   setDraftPopulation,
@@ -45,11 +47,13 @@ import {
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
+import ModelAssumptionsControl from './ModelAssumptionsControl';
 import PopulationPicker from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -416,6 +420,7 @@ export function DraftRunBar({
           region: runDraft.population?.region,
           windowYears: runWindowYears > 1 ? runWindowYears : undefined,
           baseline: runBaseline,
+          dynamics: runDraft.dynamics?.length ? runDraft.dynamics : undefined,
         }
       );
     },
@@ -496,6 +501,15 @@ export function DraftRunBar({
             onChange={setDraftBaseline}
             reforms={baseline.options}
           />
+          {/* On API v2 the run's dynamic parameters have their own control, out of the policy editor. */}
+          {V3_API_ROUTES === 'v2' && (
+            <ModelAssumptionsControl
+              dynamics={draft.dynamics ?? []}
+              year={year}
+              onSet={setDraftDynamicValue}
+              onRemove={removeDraftDynamic}
+            />
+          )}
         </div>
         <div
           style={{

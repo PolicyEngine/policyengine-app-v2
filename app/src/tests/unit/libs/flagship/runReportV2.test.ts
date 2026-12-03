@@ -562,7 +562,6 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     apiReportId: '615',
     title: 'Saved before the switch',
     sourceNote: null,
-    provisions: [PROVISION],
     year: '2026',
     createdAt: '2026-10-01T09:00:00Z',
   };

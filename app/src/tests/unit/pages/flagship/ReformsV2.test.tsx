@@ -27,7 +27,6 @@ import {
   REMOVED_US_PARAMETER,
   v1PolicyContent,
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
-import { REMOVED_PROVISION } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { V2_REFORM_POLICY } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -60,8 +59,14 @@ vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
   getFlagshipReportStore: () => ({ findMine: mockFindReports }),
 }));
 
+/** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
+const mockV1ReformPolicyChanges = vi.hoisted(() => ({
+  current: {} as Record<string, Record<string, number>>,
+}));
+
 // A saved report's v1 records, which Re-run reads: the report, its
-// simulations and their policies (each with nothing missing).
+// simulations (the baseline's runs policy 88, the reform's 89) and their
+// policies (each with nothing missing).
 vi.mock('@/api/report', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/report')>()),
   fetchReportById: async (_countryId: string, reportId: string) => ({
@@ -74,15 +79,16 @@ vi.mock('@/api/report', async (importOriginal) => ({
 }));
 vi.mock('@/api/simulation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/simulation')>()),
-  fetchSimulationById: async () => ({
+  fetchSimulationById: async (_countryId: string, simulationId: string) => ({
     population_type: 'geography',
     population_id: 'us',
-    policy_id: '88',
+    policy_id: simulationId === '10' ? '89' : '88',
   }),
 }));
 vi.mock('@/api/policy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/policy')>()),
-  fetchPolicyById: async () => v1PolicyContent({}, []),
+  fetchPolicyById: async (_countryId: string, policyId: string) =>
+    v1PolicyContent(policyId === '89' ? mockV1ReformPolicyChanges.current : {}, []),
 }));
 
 const mockFetchTrackerBills = vi.fn();
@@ -121,6 +127,16 @@ const DEDUCTION_WITH_ELASTICITY_REFORM: Reform = {
     },
   ],
 };
+
+/** API v2's reform policy for the economy report: each change from 2026 on. */
+const v2ReformPolicy = (changes: Record<string, number>) => ({
+  ...V2_REFORM_POLICY,
+  parameter_values: Object.entries(changes).map(([parameterName, value]) => ({
+    ...V2_REFORM_POLICY.parameter_values[0],
+    parameter_name: parameterName,
+    value,
+  })),
+});
 
 /** The run's changes as path and value pairs. */
 const runChanges = () =>
@@ -177,6 +193,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     mockFindReports.mockResolvedValue([]);
     mockRun.mockReset();
     mockFetchTrackerBills.mockResolvedValue([UNSCORED_BILL]);
+    mockV1ReformPolicyChanges.current = {};
   });
 
   afterEach(() => {
@@ -301,9 +318,13 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
   });
   test("given a report's changes include a parameter the catalog lacks, which its reform no longer sets, then Re-run names it and runs nothing", async () => {
-    // Given: the report ran a change its saved reform has since dropped,
-    // and the API finds nothing missing in the policies it reads
+    // Given: the report's reform policy sets a change its saved reform has
+    // since dropped, and the API finds nothing missing in the policies it reads
     releaseParameters();
+    mockV1ReformPolicyChanges.current = {
+      [STANDARD_DEDUCTION_SINGLE]: { '2026-01-01.2100-12-31': 20000 },
+      [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+    };
     mockFindReports.mockResolvedValue([
       {
         id: 'lfr-local1',
@@ -311,17 +332,6 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         apiReportId: '902',
         title: 'Standard deduction',
         sourceNote: 'Hand-built',
-        provisions: [
-          {
-            path: STANDARD_DEDUCTION_SINGLE,
-            breadcrumb: 'IRS → Deductions → Standard deduction → Single',
-            unit: 'currency-USD',
-            baselineValue: 15000,
-            value: 20000,
-            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
-          },
-          REMOVED_PROVISION,
-        ],
         year: '2026',
         createdAt: '2026-10-14T09:00:00Z',
         reformId: DEDUCTION_REFORM.id,
@@ -358,6 +368,9 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         }),
       '/v2/reports': () => jsonResponse(v2ItemsEnvelope([{ ...sameReport, result: undefined }])),
       [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () => jsonResponse(v2ItemEnvelope(sameReport)),
+      // Its reform policy sets the reform's value: the report's changes are the policy's.
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 20000 }))),
     });
     mockFindReports.mockResolvedValue([
       {
@@ -368,16 +381,6 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         reportRunId: V2_REPORT_RUN_ID,
         title: 'Standard deduction report',
         sourceNote: null,
-        provisions: [
-          {
-            path: STANDARD_DEDUCTION_SINGLE,
-            breadcrumb: 'Standard deduction',
-            unit: 'currency-USD',
-            baselineValue: 15000,
-            value: 20000,
-            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
-          },
-        ],
         year: '2026',
         createdAt: '2026-11-20T09:00:00Z',
         reformId: DEDUCTION_REFORM.id,
@@ -516,7 +519,20 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
   });
 
   test('given a v2 report whose changes include a parameter the catalog lacks then Re-run names it and offers no transfer', async () => {
-    // Given: a report run on the v2 routes, which names no v1 report to transfer
+    // Given: a report run on the v2 routes, which names no v1 report to
+    // transfer, whose reform policy sets a parameter the catalog lacks
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [REMOVED_US_PARAMETER]: 0 }))),
+    });
     mockFindReports.mockResolvedValue([
       {
         id: 'lfr-local2',
@@ -525,7 +541,6 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
         reportId: V2_ECONOMY_REPORT_ID,
         title: 'Standard deduction',
         sourceNote: 'Hand-built',
-        provisions: [REMOVED_PROVISION],
         year: '2026',
         createdAt: '2026-11-14T09:00:00Z',
         reformId: DEDUCTION_REFORM.id,

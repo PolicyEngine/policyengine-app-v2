@@ -37,7 +37,6 @@ import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   budgetWindowPageRoutes,
-  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -315,15 +314,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         reportRunId,
         title,
         sourceNote: null,
-        provisions: [
-          {
-            path: CTC_AMOUNT,
-            breadcrumb: 'Child Tax Credit → Base amount',
-            unit: 'currency-USD',
-            baselineValue: 2000,
-            value: 2500,
-          },
-        ],
         year: '2026',
       });
     await recordOf('First run', V2_REPORT_RUN_ID);
@@ -528,7 +518,6 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
       reportRunId: V2_BUDGET_WINDOW_RUN_ID,
       title: 'Larger Child Tax Credit',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       budgetWindowYears: 3,
     });

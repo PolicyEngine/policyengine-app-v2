@@ -68,6 +68,9 @@ const STORED_CHANGES_COPY = [
   },
 ];
 
+/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
+const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
+
 /** A saved report row naming the v2 economy report. */
 const v2ReportRow = (overrides: Parameters<typeof reportItem>[0] = {}) =>
   reportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null, ...overrides });
@@ -80,7 +83,7 @@ describe('ApiV2FlagshipReportStore', () => {
       itemResponse(
         v2ReportRow({
           name: 'CTC to $2,500',
-          provisions: STORED_CHANGES_COPY,
+          ...STORED_CHANGES_COPY_COLUMN,
           budget_window_years: 10,
         }),
         201

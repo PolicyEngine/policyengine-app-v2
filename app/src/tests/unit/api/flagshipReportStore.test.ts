@@ -56,6 +56,9 @@ const STORED_CHANGES_COPY = [
   },
 ];
 
+/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
+const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
+
 /** When a report first ran, and when it ran again. */
 const FIRST_RUN_AT = '2026-10-14T09:00:00.000Z';
 const SECOND_RUN_AT = '2026-10-29T10:00:00.000Z';
@@ -221,7 +224,7 @@ describe('ApiFlagshipReportStore', () => {
           name: 'CTC to $2,500',
           source_note: 'Hand-built draft',
           // The API still answers the copy older rows keep, until it drops the column.
-          provisions: STORED_CHANGES_COPY,
+          ...STORED_CHANGES_COPY_COLUMN,
           user_policy_id: ASSOCIATION_IDS.REFORM,
         }),
         201

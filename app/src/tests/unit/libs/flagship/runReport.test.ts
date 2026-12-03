@@ -1041,7 +1041,6 @@ describe('runFlagshipReport', () => {
         apiReportId: '40',
         title: 'CTC expansion',
         sourceNote: 'Hand-built',
-        provisions: [PROVISION],
         year: '2026',
         reformId: 'rf-local1',
       });
@@ -1280,7 +1279,6 @@ describe('reportMetaFromRecord', () => {
     apiReportId: '55',
     title: 'CTC expansion',
     sourceNote: 'Hand-built draft',
-    provisions: [PROVISION],
     createdAt: '2026-10-14T00:00:00Z',
     budgetWindowYears: 10,
   };
@@ -1299,7 +1297,6 @@ describe('reportMetaFromRecord', () => {
     expect(reportMetaFromRecord(accountRecord, '2027')).toEqual({
       title: 'CTC expansion',
       sourceNote: 'Hand-built draft',
-      provisions: [PROVISION],
       createdAt: '2026-10-14T00:00:00Z',
       budgetWindow: { startYear: 2027, windowSize: 10 },
     });
@@ -1312,8 +1309,11 @@ describe('reportMetaFromRecord', () => {
     expect(reportMetaFromRecord(accountRecord, undefined)).not.toHaveProperty('budgetWindow');
   });
 
-  test('given no record, or one without provisions, then there are no details', () => {
+  test('given no record then there are no details', () => {
     expect(reportMetaFromRecord(null, '2027')).toBeNull();
-    expect(reportMetaFromRecord({ ...accountRecord, provisions: [] }, '2027')).toBeNull();
+  });
+
+  test('given a record then its details keep no copy of the changes, which its policy has', () => {
+    expect(reportMetaFromRecord(accountRecord, '2027')).not.toHaveProperty('provisions');
   });
 });

@@ -19,17 +19,22 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   loadProvisionsIntoDraft,
   provisionAdjusts,
   provisionIntervals,
   sameParameterValue,
+  separateDynamics,
   yearReadDate,
+  type DraftProvision,
 } from '@/libs/draftReform';
 import { isUntitledReform, periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -38,6 +43,7 @@ import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import { formatCurrentLaw } from '@/utils/parameterValues';
 import ProvisionSkeleton from './ProvisionSkeleton';
+import ModelAssumptionsControl from './reform/ModelAssumptionsControl';
 import PopulationPicker from './reform/PopulationPicker';
 import NumberInput from './reform/ValueInput';
 import SidePanel from './SidePanel';
@@ -51,7 +57,11 @@ interface ReportAdjustPanelProps {
   title: string;
   sourceNote: string;
   provisions: RunReportProvision[];
-  /** The parameters' names and units are still loading: placeholders, not raw paths. */
+  /**
+   * The reform's changes, or their parameters' names and units, are still
+   * loading: placeholders, not raw paths, and nothing to recompute or take
+   * to Build yet.
+   */
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
@@ -90,21 +100,30 @@ function yearsText(start: number, size: number): string {
 }
 
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
+  // On the API v2 routes a report run before dynamics had their own control
+  // can set dynamic parameters in its reform: they move into the panel's
+  // Model assumptions control, with their values, once the category loads.
+  const { catalog } = useV3ModelAssumptions();
+  const { policy, dynamics } = separateDynamics(props.provisions, (path) =>
+    isDynamicParameter(catalog, path)
+  );
   const reform = JSON.stringify([
     props.title,
-    props.provisions.map((provision) => [
+    [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
       provision.intervals ?? null,
     ]),
+    dynamics.map((dynamic) => dynamic.path),
   ]);
-  return <AdjustPanel key={reform} {...props} />;
+  return <AdjustPanel key={reform} {...props} provisions={policy} reportDynamics={dynamics} />;
 }
 
 function AdjustPanel({
   title,
   sourceNote,
   provisions,
+  reportDynamics,
   loading = false,
   region,
   year,
@@ -112,13 +131,34 @@ function AdjustPanel({
   baselineUnknown = false,
   runsBlocked = false,
   budgetWindow,
-}: ReportAdjustPanelProps) {
+}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const store = useReformStore();
   const queryClient = useQueryClient();
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  // The run's dynamic parameters, kept apart from the reform's changes.
+  const [dynamics, setDynamics] = useState<DraftProvision[]>(reportDynamics);
+  const setDynamic = (dynamic: DraftProvision, value: unknown) =>
+    setDynamics((current) =>
+      current.some((existing) => existing.path === dynamic.path)
+        ? current.map((existing) =>
+            existing.path === dynamic.path ? { ...existing, value, intervals: undefined } : existing
+          )
+        : [...current, { ...dynamic, value, intervals: undefined }]
+    );
+  const removeDynamic = (path: string) =>
+    setDynamics((current) => current.filter((dynamic) => dynamic.path !== path));
+  const dynamicsChanged =
+    dynamics.length !== reportDynamics.length ||
+    dynamics.some(
+      (dynamic) =>
+        !reportDynamics.some(
+          (original) =>
+            original.path === dynamic.path && sameParameterValue(original.value, dynamic.value)
+        )
+    );
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [values, setValues] = useState<Record<string, any>>(() =>
@@ -185,6 +225,7 @@ function AdjustPanel({
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
   const active = provisions.filter((provision) => !removed.has(provision.path));
   const isDirty =
+    dynamicsChanged ||
     removed.size > 0 ||
     renamed ||
     population !== reportRegion ||
@@ -194,7 +235,7 @@ function AdjustPanel({
     );
   const busy = isReconciling || runReport.isRunning;
 
-  if (provisions.length === 0) {
+  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
@@ -273,6 +314,7 @@ function AdjustPanel({
       region: population,
       baselineReformId: baseline?.reformId,
       windowYears: windowYears > 1 ? windowYears : undefined,
+      dynamics,
     });
     nav.push(`/${countryId}/build`);
   };
@@ -347,6 +389,7 @@ function AdjustPanel({
         baseline,
         // The years chosen here; the report's own unless changed.
         windowYears: windowYears > 1 ? windowYears : undefined,
+        dynamics: dynamics.length > 0 ? dynamics : undefined,
       });
     } catch {
       setReconcileError('Could not start the recompute. Try again.');
@@ -410,6 +453,15 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
+        {V3_API_ROUTES === 'v2' && (
+          <ModelAssumptionsControl
+            dynamics={dynamics}
+            year={runYear ?? Number(CURRENT_YEAR)}
+            onSet={setDynamic}
+            onRemove={removeDynamic}
+            disabled={loading}
+          />
+        )}
       </div>
       {loading ? (
         <div style={{ padding: `0 ${spacing.lg}` }}>
@@ -621,7 +673,7 @@ function AdjustPanel({
         )}
         <Button
           onClick={recompute}
-          disabled={runsBlocked || baselineUnknown || !isDirty || busy || !changesLaw}
+          disabled={loading || runsBlocked || baselineUnknown || !isDirty || busy || !changesLaw}
         >
           <IconChartBar size={16} />
           {busy ? 'Recomputing…' : 'Recompute'}
@@ -629,7 +681,7 @@ function AdjustPanel({
         <Button
           variant="outline"
           onClick={editInBuild}
-          disabled={runsBlocked || busy || active.length === 0}
+          disabled={loading || runsBlocked || busy || active.length === 0}
         >
           <IconPencil size={16} />
           Edit in Build

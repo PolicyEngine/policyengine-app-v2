@@ -11,6 +11,8 @@ import {
   provisionsWithout,
 } from '@/libs/flagship/missingParameterTransfer';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -138,7 +140,23 @@ export function useSavedReportTransfer() {
             )),
           ]),
         ];
-        const provisions = provisionsWithout(report.provisions, removed);
+        // The changes the report ran: its reform policy's, as no saved
+        // report keeps a copy of them, described in the year it ran.
+        const reformParameters = await savedReportReformParameters(
+          queryClient,
+          countryId,
+          report,
+          parameters
+        );
+        const provisions = provisionsWithout(
+          provisionsFromPolicy(
+            { parameters: reformParameters },
+            parameters,
+            String(year),
+            countryId
+          ),
+          removed
+        );
         if (provisions.length === 0) {
           throw new TransferError(REPORT_CHANGES_NOTHING);
         }

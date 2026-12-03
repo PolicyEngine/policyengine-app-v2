@@ -1,18 +1,16 @@
 /**
- * Where a report's provisions come from when the local stash is missing.
+ * A report's changes, read from its reform policy.
  *
- * `runFlagshipReport` stashes the provisions under the report id (in
- * localStorage signed out, in memory for a signed-in session), which
- * serves the browser that ran the report and nobody else: a shared link,
- * another device, or a cleared profile opens the report with no
- * provenance, and validation has nothing to match. The
- * reform policy on the PolicyEngine API carries the same parameter
- * changes, so they are rebuilt from it here, read in the report's year
- * as the run that stashed them described them.
+ * No report keeps a copy of its reform's changes: the run's details and
+ * saved records hold its title, source and links, and the changes are
+ * the reform policy's, which the report names. The report page, its
+ * Adjust panel and validation rebuild them from that policy here, read in
+ * the report's year, so every browser and every shared link shows the
+ * changes the report ran.
  */
 import { CURRENT_YEAR } from '@/constants';
 import { currentLawForYear, provisionValueInYear } from '@/libs/draftReform';
-import type { FlagshipReportMeta, RunReportProvision } from '@/libs/flagship/runReport';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { Policy } from '@/types/ingredients/Policy';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
 import { getCurrentValue } from '@/utils/parameterValues';
@@ -40,7 +38,7 @@ function currentLawIn(
  * report's year.
  */
 export function provisionsFromPolicy(
-  policy: Policy | null | undefined,
+  policy: Pick<Policy, 'parameters'> | null | undefined,
   parameters: Record<string, any> | null | undefined,
   year: string = CURRENT_YEAR,
   countryId: string = 'us'
@@ -64,27 +62,4 @@ export function provisionsFromPolicy(
       ...(intervals && { intervals }),
     };
   });
-}
-
-/**
- * Provenance for a report opened without its local stash: the reform
- * policy's changes as provisions in the report's year, the report's own
- * label as title.
- */
-export function provenanceFromPolicy(
-  policy: Policy | null | undefined,
-  parameters: Record<string, any> | null | undefined,
-  label: string | null | undefined,
-  year: string = CURRENT_YEAR,
-  countryId: string = 'us'
-): FlagshipReportMeta | null {
-  if (!policy) {
-    return null;
-  }
-  return {
-    title: label || policy.label || '',
-    sourceNote: '',
-    provisions: provisionsFromPolicy(policy, parameters, year, countryId),
-    createdAt: '',
-  };
 }

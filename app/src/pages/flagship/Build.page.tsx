@@ -8,15 +8,18 @@ import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
 import {
   addDraftProvision,
   provisionFromSearchEntry,
   resumeDraftFor,
+  separateDraftDynamics,
   useDraftReform,
 } from '@/libs/draftReform';
 import { focusProvision } from '@/libs/flagship/draftEditorFocus';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { draftParameterNames, groupMemberPaths } from '@/libs/flagship/v3ParameterNames';
 import { ParameterSearchEntry } from '@/libs/parameterSearch';
@@ -62,6 +65,18 @@ export default function BuildPage() {
       : draftParameters.status !== 'ready'
         ? draftParameters
         : null;
+  // On the API v2 routes dynamic parameters have their own control, out
+  // of the policy editor: a draft kept from before that holds them as
+  // changes (this one, or one set aside for another country) moves them
+  // there, with their values, once the category has loaded. Build does not
+  // wait for it. On v1 the category is empty, so nothing moves.
+  const modelAssumptions = useV3ModelAssumptions();
+  const isDynamic = (path: string) => isDynamicParameter(modelAssumptions.catalog, path);
+  useEffect(() => {
+    if (V3_API_ROUTES === 'v2' && modelAssumptions.status === 'ready') {
+      separateDraftDynamics((path) => isDynamicParameter(modelAssumptions.catalog, path));
+    }
+  }, [modelAssumptions.status, modelAssumptions.catalog, provisions]);
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // How many picks are waiting for their parameters to load. A load that
@@ -71,6 +86,11 @@ export default function BuildPage() {
   // A picked parameter joins the draft at current law, so on the v2
   // routes its values (and its group's) load first; on v1 they are in.
   const pick = (entry: ParameterSearchEntry) => {
+    // The search offers none, as the policy editor takes no dynamic parameter.
+    if (isDynamic(entry.path)) {
+      setPickError('That is a model assumption: set it under Model assumptions, beside the run.');
+      return;
+    }
     const add = () => {
       setPickError(null);
       addDraftProvision(
@@ -95,13 +115,13 @@ export default function BuildPage() {
   return (
     <WorkspaceLayout wide>
       <div
+        // Side margins that grow with the screen, rather than a column of fixed width.
+        className="tw:md:px-[4%] tw:lg:px-[8%] tw:xl:px-[12%] tw:2xl:px-[16%]"
         style={{
           display: 'flex',
           flexDirection: 'column',
           gap: spacing.xl,
           width: '100%',
-          maxWidth: 880,
-          margin: '0 auto',
           // An empty page centers its one question; a reform starts at the top.
           paddingTop: current ? spacing.lg : '16vh',
           paddingBottom: spacing['4xl'],
