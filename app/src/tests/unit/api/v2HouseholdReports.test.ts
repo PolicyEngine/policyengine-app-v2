@@ -8,6 +8,7 @@ import {
   submitV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
+  V2HouseholdReportOutOfDateError,
   V2NotHouseholdReportError,
   waitForV2HouseholdReport,
 } from '@/api/v2HouseholdReports';
@@ -370,5 +371,28 @@ describe('completeV2HouseholdReport', () => {
 
     // Then
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given a run on older versions than the current ones then completing it fails with the report and the variables it lacks', async () => {
+    // Given
+    const { client } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        new Response(JSON.stringify({ status: 'error', message: 'Re-run the report first.' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const report = reportWithoutEitc();
+
+    // When
+    const failure = await completeV2HouseholdReport(report, ['household_net_income', 'eitc'], {
+      client,
+      wait: noWait,
+    }).catch((error: unknown) => error);
+
+    // Then
+    expect(failure).toBeInstanceOf(V2HouseholdReportOutOfDateError);
+    expect((failure as V2HouseholdReportOutOfDateError).report).toEqual(report);
+    expect((failure as V2HouseholdReportOutOfDateError).lacking).toEqual(['eitc']);
   });
 });

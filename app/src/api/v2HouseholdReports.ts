@@ -335,3 +335,16 @@ export async function completeV2HouseholdReport(
     },
   };
 }
+
+/** Placeholder until the change: a run on older versions that lacks variables the page reads. */
+export class V2HouseholdReportOutOfDateError extends Error {
+  readonly report: V2HouseholdReportItem;
+  readonly lacking: string[];
+
+  constructor(report: V2HouseholdReportItem, lacking: string[]) {
+    super('This report was calculated on an older version of the model.');
+    this.name = 'V2HouseholdReportOutOfDateError';
+    this.report = report;
+    this.lacking = lacking;
+  }
+}

@@ -1,12 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import {
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
+  V2HouseholdReportOutOfDateError,
   V2NotHouseholdReportError,
 } from '@/api/v2HouseholdReports';
 import { V2ApiError } from '@/api/v2UserClient';
@@ -60,9 +61,10 @@ vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
   fetchV2Household: (...args: unknown[]) => mockFetchStoredHousehold(...args),
 }));
+let mockVariablesStatus: 'ready' | 'loading' = 'ready';
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
-  useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
+  useV3Variables: () => ({ status: mockVariablesStatus, message: null, retry: vi.fn() }),
 }));
 // The breakdowns, tested on their own: a stand-in shows the policies they are given.
 vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => ({
@@ -118,6 +120,7 @@ describe('SavedHouseholdReportPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsAccount = true;
+    mockVariablesStatus = 'ready';
     mockSharedReport.mockReturnValue(sharedReport());
     mockWaitForReport.mockResolvedValue(householdReportItem());
     mockCompleteReport.mockImplementation(async (report: unknown) => report);
@@ -308,5 +311,35 @@ describe('SavedHouseholdReportPage', () => {
       expect.any(Array),
       expect.anything()
     );
+  });
+
+  test('given an older run that lacks variables the page reads then its stored result shows, with a notice that a re-run shows every figure', async () => {
+    // Given: the run's versions are older than the current ones, so no extra calculation runs
+    mockCompleteReport.mockRejectedValue(
+      new V2HouseholdReportOutOfDateError(householdReportItem(), ['eitc'])
+    );
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/calculated on an older version of the model, so some of its figures/)
+    ).toBeInTheDocument();
+  });
+
+  test("given the model's variables still loading then the run read is not completed yet", async () => {
+    // Given
+    mockVariablesStatus = 'loading';
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    await waitFor(() => expect(mockWaitForReport).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockCompleteReport).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
   });
 });
