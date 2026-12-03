@@ -11,6 +11,7 @@ import {
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
 import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
+import { calculateV2HouseholdRunSides } from '@/api/v2HouseholdRunCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
 import type { CountryId } from '@/libs/countries';
@@ -244,11 +245,93 @@ export async function saveV2HouseholdReport(
   return { record, path: reportPath(countryId, record) };
 }
 
-/** Placeholder until the change that completes a run's missing variables: returns the report as it is. */
+/**
+ * The variables the page reads that some side of the report's run did not
+ * calculate (`calculated_variables`, a side's null meaning every variable):
+ * a run joined from another request, or a saved report's older run, may
+ * have calculated fewer.
+ */
+function missingVariables(report: V2HouseholdReportItem, variables: readonly string[]): string[] {
+  const calculated = report.calculated_variables;
+  if (!calculated) {
+    return [];
+  }
+  const sides = report.reform_simulation
+    ? [calculated.baseline, calculated.reform]
+    : [calculated.baseline];
+  const missing = new Set<string>();
+  for (const side of sides) {
+    if (side) {
+      variables.filter((name) => !side.includes(name)).forEach((name) => missing.add(name));
+    }
+  }
+  return [...missing];
+}
+
+/** A calculated household with another calculation's values added where it has none. */
+function withValuesFrom(
+  household: V2HouseholdReportSideOutput['household'],
+  extra: V2HouseholdReportSideOutput['household']
+): V2HouseholdReportSideOutput['household'] {
+  type Groups = Record<string, Record<string, Record<string, unknown>>>;
+  const merged = structuredClone(household) as unknown as Groups;
+  for (const [group, entities] of Object.entries(extra as unknown as Groups)) {
+    for (const [entityId, values] of Object.entries(entities ?? {})) {
+      const target = merged[group]?.[entityId];
+      if (!target) {
+        continue;
+      }
+      for (const [variable, value] of Object.entries(values)) {
+        if (!(variable in target)) {
+          target[variable] = value;
+        }
+      }
+    }
+  }
+  return merged as unknown as V2HouseholdReportSideOutput['household'];
+}
+
+/**
+ * A succeeded household report with every variable the page reads: any
+ * that a side of its run did not calculate are calculated for that run as
+ * one stored extra calculation with no axes (calculateV2HouseholdRunSides)
+ * and filled into each side's household. A run that calculated them all is
+ * answered as it is, with nothing sent.
+ */
 export async function completeV2HouseholdReport(
   report: V2HouseholdReportItem,
-  _variables: readonly string[],
-  _options: CalculateV2HouseholdOptions = {}
+  variables: readonly string[],
+  options: CalculateV2HouseholdOptions = {}
 ): Promise<V2HouseholdReportItem> {
-  return report;
+  const missing = missingVariables(report, variables);
+  if (missing.length === 0 || !report.run || !report.result) {
+    return report;
+  }
+  const sides = await calculateV2HouseholdRunSides(
+    {
+      countryId: report.country_id,
+      reportId: report.id,
+      runId: report.run.id,
+      variables: missing,
+      axes: null,
+    },
+    options
+  );
+  const { baseline, reform } = report.result;
+  return {
+    ...report,
+    result: {
+      baseline: {
+        ...baseline,
+        household: withValuesFrom(baseline.household, sides.baseline.result!.household),
+      },
+      reform:
+        reform && sides.reform?.result
+          ? {
+              ...reform,
+              household: withValuesFrom(reform.household, sides.reform.result.household),
+            }
+          : reform,
+    },
+  };
 }

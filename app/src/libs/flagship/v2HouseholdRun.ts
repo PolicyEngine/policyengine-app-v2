@@ -4,6 +4,7 @@ import type {
   V2HouseholdCalculationOutput,
 } from '@/api/v2HouseholdCalculations';
 import {
+  completeV2HouseholdReport,
   submitV2HouseholdReport,
   V2HouseholdReportNotRunError,
   waitForV2HouseholdReport,
@@ -234,7 +235,9 @@ export async function runV2FlagshipHousehold(
       created.run?.id ?? null,
       options
     );
-    return householdRunFromV2Report(report, stored);
+    // A joined run may have calculated fewer variables than the tab reads.
+    const completed = await completeV2HouseholdReport(report, variables, options);
+    return householdRunFromV2Report(completed, stored);
   } catch (error) {
     throw plainV2HouseholdError(error);
   }

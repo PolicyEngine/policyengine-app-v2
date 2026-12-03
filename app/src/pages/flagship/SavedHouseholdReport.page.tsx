@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
+  completeV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
   V2NotHouseholdReportError,
@@ -28,11 +29,13 @@ import {
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs } from '@/libs/flagship/householdReport';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
 import type { RootState } from '@/store';
+import type { MetadataState } from '@/types/metadata';
 
 export interface SavedHouseholdReportPageProps {
   countryId: string;
@@ -138,8 +141,16 @@ export default function SavedHouseholdReportPage({
 
   const report = useQuery({
     queryKey: ['v2-household-report', countryId, reportId, reportRunId] as const,
-    queryFn: ({ signal }) =>
-      waitForV2HouseholdReport(countryId, reportId!, reportRunId, { signal }),
+    queryFn: async ({ signal }) => {
+      const read = await waitForV2HouseholdReport(countryId, reportId!, reportRunId, { signal });
+      // An older run may have calculated fewer variables than this page reads.
+      const variables = householdTabVariables(
+        countryId,
+        String(read.year ?? ''),
+        metadata as unknown as MetadataState
+      );
+      return completeV2HouseholdReport(read, variables, { signal });
+    },
     enabled: linkResolved && !otherKind && !!reportId && !!reportRunId,
     staleTime: Infinity,
     retry: false,
