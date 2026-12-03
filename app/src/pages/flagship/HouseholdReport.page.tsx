@@ -230,6 +230,7 @@ export default function HouseholdReportPage({
               baselinePolicyId,
               reformPolicyId: runReformPolicyId,
               household: requested.payload.data as unknown as HouseholdCalculationData,
+              report: result?.report,
             },
             startedAt: Date.now(),
           }
@@ -242,6 +243,7 @@ export default function HouseholdReportPage({
     year,
     baselinePolicyId,
     runReformPolicyId,
+    result?.report,
   ]);
   // Only the shown result's run: another request's is let go.
   const shownVariation = isKeptFor(variationRun, requested, variationKey) ? variationRun : null;
@@ -317,6 +319,7 @@ export default function HouseholdReportPage({
         reform: runsReform ? result.reform : result.baseline,
         gains: runsReform && Math.round(result.netIncome.change) > 0,
         householdInputs,
+        report: result.report,
       }
     : null;
 

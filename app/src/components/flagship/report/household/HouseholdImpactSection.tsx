@@ -34,6 +34,7 @@ import {
   hasParameterDependencies,
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
+import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
 import type { RootState } from '@/store';
@@ -491,9 +492,9 @@ function HouseholdCard({
     (HouseholdVariationSource & { startedAt: number }) | null
   >(null);
   const startVariation = useCallback(
-    (householdId: string, payload: V1HouseholdCreateEnvelope) =>
+    (householdId: string, payload: V1HouseholdCreateEnvelope, report?: V2HouseholdReportRun) =>
       setVariationRun((current) =>
-        current?.householdId === householdId
+        current?.householdId === householdId && current.report?.runId === report?.runId
           ? current
           : {
               countryId,
@@ -502,6 +503,7 @@ function HouseholdCard({
               baselinePolicyId,
               reformPolicyId,
               household: payload.data as unknown as HouseholdCalculationData,
+              report,
               startedAt: Date.now(),
             }
       ),
@@ -584,6 +586,7 @@ function HouseholdCard({
             baseline: result.baseline,
             reform: result.reform,
             gains: Math.round(result.netIncome.change) > 0,
+            report: result.report,
           }
         : undefined,
     [result, countryId, year, baselinePolicyId, reformPolicyId]
@@ -611,11 +614,12 @@ function HouseholdCard({
   // A result held from earlier (the same household asked for again) stored
   // nothing new: its variation starts when either output opens.
   const requestedPayload = requested?.payload;
+  const resultReport = result?.report;
   const openVariation = useCallback(() => {
     if (resultId && requestedPayload) {
-      startVariation(resultId, requestedPayload);
+      startVariation(resultId, requestedPayload, resultReport);
     }
-  }, [resultId, requestedPayload, startVariation]);
+  }, [resultId, requestedPayload, resultReport, startVariation]);
 
   // A calculated household is saved to the user in the background; nothing
   // here shows it.

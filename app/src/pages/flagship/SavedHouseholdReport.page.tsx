@@ -254,6 +254,7 @@ export default function SavedHouseholdReportPage({
       reform: runsReform ? run.reform : run.baseline,
       gains: runsReform && Math.round(run.netIncome.change) > 0,
       householdInputs,
+      report: run.report,
     };
     body = (
       <V3VariablesGate label="Loading the household report">

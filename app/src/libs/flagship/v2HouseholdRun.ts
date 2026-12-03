@@ -172,11 +172,23 @@ export function householdRunFromV2Report(
   };
 }
 
-/** How the run waits for its report, the client the household is stored with, and who hears it is stored. */
+/** The household report and the run of it that a household run created or joined. */
+export interface V2HouseholdReportRun {
+  reportId: string;
+  runId: string;
+}
+
+/** How the run waits for its report, the client the household is stored with, and who hears of each step. */
 export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
   householdClient?: V2UserClient;
   /** Called with the stored household once it is stored, before its report is created. */
   onStored?: (stored: V2HouseholdItem) => void;
+  /**
+   * Called with the report and its run once the report is created, before
+   * the run finishes: what a variation of the run (a stored extra
+   * calculation) names, so it can start beside the run.
+   */
+  onReportCreated?: (report: V2HouseholdReportRun) => void;
 }
 
 /**
@@ -192,7 +204,7 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
  */
 export async function runV2FlagshipHousehold(
   { year, household, payload, baselinePolicyId, reformPolicyId, variables }: V2HouseholdRunArgs,
-  { householdClient, onStored, ...options }: V2HouseholdRunOptions = {}
+  { householdClient, onStored, onReportCreated, ...options }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   if (household.year !== null && String(household.year) !== year) {
     throw new Error(`The household is set up for ${household.year}, not ${year}.`);
@@ -213,6 +225,9 @@ export async function runV2FlagshipHousehold(
       },
       options.client
     );
+    if (created.run) {
+      onReportCreated?.({ reportId: created.id, runId: created.run.id });
+    }
     const report = await waitForV2HouseholdReport(
       stored.country_id,
       created.id,
