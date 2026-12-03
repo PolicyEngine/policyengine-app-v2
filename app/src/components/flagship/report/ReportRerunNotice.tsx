@@ -12,7 +12,9 @@ interface ReportRerunNoticeProps {
   /**
    * Whether the reader may run the report again: its owner may, a reader
    * of someone else's shared link may not (Anthony's decision of
-   * 2026-12-02), so they see the notice without its action.
+   * 2026-12-02), so they see the notice without its action. Nobody may
+   * while the report's policies are being checked against the current
+   * model, or once they set parameters it no longer has.
    */
   canRerun: boolean;
   /**

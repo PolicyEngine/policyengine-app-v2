@@ -26,8 +26,11 @@ export interface UseV2SaveCurrentRunInput {
 }
 
 export interface V2SaveCurrentRun {
-  /** Saves a run as the one the saved report shows, and moves the link to it. */
-  save: (reportRunId: string) => void;
+  /**
+   * Saves a run as the one the saved report shows, and moves the link to
+   * it, unless `leaveLink`: the reader opened another run meanwhile.
+   */
+  save: (reportRunId: string, options?: { leaveLink?: boolean }) => void;
   /** The run that could not be saved, until it is; none when nothing failed. */
   failedRunId: string | null;
   /** Saves the run that could not be saved again. */
@@ -73,13 +76,16 @@ export function useV2SaveCurrentRun({
   }, []);
 
   const save = useCallback(
-    (reportRunId: string) => {
+    (reportRunId: string, { leaveLink = false }: { leaveLink?: boolean } = {}) => {
       if (!record) {
         return;
       }
       const saveNumber = ++latestSave.current;
       setFailedRunId(null);
       const moveLink = () => {
+        if (leaveLink) {
+          return;
+        }
         // The reader opened another run or page meanwhile: leave it. Another
         // tab of the same run is still this run's page.
         const now = location.current;

@@ -12,7 +12,9 @@
 export type SessionPageRerun =
   /**
    * Runs still calculating that the page follows, by report ID; `automatic`
-   * when the page started the re-run by itself, as its owner opened it.
+   * when the page started the re-run by itself, as its owner opened it, and
+   * `from` the run the page showed when the re-run was sent (none for a
+   * saved report's first run).
    */
   | {
       kind: 'followed';
@@ -20,13 +22,15 @@ export type SessionPageRerun =
       force: boolean;
       startedAt?: number;
       automatic?: boolean;
+      from?: string;
     }
   /** The failure the page shows over its earlier results, and how it was run. */
   | { kind: 'failed'; message: string; force: boolean };
 
 const pageRerunsByPage = new Map<string, SessionPageRerun>();
-// The saved reports whose page has re-run them by itself in this tab.
-const automaticRerunsSent = new Set<string>();
+// The saved reports whose page has re-run them by itself in this tab, and
+// whether API v2 has answered that request yet.
+const automaticRerunsSent = new Map<string, 'awaiting_answer' | 'answered'>();
 const listenersByPage = new Map<string, Set<(pageRerun: SessionPageRerun) => void>>();
 // The newest re-run request each page sent, numbered across the session.
 const newestRequestByPage = new Map<string, number>();
@@ -80,14 +84,25 @@ export const sessionPageReruns = {
  * current run was out of date: at most once per saved report until the
  * tab is reloaded or closed, or the owner signs out (Anthony's decision of
  * 2026-12-03), whatever the re-run answered. A failed one shows its
- * failure, kept above, when the page is opened again in the tab.
+ * failure, kept above, when the page is opened again in the tab; one API
+ * v2 hasn't answered yet shows as starting there, with nothing to click.
  */
 export const sessionAutomaticReruns = {
   sent(pageReportId: string): boolean {
     return automaticRerunsSent.has(pageReportId);
   },
+  /** Sent, and API v2 hasn't answered it yet. */
+  awaitingAnswer(pageReportId: string): boolean {
+    return automaticRerunsSent.get(pageReportId) === 'awaiting_answer';
+  },
   markSent(pageReportId: string): void {
-    automaticRerunsSent.add(pageReportId);
+    automaticRerunsSent.set(pageReportId, 'awaiting_answer');
+  },
+  /** API v2 answered the request (its runs, or a refusal, are kept above). */
+  markAnswered(pageReportId: string): void {
+    if (automaticRerunsSent.has(pageReportId)) {
+      automaticRerunsSent.set(pageReportId, 'answered');
+    }
   },
 };
 

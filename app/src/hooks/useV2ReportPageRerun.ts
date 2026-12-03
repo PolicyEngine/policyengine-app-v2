@@ -36,7 +36,9 @@ export interface UseV2ReportPageRerunInput {
   setShownRuns: Dispatch<SetStateAction<Record<string, string>>>;
   /**
    * Whether the reader may run the report again: the owner of its saved
-   * report may, a reader of someone else's shared link may not.
+   * report may, a reader of someone else's shared link may not, and nobody
+   * may while the report's policies are being checked against the current
+   * model or once they are found to set parameters it no longer has.
    */
   canRerun: boolean;
   /**
@@ -64,10 +66,18 @@ export interface UseV2ReportPageRerunInput {
    */
   automaticRerun: boolean;
   /**
-   * Told the run the page switched to once a re-run (or a first run) has
-   * succeeded, so it is saved as the saved report's current run.
+   * The run the page's link names (`?run=`), if any. A reader who opens
+   * another run by its link while a re-run calculates stays on it when the
+   * re-run succeeds.
    */
-  onSwitched: (runId: string) => void;
+  linkRunId: string | null;
+  /**
+   * Told the run a re-run (or a first run) ended on once it has succeeded,
+   * so it is saved as the saved report's current run: the run the page
+   * switched to, or, when the reader opened another run meanwhile, a run
+   * the page doesn't show (`leaveLink`), so the link stays on theirs.
+   */
+  onSwitched: (runId: string, options?: { leaveLink?: boolean }) => void;
 }
 
 export interface V2ReportPageRerun {
@@ -109,6 +119,7 @@ export function useV2ReportPageRerun({
   sessionKey,
   startFirstRun,
   automaticRerun,
+  linkRunId,
   onSwitched,
 }: UseV2ReportPageRerunInput): V2ReportPageRerun {
   const queryClient = useQueryClient();
@@ -122,6 +133,17 @@ export function useV2ReportPageRerun({
     startedAt?: number;
     automatic: boolean;
   } | null>(null);
+  // The run the page shows, and the one its link names, as of this render.
+  const shownRunNow = useRef<string | undefined>(undefined);
+  shownRunNow.current = report?.run?.id;
+  const linkRunNow = useRef(linkRunId);
+  linkRunNow.current = linkRunId;
+  // The run the page showed when its re-run was sent, or when it took up
+  // one kept for the session (none for a first run).
+  const rerunFrom = useRef<string | undefined>(undefined);
+  // The page has sent or taken up a re-run since it was opened: it then
+  // runs nothing by itself, whatever run it shows afterwards.
+  const rerunThisVisit = useRef(false);
   // Set while the page writes its own re-run to the session, which its
   // own listener (below) then ignores.
   const writingOwnRerun = useRef(false);
@@ -179,13 +201,29 @@ export function useV2ReportPageRerun({
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
     onRerunStarted: ({ runs, force, startedAt, automatic }) =>
-      keepRequestAnswer({ kind: 'followed', runs, force, startedAt, automatic }),
+      keepRequestAnswer({
+        kind: 'followed',
+        runs,
+        force,
+        startedAt,
+        automatic,
+        from: rerunFrom.current,
+      }),
     onRerunRefused: ({ message, force }) => keepRequestAnswer({ kind: 'failed', message, force }),
     onRerunSucceeded: (runs, reports, { force, startedAt, automatic }) => {
       const newRunId = runs[reportId];
       // The run succeeded: nothing kept from before it still describes the page.
       kept.current = undefined;
       setKeptFailure(null);
+      // The reader opened another run by its link meanwhile: the page stays
+      // on it, and the new run is saved as current, leaving the link alone.
+      const openedRun = linkRunNow.current;
+      if (openedRun && openedRun !== rerunFrom.current) {
+        if (newRunId) {
+          switched.current(newRunId, { leaveLink: true });
+        }
+        return;
+      }
       const switchRuns = () => {
         setShownRuns((current) => ({ ...current, ...runs }));
         setSwitching(null);
@@ -229,6 +267,7 @@ export function useV2ReportPageRerun({
     const keptRerun = sessionPageReruns.get(sessionKey);
     kept.current = keptRerun;
     resumed.current = false;
+    rerunThisVisit.current = false;
     setKeptFailure(
       keptRerun?.kind === 'failed' ? { message: keptRerun.message, force: keptRerun.force } : null
     );
@@ -256,6 +295,8 @@ export function useV2ReportPageRerun({
       return;
     }
     resumed.current = true;
+    rerunThisVisit.current = true;
+    rerunFrom.current = followed.from;
     follow(followed.runs, {
       versions: report?.current_versions,
       force: followed.force,
@@ -268,26 +309,39 @@ export function useV2ReportPageRerun({
   const sendRequest = useCallback(
     (options: { force: boolean; automatic?: boolean }) => {
       request.current = sessionKey ? sessionPageReruns.startRequest(sessionKey) : undefined;
+      rerunFrom.current = shownRunNow.current;
+      rerunThisVisit.current = true;
       return pageRerunCall(options);
     },
     [sessionKey, pageRerunCall]
   );
 
   const switchingNow = !!switching;
+  // A re-run this page sent by itself before it was closed and opened
+  // again, which API v2 hasn't answered yet: it shows as starting, and its
+  // answer is taken up above once kept.
+  const awaitingAutomatic =
+    !!sessionKey &&
+    keptKnown &&
+    !kept.current &&
+    pageRerunState.status === 'idle' &&
+    !keptFailure &&
+    sessionAutomaticReruns.awaitingAnswer(sessionKey);
   const rerun = useCallback(
     async (options: { force: boolean }) => {
       if (!canRerun) {
         throw new Error(NOT_THE_OWNER_MESSAGE);
       }
       // One at a time: a request sent now would be left out.
-      if (switchingNow || pageRerunState.status === 'running') {
+      if (switchingNow || awaitingAutomatic || pageRerunState.status === 'running') {
         return;
       }
       setKeptFailure(null);
       return sendRequest(options);
     },
-    [sendRequest, switchingNow, canRerun, pageRerunState.status]
+    [sendRequest, switchingNow, awaitingAutomatic, canRerun, pageRerunState.status]
   );
+  const shownVersions = report?.current_versions;
   const state = useMemo<ReportRerunState>(
     () =>
       switching
@@ -302,8 +356,10 @@ export function useV2ReportPageRerun({
           }
         : pageRerunState.status === 'idle' && keptFailure
           ? { status: 'failed', ...keptFailure }
-          : pageRerunState,
-    [switching, pageRerunState, keptFailure]
+          : awaitingAutomatic
+            ? { status: 'running', force: false, versions: shownVersions, automatic: true }
+            : pageRerunState,
+    [switching, pageRerunState, keptFailure, awaitingAutomatic, shownVersions]
   );
 
   // The owner's saved report with no current run starts its first run when
@@ -344,6 +400,7 @@ export function useV2ReportPageRerun({
           force: state.force,
           startedAt: state.startedAt,
           automatic: state.automatic,
+          from: rerunFrom.current,
         });
       }
     } else if (state.status === 'failed') {
@@ -360,7 +417,9 @@ export function useV2ReportPageRerun({
   // The owner's saved report opened at a current run that is out of date
   // runs again by itself, once in this tab (Anthony's decision of
   // 2026-12-03), unless the page follows a re-run already or shows a
-  // failure: kept from when it was last open, or its own.
+  // failure: kept from when it was last open, or its own. A page that has
+  // sent or taken up a re-run since it opened runs nothing by itself, even
+  // when the run it then shows is out of date too.
   const outOfDate = offer.kind === 'out_of_date';
   useEffect(() => {
     if (
@@ -369,13 +428,16 @@ export function useV2ReportPageRerun({
       !keptKnown ||
       !sessionKey ||
       kept.current ||
+      rerunThisVisit.current ||
       state.status !== 'idle' ||
       sessionAutomaticReruns.sent(sessionKey)
     ) {
       return;
     }
     sessionAutomaticReruns.markSent(sessionKey);
-    void sendRequest({ force: false, automatic: true }).catch(() => undefined);
+    void sendRequest({ force: false, automatic: true })
+      .catch(() => undefined)
+      .finally(() => sessionAutomaticReruns.markAnswered(sessionKey));
   }, [automaticRerun, outOfDate, keptKnown, sessionKey, state.status, sendRequest]);
 
   const reportRerun = useMemo<ReportRerun>(

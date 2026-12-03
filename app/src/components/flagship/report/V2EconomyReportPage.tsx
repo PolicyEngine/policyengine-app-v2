@@ -155,9 +155,10 @@ export default function V2EconomyReportPage({
   const reportPolicies = useV2ReportPolicies(countryId, [reformPolicyId, baselinePolicyId]);
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them and runs nothing, as on API v1.
+  // Until the policies are read, it offers no re-run either.
   const { missingParameters } = reportPolicies;
   const runsBlocked = missingParameters.length > 0;
-  const mayRerun = canRerun && !runsBlocked;
+  const mayRerun = canRerun && !runsBlocked && !reportPolicies.isLoading;
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const year = report?.year ? String(report.year) : '';
@@ -251,8 +252,8 @@ export default function V2EconomyReportPage({
   // The owner's saved report in their account, opened at its current run:
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
-  const linkNamesRun = !!new URLSearchParams(search).get(REPORT_RUN_PARAM);
-  const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkNamesRun;
+  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
@@ -271,6 +272,7 @@ export default function V2EconomyReportPage({
     // its policies run on the current model (Anthony's decisions of
     // 2026-12-03); while that can't be known, its owner can still re-run it.
     automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
+    linkRunId,
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
@@ -671,6 +673,9 @@ export default function V2EconomyReportPage({
                         onRetry={saveCurrentRun.retry}
                       />
                     )}
+                    {/* Beside the out-of-date notice, on every tab, as it says why
+                        that notice offers no re-run (app v3's API v1 page shows it on
+                        the overview only, with no re-run to explain). */}
                     {runsBlocked && (
                       <MissingParametersNotice
                         subject="This report"

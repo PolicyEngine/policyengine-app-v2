@@ -21,6 +21,9 @@ export interface V2ReportPolicies {
    * current model: each policy read, none with `missing_parameters` null
    * (the model's catalog unpublished, so nothing checked). A report with
    * no policy to read, comparing current law with itself, has nothing to check.
+   * Each policy is read once, so a model released while the tab is open is
+   * checked only when the tab is reloaded; API v2 refuses a run of a
+   * policy that no longer runs, and the page shows that refusal.
    */
   missingParametersChecked: boolean;
   isLoading: boolean;
