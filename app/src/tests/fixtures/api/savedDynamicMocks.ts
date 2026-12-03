@@ -10,6 +10,7 @@ import {
   TEST_TAX_BENEFIT_MODEL_ID,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import { TIMESTAMPS } from '@/tests/fixtures/api/v2UserMocks';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { V2CatalogReference } from '@/types/metadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import type { UserDynamicItem } from '@/types/v2User';
@@ -88,3 +89,25 @@ export function userDynamicItem(overrides: Partial<UserDynamicItem> = {}): UserD
     ...overrides,
   };
 }
+
+/** A saved dynamic as a store lists it: named, setting the income elasticity. */
+export function savedDynamic(overrides: Partial<SavedDynamic> = {}): SavedDynamic {
+  return {
+    id: SAVED_DYNAMIC_ROW_ID,
+    countryId: 'us',
+    label: 'Short-run elasticities',
+    dynamicId: V2_DYNAMIC_ID,
+    parameters: [INCOME_ELASTICITY_CHANGE],
+    createdAt: TIMESTAMPS.CREATED,
+    updatedAt: TIMESTAMPS.UPDATED,
+    ...overrides,
+  };
+}
+
+/** A saved dynamic without a name, setting the substitution elasticity. */
+export const UNNAMED_SAVED_DYNAMIC: SavedDynamic = savedDynamic({
+  id: OTHER_SAVED_DYNAMIC_ROW_ID,
+  label: null,
+  dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+  parameters: [SUBSTITUTION_ELASTICITY_CHANGE],
+});
