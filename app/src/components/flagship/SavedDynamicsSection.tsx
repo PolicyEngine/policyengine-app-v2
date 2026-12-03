@@ -28,8 +28,8 @@ function savedDynamicName(savedDynamic: SavedDynamic): string {
 
 /**
  * The library's saved dynamics: each one's name and the dynamic
- * parameters it sets, with rename and delete. A report chooses one in its
- * dynamics settings, not here. `query` is the page's search, which
+ * parameters it sets, with rename and delete. A report chooses one under
+ * its "Model assumptions" button, not here. `query` is the page's search, which
  * matches names and parameter labels.
  */
 export default function SavedDynamicsSection({ query }: { query: string }) {
@@ -72,7 +72,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       </Title>
       <Text style={secondaryText}>
         Saved values for dynamic parameters, which set how the model simulates a policy. Choose one
-        under Dynamics when you build or adjust a report.
+        under Model assumptions when you build or adjust a report.
       </Text>
 
       {isPending && (
