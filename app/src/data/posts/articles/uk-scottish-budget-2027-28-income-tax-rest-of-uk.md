@@ -55,7 +55,7 @@ Figure 2 gives our estimates of the share of Scottish income taxpayers who pay l
 {
   "type": "bar",
   "title": "Figure 2: Scottish income taxpayers paying less than on the rest-of-UK income tax schedule",
-  "subtitle": "% of Scottish income taxpayers, PolicyEngine estimates. The rest pay the same, within £1 a year, or more. Every bar compares total income tax with the rest-of-UK schedule, including its 24%, 44% and 49% rates on property income from April 2027.",
+  "subtitle": "% of Scottish income taxpayers, PolicyEngine estimates. The rest pay the same, within £1 a year, or more. Both 2027-28 bars compare total income tax with the rest-of-UK schedule, including its 24%, 44% and 49% rates on property income.",
   "xKey": "schedule",
   "orientation": "horizontal",
   "series": [{"key": "less", "name": "Pay less", "color": "primary"}],
