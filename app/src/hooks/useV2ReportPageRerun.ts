@@ -14,7 +14,11 @@ import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2PageRerun, type ReportRerunState } from '@/hooks/useV2PageRerun';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import { v2ReportQueryKeys, type V2PageReport } from '@/hooks/useV2Reports';
-import { sessionPageReruns, type SessionPageRerun } from '@/libs/flagship/reportPageSession';
+import {
+  sessionAutomaticReruns,
+  sessionPageReruns,
+  type SessionPageRerun,
+} from '@/libs/flagship/reportPageSession';
 import { rerunOffer, type RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 export interface UseV2ReportPageRerunInput {
@@ -51,6 +55,15 @@ export interface UseV2ReportPageRerunInput {
    */
   startFirstRun: boolean;
   /**
+   * The owner's saved report, in their account, opened at its current run
+   * (its link names no other), with policies API v2 has checked and found
+   * runnable on the current model: if the run the page shows is out of
+   * date, the page runs the report again by itself, once in this tab
+   * (sessionAutomaticReruns), and keeps the results shown until the new
+   * run succeeds.
+   */
+  automaticRerun: boolean;
+  /**
    * Told the run the page switched to once a re-run (or a first run) has
    * succeeded, so it is saved as the saved report's current run.
    */
@@ -82,7 +95,9 @@ const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it ag
  * save it as the saved report's current run. The page shows the run its
  * link or saved report names until then, and a failed re-run leaves it
  * there, with the failure. A saved report with no current run starts its
- * first run when its owner opens it (`startFirstRun`), shown at once.
+ * first run when its owner opens it (`startFirstRun`), shown at once. A
+ * saved report whose current run is out of date is run again when its
+ * owner opens it (`automaticRerun`), as its re-run would be.
  */
 export function useV2ReportPageRerun({
   countryId,
@@ -93,6 +108,7 @@ export function useV2ReportPageRerun({
   canRerun,
   sessionKey,
   startFirstRun,
+  automaticRerun,
   onSwitched,
 }: UseV2ReportPageRerunInput): V2ReportPageRerun {
   const queryClient = useQueryClient();
@@ -104,6 +120,7 @@ export function useV2ReportPageRerun({
     versions: V2PackageVersions | undefined;
     force: boolean;
     startedAt?: number;
+    automatic: boolean;
   } | null>(null);
   // Set while the page writes its own re-run to the session, which its
   // own listener (below) then ignores.
@@ -161,10 +178,10 @@ export function useV2ReportPageRerun({
     currentVersions: report?.current_versions,
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
-    onRerunStarted: ({ runs, force, startedAt }) =>
-      keepRequestAnswer({ kind: 'followed', runs, force, startedAt }),
+    onRerunStarted: ({ runs, force, startedAt, automatic }) =>
+      keepRequestAnswer({ kind: 'followed', runs, force, startedAt, automatic }),
     onRerunRefused: ({ message, force }) => keepRequestAnswer({ kind: 'failed', message, force }),
-    onRerunSucceeded: (runs, reports, { force, startedAt }) => {
+    onRerunSucceeded: (runs, reports, { force, startedAt, automatic }) => {
       const newRunId = runs[reportId];
       // The run succeeded: nothing kept from before it still describes the page.
       kept.current = undefined;
@@ -185,6 +202,7 @@ export function useV2ReportPageRerun({
         versions: reports[reportId]?.current_versions,
         force,
         startedAt,
+        automatic,
       });
       // A window's years are read at the new run first, as its views read
       // them (useV2WindowYearEconomies), so none shows as calculating.
@@ -242,12 +260,13 @@ export function useV2ReportPageRerun({
       versions: report?.current_versions,
       force: followed.force,
       startedAt: followed.startedAt,
+      automatic: followed.automatic,
     });
   }, [keptKnown, report, startFirstRun, follow, heardRerun]);
 
   // Each request is numbered for the session first (see `request`).
   const sendRequest = useCallback(
-    (options: { force: boolean }) => {
+    (options: { force: boolean; automatic?: boolean }) => {
       request.current = sessionKey ? sessionPageReruns.startRequest(sessionKey) : undefined;
       return pageRerunCall(options);
     },
@@ -279,6 +298,7 @@ export function useV2ReportPageRerun({
             detail: READING_NEW_RESULTS,
             startedAt: switching.startedAt,
             runs: switching.runs,
+            automatic: switching.automatic,
           }
         : pageRerunState.status === 'idle' && keptFailure
           ? { status: 'failed', ...keptFailure }
@@ -323,6 +343,7 @@ export function useV2ReportPageRerun({
           runs: state.runs,
           force: state.force,
           startedAt: state.startedAt,
+          automatic: state.automatic,
         });
       }
     } else if (state.status === 'failed') {
@@ -332,12 +353,34 @@ export function useV2ReportPageRerun({
       sessionPageReruns.forget(sessionKey);
     }
   }, [state, sessionKey, keptKnown, keepRerun]);
+  const offer: RerunOffer = report
+    ? rerunOffer({ shownRun: report.run, currentVersions: report.current_versions, isAdmin })
+    : { kind: 'none' };
+
+  // The owner's saved report opened at a current run that is out of date
+  // runs again by itself, once in this tab (Anthony's decision of
+  // 2026-12-03), unless the page follows a re-run already or shows a
+  // failure: kept from when it was last open, or its own.
+  const outOfDate = offer.kind === 'out_of_date';
+  useEffect(() => {
+    if (
+      !automaticRerun ||
+      !outOfDate ||
+      !keptKnown ||
+      !sessionKey ||
+      kept.current ||
+      state.status !== 'idle' ||
+      sessionAutomaticReruns.sent(sessionKey)
+    ) {
+      return;
+    }
+    sessionAutomaticReruns.markSent(sessionKey);
+    void sendRequest({ force: false, automatic: true }).catch(() => undefined);
+  }, [automaticRerun, outOfDate, keptKnown, sessionKey, state.status, sendRequest]);
+
   const reportRerun = useMemo<ReportRerun>(
     () => ({ state, rerun, canRerun }),
     [state, rerun, canRerun]
   );
-  const offer: RerunOffer = report
-    ? rerunOffer({ shownRun: report.run, currentVersions: report.current_versions, isAdmin })
-    : { kind: 'none' };
   return { runList, offer, reportRerun };
 }
