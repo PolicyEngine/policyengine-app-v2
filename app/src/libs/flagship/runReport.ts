@@ -19,6 +19,7 @@ import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Repor
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
@@ -223,6 +224,11 @@ export interface V2ReportRunContext {
     countryId: string,
     names: readonly string[]
   ) => Promise<Record<string, string>>;
+  /**
+   * The dynamic-parameter category of the catalog version, loaded if it has
+   * not been: a run makes its dynamic from it.
+   */
+  loadDynamicParameters?: () => Promise<DynamicParameterCatalog>;
 }
 
 export interface RunFlagshipReportArgs {

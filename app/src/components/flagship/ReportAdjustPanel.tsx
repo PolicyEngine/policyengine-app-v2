@@ -58,6 +58,11 @@ interface ReportAdjustPanelProps {
   sourceNote: string;
   provisions: RunReportProvision[];
   /**
+   * The values of the report's dynamic (the API v2 dynamic both sides ran
+   * with), each a dynamic parameter; none when the report names none.
+   */
+  dynamics?: RunReportProvision[];
+  /**
    * The reform's changes, or their parameters' names and units, are still
    * loading: placeholders, not raw paths, and nothing to recompute or take
    * to Build yet.

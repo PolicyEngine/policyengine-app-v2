@@ -1,4 +1,4 @@
-import { intervalsDifferFromCurrentLaw } from '@/libs/draftReform';
+import { intervalsDifferFromCurrentLaw, type DraftProvision } from '@/libs/draftReform';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { Parameter } from '@/types/subIngredients/parameter';
@@ -50,4 +50,17 @@ export function findMatchingSavedDynamic(
       !saved.parametersUnavailable &&
       sameReformParameters(adjustingParameters(saved.parameters, currentLaw), wanted)
   );
+}
+
+/**
+ * The values a dynamic holds for dynamic parameters set in a draft or a
+ * report: each one's dated values (`provisionIntervals`), keeping only
+ * those that differ from current law.
+ */
+export function dynamicValues(
+  _dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,
+  _currentLaw: CurrentLawLookup | undefined
+): Parameter[] {
+  // Placeholder: the change that builds the values follows this commit.
+  return [];
 }

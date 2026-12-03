@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FOREVER } from '@/constants';
-import { findMatchingSavedDynamic, parameterAdjusts } from '@/libs/flagship/dynamicMatch';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
+import {
+  dynamicValues,
+  findMatchingSavedDynamic,
+  parameterAdjusts,
+} from '@/libs/flagship/dynamicMatch';
 import {
   US_INCOME_ELASTICITY,
   US_SUBSTITUTION_ELASTICITY,
@@ -112,5 +116,39 @@ describe('findMatchingSavedDynamic', () => {
 
     // Then
     expect(match).toBeUndefined();
+  });
+});
+
+describe('dynamicValues', () => {
+  it('given dynamic parameters set then each becomes its dated values, without those at current law', () => {
+    // Given: one value set alone, one with its own dates, one left at current law.
+    const dynamics = [
+      { path: US_INCOME_ELASTICITY, value: -0.1 },
+      {
+        path: US_SUBSTITUTION_ELASTICITY,
+        value: 0,
+        intervals: [{ startDate: '2027-01-01', endDate: '2030-12-31', value: 0.3 }],
+      },
+      { path: 'gov.simulation.capital_gains_responses.elasticity', value: 0 },
+    ];
+    const withCapitalGains = (path: string) =>
+      path === 'gov.simulation.capital_gains_responses.elasticity'
+        ? { '2013-01-01': 0 }
+        : currentLaw(path);
+
+    // When
+    const values = dynamicValues(dynamics, withCapitalGains);
+
+    // Then
+    expect(values).toEqual([
+      {
+        name: US_INCOME_ELASTICITY,
+        values: [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: -0.1 }],
+      },
+      {
+        name: US_SUBSTITUTION_ELASTICITY,
+        values: [{ startDate: '2027-01-01', endDate: '2030-12-31', value: 0.3 }],
+      },
+    ]);
   });
 });

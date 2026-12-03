@@ -60,6 +60,17 @@ export interface DraftPopulation {
   region?: string;
 }
 
+/**
+ * The saved dynamic a draft's dynamics came from, or were last saved as
+ * (`id`), and the name typed for them in the "Model assumptions" side
+ * sheet. Saving the dynamics changes that saved dynamic; with no `id` they
+ * are saved as a new one, under `label` ("Untitled dynamic" when empty).
+ */
+export interface DraftSavedDynamic {
+  id?: string;
+  label: string;
+}
+
 export interface DraftReform {
   countryId: CountryId;
   label: string;
@@ -90,6 +101,8 @@ export interface DraftReform {
    * where the model-assumptions control edits them; none when unset.
    */
   dynamics?: DraftProvision[];
+  /** The saved dynamic the dynamics came from or were saved as, and their name. */
+  savedDynamic?: DraftSavedDynamic;
 }
 
 /** The year a draft's report simulates. */
@@ -512,6 +525,8 @@ export function loadProvisionsIntoDraft(
     sourceRef?: string;
     /** Dynamic parameters to set for the run, kept apart from the reform's changes. */
     dynamics?: DraftProvision[];
+    /** The saved dynamic those dynamic parameters came from, and their name. */
+    savedDynamic?: DraftSavedDynamic;
     /**
      * Whether a parameter is a dynamic parameter: those among `provisions`
      * (a report or reform from before dynamics had their own control) move
@@ -1008,6 +1023,18 @@ export function setDraftDynamicValue(dynamic: DraftProvision, value: unknown): v
     ...draft,
     dynamics: withDynamics(draft.dynamics ?? [], [{ ...dynamic, value, intervals: undefined }]),
   });
+}
+
+/**
+ * Records the saved dynamic the draft's dynamics came from or were saved
+ * as, and their name; given `dynamics` (a saved dynamic chosen), they
+ * replace the draft's.
+ */
+export function setDraftSavedDynamic(
+  _savedDynamic: DraftSavedDynamic,
+  _dynamics?: DraftProvision[]
+): void {
+  // Placeholder: the change that records the saved dynamic follows this commit.
 }
 
 /** Removes a dynamic parameter from the draft in hand. */

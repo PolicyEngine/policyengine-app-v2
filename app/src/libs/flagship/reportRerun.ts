@@ -15,6 +15,8 @@ export interface RerunSettings {
   region?: string;
   windowYears?: number;
   baseline?: RunReportBaseline;
+  /** The API v2 dynamic both sides ran with (on the v2 routes); none when unset. */
+  dynamicId?: string;
 }
 
 export interface RerunSettingsOptions {

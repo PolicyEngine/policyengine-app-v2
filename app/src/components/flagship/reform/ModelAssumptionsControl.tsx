@@ -14,7 +14,7 @@ import {
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import type { DraftProvision } from '@/libs/draftReform';
+import type { DraftProvision, DraftSavedDynamic } from '@/libs/draftReform';
 import {
   dynamicParameterName,
   filterModelAssumptions,
@@ -32,6 +32,14 @@ interface ModelAssumptionsControlProps {
   onSet: (dynamic: DraftProvision, value: unknown) => void;
   onRemove: (path: string) => void;
   disabled?: boolean;
+  /** The saved dynamic the values came from or were saved as, and their name. */
+  savedDynamic?: DraftSavedDynamic;
+  /**
+   * Called with a new name, a saved dynamic chosen (with its values, which
+   * replace those set), or a save that succeeded. Without it the side sheet
+   * offers no saved dynamics.
+   */
+  onSavedDynamicChange?: (savedDynamic: DraftSavedDynamic, dynamics?: DraftProvision[]) => void;
 }
 
 const LIST_STYLE = {

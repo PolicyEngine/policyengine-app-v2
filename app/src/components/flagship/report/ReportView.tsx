@@ -121,6 +121,11 @@ export interface ReportViewProps {
   budgetWindow?: { startYear: number; windowSize: number };
   provisions: RunReportProvision[];
   /**
+   * The values of the report's dynamic (on the API v2 routes), which the
+   * Adjust panel's "Model assumptions" control starts from.
+   */
+  dynamics?: RunReportProvision[];
+  /**
    * The overview's list of changes, before and after, when the source
    * wrote them up — a tracked bill's as scored. Without them, the list
    * reads the provisions against today's law.

@@ -2,9 +2,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  REPLACEMENT_V2_DYNAMIC_ID,
+  SAVED_DYNAMIC_ROW_ID,
+  savedDynamic,
+  V2_DYNAMIC_ID,
+} from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   loadedUsModelAssumptions,
   loadingModelAssumptions,
@@ -39,6 +46,23 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   getReformStore: () => ({ findMine: mockFindMine, create: mockCreate }),
 }));
 
+const mockFindMineDynamics = vi.fn();
+const mockCreateDynamic = vi.fn();
+vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
+  getSavedDynamicStore: () => ({
+    findMine: mockFindMineDynamics,
+    create: mockCreateDynamic,
+    update: vi.fn(),
+  }),
+}));
+
+/** The income elasticity at -0.1 from this year on: what a save of the report's value holds. */
+const INCOME_ELASTICITY_AT_MINUS_POINT_ONE = {
+  name: US_INCOME_ELASTICITY,
+  values: [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: -0.1 }],
+};
+
 const mockPush = vi.fn();
 
 vi.mock('@/contexts/NavigationContext', async (importOriginal) => ({
@@ -54,7 +78,7 @@ const CTC_PROVISION: RunReportProvision = {
   value: 2500,
 };
 
-async function renderPanel(provisions: RunReportProvision[]) {
+async function renderPanel(provisions: RunReportProvision[], dynamics?: RunReportProvision[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -62,6 +86,7 @@ async function renderPanel(provisions: RunReportProvision[]) {
         title="CTC expansion"
         sourceNote="Hand-built"
         provisions={provisions}
+        dynamics={dynamics}
         year="2026"
       />
     </QueryClientProvider>
@@ -71,6 +96,13 @@ async function renderPanel(provisions: RunReportProvision[]) {
   return user;
 }
 
+/** Changes the child tax credit's value, so the panel has something to recompute. */
+async function changeCreditValue(user: ReturnType<typeof userEvent.setup>) {
+  const input = screen.getByLabelText(/^new value for/i);
+  await user.clear(input);
+  await user.type(input, '3000');
+}
+
 describe('ReportAdjustPanel with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -78,6 +110,100 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     clearDraftReform();
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+    mockFindMineDynamics.mockResolvedValue([]);
+    mockCreateDynamic.mockResolvedValue(
+      savedDynamic({
+        id: 'dy-new',
+        label: null,
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      })
+    );
+  });
+
+  test("given the report's dynamic then the panel's Model assumptions control starts with its values", async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Model assumptions (1 set)' })).toBeInTheDocument();
+  });
+
+  test('given dynamics with no saved dynamic holding their values then a recompute saves them and runs with that dynamic', async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // When
+    await changeCreditValue(user);
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith({
+      countryId: 'us',
+      label: null,
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+    });
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(V2_DYNAMIC_ID);
+  });
+
+  test('given a saved dynamic with the same values then a recompute uses it and saves none', async () => {
+    // Given
+    mockFindMineDynamics.mockResolvedValue([
+      savedDynamic({
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      }),
+    ]);
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // When
+    await changeCreditValue(user);
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+  });
+
+  test('given the dynamic cannot be saved then nothing is recomputed and the panel says so', async () => {
+    // Given
+    mockCreateDynamic.mockRejectedValue(new Error('Service unavailable'));
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // When
+    await changeCreditValue(user);
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    expect(
+      await screen.findByText('Could not start the recompute. Try again.')
+    ).toBeInTheDocument();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given a saved dynamic chosen in the panel then Edit in Build takes it to the draft with its values', async () => {
+    // Given
+    mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
+    const user = await renderPanel([CTC_PROVISION]);
+    await user.click(screen.getByRole('button', { name: 'Model assumptions' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Model assumptions' });
+    const list = await within(sheet).findByRole('list', { name: 'Saved dynamics' });
+    await user.click(within(list).getByRole('button', { name: 'Short-run elasticities' }));
+    await user.keyboard('{Escape}');
+
+    // When
+    await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+    // Then
+    const draft = getDraftReform();
+    expect(draft?.savedDynamic).toEqual({
+      id: SAVED_DYNAMIC_ROW_ID,
+      label: 'Short-run elasticities',
+    });
+    expect(draft?.dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.05 }),
+    ]);
   });
 
   test("given a report's reform holding a dynamic parameter then the panel moves it into the Model assumptions control", async () => {

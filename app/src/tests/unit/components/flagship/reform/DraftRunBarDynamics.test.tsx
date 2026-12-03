@@ -2,17 +2,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
 import {
   addDraftProvision,
   clearDraftReform,
+  getDraftReform,
   setDraftBaseline,
   setDraftDynamicValue,
+  setDraftSavedDynamic,
   startDraftReform,
   useDraftReform,
 } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  REPLACEMENT_V2_DYNAMIC_ID,
+  SAVED_DYNAMIC_ROW_ID,
+  savedDynamic,
+  V2_DYNAMIC_ID,
+} from '@/tests/fixtures/api/savedDynamicMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   loadedUsModelAssumptions,
@@ -58,6 +67,24 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
   getReformStore: () => ({ create: mockCreate, update: vi.fn(), findMine: mockFindMine }),
 }));
+
+const mockFindMineDynamics = vi.fn();
+const mockCreateDynamic = vi.fn();
+const mockUpdateDynamic = vi.fn();
+vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
+  getSavedDynamicStore: () => ({
+    findMine: mockFindMineDynamics,
+    create: mockCreateDynamic,
+    update: mockUpdateDynamic,
+  }),
+}));
+
+/** The income elasticity at -0.1 from this year on: what a save of the set value holds. */
+const INCOME_ELASTICITY_AT_MINUS_POINT_ONE = {
+  name: US_INCOME_ELASTICITY,
+  values: [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: -0.1 }],
+};
 
 /** A change to a parameter the seeded metadata has. */
 const EXEMPTION_CHANGE = {
@@ -112,6 +139,14 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     seedDeductionMetadata();
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new' });
+    mockFindMineDynamics.mockResolvedValue([]);
+    mockCreateDynamic.mockResolvedValue(
+      savedDynamic({
+        id: 'dy-new',
+        label: null,
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      })
+    );
     startDraftReform('us', 'manual');
     addDraftProvision('us', EXEMPTION_CHANGE);
   });
@@ -165,6 +200,123 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
       label: PLAN_WITH_DYNAMIC.label,
       parameters: [PLAN_WITH_DYNAMIC.parameters[0]],
     });
+  });
+
+  test('given dynamics set and no saved dynamic with their values then Save and run saves them unnamed and runs with that dynamic', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith({
+      countryId: 'us',
+      label: null,
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+    });
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(V2_DYNAMIC_ID);
+    // Trying again after a failed run saves to it rather than another.
+    expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new');
+  });
+
+  test('given a name for the dynamics then Save and run saves them under it', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    setDraftSavedDynamic({ label: 'Short-run' });
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith(expect.objectContaining({ label: 'Short-run' }));
+  });
+
+  test('given a saved dynamic with the same values then Save and run uses it and saves none', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMineDynamics.mockResolvedValue([
+      savedDynamic({
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      }),
+    ]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+  });
+
+  test('given every dynamic parameter at current law then Save and run saves no dynamic and runs with none', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, 0);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(mockRun.mock.calls[0][5].dynamicId).toBeUndefined();
+  });
+
+  test('given a chosen saved dynamic with a changed value then Save and run saves the change to it', async () => {
+    // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
+    const user = userEvent.setup();
+    mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
+    mockUpdateDynamic.mockResolvedValue(
+      savedDynamic({
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      })
+    );
+    setDraftSavedDynamic({ id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' }, [
+      { ...US_INCOME_ELASTICITY_SET, value: -0.05 },
+    ]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+      label: 'Short-run elasticities',
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+    });
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+  });
+
+  test('given the dynamic cannot be saved then nothing runs and the bar says so', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCreateDynamic.mockRejectedValue(new Error('Service unavailable'));
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
   test('given the dynamics category is still loading then the draft can be neither saved nor run', () => {
