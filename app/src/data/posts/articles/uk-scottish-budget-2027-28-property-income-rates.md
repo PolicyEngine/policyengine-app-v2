@@ -1,4 +1,4 @@
-From April 2027 the Scottish Parliament can set its own income tax rates on property income, such as profit from letting a home ([Finance Act 2026, section 8](https://www.legislation.gov.uk/ukpga/2026/11/section/8)). In the [Scottish Budget on 3 December 2026](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/), the Scottish Government proposed property income rates six percentage points above the main Scottish rates in every band: 25%, 26%, 27%, 48%, 51% and 54%. The Scottish Parliament sets the rates when it passes the Scottish rate resolution for 2027-28. The rest of the UK charges 24%, 44% and 49% on property income from April 2027, four points above its main rates, as our [Autumn Budget 2026 post](https://www.policyengine.org/uk/research/uk-autumn-budget-2026-property-income-tax) sets out.
+From April 2027 the Scottish Parliament can set its own income tax rates on property income, such as profit from letting a home ([Finance Act 2026, section 8](https://www.legislation.gov.uk/ukpga/2026/11/section/8)). In the [Scottish Budget on 3 December 2026](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/), the Scottish Government proposed property income rates six percentage points above the main Scottish rates in every band: 25%, 26%, 27%, 48%, 51% and 54%. The Scottish Parliament sets the rates when it passes the Scottish rate resolution for 2027-28. For the rest of the UK, the UK Government has announced rates of 24%, 44% and 49% on property income from April 2027, four points above its main rates, as our [Autumn Budget 2026 post](https://www.policyengine.org/uk/research/uk-autumn-budget-2026-property-income-tax) sets out.
 
 Key results for 2027-28, from PolicyEngine's household calculations:
 
@@ -25,7 +25,7 @@ Property income sits on top of a taxpayer's earnings and pensions, so their othe
   "series": [
     {"key": "main", "name": "Scotland, main rates", "color": "tertiary"},
     {"key": "budget", "name": "Scotland, proposed property rates", "color": "primary"},
-    {"key": "ruk", "name": "Rest of the UK, property rates", "color": "quinary"}
+    {"key": "ruk", "name": "Rest of the UK, announced property rates", "color": "quinary"}
   ],
   "data": [
     {"band": "To £16,676", "main": 19, "budget": 25, "ruk": 24},
@@ -51,7 +51,7 @@ We compare the same person in Scotland and in England in 2027-28: a single adult
 {
   "type": "bar",
   "title": "Figure 2: Income tax on rental profit for example landlords, 2027-28",
-  "subtitle": "£ a year. Single adults; rental profit after expenses, with no finance costs.",
+  "subtitle": "£ a year. Single adults; rental profit after expenses, with no finance costs. England at the UK Government's announced property rates.",
   "xKey": "example",
   "orientation": "horizontal",
   "valueLabels": false,
@@ -119,5 +119,5 @@ The figures are PolicyEngine UK household calculations with policyengine-uk 2.17
 
 - **Landlords.** Each is a constructed single adult, not a survey household. Employees are aged 45; the retired landlord is aged 70 on the full new State Pension of £13,036 a year. Rental profit is after allowable expenses, with no mortgage interest or other finance costs.
 - **Scotland.** The band limits are those of [Table 2.01](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/). The model has no parameter for Scottish property rates, so we add 6% of taxable property income to the tax charged at the main Scottish rates. The rise is the same in every band, so this equals charging 25% to 54% band by band.
-- **England.** The same person on the rest-of-UK schedule, with property rates of 24%, 44% and 49% from April 2027.
+- **England.** The same person on the rest-of-UK schedule, at the property rates the UK Government has announced for April 2027: 24%, 44% and 49%.
 - **Static.** Landlords keep the same property and the same rents with and without the proposed rates.
