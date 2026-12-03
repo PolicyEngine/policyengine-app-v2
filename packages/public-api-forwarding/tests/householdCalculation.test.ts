@@ -1336,7 +1336,8 @@ describe("calculateHousehold", () => {
       // When
       const failure = await failureOf(
         api.calculator.calculateHousehold(US_REFORM_REQUEST, {
-          timeLimitMilliseconds: 2_000,
+          // The first read comes 1 second after the submission is accepted.
+          timeLimitMilliseconds: 1_000,
         }),
       );
 
