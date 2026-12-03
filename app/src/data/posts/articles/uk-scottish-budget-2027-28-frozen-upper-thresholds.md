@@ -10,7 +10,7 @@ Key results for 2027-28, from PolicyEngine's household calculations:
 
 ## What the freeze adds to a tax bill
 
-The Scottish Government's [ready reckoners](https://www.gov.scot/publications/scottish-budget-2027-2028-scottish-tax-ready-reckoners/pages/3/) put inflationary uprating at 3.5%, the September 2026 Consumer Prices Index rate, and say that it would raise the higher rate threshold by £1,084, to £44,746. We compare the Budget's schedule with one that raises all three upper thresholds in that proportion: the higher rate threshold to £44,746, the advanced to £77,177 and the top to £129,503. The last two figures are our derivation.
+The Scottish Government's [ready reckoners](https://www.gov.scot/publications/scottish-budget-2027-2028-scottish-tax-ready-reckoners/pages/3/) put inflationary uprating at 3.5%, the September 2026 Consumer Prices Index rate, and say that it would raise the higher rate threshold by £1,084, which gives £44,746. We compare the Budget's schedule with one that raises all three upper thresholds in that proportion: the higher rate threshold to £44,746, the advanced to £77,177 and the top to £129,503. The last two figures are our derivation.
 
 The freeze adds tax in three steps (Figure 1):
 
