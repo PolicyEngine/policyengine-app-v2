@@ -61,6 +61,12 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', `/v2/households/${SAVED_RECORD_ID}`, 'stored household'],
   ['POST', '/v2/household-calculations', 'household calculation submission'],
   ['GET', `/v2/household-calculations/${SAVED_RECORD_ID}`, 'household calculation'],
+  [
+    'POST',
+    `/v2/reports/${SAVED_RECORD_ID}/runs/${SAVED_RECORD_ID}/household-calculations`,
+    'household report run calculations',
+  ],
+  ['GET', `/v2/household-run-calculations/${SAVED_RECORD_ID}`, 'household report run calculation'],
   ['GET', '/v2/admin/users', 'admin users'],
   ['GET', `/v2/admin/users/${SAVED_RECORD_ID}`, 'admin user'],
   ['PATCH', `/v2/admin/users/${SAVED_RECORD_ID}`, 'admin user'],
