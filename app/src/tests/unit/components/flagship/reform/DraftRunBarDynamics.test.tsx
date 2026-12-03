@@ -16,6 +16,7 @@ import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDyna
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   loadedUsModelAssumptions,
+  loadingModelAssumptions,
   US_INCOME_ELASTICITY_SET,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -26,9 +27,12 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
+/** The dynamics category: loaded unless a test says otherwise. */
+const mockModelAssumptions = vi.hoisted(() => ({ loading: false }));
 vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
-  useV3ModelAssumptions: () => loadedUsModelAssumptions(),
+  useV3ModelAssumptions: () =>
+    mockModelAssumptions.loading ? loadingModelAssumptions() : loadedUsModelAssumptions(),
 }));
 
 /** The comparison's parameters are in, as the seeded metadata holds them. */
@@ -102,6 +106,7 @@ function renderRunBar() {
 describe('DraftRunBar with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockModelAssumptions.loading = false;
     localStorage.clear();
     clearDraftReform();
     seedDeductionMetadata();
@@ -160,5 +165,18 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
       label: PLAN_WITH_DYNAMIC.label,
       parameters: [PLAN_WITH_DYNAMIC.parameters[0]],
     });
+  });
+
+  test('given the dynamics category is still loading then the draft can be neither saved nor run', () => {
+    // Given: a draft kept from before the switch may hold a dynamic
+    // parameter among its changes, which a saved reform must not keep.
+    mockModelAssumptions.loading = true;
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
   });
 });

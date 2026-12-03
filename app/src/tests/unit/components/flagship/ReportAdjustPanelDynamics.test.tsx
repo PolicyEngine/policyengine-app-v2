@@ -7,6 +7,7 @@ import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
   loadedUsModelAssumptions,
+  loadingModelAssumptions,
   US_INCOME_ELASTICITY_NAME,
   US_INCOME_ELASTICITY_SET,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
@@ -17,9 +18,12 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
+/** The dynamics category: loaded unless a test says otherwise. */
+const mockModelAssumptions = vi.hoisted(() => ({ loading: false }));
 vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
-  useV3ModelAssumptions: () => loadedUsModelAssumptions(),
+  useV3ModelAssumptions: () =>
+    mockModelAssumptions.loading ? loadingModelAssumptions() : loadedUsModelAssumptions(),
 }));
 
 const mockRun = vi.fn();
@@ -70,6 +74,7 @@ async function renderPanel(provisions: RunReportProvision[]) {
 describe('ReportAdjustPanel with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockModelAssumptions.loading = false;
     clearDraftReform();
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
@@ -123,5 +128,17 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(draft?.dynamics).toEqual([
       expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
     ]);
+  });
+
+  test("given the dynamics category is still loading then the report's changes can be neither edited nor taken to Build", async () => {
+    // Given: which of the report's changes are dynamic is not known yet.
+    mockModelAssumptions.loading = true;
+
+    // When
+    await renderPanel([CTC_PROVISION, US_INCOME_ELASTICITY_SET]);
+
+    // Then: no value to change, so nothing to recompute, and nothing to take.
+    expect(screen.queryAllByLabelText(/^new value for/i)).toEqual([]);
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
 });

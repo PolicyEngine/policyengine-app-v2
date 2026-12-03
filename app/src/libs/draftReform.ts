@@ -952,7 +952,10 @@ function draftWithDynamicsSeparated(
  * holds them as changes, which the policy editor and a saved reform no
  * longer take. Drafts without any are left as they are.
  */
-export function separateDraftDynamics(isDynamic: (path: string) => boolean): void {
+export function separateDraftDynamics(
+  isDynamic: (path: string) => boolean,
+  _countryId?: string
+): void {
   let keys: string[];
   try {
     keys = storedDraftKeys();

@@ -1,6 +1,9 @@
 import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { buildModelAssumptionCatalog } from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  buildModelAssumptionCatalog,
+  EMPTY_MODEL_ASSUMPTION_CATALOG,
+} from '@/libs/flagship/modelAssumptionCatalog';
 import {
   US_DYNAMIC_PARAMETERS_RESULT,
   US_INCOME_ELASTICITY,
@@ -13,6 +16,16 @@ export function loadedUsModelAssumptions(): V3ModelAssumptions {
     message: null,
     retry: () => undefined,
     catalog: buildModelAssumptionCatalog(modelAssumptionsFromResult(US_DYNAMIC_PARAMETERS_RESULT)),
+  };
+}
+
+/** The dynamics category while it loads, on the v2 routes: nothing is known to be dynamic yet. */
+export function loadingModelAssumptions(): V3ModelAssumptions {
+  return {
+    status: 'loading',
+    message: null,
+    retry: () => undefined,
+    catalog: EMPTY_MODEL_ASSUMPTION_CATALOG,
   };
 }
 

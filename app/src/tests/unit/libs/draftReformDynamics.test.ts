@@ -83,7 +83,7 @@ describe('separateDraftDynamics', () => {
     );
 
     // When
-    separateDraftDynamics(isTestDynamicParameter);
+    separateDraftDynamics(isTestDynamicParameter, 'us');
 
     // Then
     const draft = getDraftReform();
@@ -91,7 +91,7 @@ describe('separateDraftDynamics', () => {
     expect(draft?.dynamics).toEqual([INCOME_ELASTICITY_PROVISION]);
   });
 
-  test("given another country's draft set aside then its dynamic parameters move too", () => {
+  test("given another country's draft set aside then it is left for that country's category", () => {
     // Given
     startDraftReform('us', 'manual');
     localStorage.setItem(
@@ -99,13 +99,16 @@ describe('separateDraftDynamics', () => {
       storedDraft('uk', [UK_PERSONAL_ALLOWANCE_PROVISION, UK_INCOME_ELASTICITY_PROVISION])
     );
 
-    // When
-    separateDraftDynamics(isTestDynamicParameter);
+    // When: the US category decides for US drafts only.
+    separateDraftDynamics(isTestDynamicParameter, 'us');
 
     // Then
     const ukDraft = resumeDraftFor('uk');
-    expect(ukDraft?.provisions).toEqual([UK_PERSONAL_ALLOWANCE_PROVISION]);
-    expect(ukDraft?.dynamics).toEqual([UK_INCOME_ELASTICITY_PROVISION]);
+    expect(ukDraft?.provisions).toEqual([
+      UK_PERSONAL_ALLOWANCE_PROVISION,
+      UK_INCOME_ELASTICITY_PROVISION,
+    ]);
+    expect(ukDraft?.dynamics ?? []).toEqual([]);
   });
 
   test('given a dynamic parameter already in the dynamics then the moved value replaces it', () => {
@@ -120,7 +123,7 @@ describe('separateDraftDynamics', () => {
     );
 
     // When
-    separateDraftDynamics(isTestDynamicParameter);
+    separateDraftDynamics(isTestDynamicParameter, 'us');
 
     // Then
     expect(getDraftReform()?.dynamics).toEqual([{ ...INCOME_ELASTICITY_PROVISION, value: -0.2 }]);
