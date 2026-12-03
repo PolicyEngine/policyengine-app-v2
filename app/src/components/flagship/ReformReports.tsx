@@ -103,6 +103,7 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
           ? String(v2ReportYear(v2Report))
           : undefined,
       ranModel: done ? (v2ReportAtRun?.run?.policyengine_version ?? null) : null,
+      kind: v2Report?.kind,
       finishedAt: done ? (v2ReportAtRun?.run?.completed_at ?? null) : null,
       baselineSimulationId: undefined,
       // Current law runs no policy; any other baseline is a reform's.
@@ -117,6 +118,7 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     status: v1Report?.status,
     year: v1Report?.year,
     ranModel: done ? modelVersionOf(v1Report?.output) : null,
+    kind: undefined,
     finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
     baselineSimulationId: v1Report?.simulation_1_id,
     baselineRanReform: undefined,
@@ -286,6 +288,9 @@ function ReportRow({
   // catalog's version is.
   const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;
+  // Re-run starts an economy report; a household report is re-run on its
+  // own page (D2 · 5), so its row offers none.
+  const rerun = standing.kind === 'household' ? undefined : onRerun;
   const finished = standing.finishedAt;
   return (
     <div
@@ -330,7 +335,7 @@ function ReportRow({
         <ReportStatus status={standing.status} />
       </span>
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        {onRerun && upToDate && (
+        {rerun && upToDate && (
           <span
             title={`Ran on model ${ranModel}, the current one`}
             style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
@@ -338,8 +343,8 @@ function ReportRow({
             Up to date
           </span>
         )}
-        {onRerun && !upToDate && (
-          <Button size="sm" variant="ghost" onClick={onRerun} disabled={rerunning}>
+        {rerun && !upToDate && (
+          <Button size="sm" variant="ghost" onClick={rerun} disabled={rerunning}>
             <IconRefresh size={14} />
             Re-run
           </Button>
