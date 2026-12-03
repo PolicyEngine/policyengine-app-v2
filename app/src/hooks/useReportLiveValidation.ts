@@ -15,10 +15,19 @@ export interface ReportChangesState {
   provisions: Pick<RunReportProvision, 'path'>[] | undefined;
 }
 
-/** Stub: the pages' current rule. */
+/**
+ * The paths a report's reform changes, for its validation checks: none for
+ * a reform that runs current law; undefined while they are unknown (the
+ * report or its reform simulation not read yet, or the reform policy and
+ * the parameters its changes are described with still loading); null when
+ * they cannot be read.
+ */
 export function reportChangedPaths(state: ReportChangesState): string[] | null | undefined {
-  if (!state.reformPolicyId || state.runsCurrentLaw) {
-    return (state.provisions ?? []).map((provision) => provision.path);
+  if (state.runsCurrentLaw) {
+    return [];
+  }
+  if (!state.reformPolicyId) {
+    return undefined;
   }
   if (state.failed) {
     return null;
@@ -35,12 +44,12 @@ const UNSETTLED: LiveValidation = { calibration: undefined, programs: undefined 
  * validation panel shows them and the validation pin keeps them.
  *
  * The changes come from the reform policy, so they can arrive after the
- * report. `changedPaths` is undefined until they are known: both checks
- * then wait, as for an unknown country, so neither answers for no changes
- * (an answer the pin would keep, and one each check would hold until the
- * real paths' answer replaced it). When the changes cannot be read
- * (`null`), the panel shows the checks for none, but `live` never settles,
- * so nothing is pinned.
+ * report (`reportChangedPaths`). `changedPaths` is undefined until they
+ * are known: both checks then wait, as for an unknown country, so neither
+ * answers for no changes, an answer the pin would keep. When the changes
+ * cannot be read (`null`), the panel shows the checks for none, but `live`
+ * never settles, so nothing is pinned. Each check answers only for the
+ * inputs it was asked with, so none of these answers outlives its inputs.
  */
 export function useReportLiveValidation(
   changedPaths: string[] | null | undefined,

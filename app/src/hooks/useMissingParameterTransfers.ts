@@ -122,8 +122,9 @@ export function useSavedReportTransfer() {
         readV1Policy(queryClient, policyCountryId, policyId);
       try {
         // Until the category loads, which of the policy's parameters are
-        // dynamic is unknown: running them all as policy would fail.
-        if (modelAssumptions.status !== 'ready') {
+        // dynamic is unknown: running them all as policy would fail. A
+        // category that failed to load separates nothing, as for other runs.
+        if (modelAssumptions.status === 'loading') {
           throw new TransferError(REPORT_TRANSFER_FAILED);
         }
         // The saved reform it is compared with, which names the comparison;

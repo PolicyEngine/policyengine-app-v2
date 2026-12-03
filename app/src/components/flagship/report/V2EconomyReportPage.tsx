@@ -34,7 +34,7 @@ import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
-import { useReportLiveValidation } from '@/hooks/useReportLiveValidation';
+import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
@@ -300,16 +300,13 @@ export default function V2EconomyReportPage({
 
   // The checks run on the changes once they are known; the pin keeps
   // nothing while they load, or when they cannot be read.
-  const changesUnreadable =
-    !!reformPolicyId &&
-    reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
-    (reformPolicyFailed || reportParameters.status === 'error');
   const { trackRecord, calibration, live } = useReportLiveValidation(
-    provisionsLoading
-      ? undefined
-      : changesUnreadable
-        ? null
-        : provisions.map((provision) => provision.path),
+    reportChangedPaths({
+      reformPolicyId,
+      runsCurrentLaw: reformPolicyId === V2_CURRENT_LAW_POLICY_ID,
+      failed: reformPolicyFailed || reportParameters.status === 'error',
+      provisions: reformPolicy && reportParameters.status === 'ready' ? provisions : undefined,
+    }),
     region,
     countryId
   );

@@ -36,7 +36,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
-import { useReportLiveValidation } from '@/hooks/useReportLiveValidation';
+import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
@@ -369,13 +369,13 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   });
   // The checks run on the changes once they are known; the pin keeps
   // nothing while they load, or when they cannot be read.
-  const changesUnreadable = !!reformPolicyId && (reformPolicyFailed || metadata.status === 'error');
   const { trackRecord, calibration, live } = useReportLiveValidation(
-    provisionsLoading
-      ? undefined
-      : changesUnreadable
-        ? null
-        : provisions.map((provision) => provision.path),
+    reportChangedPaths({
+      reformPolicyId,
+      runsCurrentLaw: false,
+      failed: reformPolicyFailed || metadata.status === 'error',
+      provisions: reformPolicy && metadata.status === 'ready' ? provisions : undefined,
+    }),
     region,
     report?.countryId
   );

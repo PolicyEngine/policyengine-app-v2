@@ -19,8 +19,9 @@ export const WORKSPACE_READING_WIDTH = 760;
 
 /**
  * Shared layout for the working sections (Ask, Build, Reforms): the
- * content in a centered column, or across the whole content area. The draft reform is Build's own page,
- * not a panel here — elsewhere the top bar links back to it.
+ * content in a centered column, or across the whole content area. The
+ * draft reform is Build's own page, not a panel here — elsewhere the top
+ * bar links back to it.
  */
 export default function WorkspaceLayout({
   children,
