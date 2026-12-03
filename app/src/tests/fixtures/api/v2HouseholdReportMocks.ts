@@ -107,6 +107,8 @@ export function householdReportItem(
             : null,
         }
       : null,
+    // Each side's run calculated every variable; a report with no run has none.
+    calculated_variables: status === 'not_run' ? null : { baseline: null, reform: null },
   };
 }
 

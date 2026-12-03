@@ -15,8 +15,8 @@ import { pollUntilFinished } from '@/api/v2Polling';
  * API v2 keeps one per side of the run, so a request with the same
  * variables and axes finds the one already stored, or joins the one under
  * way, and a calculation that failed is started again. It runs only for a
- * run on the current versions: an older run answers 409, and the report
- * must be re-run first.
+ * run that hasn't failed, on the current versions: a failed or older run
+ * answers 409, and the report must be re-run first.
  */
 
 type Schemas = components['schemas'];

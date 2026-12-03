@@ -572,7 +572,7 @@ export interface paths {
     put?: never;
     /**
      * Create an economy report, a household report or a budget window
-     * @description Checks that the country has economy reports and stores each named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the report, its two simulations and their runs on its default worker's PolicyEngine.py version, and start the run. With data_source local_area_dataset, an economy report calculates on the dataset the catalog version gives local areas, and its result also has each constituency's and local authority's impact and the codes of those withheld; the simulation service takes it for uk and its four nations only, on a release that gives local areas a dataset of their own, and the Public API answers its refusal with 422. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report's two simulation runs that has none, or whose newest one failed, and joins one under way. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and creates nothing. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. label and description are optional and stored nowhere: a report's name and description are each user's saved report's (/v2/user-reports). Answers the report as stored, with the run the simulation service named: its new pending run, or, once the simulation service finds reports and runs by key, the existing run the request joined, which needn't be the newest. Read it again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger initial), or each year's report run of a budget window's run; without one, nothing is recorded. A created report that cannot be read back answers 502 with its report_id and run_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
+     * @description Checks that the country has economy reports and stores each named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the report, its two simulations and their runs on its default worker's PolicyEngine.py version, and start the run. With data_source local_area_dataset, an economy report calculates on the dataset the catalog version gives local areas, and its result also has each constituency's and local authority's impact and the codes of those withheld; the simulation service takes it for uk and its four nations only, on a release that gives local areas a dataset of their own, and the Public API answers its refusal with 422. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report's two simulation runs that has none, or whose newest one failed, and joins one under way. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and creates nothing. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A household report may list the variables its runs calculate (variables), each checked last against the running catalog version; without a list, its runs calculate every variable. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. label and description are optional and stored nowhere: a report's name and description are each user's saved report's (/v2/user-reports). Answers the report as stored, with the run the simulation service named: its new pending run, or, once the simulation service finds reports and runs by key, the existing run the request joined, which needn't be the newest. Read it again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger initial), or each year's report run of a budget window's run; without one, nothing is recorded. A created report that cannot be read back answers 502 with its report_id and run_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
      */
     post: operations['create_report_v2_reports_post'];
     delete?: never;
@@ -590,7 +590,7 @@ export interface paths {
     };
     /**
      * Read a report
-     * @description Returns the report as the requesting user sees it: its run named by run_id (404 when it is not one of the report's runs); without run_id, the run of the user's newest request for one, else its newest succeeded run that wasn't forced, else its newest run that wasn't forced, on whatever versions (a forced run is never the default, and a newer run someone else started is listed by GET /v2/reports/{report_id}/runs, not shown in its place); the versions the Public API runs now; and, once that run has succeeded, its result. Its label and description are the requesting user's saved report's name and description, null without a user credential or a saved report. An economy report's run is one report run and its result today's economy result; its cliffs say how far the cliff calculations of the run's two simulation runs have got, whatever the run's status, and the result's cliff_impact holds them once both have succeeded. A household report's result is each simulation's calculated household, as /v2/household-calculations answers one, and a failed run gives each side's error. A budget window's run is a budget-window run with a report run per year, and its result today's budget-window format: each year's budget figures and their totals. A report with no run, such as one migrated from v1, answers its definition with no result; reading starts no run.
+     * @description Returns the report as the requesting user sees it: its run named by run_id (404 when it is not one of the report's runs); without run_id, the run of the user's newest request for one, else its newest succeeded run that wasn't forced, else its newest run that wasn't forced, on whatever versions (a forced run is never the default, and a newer run someone else started is listed by GET /v2/reports/{report_id}/runs, not shown in its place); the versions the Public API runs now; and, once that run has succeeded, its result. Its label and description are the requesting user's saved report's name and description, null without a user credential or a saved report. An economy report's run is one report run and its result today's economy result; its cliffs say how far the cliff calculations of the run's two simulation runs have got, whatever the run's status, and the result's cliff_impact holds them once both have succeeded. A household report's result is each simulation's calculated household, as /v2/household-calculations answers one, and a failed run gives each side's error, and calculated_variables names the variables each side's run calculates, whatever its status (a side is null when it calculates every variable); request others with POST /v2/reports/{report_id}/runs/{run_id}/household-calculations. A budget window's run is a budget-window run with a report run per year, and its result today's budget-window format: each year's budget figures and their totals. With year, a budget window answers that year as an economy report (kind economy): the window's definition with that year, the year's report run of the window run read (by run_id, else as without year), its cliffs, and once that run has succeeded, the year's full economy result. A year outside the window answers 404, and year on a report that isn't a budget window 422. A report with no run, such as one migrated from v1, answers its definition with no result; reading starts no run.
      */
     get: operations['get_report_v2_reports__report_id__get'];
     put?: never;
@@ -616,7 +616,7 @@ export interface paths {
     put?: never;
     /**
      * Run a report again
-     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on its default worker's PolicyEngine.py version, and start it, or join the run already pending, running or succeeded on those versions, once the simulation service finds runs by key. Every earlier run is kept. Only an admin user may send force (401 without a user credential, 403 below admin, before anything is asked). Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report run's simulation runs that has none, or whose newest one failed, and the answer's cliffs says how far they have got. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and starts no run. A household report or budget window asking for cliffs answers 422 before anything is asked. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, with the run the simulation service named (a budget window's budget-window run), which needn't be its newest. A simulation service that refuses because a run is pending or running answers 409 naming that run. Read the report again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger manual), or each year's report run of a budget window's run; without one, nothing is recorded.
+     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on its default worker's PolicyEngine.py version, and start it, or join the run already pending, running or succeeded on those versions, once the simulation service finds runs by key. Every earlier run is kept. Only an admin user may send force (401 without a user credential, 403 below admin, before anything is asked). Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. A household report's re-run may list the variables its new runs calculate (variables), checked as a new household report's are; any other report listing variables answers 422 before anything is asked. A run the re-run joins keeps the variables it was created with, which the report read's calculated_variables names; request others with POST /v2/reports/{report_id}/runs/{run_id}/household-calculations. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report run's simulation runs that has none, or whose newest one failed, and the answer's cliffs says how far they have got. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and starts no run. A household report or budget window asking for cliffs answers 422 before anything is asked. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, with the run the simulation service named (a budget window's budget-window run), which needn't be its newest. A simulation service that refuses because a run is pending or running answers 409 naming that run. Read the report again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger manual), or each year's report run of a budget window's run; without one, nothing is recorded.
      */
     post: operations['rerun_report_v2_reports__report_id__runs_post'];
     delete?: never;
@@ -1078,10 +1078,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Find or start an extra calculation of each side of a household report's run
-     * @description For each side of the run, answers the stored extra calculation with these variables and axes that hasn't failed, or starts one. Only for a household report's run on the current versions (409 otherwise, naming a re-run). Added to the app's copy by hand from D2 · 3c's design until its document exists.
+     * Request extra calculations of a household report's run
+     * @description Calculates more of each side of a household report's run than the run did: the variables listed, for the side's stored household as entered, or varied along axes, under the side's policy, dynamic and year, on the run's versions. Checks that the report is a household report of the country, that the run is one of its own and hasn't failed (a failed run answers 409: run the report again first), and that each variable is a variable of the running catalog version, then has the simulation service find, for each side, the calculation of the same variables and axes that hasn't failed, or create and start one. A pending, running or succeeded run may be calculated; one on other versions than the simulation service's default worker's answers 409. Answers 201 with each side's calculation, found or created (reform null for a report of the baseline alone); read each with GET /v2/household-run-calculations/{id} until it has succeeded or failed. No user credential is needed, and nothing is recorded for a user.
      */
-    post: operations['request_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post'];
+    post: operations['create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1096,8 +1096,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read an extra calculation of a household run, and its result
-     * @description Added to the app's copy by hand from D2 · 3c's design until its document exists.
+     * Read an extra calculation of a household report's run
+     * @description Reads one extra calculation of a side of a household report's run, for following it until it finishes: its status, the variables and axes it calculates, the calculated household once it has succeeded and the error message once it has failed. A calculation of another country's run is not found. Never calls the simulation service.
      */
     get: operations['get_household_run_calculation_v2_household_run_calculations__calculation_id__get'];
     put?: never;
@@ -2525,17 +2525,14 @@ export interface components {
       household_id: string;
       baseline: components['schemas']['HouseholdPolicyChoice'];
       reform?: components['schemas']['HouseholdPolicyChoice'] | null;
+      /** Variables */
+      variables?: string[] | null;
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
        * @enum {string}
        */
       country_id: 'us' | 'uk';
-      /**
-       * Variables
-       * @description The variables each side calculates for the household as entered; null or omitted calculates every variable. A run records them, and a request joining a run reads what that run holds.
-       */
-      variables?: string[] | null;
     };
     /**
      * HouseholdReportFailureItem
@@ -2556,7 +2553,9 @@ export interface components {
      *
      *     ``result`` holds the calculated households once the run read has
      *     succeeded, and ``failure`` each side's error once it has failed; each is
-     *     null otherwise.
+     *     null otherwise. ``calculated_variables`` names the variables each side's
+     *     run calculates, whatever its status, and is null for a report with no
+     *     run.
      */
     HouseholdReportItem: {
       /**
@@ -2604,8 +2603,7 @@ export interface components {
       run: components['schemas']['ReportRunItem'] | null;
       result: components['schemas']['HouseholdReportResultItem'] | null;
       failure: components['schemas']['HouseholdReportFailureItem'] | null;
-      /** @description What each side of the run read calculated; null for a report with no run. */
-      calculated_variables?: components['schemas']['HouseholdReportCalculatedVariables'] | null;
+      calculated_variables: components['schemas']['CalculatedVariablesItem'] | null;
     };
     /**
      * HouseholdReportResultItem
@@ -4484,6 +4482,16 @@ export interface components {
      *     is ``succeeded``, and null otherwise. ``cliffs`` says how far their cliff
      *     calculations have got, whatever the run's status, and is null for a
      *     report with no run.
+     *
+     *     A read with ``year`` answers one year of a budget window as this item:
+     *     ``id`` and the definition are the window's, with that ``year``, and
+     *     ``run`` is that year's report run of the budget-window run read (the one
+     *     ``run_id`` names, else the one a read without ``year`` reads), so
+     *     ``run.id`` is never a budget-window run's ID. ``cliffs`` are that year's
+     *     simulation runs': a budget window never starts cliff calculations, so
+     *     each side is ``not_calculated`` unless a single-year report sharing those
+     *     simulation runs started them. ``status`` is ``not_run`` only when the
+     *     window has no run.
      */
     ReportItem: {
       /**
@@ -4690,7 +4698,11 @@ export interface components {
      *     economy report has cliffs: a household report or budget window asking
      *     for them is refused with 422. A simulation service that doesn't
      *     calculate cliffs per simulation run refuses ``include_cliffs: true`` with
-     *     422 and starts no run.
+     *     422 and starts no run. ``variables`` lists the variables a household
+     *     report's new runs calculate, as a new household report lists them: 1 to
+     *     10,000 distinct names of 1 to 255 characters, each a variable of the
+     *     running catalog version. Null, or omitted, calculates every variable.
+     *     Any other report listing variables is refused with 422.
      */
     ReportRerunRequest: {
       /**
@@ -4703,6 +4715,8 @@ export interface components {
        * @default false
        */
       include_cliffs: boolean;
+      /** Variables */
+      variables?: string[] | null;
     };
     /**
      * ReportRunItem
@@ -6247,18 +6261,112 @@ export interface components {
       run_id: string;
     };
     /**
-     * HouseholdRunCalculationRequest
-     * @description An extra calculation of each side of a household report's run: the variables to calculate, for the household as entered (no axes) or across axes.
+     * CalculatedVariablesItem
+     * @description The variables each side's simulation run calculates, sorted.
+     *
+     *     A side is null when its run calculates every variable: one created before
+     *     a household report could list variables, or by a request that listed
+     *     none. ``reform`` is also null for a report of the baseline alone. A view
+     *     that reads a variable a side doesn't list asks for it as an extra
+     *     calculation of the run
+     *     (``POST /v2/reports/{report_id}/runs/{run_id}/household-calculations``).
      */
-    HouseholdRunCalculationRequest: {
+    CalculatedVariablesItem: {
+      /** Baseline */
+      baseline: string[] | null;
+      /** Reform */
+      reform: string[] | null;
+    };
+    /**
+     * HouseholdRunCalculationResult
+     * @description Result holding one extra calculation in ``item``.
+     */
+    HouseholdRunCalculationResult: {
+      item: components['schemas']['HouseholdRunCalculationItem'];
+    };
+    /**
+     * HouseholdRunCalculationsCreatedResponse
+     * @description Success response holding each side's extra calculation.
+     */
+    HouseholdRunCalculationsCreatedResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationsCreatedResult'];
+    };
+    /**
+     * HouseholdRunCalculationsCreatedResult
+     * @description Each side's extra calculation of a household report's run.
+     *
+     *     ``reform`` is null for a report of the baseline alone. A report comparing
+     *     a policy with itself names one calculation on both sides.
+     */
+    HouseholdRunCalculationsCreatedResult: {
+      baseline: components['schemas']['HouseholdRunCalculationItem'];
+      reform: components['schemas']['HouseholdRunCalculationItem'] | null;
+    };
+    /**
+     * HouseholdRunCalculationsRequest
+     * @description The variables to calculate on each side of a household report's run.
+     *
+     *     ``variables`` lists 1 to 10,000 distinct names of 1 to 255 characters,
+     *     each a variable of the running catalog version. ``axes`` varies the
+     *     stored household's inputs across points, as ``/v2/household-calculations``
+     *     takes axes for a stored household: the axes of one group vary together,
+     *     so they share one point count, and the groups form a grid of at most
+     *     10,000 points. Without ``axes``, or with null, the household is
+     *     calculated as stored. No other field is accepted.
+     */
+    HouseholdRunCalculationsRequest: {
       /** Variables */
       variables: string[];
       /** Axes */
       axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
     };
     /**
+     * HouseholdRunCalculationsUnreadableResponse
+     * @description The 502 answer when the calculations exist but can't be read back.
+     *
+     *     The caller reads each with ``GET
+     *     /v2/household-run-calculations/{id}`` rather than requesting them again.
+     *     ``reform_calculation_id`` is null for a report of the baseline alone.
+     */
+    HouseholdRunCalculationsUnreadableResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Baseline Calculation Id
+       * Format: uuid
+       */
+      baseline_calculation_id: string;
+      /** Reform Calculation Id */
+      reform_calculation_id: string | null;
+    };
+    /**
      * HouseholdRunCalculationItem
-     * @description One stored extra calculation of one side of a household report's run, with its result once it succeeds.
+     * @description One extra calculation of a side of a household report's run.
+     *
+     *     It calculates ``variables`` (sorted, distinct names) for the side's
+     *     stored household, policy, dynamic and year, on its run's versions:
+     *     for the household as entered when ``axes`` is null, or varied along
+     *     ``axes``, as ``/v2/household-calculations`` takes them. Read it again
+     *     until ``status`` is ``succeeded`` or ``failed``. ``result`` is the
+     *     calculated household once it has succeeded, with one value per period
+     *     for each listed variable, or one list per period when varied along
+     *     axes, and null otherwise; ``error_message`` says why it failed, as
+     *     ``code: message``, and is null otherwise. ``completed_at`` is null until
+     *     it has finished.
      */
     HouseholdRunCalculationItem: {
       /**
@@ -6274,7 +6382,11 @@ export interface components {
       /** Variables */
       variables: string[];
       /** Axes */
-      axes: components['schemas']['HouseholdCalculationAxis'][][] | null;
+      axes:
+        | {
+            [key: string]: components['schemas']['JsonValue'];
+          }[][]
+        | null;
       result: components['schemas']['HouseholdCalculationOutputItem'] | null;
       /** Error Message */
       error_message: string | null;
@@ -6285,36 +6397,6 @@ export interface components {
       created_at: string;
       /** Completed At */
       completed_at: string | null;
-    };
-    /**
-     * HouseholdRunCalculationPairResult
-     * @description Each side's extra calculation; reform is null for a report of the baseline alone.
-     */
-    HouseholdRunCalculationPairResult: {
-      baseline: components['schemas']['HouseholdRunCalculationItem'];
-      reform: components['schemas']['HouseholdRunCalculationItem'] | null;
-    };
-    /**
-     * HouseholdRunCalculationPairResponse
-     * @description Success response holding each side's extra calculation.
-     */
-    HouseholdRunCalculationPairResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdRunCalculationPairResult'];
-    };
-    /**
-     * HouseholdRunCalculationDetailResult
-     * @description Result holding one extra calculation in item.
-     */
-    HouseholdRunCalculationDetailResult: {
-      item: components['schemas']['HouseholdRunCalculationItem'];
     };
     /**
      * HouseholdRunCalculationResponse
@@ -6329,17 +6411,7 @@ export interface components {
       status: 'ok';
       /** Message */
       message?: null;
-      result: components['schemas']['HouseholdRunCalculationDetailResult'];
-    };
-    /**
-     * HouseholdReportCalculatedVariables
-     * @description The variables each side of a household report's run calculated; a side's null means every variable. Added to the app's copy by hand from D2 · 3c's design until its document exists.
-     */
-    HouseholdReportCalculatedVariables: {
-      /** Baseline */
-      baseline: string[] | null;
-      /** Reform */
-      reform: string[] | null;
+      result: components['schemas']['HouseholdRunCalculationResult'];
     };
   };
   responses: never;
@@ -11051,7 +11123,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request body exceeds 16 KiB. */
+      /** @description The request body exceeds 1 MiB. */
       413: {
         headers: {
           [name: string]: unknown;
@@ -11060,7 +11132,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
+      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200, or a household report's empty list of variables, or one naming a variable twice); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); a household report lists variables the running catalog version does not have (code unknown_variables, which names them; checked after the dynamics); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -11068,6 +11140,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['V2MissingParametersErrorResponse']
+            | components['schemas']['V2UnknownVariablesErrorResponse']
             | components['schemas']['V2ErrorResponse'];
         };
       };
@@ -11150,7 +11223,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description No report has this ID in this country, or run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs). */
+      /** @description No report has this ID in this country, run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs), or year is not a year of the report's budget window. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11159,7 +11232,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema. */
+      /** @description The request does not match the schema, or it names a year of a report that isn't a budget window. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -11168,7 +11241,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The run read succeeded but its stored result cannot be read (for a household report, a simulation run's calculated household; for a budget window, a year has no succeeded run or no budget figures), or the operation could not be completed. */
+      /** @description The run read succeeded but its stored result cannot be read (for a household report, a simulation run's calculated household; for a budget window, a year has no succeeded run or no budget figures); for a read of one year of a budget window, the window run read has no run for that year; or the operation could not be completed. */
       500: {
         headers: {
           [name: string]: unknown;
@@ -11312,7 +11385,7 @@ export interface operations {
           'application/json': components['schemas']['ReportRerunConflictResponse'];
         };
       };
-      /** @description The request body exceeds 16 KiB. */
+      /** @description The request body exceeds 1 MiB. */
       413: {
         headers: {
           [name: string]: unknown;
@@ -11321,7 +11394,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; a household report or budget window asks for cliffs (include_cliffs), which only an economy report has; a simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true; the country has no economy reports, or no household calculations for a household report; a policy of the report's simulations sets parameters the running catalog version does not have (code missing_parameters, which names them), where a dynamic that does is the simulation service's 422 instead; or the simulation service cannot run the report as stored: its 422, or its 400 for a region, dataset or dynamic the report names that the current catalog version does not have, with its code and reason. */
+      /** @description The request does not match the schema (such as an empty list of variables, or one naming a variable twice); a household report or budget window asks for cliffs (include_cliffs), which only an economy report has; an economy report or budget window lists variables, which only a household report takes; a household report lists variables the running catalog version does not have (code unknown_variables, which names them); a simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true; the country has no economy reports, or no household calculations for a household report; a policy of the report's simulations sets parameters the running catalog version does not have (code missing_parameters, which names them), where a dynamic that does is the simulation service's 422 instead; or the simulation service cannot run the report as stored: its 422, or its 400 for a region, dataset or dynamic the report names that the current catalog version does not have, with its code and reason. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -11329,6 +11402,7 @@ export interface operations {
         content: {
           'application/json':
             | components['schemas']['V2MissingParametersErrorResponse']
+            | components['schemas']['V2UnknownVariablesErrorResponse']
             | components['schemas']['V2ErrorResponse'];
         };
       };
@@ -13592,7 +13666,7 @@ export interface operations {
       };
     };
   };
-  request_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post: {
+  create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post: {
     parameters: {
       query: {
         /** @description Supported PolicyEngine country ID */
@@ -13607,29 +13681,20 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['HouseholdRunCalculationRequest'];
+        'application/json': components['schemas']['HouseholdRunCalculationsRequest'];
       };
     };
     responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HouseholdRunCalculationPairResponse'];
-        };
-      };
       /** @description Successful Response */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['HouseholdRunCalculationPairResponse'];
+          'application/json': components['schemas']['HouseholdRunCalculationsCreatedResponse'];
         };
       };
-      /** @description The report or run does not exist in the country. */
+      /** @description No report has this ID in this country, or the report has no run of that ID. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -13638,7 +13703,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The run is on other versions than the current ones: re-run the report first. */
+      /** @description The run failed, or the simulation service will not calculate it now: the run calculated on other versions than its default worker's (report_run_not_current), or the stored report lacks a row its runs calculate on (rerun_not_supported). Run the report again, then request the calculations of its new run. Nothing was started. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13647,8 +13712,8 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The report is not a household report, or the request does not match the schema. */
-      422: {
+      /** @description The request body exceeds 1 MiB. */
+      413: {
         headers: {
           [name: string]: unknown;
         };
@@ -13656,7 +13721,29 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The simulation service is unavailable. */
+      /** @description The request does not match the schema (such as an empty list of variables, one naming a variable twice, or axes of one group with different point counts); the report is not a household report; the country has no household calculations; the list names variables the running catalog version does not have (code unknown_variables, which names them); or the simulation service cannot calculate the stored household or policies, with its code and reason. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2UnknownVariablesErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service may have created the calculations, but its answer does not say so: its answer was lost, a proxy answered in its place, it failed (500), or it answered in a shape or status API v1 does not expect. Request the same calculations again: an identical request finds those it created. Or it created them, but they cannot be read back: the answer names each, to read with GET /v2/household-run-calculations/{id}. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['HouseholdRunCalculationsUnreadableResponse'];
+        };
+      };
+      /** @description The simulation service is not configured or unavailable, and started nothing; or the v2 database is not configured or cannot be read. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -13690,7 +13777,7 @@ export interface operations {
           'application/json': components['schemas']['HouseholdRunCalculationResponse'];
         };
       };
-      /** @description The calculation does not exist in the country. */
+      /** @description No extra calculation of that ID is of one of the country's household runs. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -13701,6 +13788,24 @@ export interface operations {
       };
       /** @description The request does not match the schema. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A succeeded calculation's stored result cannot be read, or the read failed unexpectedly. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The v2 database is not configured or cannot be read. */
+      503: {
         headers: {
           [name: string]: unknown;
         };
