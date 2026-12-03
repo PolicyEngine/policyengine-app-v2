@@ -5,6 +5,7 @@ import {
   completeV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
+  V2HouseholdReportOutOfDateError,
   V2NotHouseholdReportError,
   waitForV2HouseholdReport,
 } from '@/api/v2HouseholdReports';
@@ -26,6 +27,7 @@ import {
   useReportRecordQuery,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
+import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs } from '@/libs/flagship/householdReport';
@@ -141,21 +143,56 @@ export default function SavedHouseholdReportPage({
 
   const report = useQuery({
     queryKey: ['v2-household-report', countryId, reportId, reportRunId] as const,
-    queryFn: async ({ signal }) => {
-      const read = await waitForV2HouseholdReport(countryId, reportId!, reportRunId, { signal });
-      // An older run may have calculated fewer variables than this page reads.
-      const variables = householdTabVariables(
-        countryId,
-        String(read.year ?? ''),
-        metadata as unknown as MetadataState
-      );
-      return completeV2HouseholdReport(read, variables, { signal });
-    },
+    queryFn: ({ signal }) =>
+      waitForV2HouseholdReport(countryId, reportId!, reportRunId, { signal }),
     enabled: linkResolved && !otherKind && !!reportId && !!reportRunId,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
   });
+  // The run read may have calculated fewer variables than this page reads
+  // (an older run): the rest are calculated for it, once the model's
+  // variables have loaded, so the list of what the page reads is whole.
+  const variablesStatus = useV3Variables();
+  const pageVariables = useMemo(
+    () =>
+      report.data
+        ? householdTabVariables(
+            countryId,
+            String(report.data.year ?? ''),
+            metadata as unknown as MetadataState
+          )
+        : [],
+    [report.data, countryId, metadata]
+  );
+  const completion = useQuery({
+    queryKey: [
+      'v2-household-report-completed',
+      countryId,
+      reportId,
+      reportRunId,
+      pageVariables,
+    ] as const,
+    queryFn: async ({ signal }) => {
+      try {
+        const completed = await completeV2HouseholdReport(report.data!, pageVariables, {
+          signal,
+        });
+        return { report: completed, lacking: [] as string[] };
+      } catch (error) {
+        // A run on older versions keeps what it holds until it is re-run.
+        if (error instanceof V2HouseholdReportOutOfDateError) {
+          return { report: error.report, lacking: error.lacking };
+        }
+        throw error;
+      }
+    },
+    enabled: !!report.data && variablesStatus.status === 'ready',
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const completedReport = completion.data?.report;
   const householdId = report.data?.household_id ?? null;
   const stored = useQuery({
     queryKey: v2StoredHouseholdKeys.byId(countryId, householdId ?? ''),
@@ -165,19 +202,19 @@ export default function SavedHouseholdReportPage({
     retry: false,
   });
   const opened = useMemo(() => {
-    if (!report.data || !stored.data) {
+    if (!completedReport || !stored.data) {
       return null;
     }
     try {
       return {
-        run: householdRunFromV2Report(report.data, stored.data),
+        run: householdRunFromV2Report(completedReport, stored.data),
         household: householdFromV2Item(stored.data),
         error: null,
       };
     } catch (error) {
       return { run: null, household: null, error: plainV2HouseholdError(error) };
     }
-  }, [report.data, stored.data]);
+  }, [completedReport, stored.data]);
   const householdInputs = useMemo(
     () => (opened?.household ? householdAmountInputs(opened.household) : []),
     [opened]
@@ -194,7 +231,7 @@ export default function SavedHouseholdReportPage({
   // A read that failed with nothing to show. A background re-read that fails
   // keeps what is on screen.
   const linkQuery = isAccount ? shared : newestRun;
-  const failedQuery = [linkQuery, report, stored].find(
+  const failedQuery = [linkQuery, report, completion, stored].find(
     (query) => query.isError && query.data === undefined
   );
   const reportOutcome = report.data === undefined ? report.error : opened?.error;
@@ -242,6 +279,14 @@ export default function SavedHouseholdReportPage({
         expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
       />
     );
+  } else if (variablesStatus.status === 'error') {
+    body = (
+      <ErrorState
+        title="The model's variables could not be loaded"
+        description={variablesStatus.message ?? undefined}
+        onRetry={() => variablesStatus.retry()}
+      />
+    );
   } else if (!opened?.run || !opened.household) {
     body = <LoadingStatus>Reading the household</LoadingStatus>;
   } else {
@@ -269,6 +314,12 @@ export default function SavedHouseholdReportPage({
     };
     body = (
       <V3VariablesGate label="Loading the household report">
+        {completion.data && completion.data.lacking.length > 0 && (
+          <Text role="status" style={quietText}>
+            This report was calculated on an older version of the model, so some of its figures are
+            missing here. Re-run it to see every figure.
+          </Text>
+        )}
         <Text style={quietText}>
           {runsReform
             ? `Reform compared with ${report.data.baseline_simulation?.policy_id ? 'its baseline policy' : 'current law'}`

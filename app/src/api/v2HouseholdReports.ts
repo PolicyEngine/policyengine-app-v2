@@ -14,6 +14,7 @@ import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations'
 import { calculateV2HouseholdRunSides } from '@/api/v2HouseholdRunCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
+import { isV2ApiError } from '@/api/v2UserClient';
 import type { CountryId } from '@/libs/countries';
 import { clampStoreText } from '@/libs/flagship/storeText';
 
@@ -292,11 +293,31 @@ function withValuesFrom(
 }
 
 /**
+ * A run on older versions than the current ones that lacks variables the
+ * page reads: API v2 calculates nothing more for such a run (409), so only
+ * re-running the report gives them. It carries the report as read and the
+ * variables it lacks, so a page can show what the run holds.
+ */
+export class V2HouseholdReportOutOfDateError extends Error {
+  readonly report: V2HouseholdReportItem;
+  readonly lacking: string[];
+
+  constructor(report: V2HouseholdReportItem, lacking: string[]) {
+    super('This report was calculated on an older version of the model.');
+    this.name = 'V2HouseholdReportOutOfDateError';
+    this.report = report;
+    this.lacking = lacking;
+  }
+}
+
+/**
  * A succeeded household report with every variable the page reads: any
  * that a side of its run did not calculate are calculated for that run as
  * one stored extra calculation with no axes (calculateV2HouseholdRunSides)
  * and filled into each side's household. A run that calculated them all is
- * answered as it is, with nothing sent.
+ * answered as it is, with nothing sent. A run on older versions than the
+ * current ones gets no extra calculation: that rejects with
+ * V2HouseholdReportOutOfDateError, carrying the report as read.
  */
 export async function completeV2HouseholdReport(
   report: V2HouseholdReportItem,
@@ -307,16 +328,24 @@ export async function completeV2HouseholdReport(
   if (missing.length === 0 || !report.run || !report.result) {
     return report;
   }
-  const sides = await calculateV2HouseholdRunSides(
-    {
-      countryId: report.country_id,
-      reportId: report.id,
-      runId: report.run.id,
-      variables: missing,
-      axes: null,
-    },
-    options
-  );
+  let sides: Awaited<ReturnType<typeof calculateV2HouseholdRunSides>>;
+  try {
+    sides = await calculateV2HouseholdRunSides(
+      {
+        countryId: report.country_id,
+        reportId: report.id,
+        runId: report.run.id,
+        variables: missing,
+        axes: null,
+      },
+      options
+    );
+  } catch (error) {
+    if (isV2ApiError(error, 409)) {
+      throw new V2HouseholdReportOutOfDateError(report, missing);
+    }
+    throw error;
+  }
   const { baseline, reform } = report.result;
   return {
     ...report,
@@ -334,17 +363,4 @@ export async function completeV2HouseholdReport(
           : reform,
     },
   };
-}
-
-/** Placeholder until the change: a run on older versions that lacks variables the page reads. */
-export class V2HouseholdReportOutOfDateError extends Error {
-  readonly report: V2HouseholdReportItem;
-  readonly lacking: string[];
-
-  constructor(report: V2HouseholdReportItem, lacking: string[]) {
-    super('This report was calculated on an older version of the model.');
-    this.name = 'V2HouseholdReportOutOfDateError';
-    this.report = report;
-    this.lacking = lacking;
-  }
 }
