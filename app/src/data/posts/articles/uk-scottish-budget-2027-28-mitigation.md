@@ -1,6 +1,6 @@
 > [[FILL: delete this note before release. Draft companion to the Scottish Budget 2027-28 briefing: the household figures below are computed on current law, and every figure that depends on the statement or on population results is a double-bracket marker]]
 
-The Scottish Government pays for several measures that offset UK benefit rules in Scotland. Responding to the UK Budget on 28 October 2026, it [named](https://www.gov.scot/news/uk-budget-delivers-real-cut-to-scotlands-funding/) the bedroom tax, the benefit cap and the "young parent penalty" in Universal Credit (UC) as UK policies it is acting on. The Highland Times [reported](https://thehighlandtimes.com/scottish-budget-to-prioritise-frontline-services-amid-650-million-funding-squeeze/) that it spends about £160m this year on mitigation. In the Scottish Budget on 3 December 2026, the Finance Secretary [[FILL: what the statement said on mitigation, the young parent top-up and the Carer Supplement, in one or two sentences, linked to the gov.scot Budget document]]
+The Scottish Government pays for several measures that offset UK benefit rules in Scotland. Responding to the UK Budget on 28 October 2026, the Deputy First Minister, Jenny Gilruth, [criticised](https://www.gov.scot/news/uk-budget-delivers-real-cut-to-scotlands-funding/) it for not ending the bedroom tax and the benefit cap, and named the "young parent penalty" in Universal Credit (UC) as another policy whose removal would reduce poverty. She said the Scottish Government is paying £160m this year to mitigate UK welfare policies, as the Highland Times [reported](https://thehighlandtimes.com/scottish-budget-to-prioritise-frontline-services-amid-650-million-funding-squeeze/). In the Scottish Budget on 3 December 2026, the Finance Secretary [[FILL: what the statement said on mitigation, the young parent top-up and the Carer Supplement, in one or two sentences, linked to the gov.scot Budget document]]
 
 This post uses three example families to show what these payments are worth to the households that get them. Our [briefing on the Scottish Budget 2027-28](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers the Budget as a whole, and our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28) has the results by measure and a calculator for your own household.
 
@@ -13,9 +13,9 @@ PolicyEngine's estimates for 2027-28:
 
 ## The social security budget
 
-Mitigation is a small part of Scotland's social security spending. SPICe, the Scottish Parliament's research service, [puts](https://spice-spotlight.scot/2026/11/26/spotlight-on-the-budget-how-the-scottish-budget-is-funded/) devolved social security spending at £7.4bn in 2026-27, about £1.1bn more than the block grant adjustments that fund it, with Adult Disability Payment £209m above its adjustment. The Fraser of Allander Institute [puts](https://fraserofallander.org/scotlands-budget-report-2027-28/) disability benefits about £215m above their block grant adjustment, a separate estimate on its own basis. The Scottish Fiscal Commission forecasts [[FILL: the Commission's December 2026 forecast of social security spending in 2027-28, linked]]
+Mitigation is a small part of Scotland's social security spending. SPICe, the Scottish Parliament's research service, [puts](https://spice-spotlight.scot/2026/11/26/spotlight-on-the-budget-how-the-scottish-budget-is-funded/) devolved social security spending at £7.4bn in 2026-27, about £1.1bn more than the block grant adjustments that fund it, with Adult Disability Payment £209m above its adjustment. The Fraser of Allander Institute, [citing](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf) the Scottish Fiscal Commission, puts disability benefits about £215m above their block grant adjustments in 2027-28, in real terms. The Scottish Fiscal Commission forecasts [[FILL: the Commission's December 2026 forecast of social security spending in 2027-28, linked]]
 
-The parties differ on this spending. Scottish Conservatives have asked for Adult Disability Payment reform and a two-child limit on new Scottish Child Payment claims ([Highland Times, 30 November](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). The Scottish Daily Express [reported](https://www.scottishdailyexpress.co.uk/news/politics/former-cbi-scotland-boss-says-37937307) on 2 December that ministers had ruled out curbing the benefits bill. [[FILL: any statement line on social security spending or eligibility, or delete]]
+The parties differ on this spending. Scottish Conservatives have asked for Adult Disability Payment reform and a limit of two children for future Scottish Child Payment eligibility ([Highland Times, 30 November](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). [[FILL: any statement line on social security spending or eligibility, or delete]]
 
 ## Benefit cap mitigation
 
@@ -42,11 +42,11 @@ The same family in England, at the same rent, has the same UC and the same cap r
 
 [[FILL: if the statement changes mitigation funding or rules, what changes for this family and the cost from the dashboard; otherwise one sentence that mitigation continues as in the baseline]]
 
-The Scottish Government also names the bedroom tax (the UC and Housing Benefit deduction for social tenants with a spare bedroom) among the UK policies it mitigates (gov.scot, 28 October). Our dashboard doesn't model that mitigation separately, so we give no figure for it.
+The Scottish Government also funds mitigation of the bedroom tax (the UC and Housing Benefit deduction for social tenants with a spare bedroom) through DHPs: [£79.7m budgeted in 2025-26](https://www.gov.scot/publications/discretionary-housing-payments-in-scotland-1-april-2025-to-31-march-2026/pages/funding-for-2025-26/). Our dashboard doesn't model that mitigation separately, so we give no figure for it.
 
 ## The young parent top-up
 
-UC pays claimants under 25 a lower standard allowance. A lone parent aged 24 gets £4,238 a year in 2027-28, against £5,319 at 25: a gap of £1,080 a year, or £20.78 a week. The Scottish Government calls this the "young parent penalty" (gov.scot, 28 October). No source we found says whether the Budget will introduce a top-up.
+UC pays claimants under 25 a lower standard allowance. A lone parent aged 24 gets £4,238 a year in 2027-28, against £5,319 at 25: a gap of £1,080 a year, or £20.78 a week. The Scottish Government calls this the "young parent penalty" (gov.scot, 28 October).
 
 Our dashboard holds a placeholder for one: a weekly top-up to Scottish families on UC with a child and a parent under 25, paid on top of the Scottish Child Payment, which UC and income tax ignore. **The £10 a week used here is illustrative, not a Budget figure.**
 
@@ -93,7 +93,7 @@ Assumptions for every example family:
 - They are hypothetical families, not survey households. Each claims every benefit it is eligible for.
 - They live in Scotland; rent is set to the model's default Broad Rental Market Area for Scotland (Lothian), and every rent shown is below its Local Housing Allowance rate.
 - Council tax is Scotland's average 2026-27 bill for the household's band (Band A for the young parent, Band B for the others), less the single person discount, grown to 2027-28 as in the dashboard.
-- Net income is earnings and benefits less income tax, National Insurance and council tax after Council Tax Reduction, before housing costs.
+- Net income is earnings and benefits less income tax, National Insurance, council tax after Council Tax Reduction and the £180 TV licence fee, which the model counts as a household tax, before housing costs.
 - Figures are static: nobody changes how much they work.
 
 [[FILL: population figures (cost, families or people affected, distribution) come from the dashboard's results.json (SHA-256 starting …); delete this marker once they are filled, and withhold any figure resting on fewer than 3 survey households]]
