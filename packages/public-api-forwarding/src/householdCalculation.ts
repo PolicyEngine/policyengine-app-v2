@@ -1200,7 +1200,8 @@ export function createHouseholdCalculator(
 
   /**
    * How long to wait before trying again after a retried answer: its
-   * Retry-After for a 429 or 503, but never less than one interval, so
+   * Retry-After for a 429 or 503, but never less than
+   * HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS (2 seconds), so
    * that a Retry-After of 0 cannot make the helper send requests back to
    * back.
    */
