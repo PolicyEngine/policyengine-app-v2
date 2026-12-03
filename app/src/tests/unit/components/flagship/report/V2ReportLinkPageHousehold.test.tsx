@@ -16,7 +16,7 @@ const NEWEST_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
 let mockIsAccount = true;
 const mockSharedReport = vi.fn();
 const mockNewestRun = vi.fn();
-const mockReportKind = vi.fn();
+const mockReportRead = vi.fn();
 vi.mock('@/hooks/useCurrentCountry', () => ({ useCurrentCountry: () => 'us' }));
 vi.mock('@/hooks/useFlagshipStores', () => ({
   useFlagshipReportStore: () => ({ store: {}, isAccount: mockIsAccount, scope: 'test' }),
@@ -26,8 +26,8 @@ vi.mock('@/hooks/useV2Reports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
   useNewestV2ReportRun: (countryId: string, reportId: string | undefined) =>
     mockNewestRun(countryId, reportId),
-  useV2ReportKind: (countryId: string, reportId: string | null | undefined) =>
-    mockReportKind(countryId, reportId),
+  useV2Report: (countryId: string, reportId: string | undefined, options: unknown) =>
+    mockReportRead(countryId, reportId, options),
 }));
 // The two report pages, tested on their own: stand-ins show what each opens.
 vi.mock('@/components/flagship/report/V2EconomyReportPage', () => ({
@@ -64,9 +64,17 @@ function sharedReport() {
   };
 }
 
-/** A report's kind, as its summary gives it. */
-function readKind(kind: 'economy' | 'budget_window' | 'household') {
-  return { kind, isLoading: false, notFound: false, error: null, refetch: vi.fn() };
+/** The report read at its run, as the economy report page reads it too: here only its kind matters. */
+function readOfKind(kind: 'economy' | 'budget_window' | 'household') {
+  return {
+    report: undefined,
+    state: undefined,
+    kind,
+    isLoading: false,
+    error: null,
+    notFound: kind === 'household',
+    refetch: vi.fn(),
+  };
 }
 
 function renderLink(link: string, runId: string | null = null) {
@@ -78,7 +86,7 @@ describe('V2ReportLinkPage for household reports', () => {
     vi.clearAllMocks();
     mockIsAccount = true;
     mockSharedReport.mockReturnValue(sharedReport());
-    mockReportKind.mockReturnValue(readKind('household'));
+    mockReportRead.mockReturnValue(readOfKind('household'));
     mockNewestRun.mockReturnValue({
       runId: NEWEST_RUN_ID,
       kind: 'household',
@@ -97,7 +105,9 @@ describe('V2ReportLinkPage for household reports', () => {
     expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
       `${SAVED_REPORT_ID} · no run`
     );
-    expect(mockReportKind).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+    expect(mockReportRead).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
     expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
   });
 
@@ -113,7 +123,7 @@ describe('V2ReportLinkPage for household reports', () => {
 
   test("given a saved report's link naming an economy report then the economy report page opens it, as before", async () => {
     // Given
-    mockReportKind.mockReturnValue(readKind('economy'));
+    mockReportRead.mockReturnValue(readOfKind('economy'));
 
     // When
     renderLink(SAVED_REPORT_ID);
@@ -148,6 +158,8 @@ describe('V2ReportLinkPage for household reports', () => {
     expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
       `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · ${V2_HOUSEHOLD_REPORT_IDS.RUN}`
     );
-    expect(mockReportKind).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+    expect(mockReportRead).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
   });
 });
