@@ -9,7 +9,7 @@ export const GA_2027_BILL: TrackedBill = {
   state: 'GA',
   title: 'GA HB 111: Retirement income exclusion to $100,000',
   summary: 'Raises the retirement income exclusion for filers 65 and older to $100,000.',
-  session: { name: '2027-2028 Regular Session', year: 2027 },
+  session: { name: '2027_28', year: 2027 },
   sponsors: [{ name: 'Jane Doe', primary: true, party: 'Republican', district: '7' }],
   introducedDate: '2027-01-12',
   approvedAt: '2027-01-20T15:00:00Z',
@@ -30,7 +30,7 @@ export const NY_2027_BILL: TrackedBill = {
   jurisdiction: 'New York',
   state: 'NY',
   title: 'NY S 100: Empire State child credit to $1,000',
-  session: { name: '2027-2028 Regular Session', year: 2027 },
+  session: { name: '2027_28', year: 2027 },
 };
 
 /** A 2026 Utah analysis, from before the tracker recorded sessions. */

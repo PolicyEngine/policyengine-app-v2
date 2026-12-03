@@ -65,9 +65,7 @@ describe('TrackedBillsPage', () => {
     // Then
     const georgia = await screen.findByRole('region', { name: 'Georgia' });
     expect(
-      within(georgia).getAllByText(
-        'Introduced January 12, 2027 by Jane Doe (R-7) · 2027-2028 Regular Session'
-      )
+      within(georgia).getAllByText('Introduced January 12, 2027 by Jane Doe (R-7) · 2027 session')
     ).toHaveLength(2);
   });
 
