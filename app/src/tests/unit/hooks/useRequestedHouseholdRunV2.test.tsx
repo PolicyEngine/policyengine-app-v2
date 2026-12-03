@@ -71,8 +71,8 @@ const TAB_METADATA_VARIABLES = {
   marginal_tax_rate: { entity: 'person' },
 };
 
-/** What the run is asked to calculate from those: net income's tree first, then the marginal tax rate. */
-const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap', 'marginal_tax_rate'];
+/** What the run is asked to calculate from those: net income's tree; the marginal tax rate is the chart's own calculation. */
+const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap'];
 
 /** The household report and run the v2 run creates. */
 const REPORT_RUN = { reportId: 'report-uuid', runId: 'run-uuid' };

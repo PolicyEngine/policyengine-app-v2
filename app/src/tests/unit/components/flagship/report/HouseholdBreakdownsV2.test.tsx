@@ -508,7 +508,7 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
-  test('given marginal tax rates after the earnings variation then the same calculation serves both', async () => {
+  test("given marginal tax rates after the earnings variation then the same variation serves both, and only the household's own marginal tax rate is calculated more", async () => {
     // Given
     const { show } = renderBreakdowns('earnings-variation');
     await screen.findByLabelText('Earnings variation');
@@ -518,7 +518,34 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByLabelText('Marginal tax rates')).toHaveTextContent('with reform');
-    expect(mockCalculate).toHaveBeenCalledOnce();
+    expect(requestsMade().map((request) => request.variables)).toEqual([
+      [...HOUSEHOLD_VARIATION_VARIABLES],
+      ['marginal_tax_rate'],
+    ]);
+  });
+
+  test("given marginal tax rates then the household's own marginal tax rate is calculated for the report's run, both sides, with no axes", async () => {
+    // When
+    renderBreakdowns('marginal-tax-rates');
+
+    // Then
+    await screen.findByLabelText('Marginal tax rates');
+    expect(requestsMade()).toContainEqual({
+      countryId: 'us',
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+      variables: ['marginal_tax_rate'],
+      axes: null,
+    });
+  });
+
+  test("given earnings variation then the household's own marginal tax rate is not calculated", async () => {
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    await screen.findByLabelText('Earnings variation');
+    expect(requestsMade().map((request) => request.axes)).not.toContain(null);
   });
 
   test.each([
