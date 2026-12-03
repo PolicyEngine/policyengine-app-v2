@@ -9,9 +9,9 @@ Key results, from PolicyEngine's household simulations for 2027-28:
 - At £29.20 a week, the payment is worth £1,518 a year for each child aged one to 15, and £3,037 to a couple with two children on Universal Credit.
 - Each £1 a week on the standard rate adds £52 a year for each child aged one to 15. A rate of £40 a week, which the Scottish Greens [pledged](https://greens.scot/news/scottish-greens-pledge-major-boost-to-scottish-child-payment) in March 2026 for their manifesto (when the rate was £28.20), would add £1,123 a year for a family with two children and £1,685 for a family with three.
 - The payment is outside the benefit cap: a capped family keeps every pound of it, and of any rise.
-- A family loses the whole payment when its Universal Credit ends. Our example couple with two children loses £3,037 a year when the main earner's pay rises from £68,500 to £68,600.
+- A family loses the whole payment when its only qualifying benefit ends. Universal Credit is the only qualifying benefit of our example couple with two children, who lose £3,037 a year when the main earner's pay rises from £68,500 to £68,600.
 - [[FILL: the statement's rate in one sentence: if £29.20, say the payment is uprated with inflation and no family's payment changes from current law; otherwise the annual gain for each family in Table 2]]
-- [[FILL: children in relative poverty after housing costs in 2027-28 with and without the payment as set, from the dashboard: poverty.scp.children.ahc.2027]]
+- [[FILL: if the Budget raises the rate, its cost in 2027-28 against current law at £29.20, £ million, from budgetary_impact for scp_increase in the dashboard's results.json, and say that the change in child poverty from this one measure is too small to estimate reliably from the survey; if the rate stays at £29.20, delete this bullet]]
 
 ## The payment in 2027-28
 
@@ -29,7 +29,7 @@ The rate rises each April with the previous September's CPI inflation, rounded t
 
 The Scottish Government expects the premium to reach around 12,000 children once in place ([Scottish Budget 2026-27](https://www.gov.scot/publications/scottish-budget-2026-2027/pages/7/), citing the Scottish Fiscal Commission), but its start date is not yet fixed. Following the timing in the Commission's January 2026 costing, our baseline pays the premium for half of 2027-28. [[FILL: the start date the statement or the regulations give, and whether the baseline's half year still holds]]
 
-The payment is forecast to cost £485 million in 2026-27, and the Scottish Budget meets all of it, since no block grant adjustment comes with it ([SPICe, 26 November 2026](https://spice-spotlight.scot/2026/11/26/spotlight-on-the-budget-how-the-scottish-budget-is-funded/)). We estimate a cost of [[FILL: Scottish Child Payment spending in 2027-28 under the Budget, £ million, from the dashboard, beside the Scottish Fiscal Commission's forecast]]
+The payment is forecast to cost £485 million in 2026-27, and the Scottish Budget meets all of it, since no block grant adjustment comes with it ([SPICe, 26 November 2026](https://spice-spotlight.scot/2026/11/26/spotlight-on-the-budget-how-the-scottish-budget-is-funded/)). [[FILL: the Scottish Fiscal Commission's December 2026 forecast of Scottish Child Payment spending in 2027-28, linked (the dashboard's results.json has no figure for total spending); if the Budget raises the rate, add the extra cost of scp_increase against £29.20, £ million, from budgetary_impact in results.json, beside the Commission's costing of the change]]
 
 ## What it is worth to example families
 
@@ -57,24 +57,27 @@ Each gain is the change in household net income. Universal Credit, Child Benefit
 {
   "type": "bar",
   "title": "Figure 1: Gain from a higher Scottish Child Payment, example families, 2027-28",
-  "subtitle": "Change in household net income against £29.20 a week, £ a year. Illustrative rates, not Budget measures.",
+  "subtitle": "Change in household net income against £29.20 a week, £ a year. Illustrative rates; [[FILL: say which, if any, the Budget set]]",
   "xKey": "family",
+  "orientation": "horizontal",
+  "valueLabels": false,
   "series": [
     {"key": "r30", "name": "£30 a week", "color": "quinary"},
     {"key": "r35", "name": "£35 a week", "color": "tertiary"},
     {"key": "r40", "name": "£40 a week", "color": "primary"}
   ],
   "data": [
-    {"family": "Lone parent, baby", "r30": 21, "r35": 151, "r40": 281},
-    {"family": "Couple, two children", "r30": 83, "r35": 603, "r40": 1123},
-    {"family": "Lone parent, three children", "r30": 125, "r35": 905, "r40": 1685},
-    {"family": "Couple above Universal Credit", "r30": 0, "r35": 0, "r40": 0}
+    {"family": "Parent, baby", "r30": 21, "r35": 151, "r40": 281},
+    {"family": "Couple, 2 children", "r30": 83, "r35": 603, "r40": 1123},
+    {"family": "Parent, 3 children", "r30": 125, "r35": 905, "r40": 1685},
+    {"family": "Couple, £68,600", "r30": 0, "r35": 0, "r40": 0}
   ],
   "source": "PolicyEngine UK household simulations, policyengine-uk 2.179.2, OBR October 2026 forecast",
-  "yLabel": "Gain (£ a year)",
   "format": {"decimals": 0, "prefix": "£"}
 }
 ```
+
+The family with a baby is the exception in Figure 1. Its gain covers 26 weeks of 2027-28, not 52: from the premium's assumed start halfway through the year, a child under one is paid £40 a week at every rate shown, so a higher standard rate raises the baby's payment only before that date. The couple on £68,600 is above Universal Credit and gains nothing.
 
 ### The family with a baby
 
@@ -84,7 +87,7 @@ In the illustrative rates, the payment for a child under one stays at £40 a wee
 
 ### Where the payment ends
 
-The payment depends on receiving Universal Credit, not on income directly, so it stops in full when Universal Credit does. Our couple with two children still receives £9 of Universal Credit a year at £68,500, and so the full £3,037 of Scottish Child Payment; at £68,600 it receives neither, and its net income is £3,015 lower despite the higher pay. Universal Credit reaches this far up the earnings scale for this family because it pays an amount for rent and a child element for each child; a family without rent to pay, or with fewer children, leaves Universal Credit at much lower earnings. A higher rate makes the step larger: at £40 a week it would be £4,160 for this family. Universal Credit is assessed each month, so a family whose pay varies can qualify in some months and not others; our figures are for a full year at steady pay.
+The payment depends on receiving a [qualifying benefit](https://www.socialsecurity.gov.scot/scottish-child-payment/qualifying-benefits-for-scottish-child-payment), not on income directly: Universal Credit, or Income Support, Pension Credit, income-based Jobseeker's Allowance or income-related Employment and Support Allowance. Universal Credit is our couple's only qualifying benefit, so the payment stops in full when their Universal Credit does. Our couple with two children still receives £9 of Universal Credit a year at £68,500, and so the full £3,037 of Scottish Child Payment; at £68,600 it receives neither, and its net income is £3,015 lower despite the higher pay. Universal Credit reaches this far up the earnings scale for this family because it pays an amount for rent and a child element for each child; a family without rent to pay, or with fewer children, leaves Universal Credit at much lower earnings. A higher rate makes the step larger: at £40 a week it would be £4,160 for this family. Universal Credit is assessed each month, so a family whose pay varies can qualify in some months and not others; our figures are for a full year at steady pay.
 
 ## The two-child limit and the benefit cap
 
@@ -96,11 +99,9 @@ The Scottish Government mitigates the cap through Discretionary Housing Payments
 
 ## Child poverty
 
-[[FILL: one or two sentences: the share and number of children in relative poverty after housing costs in Scotland in 2027-28 under current law, and without the Scottish Child Payment, from the dashboard; before housing costs too]]
+[[FILL: one or two sentences: the share and number of children in relative poverty after housing costs in Scotland in 2027-28 under current law, from the dashboard's outlook.json (poverty and people_in_poverty: year 2027, measure relative_ahc, group children), and before housing costs too (relative_bhc); the dashboard has no run without the payment, so give no figure for that]]
 
-[[FILL: if the statement changes the rate: the measure's effect on child poverty after housing costs in 2027-28 and its cost, from the dashboard, beside the Scottish Fiscal Commission's costing; otherwise delete]]
-
-[[FILL: the effect of a £40 rate for every child on child poverty after housing costs and its cost in 2027-28, if run on the dashboard as a comparator; otherwise delete]]
+[[FILL: if the statement changes the rate: one sentence that the change in child poverty from this one measure (scp_increase) is too small to estimate reliably from the survey, so we don't report it; otherwise delete]]
 
 These are modelled poverty rates on our data, not the official Households Below Average Income series that the statutory child poverty targets for 2030-31 use.
 
@@ -113,4 +114,4 @@ The household figures come from PolicyEngine UK household simulations: policyeng
 - **Illustrative rates.** £30, £35 and £40 a week in 2027-28 replace the standard rate for the year; the payment for a child under one stays at £40 a week from the premium's start, as in the dashboard's measure for a higher rate. The £40 rate is the Scottish Greens' [pledge](https://greens.scot/news/scottish-greens-pledge-major-boost-to-scottish-child-payment) of 24 March 2026, made for their manifesto, with at least £55 by 2030. The Fraser of Allander Institute's [analysis of the manifesto](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-greens/) (16 April 2026) describes the £40 as an immediate rise and notes that the manifesto does not set out the cost.
 - **Benefit cap.** Household examples receive a Discretionary Housing Payment that makes up the cap reduction in full, up to the rent still to be met, as Scottish Government guidance expects for a family that applies. Our population results assume a smaller share.
 - **Static.** People work and earn the same at every rate.
-- [[FILL: the population figures' disclosure floor and data, from the briefing's methodology, if the post quotes any population figure; otherwise delete]]
+- [[FILL: if the post quotes any population figure, one sentence: population figures come from the dashboard's results.json and outlook.json, on Microcosm UK build b891aa69, and a figure resting on fewer than 3 survey households (meta.headline_floor) is withheld; otherwise delete]]
