@@ -327,6 +327,20 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(requestsMade().filter(asksForSnap)).toHaveLength(1);
   });
 
+  test('given a variable picked that the variation lacks then its calculation keeps the refusal, not calculated without it, if the model API v2 runs lacks it', async () => {
+    // Given
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
+    expect(
+      requestsMade().map((request) => (request as { unknownVariables?: unknown }).unknownVariables)
+    ).toEqual([undefined, 'refuse']);
+  });
+
   test('given a picked variable whose calculation fails then the failure names it, and the reader can go back to the chart of net income', async () => {
     // Given
     const user = userEvent.setup();

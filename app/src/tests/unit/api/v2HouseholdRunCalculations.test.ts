@@ -6,7 +6,7 @@ import {
   calculateV2HouseholdRunSides,
   V2HouseholdRunCalculationFailedError,
 } from '@/api/v2HouseholdRunCalculations';
-import { V2ApiError } from '@/api/v2UserClient';
+import { isV2ApiError, V2ApiError } from '@/api/v2UserClient';
 import {
   EARNINGS_AXES,
   noWait,
@@ -227,6 +227,28 @@ describe('calculateV2HouseholdRunSides', () => {
       EARNINGS_VARIATION.variables,
     ]);
     expect(sides.baseline.id).toBe(V2_RUN_CALCULATION_IDS.BASELINE);
+  });
+
+  test('given variables the model lacks and a request that keeps the refusal then it fails with that refusal, requested once', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () => unknownVariablesResponse(['retired_variable']),
+    });
+    const pickedVariable = {
+      ...EARNINGS_VARIATION,
+      variables: [...EARNINGS_VARIATION.variables, 'retired_variable'],
+      unknownVariables: 'refuse' as const,
+    };
+
+    // When
+    const failure = await calculateV2HouseholdRunSides(pickedVariable, {
+      client,
+      wait: noWait,
+    }).catch((error: unknown) => error);
+
+    // Then
+    expect(isV2ApiError(failure, 422)).toBe(true);
+    expect(requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS)).toHaveLength(1);
   });
 
   test('given only variables the model lacks then the calculation fails naming them, requested once', async () => {
