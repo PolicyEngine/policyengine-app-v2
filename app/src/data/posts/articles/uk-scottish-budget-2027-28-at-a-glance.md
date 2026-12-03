@@ -15,11 +15,11 @@ The Budget's [tax chapter](https://www.gov.scot/publications/scottish-budget-202
 | Advanced | £75,001 to £125,140 | 45% | 40% (higher) |
 | Top | Over £125,140 | 48% | 45% (additional) |
 
-_Note: income ranges assume the full personal allowance of £12,570, which applies across the UK and falls by £1 for every £2 of income above £100,000. Rest-of-UK bands: [gov.uk](https://www.gov.uk/income-tax-rates)._
+_Note: income ranges assume the full personal allowance of £12,570, which applies across the UK and falls by £1 for every £2 of income above £100,000. [gov.uk](https://www.gov.uk/income-tax-rates) lists the rest-of-UK bands for 2026-27, and PolicyEngine UK (policyengine-uk 2.179.2) holds them unchanged in 2027-28._
 
 ## Property income rates
 
-From April 2027 Scotland sets its own income tax rates on property income, such as rental profit. The Budget adds 6p to every Scottish rate, which the Scottish Government forecasts will raise £76 million in 2027-28. It estimates that around 4.5% of Scottish taxpayers receive property income. In the rest of the UK, property rates in 2027-28 are 4p above the main rates, at 24%, 44% and 49% ([Budget 2026, paragraph 6.246](https://assets.publishing.service.gov.uk/media/6ae1ec57bdb574cf1c9b3f12/E03668986_HMT_Budget_2026_ELAY__2_.pdf#page=142)).
+From April 2027 Scotland sets its own income tax rates on property income, such as rental profit. The Budget adds 6p to every Scottish rate, and the Budget document puts the forecast yield at £76 million in 2027-28. The Scottish Government estimates that around 4.5% of Scottish taxpayers receive property income. In the rest of the UK, property rates in 2027-28 are 4p above the main rates, at 24%, 44% and 49% ([Budget 2026, paragraph 6.246](https://assets.publishing.service.gov.uk/media/6ae1ec57bdb574cf1c9b3f12/E03668986_HMT_Budget_2026_ELAY__2_.pdf#page=142)).
 
 **Table 2: Income tax rates on property income, 2027-28**
 
