@@ -3,7 +3,8 @@ import { colors, spacing, typography } from "@/designTokens";
 // The Budget dashboard, served on this site through its app zone route
 // (src/data/appZoneRoutes.ts).
 const DASHBOARD_URL = "/uk/budgets/autumn-2026";
-// The Milburn review dashboard, served the same way.
+// The Scottish Budget and Milburn review dashboards, served the same way.
+const SCOTTISH_BUDGET_URL = "/uk/budgets/scottish-2027-28";
 const MILBURN_REVIEW_URL = "/uk/milburn-review";
 // Our briefing on the review's proposals.
 const MILBURN_BRIEFING_URL = "/uk/research/uk-milburn-review-briefing";
@@ -61,7 +62,33 @@ export default function AutumnBudgetEventBanner({
         lineHeight: 1.4,
       }}
     >
-      {/* The Milburn review, first and in its own colour */}
+      {/* The newest first, each row in its own colour */}
+      <div
+        data-testid="scottish-budget-banner"
+        style={row(
+          colors.primary[100],
+          colors.primary[200],
+          colors.primary[900],
+        )}
+      >
+        <span>
+          <strong style={{ fontWeight: 700 }}>Scottish Budget 2027-28:</strong>{" "}
+          explore our analysis of its measures
+        </span>
+        <span style={links}>
+          <a
+            href={SCOTTISH_BUDGET_URL}
+            aria-label="See the dashboard of the Scottish Budget 2027-28"
+            style={{
+              ...pill,
+              background: colors.primary[800],
+              color: colors.white,
+            }}
+          >
+            See the dashboard &rarr;
+          </a>
+        </span>
+      </div>
       <div
         data-testid="milburn-banner"
         style={row(
