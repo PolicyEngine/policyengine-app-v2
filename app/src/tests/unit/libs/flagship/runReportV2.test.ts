@@ -31,6 +31,7 @@ import {
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   createTestApiContext,
   fetchCall,
@@ -190,6 +191,62 @@ describe('runFlagshipReport on the v2 routes', () => {
       expect.objectContaining({ apiReportId: null, reportId: V2_ECONOMY_REPORT_ID })
     );
     expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC to $2,500');
+  });
+
+  test('given a dynamic then both sides of the report name it', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      baseline: {
+        reformId: SAVED_BASELINE_REFORM_ID,
+        label: 'My baseline',
+        v2PolicyId: V2_SAVED_BASELINE_POLICY_ID,
+      },
+      dynamicId: V2_DYNAMIC_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.baseline).toEqual({
+      policy_id: V2_SAVED_BASELINE_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
+  });
+
+  test('given a dynamic and a budget window then both sides of the window name it', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      dynamicId: V2_DYNAMIC_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.kind).toBe('budget_window');
+    expect(body.baseline).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
+  });
+
+  test('given a dynamic on the API v1 routes then the run fails before anything is sent', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, routes: 'v1', dynamicId: V2_DYNAMIC_ID });
+
+    // Then
+    await expect(run).rejects.toThrow('API v1 has no dynamics');
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 
   test('given the whole country then the report is sent with the catalog national region', async () => {

@@ -39,6 +39,7 @@ import {
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 
 const REPORTS_PATH = '/v2/reports';
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
@@ -63,6 +64,23 @@ describe('policyChoice', () => {
   test('given current law then the side names no policy', () => {
     expect(policyChoice(V2_CURRENT_LAW_POLICY_ID)).toEqual({});
     expect(policyChoice(null)).toEqual({});
+  });
+
+  test('given a dynamic then the side names it beside its policy', () => {
+    expect(policyChoice(V2_REFORM_POLICY_ID, V2_DYNAMIC_ID)).toEqual({
+      policy_id: V2_REFORM_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+  });
+
+  test('given current law with a dynamic then the side names only the dynamic', () => {
+    expect(policyChoice(V2_CURRENT_LAW_POLICY_ID, V2_DYNAMIC_ID)).toEqual({
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+  });
+
+  test('given no dynamic then the side names none', () => {
+    expect(policyChoice(V2_REFORM_POLICY_ID, null)).toEqual({ policy_id: V2_REFORM_POLICY_ID });
   });
 
   test('given a simulation without a policy then the app holds it as current law', () => {
@@ -103,6 +121,28 @@ describe('submitV2EconomyReport', () => {
       reform: { policy_id: V2_REFORM_POLICY_ID },
       include_cliffs: false,
     });
+  });
+
+  test('given a dynamic then both sides of the report name it', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [REPORTS_PATH]: () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
+    });
+
+    // When
+    await submitV2EconomyReport({
+      countryId: 'us',
+      regionCode: V2_REPORT_REGION,
+      baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+      reformPolicyId: V2_REFORM_POLICY_ID,
+      dynamicId: V2_DYNAMIC_ID,
+      year: V2_REPORT_YEAR,
+    });
+
+    // Then
+    const body = await firstBody(fetchStub, REPORTS_PATH);
+    expect(body.baseline).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
   });
 
   test('given the API refuses the report then its message is the error', async () => {
@@ -155,6 +195,34 @@ describe('submitV2BudgetWindowReport', () => {
       baseline: { policy_id: V2_SAVED_BASELINE_POLICY_ID },
       reform: { policy_id: V2_REFORM_POLICY_ID },
     });
+  });
+});
+
+describe('submitV2BudgetWindowReport with a dynamic', () => {
+  test('given a dynamic then both sides of the window name it', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [REPORTS_PATH]: () => jsonResponse(v2ItemEnvelope(v2BudgetWindowReport()), 201),
+    });
+
+    // When
+    await submitV2BudgetWindowReport({
+      countryId: 'us',
+      regionCode: V2_REPORT_REGION,
+      baselinePolicyId: V2_SAVED_BASELINE_POLICY_ID,
+      reformPolicyId: V2_REFORM_POLICY_ID,
+      dynamicId: V2_DYNAMIC_ID,
+      startYear: V2_REPORT_YEAR,
+      windowSize: 10,
+    });
+
+    // Then
+    const body = await firstBody(fetchStub, REPORTS_PATH);
+    expect(body.baseline).toEqual({
+      policy_id: V2_SAVED_BASELINE_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
   });
 });
 

@@ -114,6 +114,11 @@ export interface UserPolicyItem extends AssociationItemBase {
   provenance: ProvenanceWire | null;
 }
 
+/** A saved dynamic: a `/v2/user-dynamics` row, naming an API v2 dynamic. */
+export interface UserDynamicItem extends AssociationItemBase {
+  dynamic_id: string;
+}
+
 export interface ReportIntervalWire {
   parameter?: string;
   start_date: string;
