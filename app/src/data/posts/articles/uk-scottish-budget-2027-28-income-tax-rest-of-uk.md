@@ -1,6 +1,6 @@
 > [[FILL: delete this note before release. The thresholds, the household figures and the Scottish Government's forecasts below follow the Scottish Budget 2027-28 as published on 3 December 2026; every remaining double-bracket marker waits for the dashboard's published population results]]
 
-In the Scottish Budget on 3 December 2026, the Finance Secretary, Jenny Gilruth, raised the starter and basic income tax bands with inflation for 2027-28, kept the higher, advanced and top thresholds at their current cash levels, and left the six rates on earnings and pensions unchanged ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). This post compares income tax for a Scottish taxpayer in 2027-28 with income tax for someone on the same earnings elsewhere in the UK, and shows how much the rise in the starter and basic thresholds matters to that comparison. Our [Scottish Budget 2027-28 briefing](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers all the measures we model, and our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28) lets you explore the results by measure, year and household.
+In the Scottish Budget on 3 December 2026, the Finance Secretary, Jenny Gilruth, raised the starter and basic income tax bands with inflation for 2027-28, kept the higher, advanced and top thresholds at their current cash levels, and left the six rates on earnings and pensions unchanged ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). This post compares income tax for a Scottish taxpayer in 2027-28 with income tax for someone on the same earnings elsewhere in the UK, and shows what the rise in the starter and basic thresholds and the freeze of the higher, advanced and top thresholds do to that comparison. Our [Scottish Budget 2027-28 briefing](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers all the measures we model, and our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28) lets you explore the results by measure, year and household.
 
 Key results for 2027-28, from PolicyEngine's household calculations:
 
@@ -8,6 +8,8 @@ Key results for 2027-28, from PolicyEngine's household calculations:
 - The Budget raises the top of the starter band by £139 and the top of the basic band by £591. Had it frozen both in cash, no taxpayer would pay more than about £7 a year extra (£7.30).
 - The Scottish Government expects over 52% of Scottish taxpayers to pay less than they would elsewhere in the UK in 2027-28 ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). On our estimate, [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] of Scottish income taxpayers pay less income tax than they would on the rest-of-UK schedule, against [[FILL: scotland_vs_rest_of_uk.current_law.2027.share_paying_less]] in our baseline.
 - The rise is already in the Scottish Fiscal Commission's baseline forecast, so it has no Budget cost.
+- Against thresholds raised by 3.5%, the freeze of the higher, advanced and top thresholds adds £228 a year to income tax for a single employee earning between £44,746 and £75,000, £293 between £77,177 and £125,140, and £424 from £129,503.
+- The Scottish Fiscal Commission forecasts 896,000 higher, advanced and top rate taxpayers in 2027-28, 27.2% of Scottish taxpayers, up from 825,000 (25.9%) in 2026-27.
 
 National Insurance is reserved to Westminster and is the same in Scotland as in the rest of the UK, so every difference below comes from income tax.
 
@@ -48,7 +50,7 @@ The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds a
 
 The 2027-28 Scottish bands are those of [Table 2.01 of the Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/), which the Scottish Parliament has still to confirm in a Scottish rate resolution: starter (19%) from £12,571 to £16,676, basic (20%) to £30,117, intermediate (21%) to £43,662, higher (42%) to £75,000, advanced (45%) to £125,140 and top (48%) above it. In 2026-27 the starter band ran to £16,537 and the basic band to £29,526, with the other thresholds the same ([Scottish rate resolution 2026-27](https://www.parliament.scot/chamber-and-committees/votes-and-motions/S6M-20844), S6M-20844). The rest of the UK charges 20% to £50,270, 40% to £125,140 and 45% above it in both years.
 
-The Budget raises the top of the starter band by £139 (£16,676 less £16,537, or 0.8%) and the top of the basic band by £591 (£30,117 less £29,526, or 2.0%). Measured above the personal allowance, the starter limit rises from £3,967 to £4,106 and the basic limit from £16,956 to £17,547, each by 3.5%.
+The Budget raises the top of the starter band by £139 (£16,676 less £16,537, or 0.8%) and the top of the basic band by £591 (£30,117 less £29,526, or 2.0%). Measured above the personal allowance, the starter limit rises from £3,967 to £4,106 and the basic limit from £16,956 to £17,547, each by 3.5%, the September 2026 Consumer Prices Index rate that the Scottish Government's [ready reckoners](https://www.gov.scot/publications/scottish-budget-2027-2028-scottish-tax-ready-reckoners/pages/3/) give for inflationary uprating.
 
 Our baseline for 2027-28 already raised both limits with the Consumer Prices Index on the Office for Budget Responsibility's October 2026 forecast, 3.4%, without rounding, which puts the band tops at £16,672.67 and £30,105.91. The Budget's band tops are £3.33 and £11.09 higher, which lowers income tax by at most £0.14 a year against our baseline.
 
@@ -1020,6 +1022,87 @@ Figure 3, in the section above, shows the gap at each salary. With the threshold
 
 The Budget raised the starter and basic thresholds with inflation, so a cash freeze is a counterfactual. Had the Budget held both at their 2026-27 values, no taxpayer would pay more than £7.30 a year extra, about £7. A freeze would move £139 of income from the 19% starter band into the 20% basic band, which adds £1.39, and £591 from the 20% basic band into the 21% intermediate band, which adds £5.91. A taxpayer earning £30,117 or more would pay the full £7.30, one earning between £16,676 and £29,526 would pay £1.39, and one earning up to £16,537 would pay nothing extra. Figure 6, in the section above, shows the extra tax at each salary. With a freeze, Scottish and rest-of-UK income tax would be equal at £33,493, as in 2026-27.
 
+## The frozen higher, advanced and top thresholds
+
+The Budget holds the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140. The Scottish Government's [ready reckoners](https://www.gov.scot/publications/scottish-budget-2027-2028-scottish-tax-ready-reckoners/pages/3/) put inflationary uprating at 3.5%, the September 2026 Consumer Prices Index rate, and say that it would raise the higher rate threshold by £1,084, to £44,746. We compare the Budget's schedule with one that raises all three thresholds in that proportion: the higher rate threshold to £44,746, the advanced to £77,177 and the top to £129,503. The last two figures are our derivation.
+
+### What the freeze adds to a tax bill
+
+The freeze adds tax in three steps (Figure 7):
+
+- **Higher rate threshold.** £1,084 of earnings is taxed at 42% and would be taxed at the 21% intermediate rate: £1,084 × 21% = £228 a year, for a single employee earning between £44,746 and £75,000.
+- **Advanced rate threshold.** £2,177 of earnings is taxed at 45% and would be taxed at 42%: £2,177 × 3% = £65, for £293 in total between £77,177 and £125,140.
+- **Top rate threshold.** £4,363 of earnings is taxed at 48% and would be taxed at 45%: £4,363 × 3% = £131, for £424 in total from £129,503.
+
+```chart
+{
+  "type": "line",
+  "title": "Figure 7: Extra income tax from the frozen higher, advanced and top rate thresholds, single employee in Scotland, 2027-28",
+  "subtitle": "£ a year, against the same thresholds raised by 3.5%",
+  "xKey": "gross",
+  "xLabel": "Gross earnings",
+  "series": [
+    {"key": "extra", "name": "Extra income tax from the freeze", "color": "primary"}
+  ],
+  "data": [
+    {"gross": 40000, "extra": 0},
+    {"gross": 43662, "extra": 0},
+    {"gross": 44746, "extra": 228},
+    {"gross": 45000, "extra": 228},
+    {"gross": 50000, "extra": 228},
+    {"gross": 55000, "extra": 228},
+    {"gross": 60000, "extra": 228},
+    {"gross": 65000, "extra": 228},
+    {"gross": 70000, "extra": 228},
+    {"gross": 75000, "extra": 228},
+    {"gross": 77177, "extra": 293},
+    {"gross": 80000, "extra": 293},
+    {"gross": 85000, "extra": 293},
+    {"gross": 90000, "extra": 293},
+    {"gross": 95000, "extra": 293},
+    {"gross": 100000, "extra": 293},
+    {"gross": 105000, "extra": 293},
+    {"gross": 110000, "extra": 293},
+    {"gross": 115000, "extra": 293},
+    {"gross": 120000, "extra": 293},
+    {"gross": 125000, "extra": 293},
+    {"gross": 125140, "extra": 293},
+    {"gross": 129503, "extra": 424},
+    {"gross": 130000, "extra": 424},
+    {"gross": 135000, "extra": 424},
+    {"gross": 140000, "extra": 424},
+    {"gross": 145000, "extra": 424},
+    {"gross": 150000, "extra": 424}
+  ],
+  "markers": [
+    {"x": 43662, "label": "Higher rate threshold, £43,662"},
+    {"x": 75000, "label": "Advanced rate threshold, £75,000"},
+    {"x": 125140, "label": "Top rate threshold, £125,140"}
+  ],
+  "yLabel": "Extra income tax (£ a year)",
+  "format": {"prefix": "£", "decimals": 0, "separator": true},
+  "xFormat": {"prefix": "£", "decimals": 0, "separator": true},
+  "source": "PolicyEngine UK household calculations, policyengine-uk 2.179.2; thresholds from the Scottish Budget 2027-28, Table 2.01"
+}
+```
+
+At £50,000, the freeze accounts for £228 of the £1,489 by which Scottish income tax exceeds the rest-of-UK schedule (15%). At £150,000 it accounts for £424 of £5,924 (7%).
+
+### How many taxpayers pay the higher rates
+
+The Scottish Fiscal Commission's [December 2026 forecast](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/) (Chapter 4 supplementary figures, Figure S4.4) gives the number of taxpayers whose marginal rate falls in each band:
+
+- **Higher rate:** 676,000 in 2027-28, up from 626,000 in 2026-27.
+- **Advanced rate:** 166,000, up from 150,000.
+- **Top rate:** 53,000, up from 49,000.
+
+The three bands together hold 896,000 of 3.30 million taxpayers in 2027-28 (27.2%), against 825,000 of 3.19 million in 2026-27 (25.9%). The rise of 71,000 reflects earnings growth and a larger number of taxpayers as well as the frozen thresholds. [[FILL: the number of Scottish taxpayers who pay the higher, advanced or top rate in 2027-28 with the thresholds frozen but would not with them raised by 3.5%, and the static yield of the freeze. measures.upper_thresholds_frozen is a ledger entry in results.json (in_baseline true, budgetary_impact null), so it holds no figures: this needs a modelled run of the baseline against the 3.5% schedule above (£44,746, £77,177, £129,503). If no such run is made, delete this marker]]
+
+Two official estimates of the freeze:
+
+- **Revenue.** When the Scottish Government announced the freeze, the Commission [estimated in January 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-january-2026/) that it would raise £124 million in 2027-28 after behavioural responses: £116 million from the higher rate threshold, £7 million from the advanced and £1 million from the top. Its baseline then raised the higher rate threshold to £44,376, on forecast inflation of 2.3%. The Scottish Government's [ready reckoners](https://www.gov.scot/publications/scottish-budget-2027-2028-scottish-tax-ready-reckoners/pages/2/) estimate that raising the higher rate threshold by £1,000 in 2027-28 would cost £157 million.
+- **Households.** The Scottish Government's [distributional analysis](https://www.gov.scot/publications/scottish-budget-2027-2028-distributional-analysis/pages/4/) estimates that the threshold freezes reduce household income in the highest income decile by almost £400 a year on average, and by close to zero in the lowest.
+
 ## Revenue and the share paying less
 
 The rise in the starter and basic thresholds is already in the Scottish Fiscal Commission's baseline forecast, so it has no Budget cost ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The Commission forecasts that Scottish income tax raises £23,279 million in 2027-28 ([Scotland's Economic and Fiscal Forecasts, December 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/)), £1,298 million more than the projected block grant adjustment of £21,981 million (Table 2.02 of the Budget chapter). Before the Budget, the Fraser of Allander Institute put that net position at about £903 million, using the Commission's January forecast of £22.8 billion ([Scotland's Budget Report 2027-28](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf)).
@@ -1042,7 +1125,8 @@ The household figures come from [PolicyEngine UK](https://www.policyengine.org/u
 - **Schedules.** The Budget schedule sets the 2027-28 starter and basic limits above the personal allowance at £4,106 and £17,547, the band tops of £16,676 and £30,117 less £12,570. The frozen comparator sets them at £3,967 and £16,956, their 2026-27 values. Both keep the higher, advanced and top thresholds at £43,662, £75,000 and £125,140. The model's baseline, used for the population figures, sets the two limits at £4,102.67 and £17,535.91: the 2026-27 values raised by the Consumer Prices Index on the Office for Budget Responsibility's [October 2026 Economic and fiscal outlook](https://obr.uk/efo/economic-and-fiscal-outlook-october-2026/).
 - **Crossover.** The salary at which Scottish and rest-of-UK income tax are equal, from a £1 grid between £30,000 and £40,000. A Scottish taxpayer pays more from the next pound.
 - **Charts.** Figures 2 to 6 plot the model's results every £1,000 of gross earnings from £13,000 to £150,000, and at £12,570 and each threshold. Income tax and National Insurance are linear between thresholds, so the lines are exact between points.
-- **Static.** All figures hold behaviour fixed.
+- **Upper thresholds raised by 3.5%.** The Scottish Government's £1,084 is 3.49% of the £31,092 between the £12,570 personal allowance and the higher rate threshold. We apply the same proportion to the £62,430 between the personal allowance and the advanced rate threshold, and to the whole top rate threshold.
+- **Static.** All household figures hold behaviour fixed.
 - **Population figures.** Figures for all Scottish taxpayers come from the dashboard's static microsimulation of Microcosm UK data. We withhold a figure that rests on fewer than [[FILL: meta.disclosure_floor]] survey households.
 
 [[FILL: funding line, if any]]
