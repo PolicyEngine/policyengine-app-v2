@@ -35,11 +35,8 @@ vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
 
 /** The record a store answers a creation with, under the ID it gives it. */
 function createdRecord(id: string) {
-  return async (report: NewFlagshipReport): Promise<FlagshipReportRecord> => ({
-    ...report,
-    id,
-    createdAt: '2026-12-03T10:00:00Z',
-  });
+  return async (report: NewFlagshipReport): Promise<FlagshipReportRecord> =>
+    ({ ...report, id, createdAt: '2026-12-03T10:00:00Z' }) as FlagshipReportRecord;
 }
 
 function renderForm(
@@ -91,6 +88,19 @@ describe('SaveHouseholdReportForm', () => {
       })
     );
     expect(mockSubmitReport).not.toHaveBeenCalled();
+  });
+
+  test("given a save then the saved report holds no parameter values, as its page reads the report's policies", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderForm();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save report' }));
+
+    // Then
+    await screen.findByRole('link', { name: /Open the saved report/ });
+    expect(mockCreateRecord.mock.calls[0][0]).not.toHaveProperty('provisions');
   });
 
   test('given no account then Save keeps the report in this browser, linked by its report and run', async () => {

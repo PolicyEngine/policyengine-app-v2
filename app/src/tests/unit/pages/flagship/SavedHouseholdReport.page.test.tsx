@@ -23,6 +23,10 @@ import {
   storedV2Household,
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import {
+  CTC_AMOUNT,
+  V2_REFORM_POLICY,
+} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
 /**
  * A saved household report, opened by its link: with accounts, a saved
@@ -36,6 +40,10 @@ const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
 const SAVED_REPORT_NAME = 'Our family under the EITC bill';
 /** A run of the report other than the saved report's current one. */
 const OTHER_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+/** The report's reform policy (`/v2/policies`); its baseline is current law, which has none. */
+const REFORM_POLICY_ID = householdReportItem().reform_simulation?.policy_id as string;
+/** The reform policy as API v2 answers it: a larger Child Tax Credit. */
+const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
 
 let mockIsAccount = true;
 const mockSharedReport = vi.fn();
@@ -43,6 +51,7 @@ const mockWaitForReport = vi.fn();
 const mockCompleteReport = vi.fn();
 const mockFetchNewestRun = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
+const mockFetchPolicy = vi.fn();
 vi.mock('@/hooks/useFlagshipStores', () => ({
   useFlagshipReportStore: () => ({ store: {}, isAccount: mockIsAccount, scope: 'test' }),
   useSharedReport: (link: string | undefined) => mockSharedReport(link),
@@ -60,6 +69,10 @@ vi.mock('@/api/v2Reports', async (importOriginal) => ({
 vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
   fetchV2Household: (...args: unknown[]) => mockFetchStoredHousehold(...args),
+}));
+vi.mock('@/api/reformStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/reformStore')>()),
+  fetchV2PolicyItem: (...args: unknown[]) => mockFetchPolicy(...args),
 }));
 let mockVariablesStatus: 'ready' | 'loading' = 'ready';
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
@@ -128,6 +141,7 @@ describe('SavedHouseholdReportPage', () => {
     mockFetchStoredHousehold.mockResolvedValue(
       storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
     );
+    mockFetchPolicy.mockResolvedValue(reformPolicyItem);
   });
 
   test("given a saved report's link then its report is read at the saved report's current run, and shows under its name", async () => {
@@ -298,6 +312,36 @@ describe('SavedHouseholdReportPage', () => {
     expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
       `${TEST_CURRENT_LAW_ID} · ${householdReportItem().reform_simulation?.policy_id}`
     );
+  });
+
+  test("given a saved report then its Policy section shows the reform's changes, read from the report's own policy", async () => {
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
+    // Current law has no policy to read.
+    expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
+  });
+
+  test("given the report's policy could not be read then the Policy section says so, and Try again reads it again", async () => {
+    // Given
+    mockFetchPolicy
+      .mockRejectedValueOnce(new V2ApiError(503, 'API v2 is unavailable.'))
+      .mockResolvedValue(reformPolicyItem);
+    const user = userEvent.setup();
+    renderSavedReport({ link: SAVED_REPORT_ID });
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(
+      await within(policy).findByText("The report's policies could not be loaded")
+    ).toBeInTheDocument();
+
+    // When
+    await user.click(within(policy).getByRole('button', { name: /Try again/ }));
+
+    // Then
+    expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
   });
 
   test('given a saved report then the run read is completed with any variables the page reads that it lacks', async () => {
