@@ -46,8 +46,9 @@ export interface V2HouseholdReportRequest {
   reformPolicyId: string | null;
   /**
    * The variables each side calculates for the household as entered; every
-   * variable when absent. A request that joins an existing run gets the
-   * variables that run holds.
+   * variable when absent or empty (an empty list would calculate none, and
+   * leave the report without net income). A request that joins an
+   * existing run gets the variables that run holds.
    */
   variables?: readonly string[];
 }
@@ -116,7 +117,7 @@ export async function submitV2HouseholdReport(
         household_id: householdId,
         baseline: { policy_id: baselinePolicyId },
         reform: reformPolicyId === baselinePolicyId ? null : { policy_id: reformPolicyId },
-        ...(variables ? { variables: [...variables] } : {}),
+        ...(variables?.length ? { variables: [...variables] } : {}),
       },
     })
   );
