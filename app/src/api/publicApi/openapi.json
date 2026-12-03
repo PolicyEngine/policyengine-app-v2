@@ -11133,6 +11133,1033 @@
           }
         }
       }
+    },
+    "/v2/dynamics": {
+      "post": {
+        "summary": "Create or find an immutable dynamic",
+        "description": "Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.",
+        "operationId": "create_dynamic_v2_dynamics_post",
+        "parameters": [
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "policyengine_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Canonical non-placeholder PEP 440 version"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policyengine Version"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DynamicCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Equivalent immutable content already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The dynamic content or country selection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The selected dynamic or catalog does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Immutable dynamic identity conflicts with stored state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The dynamic request body exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/V2PolicyParametersErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/V2ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Create Dynamic V2 Dynamics Post"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored dynamic integrity validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Supabase dynamic persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dynamics/{dynamic_id}": {
+      "get": {
+        "summary": "Read one immutable dynamic",
+        "description": "Returns the country's dynamic with its values, and the parameters it sets that the running catalog no longer has. Another country's dynamic answers 404.",
+        "operationId": "get_dynamic_v2_dynamics__dynamic_id__get",
+        "parameters": [
+          {
+            "name": "dynamic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Dynamic Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The dynamic content or country selection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The selected dynamic or catalog does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Immutable dynamic identity conflicts with stored state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The dynamic request body exceeds 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/V2PolicyParametersErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/V2ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Get Dynamic V2 Dynamics  Dynamic Id  Get"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored dynamic integrity validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Supabase dynamic persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/user-dynamics": {
+      "post": {
+        "summary": "Save a dynamic for the current user",
+        "description": "Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. dynamic_id names a dynamic (POST /v2/dynamics) stored in the same country: an unknown one is not found (404), and another country's is refused (400). A user may save the same dynamic more than once.",
+        "operationId": "create_user_dynamic_v2_user_dynamics_post",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDynamicCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The supplied references or countries contradict each other.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist or belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User authentication or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List the current user's saved dynamics",
+        "description": "Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.",
+        "operationId": "get_user_dynamics_v2_user_dynamics_get",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Zero-based result offset",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Zero-based result offset"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Maximum number of returned resources",
+              "default": 100,
+              "title": "Limit"
+            },
+            "description": "Maximum number of returned resources"
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "dynamic_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Exact resource UUID"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dynamic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDynamicPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The supplied references or countries contradict each other.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist or belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User authentication or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/user-dynamics/{association_id}": {
+      "get": {
+        "summary": "Read one of the current user's saved dynamics",
+        "operationId": "get_user_dynamic_v2_user_dynamics__association_id__get",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "association_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Association Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The supplied references or countries contradict each other.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist or belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User authentication or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Rename or repoint one of the current user's saved dynamics",
+        "description": "The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.",
+        "operationId": "patch_user_dynamic_route_v2_user_dynamics__association_id__patch",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "association_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Association Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDynamicPatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDynamicDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The supplied references or countries contradict each other.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist or belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User authentication or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete one of the current user's saved dynamics",
+        "description": "The dynamic it names is kept.",
+        "operationId": "delete_user_dynamic_route_v2_user_dynamics__association_id__delete",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "association_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Association Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "The supplied references or countries contradict each other.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record does not exist or belongs to another user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 256 KiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema, or a referenced v1 artifact or linked record does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "User authentication or persistence is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22693,6 +23720,445 @@
         ],
         "title": "V2MissingParametersErrorResponse",
         "description": "A refused calculation whose policy or dynamic sets parameters the catalog lacks.\n\n``missing_parameters`` names each parameter the policy or dynamic sets\nthat the running catalog version does not have, sorted; the calculation\nwould otherwise run without those values."
+      },
+      "DynamicCreateRequest": {
+        "properties": {
+          "country_id": {
+            "type": "string",
+            "enum": [
+              "us",
+              "uk"
+            ],
+            "title": "Country Id",
+            "description": "Supported PolicyEngine country ID"
+          },
+          "tax_benefit_model_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tax Benefit Model Id"
+          },
+          "parameter_values": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyParameterValueInput"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Parameter Values",
+            "description": "The model assumptions the dynamic sets, by catalog parameter ID: parameters under gov.simulation, plus simulation in the US and gov.dynamic in the UK. At least one: for none, send dynamic_id null."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "country_id",
+          "tax_benefit_model_id",
+          "parameter_values"
+        ],
+        "title": "DynamicCreateRequest",
+        "description": "Native body containing immutable dynamic content only.\n\nA dynamic holds the model's assumptions: parameters under\n``gov.simulation``, plus ``simulation`` in the US and ``gov.dynamic`` in\nthe UK. Any other parameter belongs in a policy (``POST /v2/policies``)."
+      },
+      "DynamicDetailResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/DynamicDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "DynamicDetailResponse",
+        "description": "Success response holding one dynamic."
+      },
+      "DynamicDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/DynamicItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "title": "DynamicDetailResult",
+        "description": "Result holding one dynamic in ``item``."
+      },
+      "DynamicItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "title": "Country Id"
+          },
+          "tax_benefit_model_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Tax Benefit Model Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "parameter_values": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyParameterValueItem"
+            },
+            "type": "array",
+            "title": "Parameter Values"
+          },
+          "missing_parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Parameters",
+            "description": "The parameter paths this dynamic sets that the current tax-benefit model (the catalog of the running PolicyEngine.py version) no longer has, sorted; empty when it has them all. Null when that catalog is not published, so nothing could be checked. A dynamic with missing parameters cannot be run on the current model."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "country_id",
+          "tax_benefit_model_id",
+          "created_at",
+          "updated_at",
+          "parameter_values",
+          "missing_parameters"
+        ],
+        "title": "DynamicItem",
+        "description": "A stored dynamic: the model assumptions a simulation applies with its policy.\n\nDynamics are stored as policies are: immutable, bound to one catalog\nversion and deduplicated, so creating one with identical content returns\nthe existing dynamic and its ``id``. A dynamic has no name; a user's saved\ndynamic names it."
+      },
+      "V2PolicyParametersErrorResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "error",
+            "title": "Status",
+            "default": "error"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Message"
+          },
+          "code": {
+            "type": "string",
+            "const": "policy_parameters",
+            "title": "Code",
+            "default": "policy_parameters"
+          },
+          "policy_parameters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Policy Parameters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message",
+          "policy_parameters"
+        ],
+        "title": "V2PolicyParametersErrorResponse",
+        "description": "A refused dynamic that sets parameters belonging in a policy.\n\n``policy_parameters`` names each parameter the dynamic sets that is not\none of the model's assumptions, sorted."
+      },
+      "UserDynamicCreateRequest": {
+        "properties": {
+          "country_id": {
+            "type": "string",
+            "enum": [
+              "us",
+              "uk"
+            ],
+            "title": "Country Id",
+            "description": "Supported PolicyEngine country ID"
+          },
+          "dynamic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dynamic Id",
+            "description": "Exact resource UUID"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "country_id",
+          "dynamic_id"
+        ],
+        "title": "UserDynamicCreateRequest",
+        "description": "Saved-dynamic fields; the owner is taken from the request credential."
+      },
+      "UserDynamicDetailResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/UserDynamicDetailResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "UserDynamicDetailResponse",
+        "description": "Success response holding one saved dynamic."
+      },
+      "UserDynamicDetailResult": {
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/UserDynamicItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item"
+        ],
+        "title": "UserDynamicDetailResult",
+        "description": "Result holding one saved dynamic in ``item``."
+      },
+      "UserDynamicItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "country_id": {
+            "type": "string",
+            "enum": [
+              "us",
+              "uk"
+            ],
+            "title": "Country Id",
+            "description": "Supported PolicyEngine country ID"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "dynamic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Dynamic Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "country_id",
+          "user_id",
+          "dynamic_id",
+          "name",
+          "description",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "UserDynamicItem",
+        "description": "A dynamic saved by a v2 user, with the user's name and description for it.\n\nUnlike dynamics, saved dynamics can be renamed, repointed or deleted."
+      },
+      "UserDynamicPageResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/UserDynamicPageResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "UserDynamicPageResponse",
+        "description": "Success response holding one page of saved dynamics."
+      },
+      "UserDynamicPageResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserDynamicItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "offset",
+          "limit",
+          "has_more"
+        ],
+        "title": "UserDynamicPageResult",
+        "description": "One page of saved dynamics, oldest first.\n\n``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask\nfor the next page with ``offset + limit``."
+      },
+      "UserDynamicPatchRequest": {
+        "properties": {
+          "dynamic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamic Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UserDynamicPatchRequest",
+        "description": "Explicitly supplied fields to rename or repoint a saved dynamic."
       }
     },
     "securitySchemes": {
