@@ -4,11 +4,11 @@ In the Scottish Budget on 3 December 2026, the Finance Secretary, Jenny Gilruth,
 
 Key results for 2027-28, from PolicyEngine's household calculations:
 
-- With the starter and basic thresholds raised with inflation, a single employee in Scotland pays less income tax than on the rest-of-UK schedule up to about £34,200 of earnings, by at most £41 a year, and more above it: £1,489 more at £50,000, £3,293 more at £100,000 and £5,924 more at £150,000.
+- With the starter and basic thresholds raised with inflation, a single employee in Scotland earning between the £12,570 personal allowance and about £34,200 pays less income tax than on the rest-of-UK schedule, by at most £41 a year, and more above it: £1,489 more at £50,000, £3,293 more at £100,000 and £5,924 more at £150,000.
 - If the starter and basic thresholds stayed at their 2026-27 cash values instead, the point at which a Scottish taxpayer starts to pay more falls to about £33,500, and a taxpayer earning over about £30,100 pays £7.16 a year more than with thresholds raised with inflation.
-- With the thresholds set in the Budget, [[FILL: the crossover income with the thresholds as set, from the dashboard's income_tax_curve or calculator]].
+- With the thresholds set in the Budget, [[FILL: the crossover income with the thresholds as set, to the nearest pound from a £1 grid between £30,000 and £40,000 in the dashboard's household calculator, as in the methodology, not from a coarser salary grid]].
 - [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] of Scottish income taxpayers pay less income tax than they would on the rest-of-UK schedule in 2027-28, against [[FILL: scotland_vs_rest_of_uk.current_law.2027.share_paying_less]] under current law.
-- [[FILL: the cost or yield of the starter and basic threshold decision against thresholds raised with inflation, in 2027-28: starter_basic_thresholds.2027.value_bn, and the Scottish Fiscal Commission's costing]]
+- [[FILL: the cost or yield of the starter and basic threshold decision against thresholds raised with inflation, in 2027-28: the 2027 value_bn of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results, and the Scottish Fiscal Commission's costing]]
 
 National Insurance is reserved to Westminster and is the same in Scotland as in the rest of the UK, so every difference below comes from income tax.
 
@@ -78,7 +78,7 @@ Figure 1 shows the gap at each salary under both scenarios.
 {
   "type": "bar",
   "title": "Figure 1: Income tax in Scotland less income tax on the rest-of-UK schedule, single employee, 2027-28",
-  "subtitle": "£ a year, by gross earnings; above zero, more tax in Scotland. Choose a scenario for the starter and basic thresholds.",
+  "subtitle": "£ a year, by gross earnings; above zero, more tax in Scotland. Scotland starts to pay more at £34,209 with thresholds raised with inflation and at £33,493 with thresholds frozen in cash. Choose a scenario for the starter and basic thresholds.",
   "xKey": "gross",
   "series": [
     {"key": "cpi", "name": "Raised with inflation (A)", "color": "primary"},
@@ -101,9 +101,12 @@ Figure 1 shows the gap at each salary under both scenarios.
   "source": "PolicyEngine UK household calculations, policyengine-uk 2.179.2, OBR October 2026 forecast",
   "yLabel": "Difference in income tax (£ a year)",
   "format": {"decimals": 0, "prefix": "£", "signed": true, "separator": true},
+  "valueLabels": false,
   "select": {"label": "Scenario", "default": "cpi"}
 }
 ```
+
+[[FILL: once the Budget's starter and basic thresholds are known, mark the matching scenario in Figure 1 as the announced schedule (for example "Raised with inflation (A), as announced"), or, if they match neither, add a third series named "As set in the Budget" with the gap at all twelve salaries from the household calculator, make it the default and add its crossover to the subtitle]]
 
 With the thresholds raised with inflation, the crossover is at about £34,200 (£34,209 to the nearest pound). With the thresholds frozen in cash, it is at about £33,500 (£33,493), the same as in 2026-27, because the rest-of-UK schedule doesn't change between the two years either. The figures in circulation before the statement, about £40 a year less below about £33,500 and more than £1,500 more at £50,000 ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)), are close to the 2026-27 schedule and our scenario B, which give £40 less and £1,496 more. The Fraser of Allander Institute's crossover of about £33,500, in the section below, is also close to scenario B.
 
@@ -136,7 +139,7 @@ A freeze moves £135.67 of income from the 19% starter band into the 20% basic b
 
 |   | 2027-28 | 2028-29 | 2029-30 | 2030-31 | 2031-32 |
 | - | -: | -: | -: | -: | -: |
-| PolicyEngine, static | [[FILL: starter_basic_thresholds.2027.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2028.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2029.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2030.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2031.value_bn × 1,000, in £ million]] |
+| PolicyEngine, static | [[FILL: 2027 value_bn × 1,000, in £ million, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] | [[FILL: 2028 value_bn × 1,000, in £ million, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] | [[FILL: 2029 value_bn × 1,000, in £ million, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] | [[FILL: 2030 value_bn × 1,000, in £ million, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] | [[FILL: 2031 value_bn × 1,000, in £ million, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
 | Scottish Fiscal Commission | [[FILL: official.2027]] | [[FILL: official.2028]] | [[FILL: official.2029]] | [[FILL: official.2030]] | [[FILL: official.2031]] |
 
 A negative number is a cost. Our estimate is the change in households' net income with its sign reversed, against thresholds raised with inflation, before any block grant adjustment.
@@ -145,16 +148,16 @@ A negative number is a cost. Our estimate is the change in households' net incom
 
 | Income decile | Average change |
 | - | -: |
-| 1 (lowest) | [[FILL: decile_impact.starter_basic_thresholds.2027.1.avg_change_gbp]] |
-| 2 | [[FILL: decile_impact.starter_basic_thresholds.2027.2.avg_change_gbp]] |
-| 3 | [[FILL: decile_impact.starter_basic_thresholds.2027.3.avg_change_gbp]] |
-| 4 | [[FILL: decile_impact.starter_basic_thresholds.2027.4.avg_change_gbp]] |
-| 5 | [[FILL: decile_impact.starter_basic_thresholds.2027.5.avg_change_gbp]] |
-| 6 | [[FILL: decile_impact.starter_basic_thresholds.2027.6.avg_change_gbp]] |
-| 7 | [[FILL: decile_impact.starter_basic_thresholds.2027.7.avg_change_gbp]] |
-| 8 | [[FILL: decile_impact.starter_basic_thresholds.2027.8.avg_change_gbp]] |
-| 9 | [[FILL: decile_impact.starter_basic_thresholds.2027.9.avg_change_gbp]] |
-| 10 (highest) | [[FILL: decile_impact.starter_basic_thresholds.2027.10.avg_change_gbp]] |
+| 1 (lowest) | [[FILL: decile_impact, decile 1, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 2 | [[FILL: decile_impact, decile 2, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 3 | [[FILL: decile_impact, decile 3, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 4 | [[FILL: decile_impact, decile 4, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 5 | [[FILL: decile_impact, decile 5, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 6 | [[FILL: decile_impact, decile 6, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 7 | [[FILL: decile_impact, decile 7, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 8 | [[FILL: decile_impact, decile 8, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 9 | [[FILL: decile_impact, decile 9, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
+| 10 (highest) | [[FILL: decile_impact, decile 10, 2027, avg_change_gbp, of whichever of starter_basic_thresholds / starter_basic_thresholds_frozen is in the final results]] |
 
 Deciles rank people in Scotland by their household's net income under current law, adjusted for household size, with each decile holding a tenth of people in Scotland.
 
