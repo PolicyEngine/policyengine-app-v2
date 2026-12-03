@@ -1,12 +1,20 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiV2ReformStore } from '@/api/reformStore';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useReformStore } from '@/hooks/useFlagshipStores';
+import {
+  cacheSharedReport,
+  savedReportQueryKeys,
+  setSharedReportRun,
+  useReformStore,
+  useReportRecordQuery,
+  type SharedReport,
+} from '@/hooks/useFlagshipStores';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { v2PolicyKey } from '@/libs/queryKeys';
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
@@ -14,19 +22,27 @@ import {
   TEST_TAX_BENEFIT_MODEL_ID as V2_MODEL_ID,
   TEST_POLICYENGINE_VERSION as V2_POLICYENGINE_VERSION,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf, requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
   ASSOCIATION_IDS,
+  errorResponse,
   itemResponse,
   okResponse,
   pageResponse,
   policyItem,
+  reportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
 import {
   AuthTestProvider,
   makeAuthValue,
   signedInAuthValue,
 } from '@/tests/fixtures/libs/auth/authMocks';
+import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -154,8 +170,10 @@ function seedV2Metadata() {
   });
 }
 
-function wrapperFor(auth: AuthContextValue) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function wrapperFor(
+  auth: AuthContextValue,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   return ({ children }: { children: React.ReactNode }) => (
     <ReduxProvider store={store}>
       <QueryClientProvider client={queryClient}>
@@ -224,6 +242,33 @@ describe('useReformStore with v3 on the v2 routes', () => {
     expect(saved.v2PolicyId).toBe(V2_POLICY_ID);
   });
 
+  test('given a saved reform then its API v2 policy is where the report page reads it', async () => {
+    // Given
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const reforms = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue(), queryClient),
+    }).result.current;
+
+    // When
+    const saved = await reforms.create({
+      countryId: 'us',
+      label: 'CTC to $3,600',
+      parameters: [
+        {
+          name: CTC_AMOUNT,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 3600 }],
+        },
+      ],
+      baseline: 'current-law',
+      provenance: { source: 'manual' },
+    });
+
+    // Then: a run reusing it opens a page that need not read it back
+    expect(queryClient.getQueryData(v2PolicyKey('us', saved.v2PolicyId!))).toMatchObject({
+      id: V2_POLICY_ID,
+    });
+  });
+
   test('given the reform list is loaded again then each v2 policy is fetched only once', async () => {
     // Given
     const reforms = renderHook(() => useReformStore(), {
@@ -243,5 +288,62 @@ describe('useReformStore with v3 on the v2 routes', () => {
       },
     ]);
     expect(second[0].parameters).toEqual(first[0].parameters);
+  });
+});
+
+describe('useReportRecordQuery with an account on the v2 routes', () => {
+  test("given a v2 report's ID as the link then no row is looked up by the report it names", async () => {
+    // Given: no row has that ID, and one of the account's rows names that report
+    fetchMock.mockImplementation(async (input: unknown) =>
+      publicApiPath(input) === `/v2/user-reports/${V2_ECONOMY_REPORT_ID}`
+        ? errorResponse(404, 'Not found')
+        : pageResponse([reportItem({ report_id: V2_ECONOMY_REPORT_ID, legacy_report_id: null })])
+    );
+
+    // When
+    const { result } = renderHook(() => useReportRecordQuery(V2_ECONOMY_REPORT_ID), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    });
+
+    // Then: with an account a link is a row's ID, never a report's
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
+    expect(
+      fetchMock.mock.calls.filter(([input]) => publicApiPath(input) === '/v2/user-reports')
+    ).toHaveLength(0);
+  });
+});
+
+describe('setSharedReportRun', () => {
+  test("given a saved report's new current run then the cached shared read names it, without the earlier run's pin", () => {
+    // Given: the shared read cached with the earlier run and its pin
+    const queryClient = new QueryClient();
+    cacheSharedReport(queryClient, 'us', {
+      id: ASSOCIATION_IDS.REPORT,
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'Larger Child Tax Credit',
+      sourceNote: null,
+      provisions: [],
+      year: '2026',
+      createdAt: '2026-11-01T00:00:00Z',
+      validation: mockReportValidationSnapshot,
+    });
+
+    // When
+    setSharedReportRun(queryClient, 'us', ASSOCIATION_IDS.REPORT, V2_OTHER_REPORT_RUN_ID);
+
+    // Then
+    const shared = queryClient.getQueryData<SharedReport>([
+      ...savedReportQueryKeys.shared,
+      'us',
+      ASSOCIATION_IDS.REPORT,
+    ]);
+    expect(shared?.record).toMatchObject({
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+      validation: null,
+    });
   });
 });

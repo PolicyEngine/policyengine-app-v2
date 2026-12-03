@@ -34,25 +34,28 @@ export function restoreUsageCounts(counts: Map<string, number>): void {
 }
 
 /**
- * Parameters that configure the simulation rather than the law:
- * behavioural elasticities, uprating forecasts, microdata calibration,
- * take-up rates.
+ * Paths search ranks below the law's own parameters, because they set up
+ * the simulation rather than the law: behavioural elasticities, uprating
+ * forecasts, microdata calibration, take-up rates. A ranking hint only:
+ * which parameters are model assumptions, kept apart from the policy
+ * editor, is API v1's model-assumption category (see
+ * api/publicApi/catalogDynamicParameters), not this pattern.
  */
-const MODEL_ASSUMPTION_PATTERN =
+const LOWER_RANKED_SEARCH_PATTERN =
   /^gov\.(?:simulation|economic_assumptions)\.|\.(?:takeup|take_up)(?:_rate)?(?:\.|$)/;
 
-export function isModelAssumption(path: string): boolean {
-  return MODEL_ASSUMPTION_PATTERN.test(path);
+export function isRankedLowerInSearch(path: string): boolean {
+  return LOWER_RANKED_SEARCH_PATTERN.test(path);
 }
 
 /**
- * Added to a model assumption's fuzzy score (0 best, 1 worst). Additive,
+ * Added to a lower-ranked path's fuzzy score (0 best, 1 worst). Additive,
  * because a multiplier does nothing to an exact match's near-zero score:
  * "capital gains" matches the capital gains index exactly, and the tax
  * should still come first. An assumption still ranks when it is the
  * clearly better match, or when nothing else matches.
  */
-export const MODEL_ASSUMPTION_OFFSET = 0.25;
+export const LOWER_RANKED_SEARCH_OFFSET = 0.25;
 
 /**
  * Multiplier applied to a fuzzy match score (lower is better): deep and
@@ -71,7 +74,7 @@ export function priorFactor(path: string): number {
   return 1 + depthPenalty + bracketPenalty - usageBoost;
 }
 
-/** Added to a fuzzy match score after the multiplier (see MODEL_ASSUMPTION_OFFSET). */
+/** Added to a fuzzy match score after the multiplier (see LOWER_RANKED_SEARCH_OFFSET). */
 export function priorOffset(path: string): number {
-  return isModelAssumption(path) ? MODEL_ASSUMPTION_OFFSET : 0;
+  return isRankedLowerInSearch(path) ? LOWER_RANKED_SEARCH_OFFSET : 0;
 }

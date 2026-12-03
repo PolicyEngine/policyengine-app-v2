@@ -27,11 +27,14 @@ import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Tabs, TabsContent, TabsList, TabsTrigger, Text, Title } from '@/components/ui';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportTabHistory } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
@@ -62,6 +65,16 @@ const UK_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
   ...UK_DISTRICTS_CARD_COPY,
   preview:
     'Compare income changes across constituencies and local authorities on a map. They calculate in the background, in a few minutes.',
+};
+/**
+ * The same card on the API v2 routes, where the Local areas tab
+ * finds or creates the report's local-area report when it opens, and
+ * nothing calculates in the background.
+ */
+const UK_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
+  ...UK_DISTRICTS_CARD_COPY,
+  preview:
+    'Compare income changes across constituencies and local authorities on a map. They calculate when you open the tab, in a few minutes.',
 };
 
 /**
@@ -163,6 +176,10 @@ export interface ReportViewProps {
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
+  /** Under the cover's heading and population, e.g. the versions of the model that ran. */
+  coverDetails?: ReactNode;
+  /** Between the cover and the sections, e.g. that the results are out of date. */
+  notice?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
   trackRecord: ModelTrackRecord;
@@ -209,13 +226,26 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
+  coverDetails,
+  notice,
   calibration,
   calibrationPin,
   trackRecord,
   externalEstimates,
   externalEstimatesNote,
 }: ReportViewProps) {
+  // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
+  const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
+  // On the API v2 routes the Local areas tab finds or creates the
+  // report's local-area report when it opens: nothing starts before
+  // (UKLocalAreaAutoStart starts nothing on them).
+  const localAreasOnOpen = calculationRoutes === 'v2';
+  // A national run on older versions gets no local areas until it is run
+  // again, so the card promises none.
+  const shownV2Report = useV2ShownReport()?.report;
+  const localAreasNeedRerun =
+    !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
@@ -401,8 +431,11 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
+                {coverDetails}
               </Stack>
             </header>
+
+            {notice}
 
             {yearSwitcher}
 
@@ -460,14 +493,19 @@ export default function ReportView({
                       districtAvailable={districtScope || isUK}
                       districtsCopy={
                         isUK
-                          ? output &&
-                            !runsBlocked &&
-                            !hasUKLocalAreaImpacts(output) &&
-                            outputServesLocalAreaBreakdowns(output)
-                            ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                          ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
+                            ? // API v2 results name no .py version: their tab finds or creates the areas.
+                              localAreasOnOpen
+                              ? localAreasNeedRerun
+                                ? UK_DISTRICTS_CARD_COPY
+                                : UK_DISTRICTS_ON_OPEN_CARD_COPY
+                              : outputServesLocalAreaBreakdowns(output)
+                                ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                                : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
+                              calculationRoutes === 'v1' &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? US_DISTRICTS_COMPUTE_CARD_COPY
                             : undefined
@@ -489,7 +527,7 @@ export default function ReportView({
                     {overviewFooter}
                   </Stack>
                 )}
-                {/* The local-area run starts with the results, not when its tab opens; never when blocked. */}
+                {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. On the API v2 routes it starts nothing: the Local areas tab finds or creates the local-area report when it opens. */}
                 {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
                   <UKLocalAreaAutoStart
                     output={output}
@@ -555,6 +593,7 @@ export default function ReportView({
                         ) : (
                           <UKLocalAreaSection
                             output={output}
+                            open={activeTab === 'districts'}
                             region={region}
                             year={year}
                             reformPolicyId={reformPolicyId}
