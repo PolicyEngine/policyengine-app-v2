@@ -987,7 +987,7 @@ The pattern follows from the bands. Between £16,676 and £30,117, the 19% start
   ],
   "markers": [
     {
-      "x": 16537,
+      "x": 16676,
       "label": "£1.39 from £16,676"
     },
     {
@@ -1014,7 +1014,7 @@ The pattern follows from the bands. Between £16,676 and £30,117, the 19% start
 
 ## Where a Scottish taxpayer starts to pay more
 
-Figure 3, in the section above, shows the gap at each salary. With the thresholds as set in the Budget, Scottish and rest-of-UK income tax are equal at £34,223: the top of the basic band plus the width of the starter band, £30,117 + £4,106. In 2026-27 the same sum gives £29,526 + £3,967 = £33,493, so the Budget moves the crossover up by £730, the £139 and £591 by which the two band tops rise. The rest-of-UK schedule doesn't change between the two years. The figures in circulation before the statement, about £40 a year less below about £33,500 and more than £1,500 more at £50,000 ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)), are close to the 2026-27 schedule, which gives £40 less and £1,496 more. With the Budget's thresholds, the figures are £41 less and £1,489 more. The Fraser of Allander Institute's pre-Budget crossover of about £33,500 ([Scotland's Budget Report 2027-28](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf)) also matches the 2026-27 schedule.
+Figure 3, in the section above, shows the gap at each salary. With the thresholds as set in the Budget, Scottish and rest-of-UK income tax are equal at £34,223: the top of the basic band plus the width of the starter band, £30,117 + £4,106. In 2026-27 the same sum gives £29,526 + £3,967 = £33,493, so the Budget moves the crossover up by £730, the £139 and £591 by which the two band tops rise. The rest-of-UK schedule doesn't change between the two years.
 
 ## If the starter and basic thresholds had been frozen
 
@@ -1059,15 +1059,6 @@ Deciles rank people in Scotland by their household's net income in our baseline,
 | With the Budget's measures | [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] | [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_more]] |
 
 The remaining taxpayers pay within £1 a year of the same. The comparison changes only the income tax schedule and holds everything else as in Scotland. The Scottish Government's own forecast is that over 52% of Scottish taxpayers pay less than they would elsewhere in the UK in 2027-28 ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)).
-
-## The debate before the statement
-
-Parties and commentators framed the threshold decision in different ways:
-
-- The Scottish Conservatives said they had asked for the higher rate to fall from 42p to 40p and for the higher and advanced thresholds to rise with inflation, and that talks with the Government had failed ([Highland Times, 30 November 2026](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). They put the extra income tax paid in Scotland in 2026-27 at £1.8 billion against UK rates and thresholds.
-- Reform UK MSP Angela Ross criticised threshold freezes, and the IFS's David Phillips was reported as saying the SNP's manifesto wording leaves room to freeze or lower the higher or advanced threshold ([Scottish Daily Express, 2 December 2026](https://www.scottishdailyexpress.co.uk/news/politics/former-cbi-scotland-boss-says-37937307)).
-- IPPR Scotland proposed raising the starter, basic and intermediate rates by 2p, which it estimated would raise about £1.2 billion ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)).
-- The Fraser of Allander Institute reported a £720 million negative income tax reconciliation for the Scottish budget, against a resource borrowing limit of about £670 million ([27 November 2026](https://fraserofallander.org/scotlands-budget-report-2027-28/)).
 
 ## Methodology
 
