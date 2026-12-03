@@ -7,7 +7,7 @@ Key results for 2027-28, from PolicyEngine's household calculations:
 - Under the Budget's thresholds, a single employee in Scotland earning up to £34,223 pays up to £41 a year less income tax than in the rest of the UK, and £1,489 more at £50,000.
 - The Budget raises the top of the starter band by £139 and the top of the basic band by £591. Had it frozen both in cash, no taxpayer would pay more than about £7 a year extra (£7.30).
 - The Scottish Government expects over 52% of Scottish taxpayers to pay less than they would elsewhere in the UK in 2027-28 ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). On our estimate, [[FILL: scotland_vs_rest_of_uk.with_measures.2027.share_paying_less]] of Scottish income taxpayers pay less income tax than they would on the rest-of-UK schedule, against [[FILL: scotland_vs_rest_of_uk.current_law.2027.share_paying_less]] in our baseline.
-- The Budget document says the threshold policy is already in the Scottish Fiscal Commission's baseline forecast, so it has no effect on the Budget. Against our own baseline, [[FILL: starter_basic_thresholds.2027.value_bn, the dashboard's static cost or yield in 2027-28 of the announced starter and basic thresholds (£4,106 and £17,547 above the personal allowance) against the model's baseline (£4,102.67 and £17,535.91); expect a figure close to zero, as the two differ by at most £0.14 a year for any taxpayer]].
+- The rise is already in the Scottish Fiscal Commission's baseline forecast, so it has no Budget cost.
 
 National Insurance is reserved to Westminster and is the same in Scotland as in the rest of the UK, so every difference below comes from income tax.
 
@@ -1020,38 +1020,11 @@ Figure 3, in the section above, shows the gap at each salary. With the threshold
 
 The Budget raised the starter and basic thresholds with inflation, so a cash freeze is a counterfactual. Had the Budget held both at their 2026-27 values, no taxpayer would pay more than £7.30 a year extra, about £7. A freeze would move £139 of income from the 19% starter band into the 20% basic band, which adds £1.39, and £591 from the 20% basic band into the 21% intermediate band, which adds £5.91. A taxpayer earning £30,117 or more would pay the full £7.30, one earning between £16,676 and £29,526 would pay £1.39, and one earning up to £16,537 would pay nothing extra. Figure 6, in the section above, shows the extra tax at each salary. With a freeze, Scottish and rest-of-UK income tax would be equal at £33,493, as in 2026-27.
 
-## Revenue and distribution
+## Revenue and the share paying less
 
-The Budget document does not cost the threshold rise: it says the policy is already in the Scottish Fiscal Commission's baseline forecast, "meaning the Budget impact is neutral" ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The Commission forecasts that Scottish income tax raises £23,279 million in 2027-28 ([Scotland's Economic and Fiscal Forecasts, December 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/)), £1,298 million more than the projected block grant adjustment of £21,981 million (Table 2.02 of the Budget chapter). Before the Budget, the Fraser of Allander Institute put that net position at about £903 million, using the Commission's January forecast of £22.8 billion ([Scotland's Budget Report 2027-28](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf)).
+The rise in the starter and basic thresholds is already in the Scottish Fiscal Commission's baseline forecast, so it has no Budget cost ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The Commission forecasts that Scottish income tax raises £23,279 million in 2027-28 ([Scotland's Economic and Fiscal Forecasts, December 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/)), £1,298 million more than the projected block grant adjustment of £21,981 million (Table 2.02 of the Budget chapter). Before the Budget, the Fraser of Allander Institute put that net position at about £903 million, using the Commission's January forecast of £22.8 billion ([Scotland's Budget Report 2027-28](https://fraserofallander.org/wp-content/uploads/2026/11/Scotlands-Budget-Report-2027-28.pdf)).
 
-Table 2 gives our static estimate of the announced starter and basic thresholds against our own baseline, which raises both limits by 3.4% without rounding. [[FILL: one sentence on starter_basic_thresholds.2027.value_bn, in £ million; expect a figure close to zero]]
-
-**Table 2: Cost or yield of the announced starter and basic thresholds against PolicyEngine's baseline, static (£ million)**
-
-|   | 2027-28 | 2028-29 | 2029-30 | 2030-31 | 2031-32 |
-| - | -: | -: | -: | -: | -: |
-| PolicyEngine, static | [[FILL: starter_basic_thresholds.2027.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2028.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2029.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2030.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2031.value_bn × 1,000, in £ million]] |
-
-A negative number is a cost. Our estimate is the change in households' net income with its sign reversed, before any block grant adjustment. It measures the Budget's limits above the personal allowance, £4,106 and £17,547, against our baseline's £4,102.67 and £17,535.91. The Budget document gives no costing to set beside it, because the policy is in the Scottish Fiscal Commission's baseline, and the summary of the Commission's December 2026 forecasts gives none either.
-
-**Table 3: Average change in household net income from the announced starter and basic thresholds, against PolicyEngine's baseline, by Scottish income decile, 2027-28 (£ a year)**
-
-| Income decile | Average change |
-| - | -: |
-| 1 (lowest) | [[FILL: decile_impact.starter_basic_thresholds.2027.1.avg_change_gbp]] |
-| 2 | [[FILL: decile_impact.starter_basic_thresholds.2027.2.avg_change_gbp]] |
-| 3 | [[FILL: decile_impact.starter_basic_thresholds.2027.3.avg_change_gbp]] |
-| 4 | [[FILL: decile_impact.starter_basic_thresholds.2027.4.avg_change_gbp]] |
-| 5 | [[FILL: decile_impact.starter_basic_thresholds.2027.5.avg_change_gbp]] |
-| 6 | [[FILL: decile_impact.starter_basic_thresholds.2027.6.avg_change_gbp]] |
-| 7 | [[FILL: decile_impact.starter_basic_thresholds.2027.7.avg_change_gbp]] |
-| 8 | [[FILL: decile_impact.starter_basic_thresholds.2027.8.avg_change_gbp]] |
-| 9 | [[FILL: decile_impact.starter_basic_thresholds.2027.9.avg_change_gbp]] |
-| 10 (highest) | [[FILL: decile_impact.starter_basic_thresholds.2027.10.avg_change_gbp]] |
-
-Deciles rank people in Scotland by their household's net income in our baseline, adjusted for household size, with each decile holding a tenth of people in Scotland.
-
-**Table 4: Scottish income taxpayers compared with the rest-of-UK income tax schedule, 2027-28**
+**Table 2: Scottish income taxpayers compared with the rest-of-UK income tax schedule, 2027-28**
 
 |   | Pay less | Pay more |
 | - | -: | -: |
