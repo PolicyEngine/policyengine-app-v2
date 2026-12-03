@@ -50,6 +50,10 @@ export const OLD_LINE =
 export const NEW_LINE = `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`;
 export const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 export const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
+/** A later re-run's run, after NEW_RUN_ID. */
+export const SECOND_NEW_RUN_ID = 'a3b4c5d6-e7f8-4a9b-8c0d-2e3f4a5b6c7d';
+/** An earlier run of the budget window, which its run history links to. */
+export const EARLIER_WINDOW_RUN_ID = 'b4c5d6e7-f8a9-4b0c-9d1e-3f4a5b6c7d8e';
 
 export const OUT_OF_DATE = 'These results are out of date';
 export const RERUN_BUTTON = 'Re-run on the new version';
@@ -150,6 +154,13 @@ export const succeededNewReport = () =>
 export const outOfDateNewReport = () =>
   v2EconomyReport({ current_versions: { ...NEW_VERSIONS }, run: v2EconomyRun({ id: NEW_RUN_ID }) });
 
+/** The report at a later re-run's run, which succeeded on the new versions; its cover reads NEW_LINE. */
+export const secondNewReport = () =>
+  v2EconomyReport({
+    current_versions: { ...NEW_VERSIONS },
+    run: newRun({ id: SECOND_NEW_RUN_ID }),
+  });
+
 /** An earlier run of the report, which the run history links to; its cover reads OLD_LINE. */
 export const EARLIER_RUN_ID = V2_OTHER_REPORT_RUN_ID;
 export const earlierReport = () =>
@@ -182,20 +193,24 @@ export function holdAnswer(): HeldAnswer {
 /**
  * A saved report's routes: its shared read, and its owner's read and
  * update, which stores the current run it is sent. A reader who isn't its
- * owner gets no owner's read (`owner: false`).
+ * owner gets no owner's read (`owner: false`). With `failFirstUpdate`, the
+ * first update is refused and stores nothing.
  */
 function savedReportRoutes({
   rowId,
   reportId,
   currentRunId,
   owner = true,
+  failFirstUpdate = false,
 }: {
   rowId: string;
   reportId: string;
   currentRunId: string | null;
   owner?: boolean;
+  failFirstUpdate?: boolean;
 }): Record<string, RouteHandler> {
   let storedRunId = currentRunId;
+  let updatesToRefuse = failFirstUpdate ? 1 : 0;
   const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
   return {
     [sharedReportPath(rowId)]: () =>
@@ -205,6 +220,10 @@ function savedReportRoutes({
         return errorResponse(404, 'Not found');
       }
       if (request.method === 'PATCH') {
+        if (updatesToRefuse > 0) {
+          updatesToRefuse -= 1;
+          return errorResponse(503, 'The saved report could not be updated.');
+        }
         const body = await request.clone().json();
         if ('current_run_id' in body) {
           storedRunId = body.current_run_id;
@@ -228,12 +247,14 @@ export function reportRoutes({
   rerun,
   owner,
   currentRunId = V2_REPORT_RUN_ID,
+  failFirstUpdate,
 }: {
   currentRead: () => unknown;
   readByRun?: Record<string, () => unknown>;
   rerun?: () => unknown;
   owner?: boolean;
   currentRunId?: string | null;
+  failFirstUpdate?: boolean;
 }): Record<string, RouteHandler> {
   const reads: Record<string, () => unknown> = { [V2_REPORT_RUN_ID]: currentRead, ...readByRun };
   return {
@@ -242,6 +263,7 @@ export function reportRoutes({
       reportId: V2_ECONOMY_REPORT_ID,
       currentRunId,
       owner,
+      failFirstUpdate,
     }),
     [reportPath(V2_ECONOMY_REPORT_ID)]: async (url) => {
       const runId = url.searchParams.get('run_id');
@@ -291,6 +313,20 @@ const newWindowRun = (overrides: Parameters<typeof v2BudgetWindowRun>[0] = {}) =
     years: WINDOW_YEARS.map((windowYear) => v2BudgetWindowYear(windowYear, { ...NEW_VERSIONS })),
     ...overrides,
   });
+/** An earlier run of the window, which its run history links to. */
+export const earlierWindow = () =>
+  v2BudgetWindowReport({
+    current_versions: { ...NEW_VERSIONS },
+    status: 'succeeded',
+    result: windowResult(),
+    run: v2BudgetWindowRun({
+      id: EARLIER_WINDOW_RUN_ID,
+      status: 'succeeded',
+      completed_at: V2_CREATED_AT,
+      years: WINDOW_YEARS.map((windowYear) => v2BudgetWindowYear(windowYear)),
+    }),
+  });
+
 /** The window at its new run, which succeeded. */
 export const newWindow = () =>
   v2BudgetWindowReport({
@@ -322,14 +358,17 @@ export const pendingNewWindow = () =>
  * A budget window's routes, with its saved report's, whose current run is
  * the window's run in the fixtures: the window read by run, each year read
  * with `year` as an economy report under the window's ID, the window's run
- * list, and its re-run.
+ * list, and its re-run. With `holdNewRunYears`, the years read at the new
+ * run are answered only once the test releases them.
  */
 export function windowRoutes({
   readByRun,
   rerun,
+  holdNewRunYears,
 }: {
   readByRun: Record<string, () => ReturnType<typeof v2BudgetWindowReport>>;
   rerun: () => ReturnType<typeof v2BudgetWindowReport>;
+  holdNewRunYears?: HeldAnswer;
 }): Record<string, RouteHandler> {
   return {
     ...savedReportRoutes({
@@ -341,6 +380,9 @@ export function windowRoutes({
       const runId = url.searchParams.get('run_id');
       const year = url.searchParams.get('year');
       if (year) {
+        if (runId === NEW_WINDOW_RUN_ID && holdNewRunYears) {
+          await holdNewRunYears.released;
+        }
         const versions = runId === NEW_WINDOW_RUN_ID ? NEW_VERSIONS : {};
         return jsonResponse(
           v2ItemEnvelope(

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
@@ -27,7 +27,9 @@ import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/auth
 import {
   CTC_AMOUNT,
   EARLIER_RUN_ID,
+  EARLIER_WINDOW_RUN_ID,
   earlierReport,
+  earlierWindow,
   failedOutOfDateReport,
   FOLLOW_TIMEOUT,
   holdAnswer,
@@ -53,6 +55,8 @@ import {
   runsPath,
   savedReportPath,
   savedReportUpdates,
+  SECOND_NEW_RUN_ID,
+  secondNewReport,
   succeededNewReport,
   UPDATING_TITLE,
   WINDOW_ROW_ID,
@@ -338,6 +342,137 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       expect(await rerunRequests(fetchStub)).toEqual([AUTOMATIC_RERUN]);
     });
 
+    test("given the owner opens an earlier run while the window's new years are read then the page stays on it, and the new run is still saved as current", async () => {
+      // Given: the window's re-run succeeds at once, and its years at the new run are held
+      const yearReads = holdAnswer();
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...windowRoutes({
+          readByRun: {
+            [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow,
+            [NEW_WINDOW_RUN_ID]: newWindow,
+            [EARLIER_WINDOW_RUN_ID]: earlierWindow,
+          },
+          rerun: newWindow,
+          holdNewRunYears: yearReads,
+        }),
+      });
+      const page = renderPage({ link: WINDOW_ROW_ID });
+      await screen.findByText('Loading the new results');
+
+      // When: the owner opens an earlier run, then the new years are read
+      page.openAt(`?run=${EARLIER_WINDOW_RUN_ID}`);
+      await screen.findByRole('link', { name: 'View the current results' });
+      yearReads.release();
+
+      // Then
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, WINDOW_ROW_ID)).toEqual([
+          { current_run_id: NEW_WINDOW_RUN_ID, validation: null },
+        ])
+      );
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(screen.queryByText(NEW_LINE)).not.toBeInTheDocument();
+      expect(page.navigation.replace).not.toHaveBeenCalled();
+    });
+
+    test('given the new run could not be saved after the owner opened an earlier run then the page says so, and Try again saves it without leaving that run', async () => {
+      // Given: the re-run's answer is held, and the first save is refused
+      const user = userEvent.setup();
+      const rerunAnswer = holdAnswer();
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport, [EARLIER_RUN_ID]: earlierReport },
+          rerun: async () => {
+            await rerunAnswer.released;
+            return succeededNewReport();
+          },
+          failFirstUpdate: true,
+        }),
+      });
+      const page = renderPage();
+      await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([AUTOMATIC_RERUN]));
+      page.openAt(`?run=${EARLIER_RUN_ID}`);
+      await screen.findByRole('link', { name: 'View the current results' });
+
+      // When
+      rerunAnswer.release();
+
+      // Then
+      const failure = await screen.findByRole('alert');
+      expect(failure).toHaveTextContent('Could not save the new results to the report');
+
+      // When
+      await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toHaveLength(2)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(page.navigation.replace).not.toHaveBeenCalled();
+    });
+
+    test("given an earlier re-run's save failed then a later re-run from the run it switched to still switches to its new run", async () => {
+      // Given: the owner's link names the current run; the first re-run ends on a run still out of date, whose save is refused
+      const user = userEvent.setup();
+      const answers = [outOfDateNewReport, secondNewReport];
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: outOfDateNewReport, [SECOND_NEW_RUN_ID]: secondNewReport },
+          rerun: () => (answers.shift() ?? secondNewReport)(),
+          failFirstUpdate: true,
+        }),
+      });
+      renderPage({ search: `?run=${V2_REPORT_RUN_ID}` });
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      await user.click(await within(notice).findByRole('button', { name: RERUN_BUTTON }));
+      await screen.findByText('Could not save these results to the report');
+
+      // When
+      await user.click(
+        await within(screen.getByRole('region', { name: OUT_OF_DATE })).findByRole('button', {
+          name: RERUN_BUTTON,
+        })
+      );
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      expect(await rerunRequests(fetchStub)).toHaveLength(2);
+    });
+
+    test('given the owner opens an earlier run while the update card shows then the card no longer says the results below are the earlier run', async () => {
+      // Given
+      stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport, [EARLIER_RUN_ID]: earlierReport },
+          rerun: pendingNewReport,
+        }),
+      });
+      const page = renderPage();
+      expect(await screen.findByText(UPDATING_NOTE)).toBeInTheDocument();
+
+      // When
+      page.openAt(`?run=${EARLIER_RUN_ID}`);
+      await screen.findByRole('link', { name: 'View the current results' });
+
+      // Then
+      expect(screen.getByText(UPDATING_TITLE)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          `Calculating on ${NEW_VERSIONS_TEXT}. A new version of the model has been released since this report was calculated.`
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/until the new one finishes/)).not.toBeInTheDocument();
+    });
+
     test('given a budget window whose current run is out of date then the page re-runs the whole window, then shows and saves its new run', async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
@@ -547,6 +682,29 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
 
       // When
       renderPage();
+
+      // Then
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(await within(notice).findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
+      await waitForTheDecision(fetchStub, ROW_ID);
+      expect(await rerunRequests(fetchStub)).toEqual([]);
+    });
+
+    test('given the policy read failing while it is tried again then the Re-run button shows after its first failure, and nothing re-runs by itself', async () => {
+      // Given: as in the app, each read is tried again after a failure (here, slowly)
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+          jsonResponse(v2ErrorBody('The policy could not be read.'), 503),
+        ...reportRoutes({ currentRead: outOfDateReport, rerun: pendingNewReport }),
+      });
+
+      // When
+      renderPage({
+        queryClient: new QueryClient({
+          defaultOptions: { queries: { retry: 3, retryDelay: 60_000 } },
+        }),
+      });
 
       // Then
       const notice = await screen.findByRole('region', { name: OUT_OF_DATE });

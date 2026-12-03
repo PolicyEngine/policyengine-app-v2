@@ -33,4 +33,23 @@ describe('sessionAutomaticReruns', () => {
     // Then
     expect(sessionAutomaticReruns.sent(SAVED_REPORT_ID)).toBe(false);
   });
+
+  test("given the session forgotten and a newer request sent then the earlier request's answer leaves the newer one unanswered", () => {
+    // Given
+    const earlierRequest = sessionAutomaticReruns.markSent(SAVED_REPORT_ID);
+    forgetReportPageSessions();
+    const newerRequest = sessionAutomaticReruns.markSent(SAVED_REPORT_ID);
+
+    // When
+    sessionAutomaticReruns.markAnswered(SAVED_REPORT_ID, earlierRequest);
+
+    // Then
+    expect(sessionAutomaticReruns.awaitingAnswer(SAVED_REPORT_ID)).toBe(true);
+
+    // When
+    sessionAutomaticReruns.markAnswered(SAVED_REPORT_ID, newerRequest);
+
+    // Then
+    expect(sessionAutomaticReruns.awaitingAnswer(SAVED_REPORT_ID)).toBe(false);
+  });
 });
