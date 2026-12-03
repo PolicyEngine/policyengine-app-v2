@@ -1,10 +1,10 @@
-The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/1/), published on 3 December 2026, raises the [Scottish Child Payment](https://www.mygov.scot/scottish-child-payment) to £40 a week for children under one from October 2027. The standard rate for a child in 2027-28 is £29.20 a week. The Scottish Government announced the higher rate in the [Scottish Budget 2026-27](https://www.gov.scot/publications/scottish-budget-2026-2027/pages/7/); this Budget sets its start date and its cost, £3.5 million in 2027-28, and [estimates](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/6/) that it reaches 12,000 children.
+The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/1/), published on 3 December 2026, raises the [Scottish Child Payment](https://www.mygov.scot/scottish-child-payment) to £40 a week for children under one from October 2027. The standard rate for a child in 2027-28 is £29.20 a week. The Scottish Government announced the higher rate in the [Scottish Budget 2026-27](https://www.gov.scot/publications/scottish-budget-2026-2027/pages/7/); this Budget gives October 2027 as its start, allocates £3.5 million to it in 2027-28, and [estimates](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/6/) that it reaches 12,000 children.
 
-This post shows what the higher rate adds for two example families in 2027-28 and in a full year. It is a companion to our [briefing on the Budget](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing).
+This post shows what the higher rate adds for two example families in 2027-28, and in a full year at 2027-28 rates. It is a companion to our [briefing on the Budget](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing).
 
 Key results, from PolicyEngine's household simulations for 2027-28:
 
-- A child under one receives £10.80 a week more from October 2027: £281 over the 26 weeks to the end of March 2028, and £562 over a full year.
+- A child under one receives £10.80 a week more from October 2027: £281 over the 26 weeks to the end of March 2028, and £562 over a full year at 2027-28 rates.
 - A lone parent with a baby receives £1,799 of Scottish Child Payment in 2027-28, against £1,518 at the standard rate. A couple with a baby and a four-year-old receives £3,318, against £3,037.
 - A family loses the whole payment when its only qualifying benefit ends. The example couple's net income is £3,296 lower with the earner on £68,600 a year than on £68,500, £281 more than at the standard rate.
 - Our survey data holds 10 households in Scotland with a child under one receiving the payment, too few for a population estimate. We report the Scottish Government's and the Scottish Fiscal Commission's figures for the cost and the number of children.
@@ -47,7 +47,7 @@ We model two families in Scotland in 2027-28. Each rents its home and claims eve
 Both families receive Universal Credit, so both receive the Scottish Child Payment. Each has one child under one, so each gains the same amount: £10.80 a week for the baby.
 
 - **October 2027 to March 2028:** £10.80 × 26 weeks = £281.
-- **A full year at £40:** £10.80 × 52 weeks = £562.
+- **A full year at 2027-28 rates:** £10.80 × 52 weeks = £562.
 
 ```chart
 {
@@ -63,10 +63,10 @@ Both families receive Universal Credit, so both receive the Scottish Child Payme
     {"key": "higher", "name": "Added by the under-one rate", "color": "primary"}
   ],
   "data": [
-    {"family": "Lone parent, baby: 2027-28", "standard": 1518, "higher": 281},
-    {"family": "Lone parent, baby: full year", "standard": 1518, "higher": 562},
-    {"family": "Couple, baby and child: 2027-28", "standard": 3037, "higher": 281},
-    {"family": "Couple, baby and child: full year", "standard": 3037, "higher": 562}
+    {"family": "Lone parent: 2027-28", "standard": 1518, "higher": 281},
+    {"family": "Lone parent: full year", "standard": 1518, "higher": 562},
+    {"family": "Couple: 2027-28", "standard": 3037, "higher": 281},
+    {"family": "Couple: full year", "standard": 3037, "higher": 562}
   ],
   "source": "PolicyEngine UK household simulations, policyengine-uk 2.179.2",
   "format": {"decimals": 0, "prefix": "£", "separator": true}
