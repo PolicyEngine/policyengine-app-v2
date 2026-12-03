@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { V2HouseholdRunCalculationFailedError } from '@/api/v2HouseholdRunCalculations';
+import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ErrorState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
@@ -93,9 +94,21 @@ export default function V2HouseholdVariation({
   const shown = shownPick ? pickedVariation : variation;
   const shownOwnRate = view === 'marginal-tax-rates' ? ownRate : null;
 
-  // Try again calculates what failed again, both sides at once.
-  const failedQuery = shown.error ? shown : shownOwnRate?.error ? shownOwnRate : null;
-  const retryFailed = () => failedQuery?.refetch();
+  // Try again calculates everything that failed again, both sides at once.
+  const failedQueries = [shown, shownOwnRate].filter((query) => !!query?.error);
+  const failedQuery = failedQueries[0] ?? null;
+  const retryFailed = () => Promise.all(failedQueries.map((query) => query?.refetch()));
+  // A run on older versions than the current ones gets no extra
+  // calculation: only re-running the report can show this chart.
+  if (failedQuery && isV2ApiError(failedQuery.error, 409)) {
+    return (
+      <ErrorState
+        compact
+        title="Re-run this report to see this chart"
+        description={failedQuery.error?.message}
+      />
+    );
+  }
   if (failedQuery && shownPick) {
     const label = variableMetadata[shownPick.variable]?.label ?? shownPick.variable;
     return (
@@ -113,6 +126,19 @@ export default function V2HouseholdVariation({
             Chart net income instead
           </Button>
         }
+      />
+    );
+  }
+  if (failedQuery && failedQuery === shownOwnRate) {
+    return (
+      <ErrorState
+        compact
+        title="Could not calculate the household's own marginal tax rate"
+        description={failedQuery.error?.message}
+        onRetry={() => {
+          setSharedRetriedAt(Date.now());
+          return retryFailed();
+        }}
       />
     );
   }

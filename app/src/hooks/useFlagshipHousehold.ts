@@ -219,7 +219,7 @@ export function useRequestedHouseholdRun({
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
-  /** Called with the household's ID once the API has stored it, while it is calculated. */
+  /** Called once the calculation is under way: on API v1 once the household is stored, on API v2 once its household report is created (see OnHouseholdCreated). */
   onCreated?: OnHouseholdCreated;
 }) {
   const metadata = useSelector((state: RootState) => state.metadata);

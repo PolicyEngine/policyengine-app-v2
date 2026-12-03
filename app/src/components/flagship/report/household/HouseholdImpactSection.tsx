@@ -484,8 +484,9 @@ function HouseholdCard({
   const metadata = useSelector((state: RootState) => state.metadata);
   const [household, setHousehold] = useState(() => newV3Household(countryId, year, region));
   // The household's variation run (Varying earnings, Marginal tax rates):
-  // started in the background as soon as the API stores the household,
-  // beside its own run, and held here, as the card stays mounted, so it
+  // started in the background as soon as its calculation is under way (on
+  // API v1 once the household is stored, on API v2 once its household
+  // report is created), beside its own run, and held here, as the card stays mounted, so it
   // and its clock carry on while another household or tab is open. A new
   // household run starts a new one; the earlier one is let go.
   const [variationRun, setVariationRun] = useState<

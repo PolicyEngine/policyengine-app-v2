@@ -37,7 +37,11 @@ export const HOUSEHOLD_VARIATION_VARIABLES: readonly string[] = [
 
 /**
  * What the marginal tax rate chart asks for at the household's own
- * earnings, beside the variation: a calculation of its own, so the
- * household report's first view needn't calculate it.
+ * earnings, beside the variation: the rate, and the earnings it is marked
+ * at. A calculation of its own, so the household report's first view
+ * needn't calculate it.
  */
-export const MARGINAL_TAX_RATE_AT_EARNINGS: readonly string[] = ['marginal_tax_rate'];
+export const MARGINAL_TAX_RATE_AT_EARNINGS: readonly string[] = [
+  'marginal_tax_rate',
+  'employment_income',
+];
