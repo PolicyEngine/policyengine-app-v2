@@ -23,6 +23,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
@@ -37,6 +38,7 @@ import {
   setDraftEditingReform,
   setDraftLabel,
   setDraftPopulation,
+  setDraftSavedDynamic,
   setDraftWindowYears,
   setDraftYear,
 } from '@/libs/draftReform';
@@ -312,6 +314,7 @@ export function DraftRunBar({
   const queryClient = useQueryClient();
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
+  const saveDynamics = useSaveDynamics();
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const catalogMissingNames = useSelector(
     (state: RootState) => state.metadata.v2MissingParameterNames
@@ -365,10 +368,16 @@ export function DraftRunBar({
   // A run keeps its reform: it saves the draft first (updating the saved
   // reform it edits, or reusing a saved one that sets the same values),
   // so the report links to it and both can be found again. A reused
-  // reform stays as it is, its name too. A save that fails runs nothing.
+  // reform stays as it is, its name too. Its dynamics are saved first the
+  // same way, as a saved dynamic. A save that fails runs nothing.
   const saveForRun = async (
     runDraft: DraftReform
-  ): Promise<{ reform: Reform; reused: boolean }> => {
+  ): Promise<{ reform: Reform; reused: boolean; dynamicSave: DynamicSave | null }> => {
+    const dynamicSave = await saveDynamics(
+      runDraft.countryId,
+      runDraft.dynamics ?? [],
+      runDraft.savedDynamic
+    );
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(
@@ -376,10 +385,10 @@ export function DraftRunBar({
         payload.parameters
       );
       if (match?.id) {
-        return { reform: match, reused: true };
+        return { reform: match, reused: true, dynamicSave };
       }
     }
-    return { reform: await saveReform(runDraft), reused: false };
+    return { reform: await saveReform(runDraft), reused: false, dynamicSave };
   };
 
   const saveMutation = useMutation({
@@ -397,10 +406,20 @@ export function DraftRunBar({
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
-    onSuccess: ({ reform: saved, reused }, { runDraft, runBaseline, runParameters }) => {
+    onSuccess: (
+      { reform: saved, reused, dynamicSave },
+      { runDraft, runBaseline, runParameters }
+    ) => {
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
         setDraftEditingReform(saved.id!);
+      }
+      // Likewise a saved dynamic the run saved: trying again changes it.
+      if (dynamicSave?.saved && dynamicSave.savedDynamic.id) {
+        setDraftSavedDynamic({
+          id: dynamicSave.savedDynamic.id,
+          label: dynamicSave.savedDynamic.label ?? '',
+        });
       }
       const runYear = draftYear(runDraft);
       // The window as the bar showed it: ending by the last year the model covers.
@@ -427,6 +446,8 @@ export function DraftRunBar({
           windowYears: runWindowYears > 1 ? runWindowYears : undefined,
           baseline: runBaseline,
           dynamics: runDraft.dynamics?.length ? runDraft.dynamics : undefined,
+          // Both sides name the saved dynamic's dynamic; none without one.
+          dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
         }
       );
     },
@@ -514,6 +535,8 @@ export function DraftRunBar({
               year={year}
               onSet={setDraftDynamicValue}
               onRemove={removeDraftDynamic}
+              savedDynamic={draft.savedDynamic}
+              onSavedDynamicChange={setDraftSavedDynamic}
             />
           )}
         </div>
@@ -685,7 +708,11 @@ export function DraftRunBar({
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
         >
-          {saveError ? 'Could not save the reform. Try again.' : runReport.error}
+          {saveError instanceof DynamicSaveError
+            ? 'Could not save the dynamic. Try again.'
+            : saveError
+              ? 'Could not save the reform. Try again.'
+              : runReport.error}
         </p>
       )}
     </section>

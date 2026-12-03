@@ -1,0 +1,113 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { SavedDynamicNotFoundError } from '@/api/savedDynamicStore';
+import { BrowserOnlyIdError } from '@/api/v2Associations';
+import { isV2ApiError } from '@/api/v2UserClient';
+import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import type { CountryId } from '@/libs/countries';
+import type { DraftProvision, DraftSavedDynamic } from '@/libs/draftReform';
+import {
+  dynamicValues,
+  findMatchingSavedDynamic,
+  holdsDynamicValues,
+} from '@/libs/flagship/dynamicMatch';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
+
+/** The saved dynamic is not in this session's store: deleted, or saved in the other sign-in state. */
+export function isMissingSavedDynamic(error: unknown): boolean {
+  return (
+    error instanceof SavedDynamicNotFoundError ||
+    error instanceof BrowserOnlyIdError ||
+    isV2ApiError(error, 404)
+  );
+}
+
+/** Dynamics could not be saved: a run that saves them first does not start. */
+export class DynamicSaveError extends Error {
+  constructor() {
+    super('Could not save the dynamic');
+    this.name = 'DynamicSaveError';
+  }
+}
+
+/** What dynamics were saved as: the saved dynamic, and whether this save wrote it. */
+export interface DynamicSave {
+  savedDynamic: SavedDynamic;
+  /** False when an existing saved dynamic already held the values, and was used as it is. */
+  saved: boolean;
+}
+
+/**
+ * Saves dynamic-parameter values as a saved dynamic. A run saves them
+ * before it runs, as "Save and run" saves its reform, so the report names
+ * a dynamic the user can find again; the side sheet's save buttons save
+ * them on their own:
+ *
+ * - With the saved dynamic the values came from (`savedDynamic.id`), that
+ *   saved dynamic, changed if its values or name differ (or saved anew if
+ *   it is no longer in this store). This is the side sheet's "Save changes".
+ * - Otherwise a saved dynamic with the same values, used as it is.
+ * - Otherwise a new saved dynamic, under the name typed or none.
+ *
+ * With `asNew`, always a new saved dynamic: the side sheet's "Save
+ * dynamic" and "Save as new dynamic". Values equal to current law are
+ * left out, so with none that differ there is nothing to save and it
+ * answers null: a run names no dynamic. Any failure is a DynamicSaveError.
+ */
+export function useSaveDynamics(): (
+  countryId: CountryId,
+  dynamics: DraftProvision[],
+  savedDynamic?: DraftSavedDynamic,
+  options?: { asNew?: boolean }
+) => Promise<DynamicSave | null> {
+  const store = useSavedDynamicStore();
+  const { catalog } = useV3ModelAssumptions();
+  const queryClient = useQueryClient();
+
+  return async (countryId, dynamics, savedDynamic, options = {}) => {
+    const currentLaw = (path: string) => catalog.parameters[path]?.values;
+    const values = dynamicValues(dynamics, currentLaw);
+    if (values.length === 0) {
+      return null;
+    }
+    const label = savedDynamic?.label.trim() || null;
+    const written = (saved: SavedDynamic): DynamicSave => {
+      void queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all });
+      return { savedDynamic: saved, saved: true };
+    };
+    try {
+      if (options.asNew) {
+        return written(await store.create({ countryId, label, parameters: values }));
+      }
+      const mine = await store.findMine(countryId);
+      if (savedDynamic?.id) {
+        const chosen = mine.find((saved) => saved.id === savedDynamic.id);
+        const sameValues = !!chosen && holdsDynamicValues(chosen, values, currentLaw);
+        if (chosen && sameValues && (chosen.label?.trim() || null) === label) {
+          return { savedDynamic: chosen, saved: false };
+        }
+        try {
+          // New values are a new dynamic; a rename alone keeps the dynamic.
+          return written(
+            await store.update(savedDynamic.id, {
+              label,
+              ...(sameValues ? {} : { parameters: values }),
+            })
+          );
+        } catch (error) {
+          if (!isMissingSavedDynamic(error)) {
+            throw error;
+          }
+        }
+      } else {
+        const match = findMatchingSavedDynamic(mine, values, currentLaw);
+        if (match) {
+          return { savedDynamic: match, saved: false };
+        }
+      }
+      return written(await store.create({ countryId, label, parameters: values }));
+    } catch {
+      throw new DynamicSaveError();
+    }
+  };
+}

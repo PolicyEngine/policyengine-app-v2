@@ -12,6 +12,7 @@ import {
   useFlagshipReportStore,
   useResolveV2ParameterIds,
 } from '@/hooks/useFlagshipStores';
+import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import { markDraftRun } from '@/libs/draftReform';
 import {
   flagshipReportQueryKeys,
@@ -24,7 +25,7 @@ import {
 import { windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { v2PolicyKey } from '@/libs/queryKeys';
-import { selectV2Catalog } from '@/reducers/metadataReducer';
+import { selectV2Catalog, selectV2CatalogVersion } from '@/reducers/metadataReducer';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -197,6 +198,13 @@ export function useRunFlagshipReport() {
           catalog: selectV2Catalog(reduxStore.getState()),
           regions,
           resolveParameterIds,
+          // Loaded only when the run makes a dynamic, at the version it runs on.
+          loadDynamicParameters: () =>
+            fetchModelAssumptionCatalog(
+              queryClient,
+              countryId,
+              selectV2CatalogVersion(reduxStore.getState())
+            ),
         },
         onRecordsCreated: (records) => {
           created.records = records;

@@ -1,4 +1,8 @@
-import { intervalsDifferFromCurrentLaw, type DraftProvision } from '@/libs/draftReform';
+import {
+  intervalsDifferFromCurrentLaw,
+  provisionIntervals,
+  type DraftProvision,
+} from '@/libs/draftReform';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { Parameter } from '@/types/subIngredients/parameter';
@@ -58,9 +62,24 @@ export function findMatchingSavedDynamic(
  * those that differ from current law.
  */
 export function dynamicValues(
-  _dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,
-  _currentLaw: CurrentLawLookup | undefined
+  dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,
+  currentLaw: CurrentLawLookup | undefined
 ): Parameter[] {
-  // Placeholder: the change that builds the values follows this commit.
-  return [];
+  return adjustingParameters(
+    dynamics.map((dynamic) => ({ name: dynamic.path, values: provisionIntervals(dynamic) })),
+    currentLaw
+  );
+}
+
+/**
+ * Whether a saved dynamic holds exactly these values (as `dynamicValues`
+ * gives them): a run then names its dynamic, and its side sheet has no
+ * changes to save. One whose values could not be read never does.
+ */
+export function holdsDynamicValues(
+  savedDynamic: SavedDynamic,
+  values: Parameter[],
+  currentLaw: CurrentLawLookup | undefined
+): boolean {
+  return findMatchingSavedDynamic([savedDynamic], values, currentLaw) !== undefined;
 }

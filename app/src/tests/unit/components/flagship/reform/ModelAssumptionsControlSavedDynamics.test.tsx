@@ -85,8 +85,10 @@ function renderControl({
         }
         onRemove={(path) => setValues((current) => current.filter((entry) => entry.path !== path))}
         savedDynamic={chosen}
-        onSavedDynamicChange={(next, nextDynamics) => {
-          onSavedDynamicChange(next, nextDynamics);
+        onSavedDynamicChange={(...changeArguments) => {
+          // The spy sees exactly the arguments the control passed.
+          onSavedDynamicChange(...changeArguments);
+          const [next, nextDynamics] = changeArguments;
           setChosen(next);
           if (nextDynamics) {
             setValues(nextDynamics);

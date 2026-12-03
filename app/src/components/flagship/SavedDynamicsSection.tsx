@@ -10,7 +10,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { UNTITLED_DYNAMIC } from '@/libs/flagship/draftLabels';
+import { savedDynamicName, UNTITLED_DYNAMIC } from '@/libs/flagship/draftLabels';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 /** The longest name `/v2/user-dynamics` keeps. */
@@ -20,11 +20,6 @@ const secondaryText = {
   fontSize: typography.fontSize.sm,
   color: colors.text.secondary,
 } as const;
-
-/** What a saved dynamic is called: its name, or "Untitled dynamic" without one. */
-function savedDynamicName(savedDynamic: SavedDynamic): string {
-  return savedDynamic.label?.trim() || UNTITLED_DYNAMIC;
-}
 
 /**
  * The library's saved dynamics: each one's name and the dynamic

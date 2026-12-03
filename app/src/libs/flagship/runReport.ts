@@ -15,10 +15,12 @@ import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
 import { isAccountId, isLegacyId } from '@/api/v2Associations';
+import { createV2DynamicItem } from '@/api/v2Dynamics';
 import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Reports';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
@@ -496,6 +498,7 @@ export async function runFlagshipReport({
   region,
   windowYears,
   baseline: requestedBaseline,
+  dynamics,
   dynamicId,
   accountReportStore,
   parameters,
@@ -521,6 +524,7 @@ export async function runFlagshipReport({
         region,
         windowYears,
         baseline: requestedBaseline,
+        dynamics,
         dynamicId,
         accountReportStore,
         parameters,
@@ -531,7 +535,7 @@ export async function runFlagshipReport({
       v2
     );
   }
-  if (dynamicId) {
+  if (dynamicId || dynamics?.length) {
     throw new Error('API v1 has no dynamics, so this report cannot run with one.');
   }
 
@@ -657,6 +661,39 @@ export function provisionParameters(
 }
 
 /**
+ * The API v2 dynamic a run on the v2 routes makes from its dynamics, for
+ * both sides of its report to name: only the values that differ from the
+ * dynamic-parameter category's current law, so with none that differ it
+ * makes none (API v2 refuses an empty dynamic) and answers null.
+ */
+async function makeV2RunDynamic(
+  countryId: CountryId,
+  dynamics: RunReportProvision[],
+  catalog: V2CatalogReference,
+  context: V2ReportRunContext
+): Promise<string | null> {
+  if (dynamics.length === 0) {
+    return null;
+  }
+  if (!context.loadDynamicParameters) {
+    throw new V2CatalogUnavailableError('dynamic');
+  }
+  const dynamicParameters = await context.loadDynamicParameters();
+  const values = dynamicValues(dynamics, (path) => dynamicParameters.parameters[path]?.values);
+  if (values.length === 0) {
+    return null;
+  }
+  const dynamic = await createV2DynamicItem(
+    countryId,
+    values,
+    catalog,
+    dynamicParameters.parameterIds,
+    dynamicParameters.parameters
+  );
+  return dynamic.id;
+}
+
+/**
  * What a run on the v2 routes compares with, when not current law: a
  * saved reform's (or a report's) v2 policy, or parameters to make one
  * from. A baseline known only by its v1 policy (a report from before the
@@ -710,7 +747,8 @@ async function runV2FlagshipReport(
     region,
     windowYears,
     baseline: requestedBaseline,
-    dynamicId,
+    dynamics,
+    dynamicId: savedDynamicId,
     accountReportStore,
     parameters,
     savedReportId,
@@ -739,12 +777,14 @@ async function runV2FlagshipReport(
     madePolicies.push(policy);
     return policy.id;
   };
-  // A saved reform's own policy (and a compared reform's) is used as it is.
-  const [reformPolicyId, baselinePolicyId] = await Promise.all([
+  // A saved reform's own policy (and a compared reform's) is used as it is,
+  // as is the dynamic a save of the run's dynamics made.
+  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
     reformV2PolicyId && isAccountId(reformV2PolicyId)
       ? reformV2PolicyId
       : makePolicy(provisionParameters(provisions)),
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
+    savedDynamicId || makeV2RunDynamic(countryId, dynamics ?? [], catalog, context),
   ]);
 
   const compared = {

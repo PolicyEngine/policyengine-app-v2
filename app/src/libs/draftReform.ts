@@ -552,6 +552,7 @@ export function loadProvisionsIntoDraft(
     ...(options.reformId ? { editingReformId: options.reformId } : {}),
     ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
+    ...(options.savedDynamic ? { savedDynamic: { ...options.savedDynamic } } : {}),
   });
 }
 
@@ -781,7 +782,9 @@ function hasDraftSettings(draft: DraftReform): boolean {
     draft.windowYears ||
     draft.population?.region ||
     draft.baselineReformId ||
-    draft.dynamics?.length
+    draft.dynamics?.length ||
+    draft.savedDynamic?.id ||
+    draft.savedDynamic?.label?.trim()
   );
 }
 
@@ -1031,10 +1034,23 @@ export function setDraftDynamicValue(dynamic: DraftProvision, value: unknown): v
  * replace the draft's.
  */
 export function setDraftSavedDynamic(
-  _savedDynamic: DraftSavedDynamic,
-  _dynamics?: DraftProvision[]
+  savedDynamic: DraftSavedDynamic,
+  dynamics?: DraftProvision[]
 ): void {
-  // Placeholder: the change that records the saved dynamic follows this commit.
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const { dynamics: current, ...rest } = draft;
+  const next = dynamics ? dynamics.map((dynamic) => ({ ...dynamic })) : (current ?? []);
+  writeDraft({
+    ...rest,
+    ...(next.length > 0 ? { dynamics: next } : {}),
+    savedDynamic: {
+      ...(savedDynamic.id ? { id: savedDynamic.id } : {}),
+      label: savedDynamic.label,
+    },
+  });
 }
 
 /** Removes a dynamic parameter from the draft in hand. */

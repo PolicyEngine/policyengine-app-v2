@@ -165,6 +165,11 @@ export const UNTITLED_REFORM = 'Untitled reform';
 /** What an unnamed saved dynamic is called. */
 export const UNTITLED_DYNAMIC = 'Untitled dynamic';
 
+/** What a saved dynamic is called: its name, or "Untitled dynamic" without one. */
+export function savedDynamicName(savedDynamic: { label?: string | null }): string {
+  return savedDynamic.label?.trim() || UNTITLED_DYNAMIC;
+}
+
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();

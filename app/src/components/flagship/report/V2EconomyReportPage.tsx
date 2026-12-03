@@ -36,6 +36,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
@@ -207,6 +208,9 @@ export default function V2EconomyReportPage({
   // A report run before dynamics had their own control can set dynamic
   // parameters in its reform: taken to Build, they go into its dynamics.
   const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
+  // The dynamic both sides ran with, read from its record: the report
+  // stores no values of its own. The reform side names the run's dynamic.
+  const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -417,9 +421,11 @@ export default function V2EconomyReportPage({
           scope={scopeLabel}
           // A reader who may not run the report again can only reload it.
           onRetry={canRerun ? runAgain : undefined}
-          // The reform comes back as a draft to edit; without it, Build starts blank.
+          // The reform comes back as a draft to edit, with the run's dynamic;
+          // without the reform, or while the dynamic is unread, there is no edit.
           onEdit={
-            provisions.length
+            provisions.length &&
+            (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
               ? () =>
                   loadProvisionsIntoDraft(countryId, provisions, {
                     label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
@@ -427,6 +433,7 @@ export default function V2EconomyReportPage({
                     region: region && region !== nationalRegion ? region : undefined,
                     reformId: reportRecord?.reformId,
                     baselineReformId: meta?.baseline?.reformId,
+                    dynamics: reportDynamic.dynamics,
                     isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                   })
               : undefined
@@ -540,8 +547,21 @@ export default function V2EconomyReportPage({
                 budgetWindow={budgetWindow}
                 provisions={provisions}
                 provisionsLoading={provisionsLoading}
+                dynamics={reportDynamic.dynamics}
+                dynamicsLoading={reportDynamic.status === 'loading'}
+                dynamicsUnknown={reportDynamic.status === 'error'}
                 overviewLead={
                   <>
+                    {reportDynamic.status === 'error' && (
+                      <LeadError>
+                        <ErrorState
+                          compact
+                          title="Could not load the report's dynamics"
+                          description="The results show, but the dynamic parameter values both sides ran with are missing."
+                          onRetry={reportDynamic.retry}
+                        />
+                      </LeadError>
+                    )}
                     {reportParameters.status === 'error' && (
                       <LeadError>
                         <ErrorState
