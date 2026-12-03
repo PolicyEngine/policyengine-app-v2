@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import {
   readReportMeta,
   readReportMetaResult,
@@ -10,7 +9,6 @@ import {
   CURRENT_SCHEMA_VERSION,
   currentMeta,
   CUSTOM_BASELINE,
-  GROWING_PROVISION,
   metaFromRunBridge,
   metaWithBudgetWindow,
   NEWER_SCHEMA_VERSION,
@@ -90,23 +88,8 @@ describe('report provenance in localStorage', () => {
     expect(readReportMeta('0')).toBeNull();
   });
 
-  test('given a saved provision that grows then Build gets it back with its growth', () => {
-    saveReportMeta(REPORT_ID, currentMeta);
-
-    loadProvisionsIntoDraft('us', readReportMeta(REPORT_ID)!.provisions);
-
-    expect(getDraftReform()?.provisions).toEqual(currentMeta.provisions);
-    expect(getDraftReform()?.provisions[1]).toMatchObject({
-      growth: GROWING_PROVISION.growth,
-      growthStart: GROWING_PROVISION.growthStart,
-      growthBase: GROWING_PROVISION.growthBase,
-      growthRoundTo: GROWING_PROVISION.growthRoundTo,
-      growthRound: GROWING_PROVISION.growthRound,
-    });
-  });
-
   test('given provenance removed then only that report loses it', () => {
-    const damaged = { ...metaFromRunBridge, provisions: 'oops' };
+    const damaged = { ...metaFromRunBridge, title: 42 };
     seedMeta({ [REPORT_ID]: damaged, [OTHER_REPORT_ID]: metaFromRunBridge });
 
     removeReportMeta(REPORT_ID);

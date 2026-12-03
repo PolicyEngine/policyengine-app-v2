@@ -326,7 +326,6 @@ describe('setSharedReportRun', () => {
       reportRunId: V2_REPORT_RUN_ID,
       title: 'Larger Child Tax Credit',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       createdAt: '2026-11-01T00:00:00Z',
       validation: mockReportValidationSnapshot,

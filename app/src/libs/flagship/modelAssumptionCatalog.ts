@@ -172,3 +172,58 @@ export function filterModelAssumptions(
     collapseStateBreakdowns: false,
   });
 }
+
+/**
+ * Whether a path is one of the category's model assumptions (a dynamic
+ * parameter), not a policy parameter or one of the category's folders.
+ * False for every path while the category has not loaded, and on the v1
+ * routes, where the catalog is empty.
+ */
+export function isDynamicParameter(catalog: ModelAssumptionCatalog, path: string): boolean {
+  return catalog.parameters[path]?.type === 'parameter';
+}
+
+/**
+ * A policy's parameters split by the category, each list in order: its
+ * policy changes, and the dynamic parameters that a policy saved before
+ * dynamics had their own control can set. Nothing is dynamic on the v1
+ * routes or before the category loads.
+ */
+export function splitDynamicParameters<Item extends { name: string }>(
+  catalog: ModelAssumptionCatalog,
+  parameters: Item[]
+): { policy: Item[]; dynamics: Item[] } {
+  const policy: Item[] = [];
+  const dynamics: Item[] = [];
+  for (const parameter of parameters) {
+    (isDynamicParameter(catalog, parameter.name) ? dynamics : policy).push(parameter);
+  }
+  return { policy, dynamics };
+}
+
+/** A path and each path above it, top first: `a.b.c` → `a`, `a.b`, `a.b.c`. */
+function pathAndAncestors(path: string): string[] {
+  const parts = path.split('.');
+  return parts.map((_, index) => parts.slice(0, index + 1).join('.'));
+}
+
+/**
+ * A model assumption's name in the model-assumptions control: the labels
+ * of the folders below its top folder, then its own, so neither of the US
+ * top folders (both labelled "Simulation") starts every name. The path
+ * itself when the category does not have it.
+ */
+export function dynamicParameterName(catalog: ModelAssumptionCatalog, path: string): string {
+  if (!isDynamicParameter(catalog, path)) {
+    return path;
+  }
+  const topFolder = (catalog.tree.children ?? []).find((folder) =>
+    path.startsWith(`${folder.name}.`)
+  );
+  const labels = pathAndAncestors(path)
+    .filter((prefix) => !topFolder || prefix.length > topFolder.name.length)
+    .map((prefix) => catalog.parameters[prefix]?.label)
+    .filter((label): label is string => Boolean(label))
+    .map((label) => label.charAt(0).toUpperCase() + label.slice(1));
+  return labels.length > 0 ? formatLabelParts(labels) : path;
+}

@@ -18,6 +18,7 @@ import {
   seedModelYears,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { UK_PERSONAL_ALLOWANCE_PROVISION } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import {
   EARLIER_REPORT_ID,
   EARLIER_REPORTS,
@@ -185,6 +186,22 @@ describe('useRunFlagshipReport', () => {
 
       // Then
       expect(runArguments().reformV2PolicyId).toBe(SAVED_REFORM_V2_POLICY_ID);
+    });
+
+    test('given dynamics then the run is handed them apart from the reform', async () => {
+      // Given
+      const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
+
+      // When
+      await act(() =>
+        result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS, RUN_REFORM_ID, 2026, {
+          dynamics: [US_INCOME_ELASTICITY_SET],
+        })
+      );
+
+      // Then
+      expect(runArguments().provisions).toEqual(RUN_PROVISIONS);
+      expect(runArguments().dynamics).toEqual([US_INCOME_ELASTICITY_SET]);
     });
 
     test('given no saved reform’s policies then the run is given none to reuse', async () => {

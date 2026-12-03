@@ -16,9 +16,11 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { provisionAdjusts, provisionIntervals, type DraftReform } from '@/libs/draftReform';
 import { reformMissingParameters } from '@/libs/flagship/missingParameters';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -31,6 +33,20 @@ export const CURRENT_LAW_LABEL = 'Current law';
 /** A saved reform's name, as Your reforms shows it. */
 export function savedReformName(reform: Pick<Reform, 'label'>): string {
   return reform.label || 'Untitled reform';
+}
+
+/** A saved reform without its dynamic parameters, among its changes and its missing ones. */
+function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean): Reform {
+  if (!reform.parameters.some((parameter) => isDynamic(parameter.name))) {
+    return reform;
+  }
+  return {
+    ...reform,
+    parameters: reform.parameters.filter((parameter) => !isDynamic(parameter.name)),
+    ...(reform.missingParameters && {
+      missingParameters: reform.missingParameters.filter((path) => !isDynamic(path)),
+    }),
+  };
 }
 
 /**
@@ -47,9 +63,21 @@ export function useDraftBaseline(draft: DraftReform) {
     queryKey: ['reforms', scope, draft.countryId],
     queryFn: () => reformStore.findMine(draft.countryId),
   });
+  // On the API v2 routes a reform saved in this browser before dynamics had
+  // their own control can set dynamic parameters: it is offered, and
+  // compared with, as its policy alone. (On v1 the category is empty.)
+  const modelAssumptions = useV3ModelAssumptions();
+  const { catalog } = modelAssumptions;
   // A reform that sets nothing runs as current law, so it is not offered.
-  const options = (saved ?? []).filter(
-    (reform) => !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
+  const options = useMemo(
+    () =>
+      (saved ?? [])
+        .map((reform) => reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path)))
+        .filter(
+          (reform) =>
+            !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
+        ),
+    [saved, catalog, draft.editingReformId]
   );
   // A comparison no longer saved reads, and runs, as current law.
   const reform = draft.baselineReformId
@@ -88,7 +116,11 @@ export function useDraftBaseline(draft: DraftReform) {
      * The chosen comparison is not known until the saved reforms load, nor
      * what it changes until current law for its parameters is in.
      */
-    pending: (!!draft.baselineReformId && isPending) || (!!reform && baselineParameters.waiting),
+    pending:
+      (!!draft.baselineReformId && isPending) ||
+      (!!reform && baselineParameters.waiting) ||
+      // Which of its parameters are dynamic is not known until the category loads.
+      (!!reform && modelAssumptions.status === 'loading'),
     /**
      * Current law for the comparison's parameters failed to load (on the v2
      * routes; on v1 it comes with the whole metadata): what it changes is

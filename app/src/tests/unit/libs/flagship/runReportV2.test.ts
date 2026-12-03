@@ -289,7 +289,8 @@ describe('runFlagshipReport on the v2 routes', () => {
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
     const record = await new LocalStorageFlagshipReportStore().findByReportId(V2_ECONOMY_REPORT_ID);
     expect(record).toMatchObject({ apiReportId: null, year: '2026' });
-    expect(readReportMeta(V2_ECONOMY_REPORT_ID)?.provisions).toEqual([PROVISION]);
+    expect(record).not.toHaveProperty('provisions');
+    expect(readReportMeta(V2_ECONOMY_REPORT_ID)).not.toHaveProperty('provisions');
   });
 
   test('given a budget window then only its budget-window report is submitted, and the record names it', async () => {
@@ -618,7 +619,6 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     apiReportId: '615',
     title: 'Saved before the switch',
     sourceNote: null,
-    provisions: [PROVISION],
     year: '2026',
     createdAt: '2026-10-01T09:00:00Z',
   };
@@ -659,10 +659,10 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
       expect.objectContaining({
         apiReportId: null,
         reportId: V2_ECONOMY_REPORT_ID,
-        provisions: [PROVISION],
         year: '2026',
       })
     );
+    expect(vi.mocked(store.update).mock.calls[0][1]).not.toHaveProperty('provisions');
   });
 
   test('given a saved row to move then the update names the new report and the run API v2 started', async () => {
