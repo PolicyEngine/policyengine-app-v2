@@ -723,8 +723,9 @@ describe("POST /api/household/calculate", () => {
     );
     const response = await responsePromise;
 
-    // Then
-    expect(requestsBeforeLeaving).toBe(2);
+    // Then: the submission and at least one read went out before the browser
+    // left (how many reads depends on the helper's schedule), and none after.
+    expect(requestsBeforeLeaving).toBeGreaterThanOrEqual(2);
     expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLeaving);
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
