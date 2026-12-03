@@ -38,11 +38,11 @@ export interface V2HouseholdRunArgs {
 }
 
 /**
- * The policy a v2 household calculation names, for a policy ID v3 holds:
- * none for current law (no ID, the model catalog's current-law ID, or
- * `V2_CURRENT_LAW_POLICY_ID`, the name an API v2 report's page gives a
- * current-law side), and a v2 policy (`/v2/policies`) by its own ID. A
- * policy known only by its v1 number cannot be calculated on the `/v2/`
+ * The policy an API v2 household calculation names, for a policy ID app v3
+ * holds: none for current law (no ID, the model catalog's current-law ID,
+ * or `V2_CURRENT_LAW_POLICY_ID`, the name an API v2 report's page gives a
+ * current-law side), and an API v2 policy (`/v2/policies`) by its own ID. A
+ * policy known only by its API v1 number cannot be calculated on the `/v2/`
  * routes, so it is refused rather than calculated as current law.
  */
 export function v2PolicyIdFor(
