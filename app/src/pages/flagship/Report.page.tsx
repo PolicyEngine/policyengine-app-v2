@@ -4,7 +4,6 @@ import { useParams } from 'react-router-dom';
 import { readsV2Report, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
-import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
@@ -24,7 +23,6 @@ import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import { ErrorState } from '@/components/flagship/states';
-import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
@@ -38,6 +36,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
+import { useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
@@ -368,15 +367,21 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     region,
     years: runsAllowed ? requestedYears.filter((year) => year !== reportYear) : [],
   });
-  const provisionPaths = provisions.map((provision) => provision.path);
-  const trackRecord = useModelTrackRecord(provisionPaths, report?.countryId);
-  const calibration = useCalibrationMatches(provisionPaths, region, report?.countryId);
+  // The checks run on the changes once they are known; the pin keeps
+  // nothing while they load, or when they cannot be read.
+  const changesUnreadable = !!reformPolicyId && (reformPolicyFailed || metadata.status === 'error');
+  const { trackRecord, calibration, live } = useReportLiveValidation(
+    provisionsLoading
+      ? undefined
+      : changesUnreadable
+        ? null
+        : provisions.map((provision) => provision.path),
+    region,
+    report?.countryId
+  );
   const pin = useReportValidationSnapshot(
     unresolvable ? undefined : userReportId,
-    {
-      calibration,
-      programs: trackRecordPrograms(trackRecord),
-    },
+    live,
     shared?.record.validation ?? null,
     report?.id
   );

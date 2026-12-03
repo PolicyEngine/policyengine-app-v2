@@ -10,8 +10,13 @@
  */
 import { CURRENT_YEAR } from '@/constants';
 import { currentLawForYear, provisionValueInYear } from '@/libs/draftReform';
+import {
+  dynamicParameterName,
+  type ModelAssumptionCatalog,
+} from '@/libs/flagship/modelAssumptionCatalog';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { Policy } from '@/types/ingredients/Policy';
+import type { Parameter } from '@/types/subIngredients/parameter';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
 import { getCurrentValue } from '@/utils/parameterValues';
 
@@ -19,7 +24,7 @@ import { getCurrentValue } from '@/utils/parameterValues';
  * Current law for a parameter in `year` — null where it leaves the amount
  * to a formula that year — or today's value before its first date.
  */
-function currentLawIn(
+export function currentLawIn(
   values: Record<string, any> | undefined,
   year: string,
   countryId: string
@@ -62,4 +67,24 @@ export function provisionsFromPolicy(
       ...(intervals && { intervals }),
     };
   });
+}
+
+/**
+ * A policy's dynamic parameters as a run's dynamics: described as its
+ * changes are (`provisionsFromPolicy`), in the year the run simulates,
+ * against the dynamics category's current law, each named as the
+ * model-assumptions control names it.
+ */
+export function dynamicsFromPolicy(
+  dynamicParameters: Parameter[],
+  catalog: ModelAssumptionCatalog,
+  year: string,
+  countryId: string
+): RunReportProvision[] {
+  return provisionsFromPolicy(
+    { parameters: dynamicParameters },
+    catalog.parameters,
+    year,
+    countryId
+  ).map((dynamic) => ({ ...dynamic, breadcrumb: dynamicParameterName(catalog, dynamic.path) }));
 }

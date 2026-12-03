@@ -103,7 +103,9 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
   // can set dynamic parameters in its reform: they move into the panel's
   // Model assumptions control, with their values, once the category loads.
-  const { catalog } = useV3ModelAssumptions();
+  // Until then the panel waits, as for its changes, so none is recomputed
+  // or taken to Build as a policy change. (On v1 it is always ready.)
+  const { catalog, status } = useV3ModelAssumptions();
   const { policy, dynamics } = separateDynamics(props.provisions, (path) =>
     isDynamicParameter(catalog, path)
   );
@@ -116,7 +118,15 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
     ]),
     dynamics.map((dynamic) => dynamic.path),
   ]);
-  return <AdjustPanel key={reform} {...props} provisions={policy} reportDynamics={dynamics} />;
+  return (
+    <AdjustPanel
+      key={reform}
+      {...props}
+      loading={props.loading || status === 'loading'}
+      provisions={policy}
+      reportDynamics={dynamics}
+    />
+  );
 }
 
 function AdjustPanel({

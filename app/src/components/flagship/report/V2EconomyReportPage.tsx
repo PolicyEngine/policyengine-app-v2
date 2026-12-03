@@ -8,7 +8,6 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
-import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -24,7 +23,6 @@ import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
@@ -36,6 +34,7 @@ import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
@@ -91,10 +90,10 @@ interface V2EconomyReportPageProps {
  * each other year the reader picks, read for that year at the window's
  * run (useV2WindowYearEconomies); its budget-window views read the window
  * itself at the same run (V2BudgetWindowContext and
- * V2BudgetWindowRunContext). Its title, source note and changes come
- * from the run's details in this session, else from the saved report
- * (the owner's, for a shared link, or this session's record), else from
- * the reform's v2 policy.
+ * V2BudgetWindowRunContext). Its title and source note come from the
+ * run's details in this session, else from the saved report (the owner's,
+ * for a shared link, or this session's record). Its changes come from the
+ * reform simulation's v2 policy, which the results do not wait for.
  */
 export default function V2EconomyReportPage({
   link,
@@ -299,9 +298,21 @@ export default function V2EconomyReportPage({
     !firstYear?.output &&
     !firstYear?.readError;
 
-  const provisionPaths = provisions.map((provision) => provision.path);
-  const trackRecord = useModelTrackRecord(provisionPaths, countryId);
-  const calibration = useCalibrationMatches(provisionPaths, region, countryId);
+  // The checks run on the changes once they are known; the pin keeps
+  // nothing while they load, or when they cannot be read.
+  const changesUnreadable =
+    !!reformPolicyId &&
+    reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
+    (reformPolicyFailed || reportParameters.status === 'error');
+  const { trackRecord, calibration, live } = useReportLiveValidation(
+    provisionsLoading
+      ? undefined
+      : changesUnreadable
+        ? null
+        : provisions.map((provision) => provision.path),
+    region,
+    countryId
+  );
   // The pin looks up only the record the page found: an account row by its
   // own ID, this browser's by the link and run. Without a record there is
   // nothing to pin, and without a run nothing is shown to validate, so the
@@ -314,7 +325,7 @@ export default function V2EconomyReportPage({
       : undefined;
   const pin = useReportValidationSnapshot(
     pinLink,
-    { calibration, programs: trackRecordPrograms(trackRecord) },
+    live,
     shared?.record.validation ?? null,
     // Without an account, the browser record of the run shown.
     runId ?? undefined

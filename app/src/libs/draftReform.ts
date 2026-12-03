@@ -946,15 +946,16 @@ function draftWithDynamicsSeparated(
 }
 
 /**
- * Moves the dynamic parameters out of every draft this browser keeps (the
- * one in hand and any set aside for another country) into its dynamics,
- * with their values. A draft from before dynamics had their own control
- * holds them as changes, which the policy editor and a saved reform no
- * longer take. Drafts without any are left as they are.
+ * Moves the dynamic parameters out of this browser's drafts for a country
+ * (the one in hand, or one set aside) into their dynamics, with their
+ * values. A draft from before dynamics had their own control holds them
+ * as changes, which the policy editor and a saved reform no longer take.
+ * `isDynamic` is that country's category, so another country's draft is
+ * left until its own page reads it. Drafts without any are left as they are.
  */
 export function separateDraftDynamics(
   isDynamic: (path: string) => boolean,
-  _countryId?: string
+  countryId: string
 ): void {
   let keys: string[];
   try {
@@ -964,7 +965,8 @@ export function separateDraftDynamics(
   }
   for (const key of keys) {
     const stored = readDraft(key);
-    const separated = stored && draftWithDynamicsSeparated(stored, isDynamic);
+    const separated =
+      stored?.countryId === countryId && draftWithDynamicsSeparated(stored, isDynamic);
     if (!separated) {
       continue;
     }

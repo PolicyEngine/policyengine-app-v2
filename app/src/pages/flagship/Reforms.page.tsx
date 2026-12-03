@@ -75,9 +75,13 @@ import {
   reformMissingParameters,
 } from '@/libs/flagship/missingParameters';
 import { parametersWithout } from '@/libs/flagship/missingParameterTransfer';
-import { dynamicParameterName, isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  dynamicParameterName,
+  isDynamicParameter,
+  splitDynamicParameters,
+} from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
-import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
@@ -815,9 +819,11 @@ export default function ReformsPage() {
     // The reform's policy: a reform saved in this browser before dynamics
     // had their own control can set dynamic parameters, which the report
     // runs apart from its policy, and which no policy model lists.
+    const { policy: reformPolicyParameters, dynamics: reformDynamicParameters } =
+      splitDynamicParameters(modelAssumptions.catalog, selectedReform.parameters);
     const policyReform: Reform = {
       ...selectedReform,
-      parameters: selectedReform.parameters.filter((parameter) => !isDynamic(parameter.name)),
+      parameters: reformPolicyParameters,
       missingParameters: selectedReform.missingParameters?.filter((path) => !isDynamic(path)),
     };
     // What the report would run, as Build runs it (dated changes
@@ -832,10 +838,7 @@ export default function ReformsPage() {
     );
     const runDynamics = provisionsToRun(
       reformToProvisions(
-        {
-          ...selectedReform,
-          parameters: selectedReform.parameters.filter((parameter) => isDynamic(parameter.name)),
-        },
+        { ...selectedReform, parameters: reformDynamicParameters },
         dynamicDetails
       ),
       runYear,
@@ -1067,12 +1070,8 @@ export default function ReformsPage() {
                 setRerunError('Could not re-run the report. Try again.');
                 return;
               }
-              const policyParameters = reformParameters.filter(
-                (parameter) => !isDynamic(parameter.name)
-              );
-              const dynamicParameters = reformParameters.filter((parameter) =>
-                isDynamic(parameter.name)
-              );
+              const { policy: policyParameters, dynamics: dynamicParameters } =
+                splitDynamicParameters(modelAssumptions.catalog, reformParameters);
               const changedPaths = policyParameters.map((parameter) => parameter.name);
               // On the v2 routes the parameter list holds only what has
               // loaded, so the changes' own parameters load first: a name the
@@ -1155,15 +1154,12 @@ export default function ReformsPage() {
                 String(year),
                 countryId
               );
-              const dynamics = provisionsFromPolicy(
-                { parameters: dynamicParameters },
-                modelAssumptions.catalog.parameters,
+              const dynamics = dynamicsFromPolicy(
+                dynamicParameters,
+                modelAssumptions.catalog,
                 String(year),
                 countryId
-              ).map((dynamic) => ({
-                ...dynamic,
-                breadcrumb: dynamicParameterName(modelAssumptions.catalog, dynamic.path),
-              }));
+              );
               await runReport.run(
                 report.title || selectedReform.label || 'Untitled reform',
                 report.sourceNote || SOURCE_LABELS[selectedReform.provenance.source],

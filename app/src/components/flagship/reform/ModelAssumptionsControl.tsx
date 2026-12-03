@@ -14,13 +14,13 @@ import {
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { currentLawForYear, type DraftProvision } from '@/libs/draftReform';
+import type { DraftProvision } from '@/libs/draftReform';
 import {
   dynamicParameterName,
   filterModelAssumptions,
-  type ModelAssumptionCatalog,
 } from '@/libs/flagship/modelAssumptionCatalog';
-import { formatCurrentLaw, getCurrentValue } from '@/utils/parameterValues';
+import { currentLawIn } from '@/libs/flagship/reportProvenance';
+import { formatCurrentLaw } from '@/utils/parameterValues';
 import ValueInput from './ValueInput';
 
 interface ModelAssumptionsControlProps {
@@ -40,18 +40,6 @@ const LIST_STYLE = {
   margin: 0,
   padding: 0,
 } as const;
-
-/** A dynamic parameter's current law in a year; today's value before its first date. */
-function currentLawIn(
-  catalog: ModelAssumptionCatalog,
-  path: string,
-  year: number,
-  countryId: string
-): unknown {
-  const values = catalog.parameters[path]?.values;
-  const law = currentLawForYear(values, year, countryId);
-  return law === undefined && values ? getCurrentValue(values) : law;
-}
 
 /**
  * The run's dynamic parameters (labelled "Model assumptions"): a button
@@ -82,7 +70,7 @@ export default function ModelAssumptionsControl({
   );
 
   const add = (path: string) => {
-    const baselineValue = currentLawIn(catalog, path, year, countryId);
+    const baselineValue = currentLawIn(catalog.parameters[path]?.values, String(year), countryId);
     onSet(
       {
         path,

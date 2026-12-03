@@ -23,6 +23,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
   DraftReform,
@@ -317,6 +318,11 @@ export function DraftRunBar({
   );
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const taxYears = useSelector(getTaxYears);
+  // On the API v2 routes a draft kept from before dynamics had their own
+  // control can hold one among its changes until the category loads and
+  // Build moves it: until then the draft is neither saved nor run, so no
+  // saved reform keeps a dynamic parameter. (On v1 it is always ready.)
+  const dynamicsLoading = useV3ModelAssumptions().status === 'loading';
   // Saving keeps what the run models: the values that differ from current law.
   const currentLawValues = (path: string) => parameters?.[path]?.values;
   const year = draftYear(draft);
@@ -574,6 +580,7 @@ export function DraftRunBar({
             onClick={() => saveMutation.mutate()}
             disabled={
               nothingToSave ||
+              dynamicsLoading ||
               saveMutation.isPending ||
               starting ||
               currentLawUnavailable ||
@@ -599,6 +606,7 @@ export function DraftRunBar({
             }}
             disabled={
               adjusted.length === 0 ||
+              dynamicsLoading ||
               starting ||
               saveMutation.isPending ||
               baseline.pending ||

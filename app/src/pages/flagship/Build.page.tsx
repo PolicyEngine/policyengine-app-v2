@@ -66,17 +66,20 @@ export default function BuildPage() {
         ? draftParameters
         : null;
   // On the API v2 routes dynamic parameters have their own control, out
-  // of the policy editor: a draft kept from before that holds them as
-  // changes (this one, or one set aside for another country) moves them
-  // there, with their values, once the category has loaded. Build does not
-  // wait for it. On v1 the category is empty, so nothing moves.
+  // of the policy editor: this country's draft, kept from before that and
+  // holding them as changes, moves them there, with their values, once the
+  // category has loaded. Build does not wait for it. On v1 the category is
+  // empty, so nothing moves.
   const modelAssumptions = useV3ModelAssumptions();
   const isDynamic = (path: string) => isDynamicParameter(modelAssumptions.catalog, path);
   useEffect(() => {
     if (V3_API_ROUTES === 'v2' && modelAssumptions.status === 'ready') {
-      separateDraftDynamics((path) => isDynamicParameter(modelAssumptions.catalog, path));
+      separateDraftDynamics(
+        (path) => isDynamicParameter(modelAssumptions.catalog, path),
+        countryId
+      );
     }
-  }, [modelAssumptions.status, modelAssumptions.catalog, provisions]);
+  }, [modelAssumptions.status, modelAssumptions.catalog, provisions, countryId]);
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // How many picks are waiting for their parameters to load. A load that

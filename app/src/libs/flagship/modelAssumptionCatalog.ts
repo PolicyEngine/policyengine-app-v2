@@ -183,6 +183,24 @@ export function isDynamicParameter(catalog: ModelAssumptionCatalog, path: string
   return catalog.parameters[path]?.type === 'parameter';
 }
 
+/**
+ * A policy's parameters split by the category, each list in order: its
+ * policy changes, and the dynamic parameters that a policy saved before
+ * dynamics had their own control can set. Nothing is dynamic on the v1
+ * routes or before the category loads.
+ */
+export function splitDynamicParameters<Item extends { name: string }>(
+  catalog: ModelAssumptionCatalog,
+  parameters: Item[]
+): { policy: Item[]; dynamics: Item[] } {
+  const policy: Item[] = [];
+  const dynamics: Item[] = [];
+  for (const parameter of parameters) {
+    (isDynamicParameter(catalog, parameter.name) ? dynamics : policy).push(parameter);
+  }
+  return { policy, dynamics };
+}
+
 /** A path and each path above it, top first: `a.b.c` → `a`, `a.b`, `a.b.c`. */
 function pathAndAncestors(path: string): string[] {
   const parts = path.split('.');
