@@ -1,4 +1,5 @@
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
+import type { V2HouseholdRunCalculationItem } from '@/api/v2HouseholdRunCalculations';
 import {
   calculationOutput,
   US_SINGLE_PARENT_REFORM_SITUATION,
@@ -130,4 +131,52 @@ export function householdReportRoutes({ reform = true }: { reform?: boolean } = 
       () => householdReportResponse(householdReportItem('succeeded', { reform })),
     ],
   };
+}
+
+/** The two sides' stored extra calculations of the household report's run. */
+export const V2_RUN_CALCULATION_IDS = {
+  BASELINE: 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1',
+  REFORM: 'c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2',
+} as const;
+
+export const REQUEST_RUN_CALCULATIONS = `POST /v2/reports/${V2_HOUSEHOLD_REPORT_IDS.REPORT}/runs/${V2_HOUSEHOLD_REPORT_IDS.RUN}/household-calculations`;
+export const readRunCalculation = (calculationId: string) =>
+  `GET /v2/household-run-calculations/${calculationId}`;
+
+/**
+ * One side's stored extra calculation, in `status`: once succeeded, with
+ * the calculated household (the single parent's under the side's policy);
+ * once failed, with the reason.
+ */
+export function runCalculationItem(
+  side: 'baseline' | 'reform',
+  status: V2HouseholdRunCalculationItem['status'] = 'succeeded',
+  { variables = ['household_net_income'], axes = null }: Partial<V2HouseholdRunCalculationItem> = {}
+): V2HouseholdRunCalculationItem {
+  return {
+    id: side === 'baseline' ? V2_RUN_CALCULATION_IDS.BASELINE : V2_RUN_CALCULATION_IDS.REFORM,
+    status,
+    variables,
+    axes,
+    result:
+      status === 'succeeded'
+        ? side === 'baseline'
+          ? calculationOutput()
+          : calculationOutput({ household: US_SINGLE_PARENT_REFORM_SITUATION as never })
+        : null,
+    error_message: status === 'failed' ? `The ${side} calculation failed.` : null,
+    created_at: CREATED_AT,
+    completed_at: status === 'succeeded' || status === 'failed' ? CREATED_AT : null,
+  };
+}
+
+/** Each side's extra calculation, as the request route answers it. */
+export function runCalculationPairResponse(
+  baseline: V2HouseholdRunCalculationItem,
+  reform: V2HouseholdRunCalculationItem | null
+): Response {
+  return new Response(
+    JSON.stringify({ status: 'ok', message: null, result: { baseline, reform } }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } }
+  );
 }
