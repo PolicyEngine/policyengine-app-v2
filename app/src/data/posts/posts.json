@@ -6,7 +6,8 @@
     "tags": ["uk", "policy", "tax"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
-    "image": "scottish-budget-2026-27.webp",
+    "image": "uk-scottish-budget-2027-28-property-income-rates/cover.webp",
+    "imageCredit": "Glasgow tenements: John Mason on Wikimedia Commons (CC BY 2.0)",
     "unfilled": "[[FILL: confirm the title (the Budget used the new power: it proposes the rates, and the Scottish Parliament sets them by Scottish Rate Resolution), the authors, the cover image (reused from the 2026-27 Scottish Budget post), the tags (scotland and budget were left out because they have no display label in postTransformers.ts) and the publication time, then delete this field]]"
   },
   {
