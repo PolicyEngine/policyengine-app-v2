@@ -44,6 +44,12 @@ export interface V2HouseholdReportRequest {
   baselinePolicyId: string | null;
   /** The reform's v2 policy; the baseline's for a report of the baseline alone. */
   reformPolicyId: string | null;
+  /**
+   * The variables each side calculates for the household as entered; every
+   * variable when absent. A request that joins an existing run gets the
+   * variables that run holds.
+   */
+  variables?: readonly string[];
 }
 
 /**
@@ -97,7 +103,7 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
  * simulation service is unavailable.
  */
 export async function submitV2HouseholdReport(
-  { countryId, householdId, baselinePolicyId, reformPolicyId }: V2HouseholdReportRequest,
+  { countryId, householdId, baselinePolicyId, reformPolicyId, variables }: V2HouseholdReportRequest,
   client: PublicApiClient = createPublicApiClient()
 ): Promise<V2HouseholdReportItem> {
   const country = publicApiCountryId(countryId);
@@ -110,6 +116,7 @@ export async function submitV2HouseholdReport(
         household_id: householdId,
         baseline: { policy_id: baselinePolicyId },
         reform: reformPolicyId === baselinePolicyId ? null : { policy_id: reformPolicyId },
+        ...(variables ? { variables: [...variables] } : {}),
       },
     })
   );

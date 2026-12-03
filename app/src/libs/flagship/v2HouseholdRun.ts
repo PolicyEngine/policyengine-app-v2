@@ -37,12 +37,7 @@ export interface V2HouseholdRunArgs {
   /** A v2 policy (`/v2/policies`); null for current law. */
   baselinePolicyId: string | null;
   reformPolicyId: string | null;
-  /**
-   * The variables the Household tab reads (householdTabVariables), which
-   * the report is to calculate under each policy once API v2's household
-   * reports take a list of variables; until then they calculate every
-   * variable.
-   */
+  /** The variables the report calculates under each policy: what the Household tab reads (householdTabVariables). */
   variables: readonly string[];
 }
 
@@ -196,7 +191,7 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
  * report and run it is, which saving stores.
  */
 export async function runV2FlagshipHousehold(
-  { year, household, payload, baselinePolicyId, reformPolicyId }: V2HouseholdRunArgs,
+  { year, household, payload, baselinePolicyId, reformPolicyId, variables }: V2HouseholdRunArgs,
   { householdClient, onStored, ...options }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   if (household.year !== null && String(household.year) !== year) {
@@ -214,6 +209,7 @@ export async function runV2FlagshipHousehold(
         householdId: stored.id,
         baselinePolicyId,
         reformPolicyId,
+        variables,
       },
       options.client
     );
