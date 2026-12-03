@@ -122,6 +122,7 @@ export function useRunFlagshipReport() {
       baseline,
       savedReportId,
       currentLink,
+      dynamics,
     }: {
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
@@ -143,6 +144,8 @@ export function useRunFlagshipReport() {
       savedReportId?: string;
       /** The report link the page shows: a run that answers it stays on the page. */
       currentLink?: string;
+      /** The dynamic parameters set for the run, kept apart from the reform's changes. */
+      dynamics?: RunReportProvision[];
     } = {}
   ): Promise<string | null> => {
     if (isRunning) {
@@ -174,6 +177,7 @@ export function useRunFlagshipReport() {
         region,
         windowYears: runWindowYears,
         baseline,
+        dynamics,
         // With accounts, the run's record goes through the API (the account,
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,

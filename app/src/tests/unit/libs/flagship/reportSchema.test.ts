@@ -56,12 +56,12 @@ describe('parseReportMeta', () => {
     expect(parseReportMeta(stored)).toEqual({ ok: true, value: currentMeta });
   });
 
-  test('given a provision that grows then its growth, timing and rounding read back', () => {
+  test('given meta that kept a copy of its changes then the copy is dropped on read', () => {
     const result = parseReportMeta(
       throughStorage({ ...currentMeta, provisions: [GROWING_PROVISION] })
     );
 
-    expect(result.ok && result.value.provisions).toEqual([GROWING_PROVISION]);
+    expect(result).toEqual({ ok: true, value: currentMeta });
   });
 
   test('given meta with fields no version wrote then they are dropped', () => {
@@ -112,15 +112,13 @@ describe('parseReportRecord', () => {
     expect(parseReportRecord(stored)).toEqual({ ok: true, value: currentRecord });
   });
 
-  test('given a record whose provision grows then its growth reads back', () => {
-    const stored = throughStorage(
-      stampReportRecord({ ...currentRecord, provisions: [GROWING_PROVISION] })
-    );
-
-    expect(parseReportRecord(stored)).toEqual({
-      ok: true,
-      value: { ...currentRecord, provisions: [GROWING_PROVISION] },
+  test('given a record that kept a copy of its changes then the copy is dropped on read', () => {
+    const stored = throughStorage({
+      ...stampReportRecord(currentRecord),
+      provisions: [GROWING_PROVISION],
     });
+
+    expect(parseReportRecord(stored)).toEqual({ ok: true, value: currentRecord });
   });
 
   test('given a damaged validation pin then the record reads without it', () => {
