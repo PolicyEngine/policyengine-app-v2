@@ -26,7 +26,7 @@ import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { storedBillMetrics } from '@/libs/flagship/billMetrics';
-import { introducedLine } from '@/libs/flagship/billOverview';
+import { formatLongDate, introducedLine } from '@/libs/flagship/billOverview';
 import {
   billAlreadyCurrentLaw,
   billReportProvisions,
@@ -39,13 +39,6 @@ import { RootState } from '@/store';
 interface BillReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   billId?: string;
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 function Caption({ children }: { children: React.ReactNode }) {
@@ -84,7 +77,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
           {bill.date && (
             <Stack style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
               <IconCalendar size={13} color={colors.text.secondary} />
-              <Caption>Analyzed {formatDate(bill.date)}</Caption>
+              <Caption>Analyzed {formatLongDate(bill.date)}</Caption>
             </Stack>
           )}
           {billTextUrl && (
@@ -336,7 +329,7 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
       provenance.modelVersion && `policyengine-us ${provenance.modelVersion}`,
       provenance.dataset &&
         `${provenance.dataset}${provenance.datasetVersion ? ` ${provenance.datasetVersion}` : ''}`,
-      provenance.computedAt && `computed ${formatDate(provenance.computedAt)}`,
+      provenance.computedAt && `computed ${formatLongDate(provenance.computedAt)}`,
     ]
       .filter(Boolean)
       .join(' · ');

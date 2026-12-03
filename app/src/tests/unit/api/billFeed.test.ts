@@ -823,11 +823,18 @@ describe('intake fields', () => {
     const [bill2027, older] = (await fetchTrackerBills())!;
 
     expect(bill2027.sponsors).toEqual([
-      { name: 'Primary Name', primary: true, party: 'Republican', district: '7' },
+      {
+        name: 'Primary Name',
+        primary: true,
+        party: 'Republican',
+        district: '7',
+        entityType: 'person',
+      },
       { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
+      { name: 'Ways and Means', primary: false, entityType: 'organization' },
     ]);
     expect(bill2027.introducedDate).toBe('2027-01-12');
-    expect(bill2027.session).toEqual({ name: '2027-2028 Regular Session', year: 2027 });
+    expect(bill2027.session).toEqual({ name: '2027_28', year: 2027 });
     expect(bill2027.billTextUrl).toBe('https://example.gov/hb12-sub.pdf');
     expect(bill2027.appReportUrl).toMatch(/\/us\/report\//);
     expect(bill2027.approvedAt).toBe('2027-01-20T15:00:00Z');

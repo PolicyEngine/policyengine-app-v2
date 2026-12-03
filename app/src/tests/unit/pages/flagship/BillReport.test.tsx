@@ -231,7 +231,7 @@ describe('BillReportPage', () => {
 
     expect(
       await screen.findByText(
-        'Introduced January 12, 2027 by Primary Name (R-7) and 1 other · 2027-2028 Regular Session'
+        'Introduced January 12, 2027 by Primary Name (R-7) and 1 other · 2027 session'
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /bill text/i })).toHaveAttribute(
