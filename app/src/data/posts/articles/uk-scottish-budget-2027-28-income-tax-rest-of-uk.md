@@ -136,7 +136,7 @@ A freeze moves £135.67 of income from the 19% starter band into the 20% basic b
 
 |   | 2027-28 | 2028-29 | 2029-30 | 2030-31 | 2031-32 |
 | - | -: | -: | -: | -: | -: |
-| PolicyEngine, static | [[FILL: starter_basic_thresholds.2027.value_bn]] | [[FILL: starter_basic_thresholds.2028.value_bn]] | [[FILL: starter_basic_thresholds.2029.value_bn]] | [[FILL: starter_basic_thresholds.2030.value_bn]] | [[FILL: starter_basic_thresholds.2031.value_bn]] |
+| PolicyEngine, static | [[FILL: starter_basic_thresholds.2027.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2028.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2029.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2030.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2031.value_bn × 1,000, in £ million]] |
 | Scottish Fiscal Commission | [[FILL: official.2027]] | [[FILL: official.2028]] | [[FILL: official.2029]] | [[FILL: official.2030]] | [[FILL: official.2031]] |
 
 A negative number is a cost. Our estimate is the change in households' net income with its sign reversed, against thresholds raised with inflation, before any block grant adjustment.
