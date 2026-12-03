@@ -1,4 +1,4 @@
-> [[FILL: delete this note before release. Draft: the household examples are computed and the scheme's figures are the Scottish Government's and the BBC's; the dashboard has no population result for this payment unless a 2026-27 run is added (see the marker under "How many households and what it costs")]]
+> [[FILL: delete this note before release. Draft: confirm the payment date and qualifying date once the Scottish Government publishes guidance for councils, and whether the population estimates should move to the dashboard]]
 
 The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/1/), published on 3 December 2026, confirms a one-off £100 payment for energy costs. The UK Government is paying £100 to households in council tax bands A to D in England. Scotland will pay the same amount to households in bands A to D and to every household in bands E to H that receives Council Tax Reduction, the means-tested scheme that cuts a low-income household's council tax bill. Councils will credit the £100 to council tax accounts.
 
@@ -7,6 +7,7 @@ Key points:
 - The Scottish Government says the credit will reach more than 1.9 million households. At £100 each, that comes to more than £190 million (1.9 million × £100).
 - The extension to bands E to H adds about 23,400 households on [Scottish Government statistics](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) for March 2026, as [the BBC reported](https://www.bbc.co.uk/news/articles/cvrlg20ynn38o): about £2.3 million at £100 each.
 - The First Minister expects payment in early 2027. Paid before April, it falls in 2026-27, the year before the Budget's own.
+- PolicyEngine estimates that the rule reaches about 1.86 million households at a cost of about £186 million, with an average gain of about £88 in the lowest income decile and £44 in the highest.
 - In our examples, a band C renter and a band F pensioner on Council Tax Reduction each get £100. A band F couple earning £75,000 between them get nothing.
 
 Our [briefing on the Scottish Budget 2027-28](/uk/research/uk-scottish-budget-2027-28-briefing) covers the Budget's other measures for households.
@@ -43,11 +44,43 @@ The renter qualifies through the band alone. The pensioner's income of £14,548 
 
 [458,950 households](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/5/) received Council Tax Reduction in March 2026, and [5.1% of them](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) lived in bands E to H: about 23,400 households (458,950 × 5.1%), or 1.2% of the 1.9 million the credit reaches.
 
-[[FILL: if a 2026-27 run of the dashboard's council_tax_energy_credit measure is added: one to three sentences with PolicyEngine's cost in 2026-27, the number of households reached, the split between bands A to D and bands E to H, and the average gain by income decile, each from results.json (budgetary_impact and decile_impact for council_tax_energy_credit, year 2026); otherwise delete this paragraph. The dashboard lists the payment as paid in 2026-27, before the Budget's years, and gives no figure for it]]
+PolicyEngine's own estimate applies the announced rule to the [Microcosm UK](https://www.policyengine.org/uk/model/data) survey data for 2026-27. It does not come from our Budget dashboard, which lists the payment as paid before the Budget's years and gives no figure for it. We estimate that the rule reaches about 1.86 million of Scotland's 2.58 million households, 72%, at a cost of about £186 million. Both figures are about 2% below the Scottish Government's 1.9 million households and the £190 million they imply.
+
+Bands A to D account for 1.85 million of those households. The data put about 12,000 households in bands E to H on Council Tax Reduction, half the 23,400 in the Scottish Government's statistics. The model gives a Council Tax Reduction award to about 149,000 households in Scotland, against 458,950 recipients in March 2026, and the estimate for bands E to H rests on 42 survey households.
+
+```chart
+{
+  "type": "bar",
+  "title": "Figure 1: Average gain from the £100 energy payment by income decile, Scotland, 2026-27",
+  "subtitle": "Households in Scotland by decile of equivalised household net income (1 = lowest). Choose pounds a year or the share of net income.",
+  "xKey": "decile",
+  "series": [
+    {"key": "gain", "name": "£ a year", "color": "primary", "yLabel": "Average gain per household (£)", "format": {"decimals": 0, "prefix": "£"}},
+    {"key": "pct", "name": "% of net income", "color": "primary", "yLabel": "Average gain (% of net income)", "format": {"decimals": 2, "suffix": "%"}}
+  ],
+  "data": [
+    {"decile": "1", "gain": 88, "pct": 0.53},
+    {"decile": "2", "gain": 83, "pct": 0.30},
+    {"decile": "3", "gain": 81, "pct": 0.24},
+    {"decile": "4", "gain": 81, "pct": 0.20},
+    {"decile": "5", "gain": 73, "pct": 0.15},
+    {"decile": "6", "gain": 78, "pct": 0.16},
+    {"decile": "7", "gain": 75, "pct": 0.13},
+    {"decile": "8", "gain": 59, "pct": 0.08},
+    {"decile": "9", "gain": 58, "pct": 0.07},
+    {"decile": "10", "gain": 44, "pct": 0.04}
+  ],
+  "source": "PolicyEngine estimates, policyengine-uk 2.179.2, Microcosm UK data",
+  "valueLabels": false,
+  "select": {"label": "Measure", "default": "gain"}
+}
+```
+
+The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest, because the share of households in bands A to D or on Council Tax Reduction falls from 88% to 44%. As a share of net income, the gain falls from 0.5% to 0.04%. Each decile holds 500 to 1,600 survey households, so differences of a few pounds between neighbouring deciles are within sampling error.
 
 ## Methodology and limits
 
-The household figures are PolicyEngine UK calculations on policyengine-uk 2.179.2 for 2026-27. Each example is a constructed household. The model contains the UK payment for England only, so the £100 in Table 1 is the Scottish rule applied to each household's band and modelled Council Tax Reduction.
+The household and population figures are PolicyEngine UK calculations on policyengine-uk 2.179.2 (policyengine 6.20.3) for 2026-27. Each example is a constructed household. The population estimates are static and weight survey households in Scotland to the population, ranking them by equivalised household net income. The model contains the UK payment for England only, so the £100 in Table 1 is the Scottish rule applied to each household's band and modelled Council Tax Reduction.
 
 Scotland's Council Tax Reduction scheme also gives [partial relief to households in bands E to H](https://www.citizensadvice.org.uk/scotland/benefits/help-if-on-a-low-income/help-with-your-council-tax-council-tax-reduction-s/can-you-get-council-tax-reduction-s) on incomes too high for the main scheme. PolicyEngine UK does not model that relief, and the announcement does not say whether households receiving only that relief qualify. The couple's earnings are well above its income limits.
 
