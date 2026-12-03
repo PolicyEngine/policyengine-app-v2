@@ -1,3 +1,5 @@
+import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
+
 /**
  * The economy reports a page session submitted, found again by what they
  * compare and their year.
@@ -44,7 +46,12 @@ export const comparisonReports = {
   },
 };
 
-/** Forgets every comparison's reports: when a signed-in session ends, and between tests. */
+/**
+ * Forgets every comparison's reports, and every report page's runs and
+ * re-runs (reportPageSession): when a signed-in session ends, and between
+ * tests.
+ */
 export function forgetComparisonReports(): void {
   years.clear();
+  forgetReportPageSessions();
 }

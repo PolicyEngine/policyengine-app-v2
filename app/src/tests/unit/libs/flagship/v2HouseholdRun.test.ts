@@ -2,6 +2,7 @@
 // These requests carry an abort signal, which Node's Request accepts only from
 // Node's own AbortController, not from jsdom's.
 import { describe, expect, test, vi } from 'vitest';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { V2ApiError } from '@/api/v2UserClient';
 import {
   plainV2HouseholdError,
@@ -362,6 +363,7 @@ describe('v2PolicyIdFor', () => {
 
   test.each([
     ["the catalog's current-law ID", String(CURRENT_LAW_ID)],
+    ["API v2 reports' name for current law", V2_CURRENT_LAW_POLICY_ID],
     ['no policy', undefined],
     ['an empty ID', ''],
   ])('given %s then the calculation is for current law', (_case, policyId) => {

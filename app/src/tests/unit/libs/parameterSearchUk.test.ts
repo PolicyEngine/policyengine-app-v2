@@ -11,7 +11,7 @@ import {
   SEARCH_KEYWORDS,
   searchParameters,
 } from '@/libs/parameterSearch';
-import { isModelAssumption, priorOffset } from '@/libs/searchPriors';
+import { isRankedLowerInSearch, priorOffset } from '@/libs/searchPriors';
 import { buildUkParameterCollection, UK_PATHS } from '@/tests/fixtures/libs/parameterSearchUkMocks';
 
 const parameters = buildUkParameterCollection();
@@ -101,11 +101,11 @@ describe('UK ranking signals', () => {
 });
 
 describe('UK modelling assumptions', () => {
-  test('given simulation and economic assumption paths then they are model assumptions', () => {
-    expect(isModelAssumption(UK_PATHS.vatCoverage)).toBe(true);
-    expect(isModelAssumption(UK_PATHS.cgtIndex)).toBe(true);
-    expect(isModelAssumption('gov.dwp.pension_credit.takeup')).toBe(true);
-    expect(isModelAssumption(UK_PATHS.cgtBasic)).toBe(false);
+  test('given simulation and economic assumption paths then search ranks them lower', () => {
+    expect(isRankedLowerInSearch(UK_PATHS.vatCoverage)).toBe(true);
+    expect(isRankedLowerInSearch(UK_PATHS.cgtIndex)).toBe(true);
+    expect(isRankedLowerInSearch('gov.dwp.pension_credit.takeup')).toBe(true);
+    expect(isRankedLowerInSearch(UK_PATHS.cgtBasic)).toBe(false);
     expect(priorOffset(UK_PATHS.cgtBasic)).toBe(0);
     expect(priorOffset(UK_PATHS.cgtIndex)).toBeGreaterThan(0);
   });

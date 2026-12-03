@@ -24,7 +24,7 @@ export default function ReportCalculationError({
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
   onEdit?: () => void;
   /**
-   * Calculates the report again (an API v2 budget window submitted again),
+   * Calculates the report again (on an API v2 report page, its re-run),
    * for a failure that trying again may fix. Absent, trying again reloads
    * the page.
    */

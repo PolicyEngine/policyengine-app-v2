@@ -31,6 +31,7 @@ import {
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
 /** A report run on the v2 routes: it names the v2 economy report, and no v1 report. */
 const newV2Report = {
@@ -209,6 +210,26 @@ describe('ApiV2FlagshipReportStore', () => {
       current_run_id: V2_REPORT_RUN_ID,
     });
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test('given a saved report moved onto a new run of its report then the update names that run and drops the validation pin', async () => {
+    // Given: a re-run of the saved report's report has succeeded
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ current_run_id: V2_OTHER_REPORT_RUN_ID }))
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, {
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+    });
+
+    // Then: the pin described the earlier run; API v2 dated the row when the re-run was asked for
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.body).toEqual({ current_run_id: V2_OTHER_REPORT_RUN_ID, validation: null });
+    expect(record.reportRunId).toBe(V2_OTHER_REPORT_RUN_ID);
   });
 
   test("given a saved report moved onto a budget window then the row names it with the window's size", async () => {
@@ -410,6 +431,27 @@ describe('LocalStorageFlagshipReportStore updates on the v2 routes', () => {
       reportId: V2_ECONOMY_REPORT_ID,
       reportRunId: V2_REPORT_RUN_ID,
     });
+  });
+
+  test('given a browser record moved onto a new run of its report then it names that run, is dated by it, and drops its validation pin', async () => {
+    // Given: a record pinned to its run
+    const store = new LocalStorageFlagshipReportStore();
+    const saved = await store.create({ ...newV2Report, reportRunId: V2_REPORT_RUN_ID });
+    await store.saveValidation(saved.id, mockReportValidationSnapshot);
+    const savedAt = (await store.findById(saved.id))!.createdAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    // When
+    await store.update(saved.id, { reportRunId: V2_OTHER_REPORT_RUN_ID });
+
+    // Then
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(saved.id);
+    expect(reloaded).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+      validation: null,
+    });
+    expect(Date.parse(reloaded!.createdAt)).toBeGreaterThan(Date.parse(savedAt));
   });
 
   test('given a browser record moved onto another v2 report with no run then it names no run', async () => {

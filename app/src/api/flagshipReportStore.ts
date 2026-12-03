@@ -96,8 +96,11 @@ export type NewFlagshipReport = Omit<
  * provisions and year that report ran. The record keeps its ID, which
  * is its link, and its saved-reform links. A new `apiReportId` or
  * `reportId` is a new run: the record is dated by it, and its validation
- * pin is dropped for the new run to be pinned. Only a browser record
- * keeps `year`; an account row reads it from its report.
+ * pin is dropped for the new run to be pinned. So is a `reportRunId`
+ * given alone, another run of the same report (a re-run the saved report
+ * now shows), which an account row is dated by when API v2 records the
+ * re-run's request. Only a browser record keeps `year`; an account row
+ * reads it from its report.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -286,6 +289,21 @@ export const REPORT_RUN_PARAM = 'run';
 export function reportLinkPath(countryId: string, link: string, runId?: string | null): string {
   const path = `/${countryId}/report/${link}`;
   return runId ? `${path}?${new URLSearchParams({ [REPORT_RUN_PARAM]: runId })}` : path;
+}
+
+/**
+ * A page path with its query string's `?run=` naming `runId`, or naming
+ * none for none, keeping every other parameter (such as `?tab=`).
+ */
+export function pathWithReportRun(pathname: string, search: string, runId: string | null): string {
+  const parameters = new URLSearchParams(search);
+  if (runId) {
+    parameters.set(REPORT_RUN_PARAM, runId);
+  } else {
+    parameters.delete(REPORT_RUN_PARAM);
+  }
+  const query = parameters.toString();
+  return query ? `${pathname}?${query}` : pathname;
 }
 
 /**
@@ -526,7 +544,10 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
     } else if (updates.reportRunId !== undefined) {
+      // Another run of the same report: API v2 dated the row when the
+      // re-run was asked for, and the old run's pin does not describe it.
       body.current_run_id = updates.reportRunId;
+      body.validation = null;
     }
     if (updates.reportId || updates.apiReportId) {
       // Pointing at another report is running the report again: the old
@@ -682,8 +703,11 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       ...(updates.reportId !== undefined && updates.reportRunId === undefined
         ? { reportRunId: undefined }
         : {}),
-      // A new run, dated now, whose validation is pinned afresh.
-      ...(updates.apiReportId !== undefined || updates.reportId !== undefined
+      // A new run, of another report or the same one, dated now, whose
+      // validation is pinned afresh.
+      ...(updates.apiReportId !== undefined ||
+      updates.reportId !== undefined ||
+      updates.reportRunId !== undefined
         ? { createdAt: new Date().toISOString(), validation: null }
         : {}),
     };

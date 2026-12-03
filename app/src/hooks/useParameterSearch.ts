@@ -46,6 +46,7 @@ export function useParameterSearch(
         clusters: index.clusters,
         aliases: index.aliases,
         stateNames: index.stateNames,
+        ranksPathsLower: index.ranksPathsLower,
       } satisfies SearchWorkerRequest);
       return () => {
         instance.terminate();

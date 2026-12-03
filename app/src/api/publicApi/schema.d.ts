@@ -1068,6 +1068,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/model-catalog/dynamic-parameters': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get every dynamic parameter of one PolicyEngine.py catalog version
+     * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.
+     */
+    get: operations['get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/reports/{report_id}/runs/{run_id}/household-calculations': {
     parameters: {
       query?: never;
@@ -1722,6 +1742,25 @@ export interface components {
       households: number;
       /** Baseline Net Income */
       baseline_net_income: number;
+    };
+    /**
+     * CliffCalculationItem
+     * @description How far one side's cliff calculation of its simulation run has got.
+     *
+     *     ``status`` is ``not_calculated`` while the simulation run has no cliff
+     *     calculation, ``pending`` or ``running`` while one is under way,
+     *     ``succeeded`` once it has its result, and ``failed`` once its newest
+     *     calculation failed and none is under way; ``error_message`` then says
+     *     why, and is null otherwise.
+     */
+    CliffCalculationItem: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
+      /** Error Message */
+      error_message: string | null;
     };
     /**
      * CliffImpact
@@ -3082,6 +3121,44 @@ export interface components {
       start_date: string;
       /** End Date */
       end_date: string | null;
+    };
+    /**
+     * MetadataCatalogDynamicParametersResponse
+     * @description Success response holding every dynamic parameter of one catalog version.
+     */
+    MetadataCatalogDynamicParametersResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataCatalogDynamicParametersResult'];
+    };
+    /**
+     * MetadataCatalogDynamicParametersResult
+     * @description Every dynamic parameter of one catalog version, in name order.
+     *
+     *     Each parameter carries its catalog ID, which ``POST /v2/dynamics`` takes,
+     *     its economy and household flags and its current-law values in start-date
+     *     order. node_labels maps each ancestor of a parameter that the version
+     *     stores as a parameter node to the node's stored label (null when it has
+     *     none), for breadcrumbs and grouping; a bracket index such as ``rates[0]``
+     *     counts as a child of its schedule ``rates``.
+     */
+    MetadataCatalogDynamicParametersResult: {
+      /** Policyengine Version */
+      policyengine_version: string;
+      /** Catalog Format */
+      catalog_format: number | null;
+      /** Parameters */
+      parameters: components['schemas']['MetadataCatalogParameter'][];
+      /** Node Labels */
+      node_labels: {
+        [key: string]: string | null;
+      };
     };
     /**
      * MetadataCatalogParameter
@@ -4447,6 +4524,33 @@ export interface components {
       relative_error?: number | null;
     };
     /**
+     * ReportCliffsItem
+     * @description How far the cliff calculations of the run read's two simulation runs have got.
+     *
+     *     A simulation run's cliffs are calculated apart from it, once, when a
+     *     create or re-run asks with ``include_cliffs``, and every report naming
+     *     the run shares them. ``status`` is ``succeeded`` once both sides are;
+     *     otherwise ``failed`` when either side is, else ``not_calculated`` when
+     *     either side is, else ``running`` when either side is, else ``pending``.
+     *     Running the report again with ``include_cliffs`` on the current versions
+     *     starts a new calculation for each side that is ``not_calculated`` or
+     *     ``failed``, and joins one under way; a run on older versions is not run
+     *     again, so its re-run answers another run, with that run's ``cliffs``. A
+     *     report naming one simulation run on both sides gives its calculation for
+     *     each. A simulation service that doesn't calculate cliffs per simulation
+     *     run starts none, so a side with no calculation stays ``not_calculated``,
+     *     and it refuses ``include_cliffs: true`` with 422.
+     */
+    ReportCliffsItem: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
+      baseline: components['schemas']['CliffCalculationItem'];
+      reform: components['schemas']['CliffCalculationItem'];
+    };
+    /**
      * ReportDetailResponse
      * @description Success response holding one report.
      */
@@ -4801,6 +4905,36 @@ export interface components {
       /** Items */
       items: components['schemas']['ReportRunItem'][];
       current_versions: components['schemas']['PackageVersionsItem'];
+    };
+    /**
+     * ReportRunNotRecordedResponse
+     * @description The 503 answer when a user's request for a run could not be recorded.
+     *
+     *     The simulation service created or joined the run ``run_id`` of
+     *     ``report_id`` (a report run, or a budget window's budget-window run), so
+     *     the caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.
+     *     Sending the request again records it, once the simulation service finds
+     *     runs by key, since the request then ends on the same run.
+     */
+    ReportRunNotRecordedResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
     };
     /**
      * ReportScorecard
@@ -6185,82 +6319,6 @@ export interface components {
       unknown_variables: string[];
     };
     /**
-     * CliffCalculationItem
-     * @description How far one side's cliff calculation of its simulation run has got.
-     *
-     *     ``status`` is ``not_calculated`` while the simulation run has no cliff
-     *     calculation, ``pending`` or ``running`` while one is under way,
-     *     ``succeeded`` once it has its result, and ``failed`` once its newest
-     *     calculation failed and none is under way; ``error_message`` then says
-     *     why, and is null otherwise.
-     */
-    CliffCalculationItem: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Error Message */
-      error_message: string | null;
-    };
-    /**
-     * ReportCliffsItem
-     * @description How far the cliff calculations of the run read's two simulation runs have got.
-     *
-     *     A simulation run's cliffs are calculated apart from it, once, when a
-     *     create or re-run asks with ``include_cliffs``, and every report naming
-     *     the run shares them. ``status`` is ``succeeded`` once both sides are;
-     *     otherwise ``failed`` when either side is, else ``not_calculated`` when
-     *     either side is, else ``running`` when either side is, else ``pending``.
-     *     Running the report again with ``include_cliffs`` on the current versions
-     *     starts a new calculation for each side that is ``not_calculated`` or
-     *     ``failed``, and joins one under way; a run on older versions is not run
-     *     again, so its re-run answers another run, with that run's ``cliffs``. A
-     *     report naming one simulation run on both sides gives its calculation for
-     *     each. A simulation service that doesn't calculate cliffs per simulation
-     *     run starts none, so a side with no calculation stays ``not_calculated``,
-     *     and it refuses ``include_cliffs: true`` with 422.
-     */
-    ReportCliffsItem: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'not_calculated' | 'pending' | 'running' | 'succeeded' | 'failed';
-      baseline: components['schemas']['CliffCalculationItem'];
-      reform: components['schemas']['CliffCalculationItem'];
-    };
-    /**
-     * ReportRunNotRecordedResponse
-     * @description The 503 answer when a user's request for a run could not be recorded.
-     *
-     *     The simulation service created or joined the run ``run_id`` of
-     *     ``report_id`` (a report run, or a budget window's budget-window run), so
-     *     the caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.
-     *     Sending the request again records it, once the simulation service finds
-     *     runs by key, since the request then ends on the same run.
-     */
-    ReportRunNotRecordedResponse: {
-      /**
-       * Status
-       * @default error
-       * @constant
-       */
-      status: 'error';
-      /** Message */
-      message: string;
-      /**
-       * Report Id
-       * Format: uuid
-       */
-      report_id: string;
-      /**
-       * Run Id
-       * Format: uuid
-       */
-      run_id: string;
-    };
-    /**
      * CalculatedVariablesItem
      * @description The variables each side's simulation run calculates, sorted.
      *
@@ -6276,6 +6334,66 @@ export interface components {
       baseline: string[] | null;
       /** Reform */
       reform: string[] | null;
+    };
+    /**
+     * HouseholdRunCalculationItem
+     * @description One extra calculation of a side of a household report's run.
+     *
+     *     It calculates ``variables`` (sorted, distinct names) for the side's
+     *     stored household, policy, dynamic and year, on its run's versions:
+     *     for the household as entered when ``axes`` is null, or varied along
+     *     ``axes``, as ``/v2/household-calculations`` takes them. Read it again
+     *     until ``status`` is ``succeeded`` or ``failed``. ``result`` is the
+     *     calculated household once it has succeeded, with one value per period
+     *     for each listed variable, or one list per period when varied along
+     *     axes, and null otherwise; ``error_message`` says why it failed, as
+     *     ``code: message``, and is null otherwise. ``completed_at`` is null until
+     *     it has finished.
+     */
+    HouseholdRunCalculationItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'pending' | 'running' | 'succeeded' | 'failed';
+      /** Variables */
+      variables: string[];
+      /** Axes */
+      axes:
+        | {
+            [key: string]: components['schemas']['JsonValue'];
+          }[][]
+        | null;
+      result: components['schemas']['HouseholdCalculationOutputItem'] | null;
+      /** Error Message */
+      error_message: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * HouseholdRunCalculationResponse
+     * @description Success response holding one extra calculation.
+     */
+    HouseholdRunCalculationResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationResult'];
     };
     /**
      * HouseholdRunCalculationResult
@@ -6352,66 +6470,6 @@ export interface components {
       baseline_calculation_id: string;
       /** Reform Calculation Id */
       reform_calculation_id: string | null;
-    };
-    /**
-     * HouseholdRunCalculationItem
-     * @description One extra calculation of a side of a household report's run.
-     *
-     *     It calculates ``variables`` (sorted, distinct names) for the side's
-     *     stored household, policy, dynamic and year, on its run's versions:
-     *     for the household as entered when ``axes`` is null, or varied along
-     *     ``axes``, as ``/v2/household-calculations`` takes them. Read it again
-     *     until ``status`` is ``succeeded`` or ``failed``. ``result`` is the
-     *     calculated household once it has succeeded, with one value per period
-     *     for each listed variable, or one list per period when varied along
-     *     axes, and null otherwise; ``error_message`` says why it failed, as
-     *     ``code: message``, and is null otherwise. ``completed_at`` is null until
-     *     it has finished.
-     */
-    HouseholdRunCalculationItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Variables */
-      variables: string[];
-      /** Axes */
-      axes:
-        | {
-            [key: string]: components['schemas']['JsonValue'];
-          }[][]
-        | null;
-      result: components['schemas']['HouseholdCalculationOutputItem'] | null;
-      /** Error Message */
-      error_message: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Completed At */
-      completed_at: string | null;
-    };
-    /**
-     * HouseholdRunCalculationResponse
-     * @description Success response holding one extra calculation.
-     */
-    HouseholdRunCalculationResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdRunCalculationResult'];
     };
   };
   responses: never;
@@ -13604,6 +13662,94 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MetadataCatalogParametersResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. A catalog version other than the running one that catalog publication pruned (it removed the version's current-law parameter values, parameter tree and parameter search file, which return when that PolicyEngine.py version is installed again) also returns 404, with Cache-Control: no-store and a message naming the country and version. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataCatalogDynamicParametersResponse'];
         };
       };
       /** @description Not modified: If-None-Match names the current ETag. No body is sent. */

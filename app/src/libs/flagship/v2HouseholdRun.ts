@@ -12,6 +12,7 @@ import {
   type V2HouseholdReportSideOutput,
 } from '@/api/v2HouseholdReports';
 import { storeV2HouseholdBody } from '@/api/v2Households';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { isV2ApiError, type V2UserClient } from '@/api/v2UserClient';
 import {
   compareHouseholds,
@@ -43,17 +44,18 @@ export interface V2HouseholdRunArgs {
 }
 
 /**
- * The policy a v2 household calculation names, for a policy ID v3 holds:
- * none for current law (no ID, or the model catalog's current-law ID), and
- * a v2 policy (`/v2/policies`) by its own ID. A policy known only by its v1
- * number cannot be calculated on the `/v2/` routes, so it is refused rather
- * than calculated as current law.
+ * The policy an API v2 household calculation names, for a policy ID app v3
+ * holds: none for current law (no ID, the model catalog's current-law ID,
+ * or `V2_CURRENT_LAW_POLICY_ID`, the name an API v2 report's page gives a
+ * current-law side), and an API v2 policy (`/v2/policies`) by its own ID. A
+ * policy known only by its API v1 number cannot be calculated on the `/v2/`
+ * routes, so it is refused rather than calculated as current law.
  */
 export function v2PolicyIdFor(
   policyId: string | null | undefined,
   currentLawId: string | number
 ): string | null {
-  if (!policyId || policyId === String(currentLawId)) {
+  if (!policyId || policyId === String(currentLawId) || policyId === V2_CURRENT_LAW_POLICY_ID) {
     return null;
   }
   if (isAccountId(policyId)) {

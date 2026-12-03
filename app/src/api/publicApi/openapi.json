@@ -11004,6 +11004,153 @@
         }
       }
     },
+    "/v2/model-catalog/dynamic-parameters": {
+      "get": {
+        "summary": "Get every dynamic parameter of one PolicyEngine.py catalog version",
+        "description": "Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.",
+        "operationId": "get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get",
+        "parameters": [
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "policyengine_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Canonical non-placeholder PEP 440 version"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Policyengine Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataCatalogDynamicParametersResponse"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match names the current ETag. No body is sent.",
+            "headers": {
+              "ETag": {
+                "description": "Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "description": "public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested catalog resource is absent. A catalog version other than the running one that catalog publication pruned (it removed the version's current-law parameter values, parameter tree and parameter search file, which return when that PolicyEngine.py version is installed again) also returns 404, with Cache-Control: no-store and a message naming the country and version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The dormant v2 metadata resources support GET only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The resource query failed internally.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/reports/{report_id}/runs/{run_id}/household-calculations": {
       "post": {
         "summary": "Request extra calculations of a household report's run",
@@ -12576,6 +12723,40 @@
         ],
         "title": "BudgetaryImpact",
         "description": "The reform's headline budget effect in the simulated year.\n\nImpacts are reform minus baseline totals in the country's currency;\n``budgetary_impact`` is ``tax_revenue_impact`` minus\n``benefit_spending_impact``, and ``state_tax_revenue_impact`` is US state\nincome tax (0 for the UK). ``households`` is the weighted number of\nhouseholds and ``baseline_net_income`` their total baseline net income."
+      },
+      "CliffCalculationItem": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_calculated",
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "error_message"
+        ],
+        "title": "CliffCalculationItem",
+        "description": "How far one side's cliff calculation of its simulation run has got.\n\n``status`` is ``not_calculated`` while the simulation run has no cliff\ncalculation, ``pending`` or ``running`` while one is under way,\n``succeeded`` once it has its result, and ``failed`` once its newest\ncalculation failed and none is under way; ``error_message`` then says\nwhy, and is null otherwise."
       },
       "CliffImpact": {
         "properties": {
@@ -15537,6 +15718,80 @@
         ],
         "title": "MetadataCanonicalParameterValue",
         "description": "One current-law value of a parameter.\n\nThe value applies from start_date until end_date, or indefinitely when\nend_date is null."
+      },
+      "MetadataCatalogDynamicParametersResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MetadataCatalogDynamicParametersResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "MetadataCatalogDynamicParametersResponse",
+        "description": "Success response holding every dynamic parameter of one catalog version."
+      },
+      "MetadataCatalogDynamicParametersResult": {
+        "properties": {
+          "policyengine_version": {
+            "type": "string",
+            "title": "Policyengine Version"
+          },
+          "catalog_format": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Format"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataCatalogParameter"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "node_labels": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Node Labels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "policyengine_version",
+          "catalog_format",
+          "parameters",
+          "node_labels"
+        ],
+        "title": "MetadataCatalogDynamicParametersResult",
+        "description": "Every dynamic parameter of one catalog version, in name order.\n\nEach parameter carries its catalog ID, which ``POST /v2/dynamics`` takes,\nits economy and household flags and its current-law values in start-date\norder. node_labels maps each ancestor of a parameter that the version\nstores as a parameter node to the node's stored label (null when it has\nnone), for breadcrumbs and grouping; a bracket index such as ``rates[0]``\ncounts as a child of its schedule ``rates``."
       },
       "MetadataCatalogParameter": {
         "properties": {
@@ -18599,6 +18854,36 @@
         "title": "ReportCalibrationWorstItem",
         "description": "The calibration target that one match fits worst, with its relative error."
       },
+      "ReportCliffsItem": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_calculated",
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/CliffCalculationItem"
+          },
+          "reform": {
+            "$ref": "#/components/schemas/CliffCalculationItem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "baseline",
+          "reform"
+        ],
+        "title": "ReportCliffsItem",
+        "description": "How far the cliff calculations of the run read's two simulation runs have got.\n\nA simulation run's cliffs are calculated apart from it, once, when a\ncreate or re-run asks with ``include_cliffs``, and every report naming\nthe run shares them. ``status`` is ``succeeded`` once both sides are;\notherwise ``failed`` when either side is, else ``not_calculated`` when\neither side is, else ``running`` when either side is, else ``pending``.\nRunning the report again with ``include_cliffs`` on the current versions\nstarts a new calculation for each side that is ``not_calculated`` or\n``failed``, and joins one under way; a run on older versions is not run\nagain, so its re-run answers another run, with that run's ``cliffs``. A\nreport naming one simulation run on both sides gives its calculation for\neach. A simulation service that doesn't calculate cliffs per simulation\nrun starts none, so a side with no calculation stays ``not_calculated``,\nand it refuses ``include_cliffs: true`` with 422."
+      },
       "ReportDetailResponse": {
         "properties": {
           "status": {
@@ -19452,6 +19737,40 @@
         ],
         "title": "ReportRunListResult",
         "description": "An economy or household report's runs in ``items``, newest first.\n\nThey are listed whatever their status, and ``kind`` is the report's.\n\nEach run names the country package and PolicyEngine.py versions it ran\non; ``current_versions`` are those the Public API runs now, so a run on\nother versions is out of date."
+      },
+      "ReportRunNotRecordedResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "error",
+            "title": "Status",
+            "default": "error"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Message"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message",
+          "report_id",
+          "run_id"
+        ],
+        "title": "ReportRunNotRecordedResponse",
+        "description": "The 503 answer when a user's request for a run could not be recorded.\n\nThe simulation service created or joined the run ``run_id`` of\n``report_id`` (a report run, or a budget window's budget-window run), so\nthe caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.\nSending the request again records it, once the simulation service finds\nruns by key, since the request then ends on the same run."
       },
       "ReportScorecard": {
         "properties": {
@@ -22871,104 +23190,6 @@
         "title": "V2UnknownVariablesErrorResponse",
         "description": "A refused calculation listing variables the catalog lacks.\n\n``unknown_variables`` names each variable the calculation lists that the\nrunning catalog version does not have, sorted."
       },
-      "CliffCalculationItem": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "not_calculated",
-              "pending",
-              "running",
-              "succeeded",
-              "failed"
-            ],
-            "title": "Status"
-          },
-          "error_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Message"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "status",
-          "error_message"
-        ],
-        "title": "CliffCalculationItem",
-        "description": "How far one side's cliff calculation of its simulation run has got.\n\n``status`` is ``not_calculated`` while the simulation run has no cliff\ncalculation, ``pending`` or ``running`` while one is under way,\n``succeeded`` once it has its result, and ``failed`` once its newest\ncalculation failed and none is under way; ``error_message`` then says\nwhy, and is null otherwise."
-      },
-      "ReportCliffsItem": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "not_calculated",
-              "pending",
-              "running",
-              "succeeded",
-              "failed"
-            ],
-            "title": "Status"
-          },
-          "baseline": {
-            "$ref": "#/components/schemas/CliffCalculationItem"
-          },
-          "reform": {
-            "$ref": "#/components/schemas/CliffCalculationItem"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "status",
-          "baseline",
-          "reform"
-        ],
-        "title": "ReportCliffsItem",
-        "description": "How far the cliff calculations of the run read's two simulation runs have got.\n\nA simulation run's cliffs are calculated apart from it, once, when a\ncreate or re-run asks with ``include_cliffs``, and every report naming\nthe run shares them. ``status`` is ``succeeded`` once both sides are;\notherwise ``failed`` when either side is, else ``not_calculated`` when\neither side is, else ``running`` when either side is, else ``pending``.\nRunning the report again with ``include_cliffs`` on the current versions\nstarts a new calculation for each side that is ``not_calculated`` or\n``failed``, and joins one under way; a run on older versions is not run\nagain, so its re-run answers another run, with that run's ``cliffs``. A\nreport naming one simulation run on both sides gives its calculation for\neach. A simulation service that doesn't calculate cliffs per simulation\nrun starts none, so a side with no calculation stays ``not_calculated``,\nand it refuses ``include_cliffs: true`` with 422."
-      },
-      "ReportRunNotRecordedResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "error",
-            "title": "Status",
-            "default": "error"
-          },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Message"
-          },
-          "report_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Report Id"
-          },
-          "run_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Run Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "message",
-          "report_id",
-          "run_id"
-        ],
-        "title": "ReportRunNotRecordedResponse",
-        "description": "The 503 answer when a user's request for a run could not be recorded.\n\nThe simulation service created or joined the run ``run_id`` of\n``report_id`` (a report run, or a budget window's budget-window run), so\nthe caller reads it with ``GET /v2/reports/{report_id}?run_id={run_id}``.\nSending the request again records it, once the simulation service finds\nruns by key, since the request then ends on the same run."
-      },
       "CalculatedVariablesItem": {
         "properties": {
           "baseline": {
@@ -23008,6 +23229,128 @@
         ],
         "title": "CalculatedVariablesItem",
         "description": "The variables each side's simulation run calculates, sorted.\n\nA side is null when its run calculates every variable: one created before\na household report could list variables, or by a request that listed\nnone. ``reform`` is also null for a report of the baseline alone. A view\nthat reads a variable a side doesn't list asks for it as an extra\ncalculation of the run\n(``POST /v2/reports/{report_id}/runs/{run_id}/household-calculations``)."
+      },
+      "HouseholdRunCalculationItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "axes": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/JsonValue"
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Axes"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdCalculationOutputItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "variables",
+          "axes",
+          "result",
+          "error_message",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "HouseholdRunCalculationItem",
+        "description": "One extra calculation of a side of a household report's run.\n\nIt calculates ``variables`` (sorted, distinct names) for the side's\nstored household, policy, dynamic and year, on its run's versions:\nfor the household as entered when ``axes`` is null, or varied along\n``axes``, as ``/v2/household-calculations`` takes them. Read it again\nuntil ``status`` is ``succeeded`` or ``failed``. ``result`` is the\ncalculated household once it has succeeded, with one value per period\nfor each listed variable, or one list per period when varied along\naxes, and null otherwise; ``error_message`` says why it failed, as\n``code: message``, and is null otherwise. ``completed_at`` is null until\nit has finished."
+      },
+      "HouseholdRunCalculationResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/HouseholdRunCalculationResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "HouseholdRunCalculationResponse",
+        "description": "Success response holding one extra calculation."
       },
       "HouseholdRunCalculationResult": {
         "properties": {
@@ -23154,128 +23497,6 @@
         ],
         "title": "HouseholdRunCalculationsUnreadableResponse",
         "description": "The 502 answer when the calculations exist but can't be read back.\n\nThe caller reads each with ``GET\n/v2/household-run-calculations/{id}`` rather than requesting them again.\n``reform_calculation_id`` is null for a report of the baseline alone."
-      },
-      "HouseholdRunCalculationItem": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "running",
-              "succeeded",
-              "failed"
-            ],
-            "title": "Status"
-          },
-          "variables": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Variables"
-          },
-          "axes": {
-            "anyOf": [
-              {
-                "items": {
-                  "items": {
-                    "additionalProperties": {
-                      "$ref": "#/components/schemas/JsonValue"
-                    },
-                    "type": "object"
-                  },
-                  "type": "array"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Axes"
-          },
-          "result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HouseholdCalculationOutputItem"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "error_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Message"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "status",
-          "variables",
-          "axes",
-          "result",
-          "error_message",
-          "created_at",
-          "completed_at"
-        ],
-        "title": "HouseholdRunCalculationItem",
-        "description": "One extra calculation of a side of a household report's run.\n\nIt calculates ``variables`` (sorted, distinct names) for the side's\nstored household, policy, dynamic and year, on its run's versions:\nfor the household as entered when ``axes`` is null, or varied along\n``axes``, as ``/v2/household-calculations`` takes them. Read it again\nuntil ``status`` is ``succeeded`` or ``failed``. ``result`` is the\ncalculated household once it has succeeded, with one value per period\nfor each listed variable, or one list per period when varied along\naxes, and null otherwise; ``error_message`` says why it failed, as\n``code: message``, and is null otherwise. ``completed_at`` is null until\nit has finished."
-      },
-      "HouseholdRunCalculationResponse": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "ok",
-            "title": "Status",
-            "default": "ok"
-          },
-          "message": {
-            "type": "null",
-            "title": "Message"
-          },
-          "result": {
-            "$ref": "#/components/schemas/HouseholdRunCalculationResult"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "result"
-        ],
-        "title": "HouseholdRunCalculationResponse",
-        "description": "Success response holding one extra calculation."
       }
     },
     "securitySchemes": {

@@ -120,6 +120,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // The v2 model catalog (api/publicApi/).
   operation('model catalog', ['GET'], '/v2/model-catalog', 'catalog'),
   operation('catalog parameters', ['GET'], '/v2/model-catalog/parameters', 'catalog'),
+  operation(
+    'catalog dynamic parameters',
+    ['GET'],
+    '/v2/model-catalog/dynamic-parameters',
+    'catalog'
+  ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
   operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
@@ -145,9 +151,11 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // and result change while it calculates.
   operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
   operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
-  // A report's runs, newest first: the newest one is the run a report saved
-  // only in this browser shows when its link names none (api/v2Reports.ts).
-  operation('v2 report runs', ['GET'], `/v2/reports/${UUID}/runs`),
+  // A report's runs, newest first: its run history, and the run a report
+  // saved only in this browser shows when its link names none
+  // (api/v2Reports.ts). POST is a re-run, which carries the reader's
+  // credential so API v2 records it for them (api/v2ReportRuns.ts).
+  operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
