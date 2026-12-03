@@ -17,13 +17,20 @@ export interface WeeklyReportDefinition {
   countryId: 'uk' | 'us';
   /** The population as both APIs name it; null for the whole country. */
   region: string | null;
-  /** The report's name: API v2's label, and the app's title on API v1. */
+  /**
+   * The report's name, as the Run button's title: the browser record of a
+   * report keeps it, and no request sends it (API v2 stores no report
+   * name without a user).
+   */
   title: string;
   /** The rate the reform changes. */
   parameterPath: string;
   /**
-   * Whether the report page also starts a local-area breakdown, as it does
-   * for a UK-wide report (`UKLocalAreaAutoStart`).
+   * Whether the report also gets its local-area run, as a UK-wide report
+   * does in the app: on API v1 the report page starts its local-area
+   * breakdown at once (`UKLocalAreaAutoStart`); on API v2 the job submits
+   * its local-area report (`data_source: local_area_dataset`), which app v3
+   * submits when the report's Local areas tab opens.
    */
   withLocalAreas: boolean;
 }
