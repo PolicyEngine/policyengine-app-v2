@@ -35,6 +35,13 @@ export interface V2HouseholdRunCalculationRequest {
   runId: string;
   /** The variables to calculate at each point. */
   variables: readonly string[];
+  /**
+   * What happens to listed variables the model API v2 runs lacks: dropped,
+   * and the calculations requested again without them (the default), or
+   * the refusal kept, for a calculation that is only worth running with
+   * them, such as a variable picked to chart.
+   */
+  unknownVariables?: 'drop' | 'refuse';
   /** The inputs to vary across points; null for the household as entered. */
   axes: V2HouseholdRunCalculationAxis[][] | null;
 }
@@ -75,13 +82,20 @@ const hasFinished = ({ status }: V2HouseholdRunCalculationItem) =>
 
 /**
  * Finds or starts each side's extra calculation. Variables the model API
- * v2 runs lacks are refused (422 `unknown_variables`): they are dropped
- * and the calculations requested again, and the page reads them as
- * missing; a list of none but those rejects with
- * V2HouseholdRunVariablesUnknownError.
+ * v2 runs lacks are refused (422 `unknown_variables`): unless the request
+ * keeps the refusal, they are dropped and the calculations requested
+ * again, and the page reads them as missing; a list of none but those
+ * rejects with V2HouseholdRunVariablesUnknownError.
  */
 async function requestSides(
-  { countryId, reportId, runId, variables, axes }: V2HouseholdRunCalculationRequest,
+  {
+    countryId,
+    reportId,
+    runId,
+    variables,
+    axes,
+    unknownVariables,
+  }: V2HouseholdRunCalculationRequest,
   client: PublicApiClient,
   signal?: AbortSignal
 ) {
@@ -95,6 +109,9 @@ async function requestSides(
       body: { variables: [...listed], axes },
     });
   const firstSubmission = submit(variables);
+  if (unknownVariables === 'refuse') {
+    return requireResult(firstSubmission);
+  }
   const unknown = await unknownVariablesOf(firstSubmission);
   if (unknown?.length && variables.every((name) => unknown.includes(name))) {
     throw new V2HouseholdRunVariablesUnknownError(unknown);

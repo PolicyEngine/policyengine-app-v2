@@ -76,9 +76,12 @@ export default function V2HouseholdVariation({
     variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: true,
   });
+  // A picked variable the model lacks is refused, so the page names it,
+  // rather than calculated without it.
   const pickedVariation = useV2HouseholdRunVariation({
     ...shared,
     variables: pickedVariables,
+    unknownVariables: 'refuse',
     enabled: !!calculatedOnPick,
   });
   // Marginal tax rates also marks each side's rate at the household's own

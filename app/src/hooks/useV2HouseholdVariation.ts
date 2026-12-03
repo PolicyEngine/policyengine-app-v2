@@ -37,6 +37,8 @@ export interface V2HouseholdRunVariationArgs {
    * household's own earnings.
    */
   acrossEarnings?: boolean;
+  /** Whether variables the model API v2 runs lacks are dropped (the default) or refused. */
+  unknownVariables?: 'drop' | 'refuse';
   enabled: boolean;
 }
 
@@ -71,6 +73,7 @@ export function useV2HouseholdRunVariation({
   personName,
   variables,
   acrossEarnings = true,
+  unknownVariables,
   enabled,
 }: V2HouseholdRunVariationArgs) {
   const queryClient = useQueryClient();
@@ -98,6 +101,7 @@ export function useV2HouseholdRunVariation({
             axes: acrossEarnings
               ? v2EarningsVariationAxes(stored.household_data, year, personName)
               : null,
+            unknownVariables,
           },
           { signal }
         );

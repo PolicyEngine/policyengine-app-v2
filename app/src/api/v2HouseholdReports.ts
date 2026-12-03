@@ -55,8 +55,8 @@ export interface V2HouseholdReportRequest {
   reformPolicyId: string | null;
   /**
    * The variables each side calculates for the household as entered; every
-   * variable when absent or empty (an empty list would calculate none, and
-   * leave the report without net income). A request that joins an
+   * variable when absent or empty (an empty list is not sent: API v2
+   * refuses one). A request that joins an
    * existing run gets the variables that run holds. Those the model API v2
    * runs lacks are dropped (see submitV2HouseholdReport).
    */
