@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {
   DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
+  HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS,
   HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS,
   HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS,
   TOKEN_REQUEST_TIMEOUT_MILLISECONDS,
@@ -353,7 +354,7 @@ describe("POST /api/household/calculate", () => {
       }),
     );
     await vi.advanceTimersByTimeAsync(
-      2 * HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS,
+      2 * HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS,
     );
     const response = await responsePromise;
 
@@ -714,7 +715,7 @@ describe("POST /api/household/calculate", () => {
       }),
     );
     await vi.advanceTimersByTimeAsync(
-      HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS,
+      HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS,
     );
     const requestsBeforeLeaving = fetchMock.mock.calls.length;
     browserConnection.abort();
@@ -723,9 +724,13 @@ describe("POST /api/household/calculate", () => {
     );
     const response = await responsePromise;
 
-    // Then: the submission and at least one read went out before the browser
-    // left (how many reads depends on the helper's schedule), and none after.
-    expect(requestsBeforeLeaving).toBeGreaterThanOrEqual(2);
+    // Then: the submission and the first read went out before the browser
+    // left, and nothing after.
+    expect(requestsBeforeLeaving).toBe(2);
+    expect(publicApiCall(1)).toMatchObject({
+      url: CALCULATION_URL,
+      method: "GET",
+    });
     expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLeaving);
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
