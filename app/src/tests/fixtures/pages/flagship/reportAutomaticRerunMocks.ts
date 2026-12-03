@@ -9,6 +9,7 @@ import {
   V2_BUDGET_WINDOW_RUN_ID,
   V2_CREATED_AT,
   V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
@@ -142,6 +143,20 @@ export const pendingNewReport = () =>
 /** The report at its new run, which succeeded. */
 export const succeededNewReport = () =>
   v2EconomyReport({ current_versions: { ...NEW_VERSIONS }, run: newRun() });
+/**
+ * The report at its new run, which succeeded on the fixtures' older
+ * versions (the simulation service's workers ran those): still out of date.
+ */
+export const outOfDateNewReport = () =>
+  v2EconomyReport({ current_versions: { ...NEW_VERSIONS }, run: v2EconomyRun({ id: NEW_RUN_ID }) });
+
+/** An earlier run of the report, which the run history links to; its cover reads OLD_LINE. */
+export const EARLIER_RUN_ID = V2_OTHER_REPORT_RUN_ID;
+export const earlierReport = () =>
+  v2EconomyReport({
+    current_versions: { ...NEW_VERSIONS },
+    run: v2EconomyRun({ id: EARLIER_RUN_ID }),
+  });
 
 const runList = (reportId: string, kind: 'economy' | 'budget_window', items: unknown[]) =>
   jsonResponse({
@@ -202,27 +217,30 @@ function savedReportRoutes({
 
 /**
  * An economy report's routes, with its saved report's: its reads by run
- * (the saved report's current run answers `currentRead`), its run list,
- * which names the current run as the newest, and its re-run, whose answer
- * (a report, or a Response for an error) may come later.
+ * (the fixtures' run answers `currentRead`), its run list, which names
+ * that run as the newest, and its re-run, whose answer (a report, or a
+ * Response for an error) may come later. The saved report's current run
+ * is the fixtures' run, unless `currentRunId` says otherwise (null: none).
  */
 export function reportRoutes({
   currentRead,
   readByRun = {},
   rerun,
   owner,
+  currentRunId = V2_REPORT_RUN_ID,
 }: {
   currentRead: () => unknown;
   readByRun?: Record<string, () => unknown>;
   rerun?: () => unknown;
   owner?: boolean;
+  currentRunId?: string | null;
 }): Record<string, RouteHandler> {
   const reads: Record<string, () => unknown> = { [V2_REPORT_RUN_ID]: currentRead, ...readByRun };
   return {
     ...savedReportRoutes({
       rowId: ROW_ID,
       reportId: V2_ECONOMY_REPORT_ID,
-      currentRunId: V2_REPORT_RUN_ID,
+      currentRunId,
       owner,
     }),
     [reportPath(V2_ECONOMY_REPORT_ID)]: async (url) => {
