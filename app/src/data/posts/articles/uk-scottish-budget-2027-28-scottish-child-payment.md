@@ -2,7 +2,7 @@ The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-
 
 This post shows what the higher rate adds for two example families in 2027-28, and in a full year at 2027-28 rates.
 
-Key results, from PolicyEngine's household simulations for 2027-28:
+Key results, from PolicyEngine's simulations for 2027-28:
 
 - An eligible child under one receives £10.80 a week more from October 2027: about £281 if eligible for all 26 weeks to the end of March 2028. Over a full year at 2027-28 rates, the difference would be £562.
 - A lone parent whose baby is under one all year receives £1,799 of Scottish Child Payment in 2027-28, against £1,518 at the standard rate. A couple with a baby and a four-year-old receives £3,318, against £3,037.
