@@ -162,6 +162,9 @@ export function summarizeIntervals(
 /** What an unnamed reform, and its report, is called. */
 export const UNTITLED_REFORM = 'Untitled reform';
 
+/** What an unnamed saved dynamic is called. */
+export const UNTITLED_DYNAMIC = 'Untitled dynamic';
+
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();

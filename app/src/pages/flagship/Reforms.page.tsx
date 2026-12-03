@@ -28,6 +28,7 @@ import MissingParametersTransferDialog from '@/components/flagship/MissingParame
 import ProvisionList from '@/components/flagship/ProvisionList';
 import { parameterBreadcrumb } from '@/components/flagship/ReformParameterTable';
 import { LatestReportBadge } from '@/components/flagship/ReformReports';
+import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
 import SavedReformView from '@/components/flagship/SavedReformView';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import {
@@ -1297,6 +1298,9 @@ export default function ReformsPage() {
               />
             ))}
         </div>
+
+        {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
+        {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}
 
         {tab === 'bills' && hasMoreBills && (
           <div
