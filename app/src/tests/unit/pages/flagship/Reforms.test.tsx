@@ -1404,7 +1404,9 @@ describe('ReformsPage', () => {
       await user.click(screen.getByRole('button', { name: /re-run/i }));
 
       // Then
-      expect(await screen.findByText('Could not re-run the report. Try again.')).toBeInTheDocument();
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: REPORT_DIALOG_NAME })).not.toBeInTheDocument();
       expect(mockRun).not.toHaveBeenCalled();
     });
@@ -1418,7 +1420,9 @@ describe('ReformsPage', () => {
       await user.click(screen.getByRole('button', { name: /re-run/i }));
 
       // Then
-      expect(await screen.findByText('Could not re-run the report. Try again.')).toBeInTheDocument();
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
       expect(mockRun).not.toHaveBeenCalled();
     });
 
