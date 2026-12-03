@@ -132,6 +132,8 @@ export interface BillSponsor {
   primary: boolean;
   party?: string;
   district?: string;
+  /** OpenStates' entity type: "organization" for a committee sponsor. */
+  entityType?: 'person' | 'organization';
 }
 
 export interface TrackedBill {
@@ -845,6 +847,9 @@ export function intakeFields(
       primary: sponsor.primary === true,
       ...(text(sponsor.party) ? { party: text(sponsor.party) } : {}),
       ...(text(sponsor.district) ? { district: text(sponsor.district) } : {}),
+      ...(sponsor.entity_type === 'person' || sponsor.entity_type === 'organization'
+        ? { entityType: sponsor.entity_type }
+        : {}),
     }))
     .sort((a: BillSponsor, b: BillSponsor) => Number(b.primary) - Number(a.primary));
   const sessionName = text(record?.session_name);

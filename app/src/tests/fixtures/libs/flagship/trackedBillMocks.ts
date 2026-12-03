@@ -71,6 +71,6 @@ export const INTAKE_TRACKED_BILL: TrackedBill = {
     { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
   ],
   introducedDate: '2027-01-12',
-  session: { name: '2027-2028 Regular Session', year: 2027 },
+  session: { name: '2027_28', year: 2027 },
   billTextUrl: 'https://example.gov/hb12-sub.pdf',
 };
