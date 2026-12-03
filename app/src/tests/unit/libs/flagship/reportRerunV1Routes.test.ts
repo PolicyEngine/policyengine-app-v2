@@ -19,7 +19,6 @@ describe('rerunSettings before the switch (V3_API_ROUTES v1)', () => {
       reportId: V2_ECONOMY_REPORT_ID,
       title: 'Bigger CTC',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       createdAt: '2026-10-01T00:00:00Z',
       reformId: null,

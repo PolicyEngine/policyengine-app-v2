@@ -99,7 +99,6 @@ function sharedReport(reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) 
     reportRunId,
     title: SAVED_REPORT_NAME,
     sourceNote: null,
-    provisions: [],
     createdAt: '2026-12-03T10:00:00Z',
   };
   return { data: { record, baselineReform: null }, isLoading: false, isError: false };

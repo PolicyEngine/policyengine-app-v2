@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import { latestMatchingReport } from '@/libs/flagship/latestReport';
+import { latestMatchingReport, type ReportWithBaseline } from '@/libs/flagship/latestReport';
 import { saveReportMeta } from '@/libs/flagship/runReport';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -21,20 +20,26 @@ const REFORM = {
 /** A `/v2/user-reports` row's ID: an account report's link. */
 const ACCOUNT_REPORT_ID = '44444444-4444-4444-8444-444444444444';
 
-const report = (overrides: Partial<FlagshipReportRecord>): FlagshipReportRecord => ({
-  id: 'rec',
-  countryId: 'us',
-  apiReportId: '1',
-  title: 'NY CTC',
-  sourceNote: null,
-  provisions: [
-    { path: PATH, breadcrumb: '', unit: null, baselineValue: 100, value: 400, intervals: VALUES },
-  ],
-  year: '2026',
-  createdAt: '2026-10-14T10:00:00Z',
-  reformId: 'rf-ny',
-  ...overrides,
-});
+/** The copy of its changes a record saved before the stores dropped it still carries. */
+const STORED_CHANGES_COPY = [
+  { path: PATH, breadcrumb: '', unit: null, baselineValue: 100, value: 400, intervals: VALUES },
+];
+
+/** A report with its reform policy's parameters, as the caller read them from the API. */
+const report = (overrides: Partial<ReportWithBaseline>): ReportWithBaseline =>
+  ({
+    id: 'rec',
+    countryId: 'us',
+    apiReportId: '1',
+    title: 'NY CTC',
+    sourceNote: null,
+    provisions: STORED_CHANGES_COPY,
+    year: '2026',
+    createdAt: '2026-10-14T10:00:00Z',
+    reformId: 'rf-ny',
+    reformParameters: [{ name: PATH, values: VALUES }],
+    ...overrides,
+  }) as ReportWithBaseline;
 
 describe('latestMatchingReport', () => {
   beforeEach(() => localStorage.clear());
@@ -55,11 +60,28 @@ describe('latestMatchingReport', () => {
     expect(latestMatchingReport(changed, [report({})], 2026)).toBeNull();
   });
 
+  test('given a report whose reform policy differs from its stored copy of the changes then the policy decides', () => {
+    // Given: the copy matches the reform; the policy the report ran does not
+    const ranOtherValues = report({
+      reformParameters: [{ name: PATH, values: [{ ...VALUES[0], value: 450 }, VALUES[1]] }],
+    });
+
+    // Then
+    expect(latestMatchingReport(REFORM, [ranOtherValues], 2026)).toBeNull();
+  });
+
+  test('given a report whose reform policy could not be read then it does not open', () => {
+    // Given
+    const unread = report({ reformParameters: undefined });
+
+    // Then
+    expect(latestMatchingReport(REFORM, [unread], 2026)).toBeNull();
+  });
+
   test('given another year or a saved-reform comparison then it does not open', () => {
     saveReportMeta('9', {
       title: 'NY CTC',
       sourceNote: '',
-      provisions: [],
       createdAt: '2026-10-14T10:00:00Z',
       baseline: { reformId: 'rf-b', policyId: '88', label: 'Plan B' },
     });

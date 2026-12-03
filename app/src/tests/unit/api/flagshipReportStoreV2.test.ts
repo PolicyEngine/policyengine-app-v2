@@ -6,7 +6,6 @@ import {
   getFlagshipReportStore,
   LocalStorageFlagshipReportStore,
   parseSharedReportItem,
-  provisionsToWire,
   reportLink,
   reportPath,
   type NewFlagshipReport,
@@ -33,7 +32,11 @@ import {
 } from '@/tests/fixtures/api/v2UserMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
-/** A report run on the v2 routes: it names the v2 economy report, and no v1 report. */
+/**
+ * A report run on the v2 routes: it names the v2 economy report, and no v1
+ * report. It still carries the reform's changes, as callers' objects did
+ * before saved reports stopped keeping a copy of them: the store keeps none.
+ */
 const newV2Report = {
   countryId: 'us',
   apiReportId: null,
@@ -52,7 +55,22 @@ const newV2Report = {
   year: '2026',
   reformId: null,
   budgetWindowYears: 10,
-} satisfies NewFlagshipReport;
+} as NewFlagshipReport;
+
+/** A copy of the reform's changes, as rows saved before the app stopped writing it still hold. */
+const STORED_CHANGES_COPY = [
+  {
+    path: 'gov.irs.credits.ctc.amount.base[0].amount',
+    breadcrumb: 'IRS → Credits → CTC → Amount',
+    unit: 'currency-USD',
+    baseline_value: 2200,
+    value: 2500,
+    intervals: null,
+  },
+];
+
+/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
+const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
 
 /**
  * A household report saved at its run: it holds no parameter values, as its
@@ -82,7 +100,7 @@ describe('ApiV2FlagshipReportStore', () => {
       itemResponse(
         v2ReportRow({
           name: 'CTC to $2,500',
-          provisions: provisionsToWire(newV2Report.provisions),
+          ...STORED_CHANGES_COPY_COLUMN,
           budget_window_years: 10,
         }),
         201
@@ -101,7 +119,6 @@ describe('ApiV2FlagshipReportStore', () => {
       report_id: V2_ECONOMY_REPORT_ID,
       name: 'CTC to $2,500',
       source_note: 'Hand-built draft',
-      provisions: provisionsToWire(newV2Report.provisions),
       budget_window_years: 10,
       last_run_at: expect.any(String),
     });
@@ -111,6 +128,7 @@ describe('ApiV2FlagshipReportStore', () => {
       apiReportId: null,
       budgetWindowYears: 10,
     });
+    expect(record).not.toHaveProperty('provisions');
   });
 
   test('given a saved report moved onto a v2 report then the row names it and no v1 report', async () => {
@@ -123,7 +141,6 @@ describe('ApiV2FlagshipReportStore', () => {
     const record = await store.update(ASSOCIATION_IDS.REPORT, {
       apiReportId: null,
       reportId: V2_ECONOMY_REPORT_ID,
-      provisions: newV2Report.provisions,
       year: '2026',
     });
 
@@ -138,7 +155,6 @@ describe('ApiV2FlagshipReportStore', () => {
       current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
-      provisions: provisionsToWire(newV2Report.provisions),
     });
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
   });
@@ -171,7 +187,6 @@ describe('ApiV2FlagshipReportStore', () => {
           report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
           current_run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
           legacy_report_id: null,
-          provisions: null,
         }),
         201
       )

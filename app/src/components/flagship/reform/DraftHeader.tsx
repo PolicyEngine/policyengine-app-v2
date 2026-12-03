@@ -23,6 +23,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
   DraftReform,
@@ -30,7 +31,9 @@ import {
   draftYear,
   provisionAdjusts,
   provisionsToRun,
+  removeDraftDynamic,
   setDraftBaseline,
+  setDraftDynamicValue,
   setDraftEditingReform,
   setDraftLabel,
   setDraftPopulation,
@@ -45,11 +48,13 @@ import {
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
+import ModelAssumptionsControl from './ModelAssumptionsControl';
 import PopulationPicker from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -313,6 +318,11 @@ export function DraftRunBar({
   );
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const taxYears = useSelector(getTaxYears);
+  // On the API v2 routes a draft kept from before dynamics had their own
+  // control can hold one among its changes until the category loads and
+  // Build moves it: until then the draft is neither saved nor run, so no
+  // saved reform keeps a dynamic parameter. (On v1 it is always ready.)
+  const dynamicsLoading = useV3ModelAssumptions().status === 'loading';
   // Saving keeps what the run models: the values that differ from current law.
   const currentLawValues = (path: string) => parameters?.[path]?.values;
   const year = draftYear(draft);
@@ -416,6 +426,7 @@ export function DraftRunBar({
           region: runDraft.population?.region,
           windowYears: runWindowYears > 1 ? runWindowYears : undefined,
           baseline: runBaseline,
+          dynamics: runDraft.dynamics?.length ? runDraft.dynamics : undefined,
         }
       );
     },
@@ -496,6 +507,15 @@ export function DraftRunBar({
             onChange={setDraftBaseline}
             reforms={baseline.options}
           />
+          {/* On API v2 the run's dynamic parameters have their own control, out of the policy editor. */}
+          {V3_API_ROUTES === 'v2' && (
+            <ModelAssumptionsControl
+              dynamics={draft.dynamics ?? []}
+              year={year}
+              onSet={setDraftDynamicValue}
+              onRemove={removeDraftDynamic}
+            />
+          )}
         </div>
         <div
           style={{
@@ -560,6 +580,7 @@ export function DraftRunBar({
             onClick={() => saveMutation.mutate()}
             disabled={
               nothingToSave ||
+              dynamicsLoading ||
               saveMutation.isPending ||
               starting ||
               currentLawUnavailable ||
@@ -585,6 +606,7 @@ export function DraftRunBar({
             }}
             disabled={
               adjusted.length === 0 ||
+              dynamicsLoading ||
               starting ||
               saveMutation.isPending ||
               baseline.pending ||

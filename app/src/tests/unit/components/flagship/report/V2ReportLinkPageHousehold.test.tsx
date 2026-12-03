@@ -53,7 +53,6 @@ function sharedReport() {
         reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
         title: 'Our family',
         sourceNote: null,
-        provisions: [],
         createdAt: '2026-12-03T10:00:00Z',
       },
       baselineReform: null,

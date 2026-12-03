@@ -17,11 +17,9 @@ import {
   validationFromWire,
   validationToWire,
 } from '@/libs/flagship/reportValidation';
-import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { clampStoreText, MAX_STORE_NOTE_LENGTH } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type {
-  ReportProvisionWire,
   SharedReportItem,
   UserReportCreateBody,
   UserReportItem,
@@ -30,8 +28,9 @@ import type {
 
 /**
  * Store for flagship report records: a pointer to the computed output on
- * the PolicyEngine API plus the provenance snapshot for the report
- * header. Signed out (and outside the US and UK) records live in
+ * the PolicyEngine API plus the provenance for the report header. The
+ * reform's changes are not kept: they are its policy's, which the report
+ * names. Signed out (and outside the US and UK) records live in
  * localStorage; signed in, a record is the account's `/v2/user-reports`
  * row for the report, carrying the v3 fields.
  */
@@ -60,7 +59,6 @@ export interface FlagshipReportRecord {
   reportRunId?: string | null;
   title: string | null;
   sourceNote: string | null;
-  provisions: RunReportProvision[];
   /** The simulated year; localStorage records only (the report itself carries it). */
   year?: string;
   /**
@@ -81,19 +79,12 @@ export interface FlagshipReportRecord {
   baselineReformId?: string | null;
 }
 
-/**
- * A record to create. A report saved without parameter values, such as a
- * household report, whose page reads the report's own policies, sends none.
- */
-export type NewFlagshipReport = Omit<
-  FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'provisions'
-> & { provisions?: RunReportProvision[] };
+export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
 
 /**
  * What an update may change: the report a saved report points at (a v1
  * report, or a v2 report with the run of it the record shows), and the
- * provisions and year that report ran. The record keeps its ID, which
+ * year that report ran. The record keeps its ID, which
  * is its link, and its saved-reform links. A new `apiReportId` or
  * `reportId` is a new run: the record is dated by it, and its validation
  * pin is dropped for the new run to be pinned. So is a `reportRunId`
@@ -105,7 +96,7 @@ export type NewFlagshipReport = Omit<
 export type FlagshipReportUpdates = Partial<
   Pick<
     FlagshipReportRecord,
-    'apiReportId' | 'reportId' | 'reportRunId' | 'provisions' | 'year' | 'budgetWindowYears'
+    'apiReportId' | 'reportId' | 'reportRunId' | 'year' | 'budgetWindowYears'
   >
 >;
 
@@ -139,63 +130,6 @@ export interface FlagshipReportStore {
   update: (id: string, updates: FlagshipReportUpdates) => Promise<FlagshipReportRecord>;
 }
 
-/** A provision's growth settings on the wire, each only when set. */
-function growthToWire(provision: RunReportProvision): Partial<ReportProvisionWire> {
-  return {
-    ...(provision.growth ? { growth: provision.growth } : {}),
-    ...(provision.growthStart !== undefined ? { growth_start: provision.growthStart } : {}),
-    ...(provision.growthBase !== undefined ? { growth_base: provision.growthBase } : {}),
-    ...(provision.growthRoundTo !== undefined ? { growth_round_to: provision.growthRoundTo } : {}),
-    ...(provision.growthRound ? { growth_round: provision.growthRound } : {}),
-  };
-}
-
-/** Provisions on the wire: snake_case, dated changes as start_date/end_date. */
-export function provisionsToWire(provisions: RunReportProvision[]): ReportProvisionWire[] {
-  return provisions.map((provision) => ({
-    path: provision.path,
-    breadcrumb: provision.breadcrumb,
-    unit: provision.unit ?? null,
-    baseline_value: provision.baselineValue ?? null,
-    value: provision.value ?? null,
-    intervals:
-      provision.intervals && provision.intervals.length > 0
-        ? provision.intervals.map((interval) => ({
-            start_date: interval.startDate,
-            end_date: interval.endDate,
-            value: interval.value ?? null,
-          }))
-        : null,
-    ...growthToWire(provision),
-  }));
-}
-
-export function provisionsFromWire(
-  wire: ReportProvisionWire[] | null | undefined
-): RunReportProvision[] {
-  return (wire ?? []).map((provision) => ({
-    path: provision.path,
-    breadcrumb: provision.breadcrumb,
-    unit: provision.unit ?? null,
-    baselineValue: provision.baseline_value,
-    value: provision.value,
-    ...(provision.intervals && provision.intervals.length > 0
-      ? {
-          intervals: provision.intervals.map((interval) => ({
-            startDate: interval.start_date,
-            endDate: interval.end_date,
-            value: interval.value as any,
-          })),
-        }
-      : {}),
-    ...(provision.growth ? { growth: provision.growth } : {}),
-    ...(provision.growth_start != null ? { growthStart: provision.growth_start } : {}),
-    ...(provision.growth_base != null ? { growthBase: provision.growth_base } : {}),
-    ...(provision.growth_round_to != null ? { growthRoundTo: provision.growth_round_to } : {}),
-    ...(provision.growth_round ? { growthRound: provision.growth_round } : {}),
-  }));
-}
-
 /** A row's v1 report output as a record carries it: its number as text, or null. */
 const legacyNumber = (legacyReportId: number | null | undefined) =>
   legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
@@ -215,7 +149,6 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
-      provisions: provisionsFromWire(item.provisions),
       createdAt: item.last_run_at ?? item.created_at,
       reformId: item.user_policy_id,
       validation: validationFromWire(item.validation),
@@ -242,7 +175,6 @@ export function parseSharedReportItem(
       reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
-      provisions: provisionsFromWire(item.provisions),
       createdAt: item.last_run_at ?? item.created_at,
       reformId: null,
       validation: validationFromWire(item.validation),
@@ -367,7 +299,6 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       legacy_report_id: Number(report.apiReportId),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
-      ...(report.provisions ? { provisions: provisionsToWire(report.provisions) } : {}),
       ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
       ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
@@ -436,9 +367,6 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       body.validation = null;
       body.last_run_at = new Date().toISOString();
     }
-    if (updates.provisions !== undefined) {
-      body.provisions = provisionsToWire(updates.provisions);
-    }
     return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
   }
 }
@@ -478,7 +406,6 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
-      ...(report.provisions ? { provisions: provisionsToWire(report.provisions) } : {}),
       ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
       ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
@@ -554,9 +481,6 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       // run's pin does not describe it.
       body.validation = null;
       body.last_run_at = new Date().toISOString();
-    }
-    if (updates.provisions !== undefined) {
-      body.provisions = provisionsToWire(updates.provisions);
     }
     // API v2 refuses a row whose window size is not the named report's.
     if (updates.budgetWindowYears !== undefined) {
@@ -639,8 +563,6 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     const record = unwrapReport(
       parseReportRecord({
         ...report,
-        // The record type still holds parameter values: a report saved without them keeps none.
-        provisions: report.provisions ?? [],
         id: `lfr-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         createdAt: new Date().toISOString(),
       })

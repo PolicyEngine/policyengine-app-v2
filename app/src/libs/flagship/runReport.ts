@@ -39,8 +39,8 @@ import { parseReportMeta, stampReportMeta, type ReportParseResult } from './repo
  * reform simulations → report record — and returns the report's link,
  * whose page auto-starts the calculation and renders the chart
  * dashboard. With accounts the link is the report's user-report ID,
- * which anyone can open with its title and provisions; otherwise it is
- * the v1 report's ID.
+ * which anyone can open with its title; otherwise it is the v1 report's
+ * ID. The reform's changes are its policy's: no record keeps a copy.
  */
 export interface RunReportProvision {
   path: string;
@@ -76,7 +76,6 @@ export interface FlagshipReportMeta {
   title: string;
   /** e.g. "Utah · Introduced" for bills, "Hand-built draft" for drafts */
   sourceNote: string;
-  provisions: RunReportProvision[];
   createdAt: string;
   /** The budget window asked for with the run, which the report opens running. */
   budgetWindow?: { startYear: number; windowSize: number };
@@ -171,23 +170,22 @@ export function removeReportMeta(userReportId: string): void {
 /**
  * A report record's provenance, as the run's own details would give it:
  * how a report opened on another device, or after a reload, still shows
- * its title, source, changes, budget window and comparison. A record
- * without provisions has nothing to show, so it gives none. The record
- * keeps only the link to its baseline reform, so the caller names it.
+ * its title, source, budget window and comparison. Its changes are read
+ * from its reform policy, not the record. The record keeps only the link
+ * to its baseline reform, so the caller names it.
  */
 export function reportMetaFromRecord(
   record: FlagshipReportRecord | null | undefined,
   reportYear: string | undefined,
   baseline?: FlagshipReportBaseline
 ): FlagshipReportMeta | null {
-  if (!record || record.provisions.length === 0) {
+  if (!record) {
     return null;
   }
   const startYear = Number(reportYear);
   return {
     title: record.title ?? '',
     sourceNote: record.sourceNote ?? '',
-    provisions: record.provisions,
     createdAt: record.createdAt,
     ...(record.budgetWindowYears && record.budgetWindowYears > 1 && startYear
       ? { budgetWindow: { startYear, windowSize: record.budgetWindowYears } }
@@ -272,10 +270,17 @@ export interface RunFlagshipReportArgs {
   /** What the reform is compared with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
+   * The dynamic parameters set for the run (from the model-assumptions
+   * control), kept apart from the reform's changes, which never hold them.
+   * Not sent yet: API v2 takes them as a dynamic the report names, which
+   * the run does not create yet.
+   */
+  dynamics?: RunReportProvision[];
+  /**
    * With accounts (US/UK): the report store for this session's user, the
    * account or this browser's unauthenticated user. The run then writes
-   * exactly one `/v2/user-reports` row — with the title, source note,
-   * provisions and reform links — instead of the browser record, or, with
+   * exactly one `/v2/user-reports` row — with the title, source note
+   * and reform links — instead of the browser record, or, with
    * `savedReportId`, repoints that row instead.
    */
   accountReportStore?: FlagshipReportStore | null;
@@ -291,7 +296,7 @@ export interface RunFlagshipReportArgs {
   v2?: V2ReportRunContext;
   /**
    * A saved report this run replaces: its record is repointed at the new
-   * v1 report, with the provisions run, instead of a new record saved.
+   * report, instead of a new record saved.
    * An account record keeps its ID, so its link opens the new results.
    */
   savedReportId?: string;
@@ -579,7 +584,6 @@ export async function runFlagshipReport({
   const meta: FlagshipReportMeta = {
     title,
     sourceNote,
-    provisions,
     createdAt: new Date().toISOString(),
     ...(budgetWindow && { budgetWindow }),
     ...(comparison && {
@@ -595,7 +599,6 @@ export async function runFlagshipReport({
     apiReportId: reportId,
     title: title || null,
     sourceNote: sourceNote || null,
-    provisions,
     year: String(year),
     reformId: reformId ?? null,
     // Kept on the record so the report shows its window on any device.
@@ -605,7 +608,7 @@ export async function runFlagshipReport({
   };
 
   // A saved report moved onto this run keeps its record and its links.
-  const repointed = { apiReportId: reportId, provisions, year: String(year) };
+  const repointed = { apiReportId: reportId, year: String(year) };
   let link = reportId;
   let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
@@ -763,7 +766,6 @@ async function runV2FlagshipReport(
   const meta: FlagshipReportMeta = {
     title,
     sourceNote,
-    provisions,
     createdAt: new Date().toISOString(),
     ...(budgetWindow && { budgetWindow }),
     ...(comparison &&
@@ -782,7 +784,6 @@ async function runV2FlagshipReport(
     reportRunId,
     title: title || null,
     sourceNote: sourceNote || null,
-    provisions,
     year: String(year),
     reformId: reformId ?? null,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
@@ -797,7 +798,6 @@ async function runV2FlagshipReport(
     apiReportId: null,
     reportId: report.id,
     reportRunId,
-    provisions,
     year: String(year),
     budgetWindowYears: budgetWindow?.windowSize ?? null,
   };
@@ -843,7 +843,7 @@ export const flagshipReportQueryKeys = {
   statuses: ['flagship-report-status'] as const,
   status: (countryId: string, apiReportId: string) =>
     ['flagship-report-status', countryId, apiReportId] as const,
-  /** A report's baseline simulation, as the API's metadata (not the adapted Simulation). */
-  baselineSimulation: (countryId: string, simulationId: string) =>
-    ['flagship-report-baseline-simulation', countryId, simulationId] as const,
+  /** One of a report's simulations, as the API's metadata (not the adapted Simulation). */
+  simulation: (countryId: string, simulationId: string) =>
+    ['flagship-report-simulation', countryId, simulationId] as const,
 };

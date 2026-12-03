@@ -18,6 +18,7 @@ import {
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
   V2_OTHER_REPORT_RUN_ID,
+  V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
@@ -36,7 +37,6 @@ import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   budgetWindowPageRoutes,
-  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -317,15 +317,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         reportRunId,
         title,
         sourceNote: null,
-        provisions: [
-          {
-            path: CTC_AMOUNT,
-            breadcrumb: 'Child Tax Credit → Base amount',
-            unit: 'currency-USD',
-            baselineValue: 2000,
-            value: 2500,
-          },
-        ],
         year: '2026',
       });
     await recordOf('First run', V2_REPORT_RUN_ID);
@@ -530,7 +521,6 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
       reportRunId: V2_BUDGET_WINDOW_RUN_ID,
       title: 'Larger Child Tax Credit',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       budgetWindowYears: 3,
     });
@@ -948,5 +938,64 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+  });
+});
+
+describe("FlagshipReportPage on the v2 report routes, the reform's changes", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the reform policy still loading then the results show, and the Adjust panel waits for its changes', async () => {
+    // Given: API v2 holds back the reform policy
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => new Promise<Response>(() => undefined),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+  });
+
+  test("given a saved report whose row keeps a copy of the changes then the page's changes come from the reform policy", async () => {
+    // Given: the row's copy says $3,600; the reform policy the report ran sets $2,500
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+            })
+          )
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
+
+    // When
+    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+
+    // Then
+    expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('3600')).not.toBeInTheDocument();
   });
 });
