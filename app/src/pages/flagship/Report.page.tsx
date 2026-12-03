@@ -651,7 +651,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
               <ErrorState compact title="Could not load the parameters" onRetry={metadata.retry} />
             </LeadError>
           )}
-          {/* On the v1 routes the report shows without its changes, as before. */}
+          {/* On the v1 routes the report shows without its changes and with no
+              message, as v1's failure displays always have. With no saved
+              copy of the changes, that now holds for an owner's report too. */}
           {reformPolicyFailed && V3_API_ROUTES === 'v2' && (
             <LeadError>
               <ErrorState
