@@ -35,7 +35,7 @@ The Budget raises the top of the starter band by £139 (£16,676 less £16,537, 
 
 Our baseline for 2027-28 already raised both limits with the Consumer Prices Index on the Office for Budget Responsibility's October 2026 forecast, 3.4%, without rounding, which puts the band tops at £16,672.67 and £30,105.91. The Budget's band tops are £3.33 and £11.09 higher, which lowers income tax by at most £0.14 a year against our baseline.
 
-The Budget also sets Scottish income tax on property income 6p above the rate on earnings in every band, from 25% to 54%, where the UK Government has set rest-of-UK property income rates 4p above its rates on other income. The Scottish Government forecasts that the 6p raises £76 million in 2027-28 and says that about 4.5% of Scottish taxpayers receive property income ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The comparisons below cover earnings only.
+The Budget also sets Scottish income tax on property income 6p above the rate on earnings in every band, from 25% to 54%, where the UK Government has set rest-of-UK property income rates 4p above its rates on other income. The Scottish Fiscal Commission estimates that the 6p raises £76 million in 2027-28 ([Scotland's Economic and Fiscal Forecasts, December 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/)), and the Scottish Government says that about 4.5% of Scottish taxpayers receive property income ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The comparisons below cover earnings only.
 
 ## Income tax at a range of salaries
 
@@ -123,7 +123,7 @@ The rise moves £139 of income from the 20% basic band into the 19% starter band
 
 ## Revenue and distribution
 
-The Budget document does not cost the threshold rise: it says the policy is already in the Scottish Fiscal Commission's baseline forecast, "meaning the Budget impact is neutral" ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The Commission forecasts that Scottish income tax raises £23,279 million in 2027-28, £1,298 million more than the projected block grant adjustment of £21,981 million (Table 2.02 of the same chapter).
+The Budget document does not cost the threshold rise: it says the policy is already in the Scottish Fiscal Commission's baseline forecast, "meaning the Budget impact is neutral" ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). The Commission forecasts that Scottish income tax raises £23,279 million in 2027-28 ([Scotland's Economic and Fiscal Forecasts, December 2026](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/)), £1,298 million more than the projected block grant adjustment of £21,981 million (Table 2.02 of the Budget chapter).
 
 Table 4 gives our static estimate of the announced starter and basic thresholds against our own baseline, which raises both limits by 3.4% without rounding. [[FILL: one sentence on starter_basic_thresholds.2027.value_bn, in £ million; expect a figure close to zero]]
 
@@ -133,7 +133,7 @@ Table 4 gives our static estimate of the announced starter and basic thresholds 
 | - | -: | -: | -: | -: | -: |
 | PolicyEngine, static | [[FILL: starter_basic_thresholds.2027.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2028.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2029.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2030.value_bn × 1,000, in £ million]] | [[FILL: starter_basic_thresholds.2031.value_bn × 1,000, in £ million]] |
 
-A negative number is a cost. Our estimate is the change in households' net income with its sign reversed, before any block grant adjustment. It measures the Budget's limits above the personal allowance, £4,106 and £17,547, against our baseline's £4,102.67 and £17,535.91. The Scottish Fiscal Commission publishes no costing to set beside it, because the policy is in its baseline.
+A negative number is a cost. Our estimate is the change in households' net income with its sign reversed, before any block grant adjustment. It measures the Budget's limits above the personal allowance, £4,106 and £17,547, against our baseline's £4,102.67 and £17,535.91. The Budget document gives no costing to set beside it, because the policy is in the Scottish Fiscal Commission's baseline, and the summary of the Commission's December 2026 forecasts gives none either.
 
 **Table 5: Average change in household net income from the announced starter and basic thresholds, against PolicyEngine's baseline, by Scottish income decile, 2027-28 (£ a year)**
 
