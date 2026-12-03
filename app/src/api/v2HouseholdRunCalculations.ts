@@ -5,7 +5,11 @@ import {
   type PublicApiClient,
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
-import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
+import {
+  unknownVariablesOf,
+  withoutUnknownVariables,
+  type CalculateV2HouseholdOptions,
+} from '@/api/v2HouseholdCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 
 /**
@@ -52,25 +56,51 @@ export class V2HouseholdRunCalculationFailedError extends Error {
   }
 }
 
+/**
+ * Every variable an extra calculation listed is one the model API v2 runs
+ * lacks (422 `unknown_variables`), so nothing is left to calculate.
+ */
+export class V2HouseholdRunVariablesUnknownError extends Error {
+  readonly variables: string[];
+
+  constructor(variables: string[]) {
+    super(`The model has none of the variables asked for: ${variables.join(', ')}.`);
+    this.name = 'V2HouseholdRunVariablesUnknownError';
+    this.variables = variables;
+  }
+}
+
 const hasFinished = ({ status }: V2HouseholdRunCalculationItem) =>
   status === 'succeeded' || status === 'failed';
 
+/**
+ * Finds or starts each side's extra calculation. Variables the model API
+ * v2 runs lacks are refused (422 `unknown_variables`): they are dropped
+ * and the calculations requested again, and the page reads them as
+ * missing; a list of none but those rejects with
+ * V2HouseholdRunVariablesUnknownError.
+ */
 async function requestSides(
   { countryId, reportId, runId, variables, axes }: V2HouseholdRunCalculationRequest,
   client: PublicApiClient,
   signal?: AbortSignal
 ) {
-  const result = await requireResult(
+  const submit = (listed: readonly string[]) =>
     client.POST('/v2/reports/{report_id}/runs/{run_id}/household-calculations', {
       signal,
       params: {
         path: { report_id: reportId, run_id: runId },
         query: { country_id: publicApiCountryId(countryId) },
       },
-      body: { variables: [...variables], axes },
-    })
-  );
-  return result;
+      body: { variables: [...listed], axes },
+    });
+  const firstSubmission = submit(variables);
+  const unknown = await unknownVariablesOf(firstSubmission);
+  if (unknown?.length && variables.every((name) => unknown.includes(name))) {
+    throw new V2HouseholdRunVariablesUnknownError(unknown);
+  }
+  const known = withoutUnknownVariables(variables, unknown);
+  return requireResult(known ? submit(known) : firstSubmission);
 }
 
 /** One extra calculation, as API v2 holds it now. */

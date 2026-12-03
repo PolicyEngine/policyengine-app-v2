@@ -10,8 +10,15 @@ import {
   type PublicApiClient,
 } from '@/api/publicApi/client';
 import type { components } from '@/api/publicApi/schema';
-import type { CalculateV2HouseholdOptions } from '@/api/v2HouseholdCalculations';
-import { calculateV2HouseholdRunSides } from '@/api/v2HouseholdRunCalculations';
+import {
+  unknownVariablesOf,
+  withoutUnknownVariables,
+  type CalculateV2HouseholdOptions,
+} from '@/api/v2HouseholdCalculations';
+import {
+  calculateV2HouseholdRunSides,
+  V2HouseholdRunVariablesUnknownError,
+} from '@/api/v2HouseholdRunCalculations';
 import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
@@ -50,7 +57,8 @@ export interface V2HouseholdReportRequest {
    * The variables each side calculates for the household as entered; every
    * variable when absent or empty (an empty list would calculate none, and
    * leave the report without net income). A request that joins an
-   * existing run gets the variables that run holds.
+   * existing run gets the variables that run holds. Those the model API v2
+   * runs lacks are dropped (see submitV2HouseholdReport).
    */
   variables?: readonly string[];
 }
@@ -103,14 +111,20 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
  * that run. API v2 refuses, before anything is created, a household or
  * policy the country lacks (404), and a country without household
  * calculations or a household without a default year (422); 503 when the
- * simulation service is unavailable.
+ * simulation service is unavailable. A page whose model catalog is older
+ * than the model API v2 runs may list variables that model no longer has:
+ * API v2 refuses them (422 `unknown_variables`), so they are dropped and
+ * the report is submitted again, and the page reads them as missing, as
+ * household calculations do (submitV2HouseholdCalculation). A list of none
+ * but those keeps the refusal, since a report without variables would
+ * calculate every one.
  */
 export async function submitV2HouseholdReport(
   { countryId, householdId, baselinePolicyId, reformPolicyId, variables }: V2HouseholdReportRequest,
   client: PublicApiClient = createPublicApiClient()
 ): Promise<V2HouseholdReportItem> {
   const country = publicApiCountryId(countryId);
-  const result = await requireResult(
+  const submit = (listed: readonly string[] | undefined) =>
     client.POST('/v2/reports', {
       params: { query: { country_id: country } },
       body: {
@@ -119,10 +133,14 @@ export async function submitV2HouseholdReport(
         household_id: householdId,
         baseline: { policy_id: baselinePolicyId },
         reform: reformPolicyId === baselinePolicyId ? null : { policy_id: reformPolicyId },
-        ...(variables?.length ? { variables: [...variables] } : {}),
+        ...(listed?.length ? { variables: [...listed] } : {}),
       },
-    })
-  );
+    });
+  const firstSubmission = submit(variables);
+  const known = variables?.length
+    ? withoutUnknownVariables(variables, await unknownVariablesOf(firstSubmission))
+    : null;
+  const result = await requireResult(known ? submit(known) : firstSubmission);
   if (result.item.kind !== 'household') {
     throw new UnexpectedReportKindError('household');
   }
@@ -317,7 +335,9 @@ export class V2HouseholdReportOutOfDateError extends Error {
  * and filled into each side's household. A run that calculated them all is
  * answered as it is, with nothing sent. A run on older versions than the
  * current ones gets no extra calculation: that rejects with
- * V2HouseholdReportOutOfDateError, carrying the report as read.
+ * V2HouseholdReportOutOfDateError, carrying the report as read. Variables
+ * the model API v2 runs lacks are not calculated, and a run lacking only
+ * those is answered as read.
  */
 export async function completeV2HouseholdReport(
   report: V2HouseholdReportItem,
@@ -343,6 +363,10 @@ export async function completeV2HouseholdReport(
   } catch (error) {
     if (isV2ApiError(error, 409)) {
       throw new V2HouseholdReportOutOfDateError(report, missing);
+    }
+    // The model lacks every variable the run lacks: the page reads them as missing.
+    if (error instanceof V2HouseholdRunVariablesUnknownError) {
+      return report;
     }
     throw error;
   }
