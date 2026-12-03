@@ -10,6 +10,9 @@ const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
 /** A browser record's ID, which links nothing: its link names the report and its run. */
 const BROWSER_RECORD_ID = 'lfr-household-report';
 const REPORT_NAME = 'Our family under the EITC bill';
+/** The saved reforms (`/v2/user-policies` rows) the report ran and was compared with. */
+const SAVED_REFORM_ID = 'efefefef-efef-4fef-8fef-efefefefefef';
+const SAVED_BASELINE_REFORM_ID = '12121212-1212-4212-8212-121212121212';
 
 const mockCreateRecord = vi.fn();
 const mockSubmitReport = vi.fn();
@@ -36,12 +39,15 @@ function createdRecord(id: string) {
   });
 }
 
-function renderForm() {
+function renderForm(
+  savedReforms: { reformId?: string | null; baselineReformId?: string | null } = {}
+) {
   render(
     <SaveHouseholdReportForm
       countryId="us"
       year={V2_CODEC_YEAR}
       report={{ reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN }}
+      {...savedReforms}
     />
   );
 }
@@ -127,5 +133,23 @@ describe('SaveHouseholdReportForm', () => {
     await user.click(screen.getByRole('button', { name: 'Save report' }));
     expect(await screen.findByRole('link', { name: /Open the saved report/ })).toBeInTheDocument();
     expect(mockCreateRecord).toHaveBeenCalledTimes(2);
+  });
+
+  test('given the saved reforms the report ran then the saved report records them, so the report list shows it under its reform', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderForm({ reformId: SAVED_REFORM_ID, baselineReformId: SAVED_BASELINE_REFORM_ID });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save report' }));
+
+    // Then
+    await screen.findByRole('link', { name: /Open the saved report/ });
+    expect(mockCreateRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reformId: SAVED_REFORM_ID,
+        baselineReformId: SAVED_BASELINE_REFORM_ID,
+      })
+    );
   });
 });

@@ -25,13 +25,18 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 }));
 
 const mockRunV2Household = vi.fn();
+const mockCreateRecord = vi.fn();
 vi.mock('@/libs/flagship/v2HouseholdRun', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v2HouseholdRun')>()),
   runV2FlagshipHousehold: (...args: unknown[]) => mockRunV2Household(...args),
 }));
 vi.mock('@/hooks/useFlagshipStores', () => ({
   useV3SavedWork: () => ({ account: null, scope: 'test' }),
-  useFlagshipReportStore: () => ({ store: { create: vi.fn() }, isAccount: false, scope: 'test' }),
+  useFlagshipReportStore: () => ({
+    store: { create: (...args: unknown[]) => mockCreateRecord(...args) },
+    isAccount: false,
+    scope: 'test',
+  }),
 }));
 // The report's policies, tested on their own: none to show here.
 vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
@@ -72,7 +77,10 @@ const V2_RUN: FlagshipHouseholdRun = {
   report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
 };
 
-function renderReport() {
+/** The saved reform (`/v2/user-policies` row) Build ran the household report from. */
+const SAVED_REFORM_ID = 'efefefef-efef-4fef-8fef-efefefefefef';
+
+function renderReport({ reformId }: { reformId?: string } = {}) {
   const store = configureStore({
     reducer: { metadata: metadataReducer },
     preloadedState: {
@@ -91,6 +99,7 @@ function renderReport() {
           household={US_SINGLE_PARENT}
           reformPolicyId={V2_REFORM_POLICY_ID}
           reformLabel="EITC expansion"
+          reformId={reformId}
         />
       </QueryClientProvider>
     </Provider>
@@ -136,5 +145,26 @@ describe('HouseholdReportPage with app v3 on API v2', () => {
     // Then
     await screen.findByRole('region', { name: 'Household inputs' });
     expect(screen.queryByRole('region', { name: 'Save this report' })).not.toBeInTheDocument();
+  });
+
+  test('given the saved reform the report ran then saving the report records it', async () => {
+    // Given
+    mockCreateRecord.mockImplementation(async (report: object) => ({
+      ...report,
+      id: 'lfr-household-report',
+      createdAt: '2026-12-03T10:00:00Z',
+    }));
+    const user = userEvent.setup();
+    renderReport({ reformId: SAVED_REFORM_ID });
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Save report' }));
+
+    // Then
+    await screen.findByRole('link', { name: /Open the saved report/ });
+    expect(mockCreateRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: SAVED_REFORM_ID, baselineReformId: null })
+    );
   });
 });
