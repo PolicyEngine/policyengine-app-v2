@@ -172,3 +172,11 @@ export function filterModelAssumptions(
     collapseStateBreakdowns: false,
   });
 }
+
+// Stubs for the tests that fail before the change; replaced by the change.
+export function isDynamicParameter(_catalog: ModelAssumptionCatalog, _path: string): boolean {
+  return false;
+}
+export function dynamicParameterName(_catalog: ModelAssumptionCatalog, path: string): string {
+  return path;
+}

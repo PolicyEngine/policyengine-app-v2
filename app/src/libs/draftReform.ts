@@ -886,3 +886,14 @@ export function draftToReform(
 export function useDraftReform(): DraftReform | null {
   return useSyncExternalStore(subscribe, getSnapshot, () => null);
 }
+
+// Stubs for the tests that fail before the change; replaced by the change.
+export function separateDynamics(
+  provisions: DraftProvision[],
+  _isDynamic: (path: string) => boolean
+): { policy: DraftProvision[]; dynamics: DraftProvision[] } {
+  return { policy: provisions, dynamics: [] };
+}
+export function separateDraftDynamics(_isDynamic: (path: string) => boolean): void {}
+export function setDraftDynamicValue(_provision: DraftProvision, _value: unknown): void {}
+export function removeDraftDynamic(_path: string): void {}

@@ -512,7 +512,7 @@ describe('runFlagshipReport', () => {
     );
   });
 
-  test('given a run then provenance is stashed under the API report id', async () => {
+  test("given a run then its details are stashed under the API report id, with no copy of the reform's changes", async () => {
     await runFlagshipReport({
       countryId: 'us',
       title: 'CTC expansion',
@@ -524,7 +524,7 @@ describe('runFlagshipReport', () => {
     const meta = readReportMeta('55');
     expect(meta?.title).toBe('CTC expansion');
     expect(meta?.sourceNote).toBe('Federal · Introduced');
-    expect(meta?.provisions).toEqual([PROVISION]);
+    expect(meta).not.toHaveProperty('provisions');
   });
 
   describe('given a saved reform to compare with', () => {
@@ -904,7 +904,6 @@ describe('runFlagshipReport', () => {
       apiReportId: '55',
       title: 'CTC expansion',
       sourceNote: 'Federal · Introduced',
-      provisions: [PROVISION],
       year: '2027',
       reformId: REFORM_ROW_ID,
       budgetWindowYears: null,
@@ -1008,10 +1007,9 @@ describe('runFlagshipReport', () => {
       expect(accountStore.create).not.toHaveBeenCalled();
       expect(accountStore.update).toHaveBeenCalledWith(REPORT_ROW_ID, {
         apiReportId: '55',
-        provisions: [PROVISION],
         year: '2027',
       });
-      expect(readReportMeta(REPORT_ROW_ID)?.provisions).toEqual([PROVISION]);
+      expect(readReportMeta(REPORT_ROW_ID)).not.toHaveProperty('provisions');
     });
 
     test('then a failed account update fails the run', async () => {

@@ -1,0 +1,30 @@
+import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
+import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { buildModelAssumptionCatalog } from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+
+/** The US dynamics category, loaded: what `useV3ModelAssumptions` answers once it is in. */
+export function loadedUsModelAssumptions(): V3ModelAssumptions {
+  return {
+    status: 'ready',
+    message: null,
+    retry: () => undefined,
+    catalog: buildModelAssumptionCatalog(modelAssumptionsFromResult(US_DYNAMIC_PARAMETERS_RESULT)),
+  };
+}
+
+/** The US income elasticity's name in the Model assumptions control: below its top folder. */
+export const US_INCOME_ELASTICITY_NAME =
+  'Labor supply responses → Elasticities → Income elasticity of labor supply';
+
+/** The US income elasticity set to -0.1, as a draft or the Adjust panel holds it. */
+export const US_INCOME_ELASTICITY_SET = {
+  path: US_INCOME_ELASTICITY,
+  breadcrumb: US_INCOME_ELASTICITY_NAME,
+  unit: '/1',
+  baselineValue: 0,
+  value: -0.1,
+};

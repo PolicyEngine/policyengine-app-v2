@@ -5,6 +5,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
@@ -14,11 +15,13 @@ import {
 import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_ECONOMY_REPORT_ID,
+  V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2EconomyReport,
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   REMOVED_US_PARAMETER,
@@ -26,12 +29,18 @@ import {
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { REMOVED_PROVISION } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
+import { V2_REFORM_POLICY } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
+}));
+
+vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
+  useV3ModelAssumptions: () => loadedUsModelAssumptions(),
 }));
 
 const mockFindMine = vi.fn();
@@ -98,6 +107,27 @@ const DEDUCTION_REFORM: Reform = {
   provenance: { source: 'manual' },
   updatedAt: '2026-08-01T00:00:00Z',
 };
+
+/** A reform saved in this browser before dynamics had their own control: it sets an elasticity. */
+const DEDUCTION_WITH_ELASTICITY_REFORM: Reform = {
+  ...DEDUCTION_REFORM,
+  id: 'rf-elasticity',
+  label: 'A larger standard deduction, with an elasticity',
+  parameters: [
+    ...DEDUCTION_REFORM.parameters,
+    {
+      name: US_INCOME_ELASTICITY,
+      values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: -0.2 }],
+    },
+  ],
+};
+
+/** The run's changes as path and value pairs. */
+const runChanges = () =>
+  mockRun.mock.calls[0][2].map((provision: { path: string; value: unknown }) => [
+    provision.path,
+    provision.value,
+  ]);
 
 /** A bill the tracker has not scored, so its detail offers a report run. */
 const UNSCORED_BILL = {
@@ -378,6 +408,89 @@ describe('ReformsPage with v3 on the v2 routes', () => {
       )
     );
     expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given a saved API v2 report then Re-run runs its reform policy's changes, not the record's copy", async () => {
+    // Given: the report's reform policy sets $25,000; the copy its record kept says $20,000
+    releaseParameters();
+    const reformPolicy = {
+      ...V2_REFORM_POLICY,
+      parameter_values: [
+        {
+          ...V2_REFORM_POLICY.parameter_values[0],
+          parameter_name: STANDARD_DEDUCTION_SINGLE,
+          value: 25000,
+        },
+      ],
+    };
+    fetchStub = stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(reformPolicy)),
+    });
+    mockFindReports.mockResolvedValue([
+      {
+        id: 'lfr-local4',
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId: V2_REPORT_RUN_ID,
+        title: 'Standard deduction',
+        sourceNote: 'Hand-built',
+        provisions: [
+          {
+            path: STANDARD_DEDUCTION_SINGLE,
+            breadcrumb: 'Standard deduction',
+            unit: 'currency-USD',
+            baselineValue: 15000,
+            value: 20000,
+            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
+          },
+        ],
+        year: '2026',
+        createdAt: '2026-11-20T09:00:00Z',
+        reformId: DEDUCTION_REFORM.id,
+      },
+    ]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('A larger standard deduction'));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /re-run/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(runChanges()).toEqual([[STANDARD_DEDUCTION_SINGLE, 25000]]);
+  });
+
+  test('given a browser-saved reform setting a dynamic parameter then View full impact report runs its policy and passes the dynamic apart', async () => {
+    // Given
+    releaseParameters();
+    mockFindMine.mockResolvedValue([DEDUCTION_WITH_ELASTICITY_REFORM]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_WITH_ELASTICITY_REFORM.label!));
+    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
+    await waitFor(() => expect(viewReport).toBeEnabled());
+
+    // When
+    await user.click(viewReport);
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(runChanges()).toEqual([[STANDARD_DEDUCTION_SINGLE, 20000]]);
+    expect(mockRun.mock.calls[0][5]).toEqual(
+      expect.objectContaining({
+        dynamics: [expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.2 })],
+      })
+    );
   });
 });
 

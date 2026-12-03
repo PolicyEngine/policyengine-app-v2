@@ -52,8 +52,12 @@ vi.mock('@/api/policy', async (importOriginal) => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 
-/** A saved report whose reform changes a kept parameter and a removed one. */
-const SAVED_REPORT: FlagshipReportRecord = {
+/**
+ * A saved report whose reform changes a kept parameter and a removed one.
+ * Saved before the stores dropped their copy of a report's changes, it
+ * still carries one; the transfer reads the reform policy instead.
+ */
+const SAVED_REPORT = {
   id: 'lfr-saved1',
   countryId: 'us',
   apiReportId: '55',
@@ -63,7 +67,14 @@ const SAVED_REPORT: FlagshipReportRecord = {
   year: '2026',
   createdAt: '2026-10-14T09:00:00Z',
   reformId: 'rf-local1',
-};
+} as FlagshipReportRecord;
+
+/** The run's changes as path and value pairs. */
+const runChanges = () =>
+  mockRun.mock.calls[0][2].map((provision: { path: string; value: unknown }) => [
+    provision.path,
+    provision.value,
+  ]);
 
 function renderTransfer() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -113,7 +124,42 @@ describe('useSavedReportTransfer', () => {
 
     // Then: the new run sets none of them
     expect(mockRun).toHaveBeenCalledTimes(1);
-    expect(mockRun.mock.calls[0][2]).toEqual([KEPT_PROVISION]);
+    expect(runChanges()).toEqual([[KEPT_PARAMETER, 3600]]);
+  });
+
+  test("given the report's reform policy then the transfer runs its changes, not the record's copy", async () => {
+    // Given: the policy the report ran sets the kept parameter to 4,000; the copy says 3,600
+    mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) =>
+      policyId === REFORM_POLICY_ID
+        ? v1PolicyContent(
+            {
+              [KEPT_PARAMETER]: { '2026-01-01.2100-12-31': 4000 },
+              [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+            },
+            [REMOVED_US_PARAMETER]
+          )
+        : v1PolicyContent({}, [])
+    );
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: SAVED_REPORT,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+
+    // Then
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(runChanges()).toEqual([[KEPT_PARAMETER, 4000]]);
+    expect(mockRun.mock.calls[0][2][0].intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2100-12-31', value: 4000 },
+    ]);
   });
 
   test('given a policy of the report that cannot be read then nothing is transferred', async () => {
