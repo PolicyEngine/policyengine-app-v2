@@ -19,6 +19,9 @@ import {
 } from '../runProgress';
 import { CalcExecutionStrategy, RefetchConfig } from '../strategies/types';
 
+/** How often a society-wide run that is still computing is polled. */
+export const SOCIETY_WIDE_POLL_INTERVAL_MS = 1000;
+
 /** How a caller wants the run's duration estimated. */
 export interface DurationEstimateOptions {
   /** Estimate from the region (v3). Off by default: the country estimate applies. */
@@ -133,7 +136,7 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
         const data = query.state.data as CalcStatus | undefined;
 
         // Continue polling only if status is computing
-        return data?.status === 'pending' ? 1000 : false;
+        return data?.status === 'pending' ? SOCIETY_WIDE_POLL_INTERVAL_MS : false;
       },
       staleTime: Infinity, // Results don't go stale
     };
