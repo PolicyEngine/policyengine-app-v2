@@ -1,26 +1,29 @@
-import {
-  CREDENTIAL_VARIABLES,
-  type EnvironmentVariables,
-  type ServerCredentialSettings,
-} from '@policyengine/public-api-forwarding';
 import { QueryClient } from '@tanstack/react-query';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import type { PublicApiClient } from '@/api/publicApi/client';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
-import { createV2ReformPolicy } from '@/api/reformStore';
 import { fetchLocalAreaBreakdown } from '@/api/societyWideCalculation';
-import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { submitV2LocalAreaReport } from '@/api/v2LocalAreaReports';
+import { fetchV2Report, isV2ReportRunning, type V2ReportItem } from '@/api/v2Reports';
+import { CURRENT_YEAR } from '@/constants';
 import {
   UK_LOCAL_AREA_BREAKDOWN_POLL_INTERVAL_MS,
   UK_LOCAL_AREA_BREAKDOWN_POLL_OPTIONS,
 } from '@/hooks/useUKLocalAreaBreakdown';
+import { V2_LOCAL_AREA_POLL_INTERVAL_MS } from '@/hooks/useV2LocalAreaReport';
+import { ECONOMY_POLL_MS } from '@/hooks/useV2Reports';
 import {
   SOCIETY_WIDE_POLL_INTERVAL_MS,
   SocietyWideCalcStrategy,
 } from '@/libs/calculations/economy/SocietyWideCalcStrategy';
 import { MAX_FAILED_POLLS, pollRun, type PolledRun } from '@/libs/calculations/polledRun';
 import { ResultPersister } from '@/libs/calculations/ResultPersister';
-import { runFlagshipReport, type FlagshipRunRecords } from '@/libs/flagship/runReport';
+import {
+  runFlagshipReport,
+  type FlagshipRunRecords,
+  type RunFlagshipReportArgs,
+  type V2FlagshipRunRecords,
+} from '@/libs/flagship/runReport';
 import type { CalcMetadata, CalcParams, CalcStatus } from '@/types/calculation';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -30,20 +33,25 @@ import { valueInForceOn, weeklyReformValue, type WeeklyReportDefinition } from '
  * The weekly scheduled job's report submission (scripts/submit-weekly-report.ts,
  * run by .github/workflows/weekly-scheduled-reports.yml).
  *
- * On API v1 it sends what the app sends when someone runs a new report: the
- * Run button's requests (`runFlagshipReport`, through app.policyengine.org's
- * route), then the report page's polling of the economy run every second
- * and, for a UK-wide report, of its local-area breakdown every 2 seconds,
- * and the page's write of the finished result to the report.
+ * It sends what the app sends when someone runs a new report, through
+ * app.policyengine.org's route and with no credential of its own: the Run
+ * button's requests (`runFlagshipReport`), on API v1's routes for an API v1
+ * report and on API v2's for an API v2 report, whichever routes app v3
+ * uses by default (V3_API_ROUTES). It then follows the report's runs as the
+ * report page does.
  *
- * The app sends no report through API v2 yet, so on API v2 the job makes
- * the reform's `/v2/policies` policy as the app's reform store does (through
- * the route), then creates the report with `POST /v2/reports` and follows
- * its run on the Public API itself, with its own server credential: the
- * route forwards neither request, and the Public API refuses requests
- * without a credential. A UK-wide report also gets its local-area report
- * (`data_source: local_area_dataset`), API v2's counterpart of the
- * breakdown.
+ * On API v1 it polls the economy run every second and, for a UK-wide
+ * report, its local-area breakdown every 2 seconds, and writes the finished
+ * result to the report, as the page does.
+ *
+ * On API v2 it reads the report every 3 seconds and, for a UK-wide report,
+ * submits its local-area report (`data_source: local_area_dataset`, API
+ * v2's counterpart of the breakdown, which app v3 submits when the report's
+ * Local areas tab opens) once it has read the national report, and reads
+ * that every 3 seconds too. API v2 keeps each run's result itself, so the
+ * job writes nothing back.
+ *
+ * The job has no user, so it saves no `/v2/user-reports` row.
  */
 
 /** A report's reform for this run, and what the app reads before running it. */
@@ -63,7 +71,7 @@ export interface WeeklyReformPlan {
   baselineValue: number;
   /** The value this run's reform sets. */
   reformValue: number;
-  /** The country's regions as the model catalog lists them. */
+  /** The country's regions as the model catalog lists them, which name an API v2 report's region. */
   regions: MetadataRegionEntry[];
 }
 
@@ -88,12 +96,8 @@ export interface WeeklyRunDependencies {
 }
 
 export interface ApiV2WeeklyRunDependencies extends WeeklyRunDependencies {
-  /** The client for the app's route, which creates the API v2 policy. */
+  /** The client for the app's route, which forwards every API v2 request the job sends. */
   routeClient: PublicApiClient;
-  /** The Public API's address, which serves API v2's report routes. */
-  publicApiBaseUrl: string;
-  /** A server access token the Public API accepts. */
-  getServerToken: () => Promise<string>;
 }
 
 /**
@@ -144,7 +148,7 @@ export async function planWeeklyReform(
     parameters: loaded.parameters,
     baselineValue,
     reformValue: weeklyReformValue(baselineValue, when.date, when.extraSteps),
-    regions: [],
+    regions: metadata.result.economy_options.region,
   };
 }
 
@@ -237,10 +241,51 @@ function polledRunOutcome(
   };
 }
 
+/** How a failed run before the job could follow it ends, for the summary. */
+function notFollowed(
+  api: WeeklyReportApi,
+  run: WeeklyRunOutcome['run'],
+  ids: Record<string, string>,
+  startedAt: number,
+  error: string
+): WeeklyRunOutcome {
+  return { api, run, status: 'failed', ids, seconds: secondsSince(startedAt), error };
+}
+
+/**
+ * What the Run button passes runFlagshipReport for the report, whichever
+ * API it runs on: the reform's one changed parameter, compared with
+ * current law in the report's region and year.
+ */
+function weeklyRunArguments(
+  plan: WeeklyReformPlan
+): Omit<RunFlagshipReportArgs, 'routes' | 'v2' | 'onRecordsCreated' | 'onV2RecordsCreated'> {
+  const { definition } = plan;
+  return {
+    countryId: definition.countryId,
+    title: definition.title,
+    sourceNote: 'Weekly scheduled report',
+    provisions: [
+      {
+        path: definition.parameterPath,
+        breadcrumb: definition.parameterPath,
+        unit: '/1',
+        baselineValue: plan.baselineValue,
+        value: plan.reformValue,
+      },
+    ],
+    currentLawId: plan.currentLawId,
+    year: Number(plan.year),
+    ...(definition.region ? { region: definition.region } : {}),
+    parameters: plan.parameters,
+  };
+}
+
 /**
  * Submits a report through API v1 as the app does, follows its runs as the
  * report page does, and writes the national result (or its failure) to the
- * report. A run the job stops waiting for is left as it is: it may still
+ * report. It runs on API v1's routes whatever routes app v3 uses by
+ * default. A run the job stops waiting for is left as it is: it may still
  * finish, and the page would write it then.
  */
 export async function submitApiV1WeeklyReport(
@@ -254,22 +299,8 @@ export async function submitApiV1WeeklyReport(
   let reportId: string;
   try {
     reportId = await runFlagshipReport({
-      countryId,
-      title: definition.title,
-      sourceNote: 'Weekly scheduled report',
-      provisions: [
-        {
-          path: definition.parameterPath,
-          breadcrumb: definition.parameterPath,
-          unit: '/1',
-          baselineValue: plan.baselineValue,
-          value: plan.reformValue,
-        },
-      ],
-      currentLawId: plan.currentLawId,
-      year: Number(year),
-      ...(definition.region ? { region: definition.region } : {}),
-      parameters: plan.parameters,
+      ...weeklyRunArguments(plan),
+      routes: 'v1',
       onRecordsCreated: (records) => {
         created.records = records;
       },
@@ -398,125 +429,32 @@ async function writeApiV1Result(
   return runOutcome;
 }
 
-/** An API v2 run, as `GET /v2/reports/{report_id}` answers it. */
-interface ApiV2Run {
-  id: string;
-  status: 'pending' | 'running' | 'succeeded' | 'failed';
-  error_message?: string | null;
-}
-
-/** The fields of an API v2 report the job reads. */
-interface ApiV2Report {
-  id: string;
-  run: ApiV2Run | null;
-}
-
-/** The fields of an API v2 economy report the job sends (`EconomyReportCreateRequest`). */
-interface ApiV2EconomyReportRequest {
-  kind: 'economy';
-  label: string;
-  year: number;
-  region_code: string;
-  baseline: Record<string, never>;
-  reform: { policy_id: string };
-  country_id: 'uk' | 'us';
-  data_source?: 'local_area_dataset';
-}
-
-function isApiV2Report(value: unknown): value is ApiV2Report {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-  const report = value as Record<string, unknown>;
-  const run = report.run as Record<string, unknown> | null | undefined;
-  return (
-    typeof report.id === 'string' &&
-    (run === null || (typeof run?.id === 'string' && typeof run?.status === 'string'))
-  );
+/** An API v2 report's run the job follows, and how often it reads it. */
+interface ApiV2RunToFollow {
+  countryId: string;
+  reportId: string;
+  runId: string;
+  run: WeeklyRunOutcome['run'];
+  intervalMs: number;
+  /** When the report's first request was sent, for the outcome's seconds. */
+  startedAt: number;
 }
 
 /**
- * Sends one request to API v2's report routes on the Public API, with the
- * server token, and answers the report it names. The app's checked-in
- * schema predates `data_source`, so these requests are typed here.
- */
-async function apiV2ReportRequest(
-  dependencies: ApiV2WeeklyRunDependencies,
-  method: 'GET' | 'POST',
-  path: string,
-  query: Record<string, string>,
-  body?: ApiV2EconomyReportRequest
-): Promise<ApiV2Report> {
-  const url = new URL(`${dependencies.publicApiBaseUrl}${path}`);
-  url.search = new URLSearchParams(query).toString();
-  const token = await dependencies.getServerToken();
-  const response = await fetch(url, {
-    method,
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    // Never carry the token to wherever a redirect points.
-    redirect: 'error',
-  });
-  const text = await response.text();
-  let parsed: unknown = null;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    // Not JSON, such as a load balancer's HTML page; the message says so below.
-  }
-  const envelope = (parsed ?? {}) as {
-    message?: unknown;
-    result?: { item?: unknown };
-    report_id?: unknown;
-    run_id?: unknown;
-  };
-  // API v2 created the report but could not read it back
-  // (CreatedReportUnreadableResponse): follow the run it names rather than
-  // submit the report again.
-  if (
-    method === 'POST' &&
-    response.status === 502 &&
-    typeof envelope.report_id === 'string' &&
-    typeof envelope.run_id === 'string'
-  ) {
-    return { id: envelope.report_id, run: { id: envelope.run_id, status: 'pending' } };
-  }
-  if (!response.ok) {
-    const message =
-      typeof envelope.message === 'string' ? envelope.message : text.slice(0, 200) || '';
-    throw new Error(`API v2 ${method} ${path} answered ${response.status}: ${message}`);
-  }
-  const item = envelope.result?.item;
-  if (!isApiV2Report(item)) {
-    throw new Error(`API v2 ${method} ${path} answered a report the job cannot read`);
-  }
-  return item;
-}
-
-/**
- * Follows an API v2 report's run: reads it at once, then every
- * `intervalMs` until it succeeds or fails, outlasting MAX_FAILED_POLLS
- * failed reads in a row, as the app's polling does, for up to
- * WEEKLY_RUN_TIME_LIMIT_MS.
+ * Follows an API v2 report's run as app v3's report page does: reads the
+ * report at that run through the app's route at once, then every
+ * `intervalMs` while it calculates, outlasting MAX_FAILED_POLLS failed
+ * reads in a row, as the app's polling does, for up to
+ * WEEKLY_RUN_TIME_LIMIT_MS. `onRead` is given each report read.
  */
 async function followApiV2Run(
-  dependencies: ApiV2WeeklyRunDependencies,
-  countryId: 'uk' | 'us',
-  created: ApiV2Report,
-  runName: WeeklyRunOutcome['run'],
-  intervalMs: number,
-  startedAt: number
+  { countryId, reportId, runId, run: runName, intervalMs, startedAt }: ApiV2RunToFollow,
+  { sleep, log, routeClient }: ApiV2WeeklyRunDependencies,
+  onRead: (report: V2ReportItem) => void = () => undefined
 ): Promise<WeeklyRunOutcome> {
-  const runId = created.run?.id;
-  const ids: Record<string, string> = { report: created.id, ...(runId ? { run: runId } : {}) };
+  const ids = { report: reportId, run: runId };
   const outcome = (status: WeeklyRunOutcome['status'], error?: string): WeeklyRunOutcome => {
-    dependencies.log(
-      `API v2 ${runName} run: ${status}${error ? ` (${error})` : ''} (report ${created.id})`
-    );
+    log(`API v2 ${runName} run: ${status}${error ? ` (${error})` : ''} (report ${reportId})`);
     return {
       api: 'v2',
       run: runName,
@@ -526,21 +464,15 @@ async function followApiV2Run(
       ...(error ? { error } : {}),
     };
   };
-  if (!runId) {
-    return outcome('failed', 'API v2 created the report without a run');
-  }
   const followingSince = Date.now();
   let failedReads = 0;
   for (let firstRead = true; ; firstRead = false) {
     if (!firstRead) {
-      await dependencies.sleep(intervalMs);
+      await sleep(intervalMs);
     }
-    let report: ApiV2Report;
+    let report: V2ReportItem;
     try {
-      report = await apiV2ReportRequest(dependencies, 'GET', `/v2/reports/${created.id}`, {
-        country_id: countryId,
-        run_id: runId,
-      });
+      report = await fetchV2Report(countryId, reportId, { runId, client: routeClient });
       failedReads = 0;
     } catch (error) {
       failedReads += 1;
@@ -549,12 +481,15 @@ async function followApiV2Run(
       }
       continue;
     }
-    const run = report.run;
-    if (run?.status === 'succeeded') {
+    onRead(report);
+    if (report.status === 'succeeded') {
       return outcome('succeeded');
     }
-    if (run?.status === 'failed') {
-      return outcome('failed', run.error_message || 'The API v2 run failed');
+    if (report.status === 'failed') {
+      return outcome('failed', report.run?.error_message || 'The API v2 run failed');
+    }
+    if (!isV2ReportRunning(report)) {
+      return outcome('failed', `API v2 answered the run as ${report.status}`);
     }
     if (Date.now() - followingSince > WEEKLY_RUN_TIME_LIMIT_MS) {
       return outcome('timed out', TIME_LIMIT_MESSAGE);
@@ -563,116 +498,143 @@ async function followApiV2Run(
 }
 
 /**
- * Submits the same report through API v2: the reform's policy through the
- * app's route, then the report (and, for a UK-wide report, its local-area
- * report) on the Public API, each followed until its run ends.
+ * Submits a UK-wide report's local-area report as app v3 does, from the
+ * national report as API v2 answered a read of it (submitV2LocalAreaReport),
+ * and follows its run. Without that read there is nothing to submit it
+ * from, so it fails.
+ */
+async function submitAndFollowLocalAreaReport(
+  nationalReport: V2ReportItem | null,
+  plan: WeeklyReformPlan,
+  dependencies: ApiV2WeeklyRunDependencies,
+  startedAt: number
+): Promise<WeeklyRunOutcome> {
+  const notSubmitted = (ids: Record<string, string>, error: string) => {
+    dependencies.log(`API v2 local-area run: failed (${error})`);
+    return notFollowed('v2', 'local areas', ids, startedAt, error);
+  };
+  if (!nationalReport) {
+    return notSubmitted(
+      {},
+      'The national report could not be read, so its local-area report was not submitted'
+    );
+  }
+  if (nationalReport.kind !== 'economy') {
+    return notSubmitted(
+      {},
+      `API v2 answered the national report as a ${nationalReport.kind} report, so its local-area report was not submitted`
+    );
+  }
+  let localAreaReport: Awaited<ReturnType<typeof submitV2LocalAreaReport>>;
+  try {
+    localAreaReport = await submitV2LocalAreaReport(nationalReport, dependencies.routeClient);
+  } catch (error) {
+    return notSubmitted({}, `The local-area report could not be created: ${errorMessageOf(error)}`);
+  }
+  const runId = localAreaReport.run?.id;
+  if (!runId) {
+    return notSubmitted(
+      { report: localAreaReport.id },
+      'API v2 answered the local-area report without a run'
+    );
+  }
+  dependencies.log(`API v2: local-area report ${localAreaReport.id} created, run ${runId}`);
+  return followApiV2Run(
+    {
+      countryId: plan.definition.countryId,
+      reportId: localAreaReport.id,
+      runId,
+      run: 'local areas',
+      intervalMs: V2_LOCAL_AREA_POLL_INTERVAL_MS,
+      startedAt,
+    },
+    dependencies
+  );
+}
+
+/**
+ * Submits the same report through API v2 as app v3 does on API v2's
+ * routes (runFlagshipReport with `routes: 'v2'`, through the app's route),
+ * whatever routes app v3 uses by default, and follows its run as the
+ * report page does. A UK-wide report's local-area report is submitted once
+ * the national report has been read, and followed too.
  */
 export async function submitApiV2WeeklyReport(
   plan: WeeklyReformPlan,
   dependencies: ApiV2WeeklyRunDependencies
 ): Promise<WeeklyRunOutcome[]> {
-  const { definition, year } = plan;
-  const { countryId } = definition;
+  const { definition } = plan;
   const startedAt = Date.now();
-  const failed = (run: WeeklyRunOutcome['run'], error: string): WeeklyRunOutcome => ({
-    api: 'v2',
-    run,
-    status: 'failed',
-    ids: {},
-    seconds: secondsSince(startedAt),
-    error,
-  });
-
-  let policyId: string;
+  const created: { records: V2FlagshipRunRecords | null } = { records: null };
+  let reportId: string;
   try {
-    policyId = await createV2ReformPolicy(
-      countryId,
-      [
-        {
-          name: definition.parameterPath,
-          values: [{ startDate: `${year}-01-01`, endDate: FOREVER, value: plan.reformValue }],
-        },
-      ],
-      plan.catalog,
-      { [definition.parameterPath]: plan.parameterId },
-      plan.parameters,
-      dependencies.routeClient
-    );
-  } catch (error) {
-    return [failed('national', `The API v2 policy could not be created: ${errorMessageOf(error)}`)];
-  }
-  dependencies.log(`API v2: policy ${policyId} created (rate ${plan.reformValue})`);
-
-  const reportRequest: ApiV2EconomyReportRequest = {
-    kind: 'economy',
-    label: definition.title,
-    year: Number(year),
-    region_code: definition.region ?? countryId,
-    baseline: {},
-    reform: { policy_id: policyId },
-    country_id: countryId,
-  };
-  const runs: Array<{
-    name: WeeklyRunOutcome['run'];
-    request: ApiV2EconomyReportRequest;
-    intervalMs: number;
-  }> = [{ name: 'national', request: reportRequest, intervalMs: SOCIETY_WIDE_POLL_INTERVAL_MS }];
-  if (definition.withLocalAreas) {
-    runs.push({
-      name: 'local areas',
-      request: { ...reportRequest, data_source: 'local_area_dataset' },
-      intervalMs: UK_LOCAL_AREA_BREAKDOWN_POLL_INTERVAL_MS,
+    // Without an account the run answers the report's own ID.
+    reportId = await runFlagshipReport({
+      ...weeklyRunArguments(plan),
+      routes: 'v2',
+      v2: {
+        catalog: plan.catalog,
+        regions: plan.regions,
+        resolveParameterIds: async () => ({ [definition.parameterPath]: plan.parameterId }),
+        client: dependencies.routeClient,
+      },
+      onV2RecordsCreated: (records) => {
+        created.records = records;
+      },
     });
+  } catch (error) {
+    return [
+      notFollowed(
+        'v2',
+        'national',
+        {},
+        startedAt,
+        `The report could not be created: ${errorMessageOf(error)}`
+      ),
+    ];
   }
-
-  return Promise.all(
-    runs.map(async ({ name, request, intervalMs }) => {
-      let created: ApiV2Report;
-      try {
-        created = await apiV2ReportRequest(
-          dependencies,
-          'POST',
-          '/v2/reports',
-          { country_id: countryId },
-          request
-        );
-      } catch (error) {
-        return failed(name, `The API v2 report could not be created: ${errorMessageOf(error)}`);
-      }
-      dependencies.log(`API v2: ${name} report ${created.id} created, run ${created.run?.id}`);
-      return followApiV2Run(dependencies, countryId, created, name, intervalMs, startedAt);
-    })
+  // A report saved only in this browser names its run in its link.
+  const runId = created.records?.pathRunId;
+  if (!runId) {
+    return [
+      notFollowed(
+        'v2',
+        'national',
+        { report: reportId },
+        startedAt,
+        'API v2 answered the report without a run'
+      ),
+    ];
+  }
+  const reformPolicyId = created.records?.policies[0]?.id ?? 'not named';
+  dependencies.log(
+    `API v2: report ${reportId} created, run ${runId}, reform policy ${reformPolicyId} (rate ${plan.reformValue})`
   );
-}
 
-/**
- * The job's server credential, from the same variables the calculator's
- * route reads (`POLICYENGINE_API_AUTH0_*`). The domain may be given as a
- * host name or an https address. A missing variable throws, naming it.
- */
-export function readServerCredential(environment: EnvironmentVariables): ServerCredentialSettings {
-  const values = Object.fromEntries(
-    Object.entries(CREDENTIAL_VARIABLES).map(([field, variableName]) => [
-      field,
-      environment[variableName]?.trim() ?? '',
-    ])
-  ) as Record<keyof typeof CREDENTIAL_VARIABLES, string>;
-  const missing = Object.entries(CREDENTIAL_VARIABLES)
-    .filter(([field]) => !values[field as keyof typeof CREDENTIAL_VARIABLES])
-    .map(([, variableName]) => variableName);
-  if (missing.length > 0) {
-    throw new Error(`API v2 reports need ${missing.join(', ')}`);
-  }
-  const tokenEndpointHost = values.tokenEndpointHost.replace(/^https:\/\//, '').replace(/\/+$/, '');
-  if (!/^[a-z0-9.-]+$/i.test(tokenEndpointHost)) {
-    throw new Error(`${CREDENTIAL_VARIABLES.tokenEndpointHost} must be a host name`);
-  }
-  return {
-    tokenEndpointHost,
-    audience: values.audience,
-    clientId: values.clientId,
-    clientSecret: values.clientSecret,
-  };
+  // The national report as first read: what the local-area report is submitted from.
+  let passNationalRead: (report: V2ReportItem | null) => void = () => undefined;
+  const nationalRead = new Promise<V2ReportItem | null>((resolve) => {
+    passNationalRead = resolve;
+  });
+  const national = followApiV2Run(
+    {
+      countryId: definition.countryId,
+      reportId,
+      runId,
+      run: 'national',
+      intervalMs: ECONOMY_POLL_MS,
+      startedAt,
+    },
+    dependencies,
+    passNationalRead
+  ).finally(() => passNationalRead(null));
+  const localAreas = definition.withLocalAreas
+    ? nationalRead.then((nationalReport) =>
+        submitAndFollowLocalAreaReport(nationalReport, plan, dependencies, startedAt)
+      )
+    : null;
+
+  return Promise.all(localAreas ? [national, localAreas] : [national]);
 }
 
 /**

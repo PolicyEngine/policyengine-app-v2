@@ -59,9 +59,6 @@ export const V2_NATIONAL_RUN_ID = '22222222-2222-4222-8222-222222222222';
 export const V2_LOCAL_AREA_REPORT_ID = '33333333-3333-4333-8333-333333333333';
 export const V2_LOCAL_AREA_RUN_ID = '44444444-4444-4444-8444-444444444444';
 
-export const PUBLIC_API_TEST_URL = 'https://public-api.test';
-export const SERVER_TOKEN = 'server-token-for-tests';
-
 /** How often API v1's report page polls a national run, and a UK local-area breakdown. */
 export const NATIONAL_POLL_INTERVAL_MS = 1000;
 export const LOCAL_AREA_POLL_INTERVAL_MS = 2000;
@@ -480,7 +477,13 @@ export function answerApiV2ReportRequests(
         jsonResponse({
           status: 'ok',
           message: null,
-          result: v2ReportItem(reportId, runId, runStatus, definitions.get(reportId)!, errorMessage),
+          result: v2ReportItem(
+            reportId,
+            runId,
+            runStatus,
+            definitions.get(reportId)!,
+            errorMessage
+          ),
         });
     server.on(
       requestTo('GET', new RegExp(`/api/policyengine/v2/reports/${reportId}$`)),
@@ -505,10 +508,3 @@ export function createRecordingSleep(advanceByMs?: number) {
   });
   return { sleep, waits };
 }
-
-export const SERVER_CREDENTIAL_ENVIRONMENT = {
-  POLICYENGINE_API_AUTH0_DOMAIN: 'policyengine-api.example.auth0.com',
-  POLICYENGINE_API_AUTH0_AUDIENCE: 'https://api.example.org',
-  POLICYENGINE_API_AUTH0_CLIENT_ID: 'weekly-report-client',
-  POLICYENGINE_API_AUTH0_CLIENT_SECRET: 'weekly-report-secret',
-};

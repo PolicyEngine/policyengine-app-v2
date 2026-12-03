@@ -221,10 +221,7 @@ describe('runFlagshipReport on the v2 routes', () => {
         const request = input as Request;
         return `${request.method} ${new URL(request.url).origin}${publicApiPathOf(request)}`;
       })
-    ).toEqual([
-      `POST ${SCRIPT_APP_ORIGIN}/v2/policies`,
-      `POST ${SCRIPT_APP_ORIGIN}/v2/reports`,
-    ]);
+    ).toEqual([`POST ${SCRIPT_APP_ORIGIN}/v2/policies`, `POST ${SCRIPT_APP_ORIGIN}/v2/reports`]);
   });
 
   test('given a UK constituency named the v1 way then it is sent by its ONS code', async () => {

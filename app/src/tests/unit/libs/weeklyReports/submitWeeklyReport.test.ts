@@ -3,7 +3,6 @@ import { createPublicApiClient } from '@/api/publicApi/client';
 import {
   fetchResolvingAgainst,
   planWeeklyReform,
-  readServerCredential,
   submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
@@ -39,10 +38,7 @@ import {
   NATIONAL_RUN_STORED_FAILURE,
   NATIONAL_RUN_SUCCEEDS,
   PAST_THE_TIME_LIMIT_MS,
-  PUBLIC_API_TEST_URL,
   REPORT_WRITE_FAILS,
-  SERVER_CREDENTIAL_ENVIRONMENT,
-  SERVER_TOKEN,
   SIMULATED_YEAR,
   UK_BASIC_RATE,
   UK_BASIC_RATE_PARAMETER_ID,
@@ -51,6 +47,7 @@ import {
   UK_FIRST_WEEK_REFORM_VALUE,
   UK_MODEL_ID,
   US_CURRENT_LAW_ID,
+  US_TOP_RATE,
   V1_REFORM_POLICY_ID,
   V1_REPORT_ID,
   V2_LOCAL_AREA_REPORT_ID,
@@ -362,8 +359,6 @@ describe('submitApiV2WeeklyReport', () => {
       sleep,
       log: vi.fn(),
       routeClient: createPublicApiClient({ baseUrl: ROUTE_BASE_URL }),
-      publicApiBaseUrl: PUBLIC_API_TEST_URL,
-      getServerToken: async () => SERVER_TOKEN,
     };
   }
 
@@ -618,42 +613,11 @@ describe('submitApiV2WeeklyReport', () => {
         {
           run: 'local areas',
           status: 'failed',
-          error: 'The national report could not be read, so its local-area report was not submitted',
+          error:
+            'The national report could not be read, so its local-area report was not submitted',
         },
       ],
     });
-  });
-});
-
-describe('readServerCredential', () => {
-  test('given the four variables then it answers the server credential', () => {
-    // Then
-    expect(readServerCredential(SERVER_CREDENTIAL_ENVIRONMENT)).toEqual({
-      tokenEndpointHost: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_DOMAIN,
-      audience: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_AUDIENCE,
-      clientId: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_CLIENT_ID,
-      clientSecret: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_CLIENT_SECRET,
-    });
-  });
-
-  test('given the domain as an https address then it answers its host name', () => {
-    // Then
-    expect(
-      readServerCredential({
-        ...SERVER_CREDENTIAL_ENVIRONMENT,
-        POLICYENGINE_API_AUTH0_DOMAIN: 'https://policyengine-api.example.auth0.com/',
-      }).tokenEndpointHost
-    ).toBe('policyengine-api.example.auth0.com');
-  });
-
-  test('given a missing variable then it throws naming it', () => {
-    // Then
-    expect(() =>
-      readServerCredential({
-        ...SERVER_CREDENTIAL_ENVIRONMENT,
-        POLICYENGINE_API_AUTH0_CLIENT_SECRET: '',
-      })
-    ).toThrow('API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET');
   });
 });
 
@@ -684,7 +648,7 @@ describe('weeklySetupFailureSummary', () => {
     const summary = weeklySetupFailureSummary(
       'utah',
       'v2',
-      new Error('API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET')
+      new Error(`The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`)
     );
 
     // Then
@@ -692,7 +656,7 @@ describe('weeklySetupFailureSummary', () => {
       [
         '### Weekly scheduled report: utah (API v2)',
         '',
-        'The job stopped before submitting the report: API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET',
+        `The job stopped before submitting the report: The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`,
         '',
       ].join('\n')
     );
