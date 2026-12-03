@@ -51,9 +51,10 @@ export default function AutumnBudgetEventBanner({
   return (
     <div
       data-testid="event-banner"
+      // Stay pinned just below the sticky header while scrolling, except on
+      // phones, where the rows would cover most of the screen.
+      className="tw:md:sticky"
       style={{
-        // Stay pinned just below the sticky header while scrolling.
-        position: "sticky",
         top: spacing.layout.header,
         zIndex: 999,
         fontFamily: typography.fontFamily.primary,
