@@ -3,7 +3,7 @@ The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-
 Key points:
 
 - The extension covers about 23,400 households in bands E to H, on [Scottish Government statistics](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) for March 2026: about £2.3 million at £100 each.
-- The Scottish Government says the payment will reach more than 1.9 million households in all: more than £190 million (1.9 million × £100).
+- The Scottish Government says the payment will reach more than 1.9 million households in all, which implies more than £190 million (1.9 million × £100).
 - PolicyEngine estimates that the whole rule reaches about 1.86 million households and costs about £186 million in 2026-27. The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest.
 
 Our [briefing on the Scottish Budget 2027-28](/uk/research/uk-scottish-budget-2027-28-briefing) covers the Budget's other measures for households.
@@ -17,15 +17,12 @@ The UK Government's [Household Energy Payment](https://www.gov.uk/government/new
 | | England | Scotland |
 | - | - | - |
 | Bands A to D | £100 for every household | £100 for every household |
-| Bands E to H | No payment. Councils share a £100 million discretionary fund under their own criteria | £100 for every household that receives Council Tax Reduction |
-| Delivery | Bank payment, or a council tax credit | Council tax credit |
+| Bands E to H | No automatic payment. Councils share a £100 million discretionary fund under their own criteria | £100 for every household that receives Council Tax Reduction |
 | Timing | From 4 January 2027 | Early 2027, the First Minister expects, [the BBC reports](https://www.bbc.co.uk/news/articles/cvrlg20ynn38o) |
 
 A payment made before April falls in 2026-27, the year before the Budget's own.
 
 ## Three example households
-
-Table 2 applies both rules to three households in Scotland in 2026-27.
 
 **Table 2: The £100 energy payment for three example households in Scotland, 2026-27**
 
@@ -43,7 +40,7 @@ The renter qualifies through the band under either rule. The pensioner's income 
 
 [458,950 households](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/5/) received Council Tax Reduction in March 2026, and [5.1% of them](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/pages/7/) lived in bands E to H: about 23,400 households (458,950 × 5.1%). The extension accounts for 1.2% of the 1.9 million households the payment reaches, and bands A to D for the rest.
 
-PolicyEngine applies the announced rule to the [Microcosm UK](https://www.policyengine.org/uk/model/data) survey data for 2026-27. We estimate that the rule reaches about 1.86 million of Scotland's 2.58 million households, 72%, at a cost of about £186 million. Both figures are about 2% below the Scottish Government's.
+PolicyEngine applies the announced rule to the [Microcosm UK](https://www.policyengine.org/uk/model/data) survey data for 2026-27. We estimate that the rule reaches about 1.86 million of Scotland's 2.58 million households, 72%, at a cost of about £186 million. The household count is about 2% below the Scottish Government's 1.9 million.
 
 ```chart
 {
@@ -73,14 +70,12 @@ PolicyEngine applies the announced rule to the [Microcosm UK](https://www.policy
 }
 ```
 
-The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest, because the share of households in bands A to D or on Council Tax Reduction falls from 88% to 44%. As a share of net income, the gain falls from 0.5% to 0.04%. Each decile holds 500 to 1,600 survey households, so differences of a few pounds between neighbouring deciles are within sampling error.
+The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest, because the share of households in bands A to D or on Council Tax Reduction falls from 88% to 44%. As a share of net income, the gain falls from 0.5% to 0.04%. Differences of a few pounds between neighbouring deciles are within sampling error.
 
 ## Methodology and limits
 
 The figures are static PolicyEngine UK calculations on policyengine-uk 2.179.2 (policyengine 6.20.3) for 2026-27. The code and results are in the [analysis pull request](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/66). The model contains the UK payment for England only, so each £100 here is the Scottish rule applied to a household's band and modelled Council Tax Reduction.
 
-The model gives a Council Tax Reduction award to about 149,000 households in Scotland, against 458,950 recipients in March 2026. It puts about 12,000 households in bands E to H on Council Tax Reduction, half the 23,400 in the Scottish Government's statistics, and that estimate rests on 42 survey households. We therefore size the extension from the statistics, and give no split by band or by income decile.
+The model gives a Council Tax Reduction award to about 150,000 households in Scotland, against 458,950 recipients in March 2026. It puts about 12,000 households in bands E to H on Council Tax Reduction, half the 23,400 in the Scottish Government's statistics, and that estimate rests on 42 survey households. We therefore size the extension from the statistics and give no split by band.
 
-Scotland's Council Tax Reduction scheme also gives [partial relief to households in bands E to H](https://www.citizensadvice.org.uk/scotland/benefits/help-if-on-a-low-income/help-with-your-council-tax-council-tax-reduction-s/can-you-get-council-tax-reduction-s) on incomes too high for the main scheme. PolicyEngine UK does not model that relief, and the announcement does not say whether households receiving only that relief qualify.
-
-The Scottish Government has not published a qualifying date, or how a credit works for a household whose bill Council Tax Reduction already cuts to zero. The BBC reports that the proposal needs the Scottish Parliament's approval.
+Scotland's Council Tax Reduction scheme also gives [partial relief to households in bands E to H](https://www.citizensadvice.org.uk/scotland/benefits/help-if-on-a-low-income/help-with-your-council-tax-council-tax-reduction-s/can-you-get-council-tax-reduction-s) on incomes too high for the main scheme. PolicyEngine UK does not model that relief, and the announcement does not say whether households receiving only that relief qualify. The Scottish Government has not published a qualifying date, and the BBC reports that the proposal needs the Scottish Parliament's approval.
