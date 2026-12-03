@@ -533,6 +533,116 @@ describe('fetchTrackerBills', () => {
     expect(bills!.map((bill) => bill.id)).toEqual(['ut-hb290']);
   });
 
+  test('given analyses with other statuses then only published ones and older ones with no status are listed', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [
+        { id: 'ut-hb290', type: 'bill', status: ' Published ', state: 'UT', title: 'UT HB 290' },
+        { id: 'ks-hb1', type: 'bill', status: 'not_modelable', state: 'KS', title: 'KS HB 1' },
+        { id: 'ok-sb5', type: 'bill', status: 'draft', state: 'OK', title: 'OK SB 5' },
+        { id: 'id-h40', type: 'bill', state: 'ID', title: 'ID H 40' },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then
+    expect(bills!.map((bill) => bill.id)).toEqual(['ut-hb290', 'id-h40']);
+  });
+
+  test("given the review's comparison rows then the bill's validation lists them, and a row without a number is left out", async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [{ id: 'ga-hb111-2027', type: 'bill', status: 'published', state: 'GA' }],
+      validation_metadata: [
+        {
+          id: 'ga-hb111-2027',
+          comparisons: [
+            {
+              source: 'Georgia Department of Audits and Accounts',
+              tier: 'official',
+              kind: 'fiscal_note',
+              estimate: -680_000_000,
+              window: 'FY2028',
+              pe_estimate: -697_798_094,
+              ratio: 1.03,
+              band: 'under_10',
+              url: 'https://example.gov/note.pdf',
+              note: 'Individual income tax only.',
+            },
+            { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, pe_estimate: -90 },
+            { source: 'No number', tier: 'think_tank' },
+          ],
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then — the headline estimate falls back to the bill's own rows, not the scorecard's
+    expect(bills![0].validation?.peEstimate).toBe(-697_798_094);
+    expect(bills![0].validation?.comparisons).toEqual([
+      {
+        source: 'Georgia Department of Audits and Accounts',
+        tier: 'official',
+        kind: 'fiscal_note',
+        estimate: -680_000_000,
+        window: 'FY2028',
+        peEstimate: -697_798_094,
+        url: 'https://example.gov/note.pdf',
+        note: 'Individual income tax only.',
+      },
+      { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, peEstimate: -90 },
+    ]);
+  });
+
+  test('given the comparison read fails then the rest of the feed still loads', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [{ id: 'ut-sb60', type: 'bill', status: 'published', state: 'UT' }],
+      validation_metadata: [{ id: 'ut-sb60', pe_estimate: -120, fiscal_note_estimate: -118 }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('select=id,comparisons')) {
+          return { ok: false, status: 400, json: async () => ({}) };
+        }
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then
+    expect(bills![0].validation?.fiscalNoteEstimate).toBe(-118);
+    expect(bills![0].validation?.comparisons).toBeUndefined();
+  });
+
   test('given bill numbers written apart then each bill finds its tracked status', async () => {
     vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');

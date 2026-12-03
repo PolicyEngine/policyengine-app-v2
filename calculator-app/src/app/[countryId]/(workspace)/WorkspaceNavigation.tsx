@@ -10,6 +10,7 @@ import {
 import { useAppPathname } from "@/contexts/LocationContext";
 import BuildPage from "@/pages/flagship/Build.page";
 import ReformsPage from "@/pages/flagship/Reforms.page";
+import TrackedBillsPage from "@/pages/flagship/TrackedBills.page";
 import StandardLayout from "@/components/StandardLayout";
 import WorkspaceError from "./error";
 import FlagshipGate from "./FlagshipGate";
@@ -29,7 +30,11 @@ const BillReportPage = dynamic(
   { ssr: false },
 );
 
-const screens = { build: BuildPage, reforms: ReformsPage };
+const screens = {
+  build: BuildPage,
+  reforms: ReformsPage,
+  bills: TrackedBillsPage,
+};
 
 /** Switch client-only workspace screens without waiting for a server route payload.
  * Next's native history integration updates pathname/search and preserves back/forward.

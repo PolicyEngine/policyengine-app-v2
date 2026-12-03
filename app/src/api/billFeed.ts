@@ -83,6 +83,11 @@ export interface BillValidation {
   differencePct?: number;
   discrepancyExplanation?: string;
   externalAnalyses?: BillExternalAnalysis[];
+  /**
+   * Every estimate the review compared with, from 2027 on. When present it
+   * replaces the fiscal note and external analyses as the list of estimates.
+   */
+  comparisons?: BillComparison[];
   /** Adversarial second-pass verification of the stored claims. */
   verification?: {
     overall: 'confirmed' | 'partially_confirmed' | 'refuted' | 'unverifiable';
@@ -96,6 +101,29 @@ export interface BillValidation {
     stale: true;
     reasons: string[];
   };
+}
+
+/**
+ * One estimate the bill review compared PolicyEngine's with: a row of
+ * validation_metadata.comparisons (the tracker's
+ * docs/APP_V3_BILL_CONTRACT.md, section 3).
+ */
+export interface BillComparison {
+  source: string;
+  /** official (fiscal or revenue office, JCT, CBO), think_tank, or approximation. */
+  tier?: string;
+  /** fiscal_note, revenue_estimate, third_party, or scorecard (a similar bill PolicyEngine scored). */
+  kind?: string;
+  estimate: number;
+  /** The period the estimate covers ("FY2028"). */
+  window?: string;
+  /**
+   * The PolicyEngine estimate the row compares with: the bill's own, or
+   * for a scorecard row the similar bill's.
+   */
+  peEstimate?: number;
+  url?: string;
+  note?: string;
 }
 
 /** A bill sponsor as the tracker's OpenStates import stores it. */
@@ -561,18 +589,21 @@ export async function fetchTrackerBillDistricts(
 
 /**
  * Whether a tracker research entry is a bill, as the tracker's own bill
- * lists read it (type "bill", status not "in_review"). The research
+ * lists read it (type "bill"), once it is published. The research
  * table also files dashboards and tools (the OBBBA Household Explorer,
  * MyFriendBen), which are apps, and blog posts, which are write-ups: a
  * post that carries a reform to score (UT SB 60) is about a bill, not
- * the bill, so it stays out too. An analysis still in review is not
- * published yet. The type and status read without case or spacing; an
- * entry with no type is a bill.
+ * the bill, so it stays out too. Only a published analysis is listed:
+ * merging its review PR publishes it (the tracker's
+ * docs/APP_V3_BILL_CONTRACT.md), so one in review, or any other status,
+ * waits. The type and status read without case or spacing; an entry with
+ * no type is a bill, and one with no status is an older published one.
  */
 function isBillRecord(record: any): boolean {
   const word = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
   const type = word(record?.type);
-  return (type === '' || type === 'bill') && word(record?.status) !== 'in_review';
+  const status = word(record?.status);
+  return (type === '' || type === 'bill') && (status === '' || status === 'published');
 }
 
 /** A bill's status when the tracker follows none for it. */
@@ -701,7 +732,7 @@ function processedBillFor(
  * null when the feed is not configured (callers fall back to samples).
  */
 export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
-  const [research, impacts, processed, validations, baselines] = await Promise.all([
+  const [research, impacts, processed, validations, baselines, comparisons] = await Promise.all([
     // Titled as the tracker shows them: an entry with no title reads as its bill number.
     trackerSelect('research', '*', 'id').then((rows) => rows?.map(withTrackerTitle) ?? null),
     trackerSelect(
@@ -722,6 +753,8 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
     // The law each bill was compared with. Read on its own, so a tracker
     // without the column yet still serves the rest of the feed.
     trackerSelect('reform_impacts', 'id,baseline_params', 'id').catch(() => null),
+    // The review's comparison rows (2027 on), read on their own for the same reason.
+    trackerSelect('validation_metadata', 'id,comparisons', 'id').catch(() => null),
   ]);
   if (!research) {
     return null;
@@ -730,6 +763,7 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
   const impactsById = new Map((impacts ?? []).map((impact) => [impact.id, impact]));
   const baselineById = new Map((baselines ?? []).map((row) => [row.id, row.baseline_params]));
   const validationById = new Map((validations ?? []).map((row) => [row.id, row]));
+  const comparisonsById = new Map((comparisons ?? []).map((row) => [row.id, row.comparisons]));
   const processedByBillId = new Map(
     (processed ?? []).flatMap((bill) =>
       bill.bill_id === null || bill.bill_id === undefined ? [] : [[String(bill.bill_id), bill]]
@@ -778,7 +812,11 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
               computedAt: impact.computed_at ?? undefined,
             }
           : undefined,
-        validation: extractValidation(validationById.get(record.id), impact),
+        validation: extractValidation(
+          validationById.get(record.id),
+          impact,
+          comparisonsById.get(record.id)
+        ),
         impacts: extractImpacts(impact),
         impactData: extractImpactData(impact),
       };
@@ -871,16 +909,52 @@ function detectValidationDrift(row: any, impact: any): BillValidation['drift'] {
   return reasons.length > 0 ? { stale: true, reasons } : undefined;
 }
 
-function extractValidation(row: any, impact?: any): BillValidation | undefined {
+/** The review's comparison rows with a source and a number; the rest are left out. */
+export function comparisonsFrom(raw: unknown): BillComparison[] {
+  const numberOr = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return (Array.isArray(raw) ? raw : [])
+    .filter((row: any) => text(row?.source) && numberOr(row?.estimate) !== undefined)
+    .map((row: any) => {
+      const comparison: BillComparison = { source: text(row.source)!, estimate: row.estimate };
+      for (const [field, value] of [
+        ['tier', text(row.tier)],
+        ['kind', text(row.kind)],
+        ['window', text(row.window)],
+        ['url', text(row.url)],
+        ['note', text(row.note)],
+      ] as const) {
+        if (value) {
+          comparison[field] = value;
+        }
+      }
+      if (numberOr(row.pe_estimate) !== undefined) {
+        comparison.peEstimate = row.pe_estimate;
+      }
+      return comparison;
+    });
+}
+
+function extractValidation(
+  row: any,
+  impact?: any,
+  rawComparisons?: unknown
+): BillValidation | undefined {
   if (!row) {
     return undefined;
   }
   const numberOr = (value: any) => (typeof value === 'number' ? value : undefined);
+  const comparisons = comparisonsFrom(rawComparisons);
+  // A review that wrote comparisons but no headline estimate compares
+  // with the bill's own estimate, which its non-scorecard rows carry.
+  const ownEstimate = comparisons.find(
+    (comparison) => comparison.kind !== 'scorecard' && comparison.peEstimate !== undefined
+  )?.peEstimate;
   const validation: BillValidation = {
     fiscalNoteSource: row.fiscal_note_source ?? undefined,
     fiscalNoteUrl: row.fiscal_note_url ?? undefined,
     fiscalNoteEstimate: numberOr(row.fiscal_note_estimate),
-    peEstimate: numberOr(row.pe_estimate),
+    peEstimate: numberOr(row.pe_estimate) ?? ownEstimate,
     targetRangeLow: numberOr(row.target_range_low),
     targetRangeHigh: numberOr(row.target_range_high),
     withinRange: typeof row.within_range === 'boolean' ? row.within_range : undefined,
@@ -898,12 +972,14 @@ function extractValidation(row: any, impact?: any): BillValidation | undefined {
           notes: analysis?.notes ?? undefined,
         }))
       : undefined,
+    comparisons: comparisons.length > 0 ? comparisons : undefined,
   };
   // A row with no comparison content at all isn't worth a tab.
   const hasContent =
     validation.peEstimate !== undefined &&
     (validation.withinRange !== undefined ||
       validation.fiscalNoteEstimate !== undefined ||
-      (validation.externalAnalyses?.length ?? 0) > 0);
+      (validation.externalAnalyses?.length ?? 0) > 0 ||
+      comparisons.length > 0);
   return hasContent ? validation : undefined;
 }

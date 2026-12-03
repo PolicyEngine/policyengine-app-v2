@@ -1,6 +1,6 @@
 import { renderWithCountry } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
+import FlagshipTopBar, { navItemsFor } from '@/components/flagship/FlagshipTopBar';
 import { countryIds } from '@/libs/countries';
 import {
   linkRows,
@@ -71,7 +71,8 @@ describe('FlagshipTopBar with another Tools menu', () => {
       // And a phone's menu likewise
       unmount();
       renderTopBar(countryId);
-      expect(linkRows(await openPhoneMenu(), 3)).toEqual(moreRows);
+      // The phone's menu starts with the country's sections and a separator.
+      expect(linkRows(await openPhoneMenu(), navItemsFor(countryId).length + 1)).toEqual(moreRows);
     }
   );
 
@@ -91,8 +92,7 @@ describe('FlagshipTopBar with another Tools menu', () => {
       unmount();
       renderTopBar(countryId);
       expect(menuRows(await openPhoneMenu())).toEqual([
-        'Build',
-        'Reforms',
+        ...navItemsFor(countryId).map((item) => item.label),
         '—',
         'Research',
         ...OTHER_LINK_ROWS,
