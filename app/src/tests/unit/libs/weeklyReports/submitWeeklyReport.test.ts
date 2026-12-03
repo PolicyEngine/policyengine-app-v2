@@ -3,7 +3,6 @@ import { createPublicApiClient } from '@/api/publicApi/client';
 import {
   fetchResolvingAgainst,
   planWeeklyReform,
-  readServerCredential,
   submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
@@ -22,8 +21,12 @@ import {
   answerCatalogWithoutParameter,
   API_V1_FAILURE_MESSAGE,
   API_V2_FAILURE_MESSAGE,
+  API_V2_POLL_INTERVAL_MS,
+  API_V2_REFUSAL_MESSAGE,
   API_V2_UNAVAILABLE_MESSAGE,
+  API_V2_UNREADABLE_MESSAGE,
   CATALOG_PY_VERSION,
+  CATALOG_REGIONS,
   createFakePolicyEngineServer,
   createRecordingSleep,
   FIRST_WEEK_SCHEDULED_RUN,
@@ -35,10 +38,7 @@ import {
   NATIONAL_RUN_STORED_FAILURE,
   NATIONAL_RUN_SUCCEEDS,
   PAST_THE_TIME_LIMIT_MS,
-  PUBLIC_API_TEST_URL,
   REPORT_WRITE_FAILS,
-  SERVER_CREDENTIAL_ENVIRONMENT,
-  SERVER_TOKEN,
   SIMULATED_YEAR,
   UK_BASIC_RATE,
   UK_BASIC_RATE_PARAMETER_ID,
@@ -47,6 +47,7 @@ import {
   UK_FIRST_WEEK_REFORM_VALUE,
   UK_MODEL_ID,
   US_CURRENT_LAW_ID,
+  US_TOP_RATE,
   V1_REFORM_POLICY_ID,
   V1_REPORT_ID,
   V2_LOCAL_AREA_REPORT_ID,
@@ -58,6 +59,8 @@ import {
 } from '@/tests/fixtures/libs/weeklyReports/weeklyReportMocks';
 
 const ROUTE_BASE_URL = 'http://localhost/api/policyengine';
+/** API v2's report routes as the app's route forwards them. */
+const ROUTE_REPORTS_PREFIX = '/api/policyengine/v2/reports';
 
 let server: FakePolicyEngineServer;
 
@@ -105,6 +108,7 @@ describe('planWeeklyReform', () => {
       baselineValue: plan.baselineValue,
       reformValue: plan.reformValue,
       year: plan.year,
+      regions: plan.regions,
     }).toEqual({
       requests: [
         'GET /api/policyengine/v2/model-catalog',
@@ -116,6 +120,7 @@ describe('planWeeklyReform', () => {
       baselineValue: UK_BASIC_RATE_VALUE,
       reformValue: UK_FIRST_WEEK_REFORM_VALUE,
       year: SIMULATED_YEAR,
+      regions: CATALOG_REGIONS.uk,
     });
   });
 
@@ -354,9 +359,21 @@ describe('submitApiV2WeeklyReport', () => {
       sleep,
       log: vi.fn(),
       routeClient: createPublicApiClient({ baseUrl: ROUTE_BASE_URL }),
-      publicApiBaseUrl: PUBLIC_API_TEST_URL,
-      getServerToken: async () => SERVER_TOKEN,
     };
+  }
+
+  /** The job's report requests through the app's route, as "METHOD path?query". */
+  function reportRequestsThroughRoute(method: string) {
+    return server.requests
+      .filter(
+        (request) =>
+          request.method === method && request.url.pathname.startsWith(ROUTE_REPORTS_PREFIX)
+      )
+      .map((request) => ({
+        path: `${request.url.pathname}${request.url.search}`,
+        authorization: request.headers.get('Authorization'),
+        body: request.body,
+      }));
   }
 
   test('given the UK report then it creates the API v2 policy through the app route', async () => {
@@ -391,7 +408,7 @@ describe('submitApiV2WeeklyReport', () => {
     });
   });
 
-  test('given the UK report then it submits a national and a local-area report with the server token', async () => {
+  test('given the UK report then it submits the report and its local-area report through the app route as the app does', async () => {
     // Given
     const plan = await planFor('uk');
     answerApiV2PolicyRequest(server);
@@ -402,34 +419,26 @@ describe('submitApiV2WeeklyReport', () => {
     await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
 
     // Then
-    const reportCreations = server.requests.filter(
-      (request) => request.method === 'POST' && request.url.origin === PUBLIC_API_TEST_URL
-    );
-    expect(
-      reportCreations.map((request) => ({
-        path: `${request.url.pathname}${request.url.search}`,
-        authorization: request.headers.get('Authorization'),
-        body: request.body,
-      }))
-    ).toEqual(
-      [undefined, 'local_area_dataset'].map((dataSource) => ({
-        path: '/v2/reports?country_id=uk',
-        authorization: `Bearer ${SERVER_TOKEN}`,
-        body: {
-          kind: 'economy',
-          label: 'Weekly scheduled report: UK',
-          year: Number(SIMULATED_YEAR),
-          region_code: 'uk',
-          baseline: {},
-          reform: { policy_id: V2_POLICY_ID },
-          country_id: 'uk',
-          ...(dataSource ? { data_source: dataSource } : {}),
-        },
-      }))
-    );
+    const nationalReport = {
+      kind: 'economy',
+      country_id: 'uk',
+      year: Number(SIMULATED_YEAR),
+      region_code: 'uk',
+      baseline: {},
+      reform: { policy_id: V2_POLICY_ID },
+      include_cliffs: false,
+    };
+    expect(reportRequestsThroughRoute('POST')).toEqual([
+      { path: `${ROUTE_REPORTS_PREFIX}?country_id=uk`, authorization: null, body: nationalReport },
+      {
+        path: `${ROUTE_REPORTS_PREFIX}?country_id=uk`,
+        authorization: null,
+        body: { ...nationalReport, data_source: 'local_area_dataset' },
+      },
+    ]);
   });
 
-  test('given the UK report then it follows each run every second and every 2 seconds until it succeeds', async () => {
+  test('given the UK report then it reads each report through the app route every 3 seconds until it succeeds', async () => {
     // Given
     const plan = await planFor('uk');
     answerApiV2PolicyRequest(server);
@@ -440,19 +449,17 @@ describe('submitApiV2WeeklyReport', () => {
     const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
 
     // Then
-    const reads = server.requests
-      .filter((request) => request.method === 'GET' && request.url.origin === PUBLIC_API_TEST_URL)
-      .map((request) => `${request.url.pathname}${request.url.search}`);
+    const reads = reportRequestsThroughRoute('GET').map((request) => request.path);
     expect({
       reads: [...new Set(reads)].sort(),
-      waits: [...waits].sort(),
+      waits,
       outcomes: outcomes.map(({ api, run, status, ids }) => ({ api, run, status, ids })),
     }).toEqual({
       reads: [
-        `/v2/reports/${V2_NATIONAL_REPORT_ID}?country_id=uk&run_id=${V2_NATIONAL_RUN_ID}`,
-        `/v2/reports/${V2_LOCAL_AREA_REPORT_ID}?country_id=uk&run_id=${V2_LOCAL_AREA_RUN_ID}`,
+        `${ROUTE_REPORTS_PREFIX}/${V2_NATIONAL_REPORT_ID}?country_id=uk&run_id=${V2_NATIONAL_RUN_ID}`,
+        `${ROUTE_REPORTS_PREFIX}/${V2_LOCAL_AREA_REPORT_ID}?country_id=uk&run_id=${V2_LOCAL_AREA_RUN_ID}`,
       ].sort(),
-      waits: [NATIONAL_POLL_INTERVAL_MS, LOCAL_AREA_POLL_INTERVAL_MS],
+      waits: [API_V2_POLL_INTERVAL_MS, API_V2_POLL_INTERVAL_MS],
       outcomes: [
         {
           api: 'v2',
@@ -481,11 +488,8 @@ describe('submitApiV2WeeklyReport', () => {
     const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
 
     // Then
-    const reportCreations = server.requests.filter(
-      (request) => request.method === 'POST' && request.url.origin === PUBLIC_API_TEST_URL
-    );
     expect({
-      regions: reportCreations.map((request) => request.body.region_code),
+      regions: reportRequestsThroughRoute('POST').map((request) => request.body.region_code),
       runs: outcomes.map((outcome) => outcome.run),
     }).toEqual({ regions: ['state/ri'], runs: ['national'] });
   });
@@ -520,33 +524,35 @@ describe('submitApiV2WeeklyReport', () => {
     expect(outcomes.map((outcome) => outcome.status)).toEqual(['timed out']);
   });
 
-  test('given API v2 created the report but could not read it back then it follows that run', async () => {
+  test('given API v2 created the report but could not read it back then the report fails as the app treats it', async () => {
     // Given
     const plan = await planFor('us');
     answerApiV2PolicyRequest(server);
     answerApiV2ReportCreatedButUnreadable(server);
-    answerApiV2ReportRequests(server);
     const { sleep } = createRecordingSleep();
 
     // When
     const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
 
     // Then
-    const creations = server.requests.filter(
-      (request) => request.method === 'POST' && request.url.origin === PUBLIC_API_TEST_URL
-    );
     expect({
-      creations: creations.length,
-      outcomes: outcomes.map(({ status, ids }) => ({ status, ids })),
+      creations: reportRequestsThroughRoute('POST').length,
+      reads: reportRequestsThroughRoute('GET').length,
+      outcomes: outcomes.map(({ status, ids, error }) => ({ status, ids, error })),
     }).toEqual({
       creations: 1,
+      reads: 0,
       outcomes: [
-        { status: 'succeeded', ids: { report: V2_NATIONAL_REPORT_ID, run: V2_NATIONAL_RUN_ID } },
+        {
+          status: 'failed',
+          ids: {},
+          error: `The report could not be created: ${API_V2_UNREADABLE_MESSAGE}`,
+        },
       ],
     });
   });
 
-  test('given the Public API refuses the report then the outcome fails with its status', async () => {
+  test('given API v2 refuses the report then the outcome fails with its reason', async () => {
     // Given
     const plan = await planFor('us');
     answerApiV2PolicyRequest(server);
@@ -558,10 +564,7 @@ describe('submitApiV2WeeklyReport', () => {
 
     // Then
     expect(outcomes.map(({ status, error }) => ({ status, error }))).toEqual([
-      {
-        status: 'failed',
-        error: expect.stringContaining('API v2 POST /v2/reports answered 403'),
-      },
+      { status: 'failed', error: `The report could not be created: ${API_V2_REFUSAL_MESSAGE}` },
     ]);
   });
 
@@ -576,52 +579,45 @@ describe('submitApiV2WeeklyReport', () => {
     const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
 
     // Then
-    const reads = server.requests.filter(
-      (request) => request.method === 'GET' && request.url.origin === PUBLIC_API_TEST_URL
-    );
     expect({
-      reads: reads.length,
+      reads: reportRequestsThroughRoute('GET').length,
       waits,
       status: outcomes.at(0)?.status,
       error: outcomes.at(0)?.error,
     }).toEqual({
       reads: 4,
-      waits: [NATIONAL_POLL_INTERVAL_MS, NATIONAL_POLL_INTERVAL_MS, NATIONAL_POLL_INTERVAL_MS],
+      waits: [API_V2_POLL_INTERVAL_MS, API_V2_POLL_INTERVAL_MS, API_V2_POLL_INTERVAL_MS],
       status: 'failed',
-      error: expect.stringContaining(API_V2_UNAVAILABLE_MESSAGE),
-    });
-  });
-});
-
-describe('readServerCredential', () => {
-  test('given the four variables then it answers the server credential', () => {
-    // Then
-    expect(readServerCredential(SERVER_CREDENTIAL_ENVIRONMENT)).toEqual({
-      tokenEndpointHost: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_DOMAIN,
-      audience: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_AUDIENCE,
-      clientId: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_CLIENT_ID,
-      clientSecret: SERVER_CREDENTIAL_ENVIRONMENT.POLICYENGINE_API_AUTH0_CLIENT_SECRET,
+      error: API_V2_UNAVAILABLE_MESSAGE,
     });
   });
 
-  test('given the domain as an https address then it answers its host name', () => {
-    // Then
-    expect(
-      readServerCredential({
-        ...SERVER_CREDENTIAL_ENVIRONMENT,
-        POLICYENGINE_API_AUTH0_DOMAIN: 'https://policyengine-api.example.auth0.com/',
-      }).tokenEndpointHost
-    ).toBe('policyengine-api.example.auth0.com');
-  });
+  test('given the UK report cannot be read then its local-area report is not submitted and fails', async () => {
+    // Given
+    const plan = await planFor('uk');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportRequests(server, 'unreadable');
+    const { sleep } = createRecordingSleep();
 
-  test('given a missing variable then it throws naming it', () => {
+    // When
+    const outcomes = await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
     // Then
-    expect(() =>
-      readServerCredential({
-        ...SERVER_CREDENTIAL_ENVIRONMENT,
-        POLICYENGINE_API_AUTH0_CLIENT_SECRET: '',
-      })
-    ).toThrow('API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET');
+    expect({
+      creations: reportRequestsThroughRoute('POST').map((request) => request.body.data_source),
+      outcomes: outcomes.map(({ run, status, error }) => ({ run, status, error })),
+    }).toEqual({
+      creations: [undefined],
+      outcomes: [
+        { run: 'national', status: 'failed', error: API_V2_UNAVAILABLE_MESSAGE },
+        {
+          run: 'local areas',
+          status: 'failed',
+          error:
+            'The national report could not be read, so its local-area report was not submitted',
+        },
+      ],
+    });
   });
 });
 
@@ -652,7 +648,7 @@ describe('weeklySetupFailureSummary', () => {
     const summary = weeklySetupFailureSummary(
       'utah',
       'v2',
-      new Error('API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET')
+      new Error(`The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`)
     );
 
     // Then
@@ -660,7 +656,7 @@ describe('weeklySetupFailureSummary', () => {
       [
         '### Weekly scheduled report: utah (API v2)',
         '',
-        'The job stopped before submitting the report: API v2 reports need POLICYENGINE_API_AUTH0_CLIENT_SECRET',
+        `The job stopped before submitting the report: The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`,
         '',
       ].join('\n')
     );
