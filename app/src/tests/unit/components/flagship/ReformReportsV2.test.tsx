@@ -18,6 +18,7 @@ import {
   v2ItemsEnvelope,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -175,6 +176,24 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(await screen.findByText('Compared with a saved reform')).toBeInTheDocument();
+  });
+
+  test('given a saved household report on an older .py version then its row offers no re-run of an economy report', async () => {
+    // Given: a household report whose run used .py 9.4.0, not the loaded "test"
+    const household = householdReportItem();
+    stubPublicApiFetch({
+      [`/v2/reports/${household.id}`]: () =>
+        jsonResponse(v2ItemEnvelope({ ...household, result: null })),
+    });
+
+    // When
+    renderReports([
+      v2Record({ reportId: household.id, reportRunId: household.run?.id, title: 'Our family' }),
+    ]);
+
+    // Then
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Re-run/ })).not.toBeInTheDocument();
   });
 
   test('given a v2 report run on the loaded .py version then it is up to date', async () => {
