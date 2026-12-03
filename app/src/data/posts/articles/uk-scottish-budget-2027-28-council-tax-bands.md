@@ -66,6 +66,7 @@ The rise is before Council Tax Reduction; for households on it, see the examples
   "title": "Figure 1: Rise in the annual council tax bill from 2026-27 to 2027-28 by band",
   "subtitle": "£ a year, Scotland's average Band D, before Council Tax Reduction. The one-off £100 credit falls in 2026-27, for Bands A to D and for Council Tax Reduction recipients in Bands E to H.",
   "xKey": "band",
+  "yLabel": "£ a year",
   "valueLabels": false,
   "format": { "prefix": "£", "decimals": 0 },
   "series": [
