@@ -1,4 +1,4 @@
-In the Scottish Budget on 3 December 2026, the Finance Secretary, Jenny Gilruth, raised the starter and basic income tax bands with inflation for 2027-28, kept the higher, advanced and top thresholds at their current cash levels, and left the six rates on earnings and pensions unchanged ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). This post compares income tax for a Scottish taxpayer in 2027-28 with income tax for someone on the same earnings elsewhere in the UK, and shows what the rise in the starter and basic thresholds and the freeze of the higher, advanced and top thresholds do to that comparison. Our [Scottish Budget 2027-28 briefing](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers all the measures we model, and our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28) lets you explore the results by measure, year and household.
+In the Scottish Budget on 3 December 2026, the Finance Secretary, Jenny Gilruth, raised the starter and basic income tax bands with inflation for 2027-28, kept the higher, advanced and top thresholds at their current cash levels, and left the six rates on earnings and pensions unchanged ([Scottish Budget 2027-28, chapter 2](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/)). On earnings below £34,223, a single employee in Scotland pays up to £41 a year less income tax in 2027-28 than in the rest of the UK, and on earnings above it, more. This post sets out that comparison, and what the rise in the starter and basic thresholds and the freeze of the higher, advanced and top thresholds do to it. Our [Scottish Budget 2027-28 briefing](https://www.policyengine.org/uk/research/uk-scottish-budget-2027-28-briefing) covers all the measures we model, and our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28) lets you explore the results by measure, year and household.
 
 Key results for 2027-28, from PolicyEngine's household calculations and population estimates:
 
@@ -21,7 +21,7 @@ The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds a
 {
   "type": "bar",
   "title": "Figure 1: Income tax bands on earnings, Scotland and the rest of the UK",
-  "subtitle": "Width of each band in £ of annual income above the £12,570 personal allowance, up to £150,000, coloured by rate. Band tops are in the text below.",
+  "subtitle": "Width of each band in £ of annual income above the £12,570 personal allowance, up to £150,000, coloured by rate. The higher rate is 42% in Scotland and 40% in the rest of the UK. Band tops are in the text below.",
   "xKey": "schedule",
   "orientation": "horizontal",
   "stacked": true,
@@ -30,17 +30,16 @@ The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds a
     {"key": "r19", "name": "19% (starter)", "color": "primary"},
     {"key": "r20", "name": "20% (basic)", "color": "secondary"},
     {"key": "r21", "name": "21% (intermediate)", "color": "tertiary"},
-    {"key": "r40", "name": "40% (rest-of-UK higher)", "color": "quaternary"},
-    {"key": "r42", "name": "42% (higher)", "color": "quinary"},
-    {"key": "r45", "name": "45% (advanced; rest-of-UK additional)", "color": "positive"},
+    {"key": "higher", "name": "42% (higher); 40% (rest-of-UK higher)", "color": "quaternary"},
+    {"key": "r45", "name": "45% (advanced; rest-of-UK additional)", "color": "quinary"},
     {"key": "r48", "name": "48% (top)", "color": "negative"}
   ],
   "data": [
-    {"schedule": "Scotland 2026-27", "r19": 3967, "r20": 12989, "r21": 14136, "r42": 31338, "r45": 50140, "r48": 24860},
-    {"schedule": "Scotland 2027-28", "r19": 4106, "r20": 13441, "r21": 13545, "r42": 31338, "r45": 50140, "r48": 24860},
-    {"schedule": "Rest of the UK", "r20": 37700, "r40": 74870, "r45": 24860}
+    {"schedule": "Scotland 2026-27", "r19": 3967, "r20": 12989, "r21": 14136, "higher": 31338, "r45": 50140, "r48": 24860},
+    {"schedule": "Scotland 2027-28", "r19": 4106, "r20": 13441, "r21": 13545, "higher": 31338, "r45": 50140, "r48": 24860},
+    {"schedule": "Rest of the UK", "r20": 37700, "higher": 74870, "r45": 24860}
   ],
-  "yLabel": "Income above the personal allowance (£)",
+  "height": 300,
   "format": {"decimals": 0, "prefix": "£", "separator": true},
   "source": "Scottish Budget 2027-28, Table 2.01 (gov.scot); Scottish rate resolution 2026-27; policyengine-uk 2.179.2 for the rest of the UK"
 }
@@ -227,11 +226,11 @@ Figure 2 compares a single employee aged 35 in Scotland with the same employee t
   "markers": [
     {
       "x": 43662,
-      "label": "Scottish higher rate from £43,663"
+      "label": "Scotland: 42% from £43,663"
     },
     {
       "x": 50270,
-      "label": "Rest-of-UK higher rate from £50,271"
+      "label": "Rest of UK: 40% from £50,271"
     }
   ],
   "yLabel": "Income tax (£ a year)",
@@ -437,11 +436,11 @@ Figure 3 shows the gap at each salary.
     },
     {
       "x": 43662,
-      "label": "Scottish higher rate from £43,663"
+      "label": "Scotland: 42% from £43,663"
     },
     {
       "x": 50270,
-      "label": "Rest-of-UK higher rate from £50,271"
+      "label": "Rest of UK: 40% from £50,271"
     }
   ],
   "yLabel": "Difference in income tax (£ a year)",
@@ -1036,9 +1035,9 @@ The freeze adds tax in three steps (Figure 7):
 {
   "type": "line",
   "title": "Figure 7: Extra income tax from the frozen higher, advanced and top rate thresholds, single employee in Scotland, 2027-28",
-  "subtitle": "£ a year, against the same thresholds raised by 3.5%",
+  "subtitle": "£ a year, against the same thresholds raised by 3.5%.",
   "xKey": "gross",
-  "xLabel": "Gross earnings",
+  "xLabel": "Gross earnings (£ a year)",
   "series": [
     {"key": "extra", "name": "Extra income tax from the freeze", "color": "primary"}
   ],
