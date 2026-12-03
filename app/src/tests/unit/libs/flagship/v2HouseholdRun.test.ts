@@ -134,6 +134,31 @@ describe('runV2FlagshipHousehold', () => {
     expect(submissionsWhenStored).toEqual([0]);
   });
 
+  test('given the report created then the caller hears its report and run before the run finishes', async () => {
+    // Given
+    const { client, householdClient, fetchMock } = clientForSingleParent();
+    const readsWhenCreated: number[] = [];
+    const onReportCreated = vi.fn(() => {
+      readsWhenCreated.push(requestsFor(fetchMock, READ_HOUSEHOLD_REPORT).length);
+    });
+
+    // When
+    await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+      onReportCreated,
+    });
+
+    // Then
+    expect(onReportCreated).toHaveBeenCalledOnce();
+    expect(onReportCreated).toHaveBeenCalledWith({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
+    expect(readsWhenCreated).toEqual([0]);
+  });
+
   test('given the payload the household is sent as then the household is stored as sent', async () => {
     // Given: the payload carries an input the household model itself lacks,
     // as a UK household's claimant and partner roles do

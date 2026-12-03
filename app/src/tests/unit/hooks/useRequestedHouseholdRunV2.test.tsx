@@ -74,9 +74,13 @@ const TAB_METADATA_VARIABLES = {
 /** What the run is asked to calculate from those: net income's tree first, then the marginal tax rate. */
 const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap', 'marginal_tax_rate'];
 
-/** The v2 run stores the household, says so, then answers. */
+/** The household report and run the v2 run creates. */
+const REPORT_RUN = { reportId: 'report-uuid', runId: 'run-uuid' };
+
+/** The v2 run stores the household and creates its report, saying so each time, then answers. */
 async function storeThenAnswer(_args: unknown, options: V2HouseholdRunOptions) {
   options.onStored?.(STORED_SINGLE_PARENT);
+  options.onReportCreated?.(REPORT_RUN);
   return V2_RUN;
 }
 
@@ -195,7 +199,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     expect(mockRunV2Household).not.toHaveBeenCalled();
   });
 
-  test('given the household stored then the caller hears its stored ID and the household sent', async () => {
+  test('given the household report created then the caller hears the stored household, the household sent, and the report and run', async () => {
     // Given
     const onCreated = vi.fn();
     const { result } = renderRunHook(V2_REFORM_POLICY_ID, onCreated);
@@ -205,9 +209,11 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
 
     // Then
     await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(onCreated).toHaveBeenCalledOnce();
     expect(onCreated).toHaveBeenCalledWith(
       STORED_V2_HOUSEHOLD_ID,
-      US_SINGLE_PARENT.toV1CreationPayload()
+      US_SINGLE_PARENT.toV1CreationPayload(),
+      REPORT_RUN
     );
   });
 
