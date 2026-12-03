@@ -1,14 +1,13 @@
 [
   {
     "title": "Scottish income tax in 2027-28: how bills compare with the rest of the UK",
-    "description": "Under the Budget's thresholds, a single employee in Scotland earning up to £34,223 pays up to £41 a year less income tax than in the rest of the UK, and £1,489 more at £50,000. The Scottish Government expects over 52% of Scottish taxpayers to pay less.",
-    "date": "2026-12-03",
+    "description": "Under the Budget's thresholds, a single employee in Scotland earning up to £34,223 pays up to £41 a year less income tax than in the rest of the UK, and £1,489 more at £50,000. The Scottish Government expects over 52% of Scottish taxpayers to pay less; PolicyEngine estimates 55%.",
+    "date": "2026-12-04 09:00:00",
     "tags": ["uk", "policy", "tax"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-income-tax-rest-of-uk.md",
     "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
-    "imageCredit": "Scottish Parliament Building, Holyrood: Allie_Caulfield on Wikimedia Commons (CC BY 2.0)",
-    "unfilled": "[[FILL: confirm the authors, the tags and the publication time, then delete this field]]"
+    "imageCredit": "Scottish Parliament Building, Holyrood: Allie_Caulfield on Wikimedia Commons (CC BY 2.0)"
   },
   {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",
