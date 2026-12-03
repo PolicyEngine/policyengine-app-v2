@@ -17,12 +17,18 @@ export default function SaveHouseholdReportForm({
   countryId,
   year,
   report,
+  reformId = null,
+  baselineReformId = null,
 }: {
   countryId: string;
   /** The year the report calculated. */
   year: string;
   /** The API v2 household report and the run of it the page shows. */
   report: { reportId: string; runId: string };
+  /** The saved reform the report ran, when it ran one: the report list shows the report under it. */
+  reformId?: string | null;
+  /** The saved reform the report was compared with; none for current law. */
+  baselineReformId?: string | null;
 }) {
   const nameId = useId();
   const { store } = useFlagshipReportStore();
@@ -42,6 +48,8 @@ export default function SaveHouseholdReportForm({
         year,
         report,
         name,
+        reformId,
+        baselineReformId,
       });
       setSavedPath(saved.path);
     } catch (error) {

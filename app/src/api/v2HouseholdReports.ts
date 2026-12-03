@@ -196,7 +196,9 @@ export interface SavedV2HouseholdReport {
  * ID is the link anyone can open; without one, a record in this browser,
  * linked by the report's ID with the run (`?run=`), since nothing else
  * stores that run. Nothing is calculated again. A name left empty saves
- * none.
+ * none. The saved reforms it ran and was compared with, when known, are
+ * recorded as an economy report's are, so the report list shows it under
+ * its reform.
  */
 export async function saveV2HouseholdReport(
   store: FlagshipReportStore,
@@ -205,11 +207,17 @@ export async function saveV2HouseholdReport(
     year,
     report,
     name,
+    reformId = null,
+    baselineReformId = null,
   }: {
     countryId: CountryId;
     year: string;
     report: { reportId: string; runId: string };
     name: string;
+    /** The saved reform (`/v2/user-policies` row) the report ran, under which the report list shows it. */
+    reformId?: string | null;
+    /** The saved reform the report was compared with; null for current law. */
+    baselineReformId?: string | null;
   }
 ): Promise<SavedV2HouseholdReport> {
   const record = await store.create({
@@ -221,9 +229,9 @@ export async function saveV2HouseholdReport(
     sourceNote: null,
     provisions: [],
     year,
-    reformId: null,
+    reformId,
     budgetWindowYears: null,
-    baselineReformId: null,
+    baselineReformId,
   });
   return { record, path: reportPath(countryId, record) };
 }

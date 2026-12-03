@@ -15,16 +15,15 @@
  *    lists "A household" as a disabled option marked "Soon". The change
  *    enables it: choosing it offers `SavedHouseholdPicker` or a new
  *    household, and Build's run opens `HouseholdReportPage` with that
- *    household, the draft reform, and the run bar's year and baseline.
- * 2. A report whose simulations are households shows `ReportNotSocietyWide`
- *    (`pages/flagship/Report.page.tsx`, its `householdReport` branch), and
- *    API v2's report link page (`components/flagship/report/V2ReportLinkPage.tsx`)
- *    opens every API v2 report as an economy report. The change renders
- *    `SavedHouseholdReportPage` for a link whose report is a household
- *    report: a saved report (`/v2/user-reports`) naming one, or, without
- *    accounts, a household report's own ID (its kind is in
- *    `fetchNewestV2ReportRun`'s answer), passing the link's `?run=`. It also
- *    shows saved household reports in the report list.
+ *    household, the draft reform, and the run bar's year and baseline,
+ *    with the saved reforms' IDs (`reformId`, `baselineReformId`) so a
+ *    saved household report is listed under its reform.
+ * 2. Nothing more for saved household reports: API v2's report link page
+ *    (`components/flagship/report/V2ReportLinkPage.tsx`) already opens a
+ *    link whose report is a household report on `SavedHouseholdReportPage`,
+ *    with the link's `?run=`, and the report list shows a saved household
+ *    report under the saved reform item 1 records. (On API v1, a report
+ *    whose simulations are households still shows `ReportNotSocietyWide`.)
  * 3. Saved households have no route. The change adds
  *    `calculator-app/src/app/[countryId]/(workspace)/households/page.tsx`
  *    rendering `SavedHouseholdsPage`, a "households" screen in

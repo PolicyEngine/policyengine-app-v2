@@ -63,6 +63,13 @@ export interface HouseholdReportPageProps {
   reformPolicyId?: string;
   /** What the reform is called, for the heading. */
   reformLabel?: string;
+  /**
+   * The saved reforms (`/v2/user-policies` rows) the reform and the
+   * baseline are, when they are saved ones: a saved report records them,
+   * and the report list shows it under its reform.
+   */
+  reformId?: string;
+  baselineReformId?: string;
   title?: string;
 }
 
@@ -165,6 +172,8 @@ export default function HouseholdReportPage({
   baselineLabel = 'current law',
   reformPolicyId,
   reformLabel,
+  reformId,
+  baselineReformId,
   title = 'Household report',
 }: HouseholdReportPageProps) {
   const yearId = useId();
@@ -458,6 +467,8 @@ export default function HouseholdReportPage({
                   countryId={countryId}
                   year={year}
                   report={result.report}
+                  reformId={runsReform ? (reformId ?? null) : null}
+                  baselineReformId={baselineReformId ?? null}
                 />
               </ReportSection>
             )}
