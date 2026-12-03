@@ -8,11 +8,11 @@ Key figures, using Scotland's average Band D for 2026-27 (£1,653.44, excluding 
 - The £100 credit goes to Bands A to D, and to Council Tax Reduction recipients in Bands E to H, in 2026-27. It is one-off; a rise in 2027-28 stays in the bill in later years.
 - A Band D bill would have to rise by about 6.0% for a year's increase to exceed £100. In Band A the figure is about 9.1%.
 - Households on the maximum Council Tax Reduction, or on its income taper, have a rise covered by a larger reduction in our examples, so their bill after reduction does not change.
-- [[FILL: one sentence on the distributional effect by income decile after Council Tax Reduction, from the dashboard, if the statement announced a freeze or cap; a cap at or above about 3.7% changes no bill against the baseline, which grows bills by about 3.73%, and the dashboard's placeholder is a 3% cap; otherwise delete]]
+- [[FILL: one sentence on the distributional effect by income decile after Council Tax Reduction, from the dashboard, if the statement announced a freeze or cap; a cap at or above 3.73% changes no bill against the baseline, which grows bills by 3.73%, while a cap of 3.7% would still reduce bills slightly, and the dashboard's placeholder is a 3% cap; otherwise delete]]
 
 ## What the Budget said, and what was already decided
 
-[[FILL: one to three sentences: any freeze, cap or expectation set for 2027-28 council tax, and the local government settlement as the statement presents it, with the Scottish Government's and COSLA's descriptions attributed to each; a cap at or above about 3.7% changes no bill against the baseline, which grows bills by about 3.73%, and the dashboard's placeholder is a 3% cap]]
+[[FILL: one to three sentences: any freeze, cap or expectation set for 2027-28 council tax, and the local government settlement as the statement presents it, with the Scottish Government's and COSLA's descriptions attributed to each; a cap at or above 3.73% changes no bill against the baseline, which grows bills by 3.73%, while a cap of 3.7% would still reduce bills slightly, and the dashboard's placeholder is a 3% cap]]
 
 Two decisions were made before the statement. On 30 November 2026 the [Scottish Government announced](https://www.gov.scot/news/support-with-energy-costs-2/) a one-off £100 credit, added to the council tax accounts of households in Bands A to D and of Council Tax Reduction recipients in Bands E to H, more than 1.9 million households in all. The Government presents it as support with energy costs this winter, so it falls in 2026-27 and is not a measure in the 2027-28 Budget. Councils will deliver it through council tax; the Government has said full guidance will follow after discussion with COSLA.
 
@@ -41,6 +41,8 @@ Each band's bill is a fixed share of Band D, set in law since April 2017: from 2
 
 Bills before Council Tax Reduction and before the 25% single person discount, excluding water and sewerage charges. Source: PolicyEngine calculations from the Scottish Government's average Band D for 2026-27.
 
+[[FILL: the statement's cap, if any: if it is below 3.73%, add a column "2027-28, the statement's cap" to Tables 1 and 2 (each band's 2026-27 bill times one plus the cap, and the rise that gives), and say which existing column it replaces or sits beside; if there is no cap, or it is 3.73% or more, delete this marker]]
+
 Table 2 shows the rise in each bill from 2026-27 beside the £100 credit. The last column gives the rise at which a year's increase would equal £100.
 
 **Table 2: Rise in the annual bill from 2026-27 to 2027-28, beside the £100 credit, £**
@@ -64,7 +66,7 @@ The rise is before Council Tax Reduction; for households on it, see the examples
   "title": "Figure 1: Rise in the annual council tax bill from 2026-27 to 2027-28 by band",
   "subtitle": "£ a year, Scotland's average Band D, before Council Tax Reduction. The one-off £100 credit falls in 2026-27, for Bands A to D and for Council Tax Reduction recipients in Bands E to H.",
   "xKey": "band",
-  "yLabel": "£ a year",
+  "valueLabels": false,
   "format": { "prefix": "£", "decimals": 0 },
   "series": [
     { "key": "baseline", "name": "3.7% (baseline)", "color": "primary" },
@@ -84,6 +86,8 @@ The rise is before Council Tax Reduction; for households on it, see the examples
   "source": "PolicyEngine calculations from the Scottish Government's average Band D for 2026-27"
 }
 ```
+
+[[FILL: if the statement sets a cap below 3.73%, add a series for it to Figure 1 (key cap, named after the cap, with the eight rises from Table 2's new column); otherwise delete this marker]]
 
 The comparison runs across two years. The credit reduces what an eligible household pays in 2026-27 only. A household in Band D that receives it pays £1,553 in 2026-27 after the credit; at the baseline rise it pays £1,715 in 2027-28, £162 more, unless the credit is repeated. [[FILL: if the statement extends the credit to 2027-28, say so here and recompute with it]]
 
@@ -107,9 +111,11 @@ The examples below are hypothetical households in 2027-28, each with Scotland's 
 
 Excluding water and sewerage charges, which councils collect with council tax. Source: PolicyEngine UK household calculations.
 
+[[FILL: if the statement sets a cap below 3.73%, add a column for it to Table 3 from a rerun of the four households with their bills grown by the cap, and the matching amounts to the household list above; otherwise delete this marker]]
+
 ## Who pays more by income
 
-[[FILL: two or three sentences, and a chart if the dashboard has one, on the change in household net income by income decile after Council Tax Reduction under the measure the statement announced (freeze or cap) against the baseline, from the dashboard's council tax results; a cap at or above about 3.7% changes no bill against the baseline, which grows bills by about 3.73%, and the dashboard's placeholder is a 3% cap; if the statement announced no council tax measure, replace this section with one sentence saying the dashboard's baseline assumes the 3.7% rise and link to it]]
+[[FILL: two or three sentences, and a chart if the dashboard has one, on the change in household net income by income decile after Council Tax Reduction under the measure the statement announced (freeze or cap) against the baseline, from the dashboard's council tax results; a cap at or above 3.73% changes no bill against the baseline, which grows bills by 3.73%, while a cap of 3.7% would still reduce bills slightly, and the dashboard's placeholder is a 3% cap; if the statement announced no council tax measure, replace this section with one sentence saying the dashboard's baseline assumes the 3.7% rise and link to it]]
 
 ## Methodology
 
