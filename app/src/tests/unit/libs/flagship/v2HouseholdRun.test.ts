@@ -67,7 +67,7 @@ function clientForSingleParent({ reform = true }: { reform?: boolean } = {}) {
 }
 
 describe('runV2FlagshipHousehold', () => {
-  test('given a household and a reform then it is stored once and one household report compares current law with the reform', async () => {
+  test('given a household and a reform then it is stored once and one household report compares current law with the reform, calculating the variables it is given', async () => {
     // Given
     const { client, householdClient, fetchMock } = clientForSingleParent();
 
@@ -88,6 +88,7 @@ describe('runV2FlagshipHousehold', () => {
       household_id: STORED_V2_HOUSEHOLD_ID,
       baseline: { policy_id: null },
       reform: { policy_id: V2_REFORM_POLICY_ID },
+      variables: TAB_VARIABLES,
     });
     expect(requestsFor(fetchMock, SUBMIT_CALCULATION)).toHaveLength(0);
   });

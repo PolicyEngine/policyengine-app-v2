@@ -166,6 +166,7 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       householdId: STORED_V2_HOUSEHOLD_ID,
       baselinePolicyId: null,
       reformPolicyId: V2_REFORM_POLICY_ID,
+      variables: expect.arrayContaining(['household_net_income']),
     });
     await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
     const requests = mockCalculate.mock.calls.map(

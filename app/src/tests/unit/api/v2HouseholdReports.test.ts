@@ -67,6 +67,24 @@ describe('submitV2HouseholdReport', () => {
     expect(report.run?.id).toBe(V2_HOUSEHOLD_REPORT_IDS.RUN);
   });
 
+  test('given variables then the household report asks each side for only those', async () => {
+    // Given
+    const { client, fetchMock } = routedClient(householdReportRoutes());
+
+    // When
+    await submitV2HouseholdReport(
+      { ...SINGLE_PARENT_UNDER_REFORM, variables: ['household_net_income', 'eitc'] },
+      client
+    );
+
+    // Then
+    const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
+    expect(((await request.json()) as { variables: unknown }).variables).toEqual([
+      'household_net_income',
+      'eitc',
+    ]);
+  });
+
   test('given the same policy as baseline and reform then the report is of the baseline alone', async () => {
     // Given
     const { client, fetchMock } = routedClient(householdReportRoutes({ reform: false }));
