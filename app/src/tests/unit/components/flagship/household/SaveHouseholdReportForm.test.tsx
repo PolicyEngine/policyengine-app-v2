@@ -1,8 +1,11 @@
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord, NewFlagshipReport } from '@/api/flagshipReportStore';
 import SaveHouseholdReportForm from '@/components/flagship/household/SaveHouseholdReportForm';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { V2_CODEC_YEAR } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
 /** The saved report's ID, its link with an account. */
@@ -40,15 +43,18 @@ function createdRecord(id: string) {
 }
 
 function renderForm(
-  savedReforms: { reformId?: string | null; baselineReformId?: string | null } = {}
+  savedReforms: { reformId?: string | null; baselineReformId?: string | null } = {},
+  queryClient: QueryClient = testQueryClient()
 ) {
   render(
-    <SaveHouseholdReportForm
-      countryId="us"
-      year={V2_CODEC_YEAR}
-      report={{ reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN }}
-      {...savedReforms}
-    />
+    <QueryClientProvider client={queryClient}>
+      <SaveHouseholdReportForm
+        countryId="us"
+        year={V2_CODEC_YEAR}
+        report={{ reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN }}
+        {...savedReforms}
+      />
+    </QueryClientProvider>
   );
 }
 
@@ -151,5 +157,20 @@ describe('SaveHouseholdReportForm', () => {
         baselineReformId: SAVED_BASELINE_REFORM_ID,
       })
     );
+  });
+
+  test("given a save then the session's report lists are read again, so its reform lists it at once", async () => {
+    // Given
+    const queryClient = testQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    renderForm({}, queryClient);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save report' }));
+
+    // Then
+    await screen.findByRole('link', { name: /Open the saved report/ });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: flagshipReportQueryKeys.all });
   });
 });
