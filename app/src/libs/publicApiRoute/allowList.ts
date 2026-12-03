@@ -131,6 +131,14 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Calculations of stored v2 households, polled (api/v2HouseholdCalculations.ts).
   operation('household calculation submission', ['POST'], '/v2/household-calculations'),
   operation('household calculation', ['GET'], `/v2/household-calculations/${UUID}`),
+  // Stored extra calculations of a household report's run (api/v2HouseholdRunCalculations.ts):
+  // each side's found or started, then each read until it finishes.
+  operation(
+    'household report run calculations',
+    ['POST'],
+    `/v2/reports/${UUID}/runs/${UUID}/household-calculations`
+  ),
+  operation('household report run calculation', ['GET'], `/v2/household-run-calculations/${UUID}`),
 
   // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
   // reports, create one, read one at a run. Never cached: a report's run
