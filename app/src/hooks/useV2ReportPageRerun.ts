@@ -87,6 +87,11 @@ export interface V2ReportPageRerun {
   offer: RerunOffer;
   /** The page's re-run, for its notice and ReportRerunContext. */
   reportRerun: ReportRerun;
+  /**
+   * A re-run calculates, and the reader has since opened another run by
+   * its link: the page stays on that run when the re-run succeeds.
+   */
+  openedOtherRun: boolean;
 }
 
 /** Under a budget window's re-run, between its success and the switch. */
@@ -133,14 +138,13 @@ export function useV2ReportPageRerun({
     startedAt?: number;
     automatic: boolean;
   } | null>(null);
-  // The run the page shows, and the one its link names, as of this render.
-  const shownRunNow = useRef<string | undefined>(undefined);
-  shownRunNow.current = report?.run?.id;
+  // The run the page's link names, as of this render, and as of when the
+  // page sent its re-run (or as kept with a re-run the page took up): a
+  // reader whose link changed between the two opened another run meanwhile.
   const linkRunNow = useRef(linkRunId);
   linkRunNow.current = linkRunId;
-  // The run the page showed when its re-run was sent, or when it took up
-  // one kept for the session (none for a first run).
-  const rerunFrom = useRef<string | undefined>(undefined);
+  const rerunFromLink = useRef<string | null>(null);
+  const linkMovedSinceRerun = useCallback(() => linkRunNow.current !== rerunFromLink.current, []);
   // The page has sent or taken up a re-run since it was opened: it then
   // runs nothing by itself, whatever run it shows afterwards.
   const rerunThisVisit = useRef(false);
@@ -207,7 +211,7 @@ export function useV2ReportPageRerun({
         force,
         startedAt,
         automatic,
-        from: rerunFrom.current,
+        fromLink: rerunFromLink.current,
       }),
     onRerunRefused: ({ message, force }) => keepRequestAnswer({ kind: 'failed', message, force }),
     onRerunSucceeded: (runs, reports, { force, startedAt, automatic }) => {
@@ -215,16 +219,24 @@ export function useV2ReportPageRerun({
       // The run succeeded: nothing kept from before it still describes the page.
       kept.current = undefined;
       setKeptFailure(null);
-      // The reader opened another run by its link meanwhile: the page stays
-      // on it, and the new run is saved as current, leaving the link alone.
-      const openedRun = linkRunNow.current;
-      if (openedRun && openedRun !== rerunFrom.current) {
+      // The reader opened another run by its link meanwhile (also while a
+      // window's years are read): the page stays on it, and the new run is
+      // saved as current, leaving the link alone.
+      const keepOpenedRun = () => {
+        setSwitching(null);
         if (newRunId) {
           switched.current(newRunId, { leaveLink: true });
         }
+      };
+      if (linkMovedSinceRerun()) {
+        keepOpenedRun();
         return;
       }
       const switchRuns = () => {
+        if (linkMovedSinceRerun()) {
+          keepOpenedRun();
+          return;
+        }
         setShownRuns((current) => ({ ...current, ...runs }));
         setSwitching(null);
         if (newRunId) {
@@ -296,7 +308,7 @@ export function useV2ReportPageRerun({
     }
     resumed.current = true;
     rerunThisVisit.current = true;
-    rerunFrom.current = followed.from;
+    rerunFromLink.current = followed.fromLink ?? null;
     follow(followed.runs, {
       versions: report?.current_versions,
       force: followed.force,
@@ -309,7 +321,7 @@ export function useV2ReportPageRerun({
   const sendRequest = useCallback(
     (options: { force: boolean; automatic?: boolean }) => {
       request.current = sessionKey ? sessionPageReruns.startRequest(sessionKey) : undefined;
-      rerunFrom.current = shownRunNow.current;
+      rerunFromLink.current = linkRunNow.current;
       rerunThisVisit.current = true;
       return pageRerunCall(options);
     },
@@ -400,7 +412,7 @@ export function useV2ReportPageRerun({
           force: state.force,
           startedAt: state.startedAt,
           automatic: state.automatic,
-          from: rerunFrom.current,
+          fromLink: rerunFromLink.current,
         });
       }
     } else if (state.status === 'failed') {
@@ -434,15 +446,20 @@ export function useV2ReportPageRerun({
     ) {
       return;
     }
-    sessionAutomaticReruns.markSent(sessionKey);
+    const automaticRequest = sessionAutomaticReruns.markSent(sessionKey);
     void sendRequest({ force: false, automatic: true })
       .catch(() => undefined)
-      .finally(() => sessionAutomaticReruns.markAnswered(sessionKey));
+      .finally(() => sessionAutomaticReruns.markAnswered(sessionKey, automaticRequest));
   }, [automaticRerun, outOfDate, keptKnown, sessionKey, state.status, sendRequest]);
 
   const reportRerun = useMemo<ReportRerun>(
     () => ({ state, rerun, canRerun }),
     [state, rerun, canRerun]
   );
-  return { runList, offer, reportRerun };
+  return {
+    runList,
+    offer,
+    reportRerun,
+    openedOtherRun: state.status === 'running' && linkRunId !== rerunFromLink.current,
+  };
 }

@@ -33,6 +33,11 @@ export interface V2SaveCurrentRun {
   save: (reportRunId: string, options?: { leaveLink?: boolean }) => void;
   /** The run that could not be saved, until it is; none when nothing failed. */
   failedRunId: string | null;
+  /**
+   * The run that could not be saved was to be saved leaving the link on
+   * another run the reader opened: the page doesn't show it.
+   */
+  failedLeavingLink: boolean;
   /** Saves the run that could not be saved again. */
   retry: () => void;
 }
@@ -59,7 +64,7 @@ export function useV2SaveCurrentRun({
   const { store, isAccount } = useFlagshipReportStore();
   const { pathname, search } = useAppLocation();
   const nav = useAppNavigate();
-  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  const [failedSave, setFailedSave] = useState<{ runId: string; leaveLink: boolean } | null>(null);
   // Only the newest save's outcome counts: an older one answering later
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
@@ -81,7 +86,7 @@ export function useV2SaveCurrentRun({
         return;
       }
       const saveNumber = ++latestSave.current;
-      setFailedRunId(null);
+      setFailedSave(null);
       const moveLink = () => {
         if (leaveLink) {
           return;
@@ -114,18 +119,24 @@ export function useV2SaveCurrentRun({
         })
         .catch(() => {
           if (saveNumber === latestSave.current) {
-            setFailedRunId(reportRunId);
+            setFailedSave({ runId: reportRunId, leaveLink });
           }
         });
     },
     [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
   );
 
+  // Saved again as it was first: leaving the link alone if it did then.
   const retry = useCallback(() => {
-    if (failedRunId) {
-      save(failedRunId);
+    if (failedSave) {
+      save(failedSave.runId, { leaveLink: failedSave.leaveLink });
     }
-  }, [failedRunId, save]);
+  }, [failedSave, save]);
 
-  return { save, failedRunId, retry };
+  return {
+    save,
+    failedRunId: failedSave?.runId ?? null,
+    failedLeavingLink: !!failedSave?.leaveLink,
+    retry,
+  };
 }

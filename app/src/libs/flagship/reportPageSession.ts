@@ -13,8 +13,8 @@ export type SessionPageRerun =
   /**
    * Runs still calculating that the page follows, by report ID; `automatic`
    * when the page started the re-run by itself, as its owner opened it, and
-   * `from` the run the page showed when the re-run was sent (none for a
-   * saved report's first run).
+   * `fromLink` the run the page's link named (`?run=`) when the re-run
+   * was sent, null when it named none.
    */
   | {
       kind: 'followed';
@@ -22,15 +22,16 @@ export type SessionPageRerun =
       force: boolean;
       startedAt?: number;
       automatic?: boolean;
-      from?: string;
+      fromLink?: string | null;
     }
   /** The failure the page shows over its earlier results, and how it was run. */
   | { kind: 'failed'; message: string; force: boolean };
 
 const pageRerunsByPage = new Map<string, SessionPageRerun>();
-// The saved reports whose page has re-run them by itself in this tab, and
-// whether API v2 has answered that request yet.
-const automaticRerunsSent = new Map<string, 'awaiting_answer' | 'answered'>();
+// The saved reports whose page has re-run them by itself in this tab: the
+// request, numbered across the session, and whether API v2 has answered it.
+const automaticRerunsSent = new Map<string, { request: number; answered: boolean }>();
+let automaticRequestsSent = 0;
 const listenersByPage = new Map<string, Set<(pageRerun: SessionPageRerun) => void>>();
 // The newest re-run request each page sent, numbered across the session.
 const newestRequestByPage = new Map<string, number>();
@@ -93,15 +94,24 @@ export const sessionAutomaticReruns = {
   },
   /** Sent, and API v2 hasn't answered it yet. */
   awaitingAnswer(pageReportId: string): boolean {
-    return automaticRerunsSent.get(pageReportId) === 'awaiting_answer';
+    const sent = automaticRerunsSent.get(pageReportId);
+    return !!sent && !sent.answered;
   },
-  markSent(pageReportId: string): void {
-    automaticRerunsSent.set(pageReportId, 'awaiting_answer');
+  /** Records the request about to be sent, and answers its number. */
+  markSent(pageReportId: string): number {
+    automaticRequestsSent += 1;
+    automaticRerunsSent.set(pageReportId, { request: automaticRequestsSent, answered: false });
+    return automaticRequestsSent;
   },
-  /** API v2 answered the request (its runs, or a refusal, are kept above). */
-  markAnswered(pageReportId: string): void {
-    if (automaticRerunsSent.has(pageReportId)) {
-      automaticRerunsSent.set(pageReportId, 'answered');
+  /**
+   * API v2 answered the request numbered `request` (its runs, or a refusal,
+   * are kept above). An answer to a request from before the session was
+   * forgotten, as on sign-out, leaves a newer one unanswered.
+   */
+  markAnswered(pageReportId: string, request: number): void {
+    const sent = automaticRerunsSent.get(pageReportId);
+    if (sent?.request === request) {
+      automaticRerunsSent.set(pageReportId, { request, answered: true });
     }
   },
 };

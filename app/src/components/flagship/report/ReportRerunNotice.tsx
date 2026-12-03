@@ -30,6 +30,11 @@ interface ReportRerunNoticeProps {
    * to wait for.
    */
   shownRunId?: string;
+  /**
+   * The reader opened another run while the re-run calculates: the page
+   * stays on it, so the results below won't be replaced by the new ones.
+   */
+  openedOtherRun?: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;
   /** How long a run like this one typically takes, for the progress bar. */
@@ -118,6 +123,7 @@ export default function ReportRerunNotice({
   canRerun,
   firstRun = false,
   shownRunId,
+  openedOtherRun = false,
   offer,
   rerun,
   expectedMs,
@@ -143,7 +149,9 @@ export default function ReportRerunNotice({
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
-            {`Calculating on ${versions}. ${NEW_VERSION_RELEASED} ${UNTIL_NEW_RUN_NOTE}`}
+            {openedOtherRun
+              ? `Calculating on ${versions}. ${NEW_VERSION_RELEASED}`
+              : `Calculating on ${versions}. ${NEW_VERSION_RELEASED} ${UNTIL_NEW_RUN_NOTE}`}
           </Text>
         </Stack>
       );
@@ -156,7 +164,7 @@ export default function ReportRerunNotice({
           expectedMs={expectedMs}
           startedAt={rerun.startedAt}
         />
-        {!firstRun && (
+        {!firstRun && !openedOtherRun && (
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >

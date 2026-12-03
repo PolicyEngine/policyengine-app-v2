@@ -158,7 +158,7 @@ export default function V2EconomyReportPage({
   // Until the policies are read, it offers no re-run either.
   const { missingParameters } = reportPolicies;
   const runsBlocked = missingParameters.length > 0;
-  const mayRerun = canRerun && !runsBlocked && !reportPolicies.isLoading;
+  const mayRerun = canRerun && !runsBlocked && !reportPolicies.firstAnswerPending;
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const year = report?.year ? String(report.year) : '';
@@ -257,7 +257,7 @@ export default function V2EconomyReportPage({
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
-  const { runList, offer, reportRerun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId,
     report,
@@ -412,7 +412,11 @@ export default function V2EconomyReportPage({
     // the report, and its progress shows here until it switches. A report
     // that can't be run again names the parameters that stop it instead,
     // so the page waits for its policies before offering either.
-    if (state?.status === 'error' && rerunState.status !== 'running' && !reportPolicies.isLoading) {
+    if (
+      state?.status === 'error' &&
+      rerunState.status !== 'running' &&
+      !reportPolicies.firstAnswerPending
+    ) {
       if (runsBlocked) {
         return withTitle(
           <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
@@ -665,14 +669,24 @@ export default function V2EconomyReportPage({
                         onRetry={() => void recordQuery.refetch()}
                       />
                     )}
-                    {saveCurrentRun.failedRunId && (
-                      <ErrorState
-                        compact
-                        title="Could not save these results to the report"
-                        description="They show here, but the report opens on its earlier results until they are saved."
-                        onRetry={saveCurrentRun.retry}
-                      />
-                    )}
+                    {saveCurrentRun.failedRunId &&
+                      // A re-run that ended after the reader opened another
+                      // run: its results aren't the ones shown.
+                      (saveCurrentRun.failedLeavingLink ? (
+                        <ErrorState
+                          compact
+                          title="Could not save the new results to the report"
+                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
+                          onRetry={saveCurrentRun.retry}
+                        />
+                      ) : (
+                        <ErrorState
+                          compact
+                          title="Could not save these results to the report"
+                          description="They show here, but the report opens on its earlier results until they are saved."
+                          onRetry={saveCurrentRun.retry}
+                        />
+                      ))}
                     {/* Beside the out-of-date notice, on every tab, as it says why
                         that notice offers no re-run (app v3's API v1 page shows it on
                         the overview only, with no re-run to explain). */}
@@ -689,6 +703,7 @@ export default function V2EconomyReportPage({
                       canRerun={mayRerun}
                       firstRun={firstRunShown}
                       shownRunId={shownRunId}
+                      openedOtherRun={openedOtherRun}
                       offer={offer}
                       rerun={rerunState}
                       expectedMs={getDurationForRegion(countryId, region)}
