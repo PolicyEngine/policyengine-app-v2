@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import { IconDeviceFloppy, IconLink } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { saveV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { Button, Input, Label, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useFlagshipReportStore } from '@/hooks/useFlagshipStores';
 import type { CountryId } from '@/libs/countries';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 
 /**
  * A name field and a Save button that keep a household report app v3 has
@@ -32,6 +34,7 @@ export default function SaveHouseholdReportForm({
 }) {
   const nameId = useId();
   const { store } = useFlagshipReportStore();
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
@@ -52,6 +55,8 @@ export default function SaveHouseholdReportForm({
         baselineReformId,
       });
       setSavedPath(saved.path);
+      // The report's reform lists it at once, not when its cache goes stale.
+      void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : String(error));
     } finally {
