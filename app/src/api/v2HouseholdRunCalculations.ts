@@ -41,11 +41,14 @@ export interface V2HouseholdRunSides {
   reform: V2HouseholdRunCalculationItem | null;
 }
 
-/** An extra calculation that failed: its reason, as API v2 gives it. */
+/** An extra calculation that failed: the side it calculated, and its reason, as API v2 gives it. */
 export class V2HouseholdRunCalculationFailedError extends Error {
-  constructor(message: string | null) {
+  readonly side: 'baseline' | 'reform';
+
+  constructor(side: 'baseline' | 'reform', message: string | null) {
     super(message || 'The calculation failed.');
     this.name = 'V2HouseholdRunCalculationFailedError';
+    this.side = side;
   }
 }
 
@@ -108,7 +111,10 @@ export async function calculateV2HouseholdRunSides(
   pollOptions.signal?.addEventListener('abort', stopWithCaller, { once: true });
   try {
     const started = await requestSides(request, client, stopWaiting.signal);
-    const waitFor = async (calculation: V2HouseholdRunCalculationItem) => {
+    const waitFor = async (
+      side: 'baseline' | 'reform',
+      calculation: V2HouseholdRunCalculationItem
+    ) => {
       try {
         const finished = hasFinished(calculation)
           ? calculation
@@ -121,7 +127,7 @@ export async function calculateV2HouseholdRunSides(
               signal: stopWaiting.signal,
             });
         if (finished.status !== 'succeeded' || !finished.result) {
-          throw new V2HouseholdRunCalculationFailedError(finished.error_message);
+          throw new V2HouseholdRunCalculationFailedError(side, finished.error_message);
         }
         return finished;
       } catch (error) {
@@ -130,8 +136,8 @@ export async function calculateV2HouseholdRunSides(
       }
     };
     const [baseline, reform] = await Promise.all([
-      waitFor(started.baseline),
-      started.reform ? waitFor(started.reform) : null,
+      waitFor('baseline', started.baseline),
+      started.reform ? waitFor('reform', started.reform) : null,
     ]);
     return { baseline, reform };
   } finally {
