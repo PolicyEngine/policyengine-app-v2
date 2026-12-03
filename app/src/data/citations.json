@@ -1,5 +1,85 @@
 [
   {
+    "title": "Can AI make us better policy researchers?",
+    "outlet": "Chaitanya Kumar (Substack)",
+    "date": "2026-12-02",
+    "url": "https://chaitanyakumark.substack.com/p/can-ai-make-us-better-policy-researchers",
+    "image": "chaitanya-kumar-ai-policy-researchers.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "January energy price cap forecast to rise 26% to £2,166",
+    "outlet": "Public Scope",
+    "date": "2026-11-24",
+    "url": "https://publicscope.uk/money/january-energy-price-cap-forecast-to-rise-26percent-to-pound2166/",
+    "image": "publicscope-energy-price-cap-january.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "Growth for Whom? The UK Budget and the Cost of Living",
+    "outlet": "The London Review",
+    "date": "2026-11-20",
+    "url": "https://thelondonreview.org.uk/articles/2026-11-20-growth-for-whom-the-uk-budget-and-the-cost-of-living",
+    "image": "london-review-growth-for-whom-budget.jpg",
+    "tags": ["uk", "tax"]
+  },
+  {
+    "title": "Badenoch's welfare plan would push 1.8 million people into poverty, including 850,000 children",
+    "outlet": "Verdant",
+    "date": "2026-11-11",
+    "url": "https://www.verdantthinking.org/blogs/badenochs-welfare-plan-would-push-18-million-people-into-poverty-including-850000-children",
+    "image": "verdant-badenoch-welfare-poverty.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "The Autumn Budget 2026 and disabled people",
+    "outlet": "Juniper Health",
+    "date": "2026-10-30",
+    "url": "https://juniperhealth.info/articles/budget-2026-disabled-people-and-benefits/",
+    "image": "juniper-health-budget-disabled-people.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "Scottish Budget and UK Budget directly affect Scotland's public services, taxes, and household finances",
+    "outlet": "The Democrat",
+    "date": "2026-10-28",
+    "url": "https://democratonline.net/2026/10/28/scottish-budget-and-uk-budget-directly-affect-scotlands-public-services-taxes-and-household-finances/",
+    "image": "democrat-scottish-uk-budget.jpg",
+    "tags": ["uk", "tax"]
+  },
+  {
+    "title": "Why we need a National Energy Guarantee at the budget",
+    "outlet": "New Economics Foundation",
+    "date": "2026-10-26",
+    "url": "https://neweconomics.org/2026/10/why-we-need-a-national-energy-guarantee-at-the-budget",
+    "image": "nef-national-energy-guarantee.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "What are think tanks for anyway?",
+    "outlet": "Chaitanya Kumar (Substack)",
+    "date": "2026-10-07",
+    "url": "https://chaitanyakumark.substack.com/p/what-are-think-tanks-for-anyway",
+    "image": "chaitanya-kumar-think-tanks.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
+    "title": "Tory London leaders accuse Burnham over council tax rises",
+    "outlet": "UK Fact Check",
+    "date": "2026-08-22",
+    "url": "https://www.ukfactcheck.com/article/408/tory-london-leaders-accuse-andy-burnham-of-devolving-council-tax-rises-and-blame",
+    "image": "ukfactcheck-burnham-council-tax.jpg",
+    "tags": ["uk", "tax"]
+  },
+  {
+    "title": "PolicyEngine — UK open-source tax-benefit microsimulation for policy analysis",
+    "outlet": "Evidoria",
+    "date": "2026-07-09",
+    "url": "https://evidoria.eu/practice/policyengine-uk-open-source-tax-benefit-microsimulation-for-policy-analysis/",
+    "image": "evidoria-policyengine-uk.jpg",
+    "tags": ["uk", "technical"]
+  },
+  {
     "title": "The 2026 Budget Statement: Fiscal and Distributional Effects – UKMOD Projections",
     "outlet": "Centre for Microsimulation and Policy Analysis, University of Essex",
     "date": "2026-11-12",
