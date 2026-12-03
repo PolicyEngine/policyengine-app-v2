@@ -26,7 +26,6 @@ import {
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
-  CTC_AMOUNT,
   EARLIER_RUN_ID,
   EARLIER_WINDOW_RUN_ID,
   earlierReport,
@@ -636,15 +635,6 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
         reportRunId: V2_REPORT_RUN_ID,
         title: 'Larger Child Tax Credit',
         sourceNote: null,
-        provisions: [
-          {
-            path: CTC_AMOUNT,
-            breadcrumb: 'Child Tax Credit → Base amount',
-            unit: 'currency-USD',
-            baselineValue: 2000,
-            value: 2500,
-          },
-        ],
         year: '2026',
       });
       const fetchStub = stubPublicApiFetch({

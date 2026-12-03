@@ -2,6 +2,7 @@ import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore
 import { ranAgainstReform } from '@/libs/flagship/reportComparison';
 import { readReportMeta } from '@/libs/flagship/runReport';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { Parameter } from '@/types/subIngredients/parameter';
 
 /** A parameter's dated values in one fixed form, to compare two reforms by. */
 function valueKey(
@@ -16,13 +17,16 @@ function valueKey(
 }
 
 /**
- * A report with the policy its baseline simulation ran, when the API's
- * record was read: a v1 report's policy, or for a v2 report whether its
- * baseline ran a policy at all (current law runs none).
+ * A report with what the API says it ran, when its records were read: the
+ * policy its baseline simulation ran (a v1 report's policy, or for a v2
+ * report whether its baseline ran a policy at all: current law runs
+ * none), and the parameters its reform policy sets (see
+ * savedReportReformParameters).
  */
 export type ReportWithBaseline = FlagshipReportRecord & {
   baselinePolicyId?: string;
   baselineRanReform?: boolean;
+  reformParameters?: Parameter[];
 };
 
 /**
@@ -49,7 +53,9 @@ function comparedWithSavedReform(
  * values as they are now. Null when there is none — then it runs one.
  * A report still computing is the one to open: its calculation goes on
  * on the server, so a new run would only start the wait again. Records
- * saved through the API keep no year, so the caller fills it in.
+ * saved through the API keep no year, and no record keeps the changes
+ * its reform policy made, so the caller fills in both; a report whose
+ * policy could not be read does not match.
  */
 export function latestMatchingReport(
   reform: Reform,
@@ -65,15 +71,11 @@ export function latestMatchingReport(
     if (report.year !== String(year) || comparedWithSavedReform(report, currentLawPolicyId)) {
       return false;
     }
-    const reportKey = report.provisions
-      .map((provision) =>
-        valueKey(
-          provision.path,
-          provision.intervals ?? [
-            { startDate: `${year}-01-01`, endDate: '2100-12-31', value: provision.value },
-          ]
-        )
-      )
+    if (!report.reformParameters) {
+      return false;
+    }
+    const reportKey = report.reformParameters
+      .map((parameter) => valueKey(parameter.name, parameter.values))
       .sort()
       .join('|');
     return reportKey === reformKey;

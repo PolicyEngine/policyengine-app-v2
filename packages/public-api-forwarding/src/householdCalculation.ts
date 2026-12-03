@@ -16,8 +16,23 @@ import {
   type PublicApiUnavailableReason,
 } from "./forward";
 
-/** How long the helper waits between reads of a calculation. */
+/**
+ * How long the helper waits between reads of a calculation once the first
+ * HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS have passed, and
+ * before trying again after a retried answer or a failed request.
+ */
 export const HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS = 2_000;
+/**
+ * How long the helper waits before each read during the first
+ * HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS after the
+ * submission is accepted, when a warm calculation usually finishes.
+ */
+export const HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS = 1_000;
+/**
+ * How long after the submission is accepted the helper reads every
+ * HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS.
+ */
+export const HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS = 10_000;
 /** How long after it starts the helper gives up on a calculation. */
 export const HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS = 10 * 60_000;
 /**
@@ -1185,7 +1200,8 @@ export function createHouseholdCalculator(
 
   /**
    * How long to wait before trying again after a retried answer: its
-   * Retry-After for a 429 or 503, but never less than one interval, so
+   * Retry-After for a 429 or 503, but never less than
+   * HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS (2 seconds), so
    * that a Retry-After of 0 cannot make the helper send requests back to
    * back.
    */
@@ -1294,13 +1310,20 @@ export function createHouseholdCalculator(
     const { calculationId } = submitted;
     const path = `${SUBMISSION_PATH}/${calculationId}`;
     let lastStatus: HouseholdCalculationStatus = submitted.status;
-    let lastGoodAnswerAt = now();
+    const acceptedAt = now();
+    let lastGoodAnswerAt = acceptedAt;
+    // Reads come sooner while a warm calculation is likely to finish, so its
+    // result isn't held for a whole interval.
+    const readIntervalMilliseconds = () =>
+      now() - acceptedAt < HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS
+        ? HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS
+        : HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS;
     // A calculation the submission's answer says has finished is read at
     // once, for its result or error.
     let nextWaitMilliseconds =
       submitted.status === "succeeded" || submitted.status === "failed"
         ? 0
-        : HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS;
+        : readIntervalMilliseconds();
     const outageLimitReached = () =>
       now() - lastGoodAnswerAt >=
       HOUSEHOLD_CALCULATION_OUTAGE_LIMIT_MILLISECONDS;
@@ -1324,6 +1347,7 @@ export function createHouseholdCalculator(
         await wait(waitMilliseconds, signal);
       }
       signal?.throwIfAborted();
+      // After a failed request, wait a whole interval before trying again.
       nextWaitMilliseconds = HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS;
 
       let answer: ApiV2Answer;
@@ -1369,6 +1393,7 @@ export function createHouseholdCalculator(
       if (now() >= deadline) {
         throw timedOut();
       }
+      nextWaitMilliseconds = readIntervalMilliseconds();
     }
   }
 

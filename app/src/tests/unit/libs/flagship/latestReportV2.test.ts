@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import { latestMatchingReport } from '@/libs/flagship/latestReport';
+import { latestMatchingReport, type ReportWithBaseline } from '@/libs/flagship/latestReport';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const PATH = 'gov.states.ny.tax.income.credits.ctc.amount.minimum';
@@ -14,21 +13,27 @@ const REFORM = {
   provenance: { source: 'manual' },
 } as Reform;
 
-const v2Report = (overrides: Partial<FlagshipReportRecord> = {}): FlagshipReportRecord => ({
-  id: '44444444-4444-4444-8444-444444444444',
-  countryId: 'us',
-  apiReportId: null,
-  reportId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
-  title: 'NY CTC',
-  sourceNote: null,
-  provisions: [
-    { path: PATH, breadcrumb: '', unit: null, baselineValue: 100, value: 400, intervals: VALUES },
-  ],
-  year: '2026',
-  createdAt: '2026-10-14T10:00:00Z',
-  reformId: 'rf-ny',
-  ...overrides,
-});
+/** The copy of its changes a record saved before the stores dropped it still carries. */
+const STORED_CHANGES_COPY = [
+  { path: PATH, breadcrumb: '', unit: null, baselineValue: 100, value: 400, intervals: VALUES },
+];
+
+/** A v2 report with its reform policy's parameters, as the caller read them from API v2. */
+const v2Report = (overrides: Partial<ReportWithBaseline> = {}): ReportWithBaseline =>
+  ({
+    id: '44444444-4444-4444-8444-444444444444',
+    countryId: 'us',
+    apiReportId: null,
+    reportId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    title: 'NY CTC',
+    sourceNote: null,
+    provisions: STORED_CHANGES_COPY,
+    year: '2026',
+    createdAt: '2026-10-14T10:00:00Z',
+    reformId: 'rf-ny',
+    reformParameters: [{ name: PATH, values: VALUES }],
+    ...overrides,
+  }) as ReportWithBaseline;
 
 describe('latestMatchingReport and v2 reports', () => {
   test('given a v2 report against current law then it is the reform’s report', () => {
