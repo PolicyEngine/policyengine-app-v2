@@ -248,7 +248,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
-  test("given a household report's own link naming no run then it says the report is not found", async () => {
+  test("given a household report's own link naming no run, with no run yet, then the household report page says it has not been calculated", async () => {
     // Given: a household report, with no run yet
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
@@ -260,7 +260,10 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     renderPage(V2_ECONOMY_REPORT_ID);
 
     // Then
-    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This household report has not been calculated')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
   test("given a report's own link naming no run whose runs can't be read then trying again reads them again", async () => {

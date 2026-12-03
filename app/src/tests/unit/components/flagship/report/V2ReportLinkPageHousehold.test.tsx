@@ -1,0 +1,153 @@
+import { render, screen } from '@test-utils';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
+import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+
+/**
+ * Household reports on API v2's report links: a link has the same form as
+ * an economy report's, `/{country}/report/{id}`, where the ID is a saved
+ * report's (a user-report association's) with accounts, and the report's
+ * own ID without them; the household report page shows it.
+ */
+
+const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
+const NEWEST_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+
+let mockIsAccount = true;
+const mockSharedReport = vi.fn();
+const mockNewestRun = vi.fn();
+const mockReportKind = vi.fn();
+vi.mock('@/hooks/useCurrentCountry', () => ({ useCurrentCountry: () => 'us' }));
+vi.mock('@/hooks/useFlagshipStores', () => ({
+  useFlagshipReportStore: () => ({ store: {}, isAccount: mockIsAccount, scope: 'test' }),
+  useSharedReport: (link: string | undefined) => mockSharedReport(link),
+}));
+vi.mock('@/hooks/useV2Reports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
+  useNewestV2ReportRun: (countryId: string, reportId: string | undefined) =>
+    mockNewestRun(countryId, reportId),
+  useV2ReportKind: (countryId: string, reportId: string | null | undefined) =>
+    mockReportKind(countryId, reportId),
+}));
+// The two report pages, tested on their own: stand-ins show what each opens.
+vi.mock('@/components/flagship/report/V2EconomyReportPage', () => ({
+  default: ({ reportId, runId }: { reportId: string; runId: string | null }) => (
+    <div aria-label="Economy report page">{`${reportId} · ${runId ?? 'no run'}`}</div>
+  ),
+}));
+vi.mock('@/pages/flagship/SavedHouseholdReport.page', () => ({
+  default: ({ link, runId }: { link: string; runId: string | null }) => (
+    <div aria-label="Household report page">{`${link} · ${runId ?? 'no run'}`}</div>
+  ),
+}));
+
+/** The saved report as anyone holding its link reads it, naming its report and current run. */
+function sharedReport() {
+  return {
+    data: {
+      record: {
+        id: SAVED_REPORT_ID,
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        title: 'Our family',
+        sourceNote: null,
+        provisions: [],
+        createdAt: '2026-12-03T10:00:00Z',
+      },
+      baselineReform: null,
+    },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  };
+}
+
+/** A report's kind, as its summary gives it. */
+function readKind(kind: 'economy' | 'budget_window' | 'household') {
+  return { kind, isLoading: false, notFound: false, error: null, refetch: vi.fn() };
+}
+
+function renderLink(link: string, runId: string | null = null) {
+  render(<V2ReportLinkPage link={link} runId={runId} renderV1Report={() => <div>v1</div>} />);
+}
+
+describe('V2ReportLinkPage for household reports', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockIsAccount = true;
+    mockSharedReport.mockReturnValue(sharedReport());
+    mockReportKind.mockReturnValue(readKind('household'));
+    mockNewestRun.mockReturnValue({
+      runId: NEWEST_RUN_ID,
+      kind: 'household',
+      isLoading: false,
+      notFound: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+  });
+
+  test("given a saved report's link naming a household report then the household report page opens the saved report", async () => {
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${SAVED_REPORT_ID} · no run`
+    );
+    expect(mockReportKind).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+    expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report's link naming a household report and another run then the household report page opens that run", async () => {
+    // When
+    renderLink(SAVED_REPORT_ID, NEWEST_RUN_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${SAVED_REPORT_ID} · ${NEWEST_RUN_ID}`
+    );
+  });
+
+  test("given a saved report's link naming an economy report then the economy report page opens it, as before", async () => {
+    // Given
+    mockReportKind.mockReturnValue(readKind('economy'));
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Economy report page')).toHaveTextContent(
+      `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · ${V2_HOUSEHOLD_REPORT_IDS.RUN}`
+    );
+  });
+
+  test('given a link without accounts to a household report naming no run then the household report page opens its newest run', async () => {
+    // Given
+    mockIsAccount = false;
+
+    // When
+    renderLink(V2_HOUSEHOLD_REPORT_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · ${NEWEST_RUN_ID}`
+    );
+  });
+
+  test('given a link without accounts to a household report naming a run then the household report page opens that run', async () => {
+    // Given
+    mockIsAccount = false;
+
+    // When
+    renderLink(V2_HOUSEHOLD_REPORT_IDS.REPORT, V2_HOUSEHOLD_REPORT_IDS.RUN);
+
+    // Then
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · ${V2_HOUSEHOLD_REPORT_IDS.RUN}`
+    );
+    expect(mockReportKind).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+  });
+});
