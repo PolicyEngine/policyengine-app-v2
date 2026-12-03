@@ -16,7 +16,7 @@ National Insurance is reserved to Westminster and is the same in Scotland as in 
 
 Scotland sets six income tax bands for earnings and pensions; savings and dividend income are taxed on the UK schedule. The rest of the UK has three bands. Both share the £12,570 personal allowance, which is frozen to 2030-31 and withdrawn by £1 for every £2 of income above £100,000.
 
-The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, and our baseline holds them there in 2027-28. The SNP's 2026 manifesto pledged no new bands and no higher rates in this parliament, and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
+The Scottish Budget 2026-27 froze the higher, advanced and top rate thresholds at £43,662, £75,000 and £125,140 to 2028-29, and our baseline holds them there in 2027-28. The SNP's 2026 manifesto pledged not to increase "the number of bands or rates", and it does not mention thresholds ([Fraser of Allander Institute, 17 April 2026](https://fraserofallander.org/2026-scottish-manifesto-analysis-scottish-national-party/)). Ahead of the statement, the open question was the starter and basic thresholds, whose band tops rose by 7.4% in 2026-27.
 
 **Table 1: Income tax bands on earnings in Scotland and the rest of the UK, 2026-27 and 2027-28**
 
@@ -126,7 +126,7 @@ Table 4 shows what a cash freeze of the starter and basic thresholds would mean 
 | £100,000 | £30,724.89 | £30,732.05 | £7.16 | +£3,300 |
 | £150,000 | £59,627.20 | £59,634.35 | £7.16 | +£5,931 |
 
-A freeze moves £135.67 of income from the 19% starter band into the 20% basic band, and £579.91 from the basic band into the 21% intermediate band, so no single taxpayer pays more than £7.16 a year extra. A taxpayer earning up to £16,537 pays nothing extra. Across all Scottish taxpayers, a freeze against thresholds raised with inflation would [[FILL: yield of the freeze in 2027-28, from a dashboard run of the frozen thresholds against the baseline, or delete if not run]].
+A freeze moves £135.67 of income from the 19% starter band into the 20% basic band, and £579.91 from the basic band into the 21% intermediate band, so no single taxpayer pays more than £7.16 a year extra. A taxpayer earning up to £16,537 pays nothing extra. Across all Scottish taxpayers, a freeze against thresholds raised with inflation would [[FILL: data: starter_basic_thresholds_frozen.2027.value_bn; our dashboard's static yield of the freeze in 2027-28, filled only if the statement freezes the starter and basic thresholds, else delete the sentence]].
 
 ## Revenue and distribution
 
@@ -173,8 +173,8 @@ Before the statement, the Fraser of Allander Institute published illustrative es
 
 - **Current policy.** The Institute put the 2027-28 income tax net position, Scottish income tax revenue less the block grant adjustment, at about £903 million: the Scottish Fiscal Commission's January revenue forecast of £22.8 billion against the OBR's October forecast of the block grant adjustment, £21.9 billion. It said the figure was likely to change with the Commission's new forecasts on 3 December.
 - **UK rates and thresholds.** Adopting the rest-of-UK rates and thresholds would reduce revenue by about £1.1 billion in 2027-28, leaving it about £210 million below the block grant adjustment. On the Institute's estimate, the switch would lower income tax above about £33,500 and raise it slightly below that.
-- **Starter rate at 20%.** Raising the starter rate from 19% to 20% would raise about £107 million, with each taxpayer above the personal allowance paying up to £40 a year more on 2026-27 thresholds.
-- **Higher rate threshold at £48,000.** Raising the higher rate threshold to £48,000 would cost about £670 million in revenue and leave a net position of about £232 million.
+- **Starter rate at 20%.** Raising the starter rate from 19% to 20% would raise about £107 million, with each taxpayer above the personal allowance paying up to £40 a year more on 2026-27 thresholds. [[FILL: data: starter_rate_20.2027.value_bn; our dashboard's static yield of a 20% starter rate in 2027-28, filled only if the statement includes it, else delete]]
+- **Higher rate threshold at £48,000.** Raising the higher rate threshold to £48,000 would cost about £670 million in revenue and leave a net position of about £232 million. [[FILL: data: higher_threshold_48k.2027.value_bn; our dashboard's static cost of a £48,000 higher rate threshold in 2027-28, filled only if the statement includes it, else delete]]
 
 These net positions exclude the UK's rise in property income rates and the higher finance cost relief that comes with it, which the Institute estimates would reduce the net position by about a further £69 million.
 
@@ -182,7 +182,7 @@ These net positions exclude the UK's rise in property income rates and the highe
 
 Parties and commentators framed the threshold decision in different ways:
 
-- The Scottish Conservatives said they had asked for the higher rate to fall from 42p to 40p and for the higher and advanced thresholds to rise with inflation, and that talks with the Government had failed ([Highland Times, 30 November 2026](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). They put the extra income tax paid in Scotland at £1.8 billion against UK rates and thresholds.
+- The Scottish Conservatives said they had asked for the higher rate to fall from 42p to 40p and for the higher and advanced thresholds to rise with inflation, and that talks with the Government had failed ([Highland Times, 30 November 2026](https://thehighlandtimes.com/findlay-demands-tax-cuts-and-welfare-reform-ahead-of-scottish-budget/)). They put the extra income tax paid in Scotland in 2026-27 at £1.8 billion against UK rates and thresholds.
 - Reform UK MSP Angela Ross criticised threshold freezes, and the IFS's David Phillips was reported as saying the SNP's manifesto wording leaves room to freeze or lower the higher or advanced threshold ([Scottish Daily Express, 2 December 2026](https://www.scottishdailyexpress.co.uk/news/politics/former-cbi-scotland-boss-says-37937307)).
 - IPPR Scotland proposed raising the starter, basic and intermediate rates by 2p, which it estimated would raise about £1.2 billion ([Daily Business, 24 November 2026](https://dailybusinessgroup.co.uk/2026/11/gilruth-urged-to-raise-tax-thresholds-on-lower-earners/)).
 - The Fraser of Allander Institute reported a £720 million negative income tax reconciliation for the Scottish budget, against a resource borrowing limit of about £670 million ([27 November 2026](https://fraserofallander.org/scotlands-budget-report-2027-28/)).
