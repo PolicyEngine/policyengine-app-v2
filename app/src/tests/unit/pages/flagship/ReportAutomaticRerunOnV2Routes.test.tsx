@@ -7,6 +7,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
+import { v2PolicyKey } from '@/libs/queryKeys';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
   jsonResponse,
@@ -473,6 +474,68 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       expect(screen.queryByText(/until the new one finishes/)).not.toBeInTheDocument();
     });
 
+    test('given the new run could not be saved and the owner then opens an earlier run then the page says the new results were not saved, and Try again leaves that run', async () => {
+      // Given: the re-run succeeds at once, and its first save is refused
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport, [EARLIER_RUN_ID]: earlierReport },
+          rerun: succeededNewReport,
+          failFirstUpdate: true,
+        }),
+      });
+      const page = renderPage();
+      await screen.findByText('Could not save these results to the report');
+
+      // When
+      page.openAt(`?run=${EARLIER_RUN_ID}`);
+      await screen.findByRole('link', { name: 'View the current results' });
+
+      // Then
+      const failure = await screen.findByRole('alert');
+      expect(failure).toHaveTextContent('Could not save the new results to the report');
+
+      // When
+      await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toHaveLength(2)
+      );
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(page.navigation.replace).not.toHaveBeenCalled();
+    });
+
+    test('given the page opened again at an up-to-date run before API v2 answers the re-run then it says nothing is out of date', async () => {
+      // Given
+      const rerunAnswer = holdAnswer();
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: async () => {
+            await rerunAnswer.released;
+            return pendingNewReport();
+          },
+        }),
+      });
+      const first = renderPage();
+      await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([AUTOMATIC_RERUN]));
+
+      // When: the owner opens a run on the current versions
+      first.unmount();
+      renderPage({ queryClient: first.queryClient, search: `?run=${NEW_RUN_ID}` });
+
+      // Then
+      expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+      await waitForTheDecision(fetchStub, ROW_ID);
+      expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
+      rerunAnswer.release();
+    });
+
     test('given a budget window whose current run is out of date then the page re-runs the whole window, then shows and saves its new run', async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
@@ -687,6 +750,40 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
       expect(await within(notice).findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
       await waitForTheDecision(fetchStub, ROW_ID);
+      expect(await rerunRequests(fetchStub)).toEqual([]);
+    });
+
+    test('given a policy read that failed being read again then the Re-run button stays while it is', async () => {
+      // Given: the policy's first read fails; its second is held, then fails too
+      const secondRead = holdAnswer();
+      let policyReads = 0;
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        [`/v2/policies/${V2_REFORM_POLICY_ID}`]: async () => {
+          policyReads += 1;
+          if (policyReads > 1) {
+            await secondRead.released;
+          }
+          return jsonResponse(v2ErrorBody('The policy could not be read.'), 503);
+        },
+        ...reportRoutes({ currentRead: outOfDateReport, rerun: pendingNewReport }),
+      });
+      const { queryClient } = renderPage();
+      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      await within(notice).findByRole('button', { name: RERUN_BUTTON });
+
+      // When: the policy is read again, as when the tab gets the focus back
+      void queryClient.refetchQueries({ queryKey: v2PolicyKey('us', V2_REFORM_POLICY_ID) });
+      await waitFor(() => expect(policyReads).toBe(2));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Then
+      expect(
+        within(screen.getByRole('region', { name: OUT_OF_DATE })).getByRole('button', {
+          name: RERUN_BUTTON,
+        })
+      ).toBeInTheDocument();
+      secondRead.release();
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 
