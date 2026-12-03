@@ -2604,6 +2604,8 @@ export interface components {
       run: components['schemas']['ReportRunItem'] | null;
       result: components['schemas']['HouseholdReportResultItem'] | null;
       failure: components['schemas']['HouseholdReportFailureItem'] | null;
+      /** @description What each side of the run read calculated; null for a report with no run. */
+      calculated_variables?: components['schemas']['HouseholdReportCalculatedVariables'] | null;
     };
     /**
      * HouseholdReportResultItem
@@ -6328,6 +6330,16 @@ export interface components {
       /** Message */
       message?: null;
       result: components['schemas']['HouseholdRunCalculationDetailResult'];
+    };
+    /**
+     * HouseholdReportCalculatedVariables
+     * @description The variables each side of a household report's run calculated; a side's null means every variable. Added to the app's copy by hand from D2 · 3c's design until its document exists.
+     */
+    HouseholdReportCalculatedVariables: {
+      /** Baseline */
+      baseline: string[] | null;
+      /** Reform */
+      reform: string[] | null;
     };
   };
   responses: never;

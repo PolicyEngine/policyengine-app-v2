@@ -14440,6 +14440,17 @@
                 "type": "null"
               }
             ]
+          },
+          "calculated_variables": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HouseholdReportCalculatedVariables"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each side of the run read calculated; null for a report with no run."
           }
         },
         "additionalProperties": false,
@@ -23113,6 +23124,46 @@
         ],
         "title": "HouseholdRunCalculationResponse",
         "description": "Success response holding one extra calculation."
+      },
+      "HouseholdReportCalculatedVariables": {
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "reform": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reform"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "reform"
+        ],
+        "title": "HouseholdReportCalculatedVariables",
+        "description": "The variables each side of a household report's run calculated; a side's null means every variable. Added to the app's copy by hand from D2 · 3c's design until its document exists."
       }
     },
     "securitySchemes": {
