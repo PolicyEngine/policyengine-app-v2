@@ -26,6 +26,9 @@ import {
   householdReportResponse,
   householdReportRoutes,
   READ_HOUSEHOLD_REPORT,
+  REQUEST_RUN_CALCULATIONS,
+  runCalculationItem,
+  runCalculationPairResponse,
   SUBMIT_REPORT,
   V2_HOUSEHOLD_REPORT_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
@@ -157,6 +160,38 @@ describe('runV2FlagshipHousehold', () => {
       runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
     });
     expect(readsWhenCreated).toEqual([0]);
+  });
+
+  test('given a joined run that calculated fewer variables than the tab reads then the missing ones are calculated for it', async () => {
+    // Given: the run someone else started calculated net income only
+    const joined = {
+      ...householdReportItem(),
+      calculated_variables: {
+        baseline: ['household_net_income'],
+        reform: ['household_net_income'],
+      },
+    };
+    const { client, householdClient, fetchMock } = routedClient({
+      [STORE]: storedSingleParentAnswer,
+      [SUBMIT_REPORT]: () => householdReportResponse(joined, 201),
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(joined),
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        runCalculationPairResponse(runCalculationItem('baseline'), runCalculationItem('reform')),
+    });
+
+    // When
+    await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+    });
+
+    // Then
+    const [request] = requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS);
+    expect(await request.json()).toEqual({
+      variables: TAB_VARIABLES.filter((name) => name !== 'household_net_income'),
+      axes: null,
+    });
   });
 
   test('given the payload the household is sent as then the household is stored as sent', async () => {

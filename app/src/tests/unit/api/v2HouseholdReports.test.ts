@@ -3,6 +3,7 @@
 // Node's own AbortController, not from jsdom's.
 import { describe, expect, test } from 'vitest';
 import {
+  completeV2HouseholdReport,
   fetchV2HouseholdReport,
   submitV2HouseholdReport,
   V2HouseholdReportFailedError,
@@ -25,6 +26,9 @@ import {
   householdReportResponse,
   householdReportRoutes,
   READ_HOUSEHOLD_REPORT,
+  REQUEST_RUN_CALCULATIONS,
+  runCalculationItem,
+  runCalculationPairResponse,
   SUBMIT_REPORT,
   V2_HOUSEHOLD_REPORT_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
@@ -277,5 +281,94 @@ describe('householdRunFromV2Report', () => {
     // Then
     expect(run.reform).toEqual(run.baseline);
     expect(run.netIncome.change).toBe(0);
+  });
+});
+
+describe('completeV2HouseholdReport', () => {
+  /** A side's calculated household without the EITC, as a run that was not asked for it holds it. */
+  function withoutEitc(output: ReturnType<typeof householdReportItem>['result']) {
+    const household = structuredClone(output!.baseline.household) as {
+      tax_units: Record<string, Record<string, unknown>>;
+    };
+    delete household.tax_units['tax_unit-1'].eitc;
+    return household as never;
+  }
+
+  /** The single parent's report whose run calculated net income only. */
+  function reportWithoutEitc() {
+    const item = householdReportItem();
+    return {
+      ...item,
+      calculated_variables: {
+        baseline: ['household_net_income'],
+        reform: ['household_net_income'],
+      },
+      result: {
+        baseline: { ...item.result!.baseline, household: withoutEitc(item.result) },
+        reform: { ...item.result!.reform!, household: withoutEitc(item.result) },
+      },
+    };
+  }
+
+  test("given a run that calculated fewer variables than the page reads then the rest are calculated for it, with no axes, and filled into each side's household", async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        runCalculationPairResponse(
+          runCalculationItem('baseline', 'succeeded', { variables: ['eitc'] }),
+          runCalculationItem('reform', 'succeeded', { variables: ['eitc'] })
+        ),
+    });
+
+    // When
+    const completed = await completeV2HouseholdReport(
+      reportWithoutEitc(),
+      ['household_net_income', 'eitc'],
+      { client, wait: noWait }
+    );
+
+    // Then
+    const [request] = requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS);
+    expect(await request.json()).toEqual({ variables: ['eitc'], axes: null });
+    const taxUnit = (side: 'baseline' | 'reform') =>
+      (completed.result![side]!.household as { tax_units: Record<string, unknown> }).tax_units[
+        'tax_unit-1'
+      ];
+    expect(taxUnit('baseline')).toEqual(expect.objectContaining({ eitc: { 2026: 4000 } }));
+    expect(taxUnit('reform')).toEqual(expect.objectContaining({ eitc: { 2026: 5500 } }));
+  });
+
+  test('given a run that calculated every variable then nothing more is calculated', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({});
+    const report = { ...householdReportItem(), calculated_variables: null };
+
+    // When
+    const completed = await completeV2HouseholdReport(report, ['household_net_income', 'eitc'], {
+      client,
+      wait: noWait,
+    });
+
+    // Then
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(completed).toEqual(report);
+  });
+
+  test('given a run that calculated every variable the page reads then nothing more is calculated', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({});
+    const report = {
+      ...householdReportItem(),
+      calculated_variables: {
+        baseline: ['household_net_income', 'eitc'],
+        reform: ['household_net_income', 'eitc'],
+      },
+    };
+
+    // When
+    await completeV2HouseholdReport(report, ['eitc'], { client, wait: noWait });
+
+    // Then
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

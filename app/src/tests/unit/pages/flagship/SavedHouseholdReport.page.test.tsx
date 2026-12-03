@@ -39,6 +39,7 @@ const OTHER_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
 let mockIsAccount = true;
 const mockSharedReport = vi.fn();
 const mockWaitForReport = vi.fn();
+const mockCompleteReport = vi.fn();
 const mockFetchNewestRun = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 vi.mock('@/hooks/useFlagshipStores', () => ({
@@ -49,6 +50,7 @@ vi.mock('@/hooks/useFlagshipStores', () => ({
 vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
   waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
+  completeV2HouseholdReport: (...args: unknown[]) => mockCompleteReport(...args),
 }));
 vi.mock('@/api/v2Reports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Reports')>()),
@@ -118,6 +120,7 @@ describe('SavedHouseholdReportPage', () => {
     mockIsAccount = true;
     mockSharedReport.mockReturnValue(sharedReport());
     mockWaitForReport.mockResolvedValue(householdReportItem());
+    mockCompleteReport.mockImplementation(async (report: unknown) => report);
     mockFetchNewestRun.mockResolvedValue({ kind: 'household', runId: OTHER_RUN_ID });
     mockFetchStoredHousehold.mockResolvedValue(
       storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
@@ -291,6 +294,19 @@ describe('SavedHouseholdReportPage', () => {
     // Then
     expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
       `${TEST_CURRENT_LAW_ID} · ${householdReportItem().reform_simulation?.policy_id}`
+    );
+  });
+
+  test('given a saved report then the run read is completed with any variables the page reads that it lacks', async () => {
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    await screen.findByRole('region', { name: 'Household impact' });
+    expect(mockCompleteReport).toHaveBeenCalledWith(
+      householdReportItem(),
+      expect.any(Array),
+      expect.anything()
     );
   });
 });

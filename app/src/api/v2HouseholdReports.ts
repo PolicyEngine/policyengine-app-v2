@@ -243,3 +243,12 @@ export async function saveV2HouseholdReport(
   });
   return { record, path: reportPath(countryId, record) };
 }
+
+/** Placeholder until the change that completes a run's missing variables: returns the report as it is. */
+export async function completeV2HouseholdReport(
+  report: V2HouseholdReportItem,
+  _variables: readonly string[],
+  _options: CalculateV2HouseholdOptions = {}
+): Promise<V2HouseholdReportItem> {
+  return report;
+}
