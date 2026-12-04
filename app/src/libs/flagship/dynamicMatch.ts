@@ -56,10 +56,10 @@ export function findMatchingSavedDynamic(
 /**
  * The values a dynamic holds for dynamic parameters set in a draft or a
  * report, keeping only those that differ from current law. Each keeps its
- * own dates (a saved dynamic's or a report's); a value set in the side
- * sheet has none and holds from 1 January of the run's first year, as
- * Build's edit to a reform's value does, so a run in an earlier year
- * reads it.
+ * own dates (a saved dynamic's, a report's, or those an edit in Build's
+ * panel or the Adjust panel writes); a value with none holds from
+ * 1 January of the run's first year, as Build's edit to a reform's value
+ * does, so a run in an earlier year reads it.
  */
 export function dynamicValues(
   dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,

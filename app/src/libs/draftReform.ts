@@ -62,9 +62,10 @@ export interface DraftPopulation {
 
 /**
  * The saved dynamic a draft's dynamics came from, or were last saved as
- * (`id`), and the name typed for them in the "Model assumptions" side
- * sheet. Saving the dynamics changes that saved dynamic; with no `id` they
- * are saved as a new one, under `label` ("Untitled dynamic" when empty).
+ * (`id`), and the name typed for them in the model assumptions panel's
+ * header (or the Adjust panel's name box). Saving the dynamics changes that
+ * saved dynamic; with no `id` they are saved as a new one, under `label`
+ * ("Untitled dynamic" when empty).
  */
 export interface DraftSavedDynamic {
   id?: string;
@@ -98,7 +99,7 @@ export interface DraftReform {
    * The dynamic parameters set for the run (model assumptions such as
    * labour supply elasticities), kept apart from the reform's changes: a
    * saved reform holds only its policy. Set only on the API v2 routes,
-   * where the model-assumptions control edits them; none when unset.
+   * where Build's model assumptions panel edits them; none when unset.
    */
   dynamics?: DraftProvision[];
   /** The saved dynamic the dynamics came from or were saved as, and their name. */
