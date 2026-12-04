@@ -10,6 +10,7 @@ import {
   setDraftBaseline,
   setDraftDynamicValue,
   setDraftSavedDynamic,
+  setDraftYear,
   startDraftReform,
   useDraftReform,
 } from '@/libs/draftReform';
@@ -221,6 +222,30 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBe(V2_DYNAMIC_ID);
     // Trying again after a failed run saves to it rather than another.
     expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new');
+  });
+
+  test("given a draft for an earlier year then Save and run saves the dynamics' values from 1 January of that year", async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftYear(2025);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2025 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith({
+      countryId: 'us',
+      label: null,
+      parameters: [
+        {
+          name: US_INCOME_ELASTICITY,
+          values: [{ startDate: '2025-01-01', endDate: FOREVER, value: -0.1 }],
+        },
+      ],
+    });
   });
 
   test('given a name for the dynamics then Save and run saves them under it', async () => {

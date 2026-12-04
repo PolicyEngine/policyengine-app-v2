@@ -137,7 +137,7 @@ describe('dynamicValues', () => {
         : currentLaw(path);
 
     // When
-    const values = dynamicValues(dynamics, withCapitalGains);
+    const values = dynamicValues(dynamics, withCapitalGains, CURRENT_YEAR);
 
     // Then
     expect(values).toEqual([
@@ -148,6 +148,22 @@ describe('dynamicValues', () => {
       {
         name: US_SUBSTITUTION_ELASTICITY,
         values: [{ startDate: '2027-01-01', endDate: '2030-12-31', value: 0.3 }],
+      },
+    ]);
+  });
+
+  it("given a run in an earlier year then a value set alone holds from 1 January of the run's year", () => {
+    // Given
+    const dynamics = [{ path: US_INCOME_ELASTICITY, value: -0.1 }];
+
+    // When
+    const values = dynamicValues(dynamics, currentLaw, 2024);
+
+    // Then
+    expect(values).toEqual([
+      {
+        name: US_INCOME_ELASTICITY,
+        values: [{ startDate: '2024-01-01', endDate: FOREVER, value: -0.1 }],
       },
     ]);
   });

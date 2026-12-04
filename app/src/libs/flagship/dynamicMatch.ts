@@ -63,7 +63,9 @@ export function findMatchingSavedDynamic(
  */
 export function dynamicValues(
   dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,
-  currentLaw: CurrentLawLookup | undefined
+  currentLaw: CurrentLawLookup | undefined,
+  // Not used yet.
+  _fromYear?: number | string
 ): Parameter[] {
   return adjustingParameters(
     dynamics.map((dynamic) => ({ name: dynamic.path, values: provisionIntervals(dynamic) })),

@@ -176,9 +176,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: /recompute/i }));
 
     // Then
-    expect(
-      await screen.findByText('Could not start the recompute. Try again.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
   });
 

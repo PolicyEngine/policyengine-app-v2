@@ -701,6 +701,30 @@ describe("runFlagshipReport on the v2 routes, with the run's dynamics", () => {
     });
   });
 
+  test("given dynamics for a run in an earlier year then the dynamic holds their values from 1 January of the run's year", async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      year: 2025,
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      v2: dynamicsContext(),
+    });
+
+    // Then
+    const dynamicBodies = await bodiesTo(fetchStub, '/v2/dynamics');
+    expect(dynamicBodies).toHaveLength(1);
+    expect(dynamicBodies[0].parameter_values).toEqual([
+      expect.objectContaining({
+        parameter_id: US_INCOME_ELASTICITY_ID,
+        value: -0.1,
+        start_date: expect.stringMatching(/^2025-01-01/),
+      }),
+    ]);
+  });
+
   test('given dynamics all at current law then no dynamic is made and the report names none', async () => {
     // Given
     const fetchStub = stubDynamicRunRoutes();

@@ -181,6 +181,26 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     expect(getDraftReform()?.provisions.length).toBeGreaterThan(0);
   });
 
+  test('given a report whose run failed and whose dynamic cannot be read then the page says so beside the failure', async () => {
+    // Given
+    stubReportRoutes({
+      report: reportWithDynamic({
+        status: 'failed',
+        result: null,
+        run: v2EconomyRun({ status: 'failed', error_message: 'The simulation ran out of memory' }),
+      }),
+      dynamic: () => jsonResponse(v2ErrorBody('Service unavailable'), 503),
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    expect(await screen.findByText(/The simulation ran out of memory/)).toBeInTheDocument();
+    expect(await screen.findByText("Could not load the report's dynamics")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit the reform' })).toBeNull();
+  });
+
   test('given a report that ran with no dynamic then no dynamic is read', async () => {
     // Given
     const fetchStub = stubReportRoutes({ report: v2EconomyReport() });
