@@ -159,7 +159,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
   test('given a draft then the bar offers the Model assumptions control beside the comparison', () => {
     renderRunBar();
 
-    expect(screen.getByRole('button', { name: 'Model assumptions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Model assumptions: Default' })).toBeInTheDocument();
   });
 
   test('given dynamics set then Save and run passes them to the run apart from the reform', async () => {

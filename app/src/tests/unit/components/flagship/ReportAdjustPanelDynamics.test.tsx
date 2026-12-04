@@ -125,7 +125,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
-    expect(screen.getByRole('button', { name: 'Model assumptions (1 set)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Model assumptions: 1 changed' })
+    ).toBeInTheDocument();
   });
 
   test('given dynamics with no saved dynamic holding their values then a recompute saves them and runs with that dynamic', async () => {
@@ -184,7 +186,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // Given
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
     const user = await renderPanel([CTC_PROVISION]);
-    await user.click(screen.getByRole('button', { name: 'Model assumptions' }));
+    await user.click(screen.getByRole('button', { name: 'Model assumptions: Default' }));
     const sheet = await screen.findByRole('dialog', { name: 'Model assumptions' });
     const list = await within(sheet).findByRole('list', { name: 'Saved dynamics' });
     await user.click(within(list).getByRole('button', { name: 'Short-run elasticities' }));
@@ -210,13 +212,15 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
 
     // Then
     expect(screen.queryByLabelText(`New value for ${US_INCOME_ELASTICITY_NAME}`)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Model assumptions (1 set)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Model assumptions: 1 changed' })
+    ).toBeInTheDocument();
   });
 
   test('given a dynamic parameter set in the panel then a recompute passes it to the run apart from the reform', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION]);
-    await user.click(screen.getByRole('button', { name: 'Model assumptions' }));
+    await user.click(screen.getByRole('button', { name: 'Model assumptions: Default' }));
     const sheet = await screen.findByRole('dialog', { name: 'Model assumptions' });
     await user.type(
       within(sheet).getByRole('textbox', { name: 'Search model assumptions' }),

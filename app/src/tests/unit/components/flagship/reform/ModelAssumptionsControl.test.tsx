@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ModelAssumptionsControl from '@/components/flagship/reform/ModelAssumptionsControl';
+import { colors } from '@/designTokens';
 import type { DraftProvision } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -68,10 +69,43 @@ describe('ModelAssumptionsControl', () => {
     vi.unstubAllGlobals();
   });
 
+  test('given no dynamics set then the button reads Default under its Model assumptions label', () => {
+    renderControl();
+
+    const button = screen.getByRole('button', { name: 'Model assumptions: Default' });
+    expect(within(button).getByText('Model assumptions')).toHaveStyle({
+      color: colors.text.tertiary,
+    });
+    expect(within(button).getByText('Default')).toBeInTheDocument();
+  });
+
   test('given dynamics set then the button counts them', () => {
     renderControl([INCOME_ELASTICITY_SET]);
 
-    expect(screen.getByRole('button', { name: 'Model assumptions (1 set)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Model assumptions: 1 changed' })
+    ).toBeInTheDocument();
+  });
+
+  test("given the control then its button is boxed like the run's other settings, its icon in the label's gray", () => {
+    renderControl();
+
+    const button = screen.getByRole('button', { name: /^Model assumptions/ });
+    expect(button).toHaveClass('tw:h-11', 'tw:bg-white', 'tw:border-input', 'tw:shadow-xs');
+    const [icon] = button.getElementsByTagName('svg');
+    expect(icon.parentElement).toHaveStyle({ color: colors.text.tertiary });
+  });
+
+  test('given the side sheet opened then it sets its width on wider screens', async () => {
+    // Given
+    renderControl();
+
+    // When
+    const { sheet } = await openControl();
+
+    // Then: a named size such as max-w-md reads the app's spacing scale (12px), not a width.
+    expect(sheet).toHaveClass('tw:sm:max-w-[28rem]');
+    expect(sheet.className).not.toMatch(/tw:sm:max-w-(xs|sm|md|lg|xl)(\s|$)/);
   });
 
   test('given dynamics set then the sheet lists each by its name below the top folder, with its value', async () => {

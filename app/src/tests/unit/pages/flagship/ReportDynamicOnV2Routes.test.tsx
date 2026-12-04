@@ -134,7 +134,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     expect(
-      await screen.findByRole('button', { name: 'Model assumptions (1 set)' })
+      await screen.findByRole('button', { name: 'Model assumptions: 1 changed' })
     ).toBeInTheDocument();
     expect(requestsTo(fetchStub, DYNAMIC_PATH).length).toBeGreaterThan(0);
   });
@@ -212,7 +212,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     expect(
-      within(document.body).getByRole('button', { name: 'Model assumptions' })
+      within(document.body).getByRole('button', { name: 'Model assumptions: Default' })
     ).toBeInTheDocument();
     expect(requestsTo(fetchStub, DYNAMIC_PATH)).toEqual([]);
   });
