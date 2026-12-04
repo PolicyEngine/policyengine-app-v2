@@ -49,6 +49,12 @@ const SECTIONS = [
   { id: 'validation', label: 'Validation' },
 ];
 
+/**
+ * The tab listing a report's runs, after the other sections, on a report
+ * given its run history (an API v2 report with more than one run).
+ */
+export const RUN_HISTORY_SECTION = { id: 'runs', label: 'Run history' };
+
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
 const UK_DISTRICTS_HEADING = 'Constituencies and local authorities';
@@ -187,7 +193,11 @@ export interface ReportViewProps {
   overviewFooter?: ReactNode;
   /** Under the cover's heading and population, e.g. the versions of the model that ran. */
   coverDetails?: ReactNode;
-  /** Not built yet: the report's runs, for a "Run history" tab. */
+  /**
+   * The report's runs (ReportRunHistory), in a "Run history" tab after the
+   * other sections. Without it the report has no such tab, and an address
+   * naming it opens the Overview.
+   */
   runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
@@ -241,6 +251,7 @@ export default function ReportView({
   coverYear,
   overviewFooter,
   coverDetails,
+  runHistory,
   notice,
   calibration,
   calibrationPin,
@@ -264,11 +275,13 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
-  const sections = SECTIONS.filter(
-    (section) => section.id !== 'districts' || showDistrictsSection
-  ).map((section) =>
-    isUK && section.id === 'districts' ? { ...section, label: UK_DISTRICTS_TAB_LABEL } : section
-  );
+  const sections = [
+    ...SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
+      (section) =>
+        isUK && section.id === 'districts' ? { ...section, label: UK_DISTRICTS_TAB_LABEL } : section
+    ),
+    ...(runHistory ? [RUN_HISTORY_SECTION] : []),
+  ];
   // The open section is in the URL, so Back and Forward move between the
   // sections opened. One this report doesn't have opens the Overview.
   const { activeTab, openTab } = useReportTabHistory(sections.map((section) => section.id));
@@ -686,6 +699,17 @@ export default function ReportView({
                     />
                   </Stack>
                 )}
+                {runHistory &&
+                  tabPanel(
+                    RUN_HISTORY_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <SectionHeading
+                        id={RUN_HISTORY_SECTION.id}
+                        title={RUN_HISTORY_SECTION.label}
+                      />
+                      {runHistory}
+                    </Stack>
+                  )}
               </Tabs>
             )}
           </Stack>
