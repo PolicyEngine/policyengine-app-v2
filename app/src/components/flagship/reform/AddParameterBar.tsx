@@ -83,12 +83,14 @@ export default function AddParameterBar({
   );
 
   const phone = useMediaQuery(PHONE_QUERY);
+  // The assumptions panel's table can be empty: its bar asks for another once it has one.
+  const another = assumptions ? inTable && draftPaths.size > 0 : inTable;
   const placeholder = assumptions
     ? phone
-      ? inTable
+      ? another
         ? PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER
         : PHONE_ASSUMPTION_PLACEHOLDER
-      : (inTable ? ANOTHER_ASSUMPTION_PLACEHOLDERS : ASSUMPTION_PLACEHOLDERS)[countryId]
+      : (another ? ANOTHER_ASSUMPTION_PLACEHOLDERS : ASSUMPTION_PLACEHOLDERS)[countryId]
     : phone
       ? inTable
         ? PHONE_ANOTHER_PLACEHOLDER

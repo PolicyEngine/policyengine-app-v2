@@ -100,6 +100,7 @@ function fitsGrid(provision: DraftProvision | undefined): boolean {
 export default function ProvisionDetails({ draft, path, group, focusPath }: ProvisionDetailsProps) {
   // The reform's changes, or the run's model assumptions: the editor around the row says which.
   const editor = useDraftListEditor();
+  const assumption = editor.noun === 'assumption';
   const { parameters } = editor;
   const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
@@ -626,6 +627,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             </div>
           ) : (
             <ValueGrid
+              valueLabel={assumption ? 'Your assumption' : undefined}
               members={members}
               years={years}
               openEnded
@@ -760,7 +762,11 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               param={{ ...focusedParam, label: chartLabel }}
               baseValues={baseValues}
               reformValues={focusedIntervals.length > 0 ? reformValues : undefined}
-              reformLabel={draft.label || 'Your reform'}
+              reformLabel={
+                assumption
+                  ? draft.savedDynamic?.label || 'Your assumption'
+                  : draft.label || 'Your reform'
+              }
             />
           )}
         </section>

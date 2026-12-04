@@ -42,6 +42,8 @@ interface ValueGridProps {
   inline?: boolean;
   /** Set by the many-members wrapper: its members come named, sorted and filtered. */
   prepared?: boolean;
+  /** What a lone parameter's edited value is called: the reform's, or a model assumption's. */
+  valueLabel?: string;
 }
 
 /** Past this many members, one year's values lay out as a filterable grid, not a table. */
@@ -267,6 +269,7 @@ export default function ValueGrid({
   showYearHeadings = true,
   inline = false,
   prepared = false,
+  valueLabel = 'Your reform',
 }: ValueGridProps) {
   const lone = members.length === 1;
   const allYears = [...years, ...previewYears];
@@ -364,7 +367,7 @@ export default function ValueGrid({
           </span>
         )}
         {field(
-          'Your reform',
+          valueLabel,
           <div
             aria-label={`${member.label}, ${year}`}
             data-path={member.path}
@@ -570,7 +573,7 @@ export default function ValueGrid({
                   }}
                 >
                   {lone ? (
-                    'Your reform'
+                    valueLabel
                   ) : (
                     <button
                       type="button"
