@@ -5195,6 +5195,8 @@ export interface components {
      *
      *     ``report_id`` is the detailed-save report it shows, and
      *     ``legacy_report_id`` the v1 report output; one of them is set.
+     *     ``provisions`` holds the growth settings of its reform's indexed changes,
+     *     as on the owner's read.
      */
     SharedUserReportItem: {
       /**
@@ -5799,6 +5801,9 @@ export interface components {
      *     ``baseline_user_policy_id`` the saved reform it was compared with instead of
      *     current law; each is null when not set or once that reform is deleted.
      *     ``budget_window_years`` is null for a report without a budget window.
+     *     ``provisions`` holds the growth settings of each indexed change in the
+     *     report's reform, which app v3 reads to reopen the change as indexed; a
+     *     policy keeps only the yearly values that growth gives.
      */
     UserReportItem: {
       /**

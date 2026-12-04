@@ -21178,7 +21178,7 @@
           "updated_at"
         ],
         "title": "SharedUserReportItem",
-        "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set."
+        "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set.\n``provisions`` holds the growth settings of its reform's indexed changes,\nas on the owner's read."
       },
       "SimulationCreateRequest": {
         "properties": {
@@ -22805,7 +22805,7 @@
           "updated_at"
         ],
         "title": "UserReportItem",
-        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window."
+        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window.\n``provisions`` holds the growth settings of each indexed change in the\nreport's reform, which app v3 reads to reopen the change as indexed; a\npolicy keeps only the yearly values that growth gives."
       },
       "UserReportPageResponse": {
         "properties": {
