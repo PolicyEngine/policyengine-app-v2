@@ -31,7 +31,11 @@ import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesCo
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { REPORT_RUN_HISTORY_TAB, useReportTabHistory } from '@/hooks/useReportTabHistory';
+import {
+  REPORT_OVERVIEW_TAB,
+  REPORT_RUN_HISTORY_TAB,
+  useReportTabHistory,
+} from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
@@ -50,8 +54,9 @@ const SECTIONS = [
 ];
 
 /**
- * The tab listing a report's runs, after the other sections, on a report
- * given its run history (an API v2 report with more than one run).
+ * The tab listing a report's runs, after the other sections (or after the
+ * Overview holding a view in place of them), on a report given its run
+ * history: an API v2 report with more than one run.
  */
 const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
@@ -185,7 +190,10 @@ export interface ReportViewProps {
   overviewLead?: ReactNode;
   /** Above the section tabs: which year the results show, for a budget window. */
   yearSwitcher?: ReactNode;
-  /** In place of the section tabs, e.g. a budget window's all-years view. */
+  /**
+   * In place of the sections, e.g. a budget window's all-years view: alone,
+   * or, with `runHistory`, in an Overview tab beside the Run history tab.
+   */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
   coverYear?: string;
@@ -275,11 +283,17 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  // A view in place of the sections shows as the Overview, which is
+  // then the only section beside the run history.
   const sections = [
-    ...SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
-      (section) =>
-        isUK && section.id === 'districts' ? { ...section, label: UK_DISTRICTS_TAB_LABEL } : section
-    ),
+    ...(sectionsOverride
+      ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
+      : SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
+          (section) =>
+            isUK && section.id === 'districts'
+              ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
+              : section
+        )),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
@@ -392,6 +406,9 @@ export default function ReportView({
       {(visitedTabs.has(id) || activeTab === id) && content}
     </TabsContent>
   );
+  // The report's own sections, drawn only when no view is in their place.
+  const sectionPanel = (id: string, content: ReactNode) =>
+    sectionsOverride ? null : tabPanel(id, content);
 
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
@@ -466,7 +483,9 @@ export default function ReportView({
 
             {yearSwitcher}
 
-            {sectionsOverride ?? (
+            {sectionsOverride && !runHistory ? (
+              sectionsOverride
+            ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
                 <TabsList
                   aria-label="Report sections"
@@ -495,7 +514,8 @@ export default function ReportView({
                     </TabsTrigger>
                   ))}
                 </TabsList>
-                {tabPanel(
+                {sectionsOverride && tabPanel(REPORT_OVERVIEW_TAB, sectionsOverride)}
+                {sectionPanel(
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
                     {/* Said first, before a page of results that all read "no change". */}
@@ -555,16 +575,21 @@ export default function ReportView({
                   </Stack>
                 )}
                 {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. On the API v2 routes it starts nothing: the Local areas tab finds or creates the local-area report when it opens. */}
-                {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
-                  <UKLocalAreaAutoStart
-                    output={output}
-                    region={region}
-                    year={year}
-                    reformPolicyId={reformPolicyId}
-                    baselinePolicyId={baselinePolicyId}
-                  />
-                )}
-                {tabPanel(
+                {!sectionsOverride &&
+                  output &&
+                  isUK &&
+                  showDistrictsSection &&
+                  !showUSDistricts &&
+                  !runsBlocked && (
+                    <UKLocalAreaAutoStart
+                      output={output}
+                      region={region}
+                      year={year}
+                      reformPolicyId={reformPolicyId}
+                      baselinePolicyId={baselinePolicyId}
+                    />
+                  )}
+                {sectionPanel(
                   'economy',
                   <Stack style={{ gap: spacing.md }}>
                     {output ? <EconomicImpactCharts output={output} /> : economyPending}
@@ -581,7 +606,7 @@ export default function ReportView({
                   </Stack>
                 )}
                 {showDistrictsSection &&
-                  tabPanel(
+                  sectionPanel(
                     'districts',
                     <Stack style={{ gap: spacing.md }}>
                       <SectionHeading
@@ -636,7 +661,7 @@ export default function ReportView({
                       )}
                     </Stack>
                   )}
-                {tabPanel(
+                {sectionPanel(
                   'household',
                   <Stack style={{ gap: spacing.md }}>
                     {/* A household runs on the report's own policies, once they exist. */}
@@ -682,7 +707,7 @@ export default function ReportView({
                     )}
                   </Stack>
                 )}
-                {tabPanel(
+                {sectionPanel(
                   'validation',
                   <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
                     <SectionHeading id="validation" title="Validation" />
