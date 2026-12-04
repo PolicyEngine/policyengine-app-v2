@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest';
 import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import {
   buildModelAssumptionCatalog,
+  dynamicParameterName,
   filterModelAssumptions,
+  isDynamicParameter,
 } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   catalogAssumption,
@@ -17,6 +19,7 @@ import {
   US_MARGINAL_RATE_DELTA,
   US_SETTABLE_ASSUMPTIONS,
 } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import type { ParameterTreeNode } from '@/types/metadata';
 
 const usCatalog = () =>
@@ -191,6 +194,46 @@ describe('filterModelAssumptions', () => {
 
     expect(listed.sort()).toEqual(
       [UK_OBR_LABOUR_SUPPLY, UK_INCOME_ELASTICITY, UK_MARGINAL_RATE_DELTA].sort()
+    );
+  });
+});
+
+describe('isDynamicParameter', () => {
+  test('given a parameter from the dynamics category then it is dynamic', () => {
+    expect(isDynamicParameter(usCatalog(), US_INCOME_ELASTICITY)).toBe(true);
+  });
+
+  test('given a policy parameter then it is not dynamic', () => {
+    expect(isDynamicParameter(usCatalog(), STANDARD_DEDUCTION_SINGLE)).toBe(false);
+  });
+
+  test('given a folder of the category then it is not a dynamic parameter', () => {
+    expect(isDynamicParameter(usCatalog(), 'gov.simulation.labor_supply_responses')).toBe(false);
+  });
+});
+
+describe('dynamicParameterName', () => {
+  test('given a US gov.simulation parameter then its name starts below the top folder', () => {
+    expect(dynamicParameterName(usCatalog(), US_INCOME_ELASTICITY)).toBe(
+      'Labor supply responses → Elasticities → Income elasticity of labor supply'
+    );
+  });
+
+  test('given a US top-level simulation parameter then its name starts below the top folder', () => {
+    expect(dynamicParameterName(usCatalog(), US_MARGINAL_RATE_DELTA)).toBe(
+      'Marginal tax rate earnings increase'
+    );
+  });
+
+  test('given a UK gov.dynamic parameter then its name is its own label', () => {
+    expect(dynamicParameterName(ukCatalog(), UK_OBR_LABOUR_SUPPLY)).toBe(
+      'Follow OBR labour supply response assumptions'
+    );
+  });
+
+  test('given a path the category does not have then its name is the path', () => {
+    expect(dynamicParameterName(usCatalog(), 'gov.simulation.unknown')).toBe(
+      'gov.simulation.unknown'
     );
   });
 });

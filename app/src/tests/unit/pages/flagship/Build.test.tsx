@@ -73,6 +73,22 @@ describe('BuildPage', () => {
     expect(screen.queryByRole('button', { name: 'Rename the reform' })).not.toBeInTheDocument();
   });
 
+  test('given the page then nothing caps its width: it fills the workspace content area', () => {
+    // When
+    renderPage();
+
+    // Then: only the side margins, a share of the width, narrow it.
+    const cappedAncestors: string[] = [];
+    let element: HTMLElement | null = screen.getByRole('heading', { name: 'Build a reform' });
+    while (element) {
+      if (element.style.maxWidth) {
+        cappedAncestors.push(element.style.maxWidth);
+      }
+      element = element.parentElement;
+    }
+    expect(cappedAncestors).toEqual([]);
+  });
+
   test('given a draft then the reform is the page: its header, its table, and the add row at its foot', () => {
     // Given
     seedDeductionMetadata();

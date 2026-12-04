@@ -194,7 +194,6 @@ describe('useReportRecord', () => {
       apiReportId: '615',
       title: 'CTC expansion',
       sourceNote: null,
-      provisions: [],
       year: '2026',
       reformId: 'rf-ran',
     });

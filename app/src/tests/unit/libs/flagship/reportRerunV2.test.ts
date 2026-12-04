@@ -14,6 +14,7 @@ import {
   v2ItemsEnvelope,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -31,7 +32,6 @@ const v2Record = (overrides: Partial<FlagshipReportRecord> = {}): FlagshipReport
   reportId: V2_ECONOMY_REPORT_ID,
   title: 'Bigger CTC',
   sourceNote: null,
-  provisions: [],
   createdAt: '2026-10-01T00:00:00Z',
   reformId: 'rf-bigger-ctc',
   ...overrides,
@@ -79,6 +79,38 @@ describe('rerunSettings for a v2 report', () => {
 
     // Then
     expect(settings.region).toBeUndefined();
+  });
+
+  test('given a v2 report whose sides ran with a dynamic then it runs again with that dynamic', async () => {
+    // Given
+    stubSummary({
+      ...v2EconomyReport({
+        baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+        reform_simulation: v2Simulation({
+          id: 'b2000000-0000-4000-8000-000000000002',
+          policy_id: 'a1000000-0000-4000-8000-000000000001',
+          dynamic_id: V2_DYNAMIC_ID,
+        }),
+      }),
+      result: undefined,
+    });
+
+    // When
+    const settings = await rerunSettings('us', v2Record());
+
+    // Then
+    expect(settings.dynamicId).toBe(V2_DYNAMIC_ID);
+  });
+
+  test('given a v2 report that ran with no dynamic then it runs again with none', async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport(), result: undefined });
+
+    // When
+    const settings = await rerunSettings('us', v2Record());
+
+    // Then
+    expect(settings).not.toHaveProperty('dynamicId');
   });
 
   test("given a v2 report compared with a saved reform then it runs against that reform's v2 policy", async () => {

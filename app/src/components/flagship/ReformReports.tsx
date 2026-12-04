@@ -153,7 +153,7 @@ export function LatestReportBadge({
  */
 function useBaselinePolicyId(countryId: CountryId, simulationId: string | undefined) {
   return useQuery({
-    queryKey: flagshipReportQueryKeys.baselineSimulation(countryId, simulationId ?? ''),
+    queryKey: flagshipReportQueryKeys.simulation(countryId, simulationId ?? ''),
     queryFn: () => fetchSimulationById(countryId, simulationId!),
     enabled: !!simulationId,
     staleTime: Infinity,

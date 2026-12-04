@@ -6,6 +6,8 @@ import {
   type ServerRequestOptions,
 } from "../src/forward";
 import {
+  HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS,
+  HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS,
   HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS,
   HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS,
   HouseholdCalculationFailedError,
@@ -327,7 +329,7 @@ describe("calculateHousehold", () => {
       CALCULATION_PATH,
       CALCULATION_PATH,
     ]);
-    expect(api.waits).toEqual([2_000, 2_000, 2_000]);
+    expect(api.waits).toEqual([1_000, 1_000, 1_000]);
   });
 
   test("given no policy and the missing-variable and SPM options then the submission sends the options and leaves policy out", async () => {
@@ -397,7 +399,7 @@ describe("calculateHousehold", () => {
     // When
     const failure = await failureOf(
       api.calculator.calculateHousehold(US_REFORM_REQUEST, {
-        timeLimitMilliseconds: 5_000,
+        timeLimitMilliseconds: 15_000,
       }),
     );
 
@@ -407,13 +409,17 @@ describe("calculateHousehold", () => {
       calculationId: CALCULATION_ID,
       lastStatus: "running",
     });
-    expect(api.waits).toEqual([2_000, 2_000, 1_000]);
+    expect(api.waits).toEqual([
+      1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000,
+      2_000, 2_000, 1_000,
+    ]);
     expect(api.reads().map(({ atMilliseconds }) => atMilliseconds)).toEqual([
-      2_000, 4_000, 5_000,
+      1_000, 2_000, 3_000, 4_000, 5_000, 6_000, 7_000, 8_000, 9_000, 10_000,
+      12_000, 14_000, 15_000,
     ]);
   });
 
-  test("given the default settings then it reads every 2 seconds and gives up 10 minutes after it starts", async () => {
+  test("given the default settings then it reads every second for 10 seconds after the submission is accepted, then every 2 seconds, and gives up 10 minutes after it starts", async () => {
     // Given
     const api = fakeApiV2(
       submissionThenEveryRead(submittedAnswer, () =>
@@ -427,11 +433,15 @@ describe("calculateHousehold", () => {
     );
 
     // Then
+    expect(HOUSEHOLD_CALCULATION_EARLY_POLL_INTERVAL_MILLISECONDS).toBe(1_000);
+    expect(HOUSEHOLD_CALCULATION_EARLY_POLL_PERIOD_MILLISECONDS).toBe(10_000);
     expect(HOUSEHOLD_CALCULATION_POLL_INTERVAL_MILLISECONDS).toBe(2_000);
     expect(HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS).toBe(600_000);
     expect(failure).toBeInstanceOf(HouseholdCalculationTimeoutError);
-    expect(new Set(api.waits)).toEqual(new Set([2_000]));
-    expect(api.reads()).toHaveLength(300);
+    expect(api.waits.slice(0, 10)).toEqual(Array(10).fill(1_000));
+    expect(new Set(api.waits.slice(10))).toEqual(new Set([2_000]));
+    // Reads at 1 to 10 seconds, then every 2 seconds from 12 to 600 seconds.
+    expect(api.reads()).toHaveLength(305);
     expect(api.reads().at(-1)?.atMilliseconds).toBe(600_000);
   });
 
@@ -454,7 +464,7 @@ describe("calculateHousehold", () => {
       // Then
       expect(calculated.household).toEqual(CALCULATED_US_SITUATION);
       expect(api.reads()).toHaveLength(2);
-      expect(api.waits).toEqual([2_000, 2_000]);
+      expect(api.waits).toEqual([1_000, 2_000]);
     },
   );
 
@@ -472,7 +482,64 @@ describe("calculateHousehold", () => {
     await api.calculator.calculateHousehold(US_REFORM_REQUEST);
 
     // Then
-    expect(api.waits).toEqual([2_000, 7_000]);
+    expect(api.waits).toEqual([1_000, 7_000]);
+  });
+
+  test("given a retried read during the first 10 seconds then the reads after it return to one second apart", async () => {
+    // Given
+    const api = fakeApiV2(
+      inOrder([
+        submittedAnswer(),
+        errorAnswer(503, "Storage is unavailable"),
+        calculationAnswer("running"),
+        succeededAnswer(),
+      ]),
+    );
+
+    // When
+    await api.calculator.calculateHousehold(US_REFORM_REQUEST);
+
+    // Then
+    expect(api.waits).toEqual([1_000, 2_000, 1_000]);
+    expect(api.reads().map(({ atMilliseconds }) => atMilliseconds)).toEqual([
+      1_000, 3_000, 4_000,
+    ]);
+  });
+
+  test("given reads that take time then the one-second reads stop 10 seconds after the submission is accepted", async () => {
+    // Given
+    const clock = { milliseconds: 0 };
+    const readTimes: number[] = [];
+    const readTakingTime = () => {
+      readTimes.push(clock.milliseconds);
+      clock.milliseconds += 400;
+      return calculationAnswer("running");
+    };
+    const api = fakeApiV2(
+      submissionThenEveryRead(submittedAnswer, readTakingTime),
+      {
+        now: () => clock.milliseconds,
+        wait: async (milliseconds) => {
+          clock.milliseconds += milliseconds;
+        },
+      },
+    );
+
+    // When
+    const failure = await failureOf(
+      api.calculator.calculateHousehold(US_REFORM_REQUEST, {
+        timeLimitMilliseconds: 14_000,
+      }),
+    );
+
+    // Then
+    // Each read answers 0.4 seconds after it is sent. The read sent at 10.8
+    // seconds answers after the first 10 seconds, so the next waits are 2
+    // seconds, and the deadline shortens the last one.
+    expect(failure).toBeInstanceOf(HouseholdCalculationTimeoutError);
+    expect(readTimes).toEqual([
+      1_000, 2_400, 3_800, 5_200, 6_600, 8_000, 9_400, 10_800, 13_200, 14_000,
+    ]);
   });
 
   test("given a read cannot reach API v2 then it reads again", async () => {
@@ -496,6 +563,7 @@ describe("calculateHousehold", () => {
     // Then
     expect(calculated.calculationId).toBe(CALCULATION_ID);
     expect(api.reads()).toHaveLength(2);
+    expect(api.waits).toEqual([1_000, 2_000]);
   });
 
   test("given reads fail for 90 seconds without a good answer then it throws the last failure", async () => {
@@ -517,8 +585,10 @@ describe("calculateHousehold", () => {
       statusCode: 502,
       calculationId: CALCULATION_ID,
     });
-    expect(api.reads().at(-1)?.atMilliseconds).toBe(90_000);
-    expect(api.reads()).toHaveLength(45);
+    // The first read is 1 second after the submission is accepted, then
+    // one every 2 seconds; the read at 91 seconds is the first past the limit.
+    expect(api.reads().at(-1)?.atMilliseconds).toBe(91_000);
+    expect(api.reads()).toHaveLength(46);
   });
 
   test("given a read answers 404 then it throws HouseholdCalculationRefusedError without reading again", async () => {
@@ -567,7 +637,7 @@ describe("calculateHousehold", () => {
     // Then
     expect(calculated.calculationId).toBe(CALCULATION_ID);
     expect(api.submissions()).toHaveLength(2);
-    expect(api.waits).toEqual([3_000, 2_000]);
+    expect(api.waits).toEqual([3_000, 1_000]);
   });
 
   test("given the submission answers 502 then it throws without submitting again", async () => {
@@ -1055,7 +1125,7 @@ describe("calculateHousehold", () => {
     await api.calculator.calculateHousehold(US_REFORM_REQUEST);
 
     // Then
-    expect(api.waits).toEqual([2_000, 5_000]);
+    expect(api.waits).toEqual([1_000, 5_000]);
   });
 
   test("given a Retry-After that is a date then it waits one interval", async () => {
@@ -1077,7 +1147,7 @@ describe("calculateHousehold", () => {
     await api.calculator.calculateHousehold(US_REFORM_REQUEST);
 
     // Then
-    expect(api.waits).toEqual([2_000, 2_000]);
+    expect(api.waits).toEqual([1_000, 2_000]);
   });
 
   test.each([
@@ -1266,7 +1336,8 @@ describe("calculateHousehold", () => {
       // When
       const failure = await failureOf(
         api.calculator.calculateHousehold(US_REFORM_REQUEST, {
-          timeLimitMilliseconds: 2_000,
+          // The first read comes 1 second after the submission is accepted.
+          timeLimitMilliseconds: 1_000,
         }),
       );
 
@@ -1295,8 +1366,10 @@ describe("calculateHousehold", () => {
 
     // Then
     expect(failure).toBe(unreachable);
-    expect(api.reads().at(-1)?.atMilliseconds).toBe(90_000);
-    expect(api.reads()).toHaveLength(45);
+    // The first read is 1 second after the submission is accepted, then
+    // one every 2 seconds; the read at 91 seconds is the first past the limit.
+    expect(api.reads().at(-1)?.atMilliseconds).toBe(91_000);
+    expect(api.reads()).toHaveLength(46);
   });
 });
 
@@ -1321,7 +1394,7 @@ describe("calculateHousehold with its own timer", () => {
     return { calculator, fetchFromServer };
   }
 
-  test("given no wait of its own then it reads after 2 seconds", async () => {
+  test("given no wait of its own then it reads 1 second after the submission is accepted", async () => {
     // Given
     vi.useFakeTimers();
     const { calculator, fetchFromServer } = calculatorWithTimer([
@@ -1331,14 +1404,17 @@ describe("calculateHousehold with its own timer", () => {
 
     // When
     const calculation = calculator.calculateHousehold(US_REFORM_REQUEST);
-    await vi.advanceTimersByTimeAsync(1_999);
-    const requestsBeforeTheInterval = fetchFromServer.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(999);
+    const requestsBeforeOneSecond = fetchFromServer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(1);
+    const requestsAtOneSecond = fetchFromServer.mock.calls.length;
+    // Lets a calculation that reads later finish too, so the test ends.
+    await vi.advanceTimersByTimeAsync(1_000);
     const calculated = await calculation;
 
     // Then
-    expect(requestsBeforeTheInterval).toBe(1);
-    expect(fetchFromServer).toHaveBeenCalledTimes(2);
+    expect(requestsBeforeOneSecond).toBe(1);
+    expect(requestsAtOneSecond).toBe(2);
     expect(calculated.calculationId).toBe(CALCULATION_ID);
   });
 
