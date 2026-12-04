@@ -37,6 +37,18 @@ export interface DynamicSave {
   saved: boolean;
 }
 
+/** What to save, and how. */
+export interface DynamicSaveRequest {
+  countryId: CountryId;
+  /** The run's first year: a value set with no dates holds from 1 January of it. */
+  year: number;
+  dynamics: DraftProvision[];
+  /** The saved dynamic the values came from, and the name typed. */
+  savedDynamic?: DraftSavedDynamic;
+  /** Always a new saved dynamic. */
+  asNew?: boolean;
+}
+
 /**
  * Saves dynamic-parameter values as a saved dynamic. A run saves them
  * before it runs, as "Save and run" saves its reform, so the report names
@@ -54,17 +66,6 @@ export interface DynamicSave {
  * left out, so with none that differ there is nothing to save and it
  * answers null: a run names no dynamic. Any failure is a DynamicSaveError.
  */
-export interface DynamicSaveRequest {
-  countryId: CountryId;
-  /** The run's first year: a value set with no dates holds from 1 January of it. */
-  year: number;
-  dynamics: DraftProvision[];
-  /** The saved dynamic the values came from, and the name typed. */
-  savedDynamic?: DraftSavedDynamic;
-  /** Always a new saved dynamic. */
-  asNew?: boolean;
-}
-
 export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<DynamicSave | null> {
   const store = useSavedDynamicStore();
   const { catalog } = useV3ModelAssumptions();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconAdjustmentsHorizontal, IconPlus, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -338,16 +338,36 @@ function useSavedDynamicChoice({
     }
   };
 
+  // The values and year as they stand when a save answers, not as they were when it started.
+  const latest = useRef({ dynamics, year });
+  useEffect(() => {
+    latest.current = { dynamics, year };
+  });
   const save = useMutation({
     mutationFn: (asNew: boolean) =>
       saveDynamics({ countryId, year, dynamics, savedDynamic, asNew }),
     onSuccess: (result) => {
-      if (result) {
-        onSavedDynamicChange?.({
-          ...(result.savedDynamic.id ? { id: result.savedDynamic.id } : {}),
-          label: result.savedDynamic.label ?? '',
-        });
+      if (!result) {
+        return;
       }
+      const saved = result.savedDynamic;
+      const next = { ...(saved.id ? { id: saved.id } : {}), label: saved.label ?? '' };
+      // The values take the saved dynamic's dates, so a later change of
+      // year leaves them its own; unless they changed while it saved.
+      const now = latest.current;
+      if (
+        !holdsDynamicValues(saved, dynamicValues(now.dynamics, currentLaw, now.year), currentLaw)
+      ) {
+        onSavedDynamicChange?.(next);
+        return;
+      }
+      const dated = dynamicsFromPolicy(saved.parameters, catalog, String(now.year), countryId);
+      onSavedDynamicChange?.(
+        next,
+        now.dynamics.map(
+          (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
+        )
+      );
     },
   });
 

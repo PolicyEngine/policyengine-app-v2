@@ -710,15 +710,16 @@ export function setDraftYear(year: number): void {
   if (!draft) {
     return;
   }
+  // Dated provisions and dynamics mirror the value in effect for the draft's year.
+  const inYear = (p: DraftProvision): DraftProvision =>
+    p.intervals?.length
+      ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
+      : p;
   writeDraft({
     ...draft,
     year,
-    // Dated provisions mirror the value in effect for the draft's year.
-    provisions: draft.provisions.map((p) =>
-      p.intervals?.length
-        ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
-        : p
-    ),
+    provisions: draft.provisions.map(inYear),
+    ...(draft.dynamics ? { dynamics: draft.dynamics.map(inYear) } : {}),
   });
 }
 

@@ -26,6 +26,8 @@ function valueKey(
 export type ReportWithBaseline = FlagshipReportRecord & {
   baselinePolicyId?: string;
   baselineRanReform?: boolean;
+  /** Its sides ran with a dynamic (API v2 `dynamic_id`): not the reform's own report. */
+  ranWithDynamic?: boolean;
   reformParameters?: Parameter[];
 };
 
@@ -68,7 +70,11 @@ export function latestMatchingReport(
     .sort()
     .join('|');
   const matching = reports.filter((report) => {
-    if (report.year !== String(year) || comparedWithSavedReform(report, currentLawPolicyId)) {
+    if (
+      report.year !== String(year) ||
+      report.ranWithDynamic ||
+      comparedWithSavedReform(report, currentLawPolicyId)
+    ) {
       return false;
     }
     if (!report.reformParameters) {

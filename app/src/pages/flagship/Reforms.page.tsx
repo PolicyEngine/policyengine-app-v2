@@ -453,12 +453,13 @@ export default function ReformsPage() {
   };
 
   /**
-   * A v2 report's year and whether its baseline ran a policy (current law
-   * runs none), from its summary; neither is known when it cannot be read.
+   * A v2 report's year, whether its baseline ran a policy (current law
+   * runs none) and whether its sides ran with a dynamic, from its summary;
+   * none is known when it cannot be read.
    */
   const v2ReportStanding = async (
     reportId: string
-  ): Promise<{ year?: string; baselineRanReform?: boolean }> => {
+  ): Promise<{ year?: string; baselineRanReform?: boolean; ranWithDynamic?: boolean }> => {
     try {
       const summary = await queryClient.fetchQuery({
         queryKey: v2ReportQueryKeys.summary(countryId, reportId),
@@ -470,6 +471,7 @@ export default function ReformsPage() {
             year: v2ReportYear(summary) === undefined ? undefined : String(v2ReportYear(summary)),
             baselineRanReform:
               simulationPolicyId(summary.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID,
+            ranWithDynamic: !!summary.reform_simulation?.dynamic_id,
           }
         : {};
     } catch {
@@ -913,7 +915,8 @@ export default function ReformsPage() {
                     // wait again. Each report's changes are its reform
                     // policy's, read from the API; one whose policy cannot be
                     // read does not match. A reform that sets dynamic
-                    // parameters matches none: no report records them yet.
+                    // parameters matches none, and no report that ran with
+                    // a dynamic matches: the reform alone ran neither.
                     const reformReports =
                       runDynamics.length > 0
                         ? []
