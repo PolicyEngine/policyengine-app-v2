@@ -153,6 +153,19 @@ export async function fetchSocietyWideCalculation(
 }
 
 /**
+ * An economy result as API v1's economy route and API v2's report routes
+ * answer it (`SingleYearMacroOutput`, the same in both) in the
+ * shape the report's charts read: UK geography impacts keyed by name, and
+ * the version fields filled from its bundle.
+ */
+export function societyWideOutputFromResult(result: unknown): SocietyWideReportOutput | null {
+  return mergePolicyEngineBundle<SocietyWideReportOutput>({
+    status: 'ok',
+    result: normalizeSocietyWideOutput(result as SocietyWideReportOutput | null),
+  }).result;
+}
+
+/**
  * A UK report's local-area breakdown: the same economy endpoint and
  * policies, for the report's region (`uk` or `country/*`) and year, with
  * `breakdown=local_areas`. Poll it as the national run is polled.

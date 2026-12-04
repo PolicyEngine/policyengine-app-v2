@@ -16,7 +16,7 @@ import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 export { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 
 /** How often a run that is still computing is polled. */
-const POLL_INTERVAL_MS = 2000;
+export const UK_LOCAL_AREA_BREAKDOWN_POLL_INTERVAL_MS = 2000;
 
 const TIME_LIMIT_MESSAGE =
   'The local-area breakdown is taking much longer than expected. It may still finish on the server: retry to check it again.';
@@ -82,7 +82,7 @@ export function ukLocalAreaBreakdownQueryKey({
   ] as const;
 }
 
-const BREAKDOWN_POLL_OPTIONS: PollRunOptions<
+export const UK_LOCAL_AREA_BREAKDOWN_POLL_OPTIONS: PollRunOptions<
   LocalAreaBreakdown | SocietyWideReportOutput,
   LocalAreaBreakdown
 > = {
@@ -137,11 +137,11 @@ export function useUKLocalAreaBreakdown(
             time_period: year!,
           }),
         queryClient.getQueryData<BreakdownRun>(queryKey),
-        BREAKDOWN_POLL_OPTIONS
+        UK_LOCAL_AREA_BREAKDOWN_POLL_OPTIONS
       ),
     enabled: canStart && (started || runExists),
     refetchInterval: (current) =>
-      current.state.data?.status === 'computing' ? POLL_INTERVAL_MS : false,
+      current.state.data?.status === 'computing' ? UK_LOCAL_AREA_BREAKDOWN_POLL_INTERVAL_MS : false,
     // Keep polling while the tab is hidden.
     refetchIntervalInBackground: true,
     staleTime: Infinity,

@@ -75,10 +75,10 @@ function operation(
 }
 
 /**
- * Every API v1 operation the calculator sends (app/src/api/), checked
- * against the code on 2026-11-09, and for the saved-household store on
- * 2026-11-28. Add an operation here when the calculator starts calling a
- * new one.
+ * Every API v1 and API v2 operation the calculator sends (app/src/api/),
+ * checked against the code on 2026-11-09, and for the v2 report operations
+ * and the saved-household store on 2026-11-28. Add an operation here when
+ * the calculator starts calling a new one.
  */
 export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Country metadata (api/metadata.ts).
@@ -120,6 +120,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // The v2 model catalog (api/publicApi/).
   operation('model catalog', ['GET'], '/v2/model-catalog', 'catalog'),
   operation('catalog parameters', ['GET'], '/v2/model-catalog/parameters', 'catalog'),
+  operation(
+    'catalog dynamic parameters',
+    ['GET'],
+    '/v2/model-catalog/dynamic-parameters',
+    'catalog'
+  ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
   operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
@@ -127,6 +133,21 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // v2 policies (api/reformStore.ts).
   operation('v2 policy creation', ['POST'], '/v2/policies'),
   operation('v2 policy', ['GET'], `/v2/policies/${OPAQUE_ID}`),
+  // API v2 dynamics (api/v2Dynamics.ts): dynamic-parameter values a report
+  // runs with. A dynamic never changes, so it is only created and read.
+  operation('dynamic creation', ['POST'], '/v2/dynamics'),
+  operation('dynamic', ['GET'], `/v2/dynamics/${UUID}`),
+
+  // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
+  // reports, create one, read one at a run. Never cached: a report's run
+  // and result change while it calculates.
+  operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
+  operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
+  // A report's runs, newest first: its run history, and the run a report
+  // saved only in this browser shows when its link names none
+  // (api/v2Reports.ts). POST is a re-run, which carries the reader's
+  // credential so API v2 records it for them (api/v2ReportRuns.ts).
+  operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
@@ -170,6 +191,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved household', ['GET', 'PATCH', 'DELETE'], `/v2/user-households/${UUID}`),
   operation('stored household creation', ['POST'], '/v2/households'),
   operation('stored household', ['GET'], `/v2/households/${UUID}`),
+  // Saved dynamics (api/savedDynamicStore.ts): a name for a dynamic, and
+  // its changes (a new name, or the dynamic it names) and deletion.
+  operation('saved dynamics', ['GET', 'POST'], '/v2/user-dynamics'),
+  operation('saved dynamic', ['GET', 'PATCH', 'DELETE'], `/v2/user-dynamics/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */

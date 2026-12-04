@@ -213,3 +213,36 @@ export const TWICE_FILED_CASES = [
     winner: TWICE_FILED_LEGISCAN,
   },
 ];
+
+/** A 2027 research row with the intake fields, and an older row without them. */
+export const INTAKE_ROWS: TrackerTableRows = {
+  research: [
+    {
+      id: 'ga-hb12-2027',
+      state: 'GA',
+      type: 'bill',
+      title: 'GA HB 12',
+      sponsors: [
+        { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
+        {
+          name: 'Primary Name',
+          primary: true,
+          party: 'Republican',
+          district: '7',
+          chamber: 'lower',
+          entity_type: 'person',
+        },
+        { name: '', primary: false },
+        { name: 'Ways and Means', primary: false, party: null, entity_type: 'organization' },
+      ],
+      introduced_date: '2027-01-12',
+      // The OpenStates session identifier, as the tracker's import stores it.
+      session_name: '2027_28',
+      session_year: 2027,
+      bill_text_url: 'https://example.gov/hb12-sub.pdf',
+      app_report_url: 'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b',
+      approved_at: '2027-01-20T15:00:00Z',
+    },
+    { id: 'ga-hb1001', state: 'GA', type: 'bill', title: 'GA HB 1001', author: 'A post author' },
+  ],
+};

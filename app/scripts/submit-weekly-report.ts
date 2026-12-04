@@ -1,0 +1,143 @@
+/**
+ * Submits one weekly scheduled report and follows its runs to the end
+ * (src/libs/weeklyReports). .github/workflows/weekly-scheduled-reports.yml
+ * runs it once for each report and API:
+ *
+ *   WEEKLY_REPORT_ID=uk WEEKLY_REPORT_API=v1 bun run weekly-report
+ *
+ * - WEEKLY_REPORT_ID: uk, us, california, utah or rhode-island.
+ * - WEEKLY_REPORT_API: v1 or v2, the API whose routes the report goes
+ *   through. Either way it is sent as the app sends it, through
+ *   app.policyengine.org's route, which adds the app's own server
+ *   credential, so the job needs no credential of its own.
+ * - GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT, which
+ *   GitHub Actions sets: any run but a scheduled run's first attempt (a
+ *   run started by hand, or a re-run) gets a reform value of its own
+ *   (unscheduledRunSteps). Without them the script refuses to run.
+ *
+ * Every run writes new policies, simulations and reports to production and
+ * starts production runs, so it is never a way to try something out. It
+ * exits 1 when any run did not succeed, and appends its summary to
+ * GITHUB_STEP_SUMMARY when that is set.
+ *
+ * Runs with vite-node, which resolves the app's `@/` imports and runs in
+ * Vite's development mode: it loads an `.env` file in app/, if there is
+ * one (none is checked in), into the environment. The script names the
+ * app's origin itself, so no such file changes where it sends requests;
+ * its check for GitHub Actions' variables guards against
+ * running it by accident, and is no protection against such a file.
+ */
+import { appendFile } from 'node:fs/promises';
+import { createPublicApiClient } from '../src/api/publicApi/client';
+import { BASE_URL } from '../src/constants';
+import {
+  fetchResolvingAgainst,
+  planWeeklyReform,
+  submitApiV1WeeklyReport,
+  submitApiV2WeeklyReport,
+  weeklyReportSummary,
+  weeklySetupFailureSummary,
+  type WeeklyRunDependencies,
+  type WeeklyRunOutcome,
+} from '../src/libs/weeklyReports/submitWeeklyReport';
+import { findWeeklyReport, unscheduledRunSteps } from '../src/libs/weeklyReports/weeklyReportPlan';
+
+/**
+ * The production calculator, whose route the app's requests go through.
+ * Named here rather than read from the build's settings, so a local `.env`
+ * can never send the job somewhere else.
+ */
+const APP_ORIGIN = 'https://app.policyengine.org';
+
+function log(message: string): void {
+  console.info(`[${new Date().toISOString()}] ${message}`);
+}
+
+/** A positive whole number GitHub Actions sets, or a refusal to run without it. */
+function workflowRunNumber(variableName: string): number {
+  const value = Number(process.env[variableName]);
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(
+      `${variableName} is not set: the weekly report job runs in GitHub Actions only`
+    );
+  }
+  return value;
+}
+
+/** Prints the job's summary and adds it to the workflow run's page. */
+async function writeSummary(summary: string): Promise<void> {
+  console.info(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
+  }
+}
+
+async function main(): Promise<number> {
+  let outcomes: WeeklyRunOutcome[];
+  let summary: string;
+  try {
+    ({ outcomes, summary } = await submitWeeklyReport());
+  } catch (error) {
+    // Stopped before submitting: settings, the catalog or the parameter.
+    await writeSummary(
+      weeklySetupFailureSummary(
+        process.env.WEEKLY_REPORT_ID ?? '',
+        process.env.WEEKLY_REPORT_API ?? '',
+        error
+      )
+    );
+    return 1;
+  }
+  await writeSummary(summary);
+  return outcomes.length > 0 && outcomes.every((outcome) => outcome.status === 'succeeded') ? 0 : 1;
+}
+
+/** Plans the report, submits it and follows its runs, and answers how each ended. */
+async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; summary: string }> {
+  const definition = findWeeklyReport(process.env.WEEKLY_REPORT_ID ?? '');
+  const api = process.env.WEEKLY_REPORT_API;
+  if (api !== 'v1' && api !== 'v2') {
+    throw new Error('WEEKLY_REPORT_API must be v1 or v2');
+  }
+  const eventName = process.env.GITHUB_EVENT_NAME;
+  if (!eventName) {
+    throw new Error(
+      'GITHUB_EVENT_NAME is not set: the weekly report job runs in GitHub Actions only'
+    );
+  }
+  const extraSteps = unscheduledRunSteps({
+    eventName,
+    runNumber: workflowRunNumber('GITHUB_RUN_NUMBER'),
+    runAttempt: workflowRunNumber('GITHUB_RUN_ATTEMPT'),
+  });
+  // The app's API v1 requests name its route by path, as a page on its
+  // origin does; its API v2 requests go through a client given the route's
+  // full address, as there is no page to resolve that path against.
+  globalThis.fetch = fetchResolvingAgainst(APP_ORIGIN, globalThis.fetch.bind(globalThis));
+  const routeClient = createPublicApiClient({ baseUrl: new URL(BASE_URL, APP_ORIGIN).href });
+
+  const plan = await planWeeklyReform(definition, { date: new Date(), extraSteps }, routeClient);
+  const runNote = extraSteps === null ? '' : ` (${eventName} run, ${extraSteps} extra steps)`;
+  log(
+    `${definition.title} through API ${api}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${runNote}`
+  );
+
+  const dependencies: WeeklyRunDependencies = {
+    sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+    log,
+  };
+  const outcomes =
+    api === 'v1'
+      ? await submitApiV1WeeklyReport(plan, dependencies)
+      : await submitApiV2WeeklyReport(plan, { ...dependencies, routeClient });
+
+  return { outcomes, summary: weeklyReportSummary(definition, api, outcomes) };
+}
+
+main().then(
+  (exitCode) => process.exit(exitCode),
+  (error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+);
