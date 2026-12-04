@@ -64,7 +64,7 @@ Both families receive Universal Credit, so both receive the Scottish Child Payme
     {"family": "Couple: 2027-28", "standard": 3036.80, "higher": 280.80},
     {"family": "Couple: full year", "standard": 3036.80, "higher": 561.60}
   ],
-  "source": "PolicyEngine UK household simulations, policyengine-uk 2.179.2",
+  "source": "PolicyEngine UK household simulations, policyengine 6.22.0 (policyengine-uk 2.179.2)",
   "format": {"decimals": 0, "prefix": "£", "separator": true}
 }
 ```
@@ -105,7 +105,7 @@ The Scottish Government and the Scottish Fiscal Commission publish the cost and 
     {"source": "Fiscal Commission", "children": 12000, "cost": 3.4},
     {"source": "PolicyEngine", "children": 15000, "cost": 4.3}
   ],
-  "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine-uk 2.179.2, Microcosm UK data",
+  "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine 6.22.0 (policyengine-uk 2.179.2, Microcosm UK build 6608c43f)",
   "select": {"label": "Measure", "default": "children"}
 }
 ```
@@ -116,9 +116,9 @@ The Budget plans £499.2 million for the Scottish Child Payment in 2027-28 ([Tab
 
 ## Methodology
 
-The household figures come from PolicyEngine UK household simulations: policyengine-uk 2.179.2, certified in policyengine 6.20.3, with prices and earnings from the Office for Budget Responsibility's [October 2026 Economic and fiscal outlook](https://obr.uk/efo/economic-and-fiscal-outlook-october-2026/). The scripts and results are in our [analysis of the measure](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/67).
+The household figures come from PolicyEngine UK household simulations: policyengine 6.22.0, which certifies policyengine-uk 2.179.2, with prices and earnings from the Office for Budget Responsibility's [October 2026 Economic and fiscal outlook](https://obr.uk/efo/economic-and-fiscal-outlook-october-2026/). The scripts and results are in our [analysis of the measure](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/67).
 
 - **Families.** We construct the two households; they are not survey households. Each claims every benefit it is eligible for and keeps the same circumstances all year. Both rent privately, the lone parent for £550 a month and the couple for £650, in the model's default rental market area, Lothian. We enter no council tax bill, so net income is before council tax and Council Tax Reduction.
 - **Part year.** The model pays a yearly amount and treats the baby as under one all year. For 2027-28 we enter a child under one's rate as £34.60 a week, the average of £29.20 for 26 weeks and £40 for 26. The Budget gives the start as October 2027, and we count October to March as 26 weeks.
-- **Population.** We ran the measure on the certified dataset, Microcosm UK build b891aa69, for 2027-28, and took 26/52 of the full-year cost. The model treats every child under one who receives the payment as under one for all 26 weeks. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. The estimate of children and cost rests on 10 survey households in Scotland with a child under one who receive the payment, out of 30 with a child under one, so it is imprecise.
+- **Population.** We ran the measure on the certified dataset, Microcosm UK build 6608c43f, which policyengine 6.22.0 certifies, for 2027-28, and took 26/52 of the full-year cost. The model treats every child under one who receives the payment as under one for all 26 weeks. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. The estimate of children and cost rests on 10 survey households in Scotland with a child under one who receive the payment, out of 30 with a child under one, so it is imprecise.
 - **Static.** People work, earn and claim the same with and without the higher rate.
