@@ -19889,7 +19889,14 @@
             "title": "Path"
           },
           "breadcrumb": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Breadcrumb"
           },
           "unit": {
@@ -19988,13 +19995,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "path",
-          "breadcrumb",
-          "baseline_value",
-          "value"
+          "path"
         ],
         "title": "ReportProvision",
-        "description": "One provision of the report's reform: a parameter's baseline and reform values.\n\n``path`` is the parameter path and ``breadcrumb`` its readable label, and\n``intervals`` optionally gives a dated schedule. ``growth`` says how a value\nset from one year on moves in later years (``fixed``, ``current_law`` or an\nindex's parameter path); the other ``growth_*`` fields say when it moves and\nhow grown values round. They are absent for a hand-set schedule."
+        "description": "One change in the report's reform, as app v3 sends it.\n\n``path`` is the parameter path. ``growth`` says how a value set from one\nyear on moves in later years (``fixed``, ``current_law`` or an index's\nparameter path); the other ``growth_*`` fields say when it moves and how\ngrown values round. They are absent for a hand-set schedule.\n\nA saved report keeps only an indexed change's ``path`` and growth settings\n(``stored_growth_settings``). App v3 builds from before D1 · 5 also send\nthe change's readable label (``breadcrumb``), ``unit``, baseline and reform\nvalues and dated schedule (``intervals``), which are checked and discarded."
       },
       "ReportProvisionInterval": {
         "properties": {
@@ -20032,147 +20036,6 @@
         ],
         "title": "ReportProvisionInterval",
         "description": "One dated value in a provision's schedule, from ``start_date`` to ``end_date``.\n\nDates are ``YYYY-MM-DD`` strings and ``value`` is any finite JSON value.\n``parameter`` is optional, and is left out of the stored report when unset."
-      },
-      "ReportProvisionIntervalItem": {
-        "properties": {
-          "parameter": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parameter"
-          },
-          "start_date": {
-            "type": "string",
-            "title": "Start Date"
-          },
-          "end_date": {
-            "type": "string",
-            "title": "End Date"
-          },
-          "value": {
-            "$ref": "#/components/schemas/JsonValue"
-          }
-        },
-        "type": "object",
-        "required": [
-          "start_date",
-          "end_date",
-          "value"
-        ],
-        "title": "ReportProvisionIntervalItem",
-        "description": "A provision's value for the dates from ``start_date`` to ``end_date``."
-      },
-      "ReportProvisionItem": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "breadcrumb": {
-            "type": "string",
-            "title": "Breadcrumb"
-          },
-          "unit": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unit"
-          },
-          "baseline_value": {
-            "$ref": "#/components/schemas/JsonValue"
-          },
-          "value": {
-            "$ref": "#/components/schemas/JsonValue"
-          },
-          "intervals": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ReportProvisionIntervalItem"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Intervals"
-          },
-          "growth": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Growth"
-          },
-          "growth_start": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Growth Start"
-          },
-          "growth_base": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Growth Base"
-          },
-          "growth_round_to": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Growth Round To"
-          },
-          "growth_round": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Growth Round"
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "breadcrumb",
-          "baseline_value",
-          "value"
-        ],
-        "title": "ReportProvisionItem",
-        "description": "One parameter the report's reform changes, with its baseline and reform values.\n\n``intervals`` gives the reform's dated values when they vary over time. The\n``growth`` keys, present only when set, say how a value set from one year on\nmoves in later years and how grown values round."
       },
       "ReportRerunConflictResponse": {
         "properties": {
@@ -21233,7 +21096,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/ReportProvisionItem"
+                  "$ref": "#/components/schemas/ReportGrowthSettingsItem"
                 },
                 "type": "array"
               },
@@ -22867,7 +22730,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/ReportProvisionItem"
+                  "$ref": "#/components/schemas/ReportGrowthSettingsItem"
                 },
                 "type": "array"
               },
@@ -24159,6 +24022,69 @@
         "type": "object",
         "title": "UserDynamicPatchRequest",
         "description": "Explicitly supplied fields to rename or repoint a saved dynamic."
+      },
+      "ReportGrowthSettingsItem": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "growth": {
+            "type": "string",
+            "title": "Growth"
+          },
+          "growth_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Start"
+          },
+          "growth_base": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Base"
+          },
+          "growth_round_to": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Round To"
+          },
+          "growth_round": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Round"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "growth"
+        ],
+        "title": "ReportGrowthSettingsItem",
+        "description": "How one indexed change in the report's reform grows, under app v3's names.\n\n``path`` is the parameter path. ``growth`` is ``current_law`` or an\nindex's parameter path, which moves the value set from one year on in\nlater years. ``growth_start`` is the first year it moves, ``growth_base``\nthe year the index is measured from, and ``growth_round_to`` and\n``growth_round`` how grown values round; each is present only when set."
       }
     },
     "securitySchemes": {

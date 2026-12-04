@@ -24,6 +24,7 @@ import {
   REPORT_GROWTH_SETTINGS_WIRE,
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
+import type { UserReportItem } from '@/types/v2User';
 
 const API_REPORT_ID = '4512';
 const OTHER_API_REPORT_ID = '9999';
@@ -63,8 +64,14 @@ const STORED_CHANGES_COPY = [
   },
 ];
 
-/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
-const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
+/**
+ * The copy's column, as API v2 answered it whole before it read old rows
+ * down to the growth settings of their indexed changes (D1 · 10). The row
+ * type declares only those, so the whole copy is cast in.
+ */
+const STORED_CHANGES_COPY_COLUMN = {
+  provisions: STORED_CHANGES_COPY as unknown as UserReportItem['provisions'],
+};
 
 /** When a report first ran, and when it ran again. */
 const FIRST_RUN_AT = '2026-10-14T09:00:00.000Z';
@@ -262,7 +269,7 @@ describe('ApiFlagshipReportStore', () => {
           legacy_report_id: Number(API_REPORT_ID),
           name: 'CTC to $2,500',
           source_note: 'Hand-built draft',
-          // The API still answers the copy older rows keep, until it drops the column.
+          // A row answering the whole copy older rows keep, none of whose changes is indexed.
           ...STORED_CHANGES_COPY_COLUMN,
           user_policy_id: ASSOCIATION_IDS.REFORM,
         }),
@@ -295,6 +302,7 @@ describe('ApiFlagshipReportStore', () => {
       reformId: ASSOCIATION_IDS.REFORM,
     });
     expect(record).not.toHaveProperty('provisions');
+    expect(record).not.toHaveProperty('growthSettings');
   });
 
   test('given a budget window then the row carries its years and reads them back', async () => {
@@ -452,7 +460,10 @@ describe('ApiFlagshipReportStore', () => {
     const { fetchMock, context } = createTestApiContext();
     fetchMock.mockResolvedValue(
       itemResponse(
-        reportItem({ legacy_report_id: Number(API_REPORT_ID), provisions: REPORT_GROWTH_SETTINGS_WIRE }),
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: REPORT_GROWTH_SETTINGS_WIRE,
+        }),
         201
       )
     );
@@ -479,7 +490,10 @@ describe('ApiFlagshipReportStore', () => {
       apiReportId: OTHER_API_REPORT_ID,
       growthSettings: REPORT_GROWTH_SETTINGS,
     });
-    await store.update(ASSOCIATION_IDS.REPORT, { apiReportId: OTHER_API_REPORT_ID, growthSettings: {} });
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: {},
+    });
 
     // Then
     expect(fetchCall(fetchMock, 0).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
@@ -494,7 +508,12 @@ describe('ApiFlagshipReportStore', () => {
         reportItem({
           legacy_report_id: Number(API_REPORT_ID),
           provisions: [
-            { path: INDEXED_PARAMETER, growth: 'gov.bls.cpi.cpi_u', growth_start: 2027, growth_base: 2026 },
+            {
+              path: INDEXED_PARAMETER,
+              growth: 'gov.bls.cpi.cpi_u',
+              growth_start: 2027,
+              growth_base: 2026,
+            },
             { path: 'gov.irs.credits.ctc.amount.base[0].amount', growth: 'fixed' },
             { path: 'gov.irs.credits.eitc.max[0].amount', ...CURRENT_LAW_GROWTH_WIRE },
           ],

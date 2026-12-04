@@ -25,6 +25,10 @@ import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import {
+  hasReportGrowthSettings,
+  reportGrowthSettingsOf,
+} from '@/libs/flagship/reportGrowthSettings';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
@@ -617,6 +621,9 @@ export async function runFlagshipReport({
       },
     }),
   };
+  // How Build indexed the run's indexed changes: the policy keeps only their
+  // yearly values, so the record keeps these for Edit in Build.
+  const growthSettings = reportGrowthSettingsOf(provisions);
   const record = {
     countryId,
     apiReportId: reportId,
@@ -628,10 +635,12 @@ export async function runFlagshipReport({
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     // The comparison's name is its saved reform's, read from the link.
     baselineReformId: comparison?.reformId ?? null,
+    ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
   };
 
-  // A saved report moved onto this run keeps its record and its links.
-  const repointed = { apiReportId: reportId, year: String(year) };
+  // A saved report moved onto this run keeps its record and its links, with
+  // this run's growth settings in place of the old run's.
+  const repointed = { apiReportId: reportId, year: String(year), growthSettings };
   let link = reportId;
   let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
@@ -844,6 +853,8 @@ async function runV2FlagshipReport(
         },
       }),
   };
+  // How Build indexed the run's indexed changes (see runFlagshipReport).
+  const growthSettings = reportGrowthSettingsOf(provisions);
   const record = {
     countryId,
     apiReportId: null,
@@ -855,18 +866,20 @@ async function runV2FlagshipReport(
     reformId: reformId ?? null,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     baselineReformId: comparison?.reformId ?? null,
+    ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
   };
 
   // A saved report moved onto this run (a transfer) keeps its record and
   // its account link, now naming the v2 report and its run and no v1
   // report, with this run's window (shortened to the years the model
-  // covers, or none).
+  // covers, or none) and this run's growth settings.
   const repointed = {
     apiReportId: null,
     reportId: report.id,
     reportRunId,
     year: String(year),
     budgetWindowYears: budgetWindow?.windowSize ?? null,
+    growthSettings,
   };
   let link = report.id;
   let savedReport: FlagshipReportRecord | null = null;

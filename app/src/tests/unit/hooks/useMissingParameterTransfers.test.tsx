@@ -191,7 +191,10 @@ describe('useSavedReportTransfer', () => {
         .mutateAsync({
           report: {
             ...SAVED_REPORT,
-            growthSettings: { [KEPT_PARAMETER]: CPI_U_GROWTH, [REMOVED_US_PARAMETER]: CPI_U_GROWTH },
+            growthSettings: {
+              [KEPT_PARAMETER]: CPI_U_GROWTH,
+              [REMOVED_US_PARAMETER]: CPI_U_GROWTH,
+            },
           },
           missingParameters: [REMOVED_US_PARAMETER],
           title: 'Bigger CTC',

@@ -34,6 +34,7 @@ import {
   REPORT_GROWTH_SETTINGS_WIRE,
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
+import type { UserReportItem } from '@/types/v2User';
 
 /**
  * A report run on the v2 routes: it names the v2 economy report, and no v1
@@ -72,8 +73,14 @@ const STORED_CHANGES_COPY = [
   },
 ];
 
-/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
-const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
+/**
+ * The copy's column, as API v2 answered it whole before it read old rows
+ * down to the growth settings of their indexed changes (D1 · 10). The row
+ * type declares only those, so the whole copy is cast in.
+ */
+const STORED_CHANGES_COPY_COLUMN = {
+  provisions: STORED_CHANGES_COPY as unknown as UserReportItem['provisions'],
+};
 
 /** A saved report row naming the v2 economy report. */
 const v2ReportRow = (overrides: Parameters<typeof reportItem>[0] = {}) =>
@@ -116,6 +123,7 @@ describe('ApiV2FlagshipReportStore', () => {
       budgetWindowYears: 10,
     });
     expect(record).not.toHaveProperty('provisions');
+    expect(record).not.toHaveProperty('growthSettings');
   });
 
   test('given a saved report moved onto a v2 report then the row names it and no v1 report', async () => {
@@ -149,7 +157,9 @@ describe('ApiV2FlagshipReportStore', () => {
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
-    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ provisions: REPORT_GROWTH_SETTINGS_WIRE }), 201));
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ provisions: REPORT_GROWTH_SETTINGS_WIRE }), 201)
+    );
     const store = new ApiV2FlagshipReportStore(context);
 
     // When

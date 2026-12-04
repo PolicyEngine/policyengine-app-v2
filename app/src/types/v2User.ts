@@ -133,6 +133,30 @@ export interface UserDynamicItem extends AssociationItemBase {
  */
 type CurrentRunIdWire = string | null;
 
+/**
+ * The growth settings of one indexed change of a saved report's reform, as
+ * API v2 task D1 · 10 has `/v2/user-reports` and `/v2/shared-reports`
+ * return them in `provisions`, under the item keys saved reports always
+ * used: the parameter's `path`, its `growth` ('current_law' or an index's
+ * parameter path) and each `growth_*` key it sets. Only indexed changes
+ * have an item, and no values are kept: the report's policy has them (see
+ * libs/flagship/reportGrowthSettings). The checked-in `openapi.json` has
+ * it, added by hand from D1 · 10's models, until API v2's production
+ * document does; an API v2 without D1 · 10 leaves `provisions` out.
+ */
+export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettingsItem'];
+
+/**
+ * One indexed change's growth settings as a save sends them in
+ * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
+ * and keeps only an indexed change's `path` and growth keys, so the app
+ * sends nothing else.
+ */
+export type ReportGrowthSettingsBody = Pick<
+  components['schemas']['ReportProvision'],
+  'path' | 'growth' | 'growth_start' | 'growth_base' | 'growth_round_to' | 'growth_round'
+>;
+
 export interface UserReportItem extends AssociationItemBase {
   report_id: string | null;
   /** The run of `report_id` the saved report shows (see CurrentRunIdWire). */
@@ -146,6 +170,8 @@ export interface UserReportItem extends AssociationItemBase {
   validation: unknown | null;
   /** Years in the budget window run with the report, from its year (2–75). */
   budget_window_years: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
+  provisions?: ReportGrowthSettingsWire[] | null;
   last_run_at: string | null;
 }
 
@@ -173,6 +199,8 @@ export interface SharedReportItem {
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   budget_window_years: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
+  provisions?: ReportGrowthSettingsWire[] | null;
   /** The owner's saved reform the report was compared with; null for current law. */
   baseline_reform: { name: string | null } | null;
   last_run_at: string | null;
@@ -199,6 +227,8 @@ export interface UserReportCreateBody {
   source_note?: string | null;
   validation?: unknown | null;
   budget_window_years?: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsBody). */
+  provisions?: ReportGrowthSettingsBody[] | null;
   last_run_at?: string | null;
 }
 
@@ -213,7 +243,8 @@ export interface UserHouseholdCreateBody {
  * The fields a saved report's update may change, as API v2's document
  * declares them; `report_id` or `legacy_report_id` repoints it to another
  * run, and null clears either. `current_run_id` names the run of
- * `report_id` it shows (see CurrentRunIdWire).
+ * `report_id` it shows (see CurrentRunIdWire), and `provisions` the growth
+ * settings of its reform's indexed changes (see ReportGrowthSettingsBody).
  */
 export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 

@@ -13,6 +13,7 @@ import {
 } from '@/libs/flagship/missingParameterTransfer';
 import { splitDynamicParameters } from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
@@ -154,7 +155,9 @@ export function useSavedReportTransfer() {
           ]),
         ];
         // The changes the report ran: its reform policy's, as no saved
-        // report keeps a copy of them, described in the year it ran.
+        // report keeps a copy of them, described in the year it ran, each
+        // indexed change with the growth settings the saved report keeps,
+        // so the new run keeps them.
         const reformParameters = await savedReportReformParameters(
           queryClient,
           countryId,
@@ -166,11 +169,14 @@ export function useSavedReportTransfer() {
           reformParameters
         );
         const provisions = provisionsWithout(
-          provisionsFromPolicy(
-            { parameters: policyParameters },
-            parameters,
-            String(year),
-            countryId
+          withReportGrowthSettings(
+            provisionsFromPolicy(
+              { parameters: policyParameters },
+              parameters,
+              String(year),
+              countryId
+            ),
+            report.growthSettings
           ),
           removed
         );
