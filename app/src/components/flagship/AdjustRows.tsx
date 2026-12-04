@@ -9,6 +9,7 @@ import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatCurrentLaw } from '@/utils/parameterValues';
+import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
 import NumberInput from './reform/ValueInput';
 import ValueInput from './ValueInput';
 
@@ -132,12 +133,17 @@ function AdjustRow({
   provision,
   rows,
   countryId,
+  noun,
 }: {
   provision: RunReportProvision;
   rows: AdjustRowsState;
   countryId: string;
+  noun: 'provision' | 'assumption';
 }) {
   const name = reportProvisionName(provision);
+  // What the value was before any change: the reform's baseline, or the model's default assumption.
+  const baselineBeside =
+    DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
   const periods = periodsOf(provision);
   const value = rows.values[provision.path];
   return (
@@ -228,7 +234,7 @@ function AdjustRow({
             );
           })}
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-            Baseline: {formatCurrentLaw(provision.baselineValue, provision.unit)}
+            {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
           </Text>
         </div>
       ) : (
@@ -260,7 +266,7 @@ function AdjustRow({
           )}
           {!sameParameterValue(value, provision.baselineValue) && (
             <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              Baseline: {formatCurrentLaw(provision.baselineValue, provision.unit)}
+              {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
             </Text>
           )}
         </div>
@@ -290,7 +296,13 @@ export function AdjustRowList({
   return (
     <Stack style={{ gap: 0 }}>
       {rows.active.map((provision) => (
-        <AdjustRow key={provision.path} provision={provision} rows={rows} countryId={countryId} />
+        <AdjustRow
+          key={provision.path}
+          provision={provision}
+          rows={rows}
+          countryId={countryId}
+          noun={noun}
+        />
       ))}
       {rows.active.length === 0 && (
         <Text

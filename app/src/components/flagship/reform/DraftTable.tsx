@@ -22,7 +22,7 @@ import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups'
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
 import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
-import { useDraftListEditor } from './draftListEditor';
+import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
 
@@ -321,7 +321,7 @@ export default function DraftTable({
       >
         <span style={headerCell}>{editor.noun === 'assumption' ? 'Assumption' : 'Parameter'}</span>
         <span className={WIDE_ONLY} style={headerCell}>
-          Current law
+          {DRAFT_LIST_WORDS[editor.noun].baseline}
         </span>
         <span className="tw:@max-[480px]:hidden" style={headerCell}>
           New value

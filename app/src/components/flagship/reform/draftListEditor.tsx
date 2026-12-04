@@ -37,6 +37,46 @@ const DraftListEditorContext = createContext<DraftListEditor | null>(null);
 
 export const DraftListEditorProvider = DraftListEditorContext.Provider;
 
+/** The words the editor's components use for a list's values. */
+export interface DraftListWords {
+  /** The values before any change: current law, or the model's default assumption. */
+  baseline: string;
+  /** The same, beside a changed value ("Baseline: 2,200"). */
+  baselineBeside: string;
+  /** The button that puts a value back to it. */
+  reset: string;
+  /** A value the reader set. */
+  changedValue: string;
+  /** The details' chart of a value's past and planned values. */
+  history: string;
+}
+
+export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> = {
+  parameter: {
+    baseline: 'Current law',
+    baselineBeside: 'Baseline',
+    reset: 'Reset to current law',
+    changedValue: 'Your reform',
+    history: 'historic values',
+  },
+  assumption: {
+    baseline: 'Default assumption',
+    baselineBeside: 'Default assumption',
+    reset: 'Reset to default assumption',
+    changedValue: 'Your assumption',
+    history: 'assumptions over time',
+  },
+};
+
+/**
+ * The words for the list the editor around this component edits: the
+ * reform's unless a provider says otherwise. Reads only the context, so
+ * any component can use it, with or without a provider.
+ */
+export function useDraftListWords(): DraftListWords {
+  return DRAFT_LIST_WORDS[useContext(DraftListEditorContext)?.noun ?? 'parameter'];
+}
+
 /** The list the editor around this component edits: the reform's changes unless a provider says otherwise. */
 export function useDraftListEditor(): DraftListEditor {
   const provided = useContext(DraftListEditorContext);

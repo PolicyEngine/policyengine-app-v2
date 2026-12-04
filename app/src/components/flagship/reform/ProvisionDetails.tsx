@@ -47,7 +47,7 @@ import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/v
 import { formatValue } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
 import CustomDatesEditor from './CustomDatesEditor';
-import { useDraftListEditor } from './draftListEditor';
+import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import GrowthControl from './GrowthControl';
 import PastValuesChart from './PastValuesChart';
 import ValueGrid from './ValueGrid';
@@ -102,7 +102,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const editor = useDraftListEditor();
   const assumption = editor.noun === 'assumption';
   // An assumption's past and planned values read as assumptions over time.
-  const historyName = assumption ? 'assumptions over time' : 'historic values';
+  const words = DRAFT_LIST_WORDS[editor.noun];
+  const historyName = words.history;
   const { parameters } = editor;
   const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
@@ -629,7 +630,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             </div>
           ) : (
             <ValueGrid
-              valueLabel={assumption ? 'Your assumption' : undefined}
               members={members}
               years={years}
               openEnded
@@ -677,7 +677,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               }
             >
               <IconArrowBackUp />
-              Reset to current law
+              {words.reset}
             </Button>
           </div>
         )}
@@ -765,11 +765,9 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               baseValues={baseValues}
               reformValues={focusedIntervals.length > 0 ? reformValues : undefined}
               reformLabel={
-                assumption
-                  ? draft.savedDynamic?.label || 'Your assumption'
-                  : draft.label || 'Your reform'
+                (assumption ? draft.savedDynamic?.label : draft.label) || words.changedValue
               }
-              baselineLabel={assumption ? 'Default assumption' : undefined}
+              baselineLabel={words.baseline}
             />
           )}
         </section>

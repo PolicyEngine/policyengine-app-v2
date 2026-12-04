@@ -5,6 +5,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw } from '@/utils/parameterValues';
+import { useDraftListWords } from './draftListEditor';
 import ValueInput, { ValueDisplay } from './ValueInput';
 
 export interface ValueGridMember {
@@ -42,8 +43,6 @@ interface ValueGridProps {
   inline?: boolean;
   /** Set by the many-members wrapper: its members come named, sorted and filtered. */
   prepared?: boolean;
-  /** What a lone parameter's edited value is called: the reform's, or a model assumption's. */
-  valueLabel?: string;
 }
 
 /** Past this many members, one year's values lay out as a filterable grid, not a table. */
@@ -269,8 +268,9 @@ export default function ValueGrid({
   showYearHeadings = true,
   inline = false,
   prepared = false,
-  valueLabel = 'Your reform',
 }: ValueGridProps) {
+  // The reform's words, or the model assumptions': the editor around it says which.
+  const words = useDraftListWords();
   const lone = members.length === 1;
   const allYears = [...years, ...previewYears];
 
@@ -348,7 +348,7 @@ export default function ValueGrid({
       >
         {lead && field(lead.label, lead.content)}
         {field(
-          'Current law',
+          words.baseline,
           <span
             style={{
               display: 'flex',
@@ -367,11 +367,11 @@ export default function ValueGrid({
           </span>
         )}
         {field(
-          valueLabel,
+          words.changedValue,
           <div
             aria-label={`${member.label}, ${year}`}
             data-path={member.path}
-            title={`Current law: ${baselineText}`}
+            title={`${words.baseline}: ${baselineText}`}
             onFocusCapture={() => onFocus(member.path)}
             // Current law reads quieter, so a change stands out.
             className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
@@ -526,7 +526,7 @@ export default function ValueGrid({
                   color: colors.text.secondary,
                 }}
               >
-                Current law
+                {words.baseline}
               </th>
               {allYears.map((year) => [
                 gapBefore(year) ? gapCell(`gap-${year}`) : null,
@@ -573,7 +573,7 @@ export default function ValueGrid({
                   }}
                 >
                   {lone ? (
-                    valueLabel
+                    words.changedValue
                   ) : (
                     <button
                       type="button"
@@ -604,7 +604,7 @@ export default function ValueGrid({
                   return (
                     <td
                       key={year}
-                      title={`Current law: ${baselineText}`}
+                      title={`${words.baseline}: ${baselineText}`}
                       style={{ padding: cellPadding, minWidth: 96, verticalAlign: 'top' }}
                     >
                       <div
@@ -668,7 +668,7 @@ export default function ValueGrid({
                             visibility: changed ? undefined : 'hidden',
                           }}
                         >
-                          Baseline: {baselineText}
+                          {words.baselineBeside}: {baselineText}
                         </span>
                       )}
                     </td>
@@ -682,7 +682,7 @@ export default function ValueGrid({
                     <td
                       key={year}
                       aria-label={`${member.label}, ${year}`}
-                      title={`Current law: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null)}`}
+                      title={`${words.baseline}: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null)}`}
                       style={{
                         ...previewCell,
                         color: changed ? colors.primary[700] : colors.text.secondary,
@@ -747,6 +747,7 @@ function MemberValueCards({
   lead?: { label: string; content: React.ReactNode };
   footer?: { label: string; content: React.ReactNode };
 }) {
+  const words = useDraftListWords();
   const { shown, toolbar, emptyText, differs } = useNamedMembers(
     members,
     parameters,
@@ -789,7 +790,7 @@ function MemberValueCards({
                 key={member.path}
                 aria-label={`${name}, ${year}`}
                 data-path={member.path}
-                title={`Current law: ${baselineText}`}
+                title={`${words.baseline}: ${baselineText}`}
                 onFocusCapture={() => onFocus(member.path)}
                 className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
                 style={{
@@ -849,7 +850,7 @@ function MemberValueCards({
                 </div>
                 {changed && (
                   <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-                    Current law: {baselineText}
+                    {words.baseline}: {baselineText}
                   </span>
                 )}
               </div>
