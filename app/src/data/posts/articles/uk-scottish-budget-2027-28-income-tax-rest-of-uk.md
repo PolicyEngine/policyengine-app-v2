@@ -77,7 +77,7 @@ The Scottish Government's "over 52%" is not a point estimate, so we put no figur
 
 ## Income tax at each salary
 
-Figures 3 and 4 compare a single employee aged 35 in Scotland with the same employee taxed on the rest-of-UK schedule.
+Figures 3 and 4 compare a single employee aged 40 in Scotland with the same employee taxed on the rest-of-UK schedule.
 
 ```chart
 {
@@ -275,18 +275,19 @@ Figures 3 and 4 compare a single employee aged 35 in Scotland with the same empl
 ```chart
 {
   "type": "line",
-  "title": "Figure 4: Income tax in Scotland less income tax on the rest-of-UK schedule, single employee, 2027-28",
-  "subtitle": "£ a year; above zero, more tax in Scotland. The two are equal at £34,223 (£33,493 in 2026-27), and both charge nothing up to £12,570.",
+  "title": "Figure 4: Income tax in Scotland minus the rest of the UK, 2027-28",
+  "subtitle": "One adult aged 40 with earnings only: above zero, more income tax in Scotland than on the rest-of-UK schedule. The two are equal at £34,223 (£33,493 in 2026-27). Current law, with the starter and basic limits raised by inflation, is within 14p of this line.",
   "xKey": "gross",
   "xLabel": "Gross earnings (£ a year)",
   "series": [
     {
       "key": "gap",
-      "name": "Scotland less rest of the UK",
+      "name": "With the measures",
       "color": "primary"
     }
   ],
   "data": [
+    {"gross": 0, "gap": 0},
     {"gross": 12570, "gap": 0},
     {"gross": 13000, "gap": -4.3},
     {"gross": 14000, "gap": -14.3},
@@ -449,7 +450,7 @@ Figures 3 and 4 compare a single employee aged 35 in Scotland with the same empl
       "label": "Rest of UK: 40% from £50,271"
     }
   ],
-  "yLabel": "Difference in income tax (£ a year)",
+  "yLabel": "Difference (£ a year)",
   "format": {
     "decimals": 0,
     "prefix": "£",
@@ -467,14 +468,46 @@ Figures 3 and 4 compare a single employee aged 35 in Scotland with the same empl
 
 The pattern follows from the bands. The 19% starter rate saves a Scottish taxpayer 1% of the £4,106 starter band. Above £30,117, the 21% intermediate rate takes 1p more of each pound than the rest-of-UK basic rate, which uses up that saving £4,106 later. From £43,663 the 42% higher rate applies in Scotland while the rest of the UK charges 20% up to £50,270, so the gap widens from £94 at £43,662 to £1,548 at £50,270. In 2026-27 the two schedules were equal at £33,493, so the Budget moves that point up by £730.
 
-<details>
-<summary>Show more: take-home pay, National Insurance and a freeze of the starter and basic thresholds</summary>
+Figure 5 gives the rate on each extra pound. Scotland's rate is below the rest of the UK's only in the starter band, and 22 percentage points above it between £43,662 and £50,270. To see the comparison for your own household, use our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28).
 
 ```chart
 {
   "type": "line",
-  "title": "Figure 5: Take-home pay by gross earnings, Scotland and the rest of the UK, single employee, 2027-28",
-  "subtitle": "£ a year: gross earnings less income tax and employee National Insurance.",
+  "title": "Figure 5: Marginal income tax rate by earnings, 2027-28",
+  "subtitle": "The income tax rate on each extra pound of earnings for a single adult. Between £100,000 and £125,140 the personal allowance is withdrawn, which adds half the rate again.",
+  "xKey": "gross",
+  "xLabel": "Gross earnings (£ a year)",
+  "series": [
+    {"key": "scotland", "name": "Scotland, with the measures", "color": "primary", "step": true},
+    {"key": "ruk", "name": "Rest of UK", "color": "secondary", "step": true}
+  ],
+  "data": [
+    {"gross": 0, "scotland": 0, "ruk": 0},
+    {"gross": 12570, "scotland": 19, "ruk": 20},
+    {"gross": 16676, "scotland": 20, "ruk": 20},
+    {"gross": 30117, "scotland": 21, "ruk": 20},
+    {"gross": 43662, "scotland": 42, "ruk": 20},
+    {"gross": 50270, "scotland": 42, "ruk": 40},
+    {"gross": 75000, "scotland": 45, "ruk": 40},
+    {"gross": 100000, "scotland": 67.5, "ruk": 60},
+    {"gross": 125140, "scotland": 48, "ruk": 45},
+    {"gross": 150000, "scotland": 48, "ruk": 45}
+  ],
+  "yLabel": "Marginal rate (%)",
+  "format": {"decimals": 1, "suffix": "%"},
+  "xFormat": {"decimals": 0, "prefix": "£", "separator": true},
+  "source": "PolicyEngine UK household calculations, policyengine-uk 2.179.2; thresholds from the Scottish Budget 2027-28, Table 2.01"
+}
+```
+
+<details>
+<summary>Show more: take-home pay and a freeze of the starter and basic thresholds</summary>
+
+```chart
+{
+  "type": "line",
+  "title": "Figure 6: Take-home pay by gross earnings, Scotland and the rest of the UK, single employee, 2027-28",
+  "subtitle": "£ a year: gross earnings less income tax and employee National Insurance, which is the same in both.",
   "xKey": "gross",
   "xLabel": "Gross earnings (£ a year)",
   "series": [
@@ -639,184 +672,6 @@ The pattern follows from the bands. The 19% starter rate saves a Scottish taxpay
     {"gross": 150000, "scotland": 85362.35, "ruk": 91286.4}
   ],
   "yLabel": "Take-home pay (£ a year)",
-  "format": {
-    "decimals": 0,
-    "prefix": "£",
-    "separator": true
-  },
-  "xFormat": {
-    "decimals": 0,
-    "prefix": "£",
-    "separator": true
-  },
-  "source": "PolicyEngine UK household calculations, policyengine-uk 2.179.2; thresholds from the Scottish Budget 2027-28, Table 2.01"
-}
-```
-
-```chart
-{
-  "type": "line",
-  "title": "Figure 6: Employee National Insurance by gross earnings, single employee, 2027-28",
-  "subtitle": "£ a year; the same in Scotland and the rest of the UK.",
-  "xKey": "gross",
-  "xLabel": "Gross earnings (£ a year)",
-  "series": [
-    {
-      "key": "ni",
-      "name": "Employee National Insurance",
-      "color": "primary"
-    }
-  ],
-  "data": [
-    {"gross": 12570, "ni": 0},
-    {"gross": 13000, "ni": 34.4},
-    {"gross": 14000, "ni": 114.4},
-    {"gross": 15000, "ni": 194.4},
-    {"gross": 16000, "ni": 274.4},
-    {"gross": 16537, "ni": 317.36},
-    {"gross": 16676, "ni": 328.48},
-    {"gross": 17000, "ni": 354.4},
-    {"gross": 18000, "ni": 434.4},
-    {"gross": 19000, "ni": 514.4},
-    {"gross": 20000, "ni": 594.4},
-    {"gross": 21000, "ni": 674.4},
-    {"gross": 22000, "ni": 754.4},
-    {"gross": 23000, "ni": 834.4},
-    {"gross": 24000, "ni": 914.4},
-    {"gross": 25000, "ni": 994.4},
-    {"gross": 26000, "ni": 1074.4},
-    {"gross": 27000, "ni": 1154.4},
-    {"gross": 28000, "ni": 1234.4},
-    {"gross": 29000, "ni": 1314.4},
-    {"gross": 29526, "ni": 1356.48},
-    {"gross": 30000, "ni": 1394.4},
-    {"gross": 30117, "ni": 1403.76},
-    {"gross": 31000, "ni": 1474.4},
-    {"gross": 32000, "ni": 1554.4},
-    {"gross": 33000, "ni": 1634.4},
-    {"gross": 34000, "ni": 1714.4},
-    {"gross": 34223, "ni": 1732.24},
-    {"gross": 35000, "ni": 1794.4},
-    {"gross": 36000, "ni": 1874.4},
-    {"gross": 37000, "ni": 1954.4},
-    {"gross": 38000, "ni": 2034.4},
-    {"gross": 39000, "ni": 2114.4},
-    {"gross": 40000, "ni": 2194.4},
-    {"gross": 41000, "ni": 2274.4},
-    {"gross": 42000, "ni": 2354.4},
-    {"gross": 43000, "ni": 2434.4},
-    {"gross": 43662, "ni": 2487.36},
-    {"gross": 44000, "ni": 2514.4},
-    {"gross": 45000, "ni": 2594.4},
-    {"gross": 46000, "ni": 2674.4},
-    {"gross": 47000, "ni": 2754.4},
-    {"gross": 48000, "ni": 2834.4},
-    {"gross": 49000, "ni": 2914.4},
-    {"gross": 50000, "ni": 2994.4},
-    {"gross": 50270, "ni": 3016},
-    {"gross": 51000, "ni": 3030.6},
-    {"gross": 52000, "ni": 3050.6},
-    {"gross": 53000, "ni": 3070.6},
-    {"gross": 54000, "ni": 3090.6},
-    {"gross": 55000, "ni": 3110.6},
-    {"gross": 56000, "ni": 3130.6},
-    {"gross": 57000, "ni": 3150.6},
-    {"gross": 58000, "ni": 3170.6},
-    {"gross": 59000, "ni": 3190.6},
-    {"gross": 60000, "ni": 3210.6},
-    {"gross": 61000, "ni": 3230.6},
-    {"gross": 62000, "ni": 3250.6},
-    {"gross": 63000, "ni": 3270.6},
-    {"gross": 64000, "ni": 3290.6},
-    {"gross": 65000, "ni": 3310.6},
-    {"gross": 66000, "ni": 3330.6},
-    {"gross": 67000, "ni": 3350.6},
-    {"gross": 68000, "ni": 3370.6},
-    {"gross": 69000, "ni": 3390.6},
-    {"gross": 70000, "ni": 3410.6},
-    {"gross": 71000, "ni": 3430.6},
-    {"gross": 72000, "ni": 3450.6},
-    {"gross": 73000, "ni": 3470.6},
-    {"gross": 74000, "ni": 3490.6},
-    {"gross": 75000, "ni": 3510.6},
-    {"gross": 76000, "ni": 3530.6},
-    {"gross": 77000, "ni": 3550.6},
-    {"gross": 78000, "ni": 3570.6},
-    {"gross": 79000, "ni": 3590.6},
-    {"gross": 80000, "ni": 3610.6},
-    {"gross": 81000, "ni": 3630.6},
-    {"gross": 82000, "ni": 3650.6},
-    {"gross": 83000, "ni": 3670.6},
-    {"gross": 84000, "ni": 3690.6},
-    {"gross": 85000, "ni": 3710.6},
-    {"gross": 86000, "ni": 3730.6},
-    {"gross": 87000, "ni": 3750.6},
-    {"gross": 88000, "ni": 3770.6},
-    {"gross": 89000, "ni": 3790.6},
-    {"gross": 90000, "ni": 3810.6},
-    {"gross": 91000, "ni": 3830.6},
-    {"gross": 92000, "ni": 3850.6},
-    {"gross": 93000, "ni": 3870.6},
-    {"gross": 94000, "ni": 3890.6},
-    {"gross": 95000, "ni": 3910.6},
-    {"gross": 96000, "ni": 3930.6},
-    {"gross": 97000, "ni": 3950.6},
-    {"gross": 98000, "ni": 3970.6},
-    {"gross": 99000, "ni": 3990.6},
-    {"gross": 100000, "ni": 4010.6},
-    {"gross": 101000, "ni": 4030.6},
-    {"gross": 102000, "ni": 4050.6},
-    {"gross": 103000, "ni": 4070.6},
-    {"gross": 104000, "ni": 4090.6},
-    {"gross": 105000, "ni": 4110.6},
-    {"gross": 106000, "ni": 4130.6},
-    {"gross": 107000, "ni": 4150.6},
-    {"gross": 108000, "ni": 4170.6},
-    {"gross": 109000, "ni": 4190.6},
-    {"gross": 110000, "ni": 4210.6},
-    {"gross": 111000, "ni": 4230.6},
-    {"gross": 112000, "ni": 4250.6},
-    {"gross": 113000, "ni": 4270.6},
-    {"gross": 114000, "ni": 4290.6},
-    {"gross": 115000, "ni": 4310.6},
-    {"gross": 116000, "ni": 4330.6},
-    {"gross": 117000, "ni": 4350.6},
-    {"gross": 118000, "ni": 4370.6},
-    {"gross": 119000, "ni": 4390.6},
-    {"gross": 120000, "ni": 4410.6},
-    {"gross": 121000, "ni": 4430.6},
-    {"gross": 122000, "ni": 4450.6},
-    {"gross": 123000, "ni": 4470.6},
-    {"gross": 124000, "ni": 4490.6},
-    {"gross": 125000, "ni": 4510.6},
-    {"gross": 125140, "ni": 4513.4},
-    {"gross": 126000, "ni": 4530.6},
-    {"gross": 127000, "ni": 4550.6},
-    {"gross": 128000, "ni": 4570.6},
-    {"gross": 129000, "ni": 4590.6},
-    {"gross": 130000, "ni": 4610.6},
-    {"gross": 131000, "ni": 4630.6},
-    {"gross": 132000, "ni": 4650.6},
-    {"gross": 133000, "ni": 4670.6},
-    {"gross": 134000, "ni": 4690.6},
-    {"gross": 135000, "ni": 4710.6},
-    {"gross": 136000, "ni": 4730.6},
-    {"gross": 137000, "ni": 4750.6},
-    {"gross": 138000, "ni": 4770.6},
-    {"gross": 139000, "ni": 4790.6},
-    {"gross": 140000, "ni": 4810.6},
-    {"gross": 141000, "ni": 4830.6},
-    {"gross": 142000, "ni": 4850.6},
-    {"gross": 143000, "ni": 4870.6},
-    {"gross": 144000, "ni": 4890.6},
-    {"gross": 145000, "ni": 4910.6},
-    {"gross": 146000, "ni": 4930.6},
-    {"gross": 147000, "ni": 4950.6},
-    {"gross": 148000, "ni": 4970.6},
-    {"gross": 149000, "ni": 4990.6},
-    {"gross": 150000, "ni": 5010.6}
-  ],
-  "yLabel": "Employee National Insurance (£ a year)",
   "format": {
     "decimals": 0,
     "prefix": "£",
@@ -1098,7 +953,7 @@ When the Scottish Government announced the freeze, the Commission [estimated in 
 
 The household figures come from [PolicyEngine UK](https://www.policyengine.org/uk/model), policyengine-uk 2.179.2, the version certified in policyengine 6.20.3. We computed them on 3 December 2026 from the thresholds in Table 2.01.
 
-- **Households.** Each example is a hypothetical single adult aged 35 in Scotland with employment income only, no pension contributions and no student loan. Its rest-of-UK twin is the same person taxed on the rest-of-UK income tax schedule. All figures hold behaviour fixed. The [script](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/15b6a63f3d3236156eee8fdde815f43983530af5/analysis/income-tax-2027/households.py) and [its output](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/15b6a63f3d3236156eee8fdde815f43983530af5/analysis/income-tax-2027/households.json) hold every point in Figures 3 to 8.
+- **Households.** Each example is a hypothetical single adult aged 40 in Scotland with employment income only, no pension contributions and no student loan. Its rest-of-UK twin is the same person taxed on the rest-of-UK income tax schedule. All figures hold behaviour fixed. The [script](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/67b0732f61c549ddc2abc11dabd3a74eb1ee469e/analysis/income-tax-2027/households.py) and [its output](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/67b0732f61c549ddc2abc11dabd3a74eb1ee469e/analysis/income-tax-2027/households.json) hold every point in Figures 3 to 8.
 - **Upper thresholds raised by 3.5%.** The Scottish Government's £1,084 is 3.49% of the £31,092 between the personal allowance and the higher rate threshold. We apply the same proportion to the advanced rate threshold less the personal allowance, and to the whole top rate threshold.
 - **Population figures.** These come from a static microsimulation of Microcosm UK data (build b891aa69), on the same model version; the scripts and results are in our [analysis of the comparison and the freeze](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/68). The comparison covers income tax on all income. The thresholds-alone schedule taxes property income at the main Scottish rates, and so do both sides of the freeze estimates. A taxpayer is anyone in Scotland with income tax above zero, counted by band from non-savings taxable income.
 - **Small samples.** The data holds 1,684 survey households in Scotland, 1,429 of them with an income taxpayer. We count the distinct survey households behind an estimate, publish it only when it rests on at least 3, as the dashboard does, say where the sample is small, and round people to 10,000 and revenue to £5 million.
