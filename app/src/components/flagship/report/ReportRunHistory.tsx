@@ -1,5 +1,5 @@
 import type { V2ListedRun } from '@/api/v2ReportRuns';
-import { RunLink } from '@/components/flagship/report/ReportRunVersions';
+import { RunLink } from '@/components/flagship/report/RunLink';
 import { Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { runDateText, runStatusLabel, runVersionsText } from '@/libs/flagship/reportRunVersions';

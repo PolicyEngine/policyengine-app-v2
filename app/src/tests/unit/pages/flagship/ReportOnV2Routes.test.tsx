@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
@@ -74,7 +75,11 @@ interface RenderPageOptions {
   navigation?: { push: () => void; replace: () => void; back: () => void };
   /** The session; without one, sign-in is off and reports are saved only in this browser. */
   auth?: AuthContextValue;
+  /** The page's query cache, for a test that reads a query's state; a new one by default. */
+  queryClient?: QueryClient;
 }
+
+const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function renderPage(
   link: string,
@@ -82,9 +87,9 @@ function renderPage(
     search = '',
     navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
     auth,
+    queryClient = newQueryClient(),
   }: RenderPageOptions = {}
 ) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (
     <QueryClientProvider client={queryClient}>
       <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
@@ -108,16 +113,21 @@ const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherPara
 const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 
 /**
- * Waits until the page has listed the report's runs `count` times. The
- * page lists them for its run history only once the report has been read,
- * after any look-up of the newest run, so no other listing follows.
+ * Checks that the report's runs were listed `count` times in all, once the
+ * page has read them for its run history. The page reads them for its run
+ * history only once the report has been read, after any look-up of the
+ * newest run, so no other listing follows.
  */
-async function waitForRunListings(
+async function expectRunListings(
   fetchStub: ReturnType<typeof stubPublicApiFetch>,
+  queryClient: QueryClient,
   reportId: string,
   count: number
 ) {
-  await waitFor(() => expect(requestsTo(fetchStub, runsPath(reportId))).toHaveLength(count));
+  await waitFor(() =>
+    expect(queryClient.getQueryState(v2ReportRunsQueryKey('us', reportId))?.status).toBe('success')
+  );
+  expect(requestsTo(fetchStub, runsPath(reportId))).toHaveLength(count);
 }
 
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
@@ -177,8 +187,10 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()])),
     });
 
+    const queryClient = newQueryClient();
+
     // When
-    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID), queryClient });
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
@@ -188,7 +200,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       reads.map(() => V2_REPORT_RUN_ID)
     );
     // The one listing of its runs is the run history's: the link looked up no newest run
-    await waitForRunListings(fetchStub, V2_ECONOMY_REPORT_ID, 1);
+    await expectRunListings(fetchStub, queryClient, V2_ECONOMY_REPORT_ID, 1);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -286,7 +298,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       [runsPath(V2_ECONOMY_REPORT_ID)]: () => runsAnswer(),
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
-    renderPage(V2_ECONOMY_REPORT_ID);
+    const queryClient = newQueryClient();
+    renderPage(V2_ECONOMY_REPORT_ID, { queryClient });
     expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
 
     // When
@@ -297,7 +310,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     // Two look-ups of the newest run (refused, then tried again), and the run history's listing
-    await waitForRunListings(fetchStub, V2_ECONOMY_REPORT_ID, 3);
+    await expectRunListings(fetchStub, queryClient, V2_ECONOMY_REPORT_ID, 3);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
@@ -325,6 +338,41 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(await screen.findByRole('heading', { level: 1, name: 'First run' })).toBeInTheDocument();
+  });
+
+  test("given a report saved only in this browser with more than one run then its Run history tab links each other run by its report's ID and ?run=", async () => {
+    // Given: this browser's record of the shown run; API v2 lists a newer run too
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [
+            v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, created_at: '2026-11-26T12:00:00Z' }),
+            v2EconomyRun(),
+          ])
+        ),
+    });
+    await new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'Browser report',
+      sourceNote: null,
+      year: '2026',
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID, '&tab=runs') });
+
+    // Then
+    const history = await screen.findByRole('list', { name: 'Run history' });
+    expect(
+      within(history)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+    ).toEqual([`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_OTHER_REPORT_RUN_ID}`]);
   });
 
   test('given a v2 report still running then its run shows, with the region', async () => {

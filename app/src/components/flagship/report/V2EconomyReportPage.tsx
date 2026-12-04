@@ -140,7 +140,8 @@ export default function V2EconomyReportPage({
   const currentRunId = shared
     ? (shared.record.reportRunId ?? null)
     : (ownRecord?.reportRunId ?? null);
-  // Links to the page's runs keep the page's other parameters (`?tab=`).
+  // The notice's link to the current run keeps the page's other
+  // parameters, the open section (`?tab=`) included.
   const { search } = useAppLocation();
   const linkPath = `/${countryId}/report/${link}`;
   const currentHref = pathWithReportRun(linkPath, search, shared ? null : currentRunId);
