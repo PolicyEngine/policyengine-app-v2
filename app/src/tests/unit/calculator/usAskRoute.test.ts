@@ -153,6 +153,30 @@ describe('calculator /api/us-ask/chat/message', () => {
     expect(metadataRequest.headers.get('x-real-ip')).toBeNull();
   });
 
+  test('given the metadata response body fails then the route logs a safe diagnostic', async () => {
+    const { POST } = await askRoute();
+    fetchMock.mockImplementation(async (input) =>
+      String(input) === TOKEN_ENDPOINT
+        ? Response.json({ access_token: CALCULATOR_SERVER_TOKEN, expires_in: 86_400 })
+        : new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new Error(CALCULATOR_SERVER_TOKEN));
+              },
+            })
+          )
+    );
+
+    const response = await POST(askRequest());
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'US parameter metadata unavailable' });
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'Could not read US parameter metadata:',
+      'The US parameter metadata body could not be read as JSON.'
+    );
+  });
+
   test('given US_METADATA_URL names another address then the metadata still comes from the Public API with the credential', async () => {
     // Given
     vi.stubEnv('US_METADATA_URL', OTHER_METADATA_URL);

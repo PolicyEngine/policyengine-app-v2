@@ -92,7 +92,8 @@ function readBaseUrl(
   }
   if (
     environment.VERCEL_ENV !== "production" &&
-    parsedUrl.origin === new URL(PRODUCTION_PUBLIC_API_URL).origin
+    parsedUrl.hostname.replace(/\.$/, "") ===
+      new URL(PRODUCTION_PUBLIC_API_URL).hostname
   ) {
     return {
       ok: false,

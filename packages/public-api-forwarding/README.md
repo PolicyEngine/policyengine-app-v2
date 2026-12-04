@@ -32,7 +32,9 @@ The calculator's pages reach the Public API only through its route (`BASE_URL` i
   | No response headers within the route's timeout | 504 |
   | A non-JSON error from in front of the Public API, such as the load balancer's 429 | same status, JSON body |
 
-  JSON errors from the Public API itself pass through unchanged.
+  JSON errors from the Public API stream through. When a server token is
+  configured, the forwarder stops the stream if it detects the token and
+  reports upstream body-read failures with a generic error.
 
 The same object's `fetchFromServer(request, options)` is for the server's own requests, not a browser's. It uses the same settings, token cache and path check. It sends only `Accept`, `User-Agent`, `Content-Type` for a body, and the server token, and never follows redirects. It passes Next.js's `next` cache options through, gives up after 30 seconds by default, and resolves with the Public API's response as it is, whatever its status. When the request cannot be sent, because the settings are missing, the token cannot be obtained, the path is refused, the Public API cannot be reached or it does not answer in time, it throws `PublicApiUnavailableError` with the status a route would answer with.
 

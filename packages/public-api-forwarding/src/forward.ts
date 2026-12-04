@@ -277,15 +277,79 @@ async function discardBody(response: Response): Promise<void> {
   }
 }
 
+function guardResponseBody(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+  serverToken: string,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const token = new TextEncoder().encode(serverToken);
+  let tail = new Uint8Array(0);
+  const { readable, writable } = new TransformStream<
+    Uint8Array<ArrayBuffer>,
+    Uint8Array<ArrayBuffer>
+  >({
+    transform(chunk, controller) {
+      let bytes = chunk;
+      if (tail.length > 0) {
+        bytes = new Uint8Array(tail.length + chunk.length);
+        bytes.set(tail);
+        bytes.set(chunk, tail.length);
+      }
+
+      let match = bytes.indexOf(token[0]);
+      while (match !== -1) {
+        const candidate = bytes.subarray(match, match + token.length);
+        if (candidate.every((byte, index) => byte === token[index])) {
+          if (candidate.length === token.length) {
+            controller.error(
+              new Error(
+                "The Public API response contained the server credential.",
+              ),
+            );
+            return;
+          }
+          break;
+        }
+        match = bytes.indexOf(token[0], match + 1);
+      }
+
+      // Retain only a partial match that could continue in the next chunk.
+      const safeLength = match === -1 ? bytes.length : match;
+      if (safeLength > 0) {
+        controller.enqueue(bytes.subarray(0, safeLength));
+      }
+      tail = bytes.slice(safeLength);
+    },
+    flush(controller) {
+      if (tail.length > 0) {
+        controller.enqueue(tail);
+      }
+    },
+  });
+
+  // Handle source errors before they can reach the consumer or its logger.
+  void body.pipeTo(writable, { preventAbort: true }).catch(async () => {
+    await writable
+      .abort(new Error("The Public API response body could not be read."))
+      .catch(() => {
+        // The consumer may already have cancelled the stream.
+      });
+  });
+  return readable;
+}
+
 async function browserResponse(
   upstream: Response,
   publicApiRequest: PublicApiRequest,
-  forwardOptions: ForwardOptions,
+  cacheControl: string | undefined,
+  headers: Headers,
+  serverToken: string | null,
   logger: ForwardingLogger,
 ): Promise<Response> {
   const statusCode = upstream.status;
-  const extraHeaders = forwardOptions.responseHeaders;
 
+  if (statusCode === 0) {
+    return errorResponse(502, "The Public API could not be reached.", headers);
+  }
   if (statusCode >= 300 && statusCode < 400 && statusCode !== 304) {
     await discardBody(upstream);
     logger.error(
@@ -294,7 +358,7 @@ async function browserResponse(
     return errorResponse(
       502,
       "The Public API answered with a redirect.",
-      extraHeaders,
+      headers,
     );
   }
 
@@ -304,10 +368,9 @@ async function browserResponse(
     );
   }
 
-  const headers = new Headers(extraHeaders);
   for (const headerName of FORWARDED_RESPONSE_HEADERS) {
     const value = upstream.headers.get(headerName);
-    if (value !== null) {
+    if (value !== null && !serverTokenIn(value, serverToken)) {
       headers.set(headerName, value);
     }
   }
@@ -328,11 +391,12 @@ async function browserResponse(
     );
   }
 
-  const isCacheable = statusCode < 300 || statusCode === 304;
+  const isCacheable =
+    (statusCode >= 200 && statusCode < 300) || statusCode === 304;
   headers.set(
     "Cache-Control",
-    isCacheable && forwardOptions.cacheControl
-      ? forwardOptions.cacheControl
+    isCacheable && cacheControl && !serverTokenIn(cacheControl, serverToken)
+      ? cacheControl
       : "no-store",
   );
 
@@ -345,10 +409,18 @@ async function browserResponse(
   }
   // Streamed, not buffered: Vercel caps buffered function responses at
   // 4.5 MB, and country metadata is far larger.
-  return new Response(hasNoBody ? null : upstream.body, {
+  let body = hasNoBody ? null : upstream.body;
+  if (body !== null && serverToken !== null) {
+    body = guardResponseBody(body, serverToken);
+  }
+  return new Response(body, {
     status: statusCode,
     headers,
   });
+}
+
+function serverTokenIn(value: string, serverToken: string | null): boolean {
+  return serverToken !== null && value.includes(serverToken);
 }
 
 export function createPublicApiForwarder(
@@ -362,7 +434,11 @@ export function createPublicApiForwarder(
     sharedStore: forwarderOptions.sharedTokenStore,
     fetchImplementation,
     now: forwarderOptions.now ?? Date.now,
-    logger,
+    // Cache exceptions can include the value that the store was writing.
+    logger: {
+      warn: (message) => logger.warn(message),
+      error: (message) => logger.error(message),
+    },
   });
 
   type Connection =
@@ -408,11 +484,8 @@ export function createPublicApiForwarder(
     if (settings.credential !== null) {
       try {
         serverToken = await getAccessToken(settings.credential);
-      } catch (error) {
-        logger.error(
-          "Could not obtain a Public API access token:",
-          error instanceof Error ? error.message : error,
-        );
+      } catch {
+        logger.error("Could not obtain a Public API access token.");
         return {
           ok: false,
           error: new PublicApiUnavailableError(
@@ -450,7 +523,7 @@ export function createPublicApiForwarder(
     publicApiRequest: PublicApiRequest,
     forwardOptions: ForwardOptions,
   ): Promise<Response> {
-    const extraHeaders = forwardOptions.responseHeaders;
+    const extraHeaders = new Headers(forwardOptions.responseHeaders);
     const { incomingRequest } = forwardOptions;
 
     const connection = await connect(publicApiRequest);
@@ -462,6 +535,11 @@ export function createPublicApiForwarder(
       );
     }
     const { upstreamUrl, serverToken } = connection;
+    for (const [name, value] of [...extraHeaders]) {
+      if (serverTokenIn(value, serverToken)) {
+        extraHeaders.delete(name);
+      }
+    }
 
     const abortController = new AbortController();
     let timedOut = false;
@@ -501,7 +579,7 @@ export function createPublicApiForwarder(
         // answer in its data cache.
         cache: "no-store",
       });
-    } catch (error) {
+    } catch {
       incomingRequest.signal.removeEventListener(
         "abort",
         abortForDisconnectedBrowser,
@@ -525,8 +603,7 @@ export function createPublicApiForwarder(
         );
       }
       logger.error(
-        `Could not reach the Public API for ${publicApiRequest.method} ${publicApiRequest.path}:`,
-        error instanceof Error ? error.message : error,
+        `Could not reach the Public API for ${publicApiRequest.method} ${publicApiRequest.path}.`,
       );
       return errorResponse(
         502,
@@ -538,7 +615,14 @@ export function createPublicApiForwarder(
     }
 
     warnIfCredentialRefused(publicApiRequest, serverToken, upstream);
-    return browserResponse(upstream, publicApiRequest, forwardOptions, logger);
+    return browserResponse(
+      upstream,
+      publicApiRequest,
+      forwardOptions.cacheControl,
+      extraHeaders,
+      serverToken,
+      logger,
+    );
   }
 
   async function fetchFromServer(
@@ -600,8 +684,7 @@ export function createPublicApiForwarder(
       logger.error(
         timedOut
           ? `The Public API did not answer ${publicApiRequest.method} ${publicApiRequest.path} in time.`
-          : `Could not reach the Public API for ${publicApiRequest.method} ${publicApiRequest.path}:`,
-        error instanceof Error ? error.message : error,
+          : `Could not reach the Public API for ${publicApiRequest.method} ${publicApiRequest.path}.`,
       );
       // The request was sent, so API v1 may have received it.
       throw timedOut

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { TOKEN_REQUEST_TIMEOUT_MILLISECONDS } from "@policyengine/public-api-forwarding";
+import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import * as economyCompareRoute from "@/app/api/economy/compare/route";
@@ -151,6 +152,108 @@ afterEach(() => {
 });
 
 describe("POST /api/household/calculate", () => {
+  const localhost = "http://localhost:3000";
+  const ipv6 = "http://[::1]:3000";
+  const lan = "http://192.168.0.10:3000";
+
+  test.each([
+    { nodeEnv: "development", listener: ipv6, origin: ipv6, status: 200 },
+    { nodeEnv: "development", origin: lan, status: 200 },
+    {
+      nodeEnv: "development",
+      listener: "http://0.0.0.0:3000",
+      origin: lan,
+      status: 200,
+    },
+    {
+      nodeEnv: "development",
+      origin: "https://192.168.0.10:3000",
+      status: 403,
+    },
+    {
+      nodeEnv: "development",
+      origin: "http://192.168.0.10:3001",
+      host: new URL(lan).host,
+      status: 403,
+    },
+    {
+      nodeEnv: "development",
+      origin: "http://other.example.test:3000",
+      host: "localhost:3000",
+      status: 403,
+    },
+    { nodeEnv: "production", origin: lan, status: 200 },
+    { nodeEnv: "production", vercel: "1", origin: lan, status: 403 },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost:3000",
+      origin: "https://app.example.test",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost",
+      origin: "https://app.example.test",
+      host: "app.example.test:443",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: lan,
+      origin: "http://app.example.test:3000",
+      status: 200,
+    },
+    {
+      nodeEnv: "production",
+      listener: "https://localhost:3000",
+      origin: "https://app.example.test",
+      host: "app.example.test/path",
+      status: 403,
+    },
+    {
+      nodeEnv: "production",
+      origin: localhost,
+      host: new URL(lan).host,
+      status: 200,
+      allowedOrigin: localhost,
+    },
+  ])(
+    "given Next's request for $origin in $nodeEnv then it answers $status",
+    async ({
+      nodeEnv,
+      listener = localhost,
+      origin,
+      host = new URL(origin).host,
+      status,
+      vercel,
+      allowedOrigin = null,
+    }) => {
+      vi.stubEnv("NODE_ENV", nodeEnv);
+      vi.stubEnv("VERCEL", vercel);
+      // Next can normalize or synthesize the hostname in the request URL.
+      const request = new NextRequest(`${listener}/api/household/calculate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Host: host,
+          Origin: origin,
+          "X-Forwarded-Host": new URL(origin).host,
+        },
+        body: JSON.stringify({ country: "us", household: HOUSEHOLD }),
+      });
+      const response = await householdCalculateRoute.POST(request);
+      expect(response.status).toBe(status);
+      if (status === 200) {
+        expect(response.headers.get("access-control-allow-origin")).toBe(
+          allowedOrigin,
+        );
+        expect(fetchMock).toHaveBeenCalledOnce();
+      } else {
+        expect(fetchMock).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   test("given a household then it posts it to the Public API's calculate route and streams the answer back", async () => {
     // When
     const response = await householdCalculateRoute.POST(

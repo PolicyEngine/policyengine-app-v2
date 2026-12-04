@@ -64,7 +64,11 @@ function getUsAskContext(): Promise<UsAskContext> {
       if (!response.ok) {
         throw new Error(`US metadata fetch failed: ${response.status}`);
       }
-      const payload = await response.json();
+      const payload = await response.json().catch(() => {
+        throw new Error(
+          "The US parameter metadata body could not be read as JSON.",
+        );
+      });
       const parameters = payload?.result?.parameters ?? {};
       return buildUsAskContext(
         buildParameterSearchEntries(parameters),
