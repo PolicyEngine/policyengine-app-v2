@@ -122,7 +122,7 @@ export default function BuildPage() {
     // The search offers none, as the policy editor takes no dynamic parameter.
     if (isDynamic(entry.path)) {
       setPickError(
-        'That is a model assumption: add it under Model assumptions, which Add model assumptions opens.'
+        'That is a model assumption: add it under Model assumptions, not in the reform.'
       );
       return;
     }

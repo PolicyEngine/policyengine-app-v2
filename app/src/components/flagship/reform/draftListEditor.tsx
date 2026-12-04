@@ -39,6 +39,8 @@ export const DraftListEditorProvider = DraftListEditorContext.Provider;
 
 /** The words the editor's components use for a list's values. */
 export interface DraftListWords {
+  /** The table's first column: what a row is. */
+  item: string;
   /** The values before any change: current law, or the model's default assumption. */
   baseline: string;
   /** The same, beside a changed value ("Baseline: 2,200"). */
@@ -53,6 +55,7 @@ export interface DraftListWords {
 
 export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> = {
   parameter: {
+    item: 'Parameter',
     baseline: 'Current law',
     baselineBeside: 'Baseline',
     reset: 'Reset to current law',
@@ -60,6 +63,7 @@ export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> =
     history: 'historic values',
   },
   assumption: {
+    item: 'Assumption',
     baseline: 'Default assumption',
     baselineBeside: 'Default assumption',
     reset: 'Reset to default assumption',

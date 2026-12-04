@@ -69,19 +69,21 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
     focusProvision(entry.path);
   };
 
-  const body =
-    editor.catalog.status === 'error' ? (
-      <ErrorState title="Could not load the model assumptions" onRetry={editor.catalog.retry} />
-    ) : editor.catalog.status !== 'ready' ? (
-      <ParametersStatus paths={dynamics.map((dynamic) => dynamic.path)} loader={editor.catalog} />
-    ) : (
-      <DraftListEditorProvider value={editor}>
+  // The placeholders as well as the table speak of assumptions.
+  const body = (
+    <DraftListEditorProvider value={editor}>
+      {editor.catalog.status === 'error' ? (
+        <ErrorState title="Could not load the model assumptions" onRetry={editor.catalog.retry} />
+      ) : editor.catalog.status !== 'ready' ? (
+        <ParametersStatus paths={dynamics.map((dynamic) => dynamic.path)} loader={editor.catalog} />
+      ) : (
         <DraftTable
           draft={draft}
           addRow={<AddParameterBar onPick={pick} inTable autoFocus={autoFocus} />}
         />
-      </DraftListEditorProvider>
-    );
+      )}
+    </DraftListEditorProvider>
+  );
 
   return (
     <section

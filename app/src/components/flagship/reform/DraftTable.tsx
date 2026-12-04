@@ -319,7 +319,7 @@ export default function DraftTable({
           borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
-        <span style={headerCell}>{editor.noun === 'assumption' ? 'Assumption' : 'Parameter'}</span>
+        <span style={headerCell}>{DRAFT_LIST_WORDS[editor.noun].item}</span>
         <span className={WIDE_ONLY} style={headerCell}>
           {DRAFT_LIST_WORDS[editor.noun].baseline}
         </span>
