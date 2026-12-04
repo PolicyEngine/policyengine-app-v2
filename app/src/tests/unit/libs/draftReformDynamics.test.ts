@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import { FOREVER } from '@/constants';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -12,6 +13,7 @@ import {
   separateDynamics,
   setDraftDynamicValue,
   setDraftSavedDynamic,
+  setDraftYear,
   startDraftReform,
 } from '@/libs/draftReform';
 import {
@@ -256,6 +258,26 @@ describe("the draft's saved dynamic", () => {
     const draft = getDraftReform();
     expect(draft?.dynamics).toEqual([SUBSTITUTION_ELASTICITY_PROVISION]);
     expect(draft?.savedDynamic).toEqual({ id: 'dy-long-run', label: 'Long-run elasticities' });
+  });
+
+  test("given a dynamic with its own dates then a change of the draft's year shows its value in that year", () => {
+    // Given: a saved dynamic's value from 2026 on, chosen in a 2026 draft.
+    startDraftReform('us', 'manual');
+    setDraftSavedDynamic({ id: 'dy-short-run', label: 'Short-run elasticities' }, [
+      {
+        ...INCOME_ELASTICITY_PROVISION,
+        value: -0.1,
+        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: -0.1 }],
+      },
+    ]);
+
+    // When
+    setDraftYear(2025);
+
+    // Then: in 2025 the parameter is at current law, which the run uses.
+    expect(getDraftReform()?.dynamics?.[0]).toEqual(
+      expect.objectContaining({ value: INCOME_ELASTICITY_PROVISION.baselineValue })
+    );
   });
 
   test('given a saved dynamic chosen and then a value changed then the draft still names it, to save the change to', () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
@@ -246,6 +246,44 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
         },
       ],
     });
+  });
+
+  test('given values saved from the side sheet in an earlier year then after a change of year Save and run uses that saved dynamic as it is', async () => {
+    // Given: "Short-run" saved in a 2025 draft holds -0.1 from 2025 on.
+    const user = userEvent.setup();
+    const shortRunFrom2025 = savedDynamic({
+      id: 'dy-new',
+      label: 'Short-run',
+      parameters: [
+        {
+          name: US_INCOME_ELASTICITY,
+          values: [{ startDate: '2025-01-01', endDate: FOREVER, value: -0.1 }],
+        },
+      ],
+    });
+    mockCreateDynamic.mockImplementation(async () => {
+      mockFindMineDynamics.mockResolvedValue([shortRunFrom2025]);
+      return shortRunFrom2025;
+    });
+    setDraftYear(2025);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+    await user.click(screen.getByRole('button', { name: /Model assumptions/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Model assumptions' });
+    await user.type(within(sheet).getByRole('textbox', { name: 'Dynamic name' }), 'Short-run');
+    await user.click(within(sheet).getByRole('button', { name: 'Save dynamic' }));
+    await waitFor(() => expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new'));
+    await user.keyboard('{Escape}');
+
+    // When
+    act(() => setDraftYear(2026));
+    await user.click(await screen.findByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(shortRunFrom2025.dynamicId);
   });
 
   test('given a name for the dynamics then Save and run saves them under it', async () => {

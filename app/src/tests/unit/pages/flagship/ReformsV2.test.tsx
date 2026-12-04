@@ -20,7 +20,9 @@ import {
   v2EconomyReport,
   v2ItemEnvelope,
   v2ItemsEnvelope,
+  v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -411,6 +413,70 @@ describe('ReformsPage with v3 on the v2 routes', () => {
       )
     );
     expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given the reform's only report ran with a dynamic then View full impact report runs the reform rather than opening it", async () => {
+    // Given: a report of the reform's values whose two sides ran with a dynamic
+    releaseParameters();
+    const reportWithDynamic = v2EconomyReport({
+      year: 2026,
+      baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+      reform_simulation: v2Simulation({
+        policy_id: V2_REFORM_POLICY_ID,
+        dynamic_id: V2_DYNAMIC_ID,
+      }),
+    });
+    fetchStub = stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...reportWithDynamic, result: undefined }])),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(reportWithDynamic)),
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 20000 }))),
+    });
+    mockFindReports.mockResolvedValue([
+      {
+        id: 'lfr-local4',
+        countryId: 'us',
+        apiReportId: null,
+        reportId: V2_ECONOMY_REPORT_ID,
+        reportRunId: V2_REPORT_RUN_ID,
+        title: 'Standard deduction report, with elasticities',
+        sourceNote: null,
+        year: '2026',
+        createdAt: '2026-11-20T09:00:00Z',
+        reformId: DEDUCTION_REFORM.id,
+      },
+    ]);
+    const push = vi.fn();
+    renderWithCountry(
+      <QueryClientProvider client={testQueryClient()}>
+        <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+          <ReformsPage />
+        </NavigationProvider>
+      </QueryClientProvider>,
+      'us',
+      '/us/reforms?filter=yours'
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('A larger standard deduction'));
+    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
+    await waitFor(() => expect(viewReport).toBeEnabled());
+
+    // When
+    await user.click(viewReport);
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(push).not.toHaveBeenCalledWith(
+      `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+    );
   });
 
   test("given a saved API v2 report then Re-run runs its reform policy's changes, not the record's copy", async () => {

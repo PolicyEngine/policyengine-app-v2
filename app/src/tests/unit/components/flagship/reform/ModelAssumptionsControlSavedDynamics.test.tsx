@@ -223,8 +223,15 @@ describe('ModelAssumptionsControl with saved dynamics', () => {
       label: 'Short-run',
       parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
     });
+    // The side sheet holds the values as saved, with their dates.
     await waitFor(() =>
-      expect(onSavedDynamicChange).toHaveBeenLastCalledWith({ id: 'dy-new', label: 'Short-run' })
+      expect(onSavedDynamicChange).toHaveBeenLastCalledWith({ id: 'dy-new', label: 'Short-run' }, [
+        expect.objectContaining({
+          path: US_INCOME_ELASTICITY,
+          value: -0.1,
+          intervals: INCOME_ELASTICITY_AT_MINUS_POINT_ONE.values,
+        }),
+      ])
     );
   });
 
@@ -290,10 +297,15 @@ describe('ModelAssumptionsControl with saved dynamics', () => {
     });
     expect(mockUpdate).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(onSavedDynamicChange).toHaveBeenLastCalledWith({
-        id: 'dy-new',
-        label: 'Short-run elasticities',
-      })
+      expect(onSavedDynamicChange).toHaveBeenLastCalledWith(
+        { id: 'dy-new', label: 'Short-run elasticities' },
+        [
+          expect.objectContaining({
+            path: US_INCOME_ELASTICITY,
+            intervals: INCOME_ELASTICITY_AT_MINUS_POINT_ONE.values,
+          }),
+        ]
+      )
     );
   });
 
