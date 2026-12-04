@@ -29,7 +29,12 @@ import {
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  REPORT_GROWTH_SETTINGS,
+  REPORT_GROWTH_SETTINGS_WIRE,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
+import type { UserReportItem } from '@/types/v2User';
 
 /**
  * A report run on the v2 routes: it names the v2 economy report, and no v1
@@ -68,8 +73,14 @@ const STORED_CHANGES_COPY = [
   },
 ];
 
-/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
-const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
+/**
+ * The copy's column, as API v2 answered it whole before it read old rows
+ * down to the growth settings of their indexed changes (D1 · 10). The row
+ * type declares only those, so the whole copy is cast in.
+ */
+const STORED_CHANGES_COPY_COLUMN = {
+  provisions: STORED_CHANGES_COPY as unknown as UserReportItem['provisions'],
+};
 
 /** A saved report row naming the v2 economy report. */
 const v2ReportRow = (overrides: Parameters<typeof reportItem>[0] = {}) =>
@@ -112,6 +123,7 @@ describe('ApiV2FlagshipReportStore', () => {
       budgetWindowYears: 10,
     });
     expect(record).not.toHaveProperty('provisions');
+    expect(record).not.toHaveProperty('growthSettings');
   });
 
   test('given a saved report moved onto a v2 report then the row names it and no v1 report', async () => {
@@ -140,6 +152,47 @@ describe('ApiV2FlagshipReportStore', () => {
       last_run_at: expect.any(String),
     });
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
+  test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ provisions: REPORT_GROWTH_SETTINGS_WIRE }), 201)
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.create({ ...newV2Report, growthSettings: REPORT_GROWTH_SETTINGS });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
+
+  test('given a saved report moved onto a v2 report then the update sends that run’s growth settings, or none', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      growthSettings: REPORT_GROWTH_SETTINGS,
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      growthSettings: {},
+    });
+
+    // Then
+    expect(fetchCall(fetchMock, 0).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(fetchCall(fetchMock, 1).body).toMatchObject({ provisions: [] });
   });
 
   test('given a run on the v2 routes with its run then the new row names the report and that run', async () => {
@@ -584,6 +637,14 @@ describe('parseSharedReportItem', () => {
     );
 
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
+  test("given a shared report with its indexed changes' growth settings then the record keeps them", () => {
+    const record = unwrapReport(
+      parseSharedReportItem(sharedReportItem({ provisions: REPORT_GROWTH_SETTINGS_WIRE }))
+    );
+
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
   });
 
   test('given a shared report not yet migrated then the record names its v1 report only', () => {

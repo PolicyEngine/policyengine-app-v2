@@ -57,9 +57,11 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
+  readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
@@ -208,12 +210,21 @@ export default function V2EconomyReportPage({
   const meta =
     storedMeta ??
     reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
+  // An indexed change gets back the growth settings the saved report keeps,
+  // so Edit in Build reopens it as indexed.
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(() => readReportMetaCopyGrowthSettings(link), [link]);
+  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'
-        ? provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId)
+        ? withReportGrowthSettings(
+            provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId),
+            growthSettings
+          )
         : [],
-    [reformPolicy, reportParameters.status, parameters, year, countryId]
+    [reformPolicy, reportParameters.status, parameters, year, countryId, growthSettings]
   );
   const reformPolicyFailed =
     !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);

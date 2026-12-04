@@ -82,10 +82,11 @@ import {
   splitDynamicParameters,
 } from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
-import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
@@ -1151,12 +1152,16 @@ export default function ReformsPage() {
               }
               const { year, ...runSettings } = settings;
               // Described in the year it runs, against the names and current
-              // law loaded above.
-              const provisions = provisionsFromPolicy(
-                { parameters: policyParameters },
-                metadataStore.getState().metadata.parameters,
-                String(year),
-                countryId
+              // law loaded above, each indexed change with the growth settings
+              // the saved report keeps, so the new report keeps them.
+              const provisions = withReportGrowthSettings(
+                provisionsFromPolicy(
+                  { parameters: policyParameters },
+                  metadataStore.getState().metadata.parameters,
+                  String(year),
+                  countryId
+                ),
+                savedReportGrowthSettings(report)
               );
               const dynamics = dynamicsFromPolicy(
                 dynamicParameters,

@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
-import { provisionPeriods } from '@/libs/flagship/runReport';
+import { provisionPeriods, REPORT_META_KEY } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
+  EXEMPTION_PATH,
   seedDeductionMetadata,
   US_REGIONS,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -15,6 +17,7 @@ import {
   EXISTING_REPORT_ID,
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import {
   EXEMPTION_CURRENT_LAW_2028,
   EXEMPTION_SCHEDULE,
@@ -222,5 +225,115 @@ describe('FlagshipReportPage from a shared link', () => {
     // Then
     expect(screen.queryByRole('status', { name: 'Loading report' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+  });
+});
+
+describe('FlagshipReportPage and the growth settings of an indexed change', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    store.dispatch(clearMetadata());
+    seedDeductionMetadata({ regions: US_REGIONS });
+    mockFindMine.mockResolvedValue([]);
+    mockCalcStatus.mockReturnValue(COMPLETE_STATUS);
+    mockUseFlagshipReport.mockReturnValue(sharedReport());
+    // This browser's record of the report keeps how Build indexed the exemption.
+    await new LocalStorageFlagshipReportStore().create({
+      countryId: 'us',
+      apiReportId: EXISTING_REPORT_ID,
+      title: 'Phased exemption',
+      sourceNote: 'Hand-built draft',
+      year: REPORT_YEAR_2028,
+      reformId: null,
+      growthSettings: { [EXEMPTION_PATH]: CPI_U_GROWTH },
+    });
+  });
+
+  test('given the report saved its growth settings then Edit in Build reopens the change as indexed, with its yearly values', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderPage();
+    await openPanel(user);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+    // Then
+    const reopened = getDraftReform()?.provisions.find(
+      (provision) => provision.path === EXEMPTION_PATH
+    );
+    expect(reopened).toMatchObject({ ...CPI_U_GROWTH, intervals: EXEMPTION_SCHEDULE });
+    clearDraftReform();
+  });
+
+  test('given a record rewritten without its settings and report details that kept a copy of the changes then Edit in Build reopens the change as indexed', async () => {
+    // Given: a build that kept no settings rewrote this browser's record
+    // without its copy of the changes; the report's details, under the
+    // same link, still hold the copy, with how Build indexed the exemption.
+    localStorage.clear();
+    await new LocalStorageFlagshipReportStore().create({
+      countryId: 'us',
+      apiReportId: EXISTING_REPORT_ID,
+      title: 'Phased exemption',
+      sourceNote: 'Hand-built draft',
+      year: REPORT_YEAR_2028,
+      reformId: null,
+    });
+    localStorage.setItem(
+      REPORT_META_KEY,
+      JSON.stringify({
+        [EXISTING_REPORT_ID]: {
+          schemaVersion: 2,
+          title: 'Phased exemption',
+          sourceNote: 'Hand-built draft',
+          createdAt: '2026-11-20T09:00:00.000Z',
+          provisions: [
+            {
+              path: EXEMPTION_PATH,
+              breadcrumb: 'IRS → Income → Exemption → Amount',
+              unit: 'currency-USD',
+              baselineValue: 5000,
+              value: 6000,
+              intervals: EXEMPTION_SCHEDULE,
+              ...CPI_U_GROWTH,
+            },
+          ],
+        },
+      })
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await openPanel(user);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+    // Then
+    const reopened = getDraftReform()?.provisions.find(
+      (provision) => provision.path === EXEMPTION_PATH
+    );
+    expect(reopened).toMatchObject({ ...CPI_U_GROWTH, intervals: EXEMPTION_SCHEDULE });
+    clearDraftReform();
+  });
+
+  test('given the report saved its growth settings then Edit the reform after a failed run reopens the change as indexed', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCalcStatus.mockReturnValue(ERROR_STATUS);
+    renderPage();
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Edit the reform' }));
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()?.provisions[0]).toMatchObject({
+        path: EXEMPTION_PATH,
+        ...CPI_U_GROWTH,
+        intervals: EXEMPTION_SCHEDULE,
+      })
+    );
+    clearDraftReform();
   });
 });

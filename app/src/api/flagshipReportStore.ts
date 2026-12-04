@@ -6,6 +6,12 @@ import {
 } from '@/api/v2Associations';
 import { CountryId } from '@/libs/countries';
 import {
+  hasReportGrowthSettings,
+  reportGrowthSettingsFromWire,
+  reportGrowthSettingsToWire,
+  type ReportGrowthSettings,
+} from '@/libs/flagship/reportGrowthSettings';
+import {
   parseReportRecord,
   readableReports,
   stampReportRecord,
@@ -30,7 +36,8 @@ import type {
  * Store for flagship report records: a pointer to the computed output on
  * the PolicyEngine API plus the provenance for the report header. The
  * reform's changes are not kept: they are its policy's, which the report
- * names. Signed out (and outside the US and UK) records live in
+ * names. Only the growth settings of its indexed changes are, for now
+ * (`growthSettings`). Signed out (and outside the US and UK) records live in
  * localStorage; signed in, a record is the account's `/v2/user-reports`
  * row for the report, carrying the v3 fields.
  */
@@ -77,14 +84,22 @@ export interface FlagshipReportRecord {
    * Its name is the baseline's label, so no label is stored here.
    */
   baselineReformId?: string | null;
+  /**
+   * How Build indexed the reform's indexed changes, by parameter path: the
+   * settings that worked out each one's yearly values (see
+   * reportGrowthSettings). Absent when no change is indexed. An account
+   * row keeps them in `provisions`.
+   */
+  growthSettings?: ReportGrowthSettings;
 }
 
 export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
 
 /**
  * What an update may change: the report a saved report points at (a v1
- * report, or a v2 report with the run of it the record shows), and the
- * year that report ran. The record keeps its ID, which
+ * report, or a v2 report with the run of it the record shows), the year
+ * that report ran, and the growth settings of its run's indexed changes
+ * (an empty set clears them). The record keeps its ID, which
  * is its link, and its saved-reform links. A new `apiReportId` or
  * `reportId` is a new run: the record is dated by it, and its validation
  * pin is dropped for the new run to be pinned. So is a `reportRunId`
@@ -96,7 +111,7 @@ export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 
 export type FlagshipReportUpdates = Partial<
   Pick<
     FlagshipReportRecord,
-    'apiReportId' | 'reportId' | 'reportRunId' | 'year' | 'budgetWindowYears'
+    'apiReportId' | 'reportId' | 'reportRunId' | 'year' | 'budgetWindowYears' | 'growthSettings'
   >
 >;
 
@@ -154,6 +169,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       validation: validationFromWire(item.validation),
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: item.baseline_user_policy_id ?? null,
+      growthSettings: reportGrowthSettingsFromWire(item.provisions),
     })
   );
 }
@@ -180,6 +196,7 @@ export function parseSharedReportItem(
       validation: validationFromWire(item.validation),
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: null,
+      growthSettings: reportGrowthSettingsFromWire(item.provisions),
     })
   );
 }
@@ -278,6 +295,18 @@ const accountLink = (reformId: string | null | undefined) =>
   isAccountId(reformId) ? reformId : null;
 
 /**
+ * A new row's growth settings (`provisions`): only when a change is
+ * indexed, so a report with none sends what it always has.
+ */
+function growthSettingsBody(
+  growthSettings: ReportGrowthSettings | undefined
+): Pick<UserReportCreateBody, 'provisions'> {
+  return hasReportGrowthSettings(growthSettings)
+    ? { provisions: reportGrowthSettingsToWire(growthSettings) }
+    : {};
+}
+
+/**
  * Flagship report records as the account's `/v2/user-reports` rows. Only
  * account IDs open: a record saved in this browser while signed out
  * (`lfr-…`) answers BrowserOnlyIdError.
@@ -304,6 +333,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
+      ...growthSettingsBody(report.growthSettings),
       last_run_at: new Date().toISOString(),
     };
   }
@@ -367,6 +397,9 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       body.validation = null;
       body.last_run_at = new Date().toISOString();
     }
+    if (updates.growthSettings !== undefined) {
+      body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
+    }
     return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
   }
 }
@@ -411,6 +444,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
+      ...growthSettingsBody(report.growthSettings),
       last_run_at: new Date().toISOString(),
     };
   }
@@ -485,6 +519,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     // API v2 refuses a row whose window size is not the named report's.
     if (updates.budgetWindowYears !== undefined) {
       body.budget_window_years = updates.budgetWindowYears;
+    }
+    if (updates.growthSettings !== undefined) {
+      body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
     }
     return recordFromItem(await this.routes.patch(id, body));
   }
@@ -621,6 +658,10 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       ...found.record,
       // Only the supplied fields, as the account store sends them.
       ...Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
+      // A run with no indexed change keeps no settings.
+      ...(updates.growthSettings !== undefined && !hasReportGrowthSettings(updates.growthSettings)
+        ? { growthSettings: undefined }
+        : {}),
       // Another report's run is not the old report's: the record names none.
       ...(updates.reportId !== undefined && updates.reportRunId === undefined
         ? { reportRunId: undefined }
