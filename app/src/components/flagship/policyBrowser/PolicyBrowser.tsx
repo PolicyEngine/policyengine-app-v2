@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { Spinner } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -19,6 +19,10 @@ interface PolicyBrowserProps {
   onAdd: (path: string) => void;
   /** Formatted current-law value for a parameter row. */
   valueFor: (path: string) => string | null;
+  /** What the browser is called: its heading for assistive tech, and the landmark's name. */
+  heading?: string;
+  /** The first crumb, back to the top level. */
+  topLabel?: string;
 }
 
 /** What the policy browser shows, however the tree was read. */
@@ -41,6 +45,10 @@ export interface PolicyBrowserViewProps {
   valuesLoading?: boolean;
   /** Above the open folder's list: what is loading, or what failed. */
   valuesNotice?: React.ReactNode;
+  /** What the browser is called: its heading for assistive tech, and the landmark's name. */
+  heading?: string;
+  /** The first crumb, back to the top level. */
+  topLabel?: string;
 }
 
 /**
@@ -62,8 +70,11 @@ export function PolicyBrowserView({
   valueFor,
   valuesLoading = false,
   valuesNotice = null,
+  heading = 'Browse the policy tree',
+  topLabel = 'All programs',
 }: PolicyBrowserViewProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const headingId = useId();
   const current = trail[trail.length - 1];
   const ancestors = trail.slice(0, -1);
 
@@ -76,11 +87,11 @@ export function PolicyBrowserView({
   }, [current?.name]);
 
   return (
-    <section aria-labelledby="policy-browser-heading">
+    <section aria-labelledby={headingId}>
       {/* The page's Search | Browse switch already names this view;
           the heading stays for assistive tech and the landmark's name. */}
-      <h2 id="policy-browser-heading" className="tw:sr-only">
-        Browse the policy tree
+      <h2 id={headingId} className="tw:sr-only">
+        {heading}
       </h2>
 
       {placeholder ? (
@@ -117,7 +128,7 @@ export function PolicyBrowserView({
                 fontSize: typography.fontSize.sm,
               }}
             >
-              <Crumb label="All programs" onOpen={() => onNavigate(null)} />
+              <Crumb label={topLabel} onOpen={() => onNavigate(null)} />
               {ancestors.map((node) => (
                 <Crumb key={node.name} label={node.label} onOpen={() => onNavigate(node.name)} />
               ))}
@@ -182,6 +193,8 @@ export default function PolicyBrowser({
   onNavigate,
   onAdd,
   valueFor,
+  heading,
+  topLabel,
 }: PolicyBrowserProps) {
   const index = useMemo(
     () => (tree ? buildPolicyTreeIndex(tree, addablePaths) : null),
@@ -227,6 +240,8 @@ export default function PolicyBrowser({
       onNavigate={onNavigate}
       onAdd={onAdd}
       valueFor={valueFor}
+      heading={heading}
+      topLabel={topLabel}
     />
   );
 }

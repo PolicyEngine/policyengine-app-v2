@@ -12,6 +12,11 @@ import { growthIndexPaths } from '@/libs/flagship/uprating';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
@@ -24,6 +29,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -326,5 +332,37 @@ describe('BuildPage with v3 on the v2 routes', () => {
       screen.queryByText('Could not load current law for the comparison')
     ).not.toBeInTheDocument();
     expect(comparisonAttempts).toBe(2);
+  });
+
+  test("given a stored draft setting a dynamic parameter as a change then, once the dynamics load, it moves into the draft's dynamics with its value", async () => {
+    // Given: a draft from before dynamics had their own control
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/model-catalog/dynamic-parameters': () =>
+        jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    addDraftProvision('us', US_INCOME_ELASTICITY_SET);
+
+    // When
+    renderPage();
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()?.dynamics).toEqual([
+        expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+      ])
+    );
+    expect(getDraftReform()?.provisions.map((provision) => provision.path)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
   });
 });

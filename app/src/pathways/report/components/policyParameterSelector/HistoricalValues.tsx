@@ -39,6 +39,8 @@ interface ParameterOverTimeChartProps {
   reformValuesCollection?: ValueIntervalCollection;
   policyLabel?: string | null;
   policyId?: string | null;
+  /** What the line of the values before any change is called, in the tooltip and legend. */
+  baselineLabel?: string;
 }
 
 export default function PolicyParameterSelectorHistoricalValues(
@@ -87,7 +89,14 @@ function HistoricalTooltip({ active, payload, label, param }: any) {
 }
 
 export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) => {
-  const { param, baseValuesCollection, reformValuesCollection, policyLabel, policyId } = props;
+  const {
+    param,
+    baseValuesCollection,
+    reformValuesCollection,
+    policyLabel,
+    policyId,
+    baselineLabel = 'Current law',
+  } = props;
 
   // Responsive state
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -363,7 +372,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
           <Line
             type="stepAfter"
             dataKey="baseline"
-            name="Current law"
+            name={baselineLabel}
             stroke={hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE}
             dot={{
               fill: hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE,

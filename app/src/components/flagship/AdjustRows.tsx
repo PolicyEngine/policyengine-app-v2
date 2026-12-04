@@ -1,0 +1,340 @@
+import { useState } from 'react';
+import { IconX } from '@tabler/icons-react';
+import { Stack, Text } from '@/components/ui';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors, spacing, typography } from '@/designTokens';
+import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
+import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
+import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import { formatCurrentLaw } from '@/utils/parameterValues';
+import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
+import NumberInput from './reform/ValueInput';
+import ValueInput from './ValueInput';
+
+/**
+ * A provision set over several periods edits each period's value, on its
+ * own dates, rather than one value over all of them.
+ */
+export function periodsOf(provision: RunReportProvision) {
+  return (provision.intervals?.length ?? 0) > 1 ? provision.intervals! : null;
+}
+
+/** No dated growth: a value set from one year on no longer grows as the old one did. */
+const NO_GROWTH = {
+  growth: undefined,
+  growthStart: undefined,
+  growthBase: undefined,
+  growthRoundTo: undefined,
+  growthRound: undefined,
+} as const;
+
+/**
+ * The Adjust panel's editable rows over a report's provisions (its
+ * reform's changes, or its model assumptions): each one's value, or each
+ * period's, as edited here, and which are removed.
+ */
+export function useAdjustRows(provisions: RunReportProvision[]) {
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [values, setValues] = useState<Record<string, any>>(() =>
+    Object.fromEntries(provisions.map((provision) => [provision.path, provision.value]))
+  );
+  const [periodValues, setPeriodValues] = useState<Record<string, any[]>>(() =>
+    Object.fromEntries(
+      provisions.flatMap((provision) => {
+        const periods = periodsOf(provision);
+        return periods ? [[provision.path, periods.map((period) => period.value)]] : [];
+      })
+    )
+  );
+  const periodChanged = (provision: RunReportProvision) => {
+    const periods = periodsOf(provision);
+    return (
+      !!periods &&
+      periods.some(
+        (period, index) => !sameParameterValue(periodValues[provision.path]?.[index], period.value)
+      )
+    );
+  };
+  const active = provisions.filter((provision) => !removed.has(provision.path));
+
+  /**
+   * The rows as the panel has them. A value edited here holds from
+   * 1 January of the report's year on, over whatever dated values come
+   * before it (as Build's inline edit sets it): left on the provision's
+   * old dates, or on the current year's, the run would miss the edit.
+   */
+  const adjusted = (runYear: number | undefined, countryId: string): RunReportProvision[] =>
+    active.map((provision) => {
+      const periods = periodsOf(provision);
+      if (periods) {
+        if (!periodChanged(provision)) {
+          return { ...provision };
+        }
+        const intervals = periods.map((period, index) => ({
+          ...period,
+          value: periodValues[provision.path][index],
+        }));
+        const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
+          yearReadDate(runYear ?? CURRENT_YEAR, countryId)
+        );
+        return { ...provision, value: inYear ?? provision.value, intervals, ...NO_GROWTH };
+      }
+      const value = values[provision.path];
+      if (sameParameterValue(value, provision.value)) {
+        return { ...provision };
+      }
+      const schedule = new ValueIntervalCollection(provisionIntervals(provision));
+      schedule.addInterval({
+        startDate: `${runYear ?? CURRENT_YEAR}-01-01`,
+        endDate: FOREVER,
+        value,
+      });
+      return { ...provision, value, intervals: schedule.getIntervals(), ...NO_GROWTH };
+    });
+
+  return {
+    provisions,
+    active,
+    removed,
+    remove: (path: string) => setRemoved((current) => new Set([...current, path])),
+    restoreAll: () => setRemoved(new Set()),
+    values,
+    setValue: (path: string, value: unknown) =>
+      setValues((current) => ({ ...current, [path]: value })),
+    periodValues,
+    setPeriodValue: (path: string, index: number, value: unknown) =>
+      setPeriodValues((current) => ({
+        ...current,
+        [path]: current[path].map((existing, at) => (at === index ? value : existing)),
+      })),
+    periodChanged,
+    /** Its value, or a period's, typed here differs from the report's. */
+    edited: (provision: RunReportProvision) =>
+      periodsOf(provision) ? periodChanged(provision) : values[provision.path] !== provision.value,
+    /** Its value, or a period's, is another value than the report's. */
+    valueChanged: (provision: RunReportProvision) =>
+      periodsOf(provision)
+        ? periodChanged(provision)
+        : !sameParameterValue(values[provision.path], provision.value),
+    adjusted,
+  };
+}
+
+export type AdjustRowsState = ReturnType<typeof useAdjustRows>;
+
+/**
+ * One row: the name in full, a × that removes it, and its value to edit
+ * with what it was quietly beside it, as Build shows it; or, set over
+ * several periods, each period on its own line.
+ */
+function AdjustRow({
+  provision,
+  rows,
+  countryId,
+  noun,
+}: {
+  provision: RunReportProvision;
+  rows: AdjustRowsState;
+  countryId: string;
+  noun: 'provision' | 'assumption';
+}) {
+  const name = reportProvisionName(provision);
+  // What the value was before any change: the reform's baseline, or the model's default assumption.
+  const baselineBeside =
+    DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
+  const periods = periodsOf(provision);
+  const value = rows.values[provision.path];
+  return (
+    <Stack
+      style={{
+        gap: spacing.sm,
+        padding: `${spacing.md} ${spacing.lg}`,
+        borderBottom: `1px solid ${colors.border.light}`,
+      }}
+    >
+      <Stack
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        {/* The name in full, wrapping; the parameter's place in the tree on hover. */}
+        <Text
+          title={provision.breadcrumb || provision.path}
+          style={{
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.medium,
+            lineHeight: typography.lineHeight.tight,
+            color: colors.text.primary,
+          }}
+        >
+          {name}
+        </Text>
+        <button
+          type="button"
+          onClick={() => rows.remove(provision.path)}
+          aria-label={`Remove ${name}`}
+          // A fingertip wide on a phone, without moving the name.
+          className="tw:max-sm:-my-3 tw:max-sm:-mr-3 tw:max-sm:inline-flex tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
+          style={{
+            border: 'none',
+            background: 'none',
+            cursor: 'pointer',
+            color: colors.text.secondary,
+            padding: 2,
+            flexShrink: 0,
+          }}
+        >
+          <IconX size={14} />
+        </button>
+      </Stack>
+      {periods ? (
+        // Each period on its own line: its dates, then its value to edit.
+        <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+          {periods.map((period, index) => {
+            const label = `${name}, ${periodLabel(period, countryId)}`;
+            const onChange = (next: unknown) => rows.setPeriodValue(provision.path, index, next);
+            return (
+              <div
+                key={period.startDate}
+                style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}
+              >
+                <span
+                  style={{
+                    width: 84,
+                    flexShrink: 0,
+                    fontSize: typography.fontSize.xs,
+                    color: colors.text.secondary,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {periodLabel(period, countryId)}
+                </span>
+                {typeof period.value === 'boolean' ? (
+                  <ValueInput
+                    value={rows.periodValues[provision.path]?.[index]}
+                    onChange={onChange}
+                    ariaLabel={label}
+                  />
+                ) : (
+                  <div style={{ width: 150 }}>
+                    <NumberInput
+                      param={{ unit: provision.unit } as ParameterMetadata}
+                      value={rows.periodValues[provision.path]?.[index]}
+                      onChange={onChange}
+                      ariaLabel={label}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+            {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
+          </Text>
+        </div>
+      ) : (
+        /* The value to edit; what it was, quietly beside it, as Build shows it. */
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+          }}
+        >
+          {typeof value === 'boolean' ? (
+            <ValueInput
+              value={value}
+              onChange={(next) => rows.setValue(provision.path, next)}
+              ariaLabel={`New value for ${name}`}
+            />
+          ) : (
+            // Build's box: rates as percentages, amounts with their currency.
+            <div style={{ width: 150 }}>
+              <NumberInput
+                param={{ unit: provision.unit } as ParameterMetadata}
+                value={value}
+                onChange={(next) => rows.setValue(provision.path, next)}
+                ariaLabel={`New value for ${name}`}
+              />
+            </div>
+          )}
+          {!sameParameterValue(value, provision.baselineValue) && (
+            <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+              {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
+            </Text>
+          )}
+        </div>
+      )}
+    </Stack>
+  );
+}
+
+/**
+ * The rows still in, what to say once all are removed, and the way to
+ * bring removed ones back.
+ */
+export function AdjustRowList({
+  rows,
+  countryId,
+  noun,
+  allRemoved,
+}: {
+  rows: AdjustRowsState;
+  countryId: string;
+  /** What a row is, for "Restore 2 removed provisions". */
+  noun: 'provision' | 'assumption';
+  /** Said once every row is removed. */
+  allRemoved: string;
+}) {
+  const removedCount = rows.removed.size;
+  return (
+    <Stack style={{ gap: 0 }}>
+      {rows.active.map((provision) => (
+        <AdjustRow
+          key={provision.path}
+          provision={provision}
+          rows={rows}
+          countryId={countryId}
+          noun={noun}
+        />
+      ))}
+      {rows.active.length === 0 && (
+        <Text
+          style={{
+            fontSize: typography.fontSize.sm,
+            color: colors.text.secondary,
+            padding: `${spacing.md} ${spacing.lg}`,
+          }}
+        >
+          {allRemoved}
+        </Text>
+      )}
+      {removedCount > 0 && (
+        <button
+          type="button"
+          onClick={rows.restoreAll}
+          className="tw:max-sm:min-h-10"
+          style={{
+            border: 'none',
+            background: 'none',
+            cursor: 'pointer',
+            color: colors.text.secondary,
+            fontSize: typography.fontSize.xs,
+            fontFamily: typography.fontFamily.primary,
+            padding: `${spacing.sm} ${spacing.lg}`,
+            textAlign: 'left',
+          }}
+        >
+          Restore {removedCount} removed {noun}
+          {removedCount === 1 ? '' : 's'}
+        </button>
+      )}
+    </Stack>
+  );
+}

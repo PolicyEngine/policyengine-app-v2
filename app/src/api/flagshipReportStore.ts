@@ -17,10 +17,9 @@ import {
   validationFromWire,
   validationToWire,
 } from '@/libs/flagship/reportValidation';
-import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { clampStoreText, MAX_STORE_NOTE_LENGTH } from '@/libs/flagship/storeText';
+import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type {
-  ReportProvisionWire,
   SharedReportItem,
   UserReportCreateBody,
   UserReportItem,
@@ -29,8 +28,9 @@ import type {
 
 /**
  * Store for flagship report records: a pointer to the computed output on
- * the PolicyEngine API plus the provenance snapshot for the report
- * header. Signed out (and outside the US and UK) records live in
+ * the PolicyEngine API plus the provenance for the report header. The
+ * reform's changes are not kept: they are its policy's, which the report
+ * names. Signed out (and outside the US and UK) records live in
  * localStorage; signed in, a record is the account's `/v2/user-reports`
  * row for the report, carrying the v3 fields.
  */
@@ -38,11 +38,27 @@ export interface FlagshipReportRecord {
   /** The account row's ID, which is the report's link (see reportLink); `lfr-…` in this browser. */
   id: string;
   countryId: CountryId;
-  /** Report id on api.policyengine.org — the pointer to the outputs. */
-  apiReportId: string;
+  /**
+   * The v1 report output's number on api.policyengine.org, the pointer to
+   * its outputs: every record from before the switch, and since then a
+   * saved report not yet migrated. Null for a report run on the v2 routes.
+   */
+  apiReportId: string | null;
+  /**
+   * API v2's economy report (`/v2/reports`), for a report run on
+   * the v2 routes or migrated from v1. Absent on a v1 record.
+   */
+  reportId?: string | null;
+  /**
+   * The run of `reportId` the record shows: an account row's current run
+   * (`current_run_id`), or the run a browser record's report calculated,
+   * which its link names (see reportPath). Absent when it names none, such
+   * as a row migrated from v1 before its first run here: its page then
+   * shows no run's results.
+   */
+  reportRunId?: string | null;
   title: string | null;
   sourceNote: string | null;
-  provisions: RunReportProvision[];
   /** The simulated year; localStorage records only (the report itself carries it). */
   year?: string;
   /**
@@ -66,15 +82,22 @@ export interface FlagshipReportRecord {
 export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
 
 /**
- * What an update may change: the v1 report a saved report points at, and
- * the provisions and year that report ran. The record keeps its ID, which
- * is its link, and its saved-reform links. A new `apiReportId` is a new
- * run: the record is dated by it, and its validation pin is dropped for
- * the new run to be pinned. Only a browser record keeps `year`; an
- * account row reads it from its v1 report.
+ * What an update may change: the report a saved report points at (a v1
+ * report, or a v2 report with the run of it the record shows), and the
+ * year that report ran. The record keeps its ID, which
+ * is its link, and its saved-reform links. A new `apiReportId` or
+ * `reportId` is a new run: the record is dated by it, and its validation
+ * pin is dropped for the new run to be pinned. So is a `reportRunId`
+ * given alone, another run of the same report (a re-run the saved report
+ * now shows), which an account row is dated by when API v2 records the
+ * re-run's request. Only a browser record keeps `year`; an account row
+ * reads it from its report.
  */
 export type FlagshipReportUpdates = Partial<
-  Pick<FlagshipReportRecord, 'apiReportId' | 'provisions' | 'year'>
+  Pick<
+    FlagshipReportRecord,
+    'apiReportId' | 'reportId' | 'reportRunId' | 'year' | 'budgetWindowYears'
+  >
 >;
 
 /** Newest first. */
@@ -89,68 +112,27 @@ export interface FlagshipReportStore {
   findById: (id: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
+  /**
+   * The record pointing at a v2 report. This browser's store answers its
+   * record of that report showing the run `runId` names when one does,
+   * else its newest record of the report. The account stores answer none:
+   * a saved report is found only by its own ID (findById), never by its
+   * report.
+   */
+  findByReportId: (reportId: string, runId?: string | null) => Promise<FlagshipReportRecord | null>;
   /** Pins the validation snapshot to a record. */
   saveValidation: (id: string, snapshot: ReportValidationSnapshot) => Promise<FlagshipReportRecord>;
-  /** Changes only the supplied fields; a new `apiReportId` repoints the record to another run. */
+  /**
+   * Changes only the supplied fields; a new `apiReportId` (a v1 report) or
+   * `reportId` (a v2 report, with `reportRunId`, the run of it to show)
+   * repoints the record to another run.
+   */
   update: (id: string, updates: FlagshipReportUpdates) => Promise<FlagshipReportRecord>;
 }
 
-/** A provision's growth settings on the wire, each only when set. */
-function growthToWire(provision: RunReportProvision): Partial<ReportProvisionWire> {
-  return {
-    ...(provision.growth ? { growth: provision.growth } : {}),
-    ...(provision.growthStart !== undefined ? { growth_start: provision.growthStart } : {}),
-    ...(provision.growthBase !== undefined ? { growth_base: provision.growthBase } : {}),
-    ...(provision.growthRoundTo !== undefined ? { growth_round_to: provision.growthRoundTo } : {}),
-    ...(provision.growthRound ? { growth_round: provision.growthRound } : {}),
-  };
-}
-
-/** Provisions on the wire: snake_case, dated changes as start_date/end_date. */
-export function provisionsToWire(provisions: RunReportProvision[]): ReportProvisionWire[] {
-  return provisions.map((provision) => ({
-    path: provision.path,
-    breadcrumb: provision.breadcrumb,
-    unit: provision.unit ?? null,
-    baseline_value: provision.baselineValue ?? null,
-    value: provision.value ?? null,
-    intervals:
-      provision.intervals && provision.intervals.length > 0
-        ? provision.intervals.map((interval) => ({
-            start_date: interval.startDate,
-            end_date: interval.endDate,
-            value: interval.value ?? null,
-          }))
-        : null,
-    ...growthToWire(provision),
-  }));
-}
-
-export function provisionsFromWire(
-  wire: ReportProvisionWire[] | null | undefined
-): RunReportProvision[] {
-  return (wire ?? []).map((provision) => ({
-    path: provision.path,
-    breadcrumb: provision.breadcrumb,
-    unit: provision.unit ?? null,
-    baselineValue: provision.baseline_value,
-    value: provision.value,
-    ...(provision.intervals && provision.intervals.length > 0
-      ? {
-          intervals: provision.intervals.map((interval) => ({
-            startDate: interval.start_date,
-            endDate: interval.end_date,
-            value: interval.value as any,
-          })),
-        }
-      : {}),
-    ...(provision.growth ? { growth: provision.growth } : {}),
-    ...(provision.growth_start != null ? { growthStart: provision.growth_start } : {}),
-    ...(provision.growth_base != null ? { growthBase: provision.growth_base } : {}),
-    ...(provision.growth_round_to != null ? { growthRoundTo: provision.growth_round_to } : {}),
-    ...(provision.growth_round ? { growthRound: provision.growth_round } : {}),
-  }));
-}
+/** A row's v1 report output as a record carries it: its number as text, or null. */
+const legacyNumber = (legacyReportId: number | null | undefined) =>
+  legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
 
 /**
  * An account row as a record, read through the report schema (see
@@ -162,10 +144,11 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
     stampReportRecord({
       id: item.id,
       countryId: item.country_id,
-      apiReportId: String(item.legacy_report_id),
+      apiReportId: legacyNumber(item.legacy_report_id),
+      reportId: item.report_id,
+      reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
-      provisions: provisionsFromWire(item.provisions),
       createdAt: item.last_run_at ?? item.created_at,
       reformId: item.user_policy_id,
       validation: validationFromWire(item.validation),
@@ -187,10 +170,11 @@ export function parseSharedReportItem(
     stampReportRecord({
       id: item.id,
       countryId: item.country_id,
-      apiReportId: String(item.legacy_report_id),
+      apiReportId: legacyNumber(item.legacy_report_id),
+      reportId: item.report_id,
+      reportRunId: item.current_run_id ?? null,
       title: item.name,
       sourceNote: item.source_note,
-      provisions: provisionsFromWire(item.provisions),
       createdAt: item.last_run_at ?? item.created_at,
       reformId: null,
       validation: validationFromWire(item.validation),
@@ -201,23 +185,87 @@ export function parseSharedReportItem(
 }
 
 /**
- * A report's link. An account row's ID opens for anyone, through
- * `/v2/shared-reports`; a record kept only in this browser has nothing to
- * share, so its link is the v1 report's number.
+ * Whether a record is read through its v2 report: on the v2 routes, a
+ * record naming one. Before the switch every record is read through its
+ * v1 report, as it always has been.
  */
-export function reportLink(record: FlagshipReportRecord): string {
-  return isAccountId(record.id) ? record.id : record.apiReportId;
+export function readsV2Report(
+  record: Pick<FlagshipReportRecord, 'reportId'>,
+  routes: V3ApiRoutes = V3_API_ROUTES
+): record is FlagshipReportRecord & { reportId: string } {
+  return routes === 'v2' && !!record.reportId;
 }
 
 /**
- * This session's record a report link names: the account row by its ID,
- * or, in this browser, the first record of the v1 report the link numbers.
+ * A report's link: the ID its page path names, and the key its provenance
+ * and draft are kept under in this session. An account row's ID opens for
+ * anyone, through `/v2/shared-reports`; a record kept only in this browser
+ * has nothing to share, so its link is the report's own: the v2 report's
+ * ID (which anyone can read) for a report run on the v2 routes, else the
+ * v1 report's number.
  */
-export function findReportRecordByLink(
+export function reportLink(record: FlagshipReportRecord): string {
+  if (isAccountId(record.id)) {
+    return record.id;
+  }
+  return record.reportId ?? record.apiReportId ?? record.id;
+}
+
+/** The query parameter of a report page's path that names the run it shows (`?run=`). */
+export const REPORT_RUN_PARAM = 'run';
+
+/**
+ * The page path of a report link (`/{country}/report/{link}`), naming
+ * `runId` as the run to show (`?run=`) when given.
+ */
+export function reportLinkPath(countryId: string, link: string, runId?: string | null): string {
+  const path = `/${countryId}/report/${link}`;
+  return runId ? `${path}?${new URLSearchParams({ [REPORT_RUN_PARAM]: runId })}` : path;
+}
+
+/**
+ * A page path with its query string's `?run=` naming `runId`, or naming
+ * none for none, keeping every other parameter (such as `?tab=`).
+ */
+export function pathWithReportRun(pathname: string, search: string, runId: string | null): string {
+  const parameters = new URLSearchParams(search);
+  if (runId) {
+    parameters.set(REPORT_RUN_PARAM, runId);
+  } else {
+    parameters.delete(REPORT_RUN_PARAM);
+  }
+  const query = parameters.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
+/**
+ * A record's page path: an account row's by its ID, as the row stores the
+ * run it shows; a browser record of a v2 report by the report's ID with
+ * the run it calculated (`?run=`), as nothing outside this browser stores
+ * that run; a browser record of a v1 report by the v1 report's number.
+ */
+export function reportPath(countryId: string, record: FlagshipReportRecord): string {
+  const linkRunId = !isAccountId(record.id) && record.reportId ? record.reportRunId : null;
+  return reportLinkPath(countryId, reportLink(record), linkRunId);
+}
+
+/**
+ * This session's record a report link names. A numbered link names a v1
+ * report: the first record of it. A UUID link, with an account
+ * (`isAccount`), is a saved report's ID, never a report's: the account's
+ * row with that ID, or none; without an account it is a v2 report's own
+ * ID: this browser's record of that report showing the run the link names
+ * (`runId`, its `?run=`), else its first record of that report.
+ */
+export async function findReportRecordByLink(
   store: FlagshipReportStore,
-  link: string
+  link: string,
+  { isAccount, runId }: { isAccount: boolean; runId?: string | null }
 ): Promise<FlagshipReportRecord | null> {
-  return isAccountId(link) ? store.findById(link) : store.findByApiReportId(link);
+  if (!isAccountId(link)) {
+    return store.findByApiReportId(link);
+  }
+  return isAccount ? store.findById(link) : store.findByReportId(link, runId);
 }
 
 /** An account row as a record; throws ReportSchemaError when unreadable. */
@@ -251,7 +299,113 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       legacy_report_id: Number(report.apiReportId),
       name: clampStoreText(report.title) || null,
       source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
-      provisions: provisionsToWire(report.provisions),
+      ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
+      ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
+      ...(report.budgetWindowYears && report.budgetWindowYears > 1
+        ? { budget_window_years: report.budgetWindowYears }
+        : {}),
+      last_run_at: new Date().toISOString(),
+    };
+  }
+
+  async create(report: NewFlagshipReport): Promise<FlagshipReportRecord> {
+    return recordFromItem(onlyV1Report(await this.routes.create(this.creationBody(report))));
+  }
+
+  async findMine(countryId?: string): Promise<FlagshipReportRecord[]> {
+    if (countryId && countryId !== this.context.countryId) {
+      return [];
+    }
+    const items = await this.routes.list();
+    // A row that can't be read is left out of the list, not fatal to it.
+    return newestFirst(
+      readableReports(
+        items
+          .filter((item) => isLegacyId(item.legacy_report_id))
+          .map((item) => parseReportItem(onlyV1Report(item)))
+      )
+    );
+  }
+
+  async findById(id: string): Promise<FlagshipReportRecord | null> {
+    const item = await this.routes.get(id);
+    return item && isLegacyId(item.legacy_report_id) ? recordFromItem(onlyV1Report(item)) : null;
+  }
+
+  async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
+    if (!isLegacyId(apiReportId)) {
+      return null;
+    }
+    const item = await this.routes.findFirst({ legacy_report_id: apiReportId });
+    return item ? recordFromItem(onlyV1Report(item)) : null;
+  }
+
+  /** A saved report is found only by its own ID, never by its report: none. */
+  async findByReportId(
+    _reportId: string,
+    _runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
+    return null;
+  }
+
+  async saveValidation(
+    id: string,
+    snapshot: ReportValidationSnapshot
+  ): Promise<FlagshipReportRecord> {
+    return recordFromItem(
+      onlyV1Report(await this.routes.patch(id, { validation: validationToWire(snapshot) }))
+    );
+  }
+
+  /** The row keeps no year: the v1 report it points at carries it. */
+  async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
+    const body: UserReportPatchBody = {};
+    if (updates.apiReportId !== undefined) {
+      body.legacy_report_id = Number(updates.apiReportId);
+      // Pointing at another v1 report is running the report again: the old
+      // run's pin does not describe it.
+      body.validation = null;
+      body.last_run_at = new Date().toISOString();
+    }
+    return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
+  }
+}
+
+/**
+ * A row as the v1 store reads it: the v1 report only. A row the one-time
+ * migration linked to a v2 report names both, and before the switch it
+ * opens, lists and runs again through its v1 report, as it always has.
+ */
+function onlyV1Report(item: UserReportItem): UserReportItem {
+  return { ...item, report_id: null, current_run_id: null };
+}
+
+/**
+ * Flagship report records as the account's `/v2/user-reports` rows on the
+ * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 report
+ * (`report_id`): an economy report, or for a report with a budget window
+ * the budget-window report, with the window's size (`budget_window_years`).
+ * Rows saved before the switch that name only a v1 report
+ * (`legacy_report_id`) are listed and open too, until the one-time
+ * migration links them to v2 reports.
+ */
+export class ApiV2FlagshipReportStore implements FlagshipReportStore {
+  private readonly routes: AccountAssociationRoutes<UserReportItem>;
+
+  constructor(private readonly context: ApiStoreContext) {
+    this.routes = new AccountAssociationRoutes(context, 'user-reports', 'Report');
+  }
+
+  private creationBody(report: NewFlagshipReport): UserReportCreateBody {
+    const userPolicyId = accountLink(report.reformId);
+    const baselineUserPolicyId = accountLink(report.baselineReformId);
+    return {
+      country_id: this.routes.writeCountry(report.countryId),
+      ...(report.reportId ? { report_id: report.reportId } : {}),
+      ...(report.reportId && report.reportRunId ? { current_run_id: report.reportRunId } : {}),
+      ...(isLegacyId(report.apiReportId) ? { legacy_report_id: Number(report.apiReportId) } : {}),
+      name: clampStoreText(report.title) || null,
+      source_note: clampStoreText(report.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
       ...(userPolicyId ? { user_policy_id: userPolicyId } : {}),
       ...(baselineUserPolicyId ? { baseline_user_policy_id: baselineUserPolicyId } : {}),
       ...(report.budgetWindowYears && report.budgetWindowYears > 1
@@ -270,17 +424,12 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       return [];
     }
     const items = await this.routes.list();
-    // A row that can't be read is left out of the list, not fatal to it.
-    return newestFirst(
-      readableReports(
-        items.filter((item) => isLegacyId(item.legacy_report_id)).map(parseReportItem)
-      )
-    );
+    return newestFirst(readableReports(items.filter(namesAReport).map(parseReportItem)));
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {
     const item = await this.routes.get(id);
-    return item && isLegacyId(item.legacy_report_id) ? recordFromItem(item) : null;
+    return item && namesAReport(item) ? recordFromItem(item) : null;
   }
 
   async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
@@ -291,6 +440,14 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     return item ? recordFromItem(item) : null;
   }
 
+  /** A saved report is found only by its own ID, never by its report: none. */
+  async findByReportId(
+    _reportId: string,
+    _runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
+    return null;
+  }
+
   async saveValidation(
     id: string,
     snapshot: ReportValidationSnapshot
@@ -298,27 +455,57 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     return recordFromItem(await this.routes.patch(id, { validation: validationToWire(snapshot) }));
   }
 
-  /** The row keeps no year: the v1 report it points at carries it. */
+  /**
+   * The row keeps no year: the report it points at carries it. Pointing it
+   * at a v2 report clears its v1 report, since API v2 refuses a row
+   * naming both (only the one-time migration writes those), and names the
+   * run of it the row shows: `reportRunId`, or none when not given, as
+   * the old report's run is not the new one's.
+   */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const body: UserReportPatchBody = {};
-    if (updates.apiReportId !== undefined) {
+    if (updates.reportId) {
+      body.report_id = updates.reportId;
+      body.legacy_report_id = null;
+      body.current_run_id = updates.reportRunId ?? null;
+    } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
-      // Pointing at another v1 report is running the report again: the old
+    } else if (updates.reportRunId !== undefined) {
+      // Another run of the same report: API v2 dated the row when the
+      // re-run was asked for, and the old run's pin does not describe it.
+      body.current_run_id = updates.reportRunId;
+      body.validation = null;
+    }
+    if (updates.reportId || updates.apiReportId) {
+      // Pointing at another report is running the report again: the old
       // run's pin does not describe it.
       body.validation = null;
       body.last_run_at = new Date().toISOString();
     }
-    if (updates.provisions !== undefined) {
-      body.provisions = provisionsToWire(updates.provisions);
+    // API v2 refuses a row whose window size is not the named report's.
+    if (updates.budgetWindowYears !== undefined) {
+      body.budget_window_years = updates.budgetWindowYears;
     }
     return recordFromItem(await this.routes.patch(id, body));
   }
 }
 
+/** Whether a row names a report this app can open: a v2 report, or a v1 report output. */
+function namesAReport(item: UserReportItem): boolean {
+  return isAccountId(item.report_id) || isLegacyId(item.legacy_report_id);
+}
+
 export const FLAGSHIP_REPORTS_KEY = 'pe-flagship-reports';
 
-/** Records saved in this browser (accounts off, or outside the US and UK). */
+/**
+ * Records saved in this browser (accounts off, or outside the US and UK).
+ * On the v1 routes (`routes`, V3_API_ROUTES unless a caller says
+ * otherwise) records of v2 reports are not listed: the v1 page cannot
+ * open them.
+ */
 export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
+  constructor(private readonly routes: V3ApiRoutes = V3_API_ROUTES) {}
+
   /**
    * The entries as stored, of any schema version. Writes keep the ones
    * this version can't read, so a record a newer version saved survives.
@@ -350,14 +537,21 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
     return readableReports(this.readStored().map(parseReportRecord));
   }
 
-  /** The first entry with this field value, parsed; throws ReportSchemaError when unreadable. */
+  /**
+   * The first entry whose fields have all these values, parsed; throws
+   * ReportSchemaError when unreadable.
+   */
   private findStored(
-    field: 'id' | 'apiReportId',
-    value: string
+    fields: Partial<Record<'id' | 'apiReportId' | 'reportId' | 'reportRunId', string>>
   ): { entries: unknown[]; index: number; record: FlagshipReportRecord } | null {
     const entries = this.readStored();
     const index = entries.findIndex(
-      (entry) => !!entry && typeof entry === 'object' && (entry as any)[field] === value
+      (entry) =>
+        !!entry &&
+        typeof entry === 'object' &&
+        Object.entries(fields).every(
+          ([field, value]) => (entry as Record<string, unknown>)[field] === value
+        )
     );
     if (index === -1) {
       return null;
@@ -379,23 +573,36 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
 
   async findMine(countryId?: string): Promise<FlagshipReportRecord[]> {
     return newestFirst(
-      this.read().filter((record) => !countryId || record.countryId === countryId)
+      this.read().filter(
+        (record) =>
+          (!countryId || record.countryId === countryId) &&
+          (this.routes === 'v2' || !!record.apiReportId)
+      )
     );
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {
-    return this.findStored('id', id)?.record ?? null;
+    return this.findStored({ id })?.record ?? null;
   }
 
   async findByApiReportId(apiReportId: string): Promise<FlagshipReportRecord | null> {
-    return this.findStored('apiReportId', apiReportId)?.record ?? null;
+    return this.findStored({ apiReportId })?.record ?? null;
+  }
+
+  /** This browser's record of the v2 report showing `runId`'s run when one does, else its newest. */
+  async findByReportId(
+    reportId: string,
+    runId?: string | null
+  ): Promise<FlagshipReportRecord | null> {
+    const recordOfRun = runId ? this.findStored({ reportId, reportRunId: runId }) : null;
+    return (recordOfRun ?? this.findStored({ reportId }))?.record ?? null;
   }
 
   async saveValidation(
     id: string,
     snapshot: ReportValidationSnapshot
   ): Promise<FlagshipReportRecord> {
-    const found = this.findStored('id', id);
+    const found = this.findStored({ id });
     if (!found) {
       throw new Error('Report not found');
     }
@@ -406,7 +613,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   }
 
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
-    const found = this.findStored('id', id);
+    const found = this.findStored({ id });
     if (!found) {
       throw new Error('Report not found');
     }
@@ -414,8 +621,15 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
       ...found.record,
       // Only the supplied fields, as the account store sends them.
       ...Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined)),
-      // A new run, dated now, whose validation is pinned afresh.
-      ...(updates.apiReportId !== undefined
+      // Another report's run is not the old report's: the record names none.
+      ...(updates.reportId !== undefined && updates.reportRunId === undefined
+        ? { reportRunId: undefined }
+        : {}),
+      // A new run, of another report or the same one, dated now, whose
+      // validation is pinned afresh.
+      ...(updates.apiReportId !== undefined ||
+      updates.reportId !== undefined ||
+      updates.reportRunId !== undefined
         ? { createdAt: new Date().toISOString(), validation: null }
         : {}),
     };
@@ -425,7 +639,19 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   }
 }
 
-/** The report store for a session: the account's when given one, else localStorage. */
-export function getFlagshipReportStore(account?: ApiStoreContext | null): FlagshipReportStore {
-  return account ? new ApiFlagshipReportStore(account) : new LocalStorageFlagshipReportStore();
+/**
+ * The report store for a session: the account's when given one, else
+ * localStorage. With an account, `routes` (V3_API_ROUTES unless a caller
+ * says otherwise) picks rows of v1 reports or of v2 reports.
+ */
+export function getFlagshipReportStore(
+  account?: ApiStoreContext | null,
+  routes: V3ApiRoutes = V3_API_ROUTES
+): FlagshipReportStore {
+  if (!account) {
+    return new LocalStorageFlagshipReportStore(routes);
+  }
+  return routes === 'v2'
+    ? new ApiV2FlagshipReportStore(account)
+    : new ApiFlagshipReportStore(account);
 }

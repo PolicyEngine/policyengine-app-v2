@@ -1,4 +1,4 @@
-import type { paths } from '@/api/publicApi/schema';
+import type { components, paths } from '@/api/publicApi/schema';
 
 /**
  * Wire types for the PolicyEngine API's saved-work routes (`/v2/me*` and
@@ -114,36 +114,34 @@ export interface UserPolicyItem extends AssociationItemBase {
   provenance: ProvenanceWire | null;
 }
 
-export interface ReportIntervalWire {
-  parameter?: string;
-  start_date: string;
-  end_date: string;
-  value: unknown;
+/** A saved dynamic: a `/v2/user-dynamics` row, naming an API v2 dynamic. */
+export interface UserDynamicItem extends AssociationItemBase {
+  dynamic_id: string;
 }
 
-export interface ReportProvisionWire {
-  path: string;
-  breadcrumb: string;
-  unit: string | null;
-  baseline_value: unknown;
-  value: unknown;
-  intervals: ReportIntervalWire[] | null;
-  /** How a value set from one year on grows after it; each key only when set. */
-  growth?: string;
-  growth_start?: number;
-  growth_base?: number;
-  growth_round_to?: number;
-  growth_round?: 'nearest' | 'down' | 'up';
-}
+/**
+ * The run of `report_id` that a saved report shows (its current run), as
+ * API v2 task D1 · 0a adds it to `/v2/user-reports` and
+ * `/v2/shared-reports`: the same kind of ID `GET /v2/reports/{id}` takes
+ * in `run_id`, a report run of an economy report or a budget window's
+ * budget-window run. Null when it names none, such as a report migrated
+ * from API v1 before its first run here. Optional on create; a `PATCH`
+ * that changes `report_id` clears it unless it sends a run of the new
+ * report, and only the owner may change it. The checked-in `openapi.json`
+ * has it, added by hand from D1 · 0a's contract, until API v2's
+ * production document does; an API v2 without D1 · 0a leaves it out.
+ */
+type CurrentRunIdWire = string | null;
 
 export interface UserReportItem extends AssociationItemBase {
   report_id: string | null;
+  /** The run of `report_id` the saved report shows (see CurrentRunIdWire). */
+  current_run_id?: CurrentRunIdWire;
   legacy_report_id: number | null;
   user_policy_id: string | null;
   /** The saved reform the report was compared with, when not current law. */
   baseline_user_policy_id: string | null;
   source_note: string | null;
-  provisions: ReportProvisionWire[] | null;
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   /** Years in the budget window run with the report, from its year (2–75). */
@@ -165,10 +163,13 @@ export interface UserHouseholdItem extends AssociationItemBase {
 export interface SharedReportItem {
   id: string;
   country_id: AssociationCountryId;
+  /** The v2 report it shows; absent from an API v2 older than its report routes. */
+  report_id?: string | null;
+  /** The run of `report_id` it shows (see CurrentRunIdWire). */
+  current_run_id?: CurrentRunIdWire;
   legacy_report_id: number | null;
   name: string | null;
   source_note: string | null;
-  provisions: ReportProvisionWire[] | null;
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   budget_window_years: number | null;
@@ -184,15 +185,18 @@ export interface SharedReportItem {
 // The `/v2/user-policies` bodies are the generated UserPolicyCreateRequest
 // and UserPolicyPatchRequest (see api/reformStore.ts).
 
+/** Names a v2 report (`report_id`), a v1 report output (`legacy_report_id`), or both. */
 export interface UserReportCreateBody {
   country_id: AssociationCountryId;
-  legacy_report_id: number;
+  report_id?: string;
+  /** The run of `report_id` the saved report shows (see CurrentRunIdWire). */
+  current_run_id?: CurrentRunIdWire;
+  legacy_report_id?: number;
   name?: string | null;
   description?: string | null;
   user_policy_id?: string | null;
   baseline_user_policy_id?: string | null;
   source_note?: string | null;
-  provisions?: ReportProvisionWire[] | null;
   validation?: unknown | null;
   budget_window_years?: number | null;
   last_run_at?: string | null;
@@ -205,8 +209,13 @@ export interface UserHouseholdCreateBody {
   description?: string | null;
 }
 
-/** The fields a saved report's update may change; `legacy_report_id` repoints it to another run. */
-export type UserReportPatchBody = Partial<Omit<UserReportCreateBody, 'country_id'>>;
+/**
+ * The fields a saved report's update may change, as API v2's document
+ * declares them; `report_id` or `legacy_report_id` repoints it to another
+ * run, and null clears either. `current_run_id` names the run of
+ * `report_id` it shows (see CurrentRunIdWire).
+ */
+export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 
 /* /v2/me/export */
 

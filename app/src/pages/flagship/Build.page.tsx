@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
+import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
 import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
@@ -9,15 +10,19 @@ import { Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
 import {
   addDraftProvision,
   provisionFromSearchEntry,
   resumeDraftFor,
+  separateDraftDynamics,
   useDraftReform,
 } from '@/libs/draftReform';
+import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import { focusProvision } from '@/libs/flagship/draftEditorFocus';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { draftParameterNames, groupMemberPaths } from '@/libs/flagship/v3ParameterNames';
 import { ParameterSearchEntry } from '@/libs/parameterSearch';
@@ -63,6 +68,49 @@ export default function BuildPage() {
       : draftParameters.status !== 'ready'
         ? draftParameters
         : null;
+  // On the API v2 routes dynamic parameters are the draft's model
+  // assumptions, out of the reform (the assumptions panel edits them): this
+  // country's draft, kept from before that and holding them as changes,
+  // moves them there, with their values, once the category has loaded.
+  // Build does not wait for it. On v1 the category is empty, so nothing moves.
+  const modelAssumptions = useV3ModelAssumptions();
+  const isDynamic = (path: string) => isDynamicParameter(modelAssumptions.catalog, path);
+  useEffect(() => {
+    if (V3_API_ROUTES === 'v2' && modelAssumptions.status === 'ready') {
+      separateDraftDynamics(
+        (path) => isDynamicParameter(modelAssumptions.catalog, path),
+        countryId
+      );
+    }
+  }, [modelAssumptions.status, modelAssumptions.catalog, provisions, countryId]);
+  // The model assumptions panel (API v2 routes): open while the draft has
+  // model assumptions, once "Add model assumptions" asks for it, or when
+  // the report page sent the reader here to add some. Emptied, it stays
+  // open until the reader leaves Build.
+  // Asked for (by the bar or the report page), its search takes the cursor.
+  const [assumptionsAsked, setAssumptionsAsked] = useState(takeAssumptionsPanelRequest);
+  const [assumptionsShown, setAssumptionsShown] = useState(false);
+  // Both belong to the draft they were set for: a new draft (another
+  // startedAt) starts with the panel closed, as the last one was not left.
+  // A draft that only arrives after the first render (read from storage)
+  // is the same draft, not a new one.
+  const draftKey = current?.startedAt;
+  const [panelDraftKey, setPanelDraftKey] = useState(draftKey);
+  if (draftKey !== undefined && draftKey !== panelDraftKey) {
+    setPanelDraftKey(draftKey);
+    if (panelDraftKey !== undefined) {
+      setAssumptionsAsked(false);
+      setAssumptionsShown(false);
+    }
+  }
+  const showAssumptions =
+    V3_API_ROUTES === 'v2' &&
+    (assumptionsAsked || assumptionsShown || (current?.dynamics?.length ?? 0) > 0);
+  // Set while rendering, so a draft that arrives already holding model
+  // assumptions (from another tab) keeps its panel once they are removed.
+  if (showAssumptions && !assumptionsShown) {
+    setAssumptionsShown(true);
+  }
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // A search term from a link (Explore's program buttons: `?q=SNAP`),
@@ -76,6 +124,13 @@ export default function BuildPage() {
   // A picked parameter joins the draft at current law, so on the v2
   // routes its values (and its group's) load first; on v1 they are in.
   const pick = (entry: ParameterSearchEntry) => {
+    // The search offers none, as the policy editor takes no dynamic parameter.
+    if (isDynamic(entry.path)) {
+      setPickError(
+        'That is a model assumption: add it under Model assumptions, not in the reform.'
+      );
+      return;
+    }
     const add = () => {
       setPickError(null);
       addDraftProvision(
@@ -98,15 +153,16 @@ export default function BuildPage() {
   };
 
   return (
-    <WorkspaceLayout wide>
+    <WorkspaceLayout fill>
       <div
+        // Side margins a share of the width at each breakpoint, the content
+        // filling the rest, rather than a column of fixed width.
+        className="tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]"
         style={{
           display: 'flex',
           flexDirection: 'column',
           gap: spacing.xl,
           width: '100%',
-          maxWidth: 880,
-          margin: '0 auto',
           // An empty page centers its one question; a reform starts at the top.
           paddingTop: current ? spacing.lg : '16vh',
           paddingBottom: spacing['4xl'],
@@ -128,8 +184,16 @@ export default function BuildPage() {
                 addRow={<AddParameterBar onPick={pick} inTable initialQuery={initialQuery} />}
               />
             )}
+            {showAssumptions && (
+              <AssumptionsPanel
+                draft={current}
+                // Asked for to add one: the cursor waits in its search.
+                autoFocus={assumptionsAsked}
+              />
+            )}
             <DraftRunBar
               draft={current}
+              onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
               // On the v1 routes the values come with the whole metadata, as before.
               currentLawUnavailable={
                 draftParameters.waiting ||

@@ -11,9 +11,15 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import {
+  fetchV2ReportSummary,
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  v2ReportYear,
+} from '@/api/v2Reports';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -22,6 +28,7 @@ import MissingParametersTransferDialog from '@/components/flagship/MissingParame
 import ProvisionList from '@/components/flagship/ProvisionList';
 import { parameterBreadcrumb } from '@/components/flagship/ReformParameterTable';
 import { LatestReportBadge } from '@/components/flagship/ReformReports';
+import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
 import SavedReformView from '@/components/flagship/SavedReformView';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import {
@@ -45,6 +52,8 @@ import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/
 import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import {
   loadProvisionsIntoDraft,
@@ -67,7 +76,14 @@ import {
   reformMissingParameters,
 } from '@/libs/flagship/missingParameters';
 import { parametersWithout } from '@/libs/flagship/missingParameterTransfer';
+import {
+  dynamicParameterName,
+  isDynamicParameter,
+  splitDynamicParameters,
+} from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -281,6 +297,13 @@ export default function ReformsPage() {
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const metadataStore = useStore<RootState>();
   const loadParameters = useLoadV3Parameters();
+  // On the API v2 routes a reform saved in this browser before dynamics
+  // had their own control, or a report's policy from then, can set
+  // dynamic parameters: a run takes its policy's changes and passes those
+  // apart. (On v1 the category is empty, so nothing is dynamic.)
+  const modelAssumptions = useV3ModelAssumptions();
+  const isDynamic = (path: string) => isDynamicParameter(modelAssumptions.catalog, path);
+  const dynamicsLoading = modelAssumptions.status === 'loading';
   const currentLawPolicyId =
     Number(useSelector((state: RootState) => state.metadata.currentLawId)) || undefined;
   const appLocation = useAppLocation();
@@ -370,6 +393,11 @@ export default function ReformsPage() {
     unit: parameters?.[path]?.unit ?? null,
     baselineValue: getCurrentValue(parameters?.[path]?.values),
   });
+  const dynamicDetails: ProvisionDetails = (path) => ({
+    breadcrumb: dynamicParameterName(modelAssumptions.catalog, path),
+    unit: modelAssumptions.catalog.parameters[path]?.unit ?? null,
+    baselineValue: getCurrentValue(modelAssumptions.catalog.parameters[path]?.values),
+  });
 
   /** A saved reform of this session's, by its ID. */
   const savedReform = (reformId: string) => reforms?.find((reform) => reform.id === reformId);
@@ -383,10 +411,14 @@ export default function ReformsPage() {
     if (report.year) {
       return report.year;
     }
+    if (!report.apiReportId) {
+      return undefined;
+    }
+    const apiReportId = report.apiReportId;
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       return apiReport.year ?? undefined;
@@ -399,20 +431,51 @@ export default function ReformsPage() {
   const reportBaselinePolicyId = async (
     report: FlagshipReportRecord
   ): Promise<string | undefined> => {
+    const apiReportId = report.apiReportId;
+    if (!apiReportId) {
+      return undefined;
+    }
     try {
       const apiReport = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.status(countryId, report.apiReportId),
-        queryFn: () => fetchReportById(countryId, report.apiReportId),
+        queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
+        queryFn: () => fetchReportById(countryId, apiReportId),
         staleTime: 60_000,
       });
       const simulation = await queryClient.fetchQuery({
-        queryKey: flagshipReportQueryKeys.baselineSimulation(countryId, apiReport.simulation_1_id),
+        queryKey: flagshipReportQueryKeys.simulation(countryId, apiReport.simulation_1_id),
         queryFn: () => fetchSimulationById(countryId, apiReport.simulation_1_id),
         staleTime: Infinity,
       });
       return simulation.policy_id ? String(simulation.policy_id) : undefined;
     } catch {
       return undefined;
+    }
+  };
+
+  /**
+   * A v2 report's year, whether its baseline ran a policy (current law
+   * runs none) and whether its sides ran with a dynamic, from its summary;
+   * none is known when it cannot be read.
+   */
+  const v2ReportStanding = async (
+    reportId: string
+  ): Promise<{ year?: string; baselineRanReform?: boolean; ranWithDynamic?: boolean }> => {
+    try {
+      const summary = await queryClient.fetchQuery({
+        queryKey: v2ReportQueryKeys.summary(countryId, reportId),
+        queryFn: () => fetchV2ReportSummary(countryId, reportId),
+        staleTime: 60_000,
+      });
+      return summary
+        ? {
+            year: v2ReportYear(summary) === undefined ? undefined : String(v2ReportYear(summary)),
+            baselineRanReform:
+              simulationPolicyId(summary.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID,
+            ranWithDynamic: !!summary.reform_simulation?.dynamic_id,
+          }
+        : {};
+    } catch {
+      return {};
     }
   };
 
@@ -500,6 +563,8 @@ export default function ReformsPage() {
   const [reportToTransfer, setReportToTransfer] = useState<{
     report: FlagshipReportRecord;
     missingParameters: string[];
+    /** The parameters its reform policy changes, as the Re-run read them. */
+    changedPaths: string[];
   } | null>(null);
 
   const openReform = (reform: Reform) => {
@@ -754,19 +819,38 @@ export default function ReformsPage() {
     const reformName = selectedReform.label || 'Untitled reform';
     // The store starts with no parameters; names and current law need them.
     const metadataReady = viewedParameters.status === 'ready';
+    // The reform's policy: a reform saved in this browser before dynamics
+    // had their own control can set dynamic parameters, which the report
+    // runs apart from its policy, and which no policy model lists.
+    const { policy: reformPolicyParameters, dynamics: reformDynamicParameters } =
+      splitDynamicParameters(modelAssumptions.catalog, selectedReform.parameters);
+    const policyReform: Reform = {
+      ...selectedReform,
+      parameters: reformPolicyParameters,
+      missingParameters: selectedReform.missingParameters?.filter((path) => !isDynamic(path)),
+    };
     // What the report would run, as Build runs it (dated changes
     // included); a reform that changes nothing has no report to run.
     // Run in the reform's own year: its first change, or this year once that is past.
-    const runYear = reformRunYear(selectedReform);
+    const runYear = reformRunYear(policyReform);
     const runProvisions = provisionsToRun(
-      reformToProvisions(selectedReform, provisionDetails),
+      reformToProvisions(policyReform, provisionDetails),
       runYear,
       parameters,
       countryId
     );
+    const runDynamics = provisionsToRun(
+      reformToProvisions(
+        { ...selectedReform, parameters: reformDynamicParameters },
+        dynamicDetails
+      ),
+      runYear,
+      modelAssumptions.catalog.parameters,
+      countryId
+    );
     const changesNothing = !selectedReform.parametersUnavailable && runProvisions.length === 0;
     // Its policy sets parameters the model no longer has: nothing may run it.
-    const missingParameters = reformMissingParameters(selectedReform);
+    const missingParameters = reformMissingParameters(policyReform);
     return (
       <WorkspaceLayout>
         <SavedReformView
@@ -828,22 +912,39 @@ export default function ReformsPage() {
                   onClick={async () => {
                     // A report of these values already exists, done or still
                     // computing: open it at its link rather than starting the
-                    // wait again.
-                    const reformReports = await Promise.all(
-                      reportsFor(selectedReform.id).map(async (report) => ({
-                        ...report,
-                        year: await reportYear(report),
-                        baselinePolicyId: await reportBaselinePolicyId(report),
-                      }))
-                    );
+                    // wait again. Each report's changes are its reform
+                    // policy's, read from the API; one whose policy cannot be
+                    // read does not match. A reform that sets dynamic
+                    // parameters matches none, and no report that ran with
+                    // a dynamic matches: the reform alone ran neither.
+                    const reformReports =
+                      runDynamics.length > 0
+                        ? []
+                        : await Promise.all(
+                            reportsFor(selectedReform.id).map(async (report) => ({
+                              ...report,
+                              ...(readsV2Report(report)
+                                ? await v2ReportStanding(report.reportId)
+                                : {
+                                    year: await reportYear(report),
+                                    baselinePolicyId: await reportBaselinePolicyId(report),
+                                  }),
+                              reformParameters: await savedReportReformParameters(
+                                queryClient,
+                                countryId,
+                                report,
+                                metadataStore.getState().metadata.parameters
+                              ).catch(() => undefined),
+                            }))
+                          );
                     const latest = latestMatchingReport(
-                      selectedReform,
+                      policyReform,
                       reformReports,
                       runYear,
                       currentLawPolicyId
                     );
                     if (latest) {
-                      nav.push(`/${countryId}/report/${reportLink(latest)}`);
+                      nav.push(reportPath(countryId, latest));
                       return;
                     }
                     void runReport.run(
@@ -852,11 +953,14 @@ export default function ReformsPage() {
                       runProvisions,
                       // Links the report record to the saved reform it came from.
                       selectedReform.id,
-                      runYear
+                      runYear,
+                      runDynamics.length > 0 ? { dynamics: runDynamics } : undefined
                     );
                   }}
                   disabled={
                     runReport.isRunning ||
+                    // Which of its changes are dynamic parameters is not known yet.
+                    dynamicsLoading ||
                     selectedReform.parametersUnavailable ||
                     missingParameters.length > 0 ||
                     changesNothing ||
@@ -905,6 +1009,7 @@ export default function ReformsPage() {
                   onOpenChange={(open) => !open && setReportToTransfer(null)}
                   report={reportToTransfer.report}
                   missingParameters={reportToTransfer.missingParameters}
+                  changedPaths={reportToTransfer.changedPaths}
                   keepsLink={isAccount}
                   findReform={savedReform}
                   title={reportToTransfer.report.title || selectedReform.label || 'Untitled reform'}
@@ -940,7 +1045,9 @@ export default function ReformsPage() {
           reports={{
             countryId,
             reports: reportsFor(selectedReform.id),
-            rerunning: runReport.isRunning || rerunChecking,
+            // Until the dynamics category loads, a report policy's dynamic
+            // parameters would read as parameters the model lacks.
+            rerunning: runReport.isRunning || rerunChecking || dynamicsLoading,
             reformName: (reformId) => {
               const reform = savedReform(reformId);
               return reform ? reform.label || 'Untitled reform' : undefined;
@@ -953,7 +1060,23 @@ export default function ReformsPage() {
               // say now. An API check that cannot be made leaves the re-run to
               // the parameter list's check of those changes below.
               setRerunChecking(true);
-              const changedPaths = report.provisions.map((provision) => provision.path);
+              // The changes it ran are its reform policy's: no saved report
+              // keeps a copy of them. Dynamic parameters a policy from before
+              // they had their own control sets run apart from it.
+              const reformParameters = await savedReportReformParameters(
+                queryClient,
+                countryId,
+                report,
+                metadataStore.getState().metadata.parameters
+              ).catch(() => null);
+              if (!reformParameters) {
+                setRerunChecking(false);
+                setRerunError('Could not re-run the report. Try again.');
+                return;
+              }
+              const { policy: policyParameters, dynamics: dynamicParameters } =
+                splitDynamicParameters(modelAssumptions.catalog, reformParameters);
+              const changedPaths = policyParameters.map((parameter) => parameter.name);
               // On the v2 routes the parameter list holds only what has
               // loaded, so the changes' own parameters load first: a name the
               // catalog lacks is then known. A load that fails leaves them
@@ -961,10 +1084,16 @@ export default function ReformsPage() {
               const changesLoaded = Promise.resolve(loadParameters(changedPaths)).catch(
                 () => undefined
               );
-              const reportedMissing = await reportMissingParameters(
-                countryId,
-                report.apiReportId,
-                (policyCountryId, policyId) => readV1Policy(queryClient, policyCountryId, policyId)
+              // A v2 report's record names no v1 report: its check is the fallback below.
+              const reportedMissing = await (
+                report.apiReportId
+                  ? reportMissingParameters(
+                      countryId,
+                      report.apiReportId,
+                      (policyCountryId, policyId) =>
+                        readV1Policy(queryClient, policyCountryId, policyId)
+                    )
+                  : Promise.reject(new Error('The report names no v1 report'))
               )
                 // Without the report, the re-run compares with the saved
                 // comparison reform's own policy (see rerunSettings): check
@@ -1002,7 +1131,11 @@ export default function ReformsPage() {
               );
               if (missing.length > 0) {
                 setRerunMissingParameters(missing);
-                setReportToTransfer({ report, missingParameters: missing });
+                // Only a saved item that names a v1 report has one to transfer;
+                // a report run on the v2 routes shows the notice alone.
+                if (!readsV2Report(report)) {
+                  setReportToTransfer({ report, missingParameters: missing, changedPaths });
+                }
                 return;
               }
               // The same report on today's model: its reform as it ran, its
@@ -1017,13 +1150,27 @@ export default function ReformsPage() {
                 return;
               }
               const { year, ...runSettings } = settings;
+              // Described in the year it runs, against the names and current
+              // law loaded above.
+              const provisions = provisionsFromPolicy(
+                { parameters: policyParameters },
+                metadataStore.getState().metadata.parameters,
+                String(year),
+                countryId
+              );
+              const dynamics = dynamicsFromPolicy(
+                dynamicParameters,
+                modelAssumptions.catalog,
+                String(year),
+                countryId
+              );
               await runReport.run(
                 report.title || selectedReform.label || 'Untitled reform',
                 report.sourceNote || SOURCE_LABELS[selectedReform.provenance.source],
-                report.provisions,
+                provisions,
                 report.reformId ?? selectedReform.id,
                 year,
-                runSettings
+                { ...runSettings, ...(dynamics.length > 0 && { dynamics }) }
               );
             },
           }}
@@ -1233,8 +1380,8 @@ export default function ReformsPage() {
                 }
                 badge={(() => {
                   const latest = latestReport(reform.id);
-                  return latest?.apiReportId ? (
-                    <LatestReportBadge countryId={countryId} apiReportId={latest.apiReportId} />
+                  return latest?.apiReportId || (latest && readsV2Report(latest)) ? (
+                    <LatestReportBadge countryId={countryId} report={latest} />
                   ) : undefined;
                 })()}
                 title={reform.label || 'Untitled reform'}
@@ -1243,6 +1390,9 @@ export default function ReformsPage() {
               />
             ))}
         </div>
+
+        {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
+        {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}
 
         {tab === 'bills' && hasMoreBills && (
           <div
