@@ -1,10 +1,11 @@
 import { STATE_NAMES, type TrackedBill } from '@/api/billFeed';
+import { formatLongDate } from '@/libs/flagship/billOverview';
 
 /**
  * The Tracked bills section lists approved bill reports by legislative
- * session and state. Sessions from 2027 on each have their own view; the
- * analyses from before the tracker recorded a session (the 2026 sessions
- * and a few earlier bills) share one archive.
+ * session and state. Sessions from 2027 on each have their own section;
+ * the analyses from before the tracker recorded a session (the 2026
+ * sessions and a few earlier bills) share one archive.
  */
 
 /** The session the section opens on when the link names none. */
@@ -12,6 +13,9 @@ export const CURRENT_SESSION_YEAR = 2027;
 
 /** The archive's key in the session selector and the URL (`?session=archive`). */
 export const ARCHIVE_SESSION = 'archive';
+
+/** The URL's word for every session section closed (`?session=none`). */
+export const NO_OPEN_SESSION = 'none';
 
 export type BillSessionKey = number | typeof ARCHIVE_SESSION;
 
@@ -35,9 +39,19 @@ export interface SessionOption {
   count: number;
 }
 
-/** "2027 sessions", or "2026 and earlier" for the archive. */
+/** "2027 legislative sessions", or "2026 and earlier" for the archive. */
 export function sessionLabel(key: BillSessionKey): string {
-  return key === ARCHIVE_SESSION ? `${CURRENT_SESSION_YEAR - 1} and earlier` : `${key} sessions`;
+  return key === ARCHIVE_SESSION
+    ? `${CURRENT_SESSION_YEAR - 1} and earlier`
+    : `${key} legislative sessions`;
+}
+
+/**
+ * The calendar year a section's session map shows: its own year, or for
+ * the archive the last year before the tracker recorded sessions (2026).
+ */
+export function sessionCalendarYear(key: BillSessionKey): number {
+  return key === ARCHIVE_SESSION ? CURRENT_SESSION_YEAR - 1 : key;
 }
 
 /**
@@ -76,6 +90,17 @@ export function resolveSession(param: string | null, options: SessionOption[]): 
   return options[0]?.key ?? CURRENT_SESSION_YEAR;
 }
 
+/**
+ * The open section: the one the link names, none for `?session=none`,
+ * and otherwise the newest (resolveSession).
+ */
+export function resolveOpenSession(
+  param: string | null,
+  options: SessionOption[]
+): BillSessionKey | null {
+  return param === NO_OPEN_SESSION ? null : resolveSession(param, options);
+}
+
 /** The section's place key: a lowercase state code, or FEDERAL_PLACE for a federal bill. */
 export function billPlaceKey(bill: Pick<TrackedBill, 'state'>): string {
   return bill.state ? bill.state.toLowerCase() : FEDERAL_PLACE;
@@ -88,16 +113,34 @@ export interface PlaceGroup<T> {
   bills: T[];
 }
 
-const placeName = (key: string) =>
+/** "Georgia", "District of Columbia" or "Federal" for a place key. */
+export const placeName = (key: string) =>
   key === FEDERAL_PLACE ? 'Federal' : (STATE_NAMES[key.toUpperCase()] ?? key.toUpperCase());
 
-/** Newest approval first, then newest analysis, then by title. */
-function byNewest(a: Pick<TrackedBill, 'approvedAt' | 'date' | 'title'>, b: typeof a): number {
+type DatedBill = Pick<TrackedBill, 'approvedAt' | 'date' | 'title'>;
+
+/**
+ * Newest first: by the date the review approved the bill, or for a bill
+ * approved before the tracker recorded that, the analysis date; then by
+ * title.
+ */
+export function newestFirst(a: DatedBill, b: DatedBill): number {
   return (
-    (b.approvedAt ?? '').localeCompare(a.approvedAt ?? '') ||
-    (b.date ?? '').localeCompare(a.date ?? '') ||
+    (b.approvedAt ?? b.date ?? '').localeCompare(a.approvedAt ?? a.date ?? '') ||
     a.title.localeCompare(b.title)
   );
+}
+
+/**
+ * The date a bill is listed by, in words: "Approved January 20, 2027", or
+ * "Analyzed July 6, 2026" for a bill from before the tracker recorded
+ * approvals; empty with neither.
+ */
+export function billDateLine(bill: Pick<TrackedBill, 'approvedAt' | 'date'>): string {
+  if (bill.approvedAt) {
+    return `Approved ${formatLongDate(bill.approvedAt)}`;
+  }
+  return bill.date ? `Analyzed ${formatLongDate(bill.date)}` : '';
 }
 
 /**
@@ -113,7 +156,7 @@ export function groupByPlace<
     groups.set(key, [...(groups.get(key) ?? []), bill]);
   }
   return [...groups.entries()]
-    .map(([key, grouped]) => ({ key, name: placeName(key), bills: [...grouped].sort(byNewest) }))
+    .map(([key, grouped]) => ({ key, name: placeName(key), bills: [...grouped].sort(newestFirst) }))
     .sort(
       (a, b) =>
         Number(a.key === FEDERAL_PLACE) - Number(b.key === FEDERAL_PLACE) ||

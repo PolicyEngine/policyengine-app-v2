@@ -23,7 +23,7 @@ export const GA_2027_EARLIER_BILL: TrackedBill = {
   approvedAt: '2027-01-14T15:00:00Z',
 };
 
-/** A 2027 New York bill. */
+/** A 2027 New York bill, approved after both Georgia bills. */
 export const NY_2027_BILL: TrackedBill = {
   ...GA_2027_BILL,
   id: 'ny-s100-2027',
@@ -31,6 +31,7 @@ export const NY_2027_BILL: TrackedBill = {
   state: 'NY',
   title: 'NY S 100: Empire State child credit to $1,000',
   session: { name: '2027_28', year: 2027 },
+  approvedAt: '2027-01-25T15:00:00Z',
 };
 
 /** A 2026 Utah analysis, from before the tracker recorded sessions. */
@@ -53,3 +54,33 @@ export const SECTION_BILLS: TrackedBill[] = [
   NY_2027_BILL,
   GA_2027_BILL,
 ];
+
+/** The bills in SECTION_BILLS's 2027 sessions, newest approval first, across states. */
+export const SECTION_2027_NEWEST_FIRST: TrackedBill[] = [
+  NY_2027_BILL,
+  GA_2027_BILL,
+  GA_2027_EARLIER_BILL,
+];
+
+/** How many bills a long session lists, more than one page of the list view. */
+export const LONG_SESSION_BILL_COUNT = 23;
+
+/**
+ * A 2027 session with more bills than the list shows at once, alternating
+ * Georgia and Texas, each approved a day after the one before.
+ */
+export const LONG_SESSION_BILLS: TrackedBill[] = Array.from(
+  { length: LONG_SESSION_BILL_COUNT },
+  (_, index) => {
+    const day = String(index + 1).padStart(2, '0');
+    const state = index % 2 === 0 ? 'GA' : 'TX';
+    return {
+      ...GA_2027_BILL,
+      id: `${state.toLowerCase()}-hb${100 + index}-2027`,
+      state,
+      jurisdiction: state === 'GA' ? 'Georgia' : 'Texas',
+      title: `${state} HB ${100 + index}: Bill approved March ${index + 1}`,
+      approvedAt: `2027-03-${day}T15:00:00Z`,
+    };
+  }
+);

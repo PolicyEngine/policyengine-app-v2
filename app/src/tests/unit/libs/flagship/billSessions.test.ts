@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import {
   ARCHIVE_SESSION,
+  billDateLine,
   billSessionKey,
   billsInView,
   CURRENT_SESSION_YEAR,
   FEDERAL_PLACE,
   groupByPlace,
+  newestFirst,
+  NO_OPEN_SESSION,
+  resolveOpenSession,
   resolveSession,
+  sessionCalendarYear,
   sessionLabel,
   sessionOptions,
 } from '@/libs/flagship/billSessions';
@@ -34,14 +39,14 @@ describe('billSessionKey', () => {
 describe('sessionOptions', () => {
   test('given bills from 2027 and the archive then the current session comes first and the archive last, with counts', () => {
     expect(sessionOptions(SECTION_BILLS)).toEqual([
-      { key: 2027, label: '2027 sessions', count: 3 },
+      { key: 2027, label: '2027 legislative sessions', count: 3 },
       { key: ARCHIVE_SESSION, label: '2026 and earlier', count: 2 },
     ]);
   });
 
   test('given no 2027 report yet then the current session is still offered, empty', () => {
     expect(sessionOptions([UT_ARCHIVE_BILL])).toEqual([
-      { key: CURRENT_SESSION_YEAR, label: '2027 sessions', count: 0 },
+      { key: CURRENT_SESSION_YEAR, label: '2027 legislative sessions', count: 0 },
       { key: ARCHIVE_SESSION, label: '2026 and earlier', count: 1 },
     ]);
   });
@@ -73,8 +78,44 @@ describe('resolveSession', () => {
 });
 
 test('sessionLabel names the sessions and the archive', () => {
-  expect(sessionLabel(2028)).toBe('2028 sessions');
+  expect(sessionLabel(2028)).toBe('2028 legislative sessions');
   expect(sessionLabel(ARCHIVE_SESSION)).toBe('2026 and earlier');
+});
+
+describe('resolveOpenSession', () => {
+  const options = sessionOptions(SECTION_BILLS);
+
+  test('given the link closes every section then none is open', () => {
+    expect(resolveOpenSession(NO_OPEN_SESSION, options)).toBeNull();
+  });
+
+  test.each([
+    ['archive', ARCHIVE_SESSION],
+    [null, 2027],
+  ])('given the link names %s then %s is open', (param, key) => {
+    expect(resolveOpenSession(param, options)).toBe(key);
+  });
+});
+
+test('sessionCalendarYear maps a session to its year and the archive to 2026', () => {
+  expect(sessionCalendarYear(2028)).toBe(2028);
+  expect(sessionCalendarYear(ARCHIVE_SESSION)).toBe(CURRENT_SESSION_YEAR - 1);
+});
+
+describe('newestFirst', () => {
+  test('given a bill approved before the tracker recorded approvals then its analysis date stands in', () => {
+    const approved = { title: 'B', approvedAt: '2026-03-01T12:00:00Z' };
+    const analyzedLater = { title: 'A', date: '2026-05-01' };
+
+    expect([approved, analyzedLater].sort(newestFirst)).toEqual([analyzedLater, approved]);
+  });
+
+  test('given the same date then bills go by title', () => {
+    const second = { title: 'B', date: '2026-05-01' };
+    const first = { title: 'A', date: '2026-05-01' };
+
+    expect([second, first].sort(newestFirst)).toEqual([first, second]);
+  });
 });
 
 describe('groupByPlace', () => {
@@ -107,5 +148,15 @@ describe('billsInView', () => {
     expect(billsInView(SECTION_BILLS, ARCHIVE_SESSION, FEDERAL_PLACE)).toEqual([
       FEDERAL_ARCHIVE_BILL,
     ]);
+  });
+});
+
+describe('billDateLine', () => {
+  test.each([
+    [{ approvedAt: '2027-01-20T15:00:00Z', date: '2027-01-10' }, 'Approved January 20, 2027'],
+    [{ date: '2026-07-06' }, 'Analyzed July 6, 2026'],
+    [{}, ''],
+  ])('given %o then the line reads "%s"', (bill, line) => {
+    expect(billDateLine(bill)).toBe(line);
   });
 });
