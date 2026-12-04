@@ -1,4 +1,5 @@
 import {
+  getGroupDefinitionByAppKey,
   isHouseholdGroupEntityConfigured,
   normalizeHouseholdGroupAppKey,
 } from '@/models/household/schema';
@@ -39,6 +40,13 @@ export function getHouseholdCalculationGroupCollection(
   return entityKey ? householdData[entityKey] : undefined;
 }
 
+/**
+ * The people, or the groups of one kind, whose values a variable is read
+ * from. A calculation keeps the group names its API answered with: API v1
+ * and API v2 (`householdDataFromV2Calculation`) both answer with API v1's
+ * ("tax_units", "spm_units", "marital_units"), not the app's ("taxUnits"),
+ * so the groups are looked up under the app's name, then under API v1's.
+ */
 function getHouseholdCalculationEntityCollection(
   household: HouseholdCalculationOutput,
   entityPlural: string
@@ -47,7 +55,17 @@ function getHouseholdCalculationEntityCollection(
     return household.householdData.people;
   }
 
-  return getHouseholdCalculationGroupCollection(household.householdData, entityPlural);
+  const groups = getHouseholdCalculationGroupCollection(household.householdData, entityPlural);
+  if (groups) {
+    return groups;
+  }
+  const appKey = normalizeHouseholdGroupAppKey(entityPlural);
+  const v1Key = appKey ? getGroupDefinitionByAppKey(appKey)?.v1Key : undefined;
+  // The type names only the app's keys; an API's answer carries API v1's.
+  const groupsByName = household.householdData as unknown as Partial<
+    Record<string, HouseholdCalculationGroupMap>
+  >;
+  return v1Key ? groupsByName[v1Key] : undefined;
 }
 
 function toNumericCalculationValue(

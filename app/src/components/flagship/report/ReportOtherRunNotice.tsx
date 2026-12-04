@@ -1,4 +1,4 @@
-import { RunLink } from '@/components/flagship/report/ReportRunVersions';
+import { RunLink } from '@/components/flagship/report/RunLink';
 import { Text } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 

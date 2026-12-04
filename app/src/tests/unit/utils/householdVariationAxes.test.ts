@@ -164,6 +164,42 @@ describe('valueAtOwnEarnings', () => {
     expect(householdHoldsVariable('household_tax', YEAR, withNullTaxes, metadata)).toBe(false);
   });
 
+  test('given a tax unit variable the household holds under the group name the API answers with then the value at its own earnings is its own', () => {
+    // Given
+    const metadata = {
+      variables: {
+        ...MARKER_METADATA.variables,
+        adjusted_gross_income: { entity: 'tax_unit', label: 'Adjusted gross income' },
+      },
+      entities: { ...MARKER_METADATA.entities, tax_unit: { plural: 'tax_units' } },
+    } as unknown as MetadataState;
+    // API v1 and API v2 answer with API v1's group names ("tax_units").
+    const calculatedWithIncome = {
+      ...CALCULATED_FOR_THE_TAB,
+      householdData: {
+        ...CALCULATED_FOR_THE_TAB.householdData,
+        tax_units: {
+          'your tax unit': { members: ['you'], adjusted_gross_income: { [YEAR]: 52000 } },
+        },
+      },
+    } as unknown as HouseholdCalculationOutput;
+
+    // Then
+    expect(
+      householdHoldsVariable('adjusted_gross_income', YEAR, calculatedWithIncome, metadata)
+    ).toBe(true);
+    expect(
+      valueAtOwnEarnings(
+        'adjusted_gross_income',
+        YEAR,
+        calculatedWithIncome,
+        [100, 200, 300],
+        1,
+        metadata
+      )
+    ).toBe(52000);
+  });
+
   test('given a household calculated with the charted variable then the value at its own earnings is its own', () => {
     expect(
       valueAtOwnEarnings(
