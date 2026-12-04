@@ -12,7 +12,9 @@ interface ReportRerunNoticeProps {
   /**
    * Whether the reader may run the report again: its owner may, a reader
    * of someone else's shared link may not (Anthony's decision of
-   * 2026-12-02), so they see the notice without its action.
+   * 2026-12-02), so they see the notice without its action. Nobody may
+   * while the report's policies are being checked against the current
+   * model, or once they set parameters it no longer has.
    */
   canRerun: boolean;
   /**
@@ -21,6 +23,18 @@ interface ReportRerunNoticeProps {
    * it calculates or has failed.
    */
   firstRun?: boolean;
+  /**
+   * The run whose results the page shows. A re-run the page started by
+   * itself shows its progress only once API v2 names another run: until
+   * then, or when API v2 answers with this run, the page has nothing new
+   * to wait for.
+   */
+  shownRunId?: string;
+  /**
+   * The reader opened another run while the re-run calculates: the page
+   * stays on it, so the results below won't be replaced by the new ones.
+   */
+  openedOtherRun?: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;
   /** How long a run like this one typically takes, for the progress bar. */
@@ -29,6 +43,9 @@ interface ReportRerunNoticeProps {
 }
 
 const EARLIER_RESULTS_NOTE = 'The results below are from the earlier run.';
+const UNTIL_NEW_RUN_NOTE = 'The results below are from the earlier run until the new one finishes.';
+const NEW_VERSION_RELEASED =
+  'A new version of the model has been released since this report was calculated.';
 
 /**
  * The out-of-date notice: what changed, and the one action that brings
@@ -75,7 +92,7 @@ function OutOfDateNotice({
           These results are out of date
         </Text>
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          A new version of the model has been released since this report was calculated.
+          {NEW_VERSION_RELEASED}
           {sentence && ` ${sentence}`}
         </Text>
         {action && (
@@ -96,12 +113,17 @@ function OutOfDateNotice({
  * report on the same versions. Only a reader who may run the report
  * again (`canRerun`) gets either action. While a re-run calculates its
  * progress shows here, over the earlier results; if it fails, they stay,
- * with the error and a way to try again.
+ * with the error and a way to try again. A re-run the page started by
+ * itself, as its owner opened it out of date, says it is updating the
+ * report, once API v2 names its new run; until then the notice shows,
+ * without its action.
  */
 export default function ReportRerunNotice({
   countryId,
   canRerun,
   firstRun = false,
+  shownRunId,
+  openedOtherRun = false,
   offer,
   rerun,
   expectedMs,
@@ -111,6 +133,30 @@ export default function ReportRerunNotice({
     const versions = rerun.versions
       ? runVersionsText(rerun.versions, countryId)
       : 'the current version of the model';
+    if (rerun.automatic && !firstRun) {
+      const namesNewRun = Object.values(rerun.runs ?? {}).some((runId) => runId !== shownRunId);
+      // Until then, the run shown is described as it is.
+      if (!namesNewRun) {
+        return offer.kind === 'out_of_date' ? <OutOfDateNotice /> : null;
+      }
+      return (
+        <Stack style={{ gap: spacing.sm }}>
+          <RunProgress
+            title="Updating this report to the latest model version"
+            detail={rerun.detail}
+            expectedMs={expectedMs}
+            startedAt={rerun.startedAt}
+          />
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+          >
+            {openedOtherRun
+              ? `Calculating on ${versions}. ${NEW_VERSION_RELEASED}`
+              : `Calculating on ${versions}. ${NEW_VERSION_RELEASED} ${UNTIL_NEW_RUN_NOTE}`}
+          </Text>
+        </Stack>
+      );
+    }
     return (
       <Stack style={{ gap: spacing.sm }}>
         <RunProgress
@@ -119,11 +165,11 @@ export default function ReportRerunNotice({
           expectedMs={expectedMs}
           startedAt={rerun.startedAt}
         />
-        {!firstRun && (
+        {!firstRun && !openedOtherRun && (
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
-            The results below are from the earlier run until the new one finishes.
+            {UNTIL_NEW_RUN_NOTE}
           </Text>
         )}
       </Stack>
@@ -135,7 +181,8 @@ export default function ReportRerunNotice({
         compact
         title={firstRun ? 'The calculation failed' : 'The re-run failed'}
         description={firstRun ? rerun.message : `${rerun.message} ${EARLIER_RESULTS_NOTE}`}
-        onRetry={() => onRerun({ force: rerun.force })}
+        // Kept from before the report could no longer be run: nothing to try.
+        onRetry={canRerun ? () => onRerun({ force: rerun.force }) : undefined}
       />
     );
   }
