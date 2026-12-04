@@ -19998,7 +19998,7 @@
           "path"
         ],
         "title": "ReportProvision",
-        "description": "One change in the report's reform, as app v3 sends it.\n\n``path`` is the parameter path. ``growth`` says how a value set from one\nyear on moves in later years (``fixed``, ``current_law`` or an index's\nparameter path); the other ``growth_*`` fields say when it moves and how\ngrown values round. They are absent for a hand-set schedule.\n\nA saved report keeps only an indexed change's ``path`` and growth settings\n(``stored_growth_settings``). App v3 builds from before D1 · 5 also send\nthe change's readable label (``breadcrumb``), ``unit``, baseline and reform\nvalues and dated schedule (``intervals``), which are checked and discarded."
+        "description": "One change in the report's reform, as app v3 sends it.\n\n``path`` is the parameter path. ``growth`` says how a value set from one\nyear on moves in later years (``fixed``, ``current_law`` or an index's\nparameter path); the other ``growth_*`` fields say when it moves and how\ngrown values round. They are absent for a hand-set schedule.\n\nA saved report keeps only an indexed change's ``path`` and growth settings.\nApp v3 builds from before D1 · 5 also send the change's readable label\n(``breadcrumb``), ``unit``, baseline and reform values and dated schedule\n(``intervals``), which are checked and discarded."
       },
       "ReportProvisionInterval": {
         "properties": {
