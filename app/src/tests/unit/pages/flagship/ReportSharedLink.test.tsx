@@ -178,18 +178,20 @@ describe('FlagshipReportPage from a shared link', () => {
     clearDraftReform();
   });
 
-  test('given the reform policy is still loading then the page waits for it', () => {
-    // Given: the results are in; the policy waits on the parameter metadata.
+  test('given the reform policy is still loading then the results show and only its changes wait for it', async () => {
+    // Given: the results are in; the reform policy is not.
+    const user = userEvent.setup();
     mockUseFlagshipReport.mockReturnValue(sharedReport({ policies: [] }));
 
     // When
     renderPage();
+    await openPanel(user);
 
     // Then
-    expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /open adjust parameters/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading report' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/personal exemption amount/i)).not.toBeInTheDocument();
   });
 
   test('given the reform policy arrives then the panel shows it, with nothing to recompute', async () => {

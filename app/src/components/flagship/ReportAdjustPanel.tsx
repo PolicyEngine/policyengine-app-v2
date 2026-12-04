@@ -19,17 +19,24 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   loadProvisionsIntoDraft,
   provisionAdjusts,
   provisionIntervals,
   sameParameterValue,
+  separateDynamics,
   yearReadDate,
+  type DraftProvision,
+  type DraftSavedDynamic,
 } from '@/libs/draftReform';
 import { isUntitledReform, periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -38,6 +45,7 @@ import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import { formatCurrentLaw } from '@/utils/parameterValues';
 import ProvisionSkeleton from './ProvisionSkeleton';
+import ModelAssumptionsControl from './reform/ModelAssumptionsControl';
 import PopulationPicker from './reform/PopulationPicker';
 import NumberInput from './reform/ValueInput';
 import SidePanel from './SidePanel';
@@ -51,7 +59,21 @@ interface ReportAdjustPanelProps {
   title: string;
   sourceNote: string;
   provisions: RunReportProvision[];
-  /** The parameters' names and units are still loading: placeholders, not raw paths. */
+  /**
+   * The values of the report's dynamic (the API v2 dynamic both sides ran
+   * with), each a dynamic parameter; none when the report names none.
+   */
+  dynamics?: RunReportProvision[];
+  /**
+   * The report's dynamic could not be read. A recompute or Build would
+   * run without it, so both are off.
+   */
+  dynamicsUnknown?: boolean;
+  /**
+   * The reform's changes, or their parameters' names and units, are still
+   * loading: placeholders, not raw paths, and nothing to recompute or take
+   * to Build yet.
+   */
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
@@ -90,35 +112,94 @@ function yearsText(start: number, size: number): string {
 }
 
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
+  // On the API v2 routes a report run before dynamics had their own control
+  // can set dynamic parameters in its reform: they move into the panel's
+  // Model assumptions control, with their values, once the category loads.
+  // Until then the panel waits, as for its changes, so none is recomputed
+  // or taken to Build as a policy change. (On v1 it is always ready.)
+  const { catalog, status } = useV3ModelAssumptions();
+  const { policy, dynamics: policyDynamics } = separateDynamics(props.provisions, (path) =>
+    isDynamicParameter(catalog, path)
+  );
+  // The report's own dynamic first; a dynamic parameter its policy also
+  // sets (from before dynamics had their own control) keeps the dynamic's value.
+  const reportDynamic = props.dynamics ?? [];
+  const dynamics = [
+    ...reportDynamic,
+    ...policyDynamics.filter(
+      (dynamic) => !reportDynamic.some((existing) => existing.path === dynamic.path)
+    ),
+  ];
   const reform = JSON.stringify([
     props.title,
-    props.provisions.map((provision) => [
+    [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
       provision.intervals ?? null,
     ]),
+    dynamics.map((dynamic) => dynamic.path),
   ]);
-  return <AdjustPanel key={reform} {...props} />;
+  return (
+    <AdjustPanel
+      key={reform}
+      {...props}
+      loading={props.loading || status === 'loading'}
+      provisions={policy}
+      reportDynamics={dynamics}
+    />
+  );
 }
 
 function AdjustPanel({
   title,
   sourceNote,
   provisions,
+  reportDynamics,
   loading = false,
   region,
   year,
   baseline,
   baselineUnknown = false,
   runsBlocked = false,
+  dynamicsUnknown = false,
   budgetWindow,
-}: ReportAdjustPanelProps) {
+}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
+  const saveDynamics = useSaveDynamics();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const store = useReformStore();
   const queryClient = useQueryClient();
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  // The run's dynamic parameters, kept apart from the reform's changes.
+  const [dynamics, setDynamics] = useState<DraftProvision[]>(reportDynamics);
+  const setDynamic = (dynamic: DraftProvision, value: unknown) =>
+    setDynamics((current) =>
+      current.some((existing) => existing.path === dynamic.path)
+        ? current.map((existing) =>
+            existing.path === dynamic.path ? { ...existing, value, intervals: undefined } : existing
+          )
+        : [...current, { ...dynamic, value, intervals: undefined }]
+    );
+  const removeDynamic = (path: string) =>
+    setDynamics((current) => current.filter((dynamic) => dynamic.path !== path));
+  // The saved dynamic chosen in the panel's side sheet, or saved there, and the name typed.
+  const [savedDynamic, setSavedDynamic] = useState<DraftSavedDynamic | undefined>();
+  const changeSavedDynamic = (next: DraftSavedDynamic, savedValues?: DraftProvision[]) => {
+    setSavedDynamic(next);
+    if (savedValues) {
+      setDynamics(savedValues);
+    }
+  };
+  const dynamicsChanged =
+    dynamics.length !== reportDynamics.length ||
+    dynamics.some(
+      (dynamic) =>
+        !reportDynamics.some(
+          (original) =>
+            original.path === dynamic.path && sameParameterValue(original.value, dynamic.value)
+        )
+    );
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [values, setValues] = useState<Record<string, any>>(() =>
@@ -185,6 +266,7 @@ function AdjustPanel({
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
   const active = provisions.filter((provision) => !removed.has(provision.path));
   const isDirty =
+    dynamicsChanged ||
     removed.size > 0 ||
     renamed ||
     population !== reportRegion ||
@@ -194,7 +276,7 @@ function AdjustPanel({
     );
   const busy = isReconciling || runReport.isRunning;
 
-  if (provisions.length === 0) {
+  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
@@ -273,6 +355,8 @@ function AdjustPanel({
       region: population,
       baselineReformId: baseline?.reformId,
       windowYears: windowYears > 1 ? windowYears : undefined,
+      dynamics,
+      savedDynamic,
     });
     nav.push(`/${countryId}/build`);
   };
@@ -297,6 +381,14 @@ function AdjustPanel({
     setReconcileError(null);
     setIsReconciling(true);
     try {
+      // The dynamics first, as Build's "Save and run" saves them: a saved
+      // dynamic with the same values, or a new one. Nothing runs if that fails.
+      const dynamicSave = await saveDynamics({
+        countryId,
+        year: runYear ?? Number(CURRENT_YEAR),
+        dynamics,
+        savedDynamic,
+      });
       const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
@@ -347,9 +439,15 @@ function AdjustPanel({
         baseline,
         // The years chosen here; the report's own unless changed.
         windowYears: windowYears > 1 ? windowYears : undefined,
+        dynamics: dynamics.length > 0 ? dynamics : undefined,
+        dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
-    } catch {
-      setReconcileError('Could not start the recompute. Try again.');
+    } catch (error) {
+      setReconcileError(
+        error instanceof DynamicSaveError
+          ? 'Could not save the dynamic. Try again.'
+          : 'Could not start the recompute. Try again.'
+      );
     } finally {
       setIsReconciling(false);
     }
@@ -410,6 +508,17 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
+        {V3_API_ROUTES === 'v2' && (
+          <ModelAssumptionsControl
+            dynamics={dynamics}
+            year={runYear ?? Number(CURRENT_YEAR)}
+            onSet={setDynamic}
+            onRemove={removeDynamic}
+            disabled={loading || dynamicsUnknown}
+            savedDynamic={savedDynamic}
+            onSavedDynamicChange={changeSavedDynamic}
+          />
+        )}
       </div>
       {loading ? (
         <div style={{ padding: `0 ${spacing.lg}` }}>
@@ -609,6 +718,12 @@ function AdjustPanel({
             edited in Build.
           </Text>
         )}
+        {!runsBlocked && dynamicsUnknown && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
+            Build.
+          </Text>
+        )}
         {!runsBlocked && baselineUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The baseline policy could not be loaded, so a recompute cannot compare with it.
@@ -621,7 +736,15 @@ function AdjustPanel({
         )}
         <Button
           onClick={recompute}
-          disabled={runsBlocked || baselineUnknown || !isDirty || busy || !changesLaw}
+          disabled={
+            loading ||
+            runsBlocked ||
+            baselineUnknown ||
+            dynamicsUnknown ||
+            !isDirty ||
+            busy ||
+            !changesLaw
+          }
         >
           <IconChartBar size={16} />
           {busy ? 'Recomputing…' : 'Recompute'}
@@ -629,7 +752,7 @@ function AdjustPanel({
         <Button
           variant="outline"
           onClick={editInBuild}
-          disabled={runsBlocked || busy || active.length === 0}
+          disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
         >
           <IconPencil size={16} />
           Edit in Build

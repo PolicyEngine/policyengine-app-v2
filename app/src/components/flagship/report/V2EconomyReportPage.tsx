@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { pathWithReportRun } from '@/api/flagshipReportStore';
+import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -8,7 +8,7 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
-import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -24,7 +24,6 @@ import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
@@ -36,11 +35,14 @@ import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
@@ -51,8 +53,9 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
-import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
   reportMetaFromRecord,
@@ -89,10 +92,10 @@ interface V2EconomyReportPageProps {
  * each other year the reader picks, read for that year at the window's
  * run (useV2WindowYearEconomies); its budget-window views read the window
  * itself at the same run (V2BudgetWindowContext and
- * V2BudgetWindowRunContext). Its title, source note and changes come
- * from the run's details in this session, else from the saved report
- * (the owner's, for a shared link, or this session's record), else from
- * the reform's v2 policy.
+ * V2BudgetWindowRunContext). Its title and source note come from the
+ * run's details in this session, else from the saved report (the owner's,
+ * for a shared link, or this session's record). Its changes come from the
+ * reform simulation's v2 policy, which the results do not wait for.
  */
 export default function V2EconomyReportPage({
   link,
@@ -152,6 +155,12 @@ export default function V2EconomyReportPage({
   const baselinePolicyId = report ? simulationPolicyId(report.baseline_simulation) : undefined;
   const comparedWithCurrentLaw = baselinePolicyId === V2_CURRENT_LAW_POLICY_ID;
   const reportPolicies = useV2ReportPolicies(countryId, [reformPolicyId, baselinePolicyId]);
+  // A report whose policies set parameters the current model no longer has
+  // cannot be run again: the page names them and runs nothing, as on API v1.
+  // Until the policies are read, it offers no re-run either.
+  const { missingParameters } = reportPolicies;
+  const runsBlocked = missingParameters.length > 0;
+  const mayRerun = canRerun && !runsBlocked && !reportPolicies.firstAnswerPending;
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const year = report?.year ? String(report.year) : '';
@@ -162,12 +171,11 @@ export default function V2EconomyReportPage({
   const parameterNames = useMemo(
     () => [
       ...new Set([
-        ...(storedMeta?.provisions.map((provision) => provision.path) ?? []),
         ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
         ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
       ]),
     ],
-    [storedMeta, reformPolicy, baselinePolicy]
+    [reformPolicy, baselinePolicy]
   );
   const reportParameters = useEnsureV3Parameters(parameterNames);
   const sharedBaseline =
@@ -178,27 +186,47 @@ export default function V2EconomyReportPage({
           label: shared.baselineReform.name || 'Untitled reform',
         }
       : undefined;
+  // Provenance (its title, source, window and comparison): the run's
+  // details, else the saved report's. What the reform changes is never
+  // stored with either: it is read from the reform policy, in the report's
+  // year, with every dated value the run had.
   const meta =
     storedMeta ??
-    reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline) ??
-    provenanceFromPolicy(
-      reportParameters.status === 'ready' ? reformPolicy : undefined,
-      parameters,
-      undefined,
-      year || undefined,
-      countryId
-    );
+    reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
+  const provisions = useMemo(
+    () =>
+      reformPolicy && reportParameters.status === 'ready'
+        ? provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId)
+        : [],
+    [reformPolicy, reportParameters.status, parameters, year, countryId]
+  );
   const reformPolicyFailed =
     !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);
-  // Rebuilt from the reform's policy, the changes are on their way until it
-  // and its parameters load; a failure shows the report without them.
-  // A reform simulation that runs current law changes nothing to wait for.
-  const awaitingProvisions =
-    !meta &&
+  // The changes are on their way until the reform policy and its parameters
+  // load. The results do not wait for them: only the list of changes, the
+  // Adjust panel's rows and the edit actions do. A failure shows the report
+  // without them; a reform simulation that runs current law changes nothing.
+  const provisionsLoading =
     !!reformPolicyId &&
     reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
     !reformPolicyFailed &&
-    reportParameters.status !== 'error';
+    reportParameters.status !== 'error' &&
+    !(reformPolicy && reportParameters.status === 'ready');
+  // A report run before dynamics had their own control can set dynamic
+  // parameters in its reform: taken to Build, they go into its dynamics.
+  const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
+  // The dynamic both sides ran with, read from its record: the report
+  // stores no values of its own. The reform side names the run's dynamic.
+  const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  const dynamicsLoadError = (description: string) =>
+    reportDynamic.status === 'error' ? (
+      <ErrorState
+        compact
+        title="Could not load the report's dynamics"
+        description={description}
+        onRetry={reportDynamic.retry}
+      />
+    ) : null;
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -242,20 +270,30 @@ export default function V2EconomyReportPage({
   const readYears = windowReport
     ? [...new Set([year, ...(allYears ? windowYears : [shownYear])])].filter(Boolean)
     : [];
+  // The owner's saved report in their account, opened at its current run:
+  // its link names no other run (`?run=`). A report saved only in this
+  // browser has no current run to bring up to date.
+  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
-  const { runList, offer, reportRerun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId,
     report,
     readYears,
     setShownRuns,
-    canRerun,
+    canRerun: mayRerun,
     sessionKey: ownRecord?.id,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it while the page shows no other.
     startFirstRun: canRerun && !runId && !shownRuns[reportId],
+    // Out of date, it runs again by itself once API v2 has checked that
+    // its policies run on the current model (Anthony's decisions of
+    // 2026-12-03); while that can't be known, its owner can still re-run it.
+    automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
+    linkRunId,
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
@@ -272,7 +310,7 @@ export default function V2EconomyReportPage({
   const runAgain = () => reportRerun.rerun({ force: false }).catch(() => undefined);
   // Trying a failed window (or one of its years) again runs it again by its
   // ID; a reader who may not run it again reads it again.
-  const retryWindow = canRerun ? runAgain : () => reportRead.refetch();
+  const retryWindow = mayRerun ? runAgain : () => reportRead.refetch();
   const yearEconomies = useV2WindowYearEconomies({
     countryId,
     window: windowReport,
@@ -290,9 +328,18 @@ export default function V2EconomyReportPage({
     !firstYear?.output &&
     !firstYear?.readError;
 
-  const provisionPaths = meta?.provisions.map((provision) => provision.path) ?? [];
-  const trackRecord = useModelTrackRecord(provisionPaths, countryId);
-  const calibration = useCalibrationMatches(provisionPaths, region, countryId);
+  // The checks run on the changes once they are known; the pin keeps
+  // nothing while they load, or when they cannot be read.
+  const { trackRecord, calibration, live } = useReportLiveValidation(
+    reportChangedPaths({
+      reformPolicyId,
+      runsCurrentLaw: reformPolicyId === V2_CURRENT_LAW_POLICY_ID,
+      failed: reformPolicyFailed || reportParameters.status === 'error',
+      provisions: reformPolicy && reportParameters.status === 'ready' ? provisions : undefined,
+    }),
+    region,
+    countryId
+  );
   // The pin looks up only the record the page found: an account row by its
   // own ID, this browser's by the link and run. Without a record there is
   // nothing to pin, and without a run nothing is shown to validate, so the
@@ -305,7 +352,7 @@ export default function V2EconomyReportPage({
       : undefined;
   const pin = useReportValidationSnapshot(
     pinLink,
-    { calibration, programs: trackRecordPrograms(trackRecord) },
+    live,
     shared?.record.validation ?? null,
     // Without an account, the browser record of the run shown.
     runId ?? undefined
@@ -331,7 +378,7 @@ export default function V2EconomyReportPage({
     );
 
   const output = state?.status === 'complete' ? state.output : null;
-  if (!output || awaitingProvisions) {
+  if (!output) {
     // A saved report with no current run (one migrated from v1, not run
     // since) shows no run's results, even one another reader started; a
     // report's own link with no run names a report with no run at all. The
@@ -392,28 +439,48 @@ export default function V2EconomyReportPage({
       return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
     }
     // A run that failed with nothing earlier to show: "Try again" re-runs
-    // the report, and its progress shows here until it switches.
-    if (state?.status === 'error' && rerunState.status !== 'running') {
+    // the report, and its progress shows here until it switches. A report
+    // that can't be run again names the parameters that stop it instead,
+    // so the page waits for its policies before offering either.
+    if (
+      state?.status === 'error' &&
+      rerunState.status !== 'running' &&
+      !reportPolicies.firstAnswerPending
+    ) {
+      if (runsBlocked) {
+        return withTitle(
+          <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        );
+      }
       return withTitle(
-        <ReportCalculationError
-          message={rerunState.status === 'failed' ? rerunState.message : state.message}
-          scope={scopeLabel}
-          // A reader who may not run the report again can only reload it.
-          onRetry={canRerun ? runAgain : undefined}
-          // The reform comes back as a draft to edit; without it, Build starts blank.
-          onEdit={
-            meta?.provisions.length
-              ? () =>
-                  loadProvisionsIntoDraft(countryId, meta.provisions, {
-                    label: isUntitledReform(meta.title) ? '' : meta.title,
-                    year: Number(year) || undefined,
-                    region: region && region !== nationalRegion ? region : undefined,
-                    reformId: reportRecord?.reformId,
-                    baselineReformId: meta.baseline?.reformId,
-                  })
-              : undefined
-          }
-        />
+        <>
+          {dynamicsLoadError(
+            'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
+          )}
+          <ReportCalculationError
+            message={rerunState.status === 'failed' ? rerunState.message : state.message}
+            scope={scopeLabel}
+            // A reader who may not run the report again can only reload it.
+            onRetry={mayRerun ? runAgain : undefined}
+            // The reform comes back as a draft to edit, with the run's dynamic;
+            // without the reform, or while the dynamic is unread, there is no edit.
+            onEdit={
+              provisions.length &&
+              (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
+                ? () =>
+                    loadProvisionsIntoDraft(countryId, provisions, {
+                      label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
+                      year: Number(year) || undefined,
+                      region: region && region !== nationalRegion ? region : undefined,
+                      reformId: reportRecord?.reformId,
+                      baselineReformId: meta?.baseline?.reformId,
+                      dynamics: reportDynamic.dynamics,
+                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                    })
+                : undefined
+            }
+          />
+        </>
       );
     }
     return layout(
@@ -520,10 +587,21 @@ export default function V2EconomyReportPage({
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
                 budgetWindow={budgetWindow}
-                provisions={meta?.provisions ?? []}
+                provisions={provisions}
+                provisionsLoading={provisionsLoading}
+                dynamics={reportDynamic.dynamics}
+                dynamicsLoading={reportDynamic.status === 'loading'}
+                dynamicsUnknown={reportDynamic.status === 'error'}
                 overviewLead={
                   <>
-                    {!meta && reportParameters.status === 'error' && (
+                    {reportDynamic.status === 'error' && (
+                      <LeadError>
+                        {dynamicsLoadError(
+                          'The results show, but the dynamic parameter values both sides ran with are missing.'
+                        )}
+                      </LeadError>
+                    )}
+                    {reportParameters.status === 'error' && (
                       <LeadError>
                         <ErrorState
                           compact
@@ -532,7 +610,7 @@ export default function V2EconomyReportPage({
                         />
                       </LeadError>
                     )}
-                    {!meta && reformPolicyFailed && (
+                    {reformPolicyFailed && (
                       <LeadError>
                         <ErrorState
                           compact
@@ -641,18 +719,42 @@ export default function V2EconomyReportPage({
                         onRetry={() => void recordQuery.refetch()}
                       />
                     )}
-                    {saveCurrentRun.failedRunId && (
-                      <ErrorState
-                        compact
-                        title="Could not save these results to the report"
-                        description="They show here, but the report opens on its earlier results until they are saved."
-                        onRetry={saveCurrentRun.retry}
-                      />
+                    {saveCurrentRun.failedRunId &&
+                      (saveCurrentRun.failedRunId === shownRunId ? (
+                        <ErrorState
+                          compact
+                          title="Could not save these results to the report"
+                          description="They show here, but the report opens on its earlier results until they are saved."
+                          onRetry={() => saveCurrentRun.retry()}
+                        />
+                      ) : (
+                        // The reader opened another run since: the unsaved
+                        // results aren't the ones shown, and saving them
+                        // again leaves the link on the run shown.
+                        <ErrorState
+                          compact
+                          title="Could not save the new results to the report"
+                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
+                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
+                        />
+                      ))}
+                    {/* Beside the out-of-date notice, on every tab, as it says why
+                        that notice offers no re-run (app v3's API v1 page shows it on
+                        the overview only, with no re-run to explain). */}
+                    {runsBlocked && (
+                      <MissingParametersNotice
+                        subject="This report"
+                        parameterPaths={missingParameters}
+                      >
+                        Its stored results are shown as they were calculated.
+                      </MissingParametersNotice>
                     )}
                     <ReportRerunNotice
                       countryId={countryId}
-                      canRerun={canRerun}
+                      canRerun={mayRerun}
                       firstRun={firstRunShown}
+                      shownRunId={shownRunId}
+                      openedOtherRun={openedOtherRun}
                       offer={offer}
                       rerun={rerunState}
                       expectedMs={getDurationForRegion(countryId, region)}

@@ -199,6 +199,23 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
 
+  test("given the report's changes still loading then the panel shows, waiting for them, with nothing to run", async () => {
+    // Given: the results show before the reform policy is read.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel title="Impact report" sourceNote="" provisions={[]} loading />
+      </QueryClientProvider>
+    );
+
+    // When
+    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+
+    // Then
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+  });
+
   test('given Edit in Build then the reform as adjusted opens there as the draft', async () => {
     clearDraftReform();
     const user = userEvent.setup();

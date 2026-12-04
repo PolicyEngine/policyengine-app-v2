@@ -206,7 +206,7 @@ export function useReportRecordQuery(link: string | undefined, runId?: string | 
 
 /** A saved report as anyone holding its link reads it. */
 export interface SharedReport {
-  /** The owner's title, source note, provisions, budget window and validation. */
+  /** The owner's title, source note, budget window and validation; the changes are its policy's. */
   record: FlagshipReportRecord;
   /** The owner's saved reform the report was compared with; null for current law. */
   baselineReform: { name: string | null } | null;

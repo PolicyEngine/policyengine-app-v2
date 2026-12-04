@@ -58,6 +58,18 @@ export const GROWING_PROVISION: RunReportProvision = {
   growthRound: 'down',
 };
 
+/**
+ * A stored shape as it reads today: without the copy of the reform's
+ * changes that meta and records kept until 2026-12, which is dropped on
+ * read (the changes are read from the reform policy).
+ */
+export function withoutChangesCopy<Stored extends object>(
+  stored: Stored
+): Omit<Stored, 'provisions'> {
+  const { provisions: _provisions, ...rest } = stored as Stored & { provisions?: unknown };
+  return rest;
+}
+
 /* Provenance meta, stored under REPORT_META_KEY by report id. */
 
 /** 3673cf94 "Build the run bridge": the first shape. */
@@ -110,16 +122,6 @@ export const sparseMeta = {
 export const sparseMetaExpected: FlagshipReportMeta = {
   title: '',
   sourceNote: '',
-  provisions: [
-    // No baseline was stored, so none is made up.
-    {
-      path: CTC_PROVISION.path,
-      breadcrumb: CTC_PROVISION.path,
-      unit: null,
-      baselineValue: undefined,
-      value: 2500,
-    },
-  ],
   createdAt: '',
 };
 
@@ -127,22 +129,33 @@ export const sparseMetaExpected: FlagshipReportMeta = {
 export const currentMeta: FlagshipReportMeta = {
   title: 'CTC to $2,500',
   sourceNote: 'Hand-built draft',
-  provisions: [DATED_CTC_PROVISION, GROWING_PROVISION],
   createdAt: CREATED_AT,
   budgetWindow: { startYear: 2026, windowSize: 10 },
 };
 
 export const historicMeta: Array<[string, unknown, ReportMetaFields]> = [
-  ['the run bridge', metaFromRunBridge, metaFromRunBridge],
-  ['provisions with dated changes', metaWithIntervals, metaWithIntervals],
-  ['a provision that grows', metaWithGrowth, metaWithGrowth],
-  ['when and how it grows and rounds', metaWithGrowthTiming, metaWithGrowthTiming],
-  ['a budget window', metaWithBudgetWindow, metaWithBudgetWindow],
-  ['a custom baseline', metaWithBaseline, metaWithBaseline],
+  ['the run bridge', metaFromRunBridge, withoutChangesCopy(metaFromRunBridge)],
+  ['provisions with dated changes', metaWithIntervals, withoutChangesCopy(metaWithIntervals)],
+  ['a provision that grows', metaWithGrowth, withoutChangesCopy(metaWithGrowth)],
+  [
+    'when and how it grows and rounds',
+    metaWithGrowthTiming,
+    withoutChangesCopy(metaWithGrowthTiming),
+  ],
+  ['a budget window', metaWithBudgetWindow, withoutChangesCopy(metaWithBudgetWindow)],
+  ['a custom baseline', metaWithBaseline, withoutChangesCopy(metaWithBaseline)],
   [
     'a custom baseline without a saved reform',
     { ...metaWithBaseline, baseline: { policyId: '88', label: 'Plan B' } },
-    { ...metaWithBaseline, baseline: { reformId: null, policyId: '88', label: 'Plan B' } },
+    withoutChangesCopy({
+      ...metaWithBaseline,
+      baseline: { reformId: null, policyId: '88', label: 'Plan B' },
+    }),
+  ],
+  [
+    'a damaged copy of its changes',
+    { ...metaFromRunBridge, provisions: [{ ...GROWING_PROVISION, growthRound: 'sideways' }] },
+    withoutChangesCopy(metaFromRunBridge),
   ],
 ];
 
@@ -180,7 +193,6 @@ const recordBase: FlagshipReportRecord = {
   apiReportId: API_REPORT_ID,
   title: 'CTC to $2,500',
   sourceNote: 'Hand-built draft',
-  provisions: [CTC_PROVISION],
   year: '2026',
   createdAt: CREATED_AT,
   reformId: null,
@@ -208,47 +220,6 @@ export const malformedMeta: Array<[string, unknown, string, string | undefined]>
   ['a string', 'CTC to $2,500', 'not-an-object', undefined],
   ['an array', [metaFromRunBridge], 'not-an-object', undefined],
   ['null', null, 'not-an-object', undefined],
-  ['no provisions', { title: 'CTC' }, 'invalid-field', 'provisions'],
-  ['provisions as an object', { provisions: { 0: CTC_PROVISION } }, 'invalid-field', 'provisions'],
-  [
-    'a provision without a path',
-    { provisions: [{ ...CTC_PROVISION, path: '' }] },
-    'invalid-field',
-    'provisions[0].path',
-  ],
-  ['a provision that is not an object', { provisions: [42] }, 'invalid-field', 'provisions[0]'],
-  [
-    'a numeric unit',
-    { provisions: [{ ...CTC_PROVISION, unit: 7 }] },
-    'invalid-field',
-    'provisions[0].unit',
-  ],
-  [
-    'a dated change without a start',
-    {
-      provisions: [{ ...CTC_PROVISION, intervals: [{ endDate: '2026-12-31', value: 2500 }] }],
-    },
-    'invalid-field',
-    'provisions[0].intervals[0].startDate',
-  ],
-  [
-    'a numeric growth',
-    { provisions: [{ ...GROWING_PROVISION, growth: 0.03 }] },
-    'invalid-field',
-    'provisions[0].growth',
-  ],
-  [
-    'a growth start as text',
-    { provisions: [{ ...GROWING_PROVISION, growthStart: '2027' }] },
-    'invalid-field',
-    'provisions[0].growthStart',
-  ],
-  [
-    'an unknown rounding',
-    { provisions: [{ ...GROWING_PROVISION, growthRound: 'sideways' }] },
-    'invalid-field',
-    'provisions[0].growthRound',
-  ],
   ['a numeric title', { ...metaFromRunBridge, title: 42 }, 'invalid-field', 'title'],
   [
     'a budget window of no years',

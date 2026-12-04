@@ -4,7 +4,6 @@ import { useParams } from 'react-router-dom';
 import { readsV2Report, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
-import { useCalibrationMatches } from '@/components/flagship/CalibrationMatches';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
@@ -24,7 +23,6 @@ import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { ReportUnresolvable } from '@/components/flagship/ReportComputing';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import { ErrorState } from '@/components/flagship/states';
-import { trackRecordPrograms, useModelTrackRecord } from '@/components/flagship/ValidationPanel';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
@@ -38,10 +36,12 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
+import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
@@ -53,13 +53,14 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   reportBaselineLabel,
   reportBaselineUnknown,
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
-import { provenanceFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
 import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -146,10 +147,10 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // This session's own record, when it ran the report: it names the saved
   // reform the report was run from, and holds the validation pin.
   const reportRecord = useReportRecord(unresolvable ? undefined : userReportId);
-  // Provenance: the run's details, else the saved report's (the same for
-  // anyone holding the link), else rebuilt from the reform policy so a
-  // link without accounts validates like the original — read in the
-  // report's year, with every dated value the run had.
+  // Provenance (its title, source, window and comparison): the run's
+  // details, else the saved report's, the same for anyone holding the link.
+  // What the reform changes is never stored with either: it is read from
+  // the reform policy (below).
   const reformPolicyId = simulations?.[1]?.policyId;
   const reformPolicy = policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicyId = simulations?.[0]?.policyId;
@@ -162,12 +163,11 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const reportParameterNames = useMemo(
     () => [
       ...new Set([
-        ...(storedMeta?.provisions.map((provision) => provision.path) ?? []),
         ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
         ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
       ]),
     ],
-    [storedMeta, reformPolicy, baselinePolicy]
+    [reformPolicy, baselinePolicy]
   );
   const reportParameters = useEnsureV3Parameters(reportParameterNames);
   // The saved report names the reform it was compared with; only its owner
@@ -180,17 +180,23 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
           label: shared.baselineReform.name || 'Untitled reform',
         }
       : undefined;
-  const meta =
-    storedMeta ??
-    reportMetaFromRecord(shared?.record, report?.year, sharedBaseline) ??
-    provenanceFromPolicy(
-      // Rebuilt from the policy once its parameters' names and current law are in.
-      reportParameters.status === 'ready' ? reformPolicy : undefined,
-      parameters,
-      report?.label,
-      report?.year || undefined,
-      report?.countryId
-    );
+  const meta = storedMeta ?? reportMetaFromRecord(shared?.record, report?.year, sharedBaseline);
+  // What the reform changes, from its policy once its parameters' names
+  // and current law are in: read in the report's year, with every dated
+  // value the run had, for anyone holding the link.
+  const changesYear = report?.year || undefined;
+  const reportCountryId = report?.countryId;
+  const provisions = useMemo(
+    () =>
+      reformPolicy && reportParameters.status === 'ready'
+        ? provisionsFromPolicy(reformPolicy, parameters, changesYear, reportCountryId)
+        : [],
+    [reformPolicy, reportParameters.status, parameters, changesYear, reportCountryId]
+  );
+  // On the API v2 routes a reform from before dynamics had their own
+  // control can set dynamic parameters: taken to Build, they go into its
+  // dynamics. (On v1 the category is empty.)
+  const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
 
   // The report's policies set parameters the model no longer has: its
   // stored results may show, but nothing on the page may calculate.
@@ -209,17 +215,17 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const unreadableMeta = useUnreadableReportMeta(userReportId);
   // The reform's provisions are rebuilt from metadata; without it they cannot show.
   const metadata = reportParameters;
-  // Rebuilt, the provisions are on their way until the reform policy loads
-  // (it waits for the parameter metadata, so names and current law come
-  // with it): the report waits for them rather than show an empty reform
-  // to adjust. A policy or metadata that failed lets it show without them.
+  // The changes are on their way until the reform policy and its
+  // parameters load. The results do not wait for them: only the list of
+  // changes, the Adjust panel's rows and the edit actions do. A policy or
+  // metadata that failed shows the report without them.
   const reformPolicyFailed = !!reformPolicyId && failedPolicyIds.includes(reformPolicyId);
-  const awaitingProvisions =
-    !meta &&
+  const provisionsLoading =
     !unresolvable &&
     !!reformPolicyId &&
     !reformPolicyFailed &&
-    metadata.status !== 'error';
+    metadata.status !== 'error' &&
+    !(reformPolicy && metadata.status === 'ready');
 
   // A household report is the classic calculator's: this page shows
   // society-wide results only. Run here, it would score one household
@@ -361,20 +367,28 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     region,
     years: runsAllowed ? requestedYears.filter((year) => year !== reportYear) : [],
   });
-  const provisionPaths = meta?.provisions.map((p) => p.path) ?? [];
-  const trackRecord = useModelTrackRecord(provisionPaths, report?.countryId);
-  const calibration = useCalibrationMatches(provisionPaths, region, report?.countryId);
+  // The checks run on the changes once they are known; the pin keeps
+  // nothing while they load, or when they cannot be read.
+  const { trackRecord, calibration, live } = useReportLiveValidation(
+    reportChangedPaths({
+      reformPolicyId,
+      runsCurrentLaw: false,
+      failed: reformPolicyFailed || metadata.status === 'error',
+      provisions: reformPolicy && metadata.status === 'ready' ? provisions : undefined,
+    }),
+    region,
+    report?.countryId
+  );
   const pin = useReportValidationSnapshot(
     unresolvable ? undefined : userReportId,
-    {
-      calibration,
-      programs: trackRecordPrograms(trackRecord),
-    },
+    live,
     shared?.record.validation ?? null,
     report?.id
   );
 
-  const title = meta?.title || report?.label || 'Impact report';
+  // Without the run's or saved report's details, the report's own label, else its reform policy's.
+  const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
+  const title = reformLabel || 'Impact report';
 
   // Until the results are in, the page is the wait (or what went wrong):
   // adjusting a reform that has no results yet has nothing to adjust
@@ -391,6 +405,11 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       onOpenChange={(open) => !open && setTransferPutOffFor(userReportId)}
       report={reportRecord}
       missingParameters={missingParameters}
+      changedPaths={
+        reformPolicy
+          ? (reformPolicy.parameters ?? []).map((parameter) => parameter.name)
+          : undefined
+      }
       keepsLink={isAccount}
       findReform={(reformId) => reformStore.findById(reformId)}
       title={reportRecord.title || title}
@@ -439,7 +458,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
 
   // Until the policies are checked, nothing on the page may calculate: the
   // results wait, as they wait for the policies' details.
-  if (!output || isLoading || awaitingProvisions || !policiesChecked) {
+  if (!output || isLoading || !policiesChecked) {
     if (unresolvable) {
       return layout(
         <Stack
@@ -482,16 +501,17 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
             scope={calculationScope}
             // The reform comes back as a draft to edit; without it, Build starts blank.
             onEdit={
-              meta?.provisions.length && report
+              provisions.length && report
                 ? () =>
-                    loadProvisionsIntoDraft(report.countryId, meta.provisions, {
-                      label: isUntitledReform(meta.title) ? '' : meta.title,
+                    loadProvisionsIntoDraft(report.countryId, provisions, {
+                      label: isUntitledReform(reformLabel) ? '' : reformLabel,
                       year: Number(report.year) || undefined,
                       // Back in Build on the population it ran on.
                       region: region && region !== report.countryId ? region : undefined,
                       // Saving the edit changes the reform it was run from.
                       reformId: reportRecord?.reformId,
-                      baselineReformId: meta.baseline?.reformId,
+                      baselineReformId: meta?.baseline?.reformId,
+                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                     })
                 : undefined
             }
@@ -554,7 +574,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     );
   }
 
-  const singleProvision = meta?.provisions.length === 1 ? meta.provisions[0] : null;
+  const singleProvision = provisions.length === 1 ? provisions[0] : null;
   const isSingleCtc = singleProvision?.path.startsWith('gov.irs.credits.ctc.amount.base');
   // Against a saved reform, current law says nothing of the direction.
   const coverTitle =
@@ -617,7 +637,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}
       // A window asked for in Build opens running.
       budgetWindow={runsAllowed ? meta?.budgetWindow : undefined}
-      provisions={meta?.provisions ?? []}
+      provisions={provisions}
+      provisionsLoading={provisionsLoading}
       overviewLead={
         <>
           {runsBlocked && (
@@ -625,13 +646,15 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
               Its stored results are shown as they were calculated.
             </MissingParametersNotice>
           )}
-          {!meta && metadata.status === 'error' && (
+          {metadata.status === 'error' && (
             <LeadError>
               <ErrorState compact title="Could not load the parameters" onRetry={metadata.retry} />
             </LeadError>
           )}
-          {/* On the v1 routes the report shows without its changes, as before. */}
-          {!meta && reformPolicyFailed && V3_API_ROUTES === 'v2' && (
+          {/* On the v1 routes the report shows without its changes and with no
+              message, as v1's failure displays always have. With no saved
+              copy of the changes, that now holds for an owner's report too. */}
+          {reformPolicyFailed && V3_API_ROUTES === 'v2' && (
             <LeadError>
               <ErrorState
                 compact

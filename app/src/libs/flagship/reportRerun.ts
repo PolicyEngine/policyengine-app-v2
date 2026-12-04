@@ -15,6 +15,8 @@ export interface RerunSettings {
   region?: string;
   windowYears?: number;
   baseline?: RunReportBaseline;
+  /** The API v2 dynamic both sides ran with (on the v2 routes); none when unset. */
+  dynamicId?: string;
 }
 
 export interface RerunSettingsOptions {
@@ -153,6 +155,8 @@ async function v2RerunSettings(
   // A household report has no region; app v3's records name economy reports and windows.
   const regionCode = summary && summary.kind !== 'household' ? summary.region_code : undefined;
   const baselinePolicyId = summary?.baseline_simulation?.policy_id ?? undefined;
+  // Both sides run with the same dynamic: the re-run names it again.
+  const dynamicId = summary?.reform_simulation?.dynamic_id ?? undefined;
   const year = Number(report.year) || (summary ? v2ReportYear(summary) : undefined);
   if (requireRun && !year) {
     throw new Error('The report’s year could not be read');
@@ -170,6 +174,7 @@ async function v2RerunSettings(
           v2PolicyId: meta.baseline.policyId,
         }
       : savedV2Baseline(report, baselinePolicyId, savedReform),
+    ...(dynamicId && { dynamicId }),
   };
 }
 

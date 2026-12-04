@@ -200,6 +200,20 @@ describe("nextConfig redirects", () => {
       );
     }
   });
+
+  test("proxies /uk/budgets/scottish-2027-28 to the Scottish Budget 2027-28 dashboard, under the same path", async () => {
+    // The dashboard serves its pages and assets under its base path, so the
+    // public path and the proxied path must match.
+    const source = "/uk/budgets/scottish-2027-28";
+    const destination = `https://uk-scottish-budget-2027-28.vercel.app${source}`;
+    const zone = (await getBeforeFileRewrites()).filter((rewrite) =>
+      rewrite.source.startsWith(source),
+    );
+    expect(zone).toEqual([
+      { source, destination },
+      { source: `${source}/:path*`, destination: `${destination}/:path*` },
+    ]);
+  });
 });
 
 describe("OBBBA household explorer routes", () => {
