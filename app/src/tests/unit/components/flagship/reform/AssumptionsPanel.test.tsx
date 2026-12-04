@@ -29,6 +29,7 @@ import {
 import {
   failedModelAssumptions,
   loadedUsModelAssumptions,
+  loadingModelAssumptions,
   US_INCOME_ELASTICITY_SET,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -39,12 +40,16 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
-/** The model assumptions category: loaded unless a test says it failed. */
-const mockModelAssumptions = vi.hoisted(() => ({ failed: false }));
+/** The model assumptions category: loaded unless a test says it failed or is loading. */
+const mockModelAssumptions = vi.hoisted(() => ({ failed: false, loading: false }));
 vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
   useV3ModelAssumptions: () =>
-    mockModelAssumptions.failed ? failedModelAssumptions() : loadedUsModelAssumptions(),
+    mockModelAssumptions.failed
+      ? failedModelAssumptions()
+      : mockModelAssumptions.loading
+        ? loadingModelAssumptions()
+        : loadedUsModelAssumptions(),
 }));
 
 const mockFindMine = vi.fn();
@@ -85,6 +90,7 @@ describe('AssumptionsPanel', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockModelAssumptions.failed = false;
+    mockModelAssumptions.loading = false;
     localStorage.clear();
     clearDraftReform();
     // The model catalog, and the policy search the shared table reads beside the assumptions.
@@ -205,6 +211,21 @@ describe('AssumptionsPanel', () => {
 
     // Then
     expect(getDraftReform()?.savedDynamic).toEqual({ label: 'CBO' });
+  });
+
+  test("given model assumptions while the category loads then the placeholder table is headed as the assumptions' table", () => {
+    // Given
+    mockModelAssumptions.loading = true;
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    const panel = renderPanel();
+
+    // Then
+    const placeholder = within(panel).getByRole('status', { name: 'Loading parameters' });
+    expect(within(placeholder).getByText('Assumption')).toBeInTheDocument();
+    expect(within(placeholder).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(placeholder).queryByText('Current law')).not.toBeInTheDocument();
   });
 
   test('given the category failed to load then the panel says so', () => {
