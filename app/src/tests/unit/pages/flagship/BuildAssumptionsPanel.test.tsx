@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import {
@@ -257,6 +257,52 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       name: 'Browse the model assumptions tree',
     });
     expect(within(tree).getAllByRole('button', { name: /Simulation/ }).length).toBeGreaterThan(0);
+  });
+
+  test('given the panel opened and the draft discarded then the next draft starts with no panel', async () => {
+    // Given
+    renderPage();
+    const { user } = await openPanel();
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+    // When: a new draft, started a minute later.
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SINGLE_DEDUCTION);
+    });
+    clock.mockRestore();
+
+    // Then
+    expect(
+      await screen.findByRole('button', { name: 'Add model assumptions' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test('given an assumption picked and the panel collapsed then expanding it leaves its row closed', async () => {
+    // Given: the pick opens its row.
+    renderPage();
+    const { user, panel } = await openPanel();
+    await user.type(
+      await within(panel).findByRole('combobox', { name: 'Search model assumptions' }),
+      'income elasticity'
+    );
+    await user.click(await within(panel).findByRole('option', { name: /Income elasticity/ }));
+    await within(panel).findByRole('button', { name: `Close ${INCOME_ELASTICITY_LABEL}` });
+
+    // When
+    await user.click(within(panel).getByRole('button', { name: 'Collapse model assumptions' }));
+    await user.click(within(panel).getByRole('button', { name: 'Expand model assumptions' }));
+
+    // Then
+    expect(
+      await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
+    ).toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('button', { name: `Close ${INCOME_ELASTICITY_LABEL}` })
+    ).not.toBeInTheDocument();
   });
 
   test("given a report's request to add model assumptions then Build opens with the panel and its search focused", async () => {

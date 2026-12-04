@@ -259,9 +259,35 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Then
-    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Could not save the model assumptions. Try again.')
+    ).toBeInTheDocument();
     expect(mockCreate).not.toHaveBeenCalled();
     expect(getDraftReform()?.dynamics).toHaveLength(1);
+  });
+
+  test('given the reform cannot be saved after the model assumptions were then Save again keeps those assumptions rather than saving a copy', async () => {
+    // Given: the first Save saves the assumptions, then fails on the reform.
+    const user = userEvent.setup();
+    mockCreate.mockRejectedValueOnce(new Error('Service unavailable'));
+    mockFindMineDynamics.mockResolvedValue([
+      savedDynamic({
+        id: 'dy-new',
+        label: null,
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      }),
+    ]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Could not save the reform. Try again.')).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
   });
 
   test('given dynamics set then Save and run passes them to the run apart from the reform', async () => {
@@ -483,7 +509,9 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
 
     // Then
-    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Could not save the model assumptions. Try again.')
+    ).toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
   });
 

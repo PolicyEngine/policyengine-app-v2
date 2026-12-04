@@ -9,6 +9,7 @@ import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
   REPLACEMENT_V2_DYNAMIC_ID,
+  SAVED_DYNAMIC_ROW_ID,
   savedDynamic,
   V2_DYNAMIC_ID,
 } from '@/tests/fixtures/api/savedDynamicMocks';
@@ -47,12 +48,13 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
 
 const mockFindMineDynamics = vi.fn();
 const mockCreateDynamic = vi.fn();
+const mockUpdateDynamic = vi.fn();
 vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
   getSavedDynamicStore: () => ({
     findMine: mockFindMineDynamics,
     create: mockCreateDynamic,
-    update: vi.fn(),
+    update: mockUpdateDynamic,
   }),
 }));
 
@@ -228,7 +230,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: /recompute/i }));
 
     // Then
-    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Could not save the model assumptions. Try again.')
+    ).toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
   });
 
@@ -269,6 +273,57 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(mockCreateDynamic).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'Labour supply' })
     );
+  });
+
+  test('given a name typed and unnamed saved model assumptions with the same values then a recompute names those and runs with them', async () => {
+    // Given: "Save and run" saved the report's values unnamed.
+    const unnamed = savedDynamic({
+      label: null,
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+    });
+    mockFindMineDynamics.mockResolvedValue([unnamed]);
+    mockUpdateDynamic.mockResolvedValue({ ...unnamed, label: 'Labour supply' });
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    const section = screen.getByRole('region', { name: 'Model assumptions' });
+    await user.type(
+      within(section).getByRole('textbox', { name: 'Assumptions name' }),
+      'Labour supply'
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+      label: 'Labour supply',
+    });
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+  });
+
+  test('given a name typed and saved model assumptions with the same values under another name then a recompute saves new ones under the typed name', async () => {
+    // Given
+    mockFindMineDynamics.mockResolvedValue([
+      savedDynamic({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] }),
+    ]);
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    const section = screen.getByRole('region', { name: 'Model assumptions' });
+    await user.type(
+      within(section).getByRole('textbox', { name: 'Assumptions name' }),
+      'Labour supply'
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Labour supply' })
+    );
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
   });
 
   test("given a report's reform holding a dynamic parameter then the panel moves it into the Model assumptions control", async () => {
