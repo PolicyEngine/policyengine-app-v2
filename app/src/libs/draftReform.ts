@@ -60,6 +60,17 @@ export interface DraftPopulation {
   region?: string;
 }
 
+/**
+ * The saved dynamic a draft's dynamics came from, or were last saved as
+ * (`id`), and the name typed for them in the "Model assumptions" side
+ * sheet. Saving the dynamics changes that saved dynamic; with no `id` they
+ * are saved as a new one, under `label` ("Untitled dynamic" when empty).
+ */
+export interface DraftSavedDynamic {
+  id?: string;
+  label: string;
+}
+
 export interface DraftReform {
   countryId: CountryId;
   label: string;
@@ -83,6 +94,15 @@ export interface DraftReform {
   windowYears?: number;
   /** The saved reform the run compares with; current law when unset. */
   baselineReformId?: string;
+  /**
+   * The dynamic parameters set for the run (model assumptions such as
+   * labour supply elasticities), kept apart from the reform's changes: a
+   * saved reform holds only its policy. Set only on the API v2 routes,
+   * where the model-assumptions control edits them; none when unset.
+   */
+  dynamics?: DraftProvision[];
+  /** The saved dynamic the dynamics came from or were saved as, and their name. */
+  savedDynamic?: DraftSavedDynamic;
 }
 
 /** The year a draft's report simulates. */
@@ -147,12 +167,25 @@ export function provisionAdjusts(
   if (!provisionChanged(provision)) {
     return false;
   }
+  return intervalsDifferFromCurrentLaw(provisionIntervals(provision), currentLaw);
+}
+
+/**
+ * Whether dated values differ from current law on some day they cover:
+ * on each interval's first day, and on every day current law changes
+ * inside it. Without current law to compare, any value counts. Reforms'
+ * provisions and dynamics' values both leave out what this finds equal.
+ */
+export function intervalsDifferFromCurrentLaw(
+  intervals: ValueInterval[],
+  currentLaw: Record<string, unknown> | undefined
+): boolean {
   if (!currentLaw) {
-    return true;
+    return intervals.length > 0;
   }
   const baseline = new ValueIntervalCollection(currentLaw as Record<string, any>);
   const changeDates = Object.keys(currentLaw);
-  return provisionIntervals(provision).some((interval) =>
+  return intervals.some((interval) =>
     [
       interval.startDate,
       // Every day current law changes inside the interval, too.
@@ -490,12 +523,27 @@ export function loadProvisionsIntoDraft(
     /** Where the reform came from; hand-built when unset. */
     source?: ReformSource;
     sourceRef?: string;
+    /** Dynamic parameters to set for the run, kept apart from the reform's changes. */
+    dynamics?: DraftProvision[];
+    /** The saved dynamic those dynamic parameters came from, and their name. */
+    savedDynamic?: DraftSavedDynamic;
+    /**
+     * Whether a parameter is a dynamic parameter: those among `provisions`
+     * (a report or reform from before dynamics had their own control) move
+     * into the draft's dynamics, with their values.
+     */
+    isDynamic?: (path: string) => boolean;
   } = {}
 ): void {
+  const separated = options.isDynamic
+    ? separateDynamics(provisions, options.isDynamic)
+    : { policy: provisions, dynamics: [] };
+  const dynamics = withDynamics(options.dynamics ?? [], separated.dynamics);
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: provisions.map((provision) => ({ ...provision })),
+    provisions: separated.policy.map((provision) => ({ ...provision })),
+    ...(dynamics.length > 0 ? { dynamics } : {}),
     population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
     ...(options.sourceRef ? { sourceRef: options.sourceRef } : {}),
@@ -504,6 +552,7 @@ export function loadProvisionsIntoDraft(
     ...(options.reformId ? { editingReformId: options.reformId } : {}),
     ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
+    ...(options.savedDynamic ? { savedDynamic: { ...options.savedDynamic } } : {}),
   });
 }
 
@@ -661,15 +710,16 @@ export function setDraftYear(year: number): void {
   if (!draft) {
     return;
   }
+  // Dated provisions and dynamics mirror the value in effect for the draft's year.
+  const inYear = (p: DraftProvision): DraftProvision =>
+    p.intervals?.length
+      ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
+      : p;
   writeDraft({
     ...draft,
     year,
-    // Dated provisions mirror the value in effect for the draft's year.
-    provisions: draft.provisions.map((p) =>
-      p.intervals?.length
-        ? { ...p, value: provisionValueInYear(p, year, draft.countryId) ?? p.baselineValue }
-        : p
-    ),
+    provisions: draft.provisions.map(inYear),
+    ...(draft.dynamics ? { dynamics: draft.dynamics.map(inYear) } : {}),
   });
 }
 
@@ -732,7 +782,10 @@ function hasDraftSettings(draft: DraftReform): boolean {
     draft.year ||
     draft.windowYears ||
     draft.population?.region ||
-    draft.baselineReformId
+    draft.baselineReformId ||
+    draft.dynamics?.length ||
+    draft.savedDynamic?.id ||
+    draft.savedDynamic?.label?.trim()
   );
 }
 
@@ -885,4 +938,129 @@ export function draftToReform(
 /** React hook: subscribe to the draft reform across flagship pages. */
 export function useDraftReform(): DraftReform | null {
   return useSyncExternalStore(subscribe, getSnapshot, () => null);
+}
+
+/**
+ * Splits changes into the reform's policy and its dynamic parameters,
+ * each keeping its order.
+ */
+export function separateDynamics<Change extends Pick<DraftProvision, 'path'>>(
+  changes: Change[],
+  isDynamic: (path: string) => boolean
+): { policy: Change[]; dynamics: Change[] } {
+  return {
+    policy: changes.filter((change) => !isDynamic(change.path)),
+    dynamics: changes.filter((change) => isDynamic(change.path)),
+  };
+}
+
+/** Dynamic parameters with others set over them: a parameter set again keeps its place. */
+function withDynamics(current: DraftProvision[], set: DraftProvision[]): DraftProvision[] {
+  const setByPath = new Map(set.map((dynamic) => [dynamic.path, dynamic]));
+  return [
+    ...current.map((dynamic) => ({ ...(setByPath.get(dynamic.path) ?? dynamic) })),
+    ...set
+      .filter((dynamic) => !current.some((existing) => existing.path === dynamic.path))
+      .map((dynamic) => ({ ...dynamic })),
+  ];
+}
+
+/** A stored draft with its dynamic parameters moved out of its changes; null when it has none there. */
+function draftWithDynamicsSeparated(
+  draft: DraftReform,
+  isDynamic: (path: string) => boolean
+): DraftReform | null {
+  const { policy, dynamics } = separateDynamics(draft.provisions, isDynamic);
+  if (dynamics.length === 0) {
+    return null;
+  }
+  return { ...draft, provisions: policy, dynamics: withDynamics(draft.dynamics ?? [], dynamics) };
+}
+
+/**
+ * Moves the dynamic parameters out of this browser's drafts for a country
+ * (the one in hand, or one set aside) into their dynamics, with their
+ * values. A draft from before dynamics had their own control holds them
+ * as changes, which the policy editor and a saved reform no longer take.
+ * `isDynamic` is that country's category, so another country's draft is
+ * left until its own page reads it. Drafts without any are left as they are.
+ */
+export function separateDraftDynamics(
+  isDynamic: (path: string) => boolean,
+  countryId: string
+): void {
+  let keys: string[];
+  try {
+    keys = storedDraftKeys();
+  } catch {
+    return;
+  }
+  for (const key of keys) {
+    const stored = readDraft(key);
+    const separated =
+      stored?.countryId === countryId && draftWithDynamicsSeparated(stored, isDynamic);
+    if (!separated) {
+      continue;
+    }
+    if (key === STORAGE_KEY) {
+      writeDraft(separated);
+    } else {
+      try {
+        localStorage.setItem(key, JSON.stringify(separated));
+      } catch {
+        // localStorage unavailable: the draft keeps them until it is read again.
+      }
+    }
+  }
+}
+
+/**
+ * Sets a dynamic parameter in the draft in hand: added with the value, or
+ * given the value in place of any dated ones (one value, from now on).
+ */
+export function setDraftDynamicValue(dynamic: DraftProvision, value: unknown): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  writeDraft({
+    ...draft,
+    dynamics: withDynamics(draft.dynamics ?? [], [{ ...dynamic, value, intervals: undefined }]),
+  });
+}
+
+/**
+ * Records the saved dynamic the draft's dynamics came from or were saved
+ * as, and their name; given `dynamics` (a saved dynamic's values, chosen
+ * or just saved), they replace the draft's.
+ */
+export function setDraftSavedDynamic(
+  savedDynamic: DraftSavedDynamic,
+  dynamics?: DraftProvision[]
+): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const { dynamics: current, ...rest } = draft;
+  const next = dynamics ? dynamics.map((dynamic) => ({ ...dynamic })) : (current ?? []);
+  writeDraft({
+    ...rest,
+    ...(next.length > 0 ? { dynamics: next } : {}),
+    savedDynamic: {
+      ...(savedDynamic.id ? { id: savedDynamic.id } : {}),
+      label: savedDynamic.label,
+    },
+  });
+}
+
+/** Removes a dynamic parameter from the draft in hand. */
+export function removeDraftDynamic(path: string): void {
+  const draft = getSnapshot();
+  if (!draft) {
+    return;
+  }
+  const { dynamics: _removed, ...rest } = draft;
+  const dynamics = (draft.dynamics ?? []).filter((dynamic) => dynamic.path !== path);
+  writeDraft(dynamics.length > 0 ? { ...rest, dynamics } : rest);
 }

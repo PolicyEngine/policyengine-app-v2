@@ -1926,15 +1926,6 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         reportRunId,
         title: 'Larger Child Tax Credit',
         sourceNote: null,
-        provisions: [
-          {
-            path: CTC_AMOUNT,
-            breadcrumb: 'Child Tax Credit → Base amount',
-            unit: 'currency-USD',
-            baselineValue: 2000,
-            value: 2500,
-          },
-        ],
         year: '2026',
       });
 

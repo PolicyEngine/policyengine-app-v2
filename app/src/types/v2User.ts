@@ -114,26 +114,9 @@ export interface UserPolicyItem extends AssociationItemBase {
   provenance: ProvenanceWire | null;
 }
 
-export interface ReportIntervalWire {
-  parameter?: string;
-  start_date: string;
-  end_date: string;
-  value: unknown;
-}
-
-export interface ReportProvisionWire {
-  path: string;
-  breadcrumb: string;
-  unit: string | null;
-  baseline_value: unknown;
-  value: unknown;
-  intervals: ReportIntervalWire[] | null;
-  /** How a value set from one year on grows after it; each key only when set. */
-  growth?: string;
-  growth_start?: number;
-  growth_base?: number;
-  growth_round_to?: number;
-  growth_round?: 'nearest' | 'down' | 'up';
+/** A saved dynamic: a `/v2/user-dynamics` row, naming an API v2 dynamic. */
+export interface UserDynamicItem extends AssociationItemBase {
+  dynamic_id: string;
 }
 
 /**
@@ -159,7 +142,6 @@ export interface UserReportItem extends AssociationItemBase {
   /** The saved reform the report was compared with, when not current law. */
   baseline_user_policy_id: string | null;
   source_note: string | null;
-  provisions: ReportProvisionWire[] | null;
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   /** Years in the budget window run with the report, from its year (2–75). */
@@ -188,7 +170,6 @@ export interface SharedReportItem {
   legacy_report_id: number | null;
   name: string | null;
   source_note: string | null;
-  provisions: ReportProvisionWire[] | null;
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   budget_window_years: number | null;
@@ -216,7 +197,6 @@ export interface UserReportCreateBody {
   user_policy_id?: string | null;
   baseline_user_policy_id?: string | null;
   source_note?: string | null;
-  provisions?: ReportProvisionWire[] | null;
   validation?: unknown | null;
   budget_window_years?: number | null;
   last_run_at?: string | null;

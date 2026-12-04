@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
+import { saveReportMeta, type FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata, fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -181,5 +182,33 @@ describe('FlagshipReportPage opened from a shared link', () => {
       'Jan 1, 2027',
       'No end date',
     ]);
+  });
+
+  test("given this browser's run details keeping a copy of the changes then the policy changes come from the reform policy", () => {
+    // Given: the details a run kept before the copy was dropped say $700 from 2027
+    saveReportMeta(EXISTING_REPORT_ID, {
+      title: 'MD CTC Increase',
+      sourceNote: '',
+      createdAt: '2026-10-14T10:00:00Z',
+      provisions: [
+        {
+          path: MD_CTC_PATH,
+          breadcrumb: 'Maryland Child Tax Credit amount per eligible child',
+          unit: 'currency-USD',
+          baselineValue: 550,
+          value: 700,
+          intervals: [{ startDate: '2027-01-01', endDate: '2100-12-31', value: 700 }],
+        },
+      ],
+    } as FlagshipReportMeta);
+    mockUseFlagshipReport.mockReturnValue(sharedReport('2030'));
+
+    // When
+    renderPage();
+
+    // Then
+    const changes = screen.getByRole('region', { name: 'Policy changes' });
+    const [row] = within(changes).getAllByRole('row').slice(1);
+    expect(within(row).getAllByRole('cell')[1]).toHaveTextContent('$643');
   });
 });

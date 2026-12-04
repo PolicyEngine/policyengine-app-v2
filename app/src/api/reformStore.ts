@@ -64,7 +64,9 @@ export interface ReformStore {
 }
 
 /** Most recently updated first. */
-function byRecentUpdate(reforms: Reform[]): Reform[] {
+export function byRecentUpdate<TSaved extends Pick<Reform, 'createdAt' | 'updatedAt'>>(
+  reforms: TSaved[]
+): TSaved[] {
   return [...reforms].sort((first, second) =>
     (second.updatedAt ?? second.createdAt ?? '').localeCompare(
       first.updatedAt ?? first.createdAt ?? ''
@@ -490,32 +492,53 @@ export function v2ReformPolicyBody(
   return {
     country_id: publicApiCountryId(countryId),
     tax_benefit_model_id: catalog.taxBenefitModelId,
-    parameter_values: parameters.flatMap((parameter) => {
-      const parameterId = parameterIds[parameter.name];
-      if (!parameterId) {
-        throw new Error(
-          `${parameter.name} is not a parameter of the PolicyEngine model ${catalog.policyengineVersion}`
-        );
-      }
-      const valueSpec =
-        metadata?.[parameter.name]?.type === 'parameter'
-          ? resolvePolicyParameterValueSpec(parameter.name, metadata)
-          : null;
-      return parameter.values.map((interval) => ({
-        parameter_id: parameterId,
-        value: finiteJsonValueForApi(
-          v2PolicyValue(
-            valueSpec
-              ? coercePolicyParameterValue(interval.value, valueSpec, parameter.name)
-              : interval.value
-          ),
-          parameter.name
-        ),
-        start_date: utcMidnight(interval.startDate),
-        end_date: utcMidnight(interval.endDate),
-      }));
-    }),
+    parameter_values: v2ParameterValueInputs(
+      parameters,
+      parameterIds,
+      metadata,
+      (name) =>
+        `${name} is not a parameter of the PolicyEngine model ${catalog.policyengineVersion}`
+    ),
   };
+}
+
+/**
+ * The dated values API v2 stores for parameters, in a policy or a dynamic
+ * (both take the same value inputs): each names its parameter's catalog
+ * UUID (`parameterIds`), and is typed as a v1 run types it when the
+ * parameter's metadata is loaded. Dates keep v1's whole-day periods
+ * (including its 2100-12-31 "forever"). A parameter `parameterIds` lacks
+ * fails with `missingMessage`'s text.
+ */
+export function v2ParameterValueInputs(
+  parameters: Parameter[],
+  parameterIds: Record<string, string>,
+  metadata: ParameterMetadataCollection | undefined,
+  missingMessage: (parameterName: string) => string
+): V2PolicyCreateBody['parameter_values'] {
+  return parameters.flatMap((parameter) => {
+    const parameterId = parameterIds[parameter.name];
+    if (!parameterId) {
+      throw new Error(missingMessage(parameter.name));
+    }
+    const valueSpec =
+      metadata?.[parameter.name]?.type === 'parameter'
+        ? resolvePolicyParameterValueSpec(parameter.name, metadata)
+        : null;
+    return parameter.values.map((interval) => ({
+      parameter_id: parameterId,
+      value: finiteJsonValueForApi(
+        v2PolicyValue(
+          valueSpec
+            ? coercePolicyParameterValue(interval.value, valueSpec, parameter.name)
+            : interval.value
+        ),
+        parameter.name
+      ),
+      start_date: utcMidnight(interval.startDate),
+      end_date: utcMidnight(interval.endDate),
+    }));
+  });
 }
 
 /** Creates (or, as the API deduplicates, finds) a reform's v2 policy; returns its ID. */
@@ -621,10 +644,13 @@ export interface ApiV2ReformStoreOptions extends ApiReformStoreOptions {
   fetchV2Policy?: (countryId: string, policyId: string) => Promise<V2PolicyItem>;
 }
 
-/** The model catalog must be loaded from the v2 routes before a v2 policy can be made. */
+/**
+ * The model catalog must be loaded from the v2 routes before a v2 policy
+ * (or a dynamic) can be made. `what` names what could not be saved.
+ */
 export class V2CatalogUnavailableError extends Error {
-  constructor() {
-    super('The PolicyEngine model has not loaded yet, so this reform cannot be saved.');
+  constructor(what: 'reform' | 'dynamic' = 'reform') {
+    super(`The PolicyEngine model has not loaded yet, so this ${what} cannot be saved.`);
     this.name = 'V2CatalogUnavailableError';
   }
 }

@@ -260,17 +260,22 @@ export function trackRecordPrograms(trackRecord: ModelTrackRecord): string[] | n
  * click (inactive tab panels are unmounted). The track record is the
  * US model's (it reads the US dependency map, and its comparison table
  * is US-only), so another country gets an empty one, and an unknown
- * country waits.
+ * country waits. An answer is returned only for the inputs it was found
+ * for: when they change, it is `undefined` until the new answer is in.
  */
 export function useModelTrackRecord(
   paths: string[],
   countryId: string | undefined
 ): ModelTrackRecord {
-  const [trackRecord, setTrackRecord] = useState<ModelTrackRecord>(undefined);
   const pathsKey = paths.join('\n');
+  const inputs = JSON.stringify([countryId ?? null, pathsKey]);
+  const [answer, setAnswer] = useState<{ inputs: string; trackRecord: ModelTrackRecord } | null>(
+    null
+  );
 
   useEffect(() => {
     let cancelled = false;
+    const setTrackRecord = (trackRecord: ModelTrackRecord) => setAnswer({ inputs, trackRecord });
     const resolvedPaths = pathsKey ? pathsKey.split('\n') : [];
     if (!countryId) {
       setTrackRecord(undefined);
@@ -290,9 +295,9 @@ export function useModelTrackRecord(
     return () => {
       cancelled = true;
     };
-  }, [pathsKey, countryId]);
+  }, [inputs, pathsKey, countryId]);
 
-  return trackRecord;
+  return answer?.inputs === inputs ? answer.trackRecord : undefined;
 }
 
 /** The track record's comparison rows, in the scorecard claim shape the tables render. */
