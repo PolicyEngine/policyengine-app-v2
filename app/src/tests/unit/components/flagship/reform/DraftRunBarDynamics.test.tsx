@@ -117,16 +117,16 @@ const PLAN_WITH_DYNAMIC: Reform = {
   missingParameters: [US_INCOME_ELASTICITY],
 };
 
-function RunBarHarness() {
+function RunBarHarness({ onAddAssumptions }: { onAddAssumptions?: () => void }) {
   const draft = useDraftReform();
-  return draft ? <DraftRunBar draft={draft} /> : null;
+  return draft ? <DraftRunBar draft={draft} onAddAssumptions={onAddAssumptions} /> : null;
 }
 
-function renderRunBar() {
+function renderRunBar({ onAddAssumptions }: { onAddAssumptions?: () => void } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <RunBarHarness />
+      <RunBarHarness onAddAssumptions={onAddAssumptions} />
     </QueryClientProvider>
   );
 }
@@ -156,10 +156,112 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     store.dispatch(clearMetadata());
   });
 
-  test('given a draft then the bar offers the Model assumptions control beside the comparison', () => {
+  test('given a draft with no model assumptions then the bar offers to add them', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onAddAssumptions = vi.fn();
+    renderRunBar({ onAddAssumptions });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Add model assumptions' }));
+
+    // Then
+    expect(onAddAssumptions).toHaveBeenCalledTimes(1);
+  });
+
+  test('given a draft with model assumptions then the bar offers none to add', () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderRunBar({ onAddAssumptions: vi.fn() });
+
+    // Then
+    expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test('given only model assumptions changed then Save saves them under their name, saves no reform and stays', async () => {
+    // Given: a draft whose reform changes nothing yet.
+    const user = userEvent.setup();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    setDraftSavedDynamic({ label: 'Labour supply' });
     renderRunBar();
 
-    expect(screen.getByRole('button', { name: 'Model assumptions: Default' })).toBeInTheDocument();
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockCreateDynamic).toHaveBeenCalledWith({
+        countryId: 'us',
+        label: 'Labour supply',
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      })
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(getDraftReform()?.savedDynamic).toEqual({ id: 'dy-new', label: 'Labour supply' })
+    );
+  });
+
+  test('given a reform and model assumptions then Save saves both', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledWith(
+      expect.objectContaining({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] })
+    );
+  });
+
+  test('given model assumptions loaded from saved ones and changed then Save updates those', async () => {
+    // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
+    const user = userEvent.setup();
+    mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
+    mockUpdateDynamic.mockResolvedValue(
+      savedDynamic({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] })
+    );
+    setDraftSavedDynamic({ id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' }, [
+      { ...US_INCOME_ELASTICITY_SET, value: -0.05 },
+    ]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+        label: 'Short-run elasticities',
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+      })
+    );
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+  });
+
+  test('given the model assumptions cannot be saved then Save says so and keeps the draft', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCreateDynamic.mockRejectedValue(new Error('Service unavailable'));
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(await screen.findByText('Could not save the dynamic. Try again.')).toBeInTheDocument();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(getDraftReform()?.dynamics).toHaveLength(1);
   });
 
   test('given dynamics set then Save and run passes them to the run apart from the reform', async () => {

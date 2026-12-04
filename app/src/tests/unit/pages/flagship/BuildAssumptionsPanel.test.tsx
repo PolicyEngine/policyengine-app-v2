@@ -1,0 +1,275 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
+import {
+  addDraftProvision,
+  clearDraftReform,
+  getDraftReform,
+  setDraftDynamicValue,
+  startDraftReform,
+} from '@/libs/draftReform';
+import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
+import BuildPage from '@/pages/flagship/Build.page';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
+import {
+  jsonResponse,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  STANDARD_DEDUCTION_SINGLE,
+  US_SEARCH_FILE,
+} from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
+import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import type { Reform } from '@/types/ingredients/Reform';
+
+/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
+/** The saved reforms Build offers as the comparison: none. */
+const mockFindMine = vi.fn(async (): Promise<Reform[]> => []);
+vi.mock('@/api/reformStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/reformStore')>()),
+  getReformStore: () => ({ findMine: mockFindMine }),
+}));
+
+/** Saved assumptions: none. */
+vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
+  getSavedDynamicStore: () => ({ findMine: async () => [], create: vi.fn(), update: vi.fn() }),
+}));
+
+const INCOME_ELASTICITY_LABEL = 'Income elasticity of labor supply';
+
+/** A reform change at current law: the reform part of the draft, untouched by the panel. */
+const SINGLE_DEDUCTION = {
+  path: STANDARD_DEDUCTION_SINGLE,
+  breadcrumb: 'IRS → Standard deduction → Single',
+  unit: 'currency-USD',
+  baselineValue: 15000,
+  value: 15000,
+};
+
+function renderPage() {
+  return render(
+    <QueryClientProvider client={testQueryClient()}>
+      <BuildPage />
+    </QueryClientProvider>
+  );
+}
+
+function stubCatalog() {
+  return stubPublicApiFetch({
+    '/v2/parameters/search-file': () => jsonResponse(US_SEARCH_FILE),
+    '/v2/model-catalog/parameters': (url) =>
+      jsonResponse({
+        status: 'ok',
+        message: null,
+        result: catalogParametersResult(url.searchParams.getAll('name')),
+      }),
+    '/v2/model-catalog/dynamic-parameters': () =>
+      jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+  });
+}
+
+/** The run bar's button that opens the assumptions panel. */
+const addAssumptionsButton = () => screen.queryByRole('button', { name: 'Add model assumptions' });
+
+async function openPanel() {
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Add model assumptions' }));
+  const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+  return { user, panel };
+}
+
+describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
+  beforeEach(async () => {
+    localStorage.clear();
+    clearDraftReform();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('given a draft with no model assumptions then the bar offers to add them and no panel shows', async () => {
+    // When
+    renderPage();
+
+    // Then
+    expect(
+      await screen.findByRole('button', { name: 'Add model assumptions' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test("given Add model assumptions pressed then the panel opens with the reform's table, its rows called assumptions, and the button leaves the bar", async () => {
+    // Given
+    renderPage();
+
+    // When
+    const { panel } = await openPanel();
+
+    // Then
+    expect(within(panel).getByText('Assumption')).toBeInTheDocument();
+    expect(
+      await within(panel).findByRole('combobox', { name: 'Search model assumptions' })
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Browse the model assumptions tree' })
+    ).toBeInTheDocument();
+    // A policy filter has nothing to filter among assumptions.
+    expect(
+      within(panel).queryByRole('checkbox', { name: 'Include contributed parameters' })
+    ).not.toBeInTheDocument();
+    expect(addAssumptionsButton()).not.toBeInTheDocument();
+  });
+
+  test("given an assumption picked in the panel's search then it joins the draft's model assumptions at current law, not the reform", async () => {
+    // Given
+    renderPage();
+    const { user, panel } = await openPanel();
+
+    // When
+    await user.type(
+      await within(panel).findByRole('combobox', { name: 'Search model assumptions' }),
+      'income elasticity'
+    );
+    await user.click(await within(panel).findByRole('option', { name: /Income elasticity/ }));
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()?.dynamics).toEqual([
+        expect.objectContaining({ path: US_INCOME_ELASTICITY, value: 0 }),
+      ])
+    );
+    expect(getDraftReform()?.provisions.map((provision) => provision.path)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
+    expect(await within(panel).findByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
+  });
+
+  test("given a draft with model assumptions then the panel shows them on arrival and the bar's button does not", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderPage();
+
+    // Then
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    expect(await within(panel).findByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
+    expect(addAssumptionsButton()).not.toBeInTheDocument();
+  });
+
+  test("given a new value typed in an assumption's row then the draft's model assumption takes it from the report year", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    const input = await within(panel).findByRole('spinbutton', {
+      name: `New value for ${INCOME_ELASTICITY_LABEL}`,
+    });
+
+    // When
+    await user.clear(input);
+    await user.type(input, '-20');
+    await user.tab();
+
+    // Then: a rate typed as a percentage.
+    await waitFor(() =>
+      expect(getDraftReform()?.dynamics?.[0]?.intervals).toEqual([
+        { startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: -0.2 },
+      ])
+    );
+    expect(getDraftReform()?.provisions).toHaveLength(1);
+  });
+
+  test('given an assumption removed then it leaves the draft and the empty panel stays open', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+
+    // When
+    await user.click(
+      await within(panel).findByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // Then
+    await waitFor(() => expect(getDraftReform()?.dynamics ?? []).toEqual([]));
+    expect(screen.getByRole('region', { name: 'Model assumptions' })).toBeInTheDocument();
+    expect(getDraftReform()?.provisions).toHaveLength(1);
+  });
+
+  test('given the panel collapsed then its table hides and its header counts the assumptions', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    await within(panel).findByText(INCOME_ELASTICITY_LABEL);
+
+    // When
+    await user.click(within(panel).getByRole('button', { name: /^Collapse model assumptions/ }));
+
+    // Then
+    expect(within(panel).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
+    expect(within(panel).getByText('1 changed')).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: /^Expand model assumptions/ })
+    ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test("given the model assumptions tree opened then it shows the category's folders", async () => {
+    // Given
+    renderPage();
+    const { user, panel } = await openPanel();
+
+    // When
+    await user.click(
+      await within(panel).findByRole('button', { name: 'Browse the model assumptions tree' })
+    );
+
+    // Then
+    const tree = await within(panel).findByRole('region', {
+      name: 'Browse the model assumptions tree',
+    });
+    expect(within(tree).getAllByRole('button', { name: /Simulation/ }).length).toBeGreaterThan(0);
+  });
+
+  test("given a report's request to add model assumptions then Build opens with the panel and its search focused", async () => {
+    // Given
+    requestAssumptionsPanel();
+
+    // When
+    renderPage();
+
+    // Then
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole('combobox', { name: 'Search model assumptions' })
+      ).toHaveFocus()
+    );
+    expect(addAssumptionsButton()).not.toBeInTheDocument();
+  });
+});
