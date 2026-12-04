@@ -116,33 +116,33 @@ The Budget document says that about 4.5% of Scottish taxpayers receive property 
 {
   "type": "bar",
   "title": "Figure 4: Average change in household net income from the proposed property income rates by income decile, Scotland, 2027-28",
-  "subtitle": "Households in Scotland by decile of equivalised household net income, each decile holding a tenth of the people (1 = lowest). The average covers every household in the decile, with or without property income. Choose pounds a year or the share of net income.",
+  "subtitle": "Households in Scotland by decile of equivalised household net income, each decile holding a tenth of the people (1 = lowest). £ a year, averaged over every household in the decile, with or without property income.",
   "xKey": "decile",
   "series": [
-    {"key": "gbp", "name": "£ a year", "color": "primary", "yLabel": "Average change per household (£)", "format": {"decimals": 0, "prefix": "£"}},
-    {"key": "pct", "name": "% of net income", "color": "primary", "yLabel": "Average change (% of net income)", "format": {"decimals": 2, "suffix": "%"}}
+    {"key": "gbp", "name": "Average change per household", "color": "primary"}
   ],
   "data": [
-    {"decile": "1", "gbp": -35.86, "pct": -0.186},
-    {"decile": "2", "gbp": -7.63, "pct": -0.024},
-    {"decile": "3", "gbp": -20.44, "pct": -0.054},
-    {"decile": "4", "gbp": -8.4, "pct": -0.018},
-    {"decile": "5", "gbp": -22.53, "pct": -0.046},
-    {"decile": "6", "gbp": -8.71, "pct": -0.016},
-    {"decile": "7", "gbp": -37.73, "pct": -0.063},
-    {"decile": "8", "gbp": -39.07, "pct": -0.052},
-    {"decile": "9", "gbp": -35.86, "pct": -0.046},
-    {"decile": "10", "gbp": -135.89, "pct": -0.11}
+    {"decile": "1", "gbp": -35.86},
+    {"decile": "2", "gbp": -7.63},
+    {"decile": "3", "gbp": -20.44},
+    {"decile": "4", "gbp": -8.4},
+    {"decile": "5", "gbp": -22.53},
+    {"decile": "6", "gbp": -8.71},
+    {"decile": "7", "gbp": -37.73},
+    {"decile": "8", "gbp": -39.07},
+    {"decile": "9", "gbp": -35.86},
+    {"decile": "10", "gbp": -135.89}
   ],
   "source": "PolicyEngine estimates, policyengine 6.22.0, Microcosm UK data",
-  "valueLabels": false,
-  "select": {"label": "Measure", "default": "gbp"}
+  "yLabel": "Average change per household (£)",
+  "format": {"decimals": 0, "prefix": "£"},
+  "valueLabels": false
 }
 ```
 
 Only the highest decile's figure rests on 30 or more survey households whose income changes. Deciles 1, 3, 7, 8 and 9 rest on 10 to 29 and deciles 2, 4, 5 and 6 on fewer than 10, so the figures below the highest decile, and the differences between them, are imprecise.
 
-In our estimates the highest income decile has the largest average reduction, about £136 a year or 0.11% of net income. The other deciles' averages run from £8 to £39 a year; as a share of income the lowest decile's is the largest, at 0.19%, on a small sample. The Scottish Government's [distributional analysis](https://www.gov.scot/publications/scottish-budget-2027-2028-distributional-analysis/pages/4/) finds the policy progressive in cash terms and as a share of income, with an average reduction of around £150 a year in the highest household income decile, and larger average reductions for households headed by someone aged 55 to 74 and for rural households.
+In our estimates the highest income decile has the largest average reduction, about £136 a year. The other deciles' averages run from £8 to £39 a year. The Scottish Government's [distributional analysis](https://www.gov.scot/publications/scottish-budget-2027-2028-distributional-analysis/pages/4/) finds the policy progressive in cash terms and as a share of income, with an average reduction of around £150 a year in the highest household income decile, and larger average reductions for households headed by someone aged 55 to 74 and for rural households.
 
 ## Methodology
 
