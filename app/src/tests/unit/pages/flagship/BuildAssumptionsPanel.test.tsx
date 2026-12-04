@@ -10,7 +10,7 @@ import {
   startDraftReform,
 } from '@/libs/draftReform';
 import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
-import { clearProvisionFocus } from '@/libs/flagship/draftEditorFocus';
+import { clearProvisionFocus, focusProvision } from '@/libs/flagship/draftEditorFocus';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -274,5 +274,56 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       ).toHaveFocus()
     );
     expect(addAssumptionsButton()).not.toBeInTheDocument();
+  });
+
+  test('given the panel opened with no model assumptions then its search asks for a first one, not another', async () => {
+    // Given
+    renderPage();
+
+    // When
+    const { panel } = await openPanel();
+
+    // Then
+    expect(
+      await within(panel).findByRole('combobox', { name: 'Search model assumptions' })
+    ).toHaveAttribute(
+      'placeholder',
+      'Add a model assumption — search by name, e.g. income elasticity'
+    );
+  });
+
+  test("given an assumption's row opened then its details call the value the reader's assumption, not their reform", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+
+    // When
+    await user.click(
+      await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // Then
+    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
+    expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
+  });
+
+  test("given a parameter picked before the report then the report's request puts the cursor in the panel's search, not in that parameter's value", async () => {
+    // Given: the pick, made in Build before the report ran, still asks the reform table to open its row.
+    focusProvision(STANDARD_DEDUCTION_SINGLE);
+    requestAssumptionsPanel();
+
+    // When
+    renderPage();
+
+    // Then: once the reform's row is in, the search still has the cursor.
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    expect(await screen.findByText('Standard deduction amount')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).getByRole('combobox', { name: 'Search model assumptions' })
+      ).toHaveFocus()
+    );
   });
 });
