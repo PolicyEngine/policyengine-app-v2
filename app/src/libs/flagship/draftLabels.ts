@@ -173,6 +173,14 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
   return savedDynamic.label?.trim() || UNTITLED_DYNAMIC;
 }
 
+/** What unnamed model assumptions are called in Build's assumptions panel. */
+export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
+
+/** What saved model assumptions are called in the assumptions panel: their name, or "Untitled assumptions". */
+export function savedAssumptionsName(savedDynamic: { label?: string | null }): string {
+  return savedDynamic.label?.trim() || UNTITLED_ASSUMPTIONS;
+}
+
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();

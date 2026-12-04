@@ -3,6 +3,7 @@ import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/
 import { colors, spacing, typography } from '@/designTokens';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
+import { useDraftListWords } from './draftListEditor';
 import { ACTIONS_CELL, ROW_GRID, VALUE_CELL, WIDE_ONLY } from './DraftTable';
 
 /** The search bar and its filter row, as placeholders at their own size. */
@@ -41,9 +42,13 @@ const headerCell: React.CSSProperties = {
   color: colors.text.secondary,
 };
 
-/** The reform table with placeholder rows, the add bar's placeholder at its foot. */
+/**
+ * The reform table, or the model assumptions' (as the editor in context
+ * says), with placeholder rows, the add bar's placeholder at its foot.
+ */
 function DraftTableSkeleton({ rows }: { rows: number }) {
   const count = Math.max(1, Math.min(rows, 8));
+  const words = useDraftListWords();
   return (
     <div
       className="tw:@container"
@@ -61,9 +66,9 @@ function DraftTableSkeleton({ rows }: { rows: number }) {
           borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
-        <span style={headerCell}>Parameter</span>
+        <span style={headerCell}>{words.item}</span>
         <span className={WIDE_ONLY} style={headerCell}>
-          Current law
+          {words.baseline}
         </span>
         <span className="tw:@max-[480px]:hidden" style={headerCell}>
           New value
