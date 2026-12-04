@@ -139,6 +139,17 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(within(section).getByText('1 changed')).toBeInTheDocument();
   });
 
+  test("given an assumption whose value differs from the model's own then the section shows that as the default assumption, as the reform's rows show their baseline", async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    const section = screen.getByRole('region', { name: 'Model assumptions' });
+    expect(within(section).getByText(/^Default assumption: 0/)).toBeInTheDocument();
+    expect(within(section).queryByText(/^Baseline:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Baseline:/)).toBeInTheDocument();
+  });
+
   test('given the Model assumptions section collapsed then its rows hide', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);

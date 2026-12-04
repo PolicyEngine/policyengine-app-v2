@@ -355,6 +355,40 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
+  test("given model assumptions then the panel's table calls the model's own values the default assumption", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderPage();
+
+    // Then
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    expect(await within(panel).findByText('Default assumption')).toBeInTheDocument();
+    expect(within(panel).queryByText('Current law')).not.toBeInTheDocument();
+  });
+
+  test("given an assumption's row opened then its details call the model's own value the default assumption, and reset to it", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+
+    // When
+    await user.click(
+      await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // Then: the table's header and the details' box.
+    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
+    expect(within(panel).getAllByText('Default assumption')).toHaveLength(2);
+    expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: /Reset to default assumption/ })
+    ).toBeInTheDocument();
+  });
+
   test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default assumption", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
