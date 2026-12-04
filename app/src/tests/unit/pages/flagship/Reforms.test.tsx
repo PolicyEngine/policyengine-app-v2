@@ -1,8 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CURRENT_YEAR } from '@/constants';
-import { clearDraftReform, draftYear, getDraftReform } from '@/libs/draftReform';
+import {
+  clearDraftReform,
+  draftYear,
+  getDraftReform,
+  loadReformIntoDraft,
+  setDraftBaseline,
+} from '@/libs/draftReform';
 import { saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -694,7 +700,7 @@ describe('ReformsPage', () => {
     );
   });
 
-  test('given a reform card is clicked then its detail reads it, with nothing to edit there', async () => {
+  test('given a reform card is clicked then its detail shows read-only parameters', async () => {
     seedDeductionMetadata();
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();
@@ -709,13 +715,81 @@ describe('ReformsPage', () => {
     expect(table).toHaveTextContent('3600');
     expect(within(table).queryByRole('textbox')).not.toBeInTheDocument();
     expect(within(table).queryByRole('spinbutton')).not.toBeInTheDocument();
-    // Changes are made in Build: no save, copy or add-parameters here.
+    // Parameter changes are made in Build: no save, copy or add-parameters here.
     for (const name of [/save changes/i, /duplicate/i, /add parameters in build/i]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: /view full impact report/i })).toBeInTheDocument();
     expect(screen.queryByText('From a question')).not.toBeInTheDocument();
   });
+
+  test.each([
+    ['Enter', '  Expanded child tax credit  ', 'Expanded child tax credit'],
+    ['blur', `  ${'🏛'.repeat(256)}  `, `${'🏛'.repeat(254)}…`],
+  ])(
+    'given a new reform name, when saved with %s, then the detail, list and draft use it',
+    async (trigger, input, label) => {
+      // Given
+      mockFindMine.mockResolvedValue([CHAT_REFORM]);
+      const renamed = { ...CHAT_REFORM, label };
+      mockUpdate.mockResolvedValueOnce(renamed);
+      loadReformIntoDraft(CHAT_REFORM, () => ({
+        breadcrumb: 'Child tax credit',
+        unit: null,
+        baselineValue: 2000,
+      }));
+      setDraftBaseline('comparison-reform');
+      const draft = getDraftReform();
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText(CHAT_REFORM.label!));
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Rename the reform' }));
+      await user.clear(screen.getByRole('textbox', { name: 'Reform name' }));
+      await user.paste(input);
+      // Hold the refresh so the detail and list must reflect the mutation result immediately.
+      const refresh = Promise.withResolvers<Reform[]>();
+      mockFindMine.mockReturnValueOnce(refresh.promise);
+      await user.keyboard(trigger === 'Enter' ? '{Enter}' : '{Tab}');
+
+      // Then
+      expect(await screen.findByRole('heading', { name: label })).toBeInTheDocument();
+      expect(mockUpdate).toHaveBeenCalledExactlyOnceWith(CHAT_REFORM.id, { label });
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(getDraftReform()).toEqual({ ...draft, label });
+      await user.click(screen.getByRole('button', { name: 'All reforms' }));
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(mockFindMine).toHaveBeenCalledTimes(2);
+      await act(async () => refresh.resolve([renamed]));
+    }
+  );
+
+  test.each([
+    ['a blank name', '   ', '{Enter}'],
+    ['Escape', 'Expanded child tax credit', '{Escape}'],
+  ])(
+    'given %s closes the name editor then it keeps the original name',
+    async (_scenario, input, key) => {
+      // Given
+      mockFindMine.mockResolvedValue([CHAT_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText(CHAT_REFORM.label!));
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Rename the reform' }));
+      await user.clear(screen.getByRole('textbox', { name: 'Reform name' }));
+      await user.paste(input);
+      await user.keyboard(key);
+
+      // Then
+      expect(screen.getByRole('heading', { name: CHAT_REFORM.label! })).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Reform name' })).not.toBeInTheDocument();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    }
+  );
+
   test('given view full impact report in the reform detail then the run links the saved reform', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();

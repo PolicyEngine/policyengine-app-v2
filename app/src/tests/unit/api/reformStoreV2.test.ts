@@ -445,7 +445,25 @@ describe('ApiV2ReformStore', () => {
 
     // Then
     expect(createPolicy).not.toHaveBeenCalled();
+    expect(fetchCall(fetchMock)).toMatchObject({
+      method: 'PATCH',
+      path: `/v2/user-policies/${ASSOCIATION_IDS.REFORM}`,
+    });
     expect(fetchCall(fetchMock).body).toEqual({ name: 'Renamed' });
+  });
+
+  it('given the v2 policy is unavailable then the saved rename still succeeds', async () => {
+    const { store, fetchMock, fetchV2Policy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, name: 'Renamed' }));
+    fetchV2Policy.mockRejectedValueOnce(new Error('Failed to read policy'));
+
+    await expect(store.update(ASSOCIATION_IDS.REFORM, { label: 'Renamed' })).resolves.toMatchObject(
+      {
+        label: 'Renamed',
+        v2PolicyId: V2_POLICY_ID,
+        parametersUnavailable: true,
+      }
+    );
   });
 
   it('given a reform then deleting it removes only the row', async () => {
