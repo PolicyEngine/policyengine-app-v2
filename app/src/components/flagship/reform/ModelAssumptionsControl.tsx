@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAdjustmentsHorizontal, IconPlus, IconX } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconChevronDown, IconPlus, IconX } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Button,
@@ -70,10 +70,12 @@ const SMALL_TEXT = { fontSize: typography.fontSize.sm, color: colors.text.second
 
 /**
  * The run's dynamic parameters (labelled "Model assumptions"): a button
- * beside the run's other settings, counting those set, that opens a side
- * sheet listing them with their values and a search of the rest. On the
- * API v2 routes they are kept apart from the reform's changes, which the
- * policy editor edits; a saved reform never holds them.
+ * beside the run's other settings, boxed like them, that reads "Default"
+ * with none set, a saved dynamic's name when its values are set, or how
+ * many are set otherwise. It opens a side sheet listing them with their
+ * values and a search of the rest. On the API v2 routes they are kept
+ * apart from the reform's changes, which the policy editor edits; a saved
+ * reform never holds them.
  */
 export default function ModelAssumptionsControl({
   dynamics,
@@ -120,19 +122,53 @@ export default function ModelAssumptionsControl({
     setQuery('');
   };
 
+  const currentLabel = savedDynamics.chosenUnchanged
+    ? savedDynamicName(savedDynamics.chosenUnchanged)
+    : dynamics.length > 0
+      ? `${dynamics.length} changed`
+      : 'Default';
+
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Button variant="outline" onClick={() => setOpen(true)} disabled={disabled}>
-        <IconAdjustmentsHorizontal size={16} aria-hidden />
-        {savedDynamics.chosenUnchanged
-          ? `Model assumptions: ${savedDynamicName(savedDynamics.chosenUnchanged)}`
-          : dynamics.length > 0
-            ? `Model assumptions (${dynamics.length} set)`
-            : 'Model assumptions'}
-      </Button>
+      {/* Boxed like the year, population and comparison pickers beside it. */}
+      <button
+        type="button"
+        aria-label={`Model assumptions: ${currentLabel}`}
+        onClick={() => setOpen(true)}
+        disabled={disabled}
+        className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
+        style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary, maxWidth: '100%' }}
+      >
+        <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
+          <IconAdjustmentsHorizontal size={16} />
+        </span>
+        {/* The label over the choice: the bar fits on one line. */}
+        <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
+          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+            Model assumptions
+          </span>
+          <span
+            className="tw:truncate"
+            style={{
+              maxWidth: 200,
+              fontWeight: typography.fontWeight.medium,
+              color: colors.text.primary,
+            }}
+          >
+            {currentLabel}
+          </span>
+        </span>
+        <IconChevronDown
+          size={14}
+          aria-hidden
+          style={{ flexShrink: 0, color: colors.text.tertiary }}
+        />
+      </button>
       <SheetContent
         side="right"
-        className="tw:w-full tw:overflow-y-auto tw:sm:max-w-md"
+        // An explicit width: Tailwind's named sizes (max-w-md) read the
+        // app's spacing scale here, which made the sheet 12px wide.
+        className="tw:w-full tw:overflow-y-auto tw:sm:max-w-[28rem]"
         style={{ fontFamily: typography.fontFamily.primary }}
       >
         <SheetHeader>
