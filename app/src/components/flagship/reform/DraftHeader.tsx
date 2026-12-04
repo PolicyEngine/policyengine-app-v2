@@ -305,6 +305,14 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
 }
 
+/** What Save saves for, fixed when the button is pressed. */
+interface SaveRequest {
+  /** The saved assumptions the draft came from. */
+  startedWith: DraftReform['savedDynamic'];
+  /** When the draft was started: which draft it is. */
+  startedAt: DraftReform['startedAt'];
+}
+
 export function DraftRunBar({
   draft,
   currentLawUnavailable = false,
@@ -480,17 +488,14 @@ export function DraftRunBar({
   const nothingToSave = !reformToSave && !assumptionsToSave;
 
   /**
-   * The draft records the saved assumptions Save just saved, unless others
-   * were chosen while it saved (`startedWith` is the saved assumptions it
-   * started from).
+   * The draft Save saved records the saved assumptions it just saved,
+   * unless others were chosen while it saved. A draft started since (its
+   * own `startedAt`) keeps its own.
    */
-  const recordSavedAssumptions = (
-    saved: SavedDynamic,
-    startedWith: DraftReform['savedDynamic']
-  ) => {
+  const recordSavedAssumptions = (saved: SavedDynamic, { startedWith, startedAt }: SaveRequest) => {
     const nowDraft = getDraftReform();
     const now = nowDraft?.savedDynamic;
-    if (nowDraft && saved.id && now?.id === startedWith?.id) {
+    if (nowDraft && nowDraft.startedAt === startedAt && saved.id && now?.id === startedWith?.id) {
       // A name typed while it saved is kept, to be saved next.
       const next = { id: saved.id, label: now?.label ?? saved.label ?? '' };
       // The values take the saved assumptions' dates, so a later change
@@ -523,8 +528,9 @@ export function DraftRunBar({
   // as a new one (as a reform is). A saved reform leaves Build for the
   // reforms list; model assumptions saved alone stay, now saved.
   const saveMutation = useMutation({
-    // Given the saved assumptions the draft came from, so others chosen while it saves stay chosen.
-    mutationFn: async (startedWith: DraftReform['savedDynamic']) => {
+    // Given the draft's start and the saved assumptions it came from, so a
+    // draft started, or others chosen, while it saves keeps its own.
+    mutationFn: async (request: SaveRequest) => {
       if (assumptionsToSave) {
         const dynamicSave = await saveDynamics({
           countryId: draft.countryId,
@@ -536,7 +542,7 @@ export function DraftRunBar({
         // Recorded at once: should the reform's save fail, the next Save
         // updates these rather than saving them again.
         if (dynamicSave) {
-          recordSavedAssumptions(dynamicSave.savedDynamic, startedWith);
+          recordSavedAssumptions(dynamicSave.savedDynamic, request);
         }
       }
       return reformToSave ? await saveReform(draft) : null;
@@ -690,7 +696,12 @@ export function DraftRunBar({
           </Button>
           <Button
             variant="outline"
-            onClick={() => saveMutation.mutate(draft.savedDynamic)}
+            onClick={() =>
+              saveMutation.mutate({
+                startedWith: draft.savedDynamic,
+                startedAt: draft.startedAt,
+              })
+            }
             disabled={
               nothingToSave ||
               dynamicsLoading ||

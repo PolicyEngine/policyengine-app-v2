@@ -39,7 +39,7 @@ export function failedModelAssumptions(): V3ModelAssumptions {
   };
 }
 
-/** The US income elasticity's name in the Model assumptions control: below its top folder. */
+/** The US income elasticity's breadcrumb in the model assumptions tree: below its top folder. */
 export const US_INCOME_ELASTICITY_NAME =
   'Labor supply responses → Elasticities → Income elasticity of labor supply';
 

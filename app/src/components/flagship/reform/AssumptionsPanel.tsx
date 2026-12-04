@@ -132,35 +132,32 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
         </div>
       </header>
 
-      {open && (
-        <>
-          {choice.pendingChoice && (
-            <div
-              role="alert"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: spacing.sm,
-                fontSize: typography.fontSize.sm,
-                color: colors.text.primary,
-              }}
-            >
-              <span>
-                The values set here are not saved. Replace them with{' '}
-                {savedAssumptionsName(choice.pendingChoice)}?
-              </span>
-              <Button size="sm" onClick={() => choice.apply(choice.pendingChoice!)}>
-                Replace values
-              </Button>
-              <Button size="sm" variant="outline" onClick={choice.keepValues}>
-                Keep these values
-              </Button>
-            </div>
-          )}
-          {body}
-        </>
+      {/* Asked open or collapsed: "Load saved" is in the header either way. */}
+      {choice.pendingChoice && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+            fontSize: typography.fontSize.sm,
+            color: colors.text.primary,
+          }}
+        >
+          <span>
+            The values set here are not saved. Replace them with{' '}
+            {savedAssumptionsName(choice.pendingChoice)}?
+          </span>
+          <Button size="sm" onClick={() => choice.apply(choice.pendingChoice!)}>
+            Replace values
+          </Button>
+          <Button size="sm" variant="outline" onClick={choice.keepValues}>
+            Keep these values
+          </Button>
+        </div>
       )}
+      {open && body}
     </section>
   );
 }

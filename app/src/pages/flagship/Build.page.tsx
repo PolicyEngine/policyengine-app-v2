@@ -105,11 +105,11 @@ export default function BuildPage() {
   const showAssumptions =
     V3_API_ROUTES === 'v2' &&
     (assumptionsAsked || assumptionsShown || (current?.dynamics?.length ?? 0) > 0);
-  useEffect(() => {
-    if (showAssumptions) {
-      setAssumptionsShown(true);
-    }
-  }, [showAssumptions]);
+  // Set while rendering, so a draft that arrives already holding model
+  // assumptions (from another tab) keeps its panel once they are removed.
+  if (showAssumptions && !assumptionsShown) {
+    setAssumptionsShown(true);
+  }
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // How many picks are waiting for their parameters to load. A load that
@@ -121,7 +121,9 @@ export default function BuildPage() {
   const pick = (entry: ParameterSearchEntry) => {
     // The search offers none, as the policy editor takes no dynamic parameter.
     if (isDynamic(entry.path)) {
-      setPickError('That is a model assumption: add it under Model assumptions, below the reform.');
+      setPickError(
+        'That is a model assumption: add it under Model assumptions, which Add model assumptions opens.'
+      );
       return;
     }
     const add = () => {

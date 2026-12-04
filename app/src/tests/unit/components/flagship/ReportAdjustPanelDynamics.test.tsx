@@ -337,7 +337,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(mockUpdateDynamic).not.toHaveBeenCalled();
   });
 
-  test("given a report's reform holding a dynamic parameter then the panel moves it into the Model assumptions control", async () => {
+  test("given a report's reform holding a dynamic parameter then the panel moves it into its Model assumptions section", async () => {
     // When: a report run before the switch, its policy setting an elasticity.
     await renderPanel([CTC_PROVISION, US_INCOME_ELASTICITY_SET]);
 
