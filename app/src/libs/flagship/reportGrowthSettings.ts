@@ -12,8 +12,10 @@ import type { ReportGrowthSettingsBody, ReportGrowthSettingsWire } from '@/types
  * when, on which base year, and how grown values round) exist nowhere
  * else, so the saved report keeps them, by parameter. Edit in Build and
  * the missing-parameter transfer put each back on its change, so the
- * change reopens as indexed. Nothing recomputes the values from them: a
- * re-run keeps the policy's yearly values. Project 17 moves the settings
+ * change reopens as indexed, and the Reforms page's Re-run keeps them on
+ * the new report. Nothing recomputes the values from them: a re-run keeps
+ * the policy's yearly values, and the Adjust panel's Recompute runs the
+ * values it shows. Project 17 moves the settings
  * into policies and removes this.
  */
 
@@ -110,6 +112,12 @@ export function reportGrowthSettingsToWire(
   }));
 }
 
+/** Whether a `provisions` item is an object naming its parameter, as API v2 returns each one. */
+const isGrowthSettingsItem = (item: unknown): item is ReportGrowthSettingsWire =>
+  typeof item === 'object' &&
+  item !== null &&
+  typeof (item as { path?: unknown }).path === 'string';
+
 /**
  * The settings a saved report's row carries (`provisions`), in Build's
  * names: a change held fixed is no growth, and a setting the row leaves out
@@ -122,7 +130,7 @@ export function reportGrowthSettingsFromWire(
     return undefined;
   }
   const growthSettings = reportGrowthSettingsOf(
-    wire.map((item) => ({
+    wire.filter(isGrowthSettingsItem).map((item) => ({
       path: item.path,
       growth: item.growth,
       growthStart: item.growth_start ?? undefined,

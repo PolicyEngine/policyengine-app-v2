@@ -59,6 +59,7 @@ import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
+  readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
@@ -196,7 +197,10 @@ export default function V2EconomyReportPage({
     reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
   // An indexed change gets back the growth settings the saved report keeps,
   // so Edit in Build reopens it as indexed.
-  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings;
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(() => readReportMetaCopyGrowthSettings(link), [link]);
+  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'

@@ -293,11 +293,17 @@ const growthRound: Rule<NonNullable<ProvisionGrowthSettings['growthRound']>> = (
     ? value
     : fail(field, 'nearest, down or up');
 
+/** A rounding step: grown values round to a multiple of it, so it must be above zero. */
+const roundingStep: Rule<number> = (value, field) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : fail(field, 'a number above zero');
+
 const provisionGrowthSettingsRule = shape<ProvisionGrowthSettings>({
   growth: requiredText,
   growthStart: optional(integer),
   growthBase: optional(integer),
-  growthRoundTo: optional(finiteNumber),
+  growthRoundTo: optional(roundingStep),
   growthRound: optional(growthRound),
 });
 
@@ -321,11 +327,11 @@ const growthSettingsRule: Rule<ReportGrowthSettings | undefined> = (value, field
 };
 
 /**
- * The growth settings in a copy of the reform's changes that a record kept
- * before 2026-12 (`provisions`): each change's own growth fields, by its
- * path, read through the rule above.
+ * The growth settings in a copy of the reform's changes that a record or
+ * a report's details kept before 2026-12 (`provisions`): each change's own
+ * growth fields, by its path, read through the rule above.
  */
-function growthSettingsFromCopy(copy: unknown[]): ReportGrowthSettings | undefined {
+export function growthSettingsFromCopy(copy: unknown[]): ReportGrowthSettings | undefined {
   const settingsByPath = copy.flatMap((provision) =>
     isJsonObject(provision) && typeof provision.path === 'string'
       ? [

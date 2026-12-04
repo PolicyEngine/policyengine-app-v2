@@ -62,7 +62,11 @@ import {
 } from '@/libs/flagship/reportBaseline';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
-import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
+import {
+  readReportMeta,
+  readReportMetaCopyGrowthSettings,
+  reportMetaFromRecord,
+} from '@/libs/flagship/runReport';
 import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
@@ -189,7 +193,14 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // reopens it as indexed.
   const changesYear = report?.year || undefined;
   const reportCountryId = report?.countryId;
-  const growthSettings = (shared?.record ?? reportRecord)?.growthSettings;
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(
+    () => readReportMetaCopyGrowthSettings(userReportId),
+    [userReportId]
+  );
+  const growthSettings =
+    (shared?.record ?? reportRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'

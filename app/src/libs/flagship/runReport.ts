@@ -28,6 +28,7 @@ import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseli
 import {
   hasReportGrowthSettings,
   reportGrowthSettingsOf,
+  type ReportGrowthSettings,
 } from '@/libs/flagship/reportGrowthSettings';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
@@ -38,7 +39,12 @@ import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
-import { parseReportMeta, stampReportMeta, type ReportParseResult } from './reportSchema';
+import {
+  growthSettingsFromCopy,
+  parseReportMeta,
+  stampReportMeta,
+  type ReportParseResult,
+} from './reportSchema';
 
 /**
  * The run bridge: turns a set of provisions (from a draft reform or a
@@ -148,6 +154,25 @@ export function readReportMetaResult(
 ): ReportParseResult<FlagshipReportMeta> | null {
   const all = stashWith(userReportId);
   return all ? parseReportMeta(all[userReportId]) : null;
+}
+
+/**
+ * The growth settings in the copy of the reform's changes that this
+ * browser's details of a report kept before 2026-12 (`provisions`), which
+ * readReportMeta drops. A browser record that a build keeping no settings
+ * rewrote without its own copy (pinning its validation) still has them
+ * here, under the same link. None when nothing is stored or no change in
+ * the copy is indexed.
+ */
+export function readReportMetaCopyGrowthSettings(
+  userReportId: string
+): ReportGrowthSettings | undefined {
+  const storedMeta = stashWith(userReportId)?.[userReportId];
+  const copy =
+    storedMeta && typeof storedMeta === 'object' && !Array.isArray(storedMeta)
+      ? (storedMeta as Record<string, unknown>).provisions
+      : undefined;
+  return Array.isArray(copy) ? growthSettingsFromCopy(copy) : undefined;
 }
 
 /** The report's provenance in the current shape; null when none is stored or it can't be read. */
