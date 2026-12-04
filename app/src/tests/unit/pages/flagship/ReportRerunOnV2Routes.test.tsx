@@ -394,9 +394,12 @@ function windowRoutes({
   rerun,
   holdYearReadsAt,
   currentRunId = V2_BUDGET_WINDOW_RUN_ID,
+  runs = () => [],
 }: {
   /** The window's saved report's current run. */
   currentRunId?: string | null;
+  /** The window's runs, newest first, as API v2 lists them; none by default. */
+  runs?: () => unknown[];
   readByRun: Record<string, () => ReturnType<typeof v2BudgetWindowReport>>;
   rerun: () => ReturnType<typeof v2BudgetWindowReport>;
   /** Year reads at this run wait until the hold is released. */
@@ -442,7 +445,7 @@ function windowRoutes({
         result: {
           report_id: V2_BUDGET_WINDOW_REPORT_ID,
           kind: 'budget_window',
-          items: [],
+          items: runs(),
           current_versions: NEW_VERSIONS,
         },
       });
@@ -1184,6 +1187,51 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
           { current_run_id: NEW_WINDOW_RUN_ID, validation: null },
         ])
       );
+    });
+
+    test("given a budget window's report with more than one run then its All years view has an Overview tab and a Run history tab, which lists the runs", async () => {
+      // Given
+      const user = userEvent.setup();
+      stubPublicApiFetch({
+        ...baseRoutes,
+        ...windowRoutes({
+          currentRunId: NEW_WINDOW_RUN_ID,
+          readByRun: { [NEW_WINDOW_RUN_ID]: newWindow, [V2_BUDGET_WINDOW_RUN_ID]: outOfDateWindow },
+          rerun: newWindow,
+          runs: () => [newWindowRun(), outOfDateWindow().run],
+        }),
+      });
+      const { navigation, openAt } = renderPage({ link: WINDOW_ROW_ID });
+
+      // When
+      await user.click(await screen.findByRole('tab', { name: 'Run history' }));
+
+      // Then: the All years view shows in the Overview tab
+      expect(
+        within(screen.getByRole('tablist', { name: 'Report years' })).getByRole('tab', {
+          selected: true,
+        })
+      ).toHaveAccessibleName(/^All years/);
+      expect(
+        within(screen.getByRole('tablist', { name: 'Report sections' }))
+          .getAllByRole('tab')
+          .map((tab) => tab.textContent)
+      ).toEqual(['Overview', 'Run history']);
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/us/report/${WINDOW_ROW_ID}?tab=${RUN_HISTORY_TAB}`
+      );
+
+      // When: the page follows that address
+      openAt(`?tab=${RUN_HISTORY_TAB}`);
+
+      // Then
+      const history = await screen.findByRole('list', { name: 'Run history' });
+      expect(within(history).getAllByRole('listitem')).toHaveLength(2);
+      expect(
+        within(history)
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('href'))
+      ).toEqual([`/us/report/${WINDOW_ROW_ID}?run=${V2_BUDGET_WINDOW_RUN_ID}`]);
     });
 
     test("given a budget window's re-run that fails then its earlier years stay, with the failure", async () => {
