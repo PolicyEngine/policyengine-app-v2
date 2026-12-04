@@ -357,6 +357,37 @@ describe('ModelAssumptionsControl with saved dynamics', () => {
     );
   });
 
+  test('given another saved dynamic chosen while a save is running then the save leaves that choice as it is', async () => {
+    // Given: "Save changes" on "Short-run elasticities" has not answered yet.
+    let answerSave: (saved: ReturnType<typeof savedDynamic>) => void = () => undefined;
+    mockUpdate.mockReturnValue(
+      new Promise((resolve) => {
+        answerSave = resolve;
+      })
+    );
+    const { onSavedDynamicChange } = renderControl({
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' },
+    });
+    const { user, sheet } = await openControl();
+    const list = await savedDynamicsList(sheet);
+    await user.click(await within(sheet).findByRole('button', { name: 'Save changes' }));
+    await user.click(within(list).getByRole('button', { name: 'Untitled dynamic' }));
+    const question = await within(sheet).findByRole('alert');
+    await user.click(within(question).getByRole('button', { name: 'Replace values' }));
+
+    // When
+    answerSave(savedDynamic({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] }));
+
+    // Then: the side sheet still names the saved dynamic chosen last.
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(onSavedDynamicChange).toHaveBeenLastCalledWith(
+      { id: OTHER_SAVED_DYNAMIC_ROW_ID, label: '' },
+      [expect.objectContaining({ path: US_SUBSTITUTION_ELASTICITY, value: 0.25 })]
+    );
+  });
+
   test('given a save that fails then the side sheet says so', async () => {
     // Given
     mockCreate.mockRejectedValue(new Error('Service unavailable'));
