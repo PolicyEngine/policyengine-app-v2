@@ -2,9 +2,9 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { colors, spacing, typography } from '@/designTokens';
-import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
 import {
   currentLawForYear,
+  draftListOf,
   DraftProvision,
   DraftReform,
   draftYear,
@@ -21,8 +21,8 @@ import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
-import { RootState } from '@/store';
 import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
+import { useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
 
@@ -169,9 +169,12 @@ export default function DraftTable({
   /** The table's last row: where the next parameter is added. */
   addRow?: React.ReactNode;
 }) {
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  // The parameters a draft can take: their groups show as one table row.
-  const draftable = useV3SearchCatalog().addablePaths;
+  // The reform's changes, or the run's model assumptions: the same table edits either.
+  const editor = useDraftListEditor();
+  const { parameters } = editor;
+  const changes = draftListOf(draft, editor.list);
+  // The parameters the list can take: their groups show as one table row.
+  const draftable = editor.catalog.addablePaths;
   const lastYear = Number(useSelector(getDateRange).maxDate.slice(0, 4));
   const focus = useProvisionFocus();
   // One row open at a time: the one being worked on.
@@ -195,7 +198,7 @@ export default function DraftTable({
 
   // Groups depend only on which parameters are in the draft — not on
   // their values — so typing a value never re-scans the index.
-  const pathsKey = draft.provisions.map((provision) => provision.path).join('|');
+  const pathsKey = changes.map((provision) => provision.path).join('|');
   const groupFor = useMemo(() => {
     const groups = new Map<string, ParameterGroup | null>();
     for (const path of pathsKey ? pathsKey.split('|') : []) {
@@ -206,7 +209,7 @@ export default function DraftTable({
 
   const rows = useMemo(() => {
     const byKey = new Map<string, DraftRow>();
-    for (const provision of draft.provisions) {
+    for (const provision of changes) {
       const group = groupFor.get(provision.path) ?? null;
       const key = group?.key ?? provision.path;
       const row = byKey.get(key);
@@ -217,7 +220,7 @@ export default function DraftTable({
       }
     }
     return [...byKey.values()];
-  }, [draft.provisions, groupFor]);
+  }, [changes, groupFor]);
 
   const toggle = (key: string, open?: boolean) =>
     setOpenKey((current) => ((open ?? current !== key) ? key : null));
@@ -313,7 +316,7 @@ export default function DraftTable({
           borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
-        <span style={headerCell}>Parameter</span>
+        <span style={headerCell}>{editor.noun === 'assumption' ? 'Assumption' : 'Parameter'}</span>
         <span className={WIDE_ONLY} style={headerCell}>
           Current law
         </span>
@@ -336,7 +339,7 @@ export default function DraftTable({
             color: colors.text.secondary,
           }}
         >
-          No parameters yet.
+          {editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.'}
         </p>
       )}
 
@@ -476,8 +479,10 @@ export default function DraftTable({
                               param,
                               parameters: parameters ?? {},
                               lastYear,
+                              list: editor.list,
                             })
                           }
+                          ariaLabel={`New value for ${name}`}
                         />
                       </div>
                     ) : (
@@ -540,7 +545,9 @@ export default function DraftTable({
                 </button>
                 <button
                   type="button"
-                  onClick={() => row.provisions.forEach((p) => removeDraftProvision(p.path))}
+                  onClick={() =>
+                    row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
+                  }
                   aria-label={`Remove ${name}`}
                   className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
                   style={{

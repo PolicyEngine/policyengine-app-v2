@@ -12,9 +12,9 @@ import {
 } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
-import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
 import {
   currentLawForYear,
+  draftListOf,
   DraftProvision,
   DraftReform,
   draftYear,
@@ -43,11 +43,11 @@ import {
 } from '@/libs/flagship/uprating';
 import { getDateRange, getTaxYears } from '@/libs/metadataUtils';
 import { ChangesCard } from '@/pages/reportBuilder/modals/policyCreation/ChangesCard';
-import { RootState } from '@/store';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatValue } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
 import CustomDatesEditor from './CustomDatesEditor';
+import { useDraftListEditor } from './draftListEditor';
 import GrowthControl from './GrowthControl';
 import PastValuesChart from './PastValuesChart';
 import ValueGrid from './ValueGrid';
@@ -98,8 +98,10 @@ function fitsGrid(provision: DraftProvision | undefined): boolean {
  * members at once.
  */
 export default function ProvisionDetails({ draft, path, group, focusPath }: ProvisionDetailsProps) {
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  const entriesByPath = useV3SearchCatalog().entriesByPath;
+  // The reform's changes, or the run's model assumptions: the editor around the row says which.
+  const editor = useDraftListEditor();
+  const { parameters } = editor;
+  const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
   const taxYears = useSelector(getTaxYears);
   const year = draftYear(draft);
@@ -111,7 +113,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     },
   ];
   const provisionFor = (memberPath: string) =>
-    draft.provisions.find((provision) => provision.path === memberPath);
+    draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
 
   const [focusedPath, setFocusedPath] = useState(focusPath ?? path);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -225,7 +227,14 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const writeIntervals = (memberPath: string, intervals: ValueInterval[]) => {
     const base = baseProvision(memberPath);
     if (base) {
-      setDraftProvisionIntervals(draft.countryId, base, intervals);
+      setDraftProvisionIntervals(
+        draft.countryId,
+        base,
+        intervals,
+        undefined,
+        undefined,
+        editor.list
+      );
     }
   };
   const addInterval = (memberPath: string, interval: ValueInterval) => {
@@ -288,6 +297,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       param: parameters[memberPath],
       parameters,
       lastYear,
+      list: editor.list,
     });
   };
   const growthMenu = growthOptions(
@@ -335,7 +345,14 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         }
         const value = valueAt(member.path, fromYear);
         if (sameParameterValue(value, baselineAt(member.path, fromYear))) {
-          setDraftProvisionIntervals(draft.countryId, provision, []);
+          setDraftProvisionIntervals(
+            draft.countryId,
+            provision,
+            [],
+            undefined,
+            undefined,
+            editor.list
+          );
         } else {
           setOneValue(member.path, value, 'fixed', timing, roundingChoice);
         }

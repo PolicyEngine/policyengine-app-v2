@@ -16,6 +16,11 @@ import {
   US_SUBSTITUTION_ELASTICITY,
 } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
+  jsonResponse,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import {
   OTHER_SAVED_DYNAMIC_ROW_ID,
   SAVED_DYNAMIC_ROW_ID,
   savedDynamic,
@@ -82,6 +87,8 @@ describe('AssumptionsPanel', () => {
     mockModelAssumptions.failed = false;
     localStorage.clear();
     clearDraftReform();
+    // The model catalog, and the policy search the shared table reads beside the assumptions.
+    stubPublicApiFetch({ '/v2/parameters/search-file': () => jsonResponse(US_SEARCH_FILE) });
     await seedV2ModelCatalog();
     mockFindMine.mockResolvedValue([SHORT_RUN, UNNAMED_SAVED_DYNAMIC]);
     startDraftReform('us', 'manual');
@@ -89,6 +96,7 @@ describe('AssumptionsPanel', () => {
 
   afterEach(() => {
     store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
   });
 
   test('given saved assumptions then Load saved lists them by name', async () => {

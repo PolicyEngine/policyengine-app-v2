@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
@@ -350,7 +350,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     });
   });
 
-  test('given values saved from the side sheet in an earlier year then after a change of year Save and run uses that saved dynamic as it is', async () => {
+  test('given model assumptions saved with Save in an earlier year then after a change of year Save and run uses them as they are', async () => {
     // Given: "Short-run" saved in a 2025 draft holds -0.1 from 2025 on.
     const user = userEvent.setup();
     const shortRunFrom2025 = savedDynamic({
@@ -367,18 +367,21 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
       mockFindMineDynamics.mockResolvedValue([shortRunFrom2025]);
       return shortRunFrom2025;
     });
+    // A draft whose reform changes nothing yet, so Save saves the assumptions alone.
+    clearDraftReform();
+    startDraftReform('us', 'manual');
     setDraftYear(2025);
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    setDraftSavedDynamic({ label: 'Short-run' });
     renderRunBar();
-    await user.click(screen.getByRole('button', { name: /Model assumptions/ }));
-    const sheet = await screen.findByRole('dialog', { name: 'Model assumptions' });
-    await user.type(within(sheet).getByRole('textbox', { name: 'Dynamic name' }), 'Short-run');
-    await user.click(within(sheet).getByRole('button', { name: 'Save dynamic' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new'));
-    await user.keyboard('{Escape}');
 
     // When
-    act(() => setDraftYear(2026));
+    act(() => {
+      addDraftProvision('us', EXEMPTION_CHANGE);
+      setDraftYear(2026);
+    });
     await user.click(await screen.findByRole('button', { name: /run 2026 report/i }));
 
     // Then

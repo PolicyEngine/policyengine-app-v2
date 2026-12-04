@@ -10,6 +10,7 @@ import {
   startDraftReform,
 } from '@/libs/draftReform';
 import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
+import { clearProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -97,6 +98,8 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
   beforeEach(async () => {
     localStorage.clear();
     clearDraftReform();
+    // A pick in an earlier test asks the table to open its row: not here.
+    clearProvisionFocus();
     stubCatalog();
     await seedV2ModelCatalog();
     startDraftReform('us', 'manual');

@@ -80,8 +80,8 @@ export function dynamicValues(
 
 /**
  * Whether a saved dynamic holds exactly these values (as `dynamicValues`
- * gives them): a run then names its dynamic, and its side sheet has no
- * changes to save. One whose values could not be read never does.
+ * gives them): a run then names its dynamic, and Save has no changes to
+ * save to it. One whose values could not be read never does.
  */
 export function holdsDynamicValues(
   savedDynamic: SavedDynamic,

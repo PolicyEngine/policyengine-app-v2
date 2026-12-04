@@ -52,19 +52,20 @@ export interface DynamicSaveRequest {
 /**
  * Saves dynamic-parameter values as a saved dynamic. A run saves them
  * before it runs, as "Save and run" saves its reform, so the report names
- * a dynamic the user can find again; the side sheet's save buttons save
- * them on their own:
+ * a dynamic the user can find again; Build's Save saves them too:
  *
  * - With the saved dynamic the values came from (`savedDynamic.id`), that
  *   saved dynamic, changed if its values or name differ (or saved anew if
- *   it is no longer in this store). This is the side sheet's "Save changes".
+ *   it is no longer in this store). Build's Save does this for model
+ *   assumptions loaded from saved ones.
  * - Otherwise a saved dynamic with the same values, used as it is.
  * - Otherwise a new saved dynamic, under the name typed or none.
  *
- * With `asNew`, always a new saved dynamic: the side sheet's "Save
- * dynamic" and "Save as new dynamic". Values equal to current law are
- * left out, so with none that differ there is nothing to save and it
- * answers null: a run names no dynamic. Any failure is a DynamicSaveError.
+ * With `asNew`, always a new saved dynamic: Build's Save for model
+ * assumptions not loaded from saved ones, as for a reform. Values equal to
+ * current law are left out, so with none that differ there is nothing to
+ * save and it answers null: a run names no dynamic. Any failure is a
+ * DynamicSaveError.
  */
 export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<DynamicSave | null> {
   const store = useSavedDynamicStore();
