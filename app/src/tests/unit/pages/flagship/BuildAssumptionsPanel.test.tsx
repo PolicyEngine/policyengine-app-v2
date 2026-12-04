@@ -309,6 +309,28 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
+  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default assumption", async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('region', { name: 'Model assumptions' });
+    await user.click(
+      await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // When
+    await user.click(
+      await within(panel).findByRole('button', { name: 'Show assumptions over time' })
+    );
+
+    // Then
+    const legend = within(panel).getByLabelText('Legend');
+    expect(within(legend).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(legend).queryByText('Current law')).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/historic values/i)).not.toBeInTheDocument();
+  });
+
   test("given a parameter picked before the report then the report's request puts the cursor in the panel's search, not in that parameter's value", async () => {
     // Given: the pick, made in Build before the report ran, still asks the reform table to open its row.
     focusProvision(STANDARD_DEDUCTION_SINGLE);
