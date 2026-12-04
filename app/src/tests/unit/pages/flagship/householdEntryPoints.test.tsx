@@ -6,11 +6,15 @@ import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import * as householdEntryPoints from '@/pages/flagship/householdEntryPoints';
 
 /**
- * v3's standalone household report and saved households work only on
- * API v1's v2 routes, so until v3 moves to them nothing a user can
- * reach leads there. These checks keep it so: the change that moves v3
- * changes them on purpose. (A report whose simulations are households
- * still shows "This report cannot open here": see ReportLoadStates.test.tsx.)
+ * App v3's standalone household report and saved households work only on
+ * API v2, so until app v3 moves to it nothing a user can reach leads there.
+ * These checks keep it so: the change that moves app v3 changes them on
+ * purpose. One way in is there already: API v2's report link page, itself
+ * shown only once app v3 is on API v2, opens a household report's link on
+ * the saved household report page, so that page and the net income result
+ * it shows are not on the list below. (On API v1, a report whose
+ * simulations are households still shows "This report cannot open here":
+ * see ReportLoadStates.test.tsx.)
  */
 
 /** app/src, whether the tests run from the app's directory or the repository's. */
@@ -30,10 +34,10 @@ const UNROUTED_MODULES = [
   '@/pages/flagship/HouseholdReport.page',
   '@/pages/flagship/SavedHouseholds.page',
   '@/components/flagship/household/SaveHouseholdForm',
+  '@/components/flagship/household/SaveHouseholdReportForm',
   '@/components/flagship/household/SavedHouseholdPicker',
   '@/components/flagship/household/SavedHouseholdsList',
   '@/components/flagship/household/savedHouseholdDisplay',
-  '@/components/flagship/household/HouseholdNetIncomeResult',
   '@/hooks/useSavedHouseholds',
   '@/api/savedHouseholdStore',
 ];
@@ -116,11 +120,12 @@ describe('household entry points before v3 moves to the v2 routes', () => {
     expect(importsAHouseholdModule(routedPage, source)).toBe(true);
   });
 
-  test('given the entry points then the report, the saved households page, the picker and the save form are gathered there', () => {
+  test('given the entry points then the report, the saved household report, the saved households page, the picker and the save form are gathered there', () => {
     expect(Object.keys(householdEntryPoints).sort()).toEqual([
       'HouseholdReportPage',
       'SaveHouseholdForm',
       'SavedHouseholdPicker',
+      'SavedHouseholdReportPage',
       'SavedHouseholdsPage',
     ]);
   });
