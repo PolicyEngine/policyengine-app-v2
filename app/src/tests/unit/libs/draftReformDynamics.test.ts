@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
+import { FOREVER } from '@/constants';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -11,6 +12,8 @@ import {
   separateDraftDynamics,
   separateDynamics,
   setDraftDynamicValue,
+  setDraftSavedDynamic,
+  setDraftYear,
   startDraftReform,
 } from '@/libs/draftReform';
 import {
@@ -19,6 +22,7 @@ import {
   isTestDynamicParameter,
   SINGLE_DEDUCTION_PROVISION,
   storedDraft,
+  SUBSTITUTION_ELASTICITY_PROVISION,
   UK_DRAFT_SET_ASIDE_KEY,
   UK_INCOME_ELASTICITY_PROVISION,
   UK_PERSONAL_ALLOWANCE_PROVISION,
@@ -56,6 +60,20 @@ describe('loadProvisionsIntoDraft with dynamic parameters', () => {
     const draft = getDraftReform();
     expect(draft?.provisions).toEqual([SINGLE_DEDUCTION_PROVISION]);
     expect(draft?.dynamics).toEqual([INCOME_ELASTICITY_PROVISION]);
+  });
+
+  test('given the saved dynamic the dynamics came from then the draft records it with them', () => {
+    // When
+    loadProvisionsIntoDraft('us', [SINGLE_DEDUCTION_PROVISION], {
+      dynamics: [INCOME_ELASTICITY_PROVISION],
+      savedDynamic: { id: 'dy-short-run', label: 'Short-run elasticities' },
+    });
+
+    // Then
+    expect(getDraftReform()?.savedDynamic).toEqual({
+      id: 'dy-short-run',
+      label: 'Short-run elasticities',
+    });
   });
 
   test('given dynamics passed apart from the provisions then the draft keeps them', () => {
@@ -203,5 +221,88 @@ describe('the draft dynamics', () => {
     expect(reform.parameters.map((parameter) => parameter.name)).toEqual([
       SINGLE_DEDUCTION_PROVISION.path,
     ]);
+  });
+});
+
+describe("the draft's saved dynamic", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+  });
+
+  test('given a name typed for the dynamics then the draft keeps it, and its dynamics', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    setDraftDynamicValue(INCOME_ELASTICITY_PROVISION, -0.1);
+
+    // When
+    setDraftSavedDynamic({ label: 'Short-run elasticities' });
+
+    // Then
+    const draft = getDraftReform();
+    expect(draft?.savedDynamic).toEqual({ label: 'Short-run elasticities' });
+    expect(draft?.dynamics).toEqual([{ ...INCOME_ELASTICITY_PROVISION, value: -0.1 }]);
+  });
+
+  test('given a saved dynamic chosen then its values replace the dynamics and the draft records it', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    setDraftDynamicValue(INCOME_ELASTICITY_PROVISION, -0.1);
+
+    // When
+    setDraftSavedDynamic({ id: 'dy-long-run', label: 'Long-run elasticities' }, [
+      SUBSTITUTION_ELASTICITY_PROVISION,
+    ]);
+
+    // Then
+    const draft = getDraftReform();
+    expect(draft?.dynamics).toEqual([SUBSTITUTION_ELASTICITY_PROVISION]);
+    expect(draft?.savedDynamic).toEqual({ id: 'dy-long-run', label: 'Long-run elasticities' });
+  });
+
+  test("given a dynamic with its own dates then a change of the draft's year shows its value in that year", () => {
+    // Given: a saved dynamic's value from 2026 on, chosen in a 2026 draft.
+    startDraftReform('us', 'manual');
+    setDraftSavedDynamic({ id: 'dy-short-run', label: 'Short-run elasticities' }, [
+      {
+        ...INCOME_ELASTICITY_PROVISION,
+        value: -0.1,
+        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: -0.1 }],
+      },
+    ]);
+
+    // When
+    setDraftYear(2025);
+
+    // Then: in 2025 the parameter is at current law, which the run uses.
+    expect(getDraftReform()?.dynamics?.[0]).toEqual(
+      expect.objectContaining({ value: INCOME_ELASTICITY_PROVISION.baselineValue })
+    );
+  });
+
+  test('given a saved dynamic chosen and then a value changed then the draft still names it, to save the change to', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    setDraftSavedDynamic({ id: 'dy-long-run', label: 'Long-run elasticities' }, [
+      SUBSTITUTION_ELASTICITY_PROVISION,
+    ]);
+
+    // When
+    setDraftDynamicValue(SUBSTITUTION_ELASTICITY_PROVISION, 0.4);
+
+    // Then
+    expect(getDraftReform()?.savedDynamic?.id).toBe('dy-long-run');
+  });
+
+  test('given a draft with only a name for its dynamics then removing its last provision keeps the draft', () => {
+    // Given
+    addDraftProvision('us', SINGLE_DEDUCTION_PROVISION);
+    setDraftSavedDynamic({ label: 'Short-run elasticities' });
+
+    // When
+    removeDraftProvision(SINGLE_DEDUCTION_PROVISION.path);
+
+    // Then
+    expect(getDraftReform()?.savedDynamic).toEqual({ label: 'Short-run elasticities' });
   });
 });

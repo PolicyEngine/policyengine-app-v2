@@ -16,10 +16,13 @@ import { createReport } from '@/api/report';
 import { createSimulation } from '@/api/simulation';
 import { fetchSocietyWideCalculation } from '@/api/societyWideCalculation';
 import { isAccountId, isLegacyId } from '@/api/v2Associations';
+import { createV2DynamicItem } from '@/api/v2Dynamics';
 import { submitV2BudgetWindowReport, submitV2EconomyReport } from '@/api/v2Reports';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import { dynamicValues } from '@/libs/flagship/dynamicMatch';
+import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
@@ -225,6 +228,11 @@ export interface V2ReportRunContext {
     names: readonly string[]
   ) => Promise<Record<string, string>>;
   /**
+   * The dynamic-parameter category of the catalog version, loaded if it has
+   * not been: a run makes its dynamic from it.
+   */
+  loadDynamicParameters?: () => Promise<DynamicParameterCatalog>;
+  /**
    * The client the run's API v2 requests go through: by default the app's
    * route on this page's origin. A script outside the browser, where there
    * is no page to resolve the route's path against, names the route's full
@@ -270,12 +278,20 @@ export interface RunFlagshipReportArgs {
   /** What the reform is compared with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
-   * The dynamic parameters set for the run (from the model-assumptions
+   * The dynamic parameters set for the run (from the "Model assumptions"
    * control), kept apart from the reform's changes, which never hold them.
-   * Not sent yet: API v2 takes them as a dynamic the report names, which
-   * the run does not create yet.
+   * Both sides of the report run with them as one API v2 dynamic
+   * (`/v2/dynamics`), holding only the values that differ from current
+   * law; with none that differ, the report names no dynamic. Only API v2
+   * has dynamics, so a run on the API v1 routes refuses them.
    */
   dynamics?: RunReportProvision[];
+  /**
+   * The API v2 dynamic the caller's save of `dynamics` made (or the saved
+   * dynamic it chose): a run on API v2 names it rather than send another
+   * `POST /v2/dynamics`. Without it, the run makes the dynamic itself.
+   */
+  dynamicId?: string | null;
   /**
    * With accounts (US/UK): the report store for this session's user, the
    * account or this browser's unauthenticated user. The run then writes
@@ -494,6 +510,8 @@ export async function runFlagshipReport({
   region,
   windowYears,
   baseline: requestedBaseline,
+  dynamics,
+  dynamicId,
   accountReportStore,
   parameters,
   routes = V3_API_ROUTES,
@@ -518,6 +536,8 @@ export async function runFlagshipReport({
         region,
         windowYears,
         baseline: requestedBaseline,
+        dynamics,
+        dynamicId,
         accountReportStore,
         parameters,
         savedReportId,
@@ -526,6 +546,9 @@ export async function runFlagshipReport({
       },
       v2
     );
+  }
+  if (dynamicId || dynamics?.length) {
+    throw new Error('API v1 has no dynamics, so this report cannot run with one.');
   }
 
   // Compared with current law, unless a saved reform is chosen instead.
@@ -650,6 +673,45 @@ export function provisionParameters(
 }
 
 /**
+ * The API v2 dynamic a run on the v2 routes makes from its dynamics, for
+ * both sides of its report to name: only the values that differ from the
+ * dynamic-parameter category's current law, so with none that differ it
+ * makes none (API v2 refuses an empty dynamic) and answers null.
+ */
+async function makeV2RunDynamic(
+  countryId: CountryId,
+  year: number,
+  dynamics: RunReportProvision[],
+  catalog: V2CatalogReference,
+  context: V2ReportRunContext
+): Promise<string | null> {
+  if (dynamics.length === 0) {
+    return null;
+  }
+  if (!context.loadDynamicParameters) {
+    throw new V2CatalogUnavailableError('dynamic');
+  }
+  const dynamicParameters = await context.loadDynamicParameters();
+  const values = dynamicValues(
+    dynamics,
+    (path) => dynamicParameters.parameters[path]?.values,
+    year
+  );
+  if (values.length === 0) {
+    return null;
+  }
+  const dynamic = await createV2DynamicItem(
+    countryId,
+    values,
+    catalog,
+    dynamicParameters.parameterIds,
+    dynamicParameters.parameters,
+    context.client
+  );
+  return dynamic.id;
+}
+
+/**
  * What a run on the v2 routes compares with, when not current law: a
  * saved reform's (or a report's) v2 policy, or parameters to make one
  * from. A baseline known only by its v1 policy (a report from before the
@@ -703,6 +765,8 @@ async function runV2FlagshipReport(
     region,
     windowYears,
     baseline: requestedBaseline,
+    dynamics,
+    dynamicId: savedDynamicId,
     accountReportStore,
     parameters,
     savedReportId,
@@ -732,12 +796,14 @@ async function runV2FlagshipReport(
     madePolicies.push(policy);
     return policy.id;
   };
-  // A saved reform's own policy (and a compared reform's) is used as it is.
-  const [reformPolicyId, baselinePolicyId] = await Promise.all([
+  // A saved reform's own policy (and a compared reform's) is used as it is,
+  // as is the dynamic a save of the run's dynamics made.
+  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
     reformV2PolicyId && isAccountId(reformV2PolicyId)
       ? reformV2PolicyId
       : makePolicy(provisionParameters(provisions)),
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
+    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
   ]);
 
   const compared = {
@@ -745,6 +811,7 @@ async function runV2FlagshipReport(
     regionCode: catalogRegionCode(region, countryId, context.regions),
     baselinePolicyId,
     reformPolicyId,
+    dynamicId,
   };
   const budgetWindow =
     windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;

@@ -21,6 +21,14 @@ export const INCOME_ELASTICITY_PROVISION: DraftProvision = {
   value: -0.05,
 };
 
+export const SUBSTITUTION_ELASTICITY_PROVISION: DraftProvision = {
+  path: 'gov.simulation.labor_supply_responses.elasticities.substitution',
+  breadcrumb: 'Simulation → Labor supply responses → Elasticities → Substitution elasticity',
+  unit: '/1',
+  baselineValue: 0,
+  value: 0.25,
+};
+
 export const UK_PERSONAL_ALLOWANCE_PROVISION: DraftProvision = {
   path: 'gov.hmrc.income_tax.allowances.personal_allowance.amount',
   breadcrumb: 'HMRC → Income tax → Personal allowance',
