@@ -10,6 +10,8 @@ interface PastValuesChartProps {
   /** Absent while the reform leaves this value at current law. */
   reformValues?: ValueIntervalCollection;
   reformLabel: string;
+  /** What the values before any change are called: current law, or a model's default assumption. */
+  baselineLabel?: string;
 }
 
 /** A legend key: the line as the chart draws it. */
@@ -44,6 +46,7 @@ export default function PastValuesChart({
   baseValues,
   reformValues,
   reformLabel,
+  baselineLabel = 'Current law',
 }: PastValuesChartProps) {
   return (
     <div
@@ -69,7 +72,7 @@ export default function PastValuesChart({
         }}
       >
         <LegendItem
-          label="Current law"
+          label={baselineLabel}
           color={reformValues ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE}
           dashed={false}
         />
@@ -83,6 +86,7 @@ export default function PastValuesChart({
           reformValuesCollection={reformValues}
           policyLabel={reformLabel}
           policyId={null}
+          baselineLabel={baselineLabel}
         />
       </div>
     </div>

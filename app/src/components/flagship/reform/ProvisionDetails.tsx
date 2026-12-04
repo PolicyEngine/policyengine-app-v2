@@ -101,6 +101,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   // The reform's changes, or the run's model assumptions: the editor around the row says which.
   const editor = useDraftListEditor();
   const assumption = editor.noun === 'assumption';
+  // An assumption's past and planned values read as assumptions over time.
+  const historyName = assumption ? 'assumptions over time' : 'historic values';
   const { parameters } = editor;
   const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
@@ -699,7 +701,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       {/* 2. How it has moved */}
       {focusedParam && (
         <section
-          aria-label="Historic values"
+          aria-label={historyName.charAt(0).toUpperCase() + historyName.slice(1)}
           style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
         >
           <div>
@@ -711,7 +713,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               style={{ marginLeft: `-${spacing.sm}` }}
             >
               <IconChartLine />
-              {historyOpen ? 'Hide' : 'Show'} historic values
+              {historyOpen ? 'Hide' : 'Show'} {historyName}
               <IconChevronDown
                 style={{
                   transform: historyOpen ? 'rotate(180deg)' : undefined,
@@ -724,7 +726,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             // Every member's history is a click away, not only the one in focus.
             <div
               role="group"
-              aria-label="Historic values of"
+              aria-label={assumption ? 'Assumptions over time for' : 'Historic values of'}
               style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}
             >
               {members.map((member) => {
@@ -767,6 +769,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                   ? draft.savedDynamic?.label || 'Your assumption'
                   : draft.label || 'Your reform'
               }
+              baselineLabel={assumption ? 'Default assumption' : undefined}
             />
           )}
         </section>
