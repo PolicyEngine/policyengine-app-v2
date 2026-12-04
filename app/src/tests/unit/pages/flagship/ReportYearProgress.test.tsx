@@ -20,15 +20,6 @@ const WINDOW_META: FlagshipReportMeta = {
   title: 'Larger refundable CTC',
   sourceNote: 'Hand-built',
   createdAt: '2026-10-13T00:00:00Z',
-  provisions: [
-    {
-      path: 'gov.irs.credits.ctc.refundable.individual_max',
-      breadcrumb: 'IRS → Credits → CTC → Refundable maximum',
-      unit: 'currency-USD',
-      baselineValue: 1700,
-      value: 2000,
-    },
-  ],
   budgetWindow: { startYear: 2026, windowSize: 3 },
 };
 

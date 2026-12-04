@@ -850,6 +850,13 @@ export interface ParameterSearchIndex {
   stateNameTexts: string[];
   /** A breakdown by state's parent path → how many jurisdictions it has. */
   stateBreakdownSizes: Map<string, number>;
+  /**
+   * Whether the paths `isRankedLowerInSearch` matches rank below the rest
+   * (see LOWER_RANKED_SEARCH_OFFSET): true for policy search; false for a
+   * search over model assumptions alone, where it would rank some
+   * assumptions below others only for the folder they sit in.
+   */
+  ranksPathsLower: boolean;
 }
 
 /**
@@ -897,7 +904,8 @@ export function createParameterSearchIndex(
   entries: ParameterSearchEntry[],
   clusters: string[][] = [],
   aliases = new Map<string, string>(),
-  stateNames = new Map<string, string>()
+  stateNames = new Map<string, string>(),
+  { ranksPathsLower = true }: { ranksPathsLower?: boolean } = {}
 ): ParameterSearchIndex {
   for (const entry of entries) {
     const spelledOut = acronymExpansions(labelWithSchedule(entry), aliases);
@@ -958,6 +966,7 @@ export function createParameterSearchIndex(
     aliases,
     stateNames: new Map([...stateNames].sort(([a], [b]) => b.length - a.length)),
     stateCodes: new Set(listStateCodes(entries)),
+    ranksPathsLower,
   };
 }
 
@@ -968,16 +977,20 @@ const RERANK_FUSE_OPTIONS: IFuseOptions<ParameterSearchEntry> = {
   threshold: 1,
 };
 
-/** A fuzzy score (lower is better) adjusted by the path and jurisdiction priors. */
+/**
+ * A fuzzy score (lower is better) adjusted by the path and jurisdiction
+ * priors, and, when `ranksPathsLower`, by the lower-ranking offset.
+ */
 function adjustedScore(
   score: number | undefined,
   entry: ParameterSearchEntry,
-  namedStates: Set<string>
+  namedStates: Set<string>,
+  ranksPathsLower: boolean
 ): number {
   const jurisdiction = inQueryJurisdiction(entry, namedStates) ? 1 : OUT_OF_JURISDICTION_FACTOR;
   return (
     (score ?? 0.5) * priorFactor(entry.path) * searchPriorityOf(entry.path) * jurisdiction +
-    priorOffset(entry.path)
+    (ranksPathsLower ? priorOffset(entry.path) : 0)
   );
 }
 
@@ -1031,6 +1044,7 @@ function rankWithPriors(
   query: string,
   limit: number,
   namedStates: Set<string>,
+  ranksPathsLower: boolean,
   shortfall?: Map<ParameterSearchEntry, number>
 ): ParameterSearchEntry[] {
   const exact = plainWords(query);
@@ -1040,7 +1054,7 @@ function rankWithPriors(
     .map((result) => ({
       entry: result.item,
       adjusted:
-        adjustedScore(result.score, result.item, namedStates) +
+        adjustedScore(result.score, result.item, namedStates, ranksPathsLower) +
         COVERAGE_SHORTFALL_WEIGHT * (shortfall?.get(result.item) ?? 0) -
         labelBonus(result.item, exact, queryWords),
     }))
@@ -1260,7 +1274,7 @@ export function searchParameters(
     const candidates = buckets.flat().slice(0, RERANK_CANDIDATE_CAP);
     const ranked =
       candidates.length > 1
-        ? rankWithPriors(candidates, trimmed, limit, namedStates, shortfall)
+        ? rankWithPriors(candidates, trimmed, limit, namedStates, index.ranksPathsLower, shortfall)
         : candidates;
     if (ranked.length >= limit || otherStates.length === 0) {
       return ranked;
@@ -1269,7 +1283,14 @@ export function searchParameters(
     return [
       ...ranked,
       ...(rest.length > 1
-        ? rankWithPriors(rest, trimmed, limit - ranked.length, namedStates, shortfall)
+        ? rankWithPriors(
+            rest,
+            trimmed,
+            limit - ranked.length,
+            namedStates,
+            index.ranksPathsLower,
+            shortfall
+          )
         : rest),
     ].slice(0, limit);
   }
@@ -1318,7 +1339,7 @@ function fuzzyMatches(
     .search(canonicalQuery, { limit: limit * 10 })
     .map((result) => ({
       entry: result.item,
-      adjusted: adjustedScore(result.score, result.item, namedStates),
+      adjusted: adjustedScore(result.score, result.item, namedStates, index.ranksPathsLower),
     }))
     .sort((a, b) => a.adjusted - b.adjusted)
     .map((ranked) => ranked.entry);

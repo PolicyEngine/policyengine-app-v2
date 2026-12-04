@@ -12,6 +12,7 @@ import {
   useFlagshipReportStore,
   useResolveV2ParameterIds,
 } from '@/hooks/useFlagshipStores';
+import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import { markDraftRun } from '@/libs/draftReform';
 import {
   flagshipReportQueryKeys,
@@ -24,7 +25,7 @@ import {
 import { windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { v2PolicyKey } from '@/libs/queryKeys';
-import { selectV2Catalog } from '@/reducers/metadataReducer';
+import { selectV2Catalog, selectV2CatalogVersion } from '@/reducers/metadataReducer';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -120,8 +121,10 @@ export function useRunFlagshipReport() {
       region,
       windowYears,
       baseline,
+      dynamicId,
       savedReportId,
       currentLink,
+      dynamics,
     }: {
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
@@ -139,10 +142,20 @@ export function useRunFlagshipReport() {
       windowYears?: number;
       /** A saved reform to compare with; current law when unset. */
       baseline?: RunReportBaseline;
+      /**
+       * The API v2 dynamic the caller's save of `dynamics` made, or the
+       * saved dynamic it chose: the run names it rather than make another.
+       */
+      dynamicId?: string | null;
       /** A saved report to move onto this run, instead of saving a new one. */
       savedReportId?: string;
       /** The report link the page shows: a run that answers it stays on the page. */
       currentLink?: string;
+      /**
+       * The dynamic parameters set for the run, kept apart from the reform's
+       * changes; both sides run with them as one API v2 dynamic.
+       */
+      dynamics?: RunReportProvision[];
     } = {}
   ): Promise<string | null> => {
     if (isRunning) {
@@ -174,6 +187,8 @@ export function useRunFlagshipReport() {
         region,
         windowYears: runWindowYears,
         baseline,
+        dynamics,
+        dynamicId,
         // With accounts, the run's record goes through the API (the account,
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
@@ -183,6 +198,13 @@ export function useRunFlagshipReport() {
           catalog: selectV2Catalog(reduxStore.getState()),
           regions,
           resolveParameterIds,
+          // Loaded only when the run makes a dynamic, at the version it runs on.
+          loadDynamicParameters: () =>
+            fetchModelAssumptionCatalog(
+              queryClient,
+              countryId,
+              selectV2CatalogVersion(reduxStore.getState())
+            ),
         },
         onRecordsCreated: (records) => {
           created.records = records;

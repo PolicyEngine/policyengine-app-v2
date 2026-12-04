@@ -4,13 +4,17 @@ import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { reformMissingParameters } from '@/libs/flagship/missingParameters';
 import {
   baselineWithout,
   parametersWithout,
   provisionsWithout,
 } from '@/libs/flagship/missingParameterTransfer';
+import { splitDynamicParameters } from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -98,6 +102,11 @@ export function useSavedReportTransfer() {
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const currentLawPolicyId =
     Number(useSelector((state: RootState) => state.metadata.currentLawId)) || undefined;
+  // On the API v2 routes a report run before dynamics had their own
+  // control can set dynamic parameters in its reform policy: the new run
+  // passes them apart from the policy, as Re-run does. (On v1 the category
+  // is empty and always ready.)
+  const modelAssumptions = useV3ModelAssumptions();
 
   return useMutation<string, TransferError, SavedReportTransfer>({
     mutationFn: async ({
@@ -112,6 +121,12 @@ export function useSavedReportTransfer() {
       const readPolicy = (policyCountryId: string, policyId: string) =>
         readV1Policy(queryClient, policyCountryId, policyId);
       try {
+        // Until the category loads, which of the policy's parameters are
+        // dynamic is unknown: running them all as policy would fail. A
+        // category that failed to load separates nothing, as for other runs.
+        if (modelAssumptions.status === 'loading') {
+          throw new TransferError(REPORT_TRANSFER_FAILED);
+        }
         // The saved reform it is compared with, which names the comparison;
         // a lookup that fails leaves the comparison as its record has it.
         const comparisonReform = report.baselineReformId
@@ -138,7 +153,33 @@ export function useSavedReportTransfer() {
             )),
           ]),
         ];
-        const provisions = provisionsWithout(report.provisions, removed);
+        // The changes the report ran: its reform policy's, as no saved
+        // report keeps a copy of them, described in the year it ran.
+        const reformParameters = await savedReportReformParameters(
+          queryClient,
+          countryId,
+          report,
+          parameters
+        );
+        const { policy: policyParameters, dynamics: dynamicParameters } = splitDynamicParameters(
+          modelAssumptions.catalog,
+          reformParameters
+        );
+        const provisions = provisionsWithout(
+          provisionsFromPolicy(
+            { parameters: policyParameters },
+            parameters,
+            String(year),
+            countryId
+          ),
+          removed
+        );
+        const dynamics = dynamicsFromPolicy(
+          dynamicParameters,
+          modelAssumptions.catalog,
+          String(year),
+          countryId
+        );
         if (provisions.length === 0) {
           throw new TransferError(REPORT_CHANGES_NOTHING);
         }
@@ -158,6 +199,7 @@ export function useSavedReportTransfer() {
           baseline: transferredBaseline,
           savedReportId: report.id,
           currentLink,
+          ...(dynamics.length > 0 && { dynamics }),
         });
       } catch (error) {
         throw error instanceof TransferError ? error : new TransferError(REPORT_TRANSFER_FAILED);

@@ -12,12 +12,25 @@ import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import type { CountryId } from '@/libs/countries';
 import { flagshipReportQueryKeys, type RunReportProvision } from '@/libs/flagship/runReport';
 import { v2PolicyKey } from '@/libs/queryKeys';
+import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+  US_INCOME_ELASTICITY_ID,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  jsonResponse,
+  requestsTo,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   seedDeductionMetadata,
   seedModelYears,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { UK_PERSONAL_ALLOWANCE_PROVISION } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import {
   EARLIER_REPORT_ID,
   EARLIER_REPORTS,
@@ -27,6 +40,7 @@ import {
   RUN_REFORM_ID,
   RUN_TITLE,
 } from '@/tests/fixtures/hooks/useRunFlagshipReportMocks';
+import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   AuthTestProvider,
   makeAuthValue,
@@ -185,6 +199,74 @@ describe('useRunFlagshipReport', () => {
 
       // Then
       expect(runArguments().reformV2PolicyId).toBe(SAVED_REFORM_V2_POLICY_ID);
+    });
+
+    test('given dynamics then the run is handed them apart from the reform', async () => {
+      // Given
+      const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
+
+      // When
+      await act(() =>
+        result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS, RUN_REFORM_ID, 2026, {
+          dynamics: [US_INCOME_ELASTICITY_SET],
+        })
+      );
+
+      // Then
+      expect(runArguments().provisions).toEqual(RUN_PROVISIONS);
+      expect(runArguments().dynamics).toEqual([US_INCOME_ELASTICITY_SET]);
+    });
+
+    test('given a dynamic from a save then the run is handed it with the dynamics', async () => {
+      // Given
+      const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
+
+      // When
+      await act(() =>
+        result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS, RUN_REFORM_ID, 2026, {
+          dynamics: [US_INCOME_ELASTICITY_SET],
+          dynamicId: 'e1000000-0000-4000-8000-000000000001',
+        })
+      );
+
+      // Then
+      expect(runArguments().dynamicId).toBe('e1000000-0000-4000-8000-000000000001');
+      expect(runArguments().dynamics).toEqual([US_INCOME_ELASTICITY_SET]);
+    });
+
+    test('given a run then it can load the dynamic-parameter category, once per catalog version, to make its dynamic', async () => {
+      // Given
+      const fetchStub = stubPublicApiFetch({
+        '/v2/model-catalog/dynamic-parameters': () =>
+          jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+      });
+      try {
+        const { result } = renderRunWithAuth(makeAuthValue({ status: 'disabled' }));
+        await act(() =>
+          result.current.run(RUN_TITLE, 'Hand-built draft', RUN_PROVISIONS, RUN_REFORM_ID, 2026, {
+            dynamics: [US_INCOME_ELASTICITY_SET],
+          })
+        );
+        // The catalog version is read when the run asks, as the run's own catalog is.
+        await seedV2ModelCatalog();
+
+        // When
+        const loadDynamicParameters = runArguments().v2?.loadDynamicParameters;
+        expect(loadDynamicParameters).toBeTypeOf('function');
+        const first = await loadDynamicParameters();
+        const second = await loadDynamicParameters();
+
+        // Then
+        expect(first.parameterIds[US_INCOME_ELASTICITY]).toBe(US_INCOME_ELASTICITY_ID);
+        expect(first.parameters[US_INCOME_ELASTICITY]?.label).toBe(
+          'Income elasticity of labor supply'
+        );
+        expect(second.parameterIds).toEqual(first.parameterIds);
+        expect(requestsTo(fetchStub, '/v2/model-catalog/dynamic-parameters')).toHaveLength(1);
+      } finally {
+        store.dispatch(clearMetadata());
+        vi.unstubAllGlobals();
+      }
     });
 
     test('given no saved reform’s policies then the run is given none to reuse', async () => {

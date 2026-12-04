@@ -5,6 +5,7 @@ import { fetchHouseholdCalculation } from '@/api/householdCalculation';
 import { fetchHouseholdVariation } from '@/api/householdVariation';
 import { fetchMetadata } from '@/api/metadata';
 import { createPolicy, fetchPolicyById } from '@/api/policy';
+import { fetchCatalogDynamicParameters } from '@/api/publicApi/catalogDynamicParameters';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
@@ -33,6 +34,7 @@ import {
 } from '@/api/v2AdminUsers';
 import { fetchAdminUserSavedItems } from '@/api/v2AdminUserSavedItems';
 import { AccountAssociationRoutes } from '@/api/v2Associations';
+import { createV2DynamicItem, fetchV2DynamicItem } from '@/api/v2Dynamics';
 import {
   acceptInvitation,
   createInvitation,
@@ -44,6 +46,11 @@ import { deleteMe, dismissTypeChange, exportMe, fetchMe, upgradeAccount } from '
 import { fetchNewestV2ReportRun } from '@/api/v2Reports';
 import { createV2UserClient } from '@/api/v2UserClient';
 import { matchAllowedOperation, PUBLIC_API_ROUTE_PREFIX } from '@/libs/publicApiRoute/allowList';
+import {
+  DYNAMIC_CATALOG,
+  DYNAMIC_PARAMETER_IDS,
+  INCOME_ELASTICITY_CHANGE,
+} from '@/tests/fixtures/api/savedDynamicMocks';
 import { FAMILY_HOUSEHOLD, userHouseholdItem } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { itemResponse } from '@/tests/fixtures/api/v2UserMocks';
 import type { Report } from '@/types/ingredients/Report';
@@ -180,6 +187,12 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     '/v2/model-catalog/parameters',
   ],
   [
+    "a catalog version's model assumptions",
+    () => fetchCatalogDynamicParameters('us', POLICYENGINE_VERSION),
+    'GET',
+    '/v2/model-catalog/dynamic-parameters',
+  ],
+  [
     'catalog variables',
     () => fetchCatalogVariables('us', POLICYENGINE_VERSION),
     'GET',
@@ -214,6 +227,19 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => fetchV2PolicyItem('us', SAVED_RECORD_ID),
     'GET',
     `/v2/policies/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a new dynamic',
+    () =>
+      createV2DynamicItem('us', [INCOME_ELASTICITY_CHANGE], DYNAMIC_CATALOG, DYNAMIC_PARAMETER_IDS),
+    'POST',
+    '/v2/dynamics',
+  ],
+  [
+    'a dynamic',
+    () => fetchV2DynamicItem('us', SAVED_RECORD_ID),
+    'GET',
+    `/v2/dynamics/${SAVED_RECORD_ID}`,
   ],
   ['the account', () => fetchMe(browserUserClient(), 'us'), 'GET', '/v2/me'],
   [
@@ -355,6 +381,31 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => savedRecords('user-policies').delete(SAVED_RECORD_ID),
     'DELETE',
     `/v2/user-policies/${SAVED_RECORD_ID}`,
+  ],
+  ['the saved dynamics', () => savedRecords('user-dynamics').list(), 'GET', '/v2/user-dynamics'],
+  [
+    'a new saved dynamic',
+    () => savedRecords('user-dynamics').create({ country_id: 'us' }),
+    'POST',
+    '/v2/user-dynamics',
+  ],
+  [
+    'a saved dynamic update',
+    () => savedRecords('user-dynamics').patch(SAVED_RECORD_ID, { name: 'Renamed' }),
+    'PATCH',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved dynamic',
+    () => savedRecords('user-dynamics').get(SAVED_RECORD_ID),
+    'GET',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved dynamic deletion',
+    () => savedRecords('user-dynamics').delete(SAVED_RECORD_ID),
+    'DELETE',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
   ],
   [
     'the first matching saved household',

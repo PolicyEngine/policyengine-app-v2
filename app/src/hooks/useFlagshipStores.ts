@@ -206,7 +206,7 @@ export function useReportRecordQuery(link: string | undefined, runId?: string | 
 
 /** A saved report as anyone holding its link reads it. */
 export interface SharedReport {
-  /** The owner's title, source note, provisions, budget window and validation. */
+  /** The owner's title, source note, budget window and validation; the changes are its policy's. */
   record: FlagshipReportRecord;
   /** The owner's saved reform the report was compared with; null for current law. */
   baselineReform: { name: string | null } | null;
@@ -235,6 +235,23 @@ export function cacheSharedReport(
     baselineReform: null,
   };
   queryClient.setQueryData(sharedReportKey(countryId, record.id), shared);
+}
+
+/**
+ * Puts a saved report's new current run where useSharedReport reads it,
+ * once the owner's update of it succeeded: its page, open now or cached,
+ * then shows that run. The earlier run's validation pin goes with it, as
+ * the update dropped it.
+ */
+export function setSharedReportRun(
+  queryClient: QueryClient,
+  countryId: string,
+  link: string,
+  reportRunId: string
+): void {
+  queryClient.setQueryData<SharedReport | null>(sharedReportKey(countryId, link), (shared) =>
+    shared ? { ...shared, record: { ...shared.record, reportRunId, validation: null } } : shared
+  );
 }
 
 /**

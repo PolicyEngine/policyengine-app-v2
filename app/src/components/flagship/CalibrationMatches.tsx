@@ -92,18 +92,26 @@ export function hasCalibrationDiagnostics(countryId: string | null | undefined):
  * `undefined` while loading (or while the country is unknown), `null`
  * when the map or dashboard is unavailable, or when the country has no
  * calibration diagnostics (neither the US nor the UK), so it never asks.
+ * An answer is returned only for the inputs it was found for: when they
+ * change, it is `undefined` until the new answer is in, never the last.
  */
 export function useCalibrationMatches(
   paths: string[],
   region: string | null | undefined,
   countryId: string | undefined
 ): CalibrationMatches | null | undefined {
-  const [matches, setMatches] = useState<CalibrationMatches | null | undefined>(undefined);
   const pathsKey = paths.join('\n');
   const geography = geographyForRegion(region, countryId);
+  const inputs = JSON.stringify([countryId ?? null, geography, pathsKey]);
+  const [answer, setAnswer] = useState<{
+    inputs: string;
+    matches: CalibrationMatches | null | undefined;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const setMatches = (matches: CalibrationMatches | null | undefined) =>
+      setAnswer({ inputs, matches });
     const resolvedPaths = pathsKey ? pathsKey.split('\n') : [];
     if (!countryId) {
       setMatches(undefined);
@@ -136,9 +144,9 @@ export function useCalibrationMatches(
     return () => {
       cancelled = true;
     };
-  }, [pathsKey, geography, countryId]);
+  }, [inputs, pathsKey, geography, countryId]);
 
-  return matches;
+  return answer?.inputs === inputs ? answer.matches : undefined;
 }
 
 /**

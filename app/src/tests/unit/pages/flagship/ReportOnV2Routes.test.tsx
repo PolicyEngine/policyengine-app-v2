@@ -19,7 +19,6 @@ import {
   V2_LEGACY_REPORT_NUMBER,
   V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
-  V2_REPORT_REGION,
   V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
@@ -32,12 +31,12 @@ import {
   v2RunningEconomyReport,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   budgetWindowPageRoutes,
-  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -108,6 +107,16 @@ const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherPara
 /** The path of a report's runs, as API v2 lists them. */
 const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 
+/**
+ * Opens the page's run history and waits for its list. By then the page has
+ * sent every request listing the report's runs: the history lists them only
+ * once the report has been read, after any look-up of the newest run.
+ */
+async function openRunHistory() {
+  await userEvent.click(await screen.findByRole('button', { name: 'Run history' }));
+  await screen.findByRole('list', { name: 'Run history' });
+}
+
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
 const runListEnvelope = (
   reportId: string,
@@ -161,6 +170,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()])),
     });
 
     // When
@@ -173,7 +184,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_REPORT_RUN_ID)
     );
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    // The one listing of its runs is the run history's: the link looked up no newest run
+    await openRunHistory();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(1);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -281,7 +294,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(2);
+    // Two look-ups of the newest run (refused, then tried again), and the run history's listing
+    await openRunHistory();
+    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(3);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
@@ -299,15 +314,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         reportRunId,
         title,
         sourceNote: null,
-        provisions: [
-          {
-            path: CTC_AMOUNT,
-            breadcrumb: 'Child Tax Credit → Base amount',
-            unit: 'currency-USD',
-            baselineValue: 2000,
-            value: 2500,
-          },
-        ],
         year: '2026',
       });
     await recordOf('First run', V2_REPORT_RUN_ID);
@@ -502,6 +508,25 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     });
 
   const windowReportPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+  const windowRunsPath = `${windowReportPath}/runs`;
+  /** This browser's record of the window at its run: its reader is the window's owner. */
+  const saveWindowInBrowser = () =>
+    new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_BUDGET_WINDOW_REPORT_ID,
+      reportRunId: V2_BUDGET_WINDOW_RUN_ID,
+      title: 'Larger Child Tax Credit',
+      sourceNote: null,
+      year: '2026',
+      budgetWindowYears: 3,
+    });
+  /** The API paths of the POST requests the stub received: re-runs and submissions alike. */
+  const rerunRequests = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+    fetchStub.mock.calls
+      .map(([input]) => input as Request)
+      .filter((request) => request.method === 'POST')
+      .map((request) => publicApiPathOf(new URL(request.url)));
   /** Each year read, as [year, run ID]. */
   const yearReads = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
     [
@@ -622,7 +647,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(yearReads(fetchStub)).toEqual([['2026', V2_BUDGET_WINDOW_RUN_ID]]);
   });
 
-  test('given a failed year then its error shows, and trying again submits the window again', async () => {
+  test('given a failed year then its error shows, and trying again re-runs the window by its ID', async () => {
     // Given
     const user = userEvent.setup();
     let windowRead = v2BudgetWindowReport({
@@ -637,9 +662,13 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         ],
       }),
     });
+    await saveWindowInBrowser();
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
-      '/v2/reports': () => {
+      [windowRunsPath]: (_url, request) => {
+        if (request.method !== 'POST') {
+          return jsonResponse(v2ErrorBody('Not found'), 404);
+        }
         windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
@@ -654,22 +683,13 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     // When
     await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
 
-    // Then: the whole window runs again, its first year included
-    expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-    expect(await submittedBodies(fetchStub)).toEqual([
-      {
-        kind: 'budget_window',
-        country_id: 'us',
-        year: 2026,
-        budget_window_size: 3,
-        region_code: V2_REPORT_REGION,
-        baseline: {},
-        reform: { policy_id: V2_REFORM_POLICY_ID },
-      },
-    ]);
+    // Then: the whole window runs again by its ID, with the earlier years shown meanwhile
+    expect(await screen.findByText(/^Recalculating on /)).toBeInTheDocument();
+    expect(rerunRequests(fetchStub)).toEqual([windowRunsPath]);
+    expect(await submittedBodies(fetchStub)).toEqual([{ force: false, include_cliffs: false }]);
   });
 
-  test('given a window whose first year failed then trying again submits the window again', async () => {
+  test('given a window whose first year failed then trying again re-runs the window by its ID', async () => {
     // Given
     const user = userEvent.setup();
     let windowRead = v2BudgetWindowReport({
@@ -684,9 +704,13 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
         ],
       }),
     });
+    await saveWindowInBrowser();
     const fetchStub = stubPublicApiFetch({
       ...budgetWindowPageRoutes(() => windowRead),
-      '/v2/reports': () => {
+      [windowRunsPath]: (_url, request) => {
+        if (request.method !== 'POST') {
+          return jsonResponse(v2ErrorBody('Not found'), 404);
+        }
         windowRead = windowStartedAgain();
         return jsonResponse(v2ItemEnvelope(windowRead), 201);
       },
@@ -698,7 +722,7 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
 
     // Then
     expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
-    expect(await submittedBodies(fetchStub)).toHaveLength(1);
+    expect(rerunRequests(fetchStub)).toEqual([windowRunsPath]);
   });
 
   test("given the first year's result cannot be read then it says the report could not be loaded, and trying again reads it again", async () => {
@@ -911,5 +935,64 @@ describe('FlagshipReportPage on the v2 routes, reports from elsewhere', () => {
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+  });
+});
+
+describe("FlagshipReportPage on the v2 report routes, the reform's changes", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given the reform policy still loading then the results show, and the Adjust panel waits for its changes', async () => {
+    // Given: API v2 holds back the reform policy
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => new Promise<Response>(() => undefined),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+  });
+
+  test("given a saved report whose row keeps a copy of the changes then the page's changes come from the reform policy", async () => {
+    // Given: the row's copy says $3,600; the reform policy the report ran sets $2,500
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+            })
+          )
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
+
+    // When
+    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+
+    // Then
+    expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('3600')).not.toBeInTheDocument();
   });
 });

@@ -5,7 +5,14 @@ import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ApiV2ReformStore } from '@/api/reformStore';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useReformStore, useReportRecordQuery } from '@/hooks/useFlagshipStores';
+import {
+  cacheSharedReport,
+  savedReportQueryKeys,
+  setSharedReportRun,
+  useReformStore,
+  useReportRecordQuery,
+  type SharedReport,
+} from '@/hooks/useFlagshipStores';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { v2PolicyKey } from '@/libs/queryKeys';
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
@@ -15,7 +22,11 @@ import {
   TEST_TAX_BENEFIT_MODEL_ID as V2_MODEL_ID,
   TEST_POLICYENGINE_VERSION as V2_POLICYENGINE_VERSION,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
-import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf, requestUrlOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
   ASSOCIATION_IDS,
@@ -31,6 +42,7 @@ import {
   makeAuthValue,
   signedInAuthValue,
 } from '@/tests/fixtures/libs/auth/authMocks';
+import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -299,5 +311,38 @@ describe('useReportRecordQuery with an account on the v2 routes', () => {
     expect(
       fetchMock.mock.calls.filter(([input]) => publicApiPath(input) === '/v2/user-reports')
     ).toHaveLength(0);
+  });
+});
+
+describe('setSharedReportRun', () => {
+  test("given a saved report's new current run then the cached shared read names it, without the earlier run's pin", () => {
+    // Given: the shared read cached with the earlier run and its pin
+    const queryClient = new QueryClient();
+    cacheSharedReport(queryClient, 'us', {
+      id: ASSOCIATION_IDS.REPORT,
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'Larger Child Tax Credit',
+      sourceNote: null,
+      year: '2026',
+      createdAt: '2026-11-01T00:00:00Z',
+      validation: mockReportValidationSnapshot,
+    });
+
+    // When
+    setSharedReportRun(queryClient, 'us', ASSOCIATION_IDS.REPORT, V2_OTHER_REPORT_RUN_ID);
+
+    // Then
+    const shared = queryClient.getQueryData<SharedReport>([
+      ...savedReportQueryKeys.shared,
+      'us',
+      ASSOCIATION_IDS.REPORT,
+    ]);
+    expect(shared?.record).toMatchObject({
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+      validation: null,
+    });
   });
 });

@@ -65,7 +65,6 @@ async function createRecord() {
     apiReportId: API_REPORT_ID,
     title: 'CTC to $2,500',
     sourceNote: null,
-    provisions: [],
     year: '2026',
   });
 }
@@ -212,7 +211,6 @@ describe('useReportValidationSnapshot', () => {
       reportRunId: V2_REPORT_RUN_ID,
       title: 'First run',
       sourceNote: null,
-      provisions: [],
       year: '2026',
     });
     const recordOfOtherRun = await browserStore.create({
@@ -222,7 +220,6 @@ describe('useReportValidationSnapshot', () => {
       reportRunId: V2_OTHER_REPORT_RUN_ID,
       title: 'Second run',
       sourceNote: null,
-      provisions: [],
       year: '2026',
     });
 
