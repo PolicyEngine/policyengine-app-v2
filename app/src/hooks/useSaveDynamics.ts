@@ -6,11 +6,7 @@ import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDyn
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import type { CountryId } from '@/libs/countries';
 import type { DraftProvision, DraftSavedDynamic } from '@/libs/draftReform';
-import {
-  dynamicValues,
-  findMatchingSavedDynamic,
-  holdsDynamicValues,
-} from '@/libs/flagship/dynamicMatch';
+import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 /** The saved dynamic is not in this session's store: deleted, or saved in the other sign-in state. */
@@ -58,7 +54,9 @@ export interface DynamicSaveRequest {
  *   saved dynamic, changed if its values or name differ (or saved anew if
  *   it is no longer in this store). Build's Save does this for model
  *   assumptions loaded from saved ones.
- * - Otherwise a saved dynamic with the same values, used as it is.
+ * - Otherwise a saved dynamic with the same values, used as it is. With a
+ *   name typed, only one saved under that name is used as it is; one
+ *   saved unnamed takes the name, so the name is never dropped.
  * - Otherwise a new saved dynamic, under the name typed or none.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
@@ -108,9 +106,22 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
           }
         }
       } else {
-        const match = findMatchingSavedDynamic(mine, values, currentLaw);
-        if (match) {
-          return { savedDynamic: match, saved: false };
+        const sameValues = mine.filter((saved) => holdsDynamicValues(saved, values, currentLaw));
+        const reused = label
+          ? sameValues.find((saved) => (saved.label?.trim() || null) === label)
+          : sameValues[0];
+        if (reused) {
+          return { savedDynamic: reused, saved: false };
+        }
+        const unnamed = label ? sameValues.find((saved) => !saved.label?.trim()) : undefined;
+        if (unnamed?.id) {
+          try {
+            return written(await store.update(unnamed.id, { label }));
+          } catch (error) {
+            if (!isMissingSavedDynamic(error)) {
+              throw error;
+            }
+          }
         }
       }
       return written(await store.create({ countryId, label, parameters: values }));

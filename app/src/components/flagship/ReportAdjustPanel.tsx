@@ -363,7 +363,7 @@ function AdjustPanel({
     } catch (error) {
       setReconcileError(
         error instanceof DynamicSaveError
-          ? 'Could not save the dynamic. Try again.'
+          ? 'Could not save the model assumptions. Try again.'
           : 'Could not start the recompute. Try again.'
       );
     } finally {

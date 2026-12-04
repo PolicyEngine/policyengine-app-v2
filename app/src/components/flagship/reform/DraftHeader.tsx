@@ -61,6 +61,7 @@ import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
@@ -478,57 +479,69 @@ export function DraftRunBar({
   );
   const nothingToSave = !reformToSave && !assumptionsToSave;
 
+  /**
+   * The draft records the saved assumptions Save just saved, unless others
+   * were chosen while it saved (`startedWith` is the saved assumptions it
+   * started from).
+   */
+  const recordSavedAssumptions = (
+    saved: SavedDynamic,
+    startedWith: DraftReform['savedDynamic']
+  ) => {
+    const nowDraft = getDraftReform();
+    const now = nowDraft?.savedDynamic;
+    if (nowDraft && saved.id && now?.id === startedWith?.id) {
+      // A name typed while it saved is kept, to be saved next.
+      const next = { id: saved.id, label: now?.label ?? saved.label ?? '' };
+      // The values take the saved assumptions' dates, so a later change
+      // of year leaves them their own; unless they changed while it saved.
+      const catalog = modelAssumptions.catalog;
+      const currentLaw = (path: string) => catalog.parameters[path]?.values;
+      const nowYear = draftYear(nowDraft);
+      const nowDynamics = nowDraft.dynamics ?? [];
+      if (holdsDynamicValues(saved, dynamicValues(nowDynamics, currentLaw, nowYear), currentLaw)) {
+        const dated = dynamicsFromPolicy(
+          saved.parameters,
+          catalog,
+          String(nowYear),
+          nowDraft.countryId
+        );
+        setDraftSavedDynamic(
+          next,
+          nowDynamics.map(
+            (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
+          )
+        );
+      } else {
+        setDraftSavedDynamic(next);
+      }
+    }
+  };
+
   // Save saves what has something to save, the model assumptions first,
   // as a run does: each updates the saved one it came from, or is saved
   // as a new one (as a reform is). A saved reform leaves Build for the
   // reforms list; model assumptions saved alone stay, now saved.
   const saveMutation = useMutation({
     // Given the saved assumptions the draft came from, so others chosen while it saves stay chosen.
-    mutationFn: async (_startedWith: DraftReform['savedDynamic']) => {
-      const dynamicSave = assumptionsToSave
-        ? await saveDynamics({
-            countryId: draft.countryId,
-            year,
-            dynamics: draft.dynamics ?? [],
-            savedDynamic: draft.savedDynamic,
-            asNew: !draft.savedDynamic?.id,
-          })
-        : null;
-      const reform = reformToSave ? await saveReform(draft) : null;
-      return { dynamicSave, reform };
-    },
-    onSuccess: ({ dynamicSave, reform }, startedWith) => {
-      const nowDraft = getDraftReform();
-      const now = nowDraft?.savedDynamic;
-      const saved = dynamicSave?.savedDynamic;
-      if (nowDraft && saved?.id && now?.id === startedWith?.id) {
-        // A name typed while it saved is kept, to be saved next.
-        const next = { id: saved.id, label: now?.label ?? saved.label ?? '' };
-        // The values take the saved assumptions' dates, so a later change
-        // of year leaves them their own; unless they changed while it saved.
-        const catalog = modelAssumptions.catalog;
-        const currentLaw = (path: string) => catalog.parameters[path]?.values;
-        const nowYear = draftYear(nowDraft);
-        const nowDynamics = nowDraft.dynamics ?? [];
-        if (
-          holdsDynamicValues(saved, dynamicValues(nowDynamics, currentLaw, nowYear), currentLaw)
-        ) {
-          const dated = dynamicsFromPolicy(
-            saved.parameters,
-            catalog,
-            String(nowYear),
-            nowDraft.countryId
-          );
-          setDraftSavedDynamic(
-            next,
-            nowDynamics.map(
-              (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
-            )
-          );
-        } else {
-          setDraftSavedDynamic(next);
+    mutationFn: async (startedWith: DraftReform['savedDynamic']) => {
+      if (assumptionsToSave) {
+        const dynamicSave = await saveDynamics({
+          countryId: draft.countryId,
+          year,
+          dynamics: draft.dynamics ?? [],
+          savedDynamic: draft.savedDynamic,
+          asNew: !draft.savedDynamic?.id,
+        });
+        // Recorded at once: should the reform's save fail, the next Save
+        // updates these rather than saving them again.
+        if (dynamicSave) {
+          recordSavedAssumptions(dynamicSave.savedDynamic, startedWith);
         }
       }
+      return reformToSave ? await saveReform(draft) : null;
+    },
+    onSuccess: (reform) => {
       if (reform) {
         queryClient.invalidateQueries({ queryKey: ['reforms'] });
         clearDraftReform();
@@ -786,7 +799,7 @@ export function DraftRunBar({
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
         >
           {saveError instanceof DynamicSaveError
-            ? 'Could not save the dynamic. Try again.'
+            ? 'Could not save the model assumptions. Try again.'
             : saveError
               ? 'Could not save the reform. Try again.'
               : runReport.error}

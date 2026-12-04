@@ -89,6 +89,19 @@ export default function BuildPage() {
   // Asked for (by the bar or the report page), its search takes the cursor.
   const [assumptionsAsked, setAssumptionsAsked] = useState(takeAssumptionsPanelRequest);
   const [assumptionsShown, setAssumptionsShown] = useState(false);
+  // Both belong to the draft they were set for: a new draft (another
+  // startedAt) starts with the panel closed, as the last one was not left.
+  // A draft that only arrives after the first render (read from storage)
+  // is the same draft, not a new one.
+  const draftKey = current?.startedAt;
+  const [panelDraftKey, setPanelDraftKey] = useState(draftKey);
+  if (draftKey !== undefined && draftKey !== panelDraftKey) {
+    setPanelDraftKey(draftKey);
+    if (panelDraftKey !== undefined) {
+      setAssumptionsAsked(false);
+      setAssumptionsShown(false);
+    }
+  }
   const showAssumptions =
     V3_API_ROUTES === 'v2' &&
     (assumptionsAsked || assumptionsShown || (current?.dynamics?.length ?? 0) > 0);

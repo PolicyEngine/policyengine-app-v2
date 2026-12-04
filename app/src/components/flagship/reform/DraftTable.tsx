@@ -16,7 +16,7 @@ import {
   provisionVariesOverTime,
   removeDraftProvision,
 } from '@/libs/draftReform';
-import { useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
+import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
@@ -261,6 +261,9 @@ export default function DraftTable({
       return;
     }
     pendingFocus.current = null;
+    // Used: a table mounted later (the assumptions panel expanded, Build
+    // opened again) must not reopen the row.
+    clearProvisionFocus();
     control.focus();
     control.scrollIntoView?.({ block: 'nearest' });
     if (control instanceof HTMLInputElement) {
