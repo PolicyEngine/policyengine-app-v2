@@ -2,9 +2,9 @@ The [Scottish Budget 2027-28](https://www.gov.scot/publications/scottish-budget-
 
 Key points:
 
-- The extension covers about 23,300 households in bands E to H, on [Scottish Government statistics](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/documents/) for March 2026: about £2.3 million at £100 each.
-- The Scottish Government says the payment will reach more than 1.9 million households in all, which implies more than £190 million (1.9 million × £100).
-- PolicyEngine estimates that the whole rule reaches about 1.86 million households and costs about £186 million in 2026-27. The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest.
+- The Budget extends the £100 to households in bands E to H that receive Council Tax Reduction: about 23,300 households on [Scottish Government statistics](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/documents/) for March 2026, or about £2.3 million at £100 each.
+- With bands A to D included, the Scottish Government says more than 1.9 million households will receive the payment, which implies more than £190 million.
+- PolicyEngine estimates that the whole payment reaches about 1.86 million households and costs about £186 million in 2026-27, slightly below the government's count. The average gain falls from about £88 a household in the lowest income decile to about £44 in the highest, because fewer higher-income households qualify.
 
 ## England's rule and Scotland's
 
@@ -31,7 +31,7 @@ A payment made before April falls in 2026-27, the year before the Budget's own.
 | Single pensioner, aged 72, full new State Pension and £2,000 of private pension | F | 2,015 | 1,843 | £0 | £100 |
 | Couple, both aged 45, earning £45,000 and £30,000 | F | 2,687 | 0 | £0 | £0 |
 
-_Note: PolicyEngine UK calculations for 2026-27. Bills use Scotland's average band D charge of £1,653.44 and the 25% single person discount. The pensioner claims Council Tax Reduction. The England column shows the core scheme only: a council in England could pay any of the three from its discretionary fund._
+_Note: PolicyEngine UK calculations for 2026-27, the year the one-off payment is made (early 2027). Bills use Scotland's average band D charge of £1,653.44 and the 25% single person discount. The pensioner claims Council Tax Reduction. The England column shows the core scheme only: a council in England could pay any of the three from its discretionary fund._
 
 The renter qualifies through the band under England's core scheme and under Scotland's rule. The pensioner's income of £14,548 a year is low enough for Council Tax Reduction of £1,843 on a £2,015 bill, and that award brings the £100 in Scotland. Without a claim, the same pensioner would receive no payment in Scotland. In England, the pensioner would depend on the council's discretionary scheme. The couple's earnings rule out Council Tax Reduction.
 
