@@ -32,8 +32,7 @@ describe('STATE_SESSIONS', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  // enabled when the sourced calendar lands
-  it.skip('has a 2027 record for every state and DC', () => {
+  it('has a 2027 record for every state and DC', () => {
     const covered = new Set(
       STATE_SESSIONS.filter((session) => session.year === 2027).map((session) => session.state)
     );
