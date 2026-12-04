@@ -27,6 +27,7 @@ import {
   REFORM_WITH_ONLY_REMOVED_PARAMETERS,
   REFORM_WITH_REMOVED_PARAMETER,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const mockFindMine = vi.fn();
@@ -1535,6 +1536,23 @@ describe('ReformsPage', () => {
         windowYears: 10,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
       });
+    });
+
+    test("given an account report that keeps its indexed change's growth settings then Re-run runs the change indexed as it was", async () => {
+      // Given: the row keeps how Build indexed the Child Tax Credit's amount
+      const user = await openReform([
+        { ...ACCOUNT_REPORT, growthSettings: { [RUN_PROVISION.path]: CPI_U_GROWTH } },
+      ]);
+      const list = screen.getByRole('region', { name: 'Reports' });
+
+      // When
+      await user.click(within(list).getByRole('button', { name: /re-run/i }));
+
+      // Then: the policy's yearly values, with the settings that worked them out
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        expect.objectContaining({ path: RUN_PROVISION.path, value: 3600, ...CPI_U_GROWTH }),
+      ]);
     });
 
     test('given a report kept in this browser then Re-run keeps the details stored under its v1 report', async () => {
