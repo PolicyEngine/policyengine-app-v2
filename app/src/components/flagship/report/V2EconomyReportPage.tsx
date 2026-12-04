@@ -20,7 +20,7 @@ import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNot
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
-import ReportView, { RUN_HISTORY_SECTION } from '@/components/flagship/report/ReportView';
+import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
@@ -36,7 +36,7 @@ import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
-import { REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
+import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
@@ -300,7 +300,7 @@ export default function V2EconomyReportPage({
   const listedRuns = runList.data?.items;
   const hasRunHistory = listedRuns
     ? listedRuns.length > 1
-    : new URLSearchParams(search).get(REPORT_TAB_PARAM) === RUN_HISTORY_SECTION.id;
+    : new URLSearchParams(search).get(REPORT_TAB_PARAM) === REPORT_RUN_HISTORY_TAB;
   // A saved report with no current run whose first run the page shows:
   // calculating, failed, or succeeded with its years still being read.
   // Its results so far are that run's own, not an earlier run's.

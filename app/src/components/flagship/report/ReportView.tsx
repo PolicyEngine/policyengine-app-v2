@@ -31,7 +31,7 @@ import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesCo
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useReportTabHistory } from '@/hooks/useReportTabHistory';
+import { REPORT_RUN_HISTORY_TAB, useReportTabHistory } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
@@ -53,7 +53,7 @@ const SECTIONS = [
  * The tab listing a report's runs, after the other sections, on a report
  * given its run history (an API v2 report with more than one run).
  */
-export const RUN_HISTORY_SECTION = { id: 'runs', label: 'Run history' };
+const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
