@@ -89,6 +89,8 @@ export type ReportRerunState =
       startedAt?: number;
       /** Each report's new run, by report ID, once API v2 has answered which. */
       runs?: Record<string, string>;
+      /** The page started it by itself, as its owner opened the report out of date. */
+      automatic?: boolean;
     }
   /** One of its runs failed, or could not start; the earlier results stay. */
   | { status: 'failed'; force: boolean; message: string };
@@ -102,6 +104,8 @@ export interface FollowOptions {
   force?: boolean;
   /** When the runs started (epoch ms); else from the reports' runs. */
   startedAt?: number;
+  /** The page started the re-run by itself (ReportRerunState's `automatic`). */
+  automatic?: boolean;
 }
 
 /** When a run started, for the progress clock: a joined run's own start, not the request's. */
@@ -117,6 +121,7 @@ interface PendingRerun {
   /** The versions they calculate on; unknown when no answer gave them and the page read none. */
   versions: V2PackageVersions | undefined;
   startedAt: number;
+  automatic: boolean;
 }
 
 export interface UseV2PageRerunInput {
@@ -139,7 +144,7 @@ export interface UseV2PageRerunInput {
   onRerunSucceeded: (
     runs: Record<string, string>,
     reports: Record<string, V2ReportItem>,
-    rerun: { force: boolean; startedAt: number }
+    rerun: { force: boolean; startedAt: number; automatic: boolean }
   ) => void;
   /**
    * Told when API v2 has answered a re-run's requests with their runs, and
@@ -150,6 +155,7 @@ export interface UseV2PageRerunInput {
     runs: Record<string, string>;
     force: boolean;
     startedAt: number;
+    automatic: boolean;
   }) => void;
   onRerunRefused?: (refused: { force: boolean; message: string }) => void;
   pollIntervalMs?: number;
@@ -176,7 +182,8 @@ export function useV2PageRerun({
   pollIntervalMs = RERUN_POLL_MS,
 }: UseV2PageRerunInput): {
   state: ReportRerunState;
-  rerun: (options: { force: boolean }) => Promise<void>;
+  /** Runs the reports again; `automatic` when the page does so by itself. */
+  rerun: (options: { force: boolean; automatic?: boolean }) => Promise<void>;
   /**
    * Follows runs already under way, by report ID, as a re-run's, with each
    * report read by its run, when known: a re-run this session started
@@ -186,7 +193,7 @@ export function useV2PageRerun({
 } {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
-  const [starting, setStarting] = useState<{ force: boolean } | null>(null);
+  const [starting, setStarting] = useState<{ force: boolean; automatic: boolean } | null>(null);
   const [pending, setPending] = useState<PendingRerun | null>(null);
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
@@ -210,14 +217,14 @@ export function useV2PageRerun({
   );
 
   const rerun = useCallback(
-    async ({ force }: { force: boolean }) => {
+    async ({ force, automatic = false }: { force: boolean; automatic?: boolean }) => {
       if (reportIds.length === 0 || inFlight.current) {
         return;
       }
       inFlight.current = true;
       setFailure(null);
       setPending(null);
-      setStarting({ force });
+      setStarting({ force, automatic });
       try {
         const settled = await Promise.allSettled(
           reportIds.map((reportId) => rerunV2Report(countryId, reportId, { force }, client))
@@ -258,8 +265,9 @@ export function useV2PageRerun({
           runs,
           versions: firstAnswer?.current_versions ?? currentVersions,
           startedAt,
+          automatic,
         });
-        started.current?.({ runs, force, startedAt });
+        started.current?.({ runs, force, startedAt, automatic });
         refreshRunLists(reportIds);
       } catch (error) {
         inFlight.current = false;
@@ -279,7 +287,7 @@ export function useV2PageRerun({
   const follow = useCallback(
     (
       runs: Record<string, string>,
-      { reports = {}, versions, force = false, startedAt }: FollowOptions
+      { reports = {}, versions, force = false, startedAt, automatic = false }: FollowOptions
     ) => {
       const [firstReport] = Object.values(reports);
       // Unknown versions (a saved report's first run, followed before
@@ -301,6 +309,7 @@ export function useV2PageRerun({
         runs,
         versions: followedVersions,
         startedAt: startedAt ?? (firstReport ? runStart(firstReport.run) : Date.now()),
+        automatic,
       });
     },
     [countryId, queryClient]
@@ -357,6 +366,7 @@ export function useV2PageRerun({
       succeeded.current(pending.runs, reports, {
         force: pending.force,
         startedAt: pending.startedAt,
+        automatic: pending.automatic,
       });
     }
     // The reads it hands on are this render's: the effect runs when
@@ -378,9 +388,15 @@ export function useV2PageRerun({
               detail,
               startedAt: pending.startedAt,
               runs: pending.runs,
+              automatic: pending.automatic,
             }
           : starting
-            ? { status: 'running', force: starting.force, versions: currentVersions }
+            ? {
+                status: 'running',
+                force: starting.force,
+                versions: currentVersions,
+                automatic: starting.automatic,
+              }
             : { status: 'idle' },
     [failure, pending, detail, starting, currentVersions]
   );

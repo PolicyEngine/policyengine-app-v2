@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { pathWithReportRun } from '@/api/flagshipReportStore';
+import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -8,6 +8,7 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -36,6 +37,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
@@ -153,6 +155,12 @@ export default function V2EconomyReportPage({
   const baselinePolicyId = report ? simulationPolicyId(report.baseline_simulation) : undefined;
   const comparedWithCurrentLaw = baselinePolicyId === V2_CURRENT_LAW_POLICY_ID;
   const reportPolicies = useV2ReportPolicies(countryId, [reformPolicyId, baselinePolicyId]);
+  // A report whose policies set parameters the current model no longer has
+  // cannot be run again: the page names them and runs nothing, as on API v1.
+  // Until the policies are read, it offers no re-run either.
+  const { missingParameters } = reportPolicies;
+  const runsBlocked = missingParameters.length > 0;
+  const mayRerun = canRerun && !runsBlocked && !reportPolicies.firstAnswerPending;
   const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const year = report?.year ? String(report.year) : '';
@@ -207,6 +215,18 @@ export default function V2EconomyReportPage({
   // A report run before dynamics had their own control can set dynamic
   // parameters in its reform: taken to Build, they go into its dynamics.
   const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
+  // The dynamic both sides ran with, read from its record: the report
+  // stores no values of its own. The reform side names the run's dynamic.
+  const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  const dynamicsLoadError = (description: string) =>
+    reportDynamic.status === 'error' ? (
+      <ErrorState
+        compact
+        title="Could not load the report's dynamics"
+        description={description}
+        onRetry={reportDynamic.retry}
+      />
+    ) : null;
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -250,20 +270,30 @@ export default function V2EconomyReportPage({
   const readYears = windowReport
     ? [...new Set([year, ...(allYears ? windowYears : [shownYear])])].filter(Boolean)
     : [];
+  // The owner's saved report in their account, opened at its current run:
+  // its link names no other run (`?run=`). A report saved only in this
+  // browser has no current run to bring up to date.
+  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
-  const { runList, offer, reportRerun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId,
     report,
     readYears,
     setShownRuns,
-    canRerun,
+    canRerun: mayRerun,
     sessionKey: ownRecord?.id,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it while the page shows no other.
     startFirstRun: canRerun && !runId && !shownRuns[reportId],
+    // Out of date, it runs again by itself once API v2 has checked that
+    // its policies run on the current model (Anthony's decisions of
+    // 2026-12-03); while that can't be known, its owner can still re-run it.
+    automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
+    linkRunId,
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
@@ -280,7 +310,7 @@ export default function V2EconomyReportPage({
   const runAgain = () => reportRerun.rerun({ force: false }).catch(() => undefined);
   // Trying a failed window (or one of its years) again runs it again by its
   // ID; a reader who may not run it again reads it again.
-  const retryWindow = canRerun ? runAgain : () => reportRead.refetch();
+  const retryWindow = mayRerun ? runAgain : () => reportRead.refetch();
   const yearEconomies = useV2WindowYearEconomies({
     countryId,
     window: windowReport,
@@ -409,29 +439,48 @@ export default function V2EconomyReportPage({
       return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
     }
     // A run that failed with nothing earlier to show: "Try again" re-runs
-    // the report, and its progress shows here until it switches.
-    if (state?.status === 'error' && rerunState.status !== 'running') {
+    // the report, and its progress shows here until it switches. A report
+    // that can't be run again names the parameters that stop it instead,
+    // so the page waits for its policies before offering either.
+    if (
+      state?.status === 'error' &&
+      rerunState.status !== 'running' &&
+      !reportPolicies.firstAnswerPending
+    ) {
+      if (runsBlocked) {
+        return withTitle(
+          <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        );
+      }
       return withTitle(
-        <ReportCalculationError
-          message={rerunState.status === 'failed' ? rerunState.message : state.message}
-          scope={scopeLabel}
-          // A reader who may not run the report again can only reload it.
-          onRetry={canRerun ? runAgain : undefined}
-          // The reform comes back as a draft to edit; without it, Build starts blank.
-          onEdit={
-            provisions.length
-              ? () =>
-                  loadProvisionsIntoDraft(countryId, provisions, {
-                    label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
-                    year: Number(year) || undefined,
-                    region: region && region !== nationalRegion ? region : undefined,
-                    reformId: reportRecord?.reformId,
-                    baselineReformId: meta?.baseline?.reformId,
-                    isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                  })
-              : undefined
-          }
-        />
+        <>
+          {dynamicsLoadError(
+            'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
+          )}
+          <ReportCalculationError
+            message={rerunState.status === 'failed' ? rerunState.message : state.message}
+            scope={scopeLabel}
+            // A reader who may not run the report again can only reload it.
+            onRetry={mayRerun ? runAgain : undefined}
+            // The reform comes back as a draft to edit, with the run's dynamic;
+            // without the reform, or while the dynamic is unread, there is no edit.
+            onEdit={
+              provisions.length &&
+              (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
+                ? () =>
+                    loadProvisionsIntoDraft(countryId, provisions, {
+                      label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
+                      year: Number(year) || undefined,
+                      region: region && region !== nationalRegion ? region : undefined,
+                      reformId: reportRecord?.reformId,
+                      baselineReformId: meta?.baseline?.reformId,
+                      dynamics: reportDynamic.dynamics,
+                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                    })
+                : undefined
+            }
+          />
+        </>
       );
     }
     return layout(
@@ -540,8 +589,18 @@ export default function V2EconomyReportPage({
                 budgetWindow={budgetWindow}
                 provisions={provisions}
                 provisionsLoading={provisionsLoading}
+                dynamics={reportDynamic.dynamics}
+                dynamicsLoading={reportDynamic.status === 'loading'}
+                dynamicsUnknown={reportDynamic.status === 'error'}
                 overviewLead={
                   <>
+                    {reportDynamic.status === 'error' && (
+                      <LeadError>
+                        {dynamicsLoadError(
+                          'The results show, but the dynamic parameter values both sides ran with are missing.'
+                        )}
+                      </LeadError>
+                    )}
                     {reportParameters.status === 'error' && (
                       <LeadError>
                         <ErrorState
@@ -660,18 +719,42 @@ export default function V2EconomyReportPage({
                         onRetry={() => void recordQuery.refetch()}
                       />
                     )}
-                    {saveCurrentRun.failedRunId && (
-                      <ErrorState
-                        compact
-                        title="Could not save these results to the report"
-                        description="They show here, but the report opens on its earlier results until they are saved."
-                        onRetry={saveCurrentRun.retry}
-                      />
+                    {saveCurrentRun.failedRunId &&
+                      (saveCurrentRun.failedRunId === shownRunId ? (
+                        <ErrorState
+                          compact
+                          title="Could not save these results to the report"
+                          description="They show here, but the report opens on its earlier results until they are saved."
+                          onRetry={() => saveCurrentRun.retry()}
+                        />
+                      ) : (
+                        // The reader opened another run since: the unsaved
+                        // results aren't the ones shown, and saving them
+                        // again leaves the link on the run shown.
+                        <ErrorState
+                          compact
+                          title="Could not save the new results to the report"
+                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
+                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
+                        />
+                      ))}
+                    {/* Beside the out-of-date notice, on every tab, as it says why
+                        that notice offers no re-run (app v3's API v1 page shows it on
+                        the overview only, with no re-run to explain). */}
+                    {runsBlocked && (
+                      <MissingParametersNotice
+                        subject="This report"
+                        parameterPaths={missingParameters}
+                      >
+                        Its stored results are shown as they were calculated.
+                      </MissingParametersNotice>
                     )}
                     <ReportRerunNotice
                       countryId={countryId}
-                      canRerun={canRerun}
+                      canRerun={mayRerun}
                       firstRun={firstRunShown}
+                      shownRunId={shownRunId}
+                      openedOtherRun={openedOtherRun}
                       offer={offer}
                       rerun={rerunState}
                       expectedMs={getDurationForRegion(countryId, region)}

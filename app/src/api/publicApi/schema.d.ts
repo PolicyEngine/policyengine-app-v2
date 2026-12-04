@@ -1088,6 +1088,95 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/dynamics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create or find an immutable dynamic
+     * @description Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.
+     */
+    post: operations['create_dynamic_v2_dynamics_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamics/{dynamic_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read one immutable dynamic
+     * @description Returns the country's dynamic with its values, and the parameters it sets that the running catalog no longer has. Another country's dynamic answers 404.
+     */
+    get: operations['get_dynamic_v2_dynamics__dynamic_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/user-dynamics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the current user's saved dynamics
+     * @description Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.
+     */
+    get: operations['get_user_dynamics_v2_user_dynamics_get'];
+    put?: never;
+    /**
+     * Save a dynamic for the current user
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. dynamic_id names a dynamic (POST /v2/dynamics) stored in the same country: an unknown one is not found (404), and another country's is refused (400). A user may save the same dynamic more than once.
+     */
+    post: operations['create_user_dynamic_v2_user_dynamics_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/user-dynamics/{association_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one of the current user's saved dynamics */
+    get: operations['get_user_dynamic_v2_user_dynamics__association_id__get'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete one of the current user's saved dynamics
+     * @description The dynamic it names is kept.
+     */
+    delete: operations['delete_user_dynamic_route_v2_user_dynamics__association_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Rename or repoint one of the current user's saved dynamics
+     * @description The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.
+     */
+    patch: operations['patch_user_dynamic_route_v2_user_dynamics__association_id__patch'];
+    trace?: never;
+  };
   '/v2/reports/{report_id}/runs/{run_id}/household-calculations': {
     parameters: {
       query?: never;
@@ -6238,6 +6327,250 @@ export interface components {
       code: 'missing_parameters';
       /** Missing Parameters */
       missing_parameters: string[];
+    };
+    /**
+     * DynamicCreateRequest
+     * @description Native body containing immutable dynamic content only.
+     *
+     *     A dynamic holds the model's assumptions: parameters under
+     *     ``gov.simulation``, plus ``simulation`` in the US and ``gov.dynamic`` in
+     *     the UK. Any other parameter belongs in a policy (``POST /v2/policies``).
+     */
+    DynamicCreateRequest: {
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Tax Benefit Model Id
+       * Format: uuid
+       */
+      tax_benefit_model_id: string;
+      /**
+       * Parameter Values
+       * @description The model assumptions the dynamic sets, by catalog parameter ID: parameters under gov.simulation, plus simulation in the US and gov.dynamic in the UK. At least one: for none, send dynamic_id null.
+       */
+      parameter_values: components['schemas']['PolicyParameterValueInput'][];
+    };
+    /**
+     * DynamicDetailResponse
+     * @description Success response holding one dynamic.
+     */
+    DynamicDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['DynamicDetailResult'];
+    };
+    /**
+     * DynamicDetailResult
+     * @description Result holding one dynamic in ``item``.
+     */
+    DynamicDetailResult: {
+      item: components['schemas']['DynamicItem'];
+    };
+    /**
+     * DynamicItem
+     * @description A stored dynamic: the model assumptions a simulation applies with its policy.
+     *
+     *     Dynamics are stored as policies are: immutable, bound to one catalog
+     *     version and deduplicated, so creating one with identical content returns
+     *     the existing dynamic and its ``id``. A dynamic has no name; a user's saved
+     *     dynamic names it.
+     */
+    DynamicItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /**
+       * Tax Benefit Model Id
+       * Format: uuid
+       */
+      tax_benefit_model_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Parameter Values */
+      parameter_values: components['schemas']['PolicyParameterValueItem'][];
+      /**
+       * Missing Parameters
+       * @description The parameter paths this dynamic sets that the current tax-benefit model (the catalog of the running PolicyEngine.py version) no longer has, sorted; empty when it has them all. Null when that catalog is not published, so nothing could be checked. A dynamic with missing parameters cannot be run on the current model.
+       */
+      missing_parameters: string[] | null;
+    };
+    /**
+     * V2PolicyParametersErrorResponse
+     * @description A refused dynamic that sets parameters belonging in a policy.
+     *
+     *     ``policy_parameters`` names each parameter the dynamic sets that is not
+     *     one of the model's assumptions, sorted.
+     */
+    V2PolicyParametersErrorResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Code
+       * @default policy_parameters
+       * @constant
+       */
+      code: 'policy_parameters';
+      /** Policy Parameters */
+      policy_parameters: string[];
+    };
+    /**
+     * UserDynamicCreateRequest
+     * @description Saved-dynamic fields; the owner is taken from the request credential.
+     */
+    UserDynamicCreateRequest: {
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Dynamic Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      dynamic_id: string;
+      /** Name */
+      name?: string | null;
+      /** Description */
+      description?: string | null;
+    };
+    /**
+     * UserDynamicDetailResponse
+     * @description Success response holding one saved dynamic.
+     */
+    UserDynamicDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserDynamicDetailResult'];
+    };
+    /**
+     * UserDynamicDetailResult
+     * @description Result holding one saved dynamic in ``item``.
+     */
+    UserDynamicDetailResult: {
+      item: components['schemas']['UserDynamicItem'];
+    };
+    /**
+     * UserDynamicItem
+     * @description A dynamic saved by a v2 user, with the user's name and description for it.
+     *
+     *     Unlike dynamics, saved dynamics can be renamed, repointed or deleted.
+     */
+    UserDynamicItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /**
+       * Dynamic Id
+       * Format: uuid
+       */
+      dynamic_id: string;
+      /** Name */
+      name: string | null;
+      /** Description */
+      description: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * UserDynamicPageResponse
+     * @description Success response holding one page of saved dynamics.
+     */
+    UserDynamicPageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserDynamicPageResult'];
+    };
+    /**
+     * UserDynamicPageResult
+     * @description One page of saved dynamics, oldest first.
+     *
+     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
+     *     for the next page with ``offset + limit``.
+     */
+    UserDynamicPageResult: {
+      /** Items */
+      items: components['schemas']['UserDynamicItem'][];
+      /** Offset */
+      offset: number;
+      /** Limit */
+      limit: number;
+      /** Has More */
+      has_more: boolean;
+    };
+    /**
+     * UserDynamicPatchRequest
+     * @description Explicitly supplied fields to rename or repoint a saved dynamic.
+     */
+    UserDynamicPatchRequest: {
+      /** Dynamic Id */
+      dynamic_id?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Description */
+      description?: string | null;
     };
     /**
      * InlineHouseholdCalculationRequest
@@ -13802,6 +14135,735 @@ export interface operations {
         };
       };
       /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_dynamic_v2_dynamics_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DynamicCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Equivalent immutable content already exists. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description The dynamic content or country selection is invalid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The selected dynamic or catalog does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Immutable dynamic identity conflicts with stored state. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dynamic request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2PolicyParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Stored dynamic integrity validation failed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Supabase dynamic persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_dynamic_v2_dynamics__dynamic_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        dynamic_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description The dynamic content or country selection is invalid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The selected dynamic or catalog does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Immutable dynamic identity conflicts with stored state. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dynamic request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2PolicyParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Stored dynamic integrity validation failed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Supabase dynamic persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_user_dynamics_v2_user_dynamics_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        dynamic_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicPageResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_user_dynamic_v2_user_dynamics_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserDynamicCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_user_dynamic_v2_user_dynamics__association_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  delete_user_dynamic_route_v2_user_dynamics__association_id__delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  patch_user_dynamic_route_v2_user_dynamics__association_id__patch: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserDynamicPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;

@@ -89,6 +89,10 @@ export const v2PolicyKey = (countryId: string, policyId: string) =>
 /** How long a fetched v2 policy stays cached without a reader. */
 export const V2_POLICY_GC_TIME = 30 * 60 * 1000;
 
+/** An API v2 dynamic (`GET /v2/dynamics/{id}`), per country. */
+export const v2DynamicKey = (countryId: string, dynamicId: string) =>
+  ['v2-dynamic', countryId, dynamicId] as const;
+
 /**
  * A v1 household as `GET /{country}/household/{id}` returns it, per country.
  * The admin page's saved household panel reads households through it.

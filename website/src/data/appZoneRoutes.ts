@@ -239,6 +239,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
       "https://post-scottish-budget-dashboard.vercel.app/uk/scottish-budget-2026-27",
   },
   {
+    source: "/uk/budgets/scottish-2027-28",
+    destination:
+      "https://uk-scottish-budget-2027-28.vercel.app/uk/budgets/scottish-2027-28",
+  },
+  {
     source: "/uk/local-areas-dashboard",
     destination:
       "https://autumn-budget-local-area.vercel.app/uk/local-areas-dashboard",

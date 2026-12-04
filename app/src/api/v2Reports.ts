@@ -62,9 +62,18 @@ export class UnexpectedReportKindError extends Error {
  */
 export const V2_CURRENT_LAW_POLICY_ID = 'current-law';
 
-/** A side of a report as the API takes it: a v2 policy, or `{}` for current law. */
-export function policyChoice(policyId: string | null | undefined): PolicyChoice {
-  return policyId && policyId !== V2_CURRENT_LAW_POLICY_ID ? { policy_id: policyId } : {};
+/**
+ * A side of a report as the API takes it: a v2 policy, or none for current
+ * law, and the dynamic its simulation runs with, if any.
+ */
+export function policyChoice(
+  policyId: string | null | undefined,
+  dynamicId?: string | null
+): PolicyChoice {
+  return {
+    ...(policyId && policyId !== V2_CURRENT_LAW_POLICY_ID ? { policy_id: policyId } : {}),
+    ...(dynamicId ? { dynamic_id: dynamicId } : {}),
+  };
 }
 
 /**
@@ -92,6 +101,12 @@ export interface V2ReportRequest {
   /** The baseline's v2 policy, or current law (V2_CURRENT_LAW_POLICY_ID, or none). */
   baselinePolicyId?: string | null;
   reformPolicyId: string;
+  /**
+   * The API v2 dynamic both sides run with, so the report compares the
+   * policies under the same dynamics; with none, dynamic parameters keep
+   * their current-law values.
+   */
+  dynamicId?: string | null;
 }
 
 /** Submits an economy report for one year and answers it, with its first run started. */
@@ -101,6 +116,7 @@ export async function submitV2EconomyReport(
     regionCode,
     baselinePolicyId,
     reformPolicyId,
+    dynamicId,
     year,
   }: V2ReportRequest & {
     year: number;
@@ -116,8 +132,8 @@ export async function submitV2EconomyReport(
         country_id: country,
         year,
         region_code: regionCode,
-        baseline: policyChoice(baselinePolicyId),
-        reform: policyChoice(reformPolicyId),
+        baseline: policyChoice(baselinePolicyId, dynamicId),
+        reform: policyChoice(reformPolicyId, dynamicId),
         include_cliffs: false,
       },
     })
@@ -138,6 +154,7 @@ export async function submitV2BudgetWindowReport(
     regionCode,
     baselinePolicyId,
     reformPolicyId,
+    dynamicId,
     startYear,
     windowSize,
   }: V2ReportRequest & { startYear: number; windowSize: number },
@@ -153,8 +170,8 @@ export async function submitV2BudgetWindowReport(
         year: startYear,
         budget_window_size: windowSize,
         region_code: regionCode,
-        baseline: policyChoice(baselinePolicyId),
-        reform: policyChoice(reformPolicyId),
+        baseline: policyChoice(baselinePolicyId, dynamicId),
+        reform: policyChoice(reformPolicyId, dynamicId),
       },
     })
   );
@@ -269,6 +286,8 @@ export function budgetWindowRequest(
     regionCode: windowReport.region_code,
     baselinePolicyId: simulationPolicyId(windowReport.baseline_simulation),
     reformPolicyId: simulationPolicyId(windowReport.reform_simulation),
+    // Both sides run with the same dynamic: the window names it again.
+    dynamicId: windowReport.reform_simulation?.dynamic_id ?? null,
     startYear: windowReport.year,
     windowSize: windowReport.budget_window_size,
   };
