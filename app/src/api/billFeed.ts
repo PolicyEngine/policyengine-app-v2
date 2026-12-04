@@ -126,6 +126,80 @@ export interface BillComparison {
   note?: string;
 }
 
+/**
+ * An example household's four headline amounts under one policy, in
+ * yearly dollars for the examples' year.
+ */
+export interface HouseholdExampleAmounts {
+  householdNetIncome: number;
+  stateIncomeTax?: number;
+  /** The model's income_tax. */
+  federalIncomeTax?: number;
+  householdBenefits?: number;
+}
+
+/** One of the model's yearly amounts the bill changes for an example household. */
+export interface HouseholdExampleChange {
+  /** The model variable, e.g. "ga_ctc". */
+  variable: string;
+  /** The model's label, e.g. "Georgia child tax credit". */
+  label: string;
+  baseline: number;
+  reform: number;
+}
+
+/** Who an example household is, as the tracker summarized it. */
+export interface HouseholdExampleSummary {
+  adults?: number;
+  children?: number;
+  childrenAges?: number[];
+  earnings?: number;
+  /** The filing status the model computed, e.g. "HEAD_OF_HOUSEHOLD". */
+  filingStatus?: string;
+  state?: string;
+}
+
+/**
+ * The situation an example was computed for: inputs only, in the shape
+ * and with the names the household builder uses ("you", "your tax unit"),
+ * year-keyed. The builder checks the rest when it opens one.
+ */
+export type HouseholdExampleSituation = Record<string, unknown> & {
+  people: Record<string, unknown>;
+};
+
+/** One example household, under current law and under the bill. */
+export interface HouseholdExample {
+  /** Kebab-case, unique within the bill. */
+  id: string;
+  /** Who the household is, in one sentence. */
+  label: string;
+  /** Why it shows the bill's effect, in one sentence. */
+  reason?: string;
+  /** Absent when the stored situation has no people to open. */
+  household?: HouseholdExampleSituation;
+  summary: HouseholdExampleSummary;
+  baseline: HouseholdExampleAmounts;
+  reform: HouseholdExampleAmounts;
+  /** Reform minus baseline net income, from the rounded amounts. */
+  netIncomeChange: number;
+  /** The other amounts that change, largest change first. */
+  changes: HouseholdExampleChange[];
+}
+
+/**
+ * A bill's example households (reform_impacts.household_examples; the
+ * tracker's docs/APP_V3_BILL_CONTRACT.md, section 5), reviewed with the
+ * bill and shown as stored.
+ */
+export interface BillHouseholdExamples {
+  /** The year the amounts are for. */
+  year: number;
+  /** The model the Public API ran, e.g. "policyengine-us 2.2.2". */
+  modelVersion?: string;
+  examples: HouseholdExample[];
+}
+
 /** A bill sponsor as the tracker's OpenStates import stores it. */
 export interface BillSponsor {
   name: string;
@@ -193,6 +267,8 @@ export interface TrackedBill {
   };
   /** External validation of the stored estimate, when the tracker has it. */
   validation?: BillValidation;
+  /** Example households under current law and under the bill, when the review stored them. */
+  householdExamples?: BillHouseholdExamples;
   /** Full stored impact records, when the tracker has computed them. */
   impactData?: {
     budgetary?: { stateRevenueImpact?: number; netCost?: number; households?: number };
@@ -734,30 +810,39 @@ function processedBillFor(
  * null when the feed is not configured (callers fall back to samples).
  */
 export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
-  const [research, impacts, processed, validations, baselines, comparisons] = await Promise.all([
-    // Titled as the tracker shows them: an entry with no title reads as its bill number.
-    trackerSelect('research', '*', 'id').then((rows) => rows?.map(withTrackerTitle) ?? null),
-    trackerSelect(
-      'reform_impacts',
-      'id,reform_params,provisions,computed,budgetary_impact,poverty_impact,child_poverty_impact,winners_losers,decile_impact,policyengine_us_version,dataset_name,dataset_version,computed_at',
-      'id'
-    ),
-    trackerSelect(
-      'processed_bills',
-      'bill_id,state,bill_number,status,legiscan_url,last_action_date',
-      'bill_id'
-    ),
-    trackerSelect(
-      'validation_metadata',
-      'id,fiscal_note_source,fiscal_note_url,fiscal_note_estimate,pe_estimate,target_range_low,target_range_high,within_range,difference_from_fiscal_note_pct,discrepancy_explanation,external_analyses,verification,verified_at,validated_against',
-      'id'
-    ),
-    // The law each bill was compared with. Read on its own, so a tracker
-    // without the column yet still serves the rest of the feed.
-    trackerSelect('reform_impacts', 'id,baseline_params', 'id').catch(() => null),
-    // The review's comparison rows (2027 on), read on their own for the same reason.
-    trackerSelect('validation_metadata', 'id,comparisons', 'id').catch(() => null),
-  ]);
+  const [research, impacts, processed, validations, baselines, comparisons, householdExamples] =
+    await Promise.all([
+      // Titled as the tracker shows them: an entry with no title reads as its bill number.
+      trackerSelect('research', '*', 'id').then((rows) => rows?.map(withTrackerTitle) ?? null),
+      trackerSelect(
+        'reform_impacts',
+        'id,reform_params,provisions,computed,budgetary_impact,poverty_impact,child_poverty_impact,winners_losers,decile_impact,policyengine_us_version,dataset_name,dataset_version,computed_at',
+        'id'
+      ),
+      trackerSelect(
+        'processed_bills',
+        'bill_id,state,bill_number,status,legiscan_url,last_action_date',
+        'bill_id'
+      ),
+      trackerSelect(
+        'validation_metadata',
+        'id,fiscal_note_source,fiscal_note_url,fiscal_note_estimate,pe_estimate,target_range_low,target_range_high,within_range,difference_from_fiscal_note_pct,discrepancy_explanation,external_analyses,verification,verified_at,validated_against',
+        'id'
+      ),
+      // The law each bill was compared with. Read on its own, so a tracker
+      // without the column yet still serves the rest of the feed.
+      trackerSelect('reform_impacts', 'id,baseline_params', 'id').catch(() => null),
+      // The review's comparison rows (2027 on), read on their own for the same reason.
+      trackerSelect('validation_metadata', 'id,comparisons', 'id').catch(() => null),
+      // Example households (2027 on), on their own for the same reason, and
+      // only the bills that have them: each holds three households' inputs.
+      trackerSelect(
+        'reform_impacts',
+        'id,household_examples',
+        'id',
+        'household_examples=not.is.null'
+      ).catch(() => null),
+    ]);
   if (!research) {
     return null;
   }
@@ -766,6 +851,9 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
   const baselineById = new Map((baselines ?? []).map((row) => [row.id, row.baseline_params]));
   const validationById = new Map((validations ?? []).map((row) => [row.id, row]));
   const comparisonsById = new Map((comparisons ?? []).map((row) => [row.id, row.comparisons]));
+  const householdExamplesById = new Map(
+    (householdExamples ?? []).map((row) => [row.id, row.household_examples])
+  );
   const processedByBillId = new Map(
     (processed ?? []).flatMap((bill) =>
       bill.bill_id === null || bill.bill_id === undefined ? [] : [[String(bill.bill_id), bill]]
@@ -786,6 +874,7 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
     .map((record): TrackedBill => {
       const impact = impactsById.get(record.id);
       const processedBill = processedBillFor(record, processedByBillId, processedByKey);
+      const examples = householdExamplesFrom(householdExamplesById.get(record.id));
       return {
         id: record.id,
         countryId: 'us',
@@ -821,6 +910,7 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
         ),
         impacts: extractImpacts(impact),
         impactData: extractImpactData(impact),
+        ...(examples ? { householdExamples: examples } : {}),
       };
     });
 }
@@ -938,6 +1028,141 @@ export function comparisonsFrom(raw: unknown): BillComparison[] {
       }
       return comparison;
     });
+}
+
+/** The most example households a bill shows, and changed lines an example lists (section 5). */
+const MAX_HOUSEHOLD_EXAMPLES = 3;
+const MAX_HOUSEHOLD_EXAMPLE_CHANGES = 5;
+
+const finiteNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+const isPlainObject = (value: unknown): value is Record<string, any> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** One side's headline amounts; none without a net income to compare. */
+function exampleAmounts(raw: unknown): HouseholdExampleAmounts | undefined {
+  const householdNetIncome = isPlainObject(raw)
+    ? finiteNumber(raw.household_net_income)
+    : undefined;
+  if (householdNetIncome === undefined) {
+    return undefined;
+  }
+  const amounts: HouseholdExampleAmounts = { householdNetIncome };
+  for (const [field, key] of [
+    ['stateIncomeTax', 'state_income_tax'],
+    ['federalIncomeTax', 'federal_income_tax'],
+    ['householdBenefits', 'household_benefits'],
+  ] as const) {
+    const value = finiteNumber((raw as Record<string, unknown>)[key]);
+    if (value !== undefined) {
+      amounts[field] = value;
+    }
+  }
+  return amounts;
+}
+
+function exampleSummary(raw: unknown): HouseholdExampleSummary {
+  if (!isPlainObject(raw)) {
+    return {};
+  }
+  const summary: HouseholdExampleSummary = {};
+  for (const [field, key] of [
+    ['adults', 'adults'],
+    ['children', 'children'],
+    ['earnings', 'earnings'],
+  ] as const) {
+    const value = finiteNumber(raw[key]);
+    if (value !== undefined) {
+      summary[field] = value;
+    }
+  }
+  if (Array.isArray(raw.children_ages) && raw.children_ages.every(Number.isFinite)) {
+    summary.childrenAges = raw.children_ages;
+  }
+  if (text(raw.filing_status)) {
+    summary.filingStatus = text(raw.filing_status);
+  }
+  if (text(raw.state)) {
+    summary.state = text(raw.state);
+  }
+  return summary;
+}
+
+/**
+ * A bill's stored example households (reform_impacts.household_examples,
+ * as JSON or its text). Read defensively: an example without an id, a
+ * label or both net incomes is left out, as is a second one with the same
+ * id, a change line without a name or both amounts, and anything past
+ * three examples or five lines. None without a year or any example left.
+ */
+export function householdExamplesFrom(raw: unknown): BillHouseholdExamples | undefined {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isPlainObject(value)) {
+    return undefined;
+  }
+  const { year } = value;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    return undefined;
+  }
+  const ids = new Set<string>();
+  const examples = (Array.isArray(value.examples) ? value.examples : [])
+    .flatMap((entry: any): HouseholdExample[] => {
+      const id = text(entry?.id);
+      const label = text(entry?.label);
+      const baseline = exampleAmounts(entry?.baseline);
+      const reform = exampleAmounts(entry?.reform);
+      if (!id || !label || !baseline || !reform || ids.has(id)) {
+        return [];
+      }
+      ids.add(id);
+      const reason = text(entry.reason);
+      const household =
+        isPlainObject(entry.household) &&
+        isPlainObject(entry.household.people) &&
+        Object.keys(entry.household.people).length > 0
+          ? (entry.household as HouseholdExampleSituation)
+          : undefined;
+      const changes = (Array.isArray(entry.changes) ? entry.changes : [])
+        .flatMap((row: any): HouseholdExampleChange[] => {
+          const variable = text(row?.variable);
+          const changeLabel = text(row?.label);
+          const before = finiteNumber(row?.baseline);
+          const after = finiteNumber(row?.reform);
+          return variable && changeLabel && before !== undefined && after !== undefined
+            ? [{ variable, label: changeLabel, baseline: before, reform: after }]
+            : [];
+        })
+        .slice(0, MAX_HOUSEHOLD_EXAMPLE_CHANGES);
+      return [
+        {
+          id,
+          label,
+          ...(reason ? { reason } : {}),
+          ...(household ? { household } : {}),
+          summary: exampleSummary(entry.summary),
+          baseline,
+          reform,
+          netIncomeChange:
+            finiteNumber(entry.net_income_change) ??
+            reform.householdNetIncome - baseline.householdNetIncome,
+          changes,
+        },
+      ];
+    })
+    .slice(0, MAX_HOUSEHOLD_EXAMPLES);
+  if (examples.length === 0) {
+    return undefined;
+  }
+  const modelVersion = text(value.model_version);
+  return { year, ...(modelVersion ? { modelVersion } : {}), examples };
 }
 
 function extractValidation(
