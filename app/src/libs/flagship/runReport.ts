@@ -1,6 +1,7 @@
 import { fetchBudgetWindow } from '@/api/budgetWindow';
 import {
   LocalStorageFlagshipReportStore,
+  reportLink,
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
@@ -173,6 +174,18 @@ export function readReportMetaCopyGrowthSettings(
       ? (storedMeta as Record<string, unknown>).provisions
       : undefined;
   return Array.isArray(copy) ? growthSettingsFromCopy(copy) : undefined;
+}
+
+/**
+ * The growth settings a saved report keeps, for a new run of it (the
+ * Reforms page's Re-run, the missing-parameter transfer): its record's,
+ * else those in the copy of the changes its details in this browser kept
+ * (see readReportMetaCopyGrowthSettings).
+ */
+export function savedReportGrowthSettings(
+  report: FlagshipReportRecord
+): ReportGrowthSettings | undefined {
+  return report.growthSettings ?? readReportMetaCopyGrowthSettings(reportLink(report));
 }
 
 /** The report's provenance in the current shape; null when none is stored or it can't be read. */

@@ -17,6 +17,7 @@ import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
+import { savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -176,7 +177,7 @@ export function useSavedReportTransfer() {
               String(year),
               countryId
             ),
-            report.growthSettings
+            savedReportGrowthSettings(report)
           ),
           removed
         );

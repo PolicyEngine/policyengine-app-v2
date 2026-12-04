@@ -86,7 +86,7 @@ import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
-import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
@@ -1161,7 +1161,7 @@ export default function ReformsPage() {
                   String(year),
                   countryId
                 ),
-                report.growthSettings
+                savedReportGrowthSettings(report)
               );
               const dynamics = dynamicsFromPolicy(
                 dynamicParameters,
