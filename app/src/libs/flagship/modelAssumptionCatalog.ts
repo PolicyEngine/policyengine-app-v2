@@ -50,6 +50,13 @@ export interface ModelAssumptionCatalog {
   index: ParameterSearchIndex;
 }
 
+/**
+ * What making a dynamic needs from the category: each dynamic parameter's
+ * catalog ID (`POST /v2/dynamics` names parameters by it) and its metadata
+ * (label, unit and current-law values).
+ */
+export type DynamicParameterCatalog = Pick<ModelAssumptionCatalog, 'parameterIds' | 'parameters'>;
+
 /** The root's path: none, since the category's top folders sit under no one node. */
 const ROOT_PATH = '';
 

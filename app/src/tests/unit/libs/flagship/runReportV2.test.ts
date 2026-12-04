@@ -16,6 +16,10 @@ import {
   type V2ReportRunContext,
 } from '@/libs/flagship/runReport';
 import {
+  US_INCOME_ELASTICITY_ID,
+  US_SUBSTITUTION_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
@@ -32,12 +36,17 @@ import {
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { V2_DYNAMIC_ID, v2DynamicItem } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   createTestApiContext,
   fetchCall,
   itemResponse,
   reportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  loadedUsModelAssumptions,
+  US_INCOME_ELASTICITY_SET,
+} from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { SAVED_REFORM_V2_POLICY_ID } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import type { MetadataRegionEntry } from '@/types/metadata';
 
@@ -193,6 +202,78 @@ describe('runFlagshipReport on the v2 routes', () => {
       expect.objectContaining({ apiReportId: null, reportId: V2_ECONOMY_REPORT_ID })
     );
     expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC to $2,500');
+  });
+
+  test('given a dynamic then both sides of the report name it', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      baseline: {
+        reformId: SAVED_BASELINE_REFORM_ID,
+        label: 'My baseline',
+        v2PolicyId: V2_SAVED_BASELINE_POLICY_ID,
+      },
+      dynamicId: V2_DYNAMIC_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.baseline).toEqual({
+      policy_id: V2_SAVED_BASELINE_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
+  });
+
+  test('given a dynamic and a budget window then both sides of the window name it', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      windowYears: 10,
+      dynamicId: V2_DYNAMIC_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    const [body] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(body.kind).toBe('budget_window');
+    expect(body.baseline).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
+  });
+
+  test('given a dynamic on the API v1 routes then the run fails before anything is sent', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, routes: 'v1', dynamicId: V2_DYNAMIC_ID });
+
+    // Then
+    await expect(run).rejects.toThrow('API v1 has no dynamics');
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  test('given dynamics on the API v1 routes then the run fails before anything is sent', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const run = runFlagshipReport({
+      ...baseArgs,
+      routes: 'v1',
+      dynamics: [US_INCOME_ELASTICITY_SET],
+    });
+
+    // Then
+    await expect(run).rejects.toThrow('API v1 has no dynamics');
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 
   test('given the whole country then the report is sent with the catalog national region', async () => {
@@ -571,6 +652,176 @@ describe('runFlagshipReport on the v2 routes', () => {
     // Then
     const [body] = await bodiesTo(fetchStub, '/v2/reports');
     expect(body.baseline).toEqual({ policy_id: V2_SAVED_BASELINE_POLICY_ID });
+  });
+});
+
+/** The substitution elasticity left at its current-law 0: a dynamic leaves it out. */
+const SUBSTITUTION_ELASTICITY_AT_CURRENT_LAW = {
+  path: US_SUBSTITUTION_ELASTICITY,
+  breadcrumb: 'Labor supply responses → Elasticities → Substitution elasticity of labor supply',
+  unit: '/1',
+  baselineValue: 0,
+  value: 0,
+};
+
+describe("runFlagshipReport on the v2 routes, with the run's dynamics", () => {
+  /** The run context with the US dynamic-parameter category to load. */
+  const dynamicsContext = () =>
+    v2Context({ loadDynamicParameters: async () => loadedUsModelAssumptions().catalog });
+
+  /** The run's routes, with POST /v2/dynamics answering the dynamic it made. */
+  const stubDynamicRunRoutes = () =>
+    stubRunRoutes({
+      otherRoutes: {
+        '/v2/dynamics': () => jsonResponse(v2ItemEnvelope(v2DynamicItem(V2_DYNAMIC_ID)), 201),
+      },
+    });
+
+  beforeEach(() => {
+    localStorage.clear();
+    forgetAccountReportMeta();
+    forgetComparisonReports();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given dynamics that differ from current law then both sides name the dynamic made from them', async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      dynamics: [US_INCOME_ELASTICITY_SET, SUBSTITUTION_ELASTICITY_AT_CURRENT_LAW],
+      v2: dynamicsContext(),
+    });
+
+    // Then: only the value that differs from current law is in the dynamic.
+    const dynamicBodies = await bodiesTo(fetchStub, '/v2/dynamics');
+    expect(dynamicBodies).toHaveLength(1);
+    const [dynamicBody] = dynamicBodies;
+    expect(dynamicBody.country_id).toBe('us');
+    expect(dynamicBody.tax_benefit_model_id).toBe(MODEL_ID);
+    expect(
+      dynamicBody.parameter_values.map((entry: { parameter_id: string; value: unknown }) => [
+        entry.parameter_id,
+        entry.value,
+      ])
+    ).toEqual([[US_INCOME_ELASTICITY_ID, -0.1]]);
+    expect(requestsTo(fetchStub, '/v2/dynamics')[0].searchParams.get('policyengine_version')).toBe(
+      '4.18.11'
+    );
+    const [reportBody] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(reportBody.baseline).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+    expect(reportBody.reform).toEqual({
+      policy_id: V2_REFORM_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+  });
+
+  test("given dynamics for a run in an earlier year then the dynamic holds their values from 1 January of the run's year", async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      year: 2025,
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      v2: dynamicsContext(),
+    });
+
+    // Then
+    const dynamicBodies = await bodiesTo(fetchStub, '/v2/dynamics');
+    expect(dynamicBodies).toHaveLength(1);
+    expect(dynamicBodies[0].parameter_values).toEqual([
+      expect.objectContaining({
+        parameter_id: US_INCOME_ELASTICITY_ID,
+        value: -0.1,
+        start_date: expect.stringMatching(/^2025-01-01/),
+      }),
+    ]);
+  });
+
+  test('given dynamics all at current law then no dynamic is made and the report names none', async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      dynamics: [SUBSTITUTION_ELASTICITY_AT_CURRENT_LAW],
+      v2: dynamicsContext(),
+    });
+
+    // Then
+    expect(requestsTo(fetchStub, '/v2/dynamics')).toEqual([]);
+    const [reportBody] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(reportBody.baseline).toEqual({});
+    expect(reportBody.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID });
+  });
+
+  test("given the dynamic a save of the run's dynamics made then the run names it and makes none", async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+    const loadDynamicParameters = vi.fn(async () => loadedUsModelAssumptions().catalog);
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      dynamicId: V2_DYNAMIC_ID,
+      v2: v2Context({ loadDynamicParameters }),
+    });
+
+    // Then
+    expect(requestsTo(fetchStub, '/v2/dynamics')).toEqual([]);
+    expect(loadDynamicParameters).not.toHaveBeenCalled();
+    const [reportBody] = await bodiesTo(fetchStub, '/v2/reports');
+    expect(reportBody.reform).toEqual({
+      policy_id: V2_REFORM_POLICY_ID,
+      dynamic_id: V2_DYNAMIC_ID,
+    });
+  });
+
+  test('given dynamics but no dynamic-parameter category to make the dynamic from then the run fails and submits no report', async () => {
+    // Given
+    const fetchStub = stubDynamicRunRoutes();
+
+    // When
+    const run = runFlagshipReport({
+      ...baseArgs,
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      v2: v2Context(),
+    });
+
+    // Then
+    await expect(run).rejects.toThrow(V2CatalogUnavailableError);
+    expect(requestsTo(fetchStub, '/v2/dynamics')).toEqual([]);
+    expect(requestsTo(fetchStub, '/v2/reports')).toEqual([]);
+  });
+
+  test('given the dynamic cannot be made then the run fails and submits no report', async () => {
+    // Given
+    const fetchStub = stubRunRoutes({
+      otherRoutes: {
+        '/v2/dynamics': () => jsonResponse(v2ErrorBody('Service unavailable'), 503),
+      },
+    });
+
+    // When
+    const run = runFlagshipReport({
+      ...baseArgs,
+      dynamics: [US_INCOME_ELASTICITY_SET],
+      v2: dynamicsContext(),
+    });
+
+    // Then
+    await expect(run).rejects.toThrow();
+    expect(requestsTo(fetchStub, '/v2/dynamics')).toHaveLength(1);
+    expect(requestsTo(fetchStub, '/v2/reports')).toEqual([]);
   });
 });
 

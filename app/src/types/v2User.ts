@@ -114,6 +114,11 @@ export interface UserPolicyItem extends AssociationItemBase {
   provenance: ProvenanceWire | null;
 }
 
+/** A saved dynamic: a `/v2/user-dynamics` row, naming an API v2 dynamic. */
+export interface UserDynamicItem extends AssociationItemBase {
+  dynamic_id: string;
+}
+
 /**
  * The run of `report_id` that a saved report shows (its current run), as
  * API v2 task D1 · 0a adds it to `/v2/user-reports` and

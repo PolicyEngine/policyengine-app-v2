@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { fetchCatalogDynamicParameters } from '@/api/publicApi/catalogDynamicParameters';
+import { V2CatalogUnavailableError } from '@/api/reformStore';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import {
@@ -42,6 +43,28 @@ export function modelAssumptionsKey(
 
 /** A catalog version's category never changes, so it is fetched once per session. */
 const CATEGORY_QUERY_OPTIONS = { staleTime: Infinity, gcTime: Infinity } as const;
+
+/**
+ * A catalog version's category, read outside a render (a run making its
+ * dynamic) through the query `useV3ModelAssumptions` uses, so it is
+ * requested once per session whichever reads it first. Rejects before the
+ * model catalog names a version.
+ */
+export async function fetchModelAssumptionCatalog(
+  queryClient: QueryClient,
+  countryId: string,
+  policyengineVersion: string | null | undefined
+): Promise<ModelAssumptionCatalog> {
+  if (!policyengineVersion) {
+    throw new V2CatalogUnavailableError('dynamic');
+  }
+  const category = await queryClient.fetchQuery({
+    queryKey: modelAssumptionsKey(countryId, policyengineVersion),
+    queryFn: () => fetchCatalogDynamicParameters(countryId, policyengineVersion),
+    ...CATEGORY_QUERY_OPTIONS,
+  });
+  return buildModelAssumptionCatalog(category);
+}
 
 function useV2ModelAssumptions(): V3ModelAssumptions {
   const countryId = useCurrentCountry();
