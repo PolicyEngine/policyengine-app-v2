@@ -16,6 +16,13 @@ import {
   pageResponse,
   reportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  CURRENT_LAW_GROWTH,
+  CURRENT_LAW_GROWTH_WIRE,
+  INDEXED_PARAMETER,
+  REPORT_GROWTH_SETTINGS,
+  REPORT_GROWTH_SETTINGS_WIRE,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
 const API_REPORT_ID = '4512';
@@ -206,6 +213,38 @@ describe('LocalStorageFlagshipReportStore', () => {
     await expect(store.update('lfr-missing', { apiReportId: OTHER_API_REPORT_ID })).rejects.toThrow(
       'Report not found'
     );
+  });
+
+  test('given a run with an indexed change then the browser record keeps its growth settings', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+
+    // When
+    const created = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
+
+    // Then
+    expect(created.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(reloaded?.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
+
+  test('given a saved report moved onto a new run then the record keeps that run’s growth settings', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
+
+    // When: the new run indexes the value at current law's rate, and a later one indexes nothing
+    await store.update(created.id, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: { [INDEXED_PARAMETER]: CURRENT_LAW_GROWTH },
+    });
+    const movedOnce = await new LocalStorageFlagshipReportStore().findById(created.id);
+    await store.update(created.id, { apiReportId: API_REPORT_ID, growthSettings: {} });
+
+    // Then
+    expect(movedOnce?.growthSettings).toEqual({ [INDEXED_PARAMETER]: CURRENT_LAW_GROWTH });
+    const movedTwice = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(movedTwice?.growthSettings).toBeUndefined();
   });
 });
 
@@ -405,6 +444,72 @@ describe('ApiFlagshipReportStore', () => {
       apiReportId: OTHER_API_REPORT_ID,
       reformId: ASSOCIATION_IDS.REFORM,
       createdAt: SECOND_RUN_AT,
+    });
+  });
+
+  test('given a run with an indexed change then the row carries its growth settings and reads them back', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({ legacy_report_id: Number(API_REPORT_ID), provisions: REPORT_GROWTH_SETTINGS_WIRE }),
+        201
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
+
+  test('given a saved report moved onto a new run then the update sends that run’s growth settings, or none', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () =>
+      itemResponse(reportItem({ legacy_report_id: Number(OTHER_API_REPORT_ID) }))
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: REPORT_GROWTH_SETTINGS,
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, { apiReportId: OTHER_API_REPORT_ID, growthSettings: {} });
+
+    // Then
+    expect(fetchCall(fetchMock, 0).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(fetchCall(fetchMock, 1).body).toMatchObject({ provisions: [] });
+  });
+
+  test("given a row's growth settings then only indexed changes read back, each with the settings it has", async () => {
+    // Given: a change held fixed, and one saved without its rounding
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: [
+            { path: INDEXED_PARAMETER, growth: 'gov.bls.cpi.cpi_u', growth_start: 2027, growth_base: 2026 },
+            { path: 'gov.irs.credits.ctc.amount.base[0].amount', growth: 'fixed' },
+            { path: 'gov.irs.credits.eitc.max[0].amount', ...CURRENT_LAW_GROWTH_WIRE },
+          ],
+        })
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.findById(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(record?.growthSettings).toEqual({
+      [INDEXED_PARAMETER]: { growth: 'gov.bls.cpi.cpi_u', growthStart: 2027, growthBase: 2026 },
+      'gov.irs.credits.eitc.max[0].amount': CURRENT_LAW_GROWTH,
     });
   });
 });

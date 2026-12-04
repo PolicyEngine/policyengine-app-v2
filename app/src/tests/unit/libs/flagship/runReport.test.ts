@@ -22,6 +22,10 @@ import {
   type ReportRecordsRunner,
 } from '@/libs/flagship/runReport';
 import {
+  INDEXED_PROVISION,
+  REPORT_GROWTH_SETTINGS,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
+import {
   CALIFORNIA_BASELINE_SIMULATION_ID,
   CALIFORNIA_RECORDS_REQUEST,
   CALIFORNIA_REFORM_SIMULATION_ID,
@@ -916,6 +920,45 @@ describe('runFlagshipReport', () => {
     expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC expansion');
   });
 
+  test('given a run with an indexed change then the account record keeps its growth settings', async () => {
+    // Given
+    const accountStore = {
+      create: vi.fn().mockResolvedValue({ id: REPORT_ROW_ID }),
+    } as unknown as FlagshipReportStore;
+
+    // When
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Standard deduction',
+      sourceNote: '',
+      provisions: [PROVISION, INDEXED_PROVISION],
+      currentLawId: 2,
+      year: 2026,
+      accountReportStore: accountStore,
+    });
+
+    // Then: only the indexed change has settings to keep
+    expect(accountStore.create).toHaveBeenCalledWith(
+      expect.objectContaining({ growthSettings: REPORT_GROWTH_SETTINGS })
+    );
+  });
+
+  test("given a run with an indexed change then this browser's record keeps its growth settings", async () => {
+    // When
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Standard deduction',
+      sourceNote: '',
+      provisions: [PROVISION, INDEXED_PROVISION],
+      currentLawId: 2,
+      year: 2026,
+    });
+
+    // Then
+    const [record] = await new LocalStorageFlagshipReportStore().findMine();
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
+
   test('given a run with a budget window then the account record keeps the window', async () => {
     // Given
     const accountStore = {
@@ -1005,11 +1048,39 @@ describe('runFlagshipReport', () => {
       // Then
       expect(link).toBe(REPORT_ROW_ID);
       expect(accountStore.create).not.toHaveBeenCalled();
+      // The row keeps this run's growth settings: none, as nothing is indexed.
       expect(accountStore.update).toHaveBeenCalledWith(REPORT_ROW_ID, {
         apiReportId: '55',
         year: '2027',
+        growthSettings: {},
       });
       expect(readReportMeta(REPORT_ROW_ID)).not.toHaveProperty('provisions');
+    });
+
+    test('then the repointed row keeps the growth settings of the run’s indexed changes', async () => {
+      // Given
+      const accountStore = {
+        create: vi.fn(),
+        update: vi.fn().mockResolvedValue({ id: REPORT_ROW_ID }),
+      } as unknown as FlagshipReportStore;
+
+      // When
+      await runFlagshipReport({
+        countryId: 'us',
+        title: 'Standard deduction',
+        sourceNote: 'Hand-built',
+        provisions: [PROVISION, INDEXED_PROVISION],
+        currentLawId: 2,
+        year: 2026,
+        accountReportStore: accountStore,
+        savedReportId: REPORT_ROW_ID,
+      });
+
+      // Then
+      expect(accountStore.update).toHaveBeenCalledWith(
+        REPORT_ROW_ID,
+        expect.objectContaining({ growthSettings: REPORT_GROWTH_SETTINGS })
+      );
     });
 
     test('then a failed account update fails the run', async () => {

@@ -22,6 +22,7 @@ import {
   KEPT_PROVISION,
   REMOVED_PROVISION,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 
 const mockRun = vi.fn();
 const mockRerunSettings = vi.fn();
@@ -177,6 +178,32 @@ describe('useSavedReportTransfer', () => {
     expect(runChanges()).toEqual([[KEPT_PARAMETER, 4000]]);
     expect(mockRun.mock.calls[0][2][0].intervals).toEqual([
       { startDate: '2026-01-01', endDate: '2100-12-31', value: 4000 },
+    ]);
+  });
+
+  test("given the saved report's growth settings then the transfer runs its kept change indexed as it was", async () => {
+    // Given: the saved report keeps how Build indexed both of its changes
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: {
+            ...SAVED_REPORT,
+            growthSettings: { [KEPT_PARAMETER]: CPI_U_GROWTH, [REMOVED_US_PARAMETER]: CPI_U_GROWTH },
+          },
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+
+    // Then: the run (and the saved report it repoints) keeps the kept change's settings
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(mockRun.mock.calls[0][2]).toEqual([
+      expect.objectContaining({ path: KEPT_PARAMETER, ...CPI_U_GROWTH }),
     ]);
   });
 
