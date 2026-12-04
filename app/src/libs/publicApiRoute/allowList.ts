@@ -138,6 +138,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('dynamic creation', ['POST'], '/v2/dynamics'),
   operation('dynamic', ['GET'], `/v2/dynamics/${UUID}`),
 
+  // Calculations of stored v2 households, polled (api/v2HouseholdCalculations.ts).
+  operation('household calculation submission', ['POST'], '/v2/household-calculations'),
+  operation('household calculation', ['GET'], `/v2/household-calculations/${UUID}`),
+
   // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
   // reports, create one, read one at a run. Never cached: a report's run
   // and result change while it calculates.
@@ -186,7 +190,8 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
   // A saved household's read, its changes (a new name, or the stored
   // household it names) and its deletion, and the stored households
-  // themselves (api/savedHouseholdStore.ts). A stored household never
+  // themselves (api/savedHouseholdStore.ts, through api/v2Households.ts,
+  // which the household calculations also store with). A stored household never
   // changes, so it is only created and read.
   operation('saved household', ['GET', 'PATCH', 'DELETE'], `/v2/user-households/${UUID}`),
   operation('stored household creation', ['POST'], '/v2/households'),

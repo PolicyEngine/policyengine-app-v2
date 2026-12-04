@@ -204,6 +204,9 @@ export const CATALOG_REGIONS = {
   ],
 } as const;
 
+/** The model catalog's SPM settings, which API v2 always sends: none offered, as for the UK or a US bundle without them. */
+const CATALOG_WITHOUT_SPM = { available: false, settings_schema: null, defaults: null } as const;
+
 /** The model catalog and the reform's parameter, as the app's route answers them. */
 export function answerCatalogRequests(
   server: FakePolicyEngineServer,
@@ -220,6 +223,7 @@ export function answerCatalogRequests(
       basic_inputs: [],
       regions: [],
       economy_options: { region: CATALOG_REGIONS[countryId], time_period: [], datasets: [] },
+      spm: CATALOG_WITHOUT_SPM,
     })
   );
   server.on(
@@ -261,6 +265,7 @@ export function answerCatalogWithoutParameter(server: FakePolicyEngineServer): v
       basic_inputs: [],
       regions: [],
       economy_options: { region: [], time_period: [], datasets: [] },
+      spm: CATALOG_WITHOUT_SPM,
     })
   );
   server.on(

@@ -1,5 +1,45 @@
 [
   {
+    "title": "Scotland plans to extend the £100 energy payment beyond council tax bands A to D",
+    "description": "The Scottish Budget 2027-28 plans a one-off £100 for energy costs for all households in council tax bands A to D. Beyond England's core scheme, it adds about 23,300 households on Council Tax Reduction in bands E to H.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "benefit"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-energy-payment.md",
+    "image": "uk-scottish-budget-2027-28-energy-payment/cover.webp",
+    "imageCredit": "Former council houses, Upper Constitution Street, Dundee: Bill Harrison on Geograph (CC BY-SA 2.0)"
+  },
+  {
+    "title": "Scotland proposes its own income tax rates on property income",
+    "description": "Scotland's Budget proposes property income rates of 25% to 54%, six points above its main rates. A Scottish employee on £30,000 with £10,000 of rental profit would pay £2,699 on it, against £2,400 in England.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "tax"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
+    "image": "uk-scottish-budget-2027-28-property-income-rates/cover.webp",
+    "imageCredit": "Glasgow tenements: John Mason on Wikimedia Commons (CC BY 2.0)"
+  },
+  {
+    "title": "Scottish Child Payment to be £40 a week for children under one from October 2027",
+    "description": "From October 2027, the Scottish Child Payment for children under one rises to £40 a week, against £29.20 for older children. An example family with a baby gains £281 in 2027-28 and £562 over a full year.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "benefit"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-scottish-child-payment.md",
+    "image": "uk-scottish-budget-2027-28-scottish-child-payment/cover.webp",
+    "imageCredit": "Newborn feet in a parent's hand: Shixart1985 on Wikimedia Commons (CC BY 2.0)"
+  },
+  {
+    "title": "Scottish income tax in 2027-28: how bills compare with the rest of the UK",
+    "description": "A single employee in Scotland earning £12,570 to £34,223 pays up to £41 a year less income tax than in the rest of the UK, and £1,489 more at £50,000. The Scottish Government expects over 52% of taxpayers to pay less; we estimate 57% with the proposed property income rates and 59% without.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "tax"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-income-tax-rest-of-uk.md",
+    "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
+    "imageCredit": "Scottish Parliament Building, Holyrood: Allie_Caulfield on Wikimedia Commons (CC BY 2.0)"
+  },
+  {
     "title": "The Timms Review of PIP and making PIP the route to the UC health element",
     "description": "PolicyEngine's static estimates show that making PIP daily living the only route to the UC health element would raise UC spending by £0.5 billion in 2029-30 if existing awards are protected, or cut it by £3.2 billion if applied to every award.",
     "date": "2026-11-29 09:00:00",

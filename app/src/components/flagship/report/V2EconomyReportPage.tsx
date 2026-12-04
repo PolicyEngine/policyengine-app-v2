@@ -19,6 +19,7 @@ import ReportCalculationError from '@/components/flagship/report/ReportCalculati
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
+import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
@@ -36,6 +37,7 @@ import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
+import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
@@ -141,10 +143,23 @@ export default function V2EconomyReportPage({
   const currentRunId = shared
     ? (shared.record.reportRunId ?? null)
     : (ownRecord?.reportRunId ?? null);
-  // Links to the page's runs keep the page's other parameters (`?tab=`).
+  // The notice's link to the current run keeps the page's other
+  // parameters, the open section (`?tab=`) included.
   const { search } = useAppLocation();
   const linkPath = `/${countryId}/report/${link}`;
   const currentHref = pathWithReportRun(linkPath, search, shared ? null : currentRunId);
+  // The Run history tab's links open each run on its Overview: they keep
+  // the page's other parameters, but not the open section.
+  const overviewSearch = useMemo(() => {
+    const parameters = new URLSearchParams(search);
+    parameters.delete(REPORT_TAB_PARAM);
+    return parameters.toString();
+  }, [search]);
+  const currentOverviewHref = pathWithReportRun(
+    linkPath,
+    overviewSearch,
+    shared ? null : currentRunId
+  );
   // Opened at a run other than the current one (its link's `?run=`), and
   // not moved since by a re-run: the page links back to the current results.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
@@ -308,6 +323,13 @@ export default function V2EconomyReportPage({
     onSwitched: saveCurrentRun.save,
   });
   const rerunState = reportRerun.state;
+  // A report with more than one run has a "Run history" tab. Until its
+  // runs are read, or when they could not be, only an address opening the
+  // tab keeps it, so the tab says so rather than the Overview opening.
+  const listedRuns = runList.data?.items;
+  const hasRunHistory = listedRuns
+    ? listedRuns.length > 1
+    : new URLSearchParams(search).get(REPORT_TAB_PARAM) === REPORT_RUN_HISTORY_TAB;
   // A saved report with no current run whose first run the page shows:
   // calculating, failed, or succeeded with its years still being read.
   // Its results so far are that run's own, not an earlier run's.
@@ -697,21 +719,26 @@ export default function V2EconomyReportPage({
                 trackRecord={trackRecord}
                 coverDetails={
                   report?.run ? (
-                    <ReportRunVersions
+                    <ReportRunVersions countryId={countryId} shownRun={report.run} />
+                  ) : undefined
+                }
+                runHistory={
+                  report?.run && hasRunHistory ? (
+                    <ReportRunHistory
                       countryId={countryId}
-                      shownRun={report.run}
-                      runs={runList.data?.items}
+                      shownRunId={report.run.id}
+                      runs={listedRuns}
                       runsFailed={runList.isError}
                       onRetryRuns={() => void runList.refetch()}
                       currentRunId={currentRunId}
-                      // Each other run that succeeded opens by its link: the
-                      // current one at the saved report's own, any other by `?run=`.
+                      // Each other run that succeeded opens on its Overview by its
+                      // link: the current one at the saved report's own, any other by `?run=`.
                       runHref={(run) =>
                         run.status !== 'succeeded' || run.id === report.run?.id
                           ? undefined
                           : run.id === currentRunId
-                            ? currentHref
-                            : pathWithReportRun(linkPath, search, run.id)
+                            ? currentOverviewHref
+                            : pathWithReportRun(linkPath, overviewSearch, run.id)
                       }
                       onOpenRun={nav.push}
                     />
