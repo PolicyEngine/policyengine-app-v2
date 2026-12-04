@@ -174,6 +174,26 @@ describe('AssumptionsPanel', () => {
     expect(getDraftReform()?.savedDynamic).toEqual({ id: OTHER_SAVED_DYNAMIC_ROW_ID, label: '' });
   });
 
+  test('given the panel collapsed and values set that are not saved then loading saved assumptions still asks first', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const panel = renderPanel();
+    await userEvent
+      .setup()
+      .click(within(panel).getByRole('button', { name: /^Collapse model assumptions/ }));
+    const { user, list } = await openSavedList(panel);
+
+    // When
+    await user.click(within(list).getByRole('button', { name: 'Untitled assumptions' }));
+
+    // Then
+    const question = await within(panel).findByRole('alert');
+    expect(within(question).getByRole('button', { name: 'Replace values' })).toBeInTheDocument();
+    expect(getDraftReform()?.dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+    ]);
+  });
+
   test("given a name typed in the panel's header then the draft's assumptions take it", async () => {
     // Given
     const user = userEvent.setup();

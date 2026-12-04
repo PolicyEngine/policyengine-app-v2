@@ -6,6 +6,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftDynamicValue,
   startDraftReform,
 } from '@/libs/draftReform';
@@ -279,6 +280,32 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       await screen.findByRole('button', { name: 'Add model assumptions' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test('given the panel shown and the draft replaced by one holding model assumptions then removing its last keeps the panel open', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('region', { name: 'Model assumptions' });
+
+    // When: another tab writes a draft, started a minute later, holding an assumption; it is removed.
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      loadProvisionsIntoDraft('us', [SINGLE_DEDUCTION], {
+        dynamics: [{ ...US_INCOME_ELASTICITY_SET, value: -0.2 }],
+      });
+    });
+    clock.mockRestore();
+    const panel = screen.getByRole('region', { name: 'Model assumptions' });
+    await user.click(
+      await within(panel).findByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // Then
+    await waitFor(() => expect(getDraftReform()?.dynamics ?? []).toEqual([]));
+    expect(screen.getByRole('region', { name: 'Model assumptions' })).toBeInTheDocument();
   });
 
   test('given an assumption picked and the panel collapsed then expanding it leaves its row closed', async () => {

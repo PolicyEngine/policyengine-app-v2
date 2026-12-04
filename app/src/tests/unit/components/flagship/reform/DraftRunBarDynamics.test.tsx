@@ -30,6 +30,7 @@ import {
   US_INCOME_ELASTICITY_SET,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -288,6 +289,46 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     // Then
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
     expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
+  });
+
+  test('given the draft discarded and another started while Save stores the model assumptions then the new draft does not take the saved ones', async () => {
+    // Given: a draft whose only change is its model assumptions, their save held open.
+    const user = userEvent.setup();
+    let finishCreate: (saved: SavedDynamic) => void = () => {};
+    mockCreateDynamic.mockReturnValue(
+      new Promise<SavedDynamic>((resolve) => {
+        finishCreate = resolve;
+      })
+    );
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    renderRunBar();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockCreateDynamic).toHaveBeenCalledTimes(1));
+
+    // When: the draft is discarded, another started a minute later, then the save ends.
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    });
+    clock.mockRestore();
+    await act(async () => {
+      finishCreate(
+        savedDynamic({
+          id: 'dy-new',
+          label: null,
+          parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        })
+      );
+      await new Promise((done) => setTimeout(done, 0));
+    });
+
+    // Then
+    expect(getDraftReform()?.savedDynamic).toBeUndefined();
   });
 
   test('given dynamics set then Save and run passes them to the run apart from the reform', async () => {
