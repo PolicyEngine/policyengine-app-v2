@@ -6,6 +6,7 @@ import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useSavedReportTransfer } from '@/hooks/useMissingParameterTransfers';
 import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { REPORT_META_KEY } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
@@ -204,6 +205,43 @@ describe('useSavedReportTransfer', () => {
     });
 
     // Then: the run (and the saved report it repoints) keeps the kept change's settings
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(mockRun.mock.calls[0][2]).toEqual([
+      expect.objectContaining({ path: KEPT_PARAMETER, ...CPI_U_GROWTH }),
+    ]);
+  });
+
+  test('given a browser record without growth settings whose report details kept a copy of the changes then the transfer runs its kept change indexed as it was', async () => {
+    // Given: a build that kept no settings rewrote the record without its
+    // copy; the details under its link (its v1 report, 55) still hold it.
+    localStorage.setItem(
+      REPORT_META_KEY,
+      JSON.stringify({
+        [SAVED_REPORT.apiReportId as string]: {
+          schemaVersion: 2,
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+          createdAt: '2026-10-14T09:00:00Z',
+          provisions: [{ ...KEPT_PROVISION, ...CPI_U_GROWTH }, REMOVED_PROVISION],
+        },
+      })
+    );
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: SAVED_REPORT,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+    localStorage.removeItem(REPORT_META_KEY);
+
+    // Then
     expect(mockRun).toHaveBeenCalledTimes(1);
     expect(mockRun.mock.calls[0][2]).toEqual([
       expect.objectContaining({ path: KEPT_PARAMETER, ...CPI_U_GROWTH }),
