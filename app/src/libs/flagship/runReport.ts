@@ -5,6 +5,7 @@ import {
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
+import type { PublicApiClient } from '@/api/publicApi/client';
 import {
   createV2ReformPolicyItem,
   parametersFromPolicyJson,
@@ -231,6 +232,13 @@ export interface V2ReportRunContext {
    * not been: a run makes its dynamic from it.
    */
   loadDynamicParameters?: () => Promise<DynamicParameterCatalog>;
+  /**
+   * The client the run's API v2 requests go through: by default the app's
+   * route on this page's origin. A script outside the browser, where there
+   * is no page to resolve the route's path against, names the route's full
+   * address (the weekly scheduled report job).
+   */
+  client?: PublicApiClient;
 }
 
 export interface RunFlagshipReportArgs {
@@ -294,7 +302,11 @@ export interface RunFlagshipReportArgs {
   accountReportStore?: FlagshipReportStore | null;
   /** The model's parameters, to check and type each value as v2 does. */
   parameters?: ParameterMetadataCollection;
-  /** Which routes to run on: V3_API_ROUTES unless a test names them. */
+  /**
+   * Which routes to run on: V3_API_ROUTES unless the caller names them (a
+   * test, or the weekly scheduled report job, which runs each API's
+   * reports on that API's routes).
+   */
   routes?: V3ApiRoutes;
   /** On the v2 routes, the loaded catalog the run's policies and region come from. */
   v2?: V2ReportRunContext;
@@ -693,7 +705,8 @@ async function makeV2RunDynamic(
     values,
     catalog,
     dynamicParameters.parameterIds,
-    dynamicParameters.parameters
+    dynamicParameters.parameters,
+    context.client
   );
   return dynamic.id;
 }
@@ -777,7 +790,8 @@ async function runV2FlagshipReport(
         countryId,
         policyParameters.map((parameter) => parameter.name)
       ),
-      parameters
+      parameters,
+      context.client
     );
     madePolicies.push(policy);
     return policy.id;
@@ -802,8 +816,8 @@ async function runV2FlagshipReport(
   const budgetWindow =
     windowYears && windowYears > 1 ? { startYear: year, windowSize: windowYears } : undefined;
   const report = budgetWindow
-    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow })
-    : await submitV2EconomyReport({ ...compared, year });
+    ? await submitV2BudgetWindowReport({ ...compared, ...budgetWindow }, context.client)
+    : await submitV2EconomyReport({ ...compared, year }, context.client);
   // API v2 answers a submission with the run it started, or the run of the
   // same report it joined: the run the saved report shows.
   const reportRunId = report.run?.id;

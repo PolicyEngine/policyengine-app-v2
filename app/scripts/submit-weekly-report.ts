@@ -6,10 +6,10 @@
  *   WEEKLY_REPORT_ID=uk WEEKLY_REPORT_API=v1 bun run weekly-report
  *
  * - WEEKLY_REPORT_ID: uk, us, california, utah or rhode-island.
- * - WEEKLY_REPORT_API: v1 (as the app sends it, through app.policyengine.org's
- *   route) or v2 (API v2's report routes on the Public API).
- * - POLICYENGINE_API_AUTH0_DOMAIN, _AUDIENCE, _CLIENT_ID and _CLIENT_SECRET:
- *   the job's own Auth0 server client, for API v2 only.
+ * - WEEKLY_REPORT_API: v1 or v2, the API whose routes the report goes
+ *   through. Either way it is sent as the app sends it, through
+ *   app.policyengine.org's route, which adds the app's own server
+ *   credential, so the job needs no credential of its own.
  * - GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT, which
  *   GitHub Actions sets: any run but a scheduled run's first attempt (a
  *   run started by hand, or a re-run) gets a reform value of its own
@@ -23,21 +23,16 @@
  * Runs with vite-node, which resolves the app's `@/` imports and runs in
  * Vite's development mode: it loads an `.env` file in app/, if there is
  * one (none is checked in), into the environment. The script names the
- * app's origin and the Public API itself, so no such file changes where it
- * sends requests; its check for GitHub Actions' variables guards against
+ * app's origin itself, so no such file changes where it sends requests;
+ * its check for GitHub Actions' variables guards against
  * running it by accident, and is no protection against such a file.
  */
 import { appendFile } from 'node:fs/promises';
-import {
-  createAccessTokenProvider,
-  PRODUCTION_PUBLIC_API_URL,
-} from '@policyengine/public-api-forwarding';
 import { createPublicApiClient } from '../src/api/publicApi/client';
 import { BASE_URL } from '../src/constants';
 import {
   fetchResolvingAgainst,
   planWeeklyReform,
-  readServerCredential,
   submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
@@ -115,12 +110,10 @@ async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; sum
     runNumber: workflowRunNumber('GITHUB_RUN_NUMBER'),
     runAttempt: workflowRunNumber('GITHUB_RUN_ATTEMPT'),
   });
-  // Read before any request, so a missing secret sends nothing.
-  const serverCredential = api === 'v2' ? readServerCredential(process.env) : null;
-
-  // The app's requests name its route by path, as a page on its origin does.
-  const networkFetch = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = fetchResolvingAgainst(APP_ORIGIN, networkFetch);
+  // The app's API v1 requests name its route by path, as a page on its
+  // origin does; its API v2 requests go through a client given the route's
+  // full address, as there is no page to resolve that path against.
+  globalThis.fetch = fetchResolvingAgainst(APP_ORIGIN, globalThis.fetch.bind(globalThis));
   const routeClient = createPublicApiClient({ baseUrl: new URL(BASE_URL, APP_ORIGIN).href });
 
   const plan = await planWeeklyReform(definition, { date: new Date(), extraSteps }, routeClient);
@@ -133,24 +126,10 @@ async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; sum
     sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
     log,
   };
-  let outcomes: WeeklyRunOutcome[];
-  if (api === 'v1') {
-    outcomes = await submitApiV1WeeklyReport(plan, dependencies);
-  } else {
-    const credential = serverCredential!;
-    const accessTokenFor = createAccessTokenProvider({
-      sharedStore: null,
-      fetchImplementation: networkFetch,
-      now: Date.now,
-      logger: console,
-    });
-    outcomes = await submitApiV2WeeklyReport(plan, {
-      ...dependencies,
-      routeClient,
-      publicApiBaseUrl: PRODUCTION_PUBLIC_API_URL,
-      getServerToken: () => accessTokenFor(credential),
-    });
-  }
+  const outcomes =
+    api === 'v1'
+      ? await submitApiV1WeeklyReport(plan, dependencies)
+      : await submitApiV2WeeklyReport(plan, { ...dependencies, routeClient });
 
   return { outcomes, summary: weeklyReportSummary(definition, api, outcomes) };
 }

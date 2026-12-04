@@ -5,6 +5,7 @@ import {
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
+import { createPublicApiClient } from '@/api/publicApi/client';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
@@ -56,6 +57,8 @@ const STANDARD_DEDUCTION_PARAMETER_ID = 'c0000000-0000-4000-8000-000000000002';
 const MODEL_ID = 'd0000000-0000-4000-8000-000000000001';
 const REPORT_ROW_ID = '44444444-4444-4444-8444-444444444444';
 const SAVED_BASELINE_REFORM_ID = '55555555-5555-4555-8555-555555555555';
+/** The app's origin as a script outside the browser names it, so its requests reach the route. */
+const SCRIPT_APP_ORIGIN = 'https://app.example.org';
 
 const PROVISION = {
   path: CTC_AMOUNT,
@@ -283,6 +286,23 @@ describe('runFlagshipReport on the v2 routes', () => {
     // Then
     const [body] = await bodiesTo(fetchStub, '/v2/reports');
     expect(body.region_code).toBe('us');
+  });
+
+  test('given a client in the run context then its policy and report go through that client', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+    const client = createPublicApiClient({ baseUrl: `${SCRIPT_APP_ORIGIN}/api/policyengine` });
+
+    // When
+    await runFlagshipReport({ ...baseArgs, v2: v2Context({ client }) });
+
+    // Then
+    expect(
+      fetchStub.mock.calls.map(([input]) => {
+        const request = input as Request;
+        return `${request.method} ${new URL(request.url).origin}${publicApiPathOf(request)}`;
+      })
+    ).toEqual([`POST ${SCRIPT_APP_ORIGIN}/v2/policies`, `POST ${SCRIPT_APP_ORIGIN}/v2/reports`]);
   });
 
   test('given a UK constituency named the v1 way then it is sent by its ONS code', async () => {

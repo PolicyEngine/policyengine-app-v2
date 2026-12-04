@@ -63,7 +63,9 @@ export const GROWING_PROVISION: RunReportProvision = {
  * changes that meta and records kept until 2026-12, which is dropped on
  * read (the changes are read from the reform policy).
  */
-function withoutChangesCopy<Stored extends object>(stored: Stored): Omit<Stored, 'provisions'> {
+export function withoutChangesCopy<Stored extends object>(
+  stored: Stored
+): Omit<Stored, 'provisions'> {
   const { provisions: _provisions, ...rest } = stored as Stored & { provisions?: unknown };
   return rest;
 }

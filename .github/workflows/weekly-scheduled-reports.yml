@@ -1,11 +1,11 @@
 name: Weekly scheduled reports
 
 # Each Sunday, submits new UK, US nationwide, California, Utah and Rhode
-# Island reports through API v1 as the app does (through
-# app.policyengine.org's route), and the same reports through API v2's
-# report routes, so the developer tools' Run times page gets at least one
-# new run for each of its rows every week. It finishes before the early
-# Monday copy of production run records into BigQuery.
+# Island reports as the app does, through app.policyengine.org's route: once
+# on API v1's routes and once on API v2's. The developer tools' Run times
+# page then gets at least one new run for each of its rows every week. It
+# finishes before the early Monday copy of production run records into
+# BigQuery.
 #
 # Every run, a manual one included, writes new policies, simulations and
 # reports to production and starts production runs. Start it by hand only
@@ -14,10 +14,8 @@ name: Weekly scheduled reports
 # scheduled run uses (unscheduledRunSteps in
 # app/src/libs/weeklyReports/weeklyReportPlan.ts).
 #
-# API v1's jobs need no secret. API v2's jobs use the job's own Auth0
-# server client, from the four WEEKLY_REPORTS_AUTH0_* secrets; the Public
-# API accepts its tokens once its client ID is on the production
-# deployment's PUBLIC_API_SERVER_CLIENT_IDS.
+# No job needs a secret: the app's route adds the app's own server
+# credential to every request it forwards.
 
 on:
   schedule:
@@ -78,11 +76,6 @@ jobs:
         env:
           WEEKLY_REPORT_ID: ${{ matrix.report }}
           WEEKLY_REPORT_API: ${{ matrix.api }}
-          # Only API v2's jobs receive the server credential.
-          POLICYENGINE_API_AUTH0_DOMAIN: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_DOMAIN || '' }}
-          POLICYENGINE_API_AUTH0_AUDIENCE: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_AUDIENCE || '' }}
-          POLICYENGINE_API_AUTH0_CLIENT_ID: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_CLIENT_ID || '' }}
-          POLICYENGINE_API_AUTH0_CLIENT_SECRET: ${{ matrix.api == 'v2' && secrets.WEEKLY_REPORTS_AUTH0_CLIENT_SECRET || '' }}
         run: bun run weekly-report
 
   report:
