@@ -5741,7 +5741,10 @@ export interface components {
       description?: string | null;
       /** Source Note */
       source_note?: string | null;
-      /** Provisions */
+      /**
+       * Provisions
+       * @description The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded.
+       */
       provisions?: components['schemas']['ReportProvision'][] | null;
       validation?: components['schemas']['ReportValidation'] | null;
       /** Budget Window Years */
@@ -5803,7 +5806,8 @@ export interface components {
      *     ``budget_window_years`` is null for a report without a budget window.
      *     ``provisions`` holds the growth settings of each indexed change in the
      *     report's reform, which app v3 reads to reopen the change as indexed; a
-     *     policy keeps only the yearly values that growth gives.
+     *     policy keeps only the yearly values that growth gives. It is temporary:
+     *     the settings will move into policies.
      */
     UserReportItem: {
       /**
@@ -5902,7 +5906,10 @@ export interface components {
       description?: string | null;
       /** Source Note */
       source_note?: string | null;
-      /** Provisions */
+      /**
+       * Provisions
+       * @description The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded.
+       */
       provisions?: components['schemas']['ReportProvision'][] | null;
       validation?: components['schemas']['ReportValidation'] | null;
       /** Budget Window Years */

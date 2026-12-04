@@ -22452,7 +22452,8 @@
                 "type": "null"
               }
             ],
-            "title": "Provisions"
+            "title": "Provisions",
+            "description": "The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded."
           },
           "validation": {
             "anyOf": [
@@ -22805,7 +22806,7 @@
           "updated_at"
         ],
         "title": "UserReportItem",
-        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window.\n``provisions`` holds the growth settings of each indexed change in the\nreport's reform, which app v3 reads to reopen the change as indexed; a\npolicy keeps only the yearly values that growth gives."
+        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window.\n``provisions`` holds the growth settings of each indexed change in the\nreport's reform, which app v3 reads to reopen the change as indexed; a\npolicy keeps only the yearly values that growth gives. It is temporary:\nthe settings will move into policies."
       },
       "UserReportPageResponse": {
         "properties": {
@@ -22914,7 +22915,8 @@
                 "type": "null"
               }
             ],
-            "title": "Provisions"
+            "title": "Provisions",
+            "description": "The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded."
           },
           "validation": {
             "anyOf": [
