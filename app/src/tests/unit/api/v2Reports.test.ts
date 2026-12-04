@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  budgetWindowRequest,
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
@@ -37,6 +38,7 @@ import {
   v2ItemEnvelope,
   v2ItemsEnvelope,
   v2RunningEconomyReport,
+  v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
@@ -510,5 +512,25 @@ describe('submissions answered with the other kind', () => {
 
     // Then
     await expect(submission).rejects.toThrow(/not of the budget_window kind/);
+  });
+});
+
+describe('budgetWindowRequest', () => {
+  test('given a budget window whose sides ran with a dynamic then trying it again names the dynamic', () => {
+    // Given
+    const window = v2BudgetWindowReport({
+      baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+      reform_simulation: v2Simulation({
+        policy_id: V2_REFORM_POLICY_ID,
+        dynamic_id: V2_DYNAMIC_ID,
+      }),
+    });
+
+    // When
+    const request = budgetWindowRequest(window);
+
+    // Then
+    expect(request?.dynamicId).toBe(V2_DYNAMIC_ID);
+    expect(request?.reformPolicyId).toBe(V2_REFORM_POLICY_ID);
   });
 });
