@@ -162,6 +162,22 @@ describe('parseReportRecord', () => {
     });
   });
 
+  test('given a growth setting whose rounding step is not positive then the record reads without it, keeping the others', () => {
+    const stored = throughStorage({
+      ...stampReportRecord(currentRecord),
+      growthSettings: {
+        ...REPORT_GROWTH_SETTINGS,
+        'gov.irs.credits.ctc.amount.base[0].amount': { growth: 'current_law', growthRoundTo: 0 },
+        'gov.irs.credits.eitc.max[0].amount': { growth: 'current_law', growthRoundTo: -50 },
+      },
+    });
+
+    expect(parseReportRecord(stored)).toEqual({
+      ok: true,
+      value: { ...currentRecord, growthSettings: REPORT_GROWTH_SETTINGS },
+    });
+  });
+
   test('given a damaged validation pin then the record reads without it', () => {
     const result = parseReportRecord(recordWithDamagedPin);
 

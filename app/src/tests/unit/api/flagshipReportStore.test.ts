@@ -533,6 +533,31 @@ describe('ApiFlagshipReportStore', () => {
   });
 });
 
+describe('ApiFlagshipReportStore and a row with a provisions item that is not an object', () => {
+  test('given such a row then it reads, with the growth settings of its other items', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: [
+            null,
+            ...REPORT_GROWTH_SETTINGS_WIRE,
+          ] as unknown as UserReportItem['provisions'],
+        })
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const reading = store.findById(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    await expect(reading).resolves.toMatchObject({ growthSettings: REPORT_GROWTH_SETTINGS });
+  });
+});
+
 describe('ApiFlagshipReportStore with records saved in this browser', () => {
   beforeEach(() => {
     localStorage.clear();
