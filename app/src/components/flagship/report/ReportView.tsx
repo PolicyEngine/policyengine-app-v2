@@ -187,6 +187,8 @@ export interface ReportViewProps {
   overviewFooter?: ReactNode;
   /** Under the cover's heading and population, e.g. the versions of the model that ran. */
   coverDetails?: ReactNode;
+  /** Not built yet: the report's runs, for a "Run history" tab. */
+  runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   calibration: CalibrationMatches | null | undefined;

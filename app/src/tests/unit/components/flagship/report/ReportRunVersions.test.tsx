@@ -1,5 +1,6 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
+import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import {
   budgetWindowRunItem,
@@ -17,17 +18,9 @@ const HISTORY = [
 ];
 
 describe('ReportRunVersions', () => {
-  test('given a US report then the line names the versions and the date its run was calculated', () => {
+  test('given a US report then the sentence names the versions and the date its run was calculated', () => {
     // When
-    render(
-      <ReportRunVersions
-        countryId="us"
-        shownRun={SHOWN_RUN}
-        runs={HISTORY}
-        runsFailed={false}
-        onRetryRuns={vi.fn()}
-      />
-    );
+    render(<ReportRunVersions countryId="us" shownRun={SHOWN_RUN} />);
 
     // Then
     expect(
@@ -39,15 +32,7 @@ describe('ReportRunVersions', () => {
 
   test('given a UK report then the date is written the British way', () => {
     // When
-    render(
-      <ReportRunVersions
-        countryId="uk"
-        shownRun={SHOWN_RUN}
-        runs={HISTORY}
-        runsFailed={false}
-        onRetryRuns={vi.fn()}
-      />
-    );
+    render(<ReportRunVersions countryId="uk" shownRun={SHOWN_RUN} />);
 
     // Then
     expect(
@@ -57,21 +42,28 @@ describe('ReportRunVersions', () => {
     ).toBeInTheDocument();
   });
 
-  test('given the run history opened then every run is listed newest first, marking the shown one', async () => {
-    // Given
-    const user = userEvent.setup();
+  test('given a shown run then the sentence offers no list of runs, which the Run history tab holds', () => {
+    // When
+    render(<ReportRunVersions countryId="us" shownRun={SHOWN_RUN} />);
+
+    // Then
+    expect(screen.queryByRole('button', { name: 'Run history' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Run history' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReportRunHistory', () => {
+  test('given the runs then every run is listed newest first, marking the shown one', () => {
+    // When
     render(
-      <ReportRunVersions
+      <ReportRunHistory
         countryId="us"
-        shownRun={SHOWN_RUN}
+        shownRunId={SHOWN_RUN.id}
         runs={HISTORY}
         runsFailed={false}
         onRetryRuns={vi.fn()}
       />
     );
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
 
     // Then
     const entries = within(screen.getByRole('list', { name: 'Run history' })).getAllByRole(
@@ -84,22 +76,23 @@ describe('ReportRunVersions', () => {
     ]);
   });
 
-  test('given a run finished a day after it started then the cover and the history give the same date', async () => {
+  test('given a run finished a day after it started then the sentence and the history give the same date', () => {
     // Given
-    const user = userEvent.setup();
     const run = reportRunItem({ completed_at: '2026-11-13T12:00:00Z' });
-    render(
-      <ReportRunVersions
-        countryId="us"
-        shownRun={run}
-        runs={[run]}
-        runsFailed={false}
-        onRetryRuns={vi.fn()}
-      />
-    );
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
+    render(
+      <>
+        <ReportRunVersions countryId="us" shownRun={run} />
+        <ReportRunHistory
+          countryId="us"
+          shownRunId={run.id}
+          runs={[run]}
+          runsFailed={false}
+          onRetryRuns={vi.fn()}
+        />
+      </>
+    );
 
     // Then
     expect(
@@ -110,21 +103,17 @@ describe('ReportRunVersions', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent(/^November 13, 2026 · Complete/);
   });
 
-  test('given the runs still loading then the history says so', async () => {
-    // Given
-    const user = userEvent.setup();
+  test('given the runs still loading then the history says so', () => {
+    // When
     render(
-      <ReportRunVersions
+      <ReportRunHistory
         countryId="us"
-        shownRun={SHOWN_RUN}
+        shownRunId={SHOWN_RUN.id}
         runs={undefined}
         runsFailed={false}
         onRetryRuns={vi.fn()}
       />
     );
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
 
     // Then
     expect(screen.getByText('Loading the run history…')).toBeInTheDocument();
@@ -135,9 +124,9 @@ describe('ReportRunVersions', () => {
     const user = userEvent.setup();
     const retryRuns = vi.fn();
     render(
-      <ReportRunVersions
+      <ReportRunHistory
         countryId="us"
-        shownRun={SHOWN_RUN}
+        shownRunId={SHOWN_RUN.id}
         runs={undefined}
         runsFailed
         onRetryRuns={retryRuns}
@@ -145,7 +134,6 @@ describe('ReportRunVersions', () => {
     );
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
@@ -153,25 +141,23 @@ describe('ReportRunVersions', () => {
     expect(retryRuns).toHaveBeenCalledTimes(1);
   });
 
-  test('given a run that names no versions then the history says they were not recorded', async () => {
+  test('given a run that names no versions then the history says they were not recorded', () => {
     // Given
-    const user = userEvent.setup();
     const windowRun = budgetWindowRunItem({
       country_package_version: null,
       policyengine_version: null,
     });
+
+    // When
     render(
-      <ReportRunVersions
+      <ReportRunHistory
         countryId="us"
-        shownRun={SHOWN_RUN}
+        shownRunId={SHOWN_RUN.id}
         runs={[windowRun]}
         runsFailed={false}
         onRetryRuns={vi.fn()}
       />
     );
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
 
     // Then
     expect(screen.getByRole('listitem')).toHaveTextContent(
@@ -185,9 +171,9 @@ describe('ReportRunVersions', () => {
     const openRun = vi.fn();
     const currentPath = '/us/report/44444444-4444-4444-8444-444444444444';
     render(
-      <ReportRunVersions
+      <ReportRunHistory
         countryId="us"
-        shownRun={SHOWN_RUN}
+        shownRunId={SHOWN_RUN.id}
         runs={[currentReportRunItem(), SHOWN_RUN]}
         runsFailed={false}
         onRetryRuns={vi.fn()}
@@ -196,7 +182,6 @@ describe('ReportRunVersions', () => {
         onOpenRun={openRun}
       />
     );
-    await user.click(screen.getByRole('button', { name: 'Run history' }));
     const history = screen.getByRole('list', { name: 'Run history' });
 
     // Then

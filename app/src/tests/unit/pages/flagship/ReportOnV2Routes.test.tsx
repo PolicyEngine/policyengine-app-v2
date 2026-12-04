@@ -108,13 +108,16 @@ const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherPara
 const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 
 /**
- * Opens the page's run history and waits for its list. By then the page has
- * sent every request listing the report's runs: the history lists them only
- * once the report has been read, after any look-up of the newest run.
+ * Waits until the page has listed the report's runs `count` times. The
+ * page lists them for its run history only once the report has been read,
+ * after any look-up of the newest run, so no other listing follows.
  */
-async function openRunHistory() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Run history' }));
-  await screen.findByRole('list', { name: 'Run history' });
+async function waitForRunListings(
+  fetchStub: ReturnType<typeof stubPublicApiFetch>,
+  reportId: string,
+  count: number
+) {
+  await waitFor(() => expect(requestsTo(fetchStub, runsPath(reportId))).toHaveLength(count));
 }
 
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
@@ -185,8 +188,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       reads.map(() => V2_REPORT_RUN_ID)
     );
     // The one listing of its runs is the run history's: the link looked up no newest run
-    await openRunHistory();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(1);
+    await waitForRunListings(fetchStub, V2_ECONOMY_REPORT_ID, 1);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -295,8 +297,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     // Two look-ups of the newest run (refused, then tried again), and the run history's listing
-    await openRunHistory();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(3);
+    await waitForRunListings(fetchStub, V2_ECONOMY_REPORT_ID, 3);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
