@@ -340,18 +340,24 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'First run' })).toBeInTheDocument();
   });
 
-  test("given a report saved only in this browser with more than one run then its Run history tab links each other run by its report's ID and ?run=", async () => {
-    // Given: this browser's record of the shown run; API v2 lists a newer run too
+  test("given a report saved only in this browser opened at another run then its Run history tab links the record's run by its report's ID and ?run=", async () => {
+    // Given: this browser's record is of the older run; API v2 lists a newer run, which the link names
+    const newerRun = v2EconomyRun({
+      id: V2_OTHER_REPORT_RUN_ID,
+      created_at: '2026-11-26T12:00:00Z',
+    });
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
-      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+      [reportPath(V2_ECONOMY_REPORT_ID)]: (url) =>
         jsonResponse(
-          runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [
-            v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, created_at: '2026-11-26T12:00:00Z' }),
-            v2EconomyRun(),
-          ])
+          v2ItemEnvelope(
+            url.searchParams.get('run_id') === V2_OTHER_REPORT_RUN_ID
+              ? v2EconomyReport({ run: newerRun })
+              : v2EconomyReport()
+          )
         ),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [newerRun, v2EconomyRun()])),
     });
     await new LocalStorageFlagshipReportStore('v2').create({
       countryId: 'us',
@@ -364,15 +370,15 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     });
 
     // When
-    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID, '&tab=runs') });
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_OTHER_REPORT_RUN_ID, '&tab=runs') });
 
-    // Then
+    // Then: a link without ?run= would open the newest run, the one shown
     const history = await screen.findByRole('list', { name: 'Run history' });
     expect(
       within(history)
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
-    ).toEqual([`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_OTHER_REPORT_RUN_ID}`]);
+    ).toEqual([`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`]);
   });
 
   test('given a v2 report still running then its run shows, with the region', async () => {
