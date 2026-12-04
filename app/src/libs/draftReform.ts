@@ -1031,8 +1031,8 @@ export function setDraftDynamicValue(dynamic: DraftProvision, value: unknown): v
 
 /**
  * Records the saved dynamic the draft's dynamics came from or were saved
- * as, and their name; given `dynamics` (a saved dynamic chosen), they
- * replace the draft's.
+ * as, and their name; given `dynamics` (a saved dynamic's values, chosen
+ * or just saved), they replace the draft's.
  */
 export function setDraftSavedDynamic(
   savedDynamic: DraftSavedDynamic,

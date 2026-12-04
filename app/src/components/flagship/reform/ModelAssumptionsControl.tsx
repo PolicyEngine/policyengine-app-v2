@@ -51,9 +51,10 @@ interface ModelAssumptionsControlProps {
   /** The saved dynamic the values came from or were saved as, and their name. */
   savedDynamic?: DraftSavedDynamic;
   /**
-   * Called with a new name, a saved dynamic chosen (with its values, which
-   * replace those set), or a save that succeeded. Without it the side sheet
-   * offers no saved dynamics.
+   * Called with a new name, a saved dynamic chosen, or a save that
+   * succeeded. Given `dynamics` (a saved dynamic's values, with their
+   * dates), they replace those set. Without it the side sheet offers no
+   * saved dynamics.
    */
   onSavedDynamicChange?: (savedDynamic: DraftSavedDynamic, dynamics?: DraftProvision[]) => void;
 }
@@ -338,38 +339,57 @@ function useSavedDynamicChoice({
     }
   };
 
-  // The values and year as they stand when a save answers, not as they were when it started.
-  const latest = useRef({ dynamics, year });
+  // The values, year and choice as they stand when a save answers, not
+  // as they were when it started.
+  const latest = useRef({ dynamics, year, savedDynamic });
   useEffect(() => {
-    latest.current = { dynamics, year };
+    latest.current = { dynamics, year, savedDynamic };
   });
-  const save = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (asNew: boolean) =>
       saveDynamics({ countryId, year, dynamics, savedDynamic, asNew }),
-    onSuccess: (result) => {
-      if (!result) {
-        return;
-      }
-      const saved = result.savedDynamic;
-      const next = { ...(saved.id ? { id: saved.id } : {}), label: saved.label ?? '' };
-      // The values take the saved dynamic's dates, so a later change of
-      // year leaves them its own; unless they changed while it saved.
-      const now = latest.current;
-      if (
-        !holdsDynamicValues(saved, dynamicValues(now.dynamics, currentLaw, now.year), currentLaw)
-      ) {
-        onSavedDynamicChange?.(next);
-        return;
-      }
-      const dated = dynamicsFromPolicy(saved.parameters, catalog, String(now.year), countryId);
-      onSavedDynamicChange?.(
-        next,
-        now.dynamics.map(
-          (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
-        )
-      );
-    },
   });
+  // Given with the save, so a save that answers once the control is gone
+  // (Build left for another page) changes nothing.
+  const startSave = (asNew: boolean) => {
+    const startedWith = savedDynamic;
+    saveMutation.mutate(asNew, {
+      onSuccess: (result) => {
+        const now = latest.current;
+        // Another saved dynamic chosen while it saved stays chosen.
+        if (!result || now.savedDynamic?.id !== startedWith?.id) {
+          return;
+        }
+        const saved = result.savedDynamic;
+        // A name typed while it saved is kept, to be saved next.
+        const label =
+          now.savedDynamic?.label !== startedWith?.label
+            ? (now.savedDynamic?.label ?? '')
+            : (saved.label ?? '');
+        const next = { ...(saved.id ? { id: saved.id } : {}), label };
+        // The values take the saved dynamic's dates, so a later change of
+        // year leaves them its own; unless they changed while it saved.
+        if (
+          !holdsDynamicValues(saved, dynamicValues(now.dynamics, currentLaw, now.year), currentLaw)
+        ) {
+          onSavedDynamicChange?.(next);
+          return;
+        }
+        const dated = dynamicsFromPolicy(saved.parameters, catalog, String(now.year), countryId);
+        onSavedDynamicChange?.(
+          next,
+          now.dynamics.map(
+            (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
+          )
+        );
+      },
+    });
+  };
+  const save = {
+    mutate: startSave,
+    isPending: saveMutation.isPending,
+    isError: saveMutation.isError,
+  };
 
   return {
     list,

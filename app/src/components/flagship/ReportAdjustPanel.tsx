@@ -185,10 +185,10 @@ function AdjustPanel({
     setDynamics((current) => current.filter((dynamic) => dynamic.path !== path));
   // The saved dynamic chosen in the panel's side sheet, or saved there, and the name typed.
   const [savedDynamic, setSavedDynamic] = useState<DraftSavedDynamic | undefined>();
-  const changeSavedDynamic = (next: DraftSavedDynamic, chosenDynamics?: DraftProvision[]) => {
+  const changeSavedDynamic = (next: DraftSavedDynamic, savedValues?: DraftProvision[]) => {
     setSavedDynamic(next);
-    if (chosenDynamics) {
-      setDynamics(chosenDynamics);
+    if (savedValues) {
+      setDynamics(savedValues);
     }
   };
   const dynamicsChanged =
