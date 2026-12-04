@@ -31,7 +31,7 @@ export default function BillReportStatus({
     return <ReportSkeleton label="Loading the bill" />;
   }
 
-  const toBills = () => nav.push(`/${countryId}/reforms`);
+  const toBills = () => nav.push(`/${countryId}/bills`);
 
   return (
     <div style={{ maxWidth: 760, margin: '0 auto' }}>

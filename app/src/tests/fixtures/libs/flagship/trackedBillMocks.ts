@@ -1,4 +1,5 @@
 import type { TrackedBill } from '@/api/billFeed';
+import { GA_HOUSEHOLD_EXAMPLES } from '@/tests/fixtures/components/flagship/report/householdExamplesMocks';
 import { TRACKER_HOME } from '@/tests/fixtures/libs/flagship/billTrackerMocks';
 
 const DECILE_SHARES = {
@@ -73,4 +74,16 @@ export const INTAKE_TRACKED_BILL: TrackedBill = {
   introducedDate: '2027-01-12',
   session: { name: '2027_28', year: 2027 },
   billTextUrl: 'https://example.gov/hb12-sub.pdf',
+};
+
+/** A 2027 Georgia bill whose review stored three example households. */
+export const HOUSEHOLD_EXAMPLES_TRACKED_BILL: TrackedBill = {
+  ...TRACKED_BILL,
+  id: 'ga-hb111-2027',
+  jurisdiction: 'Georgia',
+  state: 'GA',
+  title: 'GA HB 111: Georgia child tax credit',
+  provisions: [{ path: 'gov.states.ga.tax.income.credits.ctc.amount', value: 500 }],
+  trackerUrl: `${TRACKER_HOME}/ga/ga-hb111-2027`,
+  householdExamples: GA_HOUSEHOLD_EXAMPLES,
 };

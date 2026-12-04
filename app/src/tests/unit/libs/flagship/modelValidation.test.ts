@@ -215,6 +215,60 @@ describe('claimsFromBillValidation', () => {
   test('given no comparable estimates then no claims return', () => {
     expect(claimsFromBillValidation('x', { peEstimate: -5 })).toEqual([]);
   });
+
+  test("given the review's comparison rows then they replace the fiscal note and analyses, each with its tier and period", () => {
+    // Given
+    const validation = {
+      fiscalNoteEstimate: -680_000_000,
+      peEstimate: -697_798_094,
+      externalAnalyses: [{ source: 'GBPI', estimate: -700_000_000 }],
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -680_000_000,
+          window: 'FY2028',
+          peEstimate: -697_798_094,
+          url: 'https://example.gov/note.pdf',
+          note: 'Individual income tax only.',
+        },
+        { source: 'GBPI', tier: 'think_tank', kind: 'third_party', estimate: -700_000_000 },
+      ],
+    };
+
+    // When
+    const claims = claimsFromBillValidation('ga-hb111-2027', validation);
+
+    // Then
+    expect(claims.map((claim) => [claim.source, claim.context])).toEqual([
+      ['Georgia Department of Audits and Accounts', 'Official · FY2028'],
+      ['GBPI', 'Think tank'],
+    ]);
+    expect(claims[0]).toMatchObject({
+      sourceUrl: 'https://example.gov/note.pdf',
+      notes: 'Individual income tax only.',
+      peValue: -697_798_094,
+    });
+    expect(claims[0].ratio).toBeCloseTo(1.026, 3);
+  });
+
+  test('given a scorecard comparison row then it compares the similar bill with its own estimate and says so', () => {
+    // When
+    const [claim] = claimsFromBillValidation('ga-hb111-2027', {
+      peEstimate: -697_798_094,
+      comparisons: [
+        { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, peEstimate: -90 },
+      ],
+    });
+
+    // Then
+    expect(claim).toMatchObject({
+      context: 'Similar bill PolicyEngine scored',
+      peValue: -90,
+      ratio: 0.9,
+    });
+  });
 });
 
 describe('scorecardEntryUrl', () => {

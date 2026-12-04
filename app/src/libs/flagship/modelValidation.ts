@@ -246,6 +246,26 @@ export interface ValidationClaim {
   /** PE ÷ external, when both sides exist */
   ratio?: number;
   notes?: string;
+  /** A short line under the source: its tier and period ("Official · FY2028"). */
+  context?: string;
+}
+
+const COMPARISON_TIERS: Record<string, string> = {
+  official: 'Official',
+  think_tank: 'Think tank',
+  approximation: 'Approximation',
+};
+
+/**
+ * "Official · FY2028"; a scorecard row is another bill, so it says so:
+ * "Similar bill PolicyEngine scored".
+ */
+function comparisonContext(comparison: { tier?: string; kind?: string; window?: string }) {
+  const parts =
+    comparison.kind === 'scorecard'
+      ? ['Similar bill PolicyEngine scored']
+      : [comparison.tier ? (COMPARISON_TIERS[comparison.tier] ?? comparison.tier) : undefined];
+  return [...parts, comparison.window].filter(Boolean).join(' · ') || undefined;
 }
 
 /** A fiscal note's label: who wrote it, as the tracker stored it, or the generic name. */
@@ -263,9 +283,41 @@ export function claimsFromBillValidation(
     peEstimate?: number;
     discrepancyExplanation?: string;
     externalAnalyses?: Array<{ source?: string; url?: string; estimate?: number; notes?: string }>;
+    comparisons?: Array<{
+      source: string;
+      estimate: number;
+      tier?: string;
+      kind?: string;
+      window?: string;
+      peEstimate?: number;
+      url?: string;
+      note?: string;
+    }>;
   }
 ): ValidationClaim[] {
   const pe = validation.peEstimate;
+  // The review's comparison rows list every estimate, the fiscal note
+  // among them, so they replace the older fields rather than add to them.
+  if (validation.comparisons?.length) {
+    return validation.comparisons.map((comparison) => {
+      // A scorecard row compares a similar bill with that bill's own estimate.
+      const peValue = comparison.kind === 'scorecard' ? comparison.peEstimate : pe;
+      return {
+        source: comparison.source,
+        sourceUrl: comparison.url,
+        policy: billId,
+        metric: 'budgetary_impact',
+        externalValue: comparison.estimate,
+        peValue,
+        ratio:
+          typeof peValue === 'number' && comparison.estimate !== 0
+            ? peValue / comparison.estimate
+            : undefined,
+        notes: comparison.note,
+        context: comparisonContext(comparison),
+      };
+    });
+  }
   const claim = (
     source: string,
     externalValue: number,
