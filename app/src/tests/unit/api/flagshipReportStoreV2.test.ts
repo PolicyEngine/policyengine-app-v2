@@ -6,7 +6,6 @@ import {
   getFlagshipReportStore,
   LocalStorageFlagshipReportStore,
   parseSharedReportItem,
-  provisionsToWire,
   reportLink,
   reportPath,
   type NewFlagshipReport,
@@ -30,9 +29,14 @@ import {
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 
-/** A report run on the v2 routes: it names the v2 economy report, and no v1 report. */
-const newV2Report: NewFlagshipReport = {
+/**
+ * A report run on the v2 routes: it names the v2 economy report, and no v1
+ * report. It still carries the reform's changes, as callers' objects did
+ * before saved reports stopped keeping a copy of them: the store keeps none.
+ */
+const newV2Report = {
   countryId: 'us',
   apiReportId: null,
   reportId: V2_ECONOMY_REPORT_ID,
@@ -50,7 +54,22 @@ const newV2Report: NewFlagshipReport = {
   year: '2026',
   reformId: null,
   budgetWindowYears: 10,
-};
+} as NewFlagshipReport;
+
+/** A copy of the reform's changes, as rows saved before the app stopped writing it still hold. */
+const STORED_CHANGES_COPY = [
+  {
+    path: 'gov.irs.credits.ctc.amount.base[0].amount',
+    breadcrumb: 'IRS → Credits → CTC → Amount',
+    unit: 'currency-USD',
+    baseline_value: 2200,
+    value: 2500,
+    intervals: null,
+  },
+];
+
+/** The copy's column, as API v2 answers it until it drops it: no row type declares it, so it is spread in. */
+const STORED_CHANGES_COPY_COLUMN = { provisions: STORED_CHANGES_COPY };
 
 /** A saved report row naming the v2 economy report. */
 const v2ReportRow = (overrides: Parameters<typeof reportItem>[0] = {}) =>
@@ -64,7 +83,7 @@ describe('ApiV2FlagshipReportStore', () => {
       itemResponse(
         v2ReportRow({
           name: 'CTC to $2,500',
-          provisions: provisionsToWire(newV2Report.provisions),
+          ...STORED_CHANGES_COPY_COLUMN,
           budget_window_years: 10,
         }),
         201
@@ -83,7 +102,6 @@ describe('ApiV2FlagshipReportStore', () => {
       report_id: V2_ECONOMY_REPORT_ID,
       name: 'CTC to $2,500',
       source_note: 'Hand-built draft',
-      provisions: provisionsToWire(newV2Report.provisions),
       budget_window_years: 10,
       last_run_at: expect.any(String),
     });
@@ -93,6 +111,7 @@ describe('ApiV2FlagshipReportStore', () => {
       apiReportId: null,
       budgetWindowYears: 10,
     });
+    expect(record).not.toHaveProperty('provisions');
   });
 
   test('given a saved report moved onto a v2 report then the row names it and no v1 report', async () => {
@@ -105,7 +124,6 @@ describe('ApiV2FlagshipReportStore', () => {
     const record = await store.update(ASSOCIATION_IDS.REPORT, {
       apiReportId: null,
       reportId: V2_ECONOMY_REPORT_ID,
-      provisions: newV2Report.provisions,
       year: '2026',
     });
 
@@ -120,7 +138,6 @@ describe('ApiV2FlagshipReportStore', () => {
       current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
-      provisions: provisionsToWire(newV2Report.provisions),
     });
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
   });
@@ -164,6 +181,26 @@ describe('ApiV2FlagshipReportStore', () => {
       current_run_id: V2_REPORT_RUN_ID,
     });
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test('given a saved report moved onto a new run of its report then the update names that run and drops the validation pin', async () => {
+    // Given: a re-run of the saved report's report has succeeded
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ current_run_id: V2_OTHER_REPORT_RUN_ID }))
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, {
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+    });
+
+    // Then: the pin described the earlier run; API v2 dated the row when the re-run was asked for
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.body).toEqual({ current_run_id: V2_OTHER_REPORT_RUN_ID, validation: null });
+    expect(record.reportRunId).toBe(V2_OTHER_REPORT_RUN_ID);
   });
 
   test("given a saved report moved onto a budget window then the row names it with the window's size", async () => {
@@ -346,6 +383,27 @@ describe('LocalStorageFlagshipReportStore updates on the v2 routes', () => {
       reportId: V2_ECONOMY_REPORT_ID,
       reportRunId: V2_REPORT_RUN_ID,
     });
+  });
+
+  test('given a browser record moved onto a new run of its report then it names that run, is dated by it, and drops its validation pin', async () => {
+    // Given: a record pinned to its run
+    const store = new LocalStorageFlagshipReportStore();
+    const saved = await store.create({ ...newV2Report, reportRunId: V2_REPORT_RUN_ID });
+    await store.saveValidation(saved.id, mockReportValidationSnapshot);
+    const savedAt = (await store.findById(saved.id))!.createdAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    // When
+    await store.update(saved.id, { reportRunId: V2_OTHER_REPORT_RUN_ID });
+
+    // Then
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(saved.id);
+    expect(reloaded).toMatchObject({
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_OTHER_REPORT_RUN_ID,
+      validation: null,
+    });
+    expect(Date.parse(reloaded!.createdAt)).toBeGreaterThan(Date.parse(savedAt));
   });
 
   test('given a browser record moved onto another v2 report with no run then it names no run', async () => {

@@ -45,7 +45,6 @@ const v2Record = (overrides: Partial<FlagshipReportRecord> = {}): FlagshipReport
   reportRunId: V2_REPORT_RUN_ID,
   title: 'Bigger CTC',
   sourceNote: null,
-  provisions: [],
   createdAt: '2026-10-01T00:00:00Z',
   reformId: 'rf-bigger-ctc',
   ...overrides,

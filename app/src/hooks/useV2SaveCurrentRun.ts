@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  pathWithReportRun,
+  REPORT_RUN_PARAM,
+  type FlagshipReportRecord,
+} from '@/api/flagshipReportStore';
+import { useAppLocation } from '@/contexts/LocationContext';
+import { useAppNavigate } from '@/contexts/NavigationContext';
+import {
+  savedReportQueryKeys,
+  setSharedReportRun,
+  useFlagshipReportStore,
+} from '@/hooks/useFlagshipStores';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+
+/** The run a page's query string names (`?run=`); an empty one names none. */
+const linkRunOf = (search: string) => new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+
+export interface UseV2SaveCurrentRunInput {
+  countryId: string;
+  /** The page's link: the saved report's ID, or, without an account, the v2 report's own. */
+  link: string;
+  /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
+  record: FlagshipReportRecord | null;
+}
+
+export interface V2SaveCurrentRun {
+  /** Saves a run as the one the saved report shows, and moves the link to it. */
+  save: (reportRunId: string) => void;
+  /** The run that could not be saved, until it is; none when nothing failed. */
+  failedRunId: string | null;
+  /** Saves the run that could not be saved again. */
+  retry: () => void;
+}
+
+/**
+ * Saves the run a re-run (or a saved report's first run) ended on as the
+ * saved report's current run, once it has succeeded. With an account the
+ * owner's row stores it (`current_run_id`, through the store's update),
+ * so the row's link opens on it: a `?run=` in the URL is dropped. Without
+ * one, this browser's record names it, and so does the link's `?run=`,
+ * as nothing outside this browser stores it. A run the saved report
+ * already shows is not saved again; only the link moves. A save that
+ * fails is kept until `retry` saves it. One that ends after the page has
+ * closed, or after the reader opened another run, still saves the run,
+ * but leaves the URL alone: the reader has moved on. Other parameters the
+ * reader changed meanwhile, such as `?tab=`, are kept.
+ */
+export function useV2SaveCurrentRun({
+  countryId,
+  link,
+  record,
+}: UseV2SaveCurrentRunInput): V2SaveCurrentRun {
+  const queryClient = useQueryClient();
+  const { store, isAccount } = useFlagshipReportStore();
+  const { pathname, search } = useAppLocation();
+  const nav = useAppNavigate();
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  // Only the newest save's outcome counts: an older one answering later
+  // must not show a failure for a run the report no longer shows.
+  const latestSave = useRef(0);
+  const pageOpen = useRef(true);
+  // Where the page is now: a save that ends after the reader went elsewhere
+  // (another run, another tab) leaves their choice alone.
+  const location = useRef({ pathname, search });
+  location.current = { pathname, search };
+  useEffect(() => {
+    pageOpen.current = true;
+    return () => {
+      pageOpen.current = false;
+    };
+  }, []);
+
+  const save = useCallback(
+    (reportRunId: string) => {
+      if (!record) {
+        return;
+      }
+      const saveNumber = ++latestSave.current;
+      setFailedRunId(null);
+      const moveLink = () => {
+        // The reader opened another run or page meanwhile: leave it. Another
+        // tab of the same run is still this run's page.
+        const now = location.current;
+        const moved = now.pathname !== pathname || linkRunOf(now.search) !== linkRunOf(search);
+        if (!pageOpen.current || moved || saveNumber !== latestSave.current) {
+          return;
+        }
+        const wantedRunId = isAccount ? null : reportRunId;
+        if (linkRunOf(now.search) !== wantedRunId) {
+          nav.replace(pathWithReportRun(now.pathname, now.search, wantedRunId));
+        }
+      };
+      if (record.reportRunId === reportRunId) {
+        moveLink();
+        return;
+      }
+      void store
+        .update(record.id, { reportRunId })
+        .then(() => {
+          if (isAccount) {
+            setSharedReportRun(queryClient, countryId, link, reportRunId);
+          }
+          void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
+          void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
+          moveLink();
+        })
+        .catch(() => {
+          if (saveNumber === latestSave.current) {
+            setFailedRunId(reportRunId);
+          }
+        });
+    },
+    [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
+  );
+
+  const retry = useCallback(() => {
+    if (failedRunId) {
+      save(failedRunId);
+    }
+  }, [failedRunId, save]);
+
+  return { save, failedRunId, retry };
+}

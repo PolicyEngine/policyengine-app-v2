@@ -128,7 +128,6 @@ describe('FlagshipReportPage on the v2 routes, a numbered link not yet migrated'
     saveReportMeta(NUMBERED_LINK, {
       title: 'Bigger CTC',
       sourceNote: '',
-      provisions: [],
       createdAt: '2026-10-20T10:00:00Z',
       budgetWindow: { startYear: 2026, windowSize: 3 },
     });

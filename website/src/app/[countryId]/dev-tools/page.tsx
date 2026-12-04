@@ -60,6 +60,12 @@ const DEV_TOOL_CARDS = [
     description:
       "See which policyengine.py version, country model and data build each PolicyEngine service declares and serves.",
   },
+  {
+    slug: "run-times",
+    title: "Run times",
+    description:
+      "See how long API v1's simulation workers take to run economy-wide reports, by week, month and .py version.",
+  },
 ];
 
 export const metadata: Metadata = {
