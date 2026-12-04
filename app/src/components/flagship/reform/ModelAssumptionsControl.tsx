@@ -19,7 +19,11 @@ import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDyn
 import { useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import type { DraftProvision, DraftSavedDynamic } from '@/libs/draftReform';
-import { savedDynamicName, UNTITLED_DYNAMIC } from '@/libs/flagship/draftLabels';
+import {
+  SAVED_DYNAMIC_NAME_MAX_LENGTH,
+  savedDynamicName,
+  UNTITLED_DYNAMIC,
+} from '@/libs/flagship/draftLabels';
 import {
   dynamicValues,
   findMatchingSavedDynamic,
@@ -62,9 +66,6 @@ const LIST_STYLE = {
 } as const;
 
 const SMALL_TEXT = { fontSize: typography.fontSize.sm, color: colors.text.secondary } as const;
-
-/** The longest name `/v2/user-dynamics` keeps. */
-const NAME_MAX_LENGTH = 255;
 
 /**
  * The run's dynamic parameters (labelled "Model assumptions"): a button
@@ -310,7 +311,7 @@ function useSavedDynamicChoice({
 
   const currentLaw = (path: string) => catalog.parameters[path]?.values;
   // The values that differ from current law: what a save keeps.
-  const values = dynamicValues(dynamics, currentLaw);
+  const values = dynamicValues(dynamics, currentLaw, year);
   const chosen = savedDynamic?.id
     ? list.data?.find((saved) => saved.id === savedDynamic.id)
     : undefined;
@@ -338,7 +339,8 @@ function useSavedDynamicChoice({
   };
 
   const save = useMutation({
-    mutationFn: (asNew: boolean) => saveDynamics(countryId, dynamics, savedDynamic, { asNew }),
+    mutationFn: (asNew: boolean) =>
+      saveDynamics({ countryId, year, dynamics, savedDynamic, asNew }),
     onSuccess: (result) => {
       if (result) {
         onSavedDynamicChange?.({
@@ -458,7 +460,7 @@ function SavedDynamicSave({
       <Input
         aria-label="Dynamic name"
         value={savedDynamic?.label ?? ''}
-        maxLength={NAME_MAX_LENGTH}
+        maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
         placeholder={UNTITLED_DYNAMIC}
         onChange={(event) => onNameChange(event.target.value)}
       />

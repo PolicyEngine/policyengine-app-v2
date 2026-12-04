@@ -54,19 +54,25 @@ export interface DynamicSave {
  * left out, so with none that differ there is nothing to save and it
  * answers null: a run names no dynamic. Any failure is a DynamicSaveError.
  */
-export function useSaveDynamics(): (
-  countryId: CountryId,
-  dynamics: DraftProvision[],
-  savedDynamic?: DraftSavedDynamic,
-  options?: { asNew?: boolean }
-) => Promise<DynamicSave | null> {
+export interface DynamicSaveRequest {
+  countryId: CountryId;
+  /** The run's first year: a value set with no dates holds from 1 January of it. */
+  year: number;
+  dynamics: DraftProvision[];
+  /** The saved dynamic the values came from, and the name typed. */
+  savedDynamic?: DraftSavedDynamic;
+  /** Always a new saved dynamic. */
+  asNew?: boolean;
+}
+
+export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<DynamicSave | null> {
   const store = useSavedDynamicStore();
   const { catalog } = useV3ModelAssumptions();
   const queryClient = useQueryClient();
 
-  return async (countryId, dynamics, savedDynamic, options = {}) => {
+  return async ({ countryId, year, dynamics, savedDynamic, asNew = false }) => {
     const currentLaw = (path: string) => catalog.parameters[path]?.values;
-    const values = dynamicValues(dynamics, currentLaw);
+    const values = dynamicValues(dynamics, currentLaw, year);
     if (values.length === 0) {
       return null;
     }
@@ -76,7 +82,7 @@ export function useSaveDynamics(): (
       return { savedDynamic: saved, saved: true };
     };
     try {
-      if (options.asNew) {
+      if (asNew) {
         return written(await store.create({ countryId, label, parameters: values }));
       }
       const mine = await store.findMine(countryId);

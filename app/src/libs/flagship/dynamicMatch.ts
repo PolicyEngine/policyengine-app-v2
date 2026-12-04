@@ -1,8 +1,5 @@
-import {
-  intervalsDifferFromCurrentLaw,
-  provisionIntervals,
-  type DraftProvision,
-} from '@/libs/draftReform';
+import { FOREVER } from '@/constants';
+import { intervalsDifferFromCurrentLaw, type DraftProvision } from '@/libs/draftReform';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { Parameter } from '@/types/subIngredients/parameter';
@@ -58,17 +55,25 @@ export function findMatchingSavedDynamic(
 
 /**
  * The values a dynamic holds for dynamic parameters set in a draft or a
- * report: each one's dated values (`provisionIntervals`), keeping only
- * those that differ from current law.
+ * report, keeping only those that differ from current law. Each keeps its
+ * own dates (a saved dynamic's or a report's); a value set in the side
+ * sheet has none and holds from 1 January of the run's first year, as
+ * Build's edit to a reform's value does, so a run in an earlier year
+ * reads it.
  */
 export function dynamicValues(
   dynamics: Array<Pick<DraftProvision, 'path' | 'value' | 'intervals'>>,
   currentLaw: CurrentLawLookup | undefined,
-  // Not used yet.
-  _fromYear?: number | string
+  fromYear: number | string
 ): Parameter[] {
   return adjustingParameters(
-    dynamics.map((dynamic) => ({ name: dynamic.path, values: provisionIntervals(dynamic) })),
+    dynamics.map((dynamic) => ({
+      name: dynamic.path,
+      values:
+        dynamic.intervals && dynamic.intervals.length > 0
+          ? dynamic.intervals
+          : [{ startDate: `${fromYear}-01-01`, endDate: FOREVER, value: dynamic.value }],
+    })),
     currentLaw
   );
 }

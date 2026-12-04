@@ -211,6 +211,15 @@ export default function V2EconomyReportPage({
   // The dynamic both sides ran with, read from its record: the report
   // stores no values of its own. The reform side names the run's dynamic.
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  const dynamicsLoadError = (description: string) =>
+    reportDynamic.status === 'error' ? (
+      <ErrorState
+        compact
+        title="Could not load the report's dynamics"
+        description={description}
+        onRetry={reportDynamic.retry}
+      />
+    ) : null;
 
   // A baseline policy that failed to load is unknown, not current law.
   const baselineUnknown =
@@ -416,29 +425,34 @@ export default function V2EconomyReportPage({
     // the report, and its progress shows here until it switches.
     if (state?.status === 'error' && rerunState.status !== 'running') {
       return withTitle(
-        <ReportCalculationError
-          message={rerunState.status === 'failed' ? rerunState.message : state.message}
-          scope={scopeLabel}
-          // A reader who may not run the report again can only reload it.
-          onRetry={canRerun ? runAgain : undefined}
-          // The reform comes back as a draft to edit, with the run's dynamic;
-          // without the reform, or while the dynamic is unread, there is no edit.
-          onEdit={
-            provisions.length &&
-            (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
-              ? () =>
-                  loadProvisionsIntoDraft(countryId, provisions, {
-                    label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
-                    year: Number(year) || undefined,
-                    region: region && region !== nationalRegion ? region : undefined,
-                    reformId: reportRecord?.reformId,
-                    baselineReformId: meta?.baseline?.reformId,
-                    dynamics: reportDynamic.dynamics,
-                    isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                  })
-              : undefined
-          }
-        />
+        <>
+          {dynamicsLoadError(
+            'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
+          )}
+          <ReportCalculationError
+            message={rerunState.status === 'failed' ? rerunState.message : state.message}
+            scope={scopeLabel}
+            // A reader who may not run the report again can only reload it.
+            onRetry={canRerun ? runAgain : undefined}
+            // The reform comes back as a draft to edit, with the run's dynamic;
+            // without the reform, or while the dynamic is unread, there is no edit.
+            onEdit={
+              provisions.length &&
+              (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
+                ? () =>
+                    loadProvisionsIntoDraft(countryId, provisions, {
+                      label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
+                      year: Number(year) || undefined,
+                      region: region && region !== nationalRegion ? region : undefined,
+                      reformId: reportRecord?.reformId,
+                      baselineReformId: meta?.baseline?.reformId,
+                      dynamics: reportDynamic.dynamics,
+                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                    })
+                : undefined
+            }
+          />
+        </>
       );
     }
     return layout(
@@ -554,12 +568,9 @@ export default function V2EconomyReportPage({
                   <>
                     {reportDynamic.status === 'error' && (
                       <LeadError>
-                        <ErrorState
-                          compact
-                          title="Could not load the report's dynamics"
-                          description="The results show, but the dynamic parameter values both sides ran with are missing."
-                          onRetry={reportDynamic.retry}
-                        />
+                        {dynamicsLoadError(
+                          'The results show, but the dynamic parameter values both sides ran with are missing.'
+                        )}
                       </LeadError>
                     )}
                     {reportParameters.status === 'error' && (

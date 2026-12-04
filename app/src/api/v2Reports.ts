@@ -286,6 +286,8 @@ export function budgetWindowRequest(
     regionCode: windowReport.region_code,
     baselinePolicyId: simulationPolicyId(windowReport.baseline_simulation),
     reformPolicyId: simulationPolicyId(windowReport.reform_simulation),
+    // Both sides run with the same dynamic: the window names it again.
+    dynamicId: windowReport.reform_simulation?.dynamic_id ?? null,
     startYear: windowReport.year,
     windowSize: windowReport.budget_window_size,
   };

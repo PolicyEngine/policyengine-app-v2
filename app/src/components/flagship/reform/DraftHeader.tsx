@@ -373,11 +373,12 @@ export function DraftRunBar({
   const saveForRun = async (
     runDraft: DraftReform
   ): Promise<{ reform: Reform; reused: boolean; dynamicSave: DynamicSave | null }> => {
-    const dynamicSave = await saveDynamics(
-      runDraft.countryId,
-      runDraft.dynamics ?? [],
-      runDraft.savedDynamic
-    );
+    const dynamicSave = await saveDynamics({
+      countryId: runDraft.countryId,
+      year: draftYear(runDraft),
+      dynamics: runDraft.dynamics ?? [],
+      savedDynamic: runDraft.savedDynamic,
+    });
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(

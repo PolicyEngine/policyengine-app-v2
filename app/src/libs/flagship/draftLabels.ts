@@ -165,6 +165,9 @@ export const UNTITLED_REFORM = 'Untitled reform';
 /** What an unnamed saved dynamic is called. */
 export const UNTITLED_DYNAMIC = 'Untitled dynamic';
 
+/** The longest saved-dynamic name `/v2/user-dynamics` keeps. */
+export const SAVED_DYNAMIC_NAME_MAX_LENGTH = 255;
+
 /** What a saved dynamic is called: its name, or "Untitled dynamic" without one. */
 export function savedDynamicName(savedDynamic: { label?: string | null }): string {
   return savedDynamic.label?.trim() || UNTITLED_DYNAMIC;

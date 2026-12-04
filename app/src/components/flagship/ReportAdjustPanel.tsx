@@ -19,7 +19,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
-import { useSaveDynamics } from '@/hooks/useSaveDynamics';
+import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   loadProvisionsIntoDraft,
@@ -383,7 +383,12 @@ function AdjustPanel({
     try {
       // The dynamics first, as Build's "Save and run" saves them: a saved
       // dynamic with the same values, or a new one. Nothing runs if that fails.
-      const dynamicSave = await saveDynamics(countryId, dynamics, savedDynamic);
+      const dynamicSave = await saveDynamics({
+        countryId,
+        year: runYear ?? Number(CURRENT_YEAR),
+        dynamics,
+        savedDynamic,
+      });
       const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
@@ -437,8 +442,12 @@ function AdjustPanel({
         dynamics: dynamics.length > 0 ? dynamics : undefined,
         dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
-    } catch {
-      setReconcileError('Could not start the recompute. Try again.');
+    } catch (error) {
+      setReconcileError(
+        error instanceof DynamicSaveError
+          ? 'Could not save the dynamic. Try again.'
+          : 'Could not start the recompute. Try again.'
+      );
     } finally {
       setIsReconciling(false);
     }

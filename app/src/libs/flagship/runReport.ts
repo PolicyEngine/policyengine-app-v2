@@ -668,6 +668,7 @@ export function provisionParameters(
  */
 async function makeV2RunDynamic(
   countryId: CountryId,
+  year: number,
   dynamics: RunReportProvision[],
   catalog: V2CatalogReference,
   context: V2ReportRunContext
@@ -679,7 +680,11 @@ async function makeV2RunDynamic(
     throw new V2CatalogUnavailableError('dynamic');
   }
   const dynamicParameters = await context.loadDynamicParameters();
-  const values = dynamicValues(dynamics, (path) => dynamicParameters.parameters[path]?.values);
+  const values = dynamicValues(
+    dynamics,
+    (path) => dynamicParameters.parameters[path]?.values,
+    year
+  );
   if (values.length === 0) {
     return null;
   }
@@ -784,7 +789,7 @@ async function runV2FlagshipReport(
       ? reformV2PolicyId
       : makePolicy(provisionParameters(provisions)),
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
-    savedDynamicId || makeV2RunDynamic(countryId, dynamics ?? [], catalog, context),
+    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
   ]);
 
   const compared = {

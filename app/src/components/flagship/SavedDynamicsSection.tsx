@@ -10,11 +10,12 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { savedDynamicName, UNTITLED_DYNAMIC } from '@/libs/flagship/draftLabels';
+import {
+  SAVED_DYNAMIC_NAME_MAX_LENGTH,
+  savedDynamicName,
+  UNTITLED_DYNAMIC,
+} from '@/libs/flagship/draftLabels';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
-
-/** The longest name `/v2/user-dynamics` keeps. */
-const NAME_MAX_LENGTH = 255;
 
 const secondaryText = {
   fontSize: typography.fontSize.sm,
@@ -191,7 +192,7 @@ function SavedDynamicEntry({
             <Input
               aria-label="Name"
               value={nameDraft}
-              maxLength={NAME_MAX_LENGTH}
+              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
               placeholder={UNTITLED_DYNAMIC}
               onChange={(event) => setNameDraft(event.target.value)}
               style={{ width: 280, maxWidth: '100%' }}
