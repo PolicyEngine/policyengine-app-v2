@@ -40,7 +40,7 @@ Property income sits on top of a taxpayer's earnings and pensions, so their othe
 }
 ```
 
-Every proposed Scottish property rate is above the rest-of-UK property rate for the same income: by 1 to 3 points up to £43,662, by 24 points between £43,663 and £50,270, and by 4 to 7 points above that. At the main Scottish rates, the first three bands would be 3 to 5 points below the rest of the UK. The Budget raises the starter and basic band limits with inflation and holds the higher, advanced and top thresholds at their 2026-27 levels.
+Every proposed Scottish property rate exceeds the rest-of-UK property rate for the same income: by 1 to 3 points up to £43,662, by 24 points between £43,663 and £50,270, and by 4 to 7 points above that. At the main Scottish rates, the first three bands would fall 3 to 5 points below the rest of the UK. The Budget raises the starter and basic band limits with inflation and holds the higher, advanced and top thresholds at their 2026-27 levels.
 
 ## Example landlords
 
@@ -100,7 +100,7 @@ We compare the same person in Scotland and in England in 2027-28: a single adult
 
 Three patterns run through the examples:
 
-- **Landlords in the first three bands.** The main Scottish rates of 19% to 21% are below the rest-of-UK property rate of 24%, so the employee on £30,000 would pay £301 less than in England on £10,000 of rental profit. At the proposed rates of 25% to 27%, they pay £299 more.
+- **Landlords in the first three bands.** The main Scottish rates of 19% to 21% fall below the rest-of-UK property rate of 24%, so the employee on £30,000 would pay £301 less than in England on £10,000 of rental profit. At the proposed rates of 25% to 27%, they pay £299 more.
 - **Landlords between £43,663 and £50,270.** The employee on £45,000 pays 48% on £5,000 of rental profit in Scotland and 24% in England, £1,200 more.
 - **Higher-income landlords.** At the proposed 51% and 54%, the employee on £90,000 pays £700 more than in England and the employee on £130,000 pays £1,000 more.
 
@@ -110,7 +110,7 @@ The retired landlord, on the full new State Pension with £25,000 of rental prof
 
 The Scottish Fiscal Commission [estimates](https://fiscalcommission.scot/publications/scotlands-economic-and-fiscal-forecasts-december-2026/) that the six points raise £83 million in 2027-28 before behavioural responses and £76 million after them (Annex A, Figure A.2). PolicyEngine's static estimate is about £90 million. The [Budget document](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/) sets the £76 million against the £69 million by which the Scottish Government estimates the UK's four-point rise reduced the Scottish Budget.
 
-The Budget document says that about 4.5% of Scottish taxpayers receive property income. Our data is calibrated to the Scottish Government's 2023-24 figures for property income, and in it 4.3% of Scottish taxpayers have taxable property income in 2027-28.
+The Budget document says that about 4.5% of Scottish taxpayers receive property income. We calibrate our data to the Scottish Government's 2023-24 figures for property income, giving 4.3% of Scottish taxpayers with taxable property income in 2027-28.
 
 ```chart
 {
@@ -148,7 +148,7 @@ In our estimates the highest income decile has the largest average reduction, ab
 
 The household figures are PolicyEngine UK calculations with policyengine-uk 2.179.2, the version certified in policyengine 6.22.0. The script and results are in our [analysis of the examples](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/72).
 
-- **Landlords.** Each is a constructed single adult, not a survey household. Employees are aged 45; the retired landlord is aged 70 on the full new State Pension of £13,036 a year. Rental profit is after allowable expenses, with no mortgage interest or other finance costs.
+- **Landlords.** Each is a constructed single adult, not a survey household. Each employee is 45; the retired landlord is 70 and receives the full new State Pension of £13,036 a year. Rental profit is after allowable expenses, with no mortgage interest or other finance costs.
 - **Scotland.** The band limits are those of [Table 2.01](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/). The model has no parameter for Scottish property rates, so we add 6% of taxable property income to the tax charged at the main Scottish rates. The rise is the same in every band, so this equals charging 25% to 54% band by band.
 - **England.** The same person on the rest-of-UK schedule, at the property rates the UK Government has announced for April 2027: 24%, 44% and 49%.
 - **Population figures.** The yield and the decile averages are those of our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28), from its [results file](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/9df543032b8c8be77dbcbf93e557765656828015/dashboard/public/data/results.json): a static microsimulation of the Microcosm UK data certified in policyengine 6.22.0 (build 6608c43f), on the same model version, measured against property income taxed at the main Scottish rates. The share of taxpayers with property income is from our [analysis of the income tax comparison](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/68). We count the distinct survey households behind an estimate and publish it only when it rests on at least 3.
