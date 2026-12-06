@@ -742,6 +742,10 @@ describe('DraftTable', () => {
     await user.click(
       screen.getByRole('button', { name: 'employee_social_security_tax, employee_medicare_tax' })
     );
+    // A list sets one value or dated values: no value per year, no chart of its history.
+    expect(screen.getByText('Custom dates')).toBeInTheDocument();
+    expect(screen.queryByText('By year')).not.toBeInTheDocument();
+    expect(screen.queryByText(/historic values/i)).not.toBeInTheDocument();
     // A variable reads by its label, with its name beside it.
     const medicare = screen.getByRole('checkbox', { name: /Employee Medicare tax/ });
     expect(medicare).toBeChecked();
