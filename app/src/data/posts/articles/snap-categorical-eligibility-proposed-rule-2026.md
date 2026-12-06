@@ -15,7 +15,7 @@ Section 5(a) of the Food and Nutrition Act makes households in which every membe
 | Provision | Current rule | Proposed rule |
 |---|---|---|
 | 273.2(j)(2)(i)(A) | All members receive or are authorized to receive TANF or MOE-funded **cash** | All members **receive** TANF or MOE-funded **assistance** as defined at 45 CFR 260.31(a) |
-| 273.2(j)(2)(i)(B)-(C) | All members receive non-cash or in-kind services from a program more than 50% funded by TANF or MOE (for programs that further TANF purposes 3 and 4, gross income must be at or below 200% of FPG) | Removed |
+| 273.2(j)(2)(i)(B)-(C) | All members receive non-cash or in-kind services from a program more than 50% funded by TANF or MOE (programs that further TANF purpose 3 or 4 must have a maximum gross monthly income limit at or below 200% of FPG) | Removed |
 | 273.2(j)(2)(ii) | State option for non-cash services from programs less than 50% funded by TANF or MOE | Removed |
 | 273.2(j)(2)(iii) | One member's non-cash benefit can confer eligibility on the whole household | Removed |
 | 273.2(j)(2)(i)(D)-(E) | All members receive SSI, or all receive TANF and/or SSI | Kept, renumbered (B)-(C); "authorized to receive" removed |
@@ -1516,7 +1516,7 @@ Under the modeled reform, SNAP benefits change only in jurisdictions that use BB
 {
   "type": "stateMap",
   "title": "Figure 4: Share of SNAP units losing SNAP by state, 2029",
-  "subtitle": "SNAP units losing SNAP in an average month under the proposed rule",
+  "subtitle": "SNAP units losing SNAP in an average month under the proposed rule. The map groups states by shares rounded to one decimal place.",
   "stateKey": "state",
   "valueKey": "share",
   "data": [
@@ -1771,7 +1771,7 @@ Within each group that loses SNAP for the same reason, the two analyses project 
 Over fiscal 2029, the model reduces SNAP benefits by $29.2 billion and ends SNAP for 8.6 million units in an average month, compared with USDA's $14.3 billion and 3.2 million households. Most of the difference comes from the larger shares of modeled units that lose SNAP. Differences in how the two analyses measure participation, income and assets may help explain those shares:
 
 - **Take-up.** The Microcosm dataset assumes that every household that reported SNAP in the Current Population Survey takes up SNAP when eligible; under current rules, the model pays SNAP to 53% of these households in an average month of fiscal 2029. In 29 of the 49 jurisdictions in this comparison, including California, Florida, New York and Texas, Microcosm assumes that every household takes up SNAP when eligible. These jurisdictions hold 75% of the modeled caseload. Elsewhere, Microcosm marks other households at random and adjusts the selection toward USDA's fiscal 2024 state caseloads. Neither step considers benefit size or how a household qualifies. Households that did not report SNAP make up 63% of the modeled caseload; 45% of them lose SNAP under the rule, against 33% of the reporting households that receive SNAP in the model.
-- **Assets.** Microcosm imputes bank, stock and bond holdings. In an average month of calendar 2029, 27% of modeled SNAP units hold more than $3,000 in these assets. USDA uses December 2019 Survey of Income and Program Participation data to estimate which income-eligible households in its fiscal 2023 SNAP quality control sample would exceed the federal asset limit.
+- **Assets.** Microcosm imputes bank, stock and bond holdings. In an average month of calendar 2029, 27% of modeled SNAP units hold more than $3,000 in these assets. USDA uses December 2019 Survey of Income and Program Participation data to estimate the probability that each income-eligible household in its fiscal 2023 SNAP quality control sample would exceed the federal asset limit.
 - **Annual income.** The model spreads annual survey income, such as earnings, evenly across the year. SNAP agencies assess monthly income when households apply or recertify.
 
 Across the 41 jurisdictions where both analyses show losses, the correlation is 0.20 between PolicyEngine's calendar 2029 shares of SNAP units losing SNAP and USDA's state shares, which draw on fiscal 2019 and 2023 SNAP quality control data and December 2019 survey data.
