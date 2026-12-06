@@ -722,8 +722,12 @@ describe('DraftTable', () => {
     expect(getDraftReform()!.provisions.map((p) => p.path)).toEqual([CTC_PATH]);
   });
 
-  test('given a list-valued parameter from an older reform then it shows read only', () => {
+  test('given a list of names then its row opens a checklist that drops a name from the report year on', async () => {
+    const user = userEvent.setup();
     const list = ['employee_social_security_tax', 'employee_medicare_tax'];
+    seedDeductionMetadata({
+      variables: { employee_medicare_tax: { label: 'Employee Medicare tax' } },
+    });
     addDraftProvision('us', {
       path: LIST_PATH,
       breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
@@ -733,8 +737,38 @@ describe('DraftTable', () => {
     });
     render(<TableHarness />);
 
+    // A checklist is too tall for the row: its summary opens the details.
+    expect(screen.queryByText(/can.t be changed here/i)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'employee_social_security_tax, employee_medicare_tax' })
+    );
+    // A variable reads by its label, with its name beside it.
+    const medicare = screen.getByRole('checkbox', { name: /Employee Medicare tax/ });
+    expect(medicare).toBeChecked();
+    await user.click(medicare);
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['employee_social_security_tax'] },
+    ]);
+    // The last name stays ticked: the model reads an empty list as none at all.
+    expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
+    // Ticked again, the list is current law's again, in its order.
+    await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
+    expect(provision(LIST_PATH)?.value).toEqual(list);
+  });
+
+  test('given a text value from an older reform then it shows read only', () => {
+    addDraftProvision('us', {
+      path: 'gov.example.status',
+      breadcrumb: 'Example → Status',
+      unit: null,
+      baselineValue: 'CITIZEN',
+      value: 'CITIZEN',
+    });
+    render(<TableHarness />);
+
     expect(screen.getByText(/can.t be changed here/i)).toBeInTheDocument();
-    expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
+    expect(document.querySelector('[data-path="gov.example.status"]')).toBeNull();
   });
 
   test('given a parameter current law leaves without a limit then its row sets one in place', () => {
@@ -777,10 +811,10 @@ describe('DraftTable', () => {
     ]);
   });
 
-  test('given list-valued parameters then search and browse never offer them', () => {
+  test('given a list of names then search and browse offer it', () => {
     const offered = selectParameterSearchEntries(store.getState()).map((entry) => entry.path);
 
     expect(offered).toContain(CTC_PATH);
-    expect(offered).not.toContain(LIST_PATH);
+    expect(offered).toContain(LIST_PATH);
   });
 });

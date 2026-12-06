@@ -317,13 +317,15 @@ describe('draftReform', () => {
     expect(provision.value).toBe(1500);
   });
 
-  it('given no limit then a number box can set it, while lists and text stay read only', () => {
+  it('given no limit then a number box can set it, a list of names a checklist, while text stays read only', () => {
     // Metadata sends no limit as the text "Infinity".
     expect(isEditableValue('Infinity')).toBe(true);
     expect(isEditableValue('-Infinity')).toBe(true);
     expect(isEditableValue(2200)).toBe(true);
-    expect(isEditableValue(['employee_medicare_tax'])).toBe(false);
+    expect(isEditableValue(['employee_medicare_tax'])).toBe(true);
     expect(isEditableValue('CITIZEN')).toBe(false);
+    // A list of numbers is a schedule, not a list of names.
+    expect(isEditableValue([0.021, 0.0419])).toBe(false);
   });
 });
 

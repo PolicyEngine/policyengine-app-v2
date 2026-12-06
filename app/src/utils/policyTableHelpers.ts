@@ -2,6 +2,7 @@ import { getParamDefinitionDate } from '@/constants';
 import { Policy } from '@/types/ingredients/Policy';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import { formatNameList, isNameList } from './parameterValues';
 
 export { determinePolicyColumns } from './policyComparison';
 export type { PolicyColumn } from './policyComparison';
@@ -100,6 +101,9 @@ export function formatParameterValue(value: any, unit?: string | null): string {
       minimumFractionDigits: DECIMAL_PRECISION,
       maximumFractionDigits: DECIMAL_PRECISION,
     });
+  }
+  if (isNameList(value)) {
+    return formatNameList(value);
   }
   return String(value);
 }

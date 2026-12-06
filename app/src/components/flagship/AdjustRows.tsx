@@ -8,7 +8,7 @@ import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { formatCurrentLaw } from '@/utils/parameterValues';
+import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
 import NumberInput from './reform/ValueInput';
 import ValueInput from './ValueInput';
@@ -112,7 +112,10 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
     periodChanged,
     /** Its value, or a period's, typed here differs from the report's. */
     edited: (provision: RunReportProvision) =>
-      periodsOf(provision) ? periodChanged(provision) : values[provision.path] !== provision.value,
+      periodsOf(provision)
+        ? periodChanged(provision)
+        : // By content: a list ticked back to the report's is a new array.
+          !sameParameterValue(values[provision.path], provision.value),
     /** Its value, or a period's, is another value than the report's. */
     valueChanged: (provision: RunReportProvision) =>
       periodsOf(provision)
@@ -146,6 +149,8 @@ function AdjustRow({
     DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
   const periods = periodsOf(provision);
   const value = rows.values[provision.path];
+  // A list of names gets a checklist, as wide as its names.
+  const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
   return (
     <Stack
       style={{
@@ -221,12 +226,13 @@ function AdjustRow({
                     ariaLabel={label}
                   />
                 ) : (
-                  <div style={{ width: 150 }}>
+                  <div style={{ width: listValue ? undefined : 150 }}>
                     <NumberInput
                       param={{ unit: provision.unit } as ParameterMetadata}
                       value={rows.periodValues[provision.path]?.[index]}
                       onChange={onChange}
                       ariaLabel={label}
+                      baseline={provision.baselineValue}
                     />
                   </div>
                 )}
@@ -254,13 +260,15 @@ function AdjustRow({
               ariaLabel={`New value for ${name}`}
             />
           ) : (
-            // Build's box: rates as percentages, amounts with their currency.
-            <div style={{ width: 150 }}>
+            // Build's box: rates as percentages, amounts with their currency;
+            // a list of names, Build's checklist.
+            <div style={{ width: listValue ? undefined : 150 }}>
               <NumberInput
                 param={{ unit: provision.unit } as ParameterMetadata}
                 value={value}
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
+                baseline={provision.baselineValue}
               />
             </div>
           )}
