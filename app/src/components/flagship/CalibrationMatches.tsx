@@ -17,6 +17,7 @@ import {
   CalibrationTargetRow,
   calibrationVariableLabel,
   CLOSE_FIT_ERROR,
+  dashboardRelease,
   dashboardTargetsUrl,
   formatCalibrationValue,
   GeographyCalibrationFit,
@@ -47,7 +48,7 @@ import {
 /**
  * The data-side validation surface for a report: which of the variables
  * this reform moves are calibration targets of the microdata, and how
- * well the current populace release fits them — the model's baseline
+ * well the current Microcosm release fits them — the model's baseline
  * totals against the official ones. Nearest variables first; the
  * interacted quantity within the mechanism is the one that bounds the
  * data-side bias of the estimate.
@@ -91,18 +92,26 @@ export function hasCalibrationDiagnostics(countryId: string | null | undefined):
  * `undefined` while loading (or while the country is unknown), `null`
  * when the map or dashboard is unavailable, or when the country has no
  * calibration diagnostics (neither the US nor the UK), so it never asks.
+ * An answer is returned only for the inputs it was found for: when they
+ * change, it is `undefined` until the new answer is in, never the last.
  */
 export function useCalibrationMatches(
   paths: string[],
   region: string | null | undefined,
   countryId: string | undefined
 ): CalibrationMatches | null | undefined {
-  const [matches, setMatches] = useState<CalibrationMatches | null | undefined>(undefined);
   const pathsKey = paths.join('\n');
   const geography = geographyForRegion(region, countryId);
+  const inputs = JSON.stringify([countryId ?? null, geography, pathsKey]);
+  const [answer, setAnswer] = useState<{
+    inputs: string;
+    matches: CalibrationMatches | null | undefined;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const setMatches = (matches: CalibrationMatches | null | undefined) =>
+      setAnswer({ inputs, matches });
     const resolvedPaths = pathsKey ? pathsKey.split('\n') : [];
     if (!countryId) {
       setMatches(undefined);
@@ -135,9 +144,9 @@ export function useCalibrationMatches(
     return () => {
       cancelled = true;
     };
-  }, [pathsKey, geography, countryId]);
+  }, [inputs, pathsKey, geography, countryId]);
 
-  return matches;
+  return answer?.inputs === inputs ? answer.matches : undefined;
 }
 
 /**
@@ -214,10 +223,13 @@ function TargetDetails({
   target,
   group,
   countryId = 'us',
+  release = null,
 }: {
   target: CalibrationTargetRow;
   group: string;
   countryId?: CalibrationCountry;
+  /** The release the target came from, when it isn't the dashboard's default. */
+  release?: string | null;
 }) {
   const label = calibrationTargetLabel(target);
   return (
@@ -268,6 +280,7 @@ function TargetDetails({
             source: target.source,
             level: target.level,
             country: countryId,
+            release,
           })}
           target="_blank"
           rel="noreferrer"
@@ -388,7 +401,12 @@ export function GeographyFitSection({
               <th scope="row" style={labelCellStyle}>
                 <span style={{ display: 'block' }}>{group}</span>
                 <CellNote>
-                  <TargetDetails target={target} group={group} countryId={countryId} />
+                  <TargetDetails
+                    target={target}
+                    group={group}
+                    countryId={countryId}
+                    release={dashboardRelease(geography, countryId, fit.releaseId)}
+                  />
                 </CellNote>
               </th>
               <TargetCells target={target} />
@@ -401,7 +419,10 @@ export function GeographyFitSection({
         href={
           countryId === 'uk'
             ? dashboardTargetsUrl({ level: 'country', country: 'uk' })
-            : dashboardTargetsUrl({ level: 'state' })
+            : dashboardTargetsUrl({
+                level: 'state',
+                release: dashboardRelease(geography, countryId, fit.releaseId),
+              })
         }
         target="_blank"
         rel="noreferrer"
@@ -424,10 +445,12 @@ function CalibrationGroupTargets({
   targets,
   group,
   countryId,
+  release,
 }: {
   targets: CalibrationTargetRow[];
   group: string;
   countryId: CalibrationCountry;
+  release: string | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { ordered, previewCount } = calibrationPreviewTargets(targets);
@@ -437,7 +460,7 @@ function CalibrationGroupTargets({
       {visible.map((target) => (
         <tr key={target.name}>
           <th scope="row" style={labelCellStyle}>
-            <TargetDetails target={target} group={group} countryId={countryId} />
+            <TargetDetails target={target} group={group} countryId={countryId} release={release} />
           </th>
           <TargetCells target={target} />
         </tr>
@@ -486,7 +509,11 @@ export function CalibrationMatchSection({
     <ValidationCard
       id="data-calibration"
       title="Data calibration"
-      href={dashboardTargetsUrl({ level, country: countryId })}
+      href={dashboardTargetsUrl({
+        level,
+        country: countryId,
+        release: dashboardRelease(matches?.geography, countryId, matches?.releaseId),
+      })}
       linkLabel="View dashboard"
     >
       {content}
@@ -567,6 +594,7 @@ export function CalibrationMatchSection({
                       source: match.worst.source,
                       level: uk ? match.worst.level : level,
                       country: countryId,
+                      release: dashboardRelease(matches.geography, countryId, matches.releaseId),
                     })}
                     target="_blank"
                     rel="noreferrer"
@@ -577,7 +605,12 @@ export function CalibrationMatchSection({
                 </CellNote>
               </th>
             </tr>
-            <CalibrationGroupTargets targets={match.targets} group={group} countryId={countryId} />
+            <CalibrationGroupTargets
+              targets={match.targets}
+              group={group}
+              countryId={countryId}
+              release={dashboardRelease(matches.geography, countryId, matches.releaseId)}
+            />
           </tbody>
         );
       })}

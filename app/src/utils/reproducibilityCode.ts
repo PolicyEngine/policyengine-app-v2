@@ -6,7 +6,7 @@
  * https://github.com/PolicyEngine/policyengine-app/blob/main/src/data/reformDefinitionCode.js
  */
 
-import { CURRENT_YEAR, POPULACE_US_DEFAULT_DATASET_URI } from '@/constants';
+import { CURRENT_YEAR, MICROCOSM_US_DEFAULT_DATASET_URI } from '@/constants';
 import type { Household } from '@/models/Household';
 import {
   addVariationAxesToPythonPackageHouseholdData,
@@ -67,7 +67,7 @@ function getDatasetUrl(countryId: string, datasetName: string): string | null {
   }
 
   if (countryId === 'us') {
-    return POPULACE_US_DEFAULT_DATASET_URI;
+    return MICROCOSM_US_DEFAULT_DATASET_URI;
   }
   return null;
 }
@@ -81,8 +81,8 @@ function getDatasetUrl(countryId: string, datasetName: string): string | null {
  *
  * These `policyengine-us-data/{states,districts}/*.h5` paths are the geography-
  * scoped fallback used only when a non-default subnational dataset is selected.
- * They intentionally still reference the legacy repo pending Populace geo scoping;
- * see policyengine-app-v2#1079. Default state/CD runs already use national Populace
+ * They intentionally still reference the legacy repo pending Microcosm geo scoping;
+ * see policyengine-app-v2#1079. Default state/CD runs already use national Microcosm
  * scoping via getScopedUsRegionImplementationCode, so they do not hit this path.
  */
 function getSubnationalDatasetUrl(region: string): string | null {
@@ -103,14 +103,14 @@ function isDefaultUsScopedRegion(
   dataset: string | null,
   isDefaultDataset: boolean
 ): boolean {
-  const isResolvedPopulaceDefault =
+  const isResolvedMicrocosmDefault =
     countryId === 'us' &&
     typeof dataset === 'string' &&
     dataset.includes('policyengine/populace-us');
   return (
     countryId === 'us' &&
     (region.startsWith('state/') || region.startsWith('congressional_district/')) &&
-    (!dataset || isDefaultDataset || isResolvedPopulaceDefault)
+    (!dataset || isDefaultDataset || isResolvedMicrocosmDefault)
   );
 }
 
@@ -119,8 +119,8 @@ function isDefaultUsScopedRegion(
  * "place/NJ-57000" → states/NJ.h5
  *
  * Places load the parent state's `policyengine-us-data` H5 and filter by
- * place_fips because the certified Populace export does not yet carry place
- * geography. This legacy reference is deliberately retained pending Populace
+ * place_fips because the certified Microcosm export does not yet carry place
+ * geography. This legacy reference is deliberately retained pending Microcosm
  * place scoping; see policyengine-app-v2#1079.
  */
 function getPlaceStateDatasetUrl(region: string): string | null {
@@ -419,12 +419,69 @@ export function getHouseholdReproductionUnavailableReason(
   return null;
 }
 
+/** The household results a reproduction's DataFrame holds: each is in the US and UK models. */
+const DATAFRAME_HOUSEHOLD_VARIABLES = [
+  'household_net_income',
+  'household_market_income',
+  'household_tax',
+  'household_benefits',
+] as const;
+
+/**
+ * Code that puts the simulation's results in a pandas DataFrame, for
+ * charts and further analysis (issue #1095). A point calculation gives one
+ * row per result; an earnings variation gives one row per earnings level,
+ * with the household's earnings beside its results.
+ */
+function getDataFrameCode(year: number, earningVariation: boolean): string[] {
+  if (!earningVariation) {
+    const variables = DATAFRAME_HOUSEHOLD_VARIABLES.map((name) => `"${name}"`).join(', ');
+    return [
+      '',
+      '# The household results as a pandas DataFrame, for charts and analysis.',
+      'import pandas as pd',
+      '',
+      `variables = [${variables}]`,
+      'df = pd.DataFrame(',
+      '    {',
+      '        "variable": variables,',
+      `        "value": [float(simulation.calculate(variable, ${year}).sum()) for variable in variables],`,
+      '    }',
+      ')',
+      'print(df)',
+    ];
+  }
+  return [
+    '',
+    '# The results at each earnings level as a pandas DataFrame, ready to chart.',
+    'import pandas as pd',
+    '',
+    'df = pd.DataFrame(',
+    '    {',
+    `        "employment_income": simulation.calculate("employment_income", ${year}, map_to="household"),`,
+    ...DATAFRAME_HOUSEHOLD_VARIABLES.map(
+      (name) => `        "${name}": simulation.calculate("${name}", ${year}),`
+    ),
+    '    }',
+    ')',
+    'print(df)',
+  ];
+}
+
+/** What a household reproduction block covers beyond the household at its own earnings. */
+export interface HouseholdReproductionOptions {
+  /** Calculates the household across a range of the first adult's earnings. */
+  earningVariation?: boolean;
+  /** Ends the block with code that puts its results in a pandas DataFrame. */
+  includeDataFrame?: boolean;
+}
+
 /** Each block runs in its own notebook so different resolved versions stay isolated. */
 export function getHouseholdReproducibilityCode(
   countryId: string,
   reproduction: HouseholdReproduction,
   year: number | null,
-  earningVariation: boolean = false
+  { earningVariation = false, includeDataFrame = false }: HouseholdReproductionOptions = {}
 ): string[] {
   const { role, household, policy, policyengineVersion, modelVersion, spmConfig } = reproduction;
   if (getHouseholdReproductionUnavailableReason(countryId, reproduction, year)) {
@@ -473,6 +530,7 @@ export function getHouseholdReproducibilityCode(
       role,
       spmConfig
     ),
+    ...(includeDataFrame ? getDataFrameCode(year!, earningVariation) : []),
   ];
 }
 

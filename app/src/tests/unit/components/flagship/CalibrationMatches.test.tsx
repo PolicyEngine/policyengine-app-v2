@@ -10,11 +10,11 @@ import {
   type GeographyCalibrationFit,
 } from '@/libs/flagship/calibrationMatching';
 import {
+  MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
   mockCtcLimitingMatch,
   mockDcFitRows,
   mockDcIncomeTaxRow,
-  POPULACE_RELEASE_ID,
 } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   mockReportValidationSnapshot,
@@ -50,7 +50,7 @@ vi.mock('@/libs/flagship/calibrationMatching', async (importOriginal) => ({
 
 /** DC's overall fit over its five fixture targets, the three worst listed. */
 const dcFit = (): GeographyCalibrationFit =>
-  summarizeGeographyFit('DC', POPULACE_RELEASE_ID, mockDcFitRows, 3);
+  summarizeGeographyFit('DC', MICROCOSM_RELEASE_ID, mockDcFitRows, 3);
 
 beforeEach(() => {
   mockCalibrationFitForGeography.mockReset();
@@ -196,9 +196,15 @@ describe('CalibrationMatchSection', () => {
     // Dollar targets carry the currency: $3.0bn of DC income tax reads "$3B".
     expect(rows[2]).toHaveTextContent('$3B');
     expect(rows[2]).toHaveTextContent('$3.2B');
-    // The dashboard reads no geography from its URL, so the link says where to pick it.
+    // The dashboard reads no geography from its URL, so the link says where to pick it;
+    // it opens the release the state's targets came from.
     const link = screen.getByRole('link', { name: 'View state targets in dashboard' });
-    expect(link).toHaveAttribute('href', expect.stringMatching(/\?level=state$/));
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(`\\?release=${encodeURIComponent(MICROCOSM_RELEASE_ID)}&level=state$`)
+      )
+    );
     expect(
       screen.getByText('Choose DC under Geography there to see only District of Columbia.')
     ).toBeInTheDocument();
@@ -327,14 +333,14 @@ describe('CalibrationMatchSection', () => {
         matches={{ ...mockCalibrationMatches, releaseId: NEWER_RELEASE_ID }}
         pin={{
           snapshot: mockReportValidationSnapshot,
-          drift: [`the calibration dashboard now serves release ${NEWER_RELEASE_ID}`],
+          drift: [`the calibration targets come from release ${NEWER_RELEASE_ID}`],
         }}
       />
     );
 
     expect(
       screen.getByText(
-        new RegExp(`since then the calibration dashboard now serves release ${NEWER_RELEASE_ID}`)
+        new RegExp(`since then the calibration targets come from release ${NEWER_RELEASE_ID}`)
       )
     ).toBeInTheDocument();
     expect(screen.getByText(/the pinned one is historical/i)).toBeInTheDocument();
@@ -344,7 +350,7 @@ describe('CalibrationMatchSection', () => {
     render(<CalibrationMatchSection matches={mockCalibrationMatches} />);
 
     expect(screen.getByText('Data release')).toBeInTheDocument();
-    expect(screen.getByText(`${POPULACE_RELEASE_ID} · policyengine-us 1.808.0`)).not.toBeVisible();
+    expect(screen.getByText(`${MICROCOSM_RELEASE_ID} · policyengine-us 1.808.0`)).not.toBeVisible();
   });
 });
 

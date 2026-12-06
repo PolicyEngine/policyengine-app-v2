@@ -10,11 +10,12 @@ import {
   normalizeCalibrationTarget,
   targetsForGeography,
   targetsForVariables,
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
 } from "@/libs/flagship/calibrationTargets";
 
 // Calibration targets for a set of model variables in one geography, from
 // the calibration dashboard's per-target diagnostics for the current
-// populace release. The dashboard filters by its own label keys, not by
+// Microcosm release. The dashboard filters by its own label keys, not by
 // PolicyEngine variable names, so this route pulls the full target set
 // once (a dozen 500-row pages), caches it, and indexes it by
 // `policyengine_variables` — the join key the validation layer uses (or
@@ -28,6 +29,12 @@ import {
 // targets name their area ("Wales", "Great Britain"), so a UK request
 // passes names, and may pass several (`geographies`): a nation report
 // reads the nation's targets and those of the UK and Great Britain.
+//
+// A US state report runs on the ACS local-area release, so a state's
+// targets come from that release's diagnostics (asked with `release`),
+// and the US's from the dashboard's default, the national release a
+// national report runs on. CALIBRATION_US_LOCAL_RELEASE overrides the
+// local-area release.
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,25 +50,49 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const CACHE_CONTROL =
   process.env.NODE_ENV === "production" ? "public, max-age=3600" : "no-store";
 const MAX_ROWS_PER_VARIABLE = 500;
+const US_LOCAL_RELEASE =
+  process.env.CALIBRATION_US_LOCAL_RELEASE || US_LOCAL_AREA_CALIBRATION_RELEASE;
 
 interface TargetSet {
   releaseId: string | null;
   rows: CalibrationTargetRow[];
 }
 
+// Keyed by country and release: "us", "us release=…", "uk".
 const cache = new Map<
-  CalibrationCountry,
+  string,
   { promise: Promise<TargetSet>; fetchedAt: number }
 >();
 
-function pageUrl(country: CalibrationCountry, page: number): string {
-  const url = `${BASE_URL}/target-diagnostics?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`;
+function pageUrl(
+  country: CalibrationCountry,
+  release: string | null,
+  page: number,
+): string {
+  let url = `${BASE_URL}/target-diagnostics?limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`;
+  if (release) {
+    url += `&release=${encodeURIComponent(release)}`;
+  }
   // The dashboard serves the US without a country parameter.
   return country === "us" ? url : `${url}&country=${country}`;
 }
 
-function getTargets(country: CalibrationCountry): Promise<TargetSet> {
-  const cached = cache.get(country);
+/** The release a geography's targets come from; null is the dashboard's default. */
+function releaseFor(
+  country: CalibrationCountry,
+  geography: string,
+): string | null {
+  return country === "us" && geography !== nationalGeography(country)
+    ? US_LOCAL_RELEASE
+    : null;
+}
+
+function getTargets(
+  country: CalibrationCountry,
+  release: string | null,
+): Promise<TargetSet> {
+  const key = release ? `${country} release=${release}` : country;
+  const cached = cache.get(key);
   if (cached && Date.now() - cached.fetchedAt <= CACHE_TTL_MS) {
     return cached.promise;
   }
@@ -69,7 +100,7 @@ function getTargets(country: CalibrationCountry): Promise<TargetSet> {
     const rows: CalibrationTargetRow[] = [];
     let releaseId: string | null = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const response = await fetch(pageUrl(country, page));
+      const response = await fetch(pageUrl(country, release, page));
       if (!response.ok) {
         throw new Error(`calibration fetch failed: ${response.status}`);
       }
@@ -93,11 +124,11 @@ function getTargets(country: CalibrationCountry): Promise<TargetSet> {
     return { releaseId, rows };
   })();
   promise.catch(() => {
-    if (cache.get(country)?.promise === promise) {
-      cache.delete(country);
+    if (cache.get(key)?.promise === promise) {
+      cache.delete(key);
     }
   });
-  cache.set(country, { promise, fetchedAt: Date.now() });
+  cache.set(key, { promise, fetchedAt: Date.now() });
   return promise;
 }
 
@@ -179,7 +210,7 @@ async function respond(
 
   let targets: TargetSet;
   try {
-    targets = await getTargets(country);
+    targets = await getTargets(country, releaseFor(country, geography));
   } catch {
     return Response.json(
       { error: "calibration data unavailable" },

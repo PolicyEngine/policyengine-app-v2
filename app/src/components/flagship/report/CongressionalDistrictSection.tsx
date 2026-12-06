@@ -8,11 +8,14 @@ import { useCongressionalDistrictImpacts } from '@/hooks/useCongressionalDistric
 /**
  * A US report's Districts tab content, inside its
  * CongressionalDistrictDataProvider. A state report maps its own result's
- * districts, as before. A nationwide report maps each state's own run on
- * the state-level dataset, never the districts stored on the nationwide
- * result: the panel looks up each state's saved result and offers Compute
- * for the rest, and the map appears once a state is in and fills in state
- * by state, with the states still to come not called missing.
+ * districts, as before. A nationwide API v1 report maps each state's own
+ * run on the state-level dataset, never the districts stored on the
+ * nationwide result: the panel looks up each state's saved result and
+ * offers Compute for the rest, and the map appears once a state is in and
+ * fills in state by state, with the states still to come not called
+ * missing. A nationwide API v2 report (ReportCalculationRoutesContext
+ * 'v2') maps the districts its own result holds and runs no state
+ * (useCongressionalDistrictImpacts).
  */
 export default function CongressionalDistrictSection({
   output,

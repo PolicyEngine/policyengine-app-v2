@@ -46,7 +46,6 @@ const record = (overrides: Partial<FlagshipReportRecord>): FlagshipReportRecord 
   apiReportId: '55',
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [],
   year: '2026',
   createdAt: '2026-10-01T00:00:00Z',
   reformId: 'rf-bigger-ctc',
@@ -234,6 +233,8 @@ describe('ReformReports comparisons without a link', () => {
   test('given metadata still loading then a current-law report shows no comparison', async () => {
     // Given: current law reads 0 until the model's metadata loads
     store.dispatch(clearMetadata());
+    // Only this test's reads count.
+    vi.mocked(fetchSimulationById).mockClear();
     renderReports([record({ id: 'rec-64', apiReportId: '64', baselineReformId: null })]);
 
     // When: its baseline simulation has been read

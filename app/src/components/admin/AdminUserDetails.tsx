@@ -1,21 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { SignedInUserType } from '@/api/v2AdminUsers';
 import { isV2ApiError } from '@/api/v2UserClient';
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Label,
-  RadioGroup,
-  RadioGroupItem,
-  Spinner,
-  Stack,
-  Text,
-  Title,
-} from '@/components/ui';
+import { Button, Label, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
 import {
   isRefusedOrMissing,
@@ -24,8 +10,10 @@ import {
   useReadAdminUserNow,
 } from '@/hooks/useAdminUsers';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useAdminUserDeletionUnderWay } from '@/hooks/useDeleteAdminUser';
 import { useMe } from '@/hooks/useMe';
 import { getCountryLabel } from '@/utils/geographyUtils';
+import AdminCard from './AdminCard';
 import {
   adminUserLabel,
   adminUserName,
@@ -33,10 +21,12 @@ import {
   SIGNED_IN_USER_TYPES,
   USER_TYPE_LABELS,
 } from './adminUserFormat';
+import AdminUserSavedItems from './AdminUserSavedItems';
 import ChangeUserTypeDialog, {
   type ChangeOutcomeMessage,
   type UserTypeConfirmation,
 } from './ChangeUserTypeDialog';
+import DeleteUserAccount, { type DeletedAccount } from './DeleteUserAccount';
 import UserTypeChangeHistory from './UserTypeChangeHistory';
 
 /** Labels and values in two columns, the labels as wide as the widest. */
@@ -45,8 +35,9 @@ function DetailList({ details }: { details: ReadonlyArray<[label: string, value:
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: 'max-content 1fr',
-        columnGap: spacing.lg,
+        // The account page's details: labels at least 160px wide, md apart.
+        gridTemplateColumns: 'minmax(160px, max-content) 1fr',
+        columnGap: spacing.md,
         rowGap: spacing.sm,
       }}
     >
@@ -114,7 +105,7 @@ function focusWasLost(): boolean {
  * focus when a closing dialog left it nowhere.
  */
 function DetailsMessage({ heading, children }: { heading: string; children: ReactNode }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // After the dialog's own focus handling, which runs on a zero timeout.
     const timer = setTimeout(() => {
@@ -125,16 +116,18 @@ function DetailsMessage({ heading, children }: { heading: string; children: Reac
     return () => clearTimeout(timer);
   }, []);
   return (
-    <Stack gap="sm" align="start">
-      <Title order={3} ref={headingRef} tabIndex={-1} style={{ margin: 0 }}>
-        {heading}
-      </Title>
-      {children}
-    </Stack>
+    <AdminCard title={heading} titleRef={headingRef}>
+      <Stack gap="sm" align="start">
+        {children}
+      </Stack>
+    </AdminCard>
   );
 }
 
-/** One user's details, a control to change their type, and their type changes. */
+/**
+ * One user's details, a control to change their type, their type changes,
+ * their saved items, and a control to delete their account.
+ */
 export default function AdminUserDetails({ userId }: { userId: string }) {
   const countryId = useCurrentCountry();
   const adminUser = useAdminUser(userId);
@@ -161,8 +154,31 @@ export default function AdminUserDetails({ userId }: { userId: string }) {
   const typeGroupLabelId = `${idPrefix}-type-label`;
   const typeOptionId = (userType: SignedInUserType) => `${idPrefix}-type-${userType}`;
   const heading = adminUser.data ? adminUserLabel(adminUser.data) : 'User';
+  // Set once the admin deletes the user's account; shown in place of the user.
+  const [deletedAccount, setDeletedAccount] = useState<DeletedAccount | null>(null);
+  // While it runs, a read may find the user gone before the deletion
+  // answers; the details stay until it does, so its answer is shown.
+  const deletionUnderWay = useAdminUserDeletionUnderWay(userId);
 
-  if (adminUser.isError && isV2ApiError(adminUser.error, 404)) {
+  if (deletedAccount) {
+    return (
+      <DetailsMessage heading={deletedAccount.userLabel}>
+        <Text role="status" style={{ margin: 0, color: colors.text.secondary }}>
+          This user&apos;s account was deleted.
+        </Text>
+        {deletedAccount.auth0UsersLeftMessage && (
+          <Stack role="alert" gap="xs" style={{ color: colors.error }}>
+            <Text style={{ margin: 0 }}>{deletedAccount.auth0UsersLeftMessage}</Text>
+            {deletedAccount.email && (
+              <Text style={{ margin: 0 }}>This user&apos;s email was {deletedAccount.email}.</Text>
+            )}
+          </Stack>
+        )}
+      </DetailsMessage>
+    );
+  }
+
+  if (!deletionUnderWay && adminUser.isError && isV2ApiError(adminUser.error, 404)) {
     return (
       <DetailsMessage heading={heading}>
         <Text role="status" style={{ margin: 0, color: colors.text.secondary }}>
@@ -174,7 +190,10 @@ export default function AdminUserDetails({ userId }: { userId: string }) {
 
   // A user already read stays on the screen when a later read fails for a
   // while (a network error, a 5xx), but not after a 403.
-  if (adminUser.data === undefined || (adminUser.isError && isRefusedOrMissing(adminUser.error))) {
+  if (
+    adminUser.data === undefined ||
+    (!deletionUnderWay && adminUser.isError && isRefusedOrMissing(adminUser.error))
+  ) {
     if (adminUser.isError) {
       return (
         <DetailsMessage heading={heading}>
@@ -279,64 +298,73 @@ export default function AdminUserDetails({ userId }: { userId: string }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle ref={headingRef} role="heading" aria-level={3} tabIndex={-1}>
-          {adminUserLabel(user)}
-        </CardTitle>
-        <CardDescription>{adminUserName(user) ?? 'No name'}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Stack gap="xl">
-          <DetailList
-            details={[
-              ['Type', USER_TYPE_LABELS[user.user_type]],
-              [
-                'Primary country',
-                user.primary_country ? getCountryLabel(user.primary_country) : 'None',
-              ],
-              ['Member since', formatAdminDate(user.created_at, countryId)],
-              [
-                'Last seen',
-                user.last_seen_at ? formatAdminDate(user.last_seen_at, countryId) : 'Never',
-              ],
-              ['PolicyEngine user ID', user.id],
-            ]}
-          />
+    <>
+      <AdminCard
+        title={adminUserLabel(user)}
+        titleRef={headingRef}
+        description={adminUserName(user) ?? 'No name'}
+      >
+        <DetailList
+          details={[
+            ['Type', USER_TYPE_LABELS[user.user_type]],
+            [
+              'Primary country',
+              user.primary_country ? getCountryLabel(user.primary_country) : 'None',
+            ],
+            ['Member since', formatAdminDate(user.created_at, countryId)],
+            [
+              'Last seen',
+              user.last_seen_at ? formatAdminDate(user.last_seen_at, countryId) : 'Never',
+            ],
+            ['PolicyEngine user ID', user.id],
+          ]}
+        />
+      </AdminCard>
 
-          <Stack gap="sm" align="start">
-            <Text id={typeGroupLabelId} size="sm" style={{ margin: 0 }}>
-              User type
-            </Text>
-            <RadioGroup
-              aria-labelledby={typeGroupLabelId}
-              value={selectedType}
-              onValueChange={(value) => setChosenType(value as SignedInUserType)}
-              style={{ display: 'flex', gap: spacing.lg }}
-            >
-              {SIGNED_IN_USER_TYPES.map((userType) => (
-                <div
-                  key={userType}
-                  style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}
-                >
-                  <RadioGroupItem value={userType} id={typeOptionId(userType)} />
-                  <Label htmlFor={typeOptionId(userType)}>{USER_TYPE_LABELS[userType]}</Label>
-                </div>
-              ))}
-            </RadioGroup>
-            <Button
-              ref={changeTypeButtonRef}
-              variant="outline"
-              onClick={openConfirmation}
-              disabled={selectedType === user.user_type}
-            >
-              Change type
-            </Button>
-          </Stack>
-
-          <UserTypeChangeHistory userId={userId} />
+      <AdminCard
+        title="User type"
+        titleId={typeGroupLabelId}
+        description="Choose a type, then confirm the change. The user is emailed about it."
+      >
+        <Stack gap="md" align="start">
+          <RadioGroup
+            aria-labelledby={typeGroupLabelId}
+            value={selectedType}
+            onValueChange={(value) => setChosenType(value as SignedInUserType)}
+            style={{ display: 'flex', gap: spacing.lg }}
+          >
+            {SIGNED_IN_USER_TYPES.map((userType) => (
+              <div
+                key={userType}
+                style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}
+              >
+                <RadioGroupItem value={userType} id={typeOptionId(userType)} />
+                <Label htmlFor={typeOptionId(userType)}>{USER_TYPE_LABELS[userType]}</Label>
+              </div>
+            ))}
+          </RadioGroup>
+          <Button
+            ref={changeTypeButtonRef}
+            variant="outline"
+            onClick={openConfirmation}
+            disabled={selectedType === user.user_type}
+          >
+            Change type
+          </Button>
         </Stack>
-      </CardContent>
+      </AdminCard>
+
+      <UserTypeChangeHistory userId={userId} />
+
+      <AdminUserSavedItems userId={userId} />
+
+      {signedInUserId !== null && (
+        <DeleteUserAccount
+          user={user}
+          isOwnAccount={user.id === signedInUserId}
+          onDeleted={setDeletedAccount}
+        />
+      )}
 
       {confirmation && (
         <ChangeUserTypeDialog
@@ -369,6 +397,6 @@ export default function AdminUserDetails({ userId }: { userId: string }) {
           }}
         />
       )}
-    </Card>
+    </>
   );
 }

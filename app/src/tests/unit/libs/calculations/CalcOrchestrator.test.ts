@@ -16,9 +16,14 @@ import {
   mockSocietyWideQueryOptions,
   TEST_CALC_IDS,
   TEST_COUNTRIES,
+  TEST_POLL_INTERVAL_MS,
   TEST_POPULATION_IDS,
   TEST_YEARS,
 } from '@/tests/fixtures/libs/calculations/orchestratorMocks';
+import {
+  hideBrowserTab,
+  restoreBrowserTabTracking,
+} from '@/tests/fixtures/libs/queries/browserTabMocks';
 import type { CalcStatus } from '@/types/calculation';
 
 // Mock dependencies
@@ -161,6 +166,37 @@ describe('CalcOrchestrator', () => {
     });
   });
 
+  describe('polling while the tab is hidden', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      hideBrowserTab();
+    });
+
+    afterEach(() => {
+      orchestrator.cleanup();
+      restoreBrowserTabTracking();
+      vi.useRealTimers();
+    });
+
+    it('given the tab hidden while a societyWide run computes then it is still polled at its interval', async () => {
+      // Given
+      const mockQueryFn = vi.fn().mockResolvedValue(mockPendingSocietyWideStatus());
+      (calculationQueries.forReport as any).mockReturnValue(
+        mockSocietyWideQueryOptions(TEST_CALC_IDS.REPORT_1, mockQueryFn)
+      );
+      await orchestrator.startCalculation(mockSocietyWideCalcConfig());
+      // The first request, and the fetch the observer sends when it subscribes.
+      await vi.advanceTimersByTimeAsync(0);
+      const requestsBeforePolling = mockQueryFn.mock.calls.length;
+
+      // When
+      await vi.advanceTimersByTimeAsync(TEST_POLL_INTERVAL_MS * 3);
+
+      // Then
+      expect(mockQueryFn.mock.calls.length - requestsBeforePolling).toBe(3);
+    });
+  });
+
   describe('metadata building', () => {
     it('given household simulation then builds household metadata', async () => {
       // Given
@@ -213,6 +249,38 @@ describe('CalcOrchestrator', () => {
 
       // Then
       expect(calculationQueries.forReport).toHaveBeenCalled();
+    });
+
+    it('given the run was first requested earlier then its metadata keeps that start time', async () => {
+      // Given - the report's saved request time, from an earlier visit
+      const requestedAt = Date.now() - 2 * 60 * 1000;
+      const mockQueryFn = vi.fn().mockResolvedValue(mockPendingSocietyWideStatus());
+      (calculationQueries.forReport as any).mockImplementation((calcId: string) =>
+        mockSocietyWideQueryOptions(calcId, mockQueryFn)
+      );
+
+      // When
+      await orchestrator.startCalculation(mockSocietyWideCalcConfig({ startedAt: requestedAt }));
+
+      // Then
+      expect((calculationQueries.forReport as any).mock.calls[0][1].startedAt).toBe(requestedAt);
+    });
+
+    it('given a start time later than now then the run starts now', async () => {
+      // Given - a saved request time ahead of this browser's clock
+      const now = Date.now();
+      const mockQueryFn = vi.fn().mockResolvedValue(mockPendingSocietyWideStatus());
+      (calculationQueries.forReport as any).mockImplementation((calcId: string) =>
+        mockSocietyWideQueryOptions(calcId, mockQueryFn)
+      );
+
+      // When
+      await orchestrator.startCalculation(mockSocietyWideCalcConfig({ startedAt: now + 60_000 }));
+
+      // Then
+      const { startedAt } = (calculationQueries.forReport as any).mock.calls[0][1];
+      expect(startedAt).toBeGreaterThanOrEqual(now);
+      expect(startedAt).toBeLessThanOrEqual(Date.now());
     });
   });
 

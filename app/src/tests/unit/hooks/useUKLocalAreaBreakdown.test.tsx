@@ -22,8 +22,17 @@ import {
   QUEUED_RESPONSE,
   SCOTLAND_BREAKDOWN_REQUEST,
   TIME_LIMIT_MESSAGE,
+  TIMED_LOADING_DATA_RESPONSE,
   UK_BREAKDOWN_REQUEST,
 } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
+import {
+  MEASURED_QUEUED_PROGRESS_AFTER_2_S,
+  MEASURED_QUEUED_RESPONSE_FIELDS,
+} from '@/tests/fixtures/libs/calculations/runProgressFixtures';
+import {
+  hideBrowserTab,
+  restoreBrowserTabTracking,
+} from '@/tests/fixtures/libs/queries/browserTabMocks';
 
 vi.mock('@/api/societyWideCalculation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/societyWideCalculation')>()),
@@ -49,6 +58,7 @@ describe('useUKLocalAreaBreakdown', () => {
   });
 
   afterEach(() => {
+    restoreBrowserTabTracking();
     vi.useRealTimers();
   });
 
@@ -85,9 +95,26 @@ describe('useUKLocalAreaBreakdown', () => {
     expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(2);
   });
 
+  test('given the tab hidden while the run computes then it is still polled', async () => {
+    // Given
+    mockFetchLocalAreaBreakdown.mockResolvedValue(QUEUED_RESPONSE);
+    const { result } = renderHook(() => useUKLocalAreaBreakdown(UK_BREAKDOWN_REQUEST), {
+      wrapper: wrapperFor(createQueryClient()),
+    });
+    act(() => result.current.start());
+    await waitFor(() => expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(1));
+    hideBrowserTab();
+
+    // When
+    await act(() => vi.advanceTimersByTimeAsync(BREAKDOWN_POLL_INTERVAL_MS * 2));
+
+    // Then
+    expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(3);
+  });
+
   test('given a run that reports its stage then it exposes the stage and a progress inside it', async () => {
     // Given
-    mockFetchLocalAreaBreakdown.mockResolvedValue(LOADING_DATA_RESPONSE);
+    mockFetchLocalAreaBreakdown.mockResolvedValue(TIMED_LOADING_DATA_RESPONSE);
     const { result } = renderHook(() => useUKLocalAreaBreakdown(UK_BREAKDOWN_REQUEST), {
       wrapper: wrapperFor(createQueryClient()),
     });
@@ -99,6 +126,43 @@ describe('useUKLocalAreaBreakdown', () => {
     await waitFor(() => expect(result.current.stage).toBe('loading_data'));
     expect(result.current.progress).toBeGreaterThanOrEqual(LOADING_DATA_RESPONSE.progress!);
     expect(result.current.progress).toBeLessThanOrEqual(LOADING_DATA_RESPONSE.progress_max!);
+  });
+
+  test('given a run without the server’s time yet then it has no progress to show', async () => {
+    // Given - answers with the stage but no server times
+    mockFetchLocalAreaBreakdown.mockResolvedValue(LOADING_DATA_RESPONSE);
+    const { result } = renderHook(() => useUKLocalAreaBreakdown(UK_BREAKDOWN_REQUEST), {
+      wrapper: wrapperFor(createQueryClient()),
+    });
+
+    // When
+    act(() => result.current.start());
+
+    // Then
+    await waitFor(() => expect(result.current.stage).toBe('loading_data'));
+    expect(result.current.progress).toBeUndefined();
+  });
+
+  test('given the answer that submits the run arrives slowly then the first timed poll starts inside its stage', async () => {
+    // Given - the submitting answer takes 20 s and has no server times
+    mockFetchLocalAreaBreakdown
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 20_000);
+        return QUEUED_RESPONSE;
+      })
+      .mockResolvedValue({ ...QUEUED_RESPONSE, ...MEASURED_QUEUED_RESPONSE_FIELDS });
+    const { result } = renderHook(() => useUKLocalAreaBreakdown(UK_BREAKDOWN_REQUEST), {
+      wrapper: wrapperFor(createQueryClient()),
+    });
+    act(() => result.current.start());
+    await waitFor(() => expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(1));
+
+    // When - the next poll has a measured queued stage, 2 s in
+    await act(() => vi.advanceTimersByTimeAsync(BREAKDOWN_POLL_INTERVAL_MS));
+
+    // Then - not the browser clock's value for the 20 s before
+    await waitFor(() => expect(result.current.progress).toBeDefined());
+    expect(result.current.progress).toBeCloseTo(MEASURED_QUEUED_PROGRESS_AFTER_2_S, 1);
   });
 
   test('given the run fails then the status is error and retry sends the request again', async () => {

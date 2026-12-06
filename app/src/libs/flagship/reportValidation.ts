@@ -1,7 +1,7 @@
 /**
  * The validation snapshot pinned to a report: what the calibration and
  * scorecard checks were matched against when the report was first
- * viewed. Later populace releases and model versions make that stored
+ * viewed. Later Microcosm releases and model versions make that stored
  * comparison historical, and the report can say so instead of implying
  * the check still holds — the same drift idea the tracker uses for bill
  * validations, applied to every report.
@@ -94,8 +94,11 @@ export function validationDrift(
     calibration.releaseId &&
     snapshot.calibration.releaseId !== calibration.releaseId
   ) {
+    // Either the dashboard published a newer release or the app reads a
+    // different one (a US state's targets moved to the ACS local-area
+    // release), so the note names the releases, not which side changed.
     reasons.push(
-      `the calibration dashboard now serves release ${calibration.releaseId} (pinned to ${snapshot.calibration.releaseId})`
+      `the calibration targets come from release ${calibration.releaseId} (pinned to ${snapshot.calibration.releaseId})`
     );
   }
   if (

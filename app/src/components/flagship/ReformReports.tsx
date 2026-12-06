@@ -1,13 +1,25 @@
 import dayjs from 'dayjs';
-import { IconArrowRight, IconRefresh } from '@tabler/icons-react';
+import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import {
+  readsV2Report,
+  reportLink,
+  reportPath,
+  type FlagshipReportRecord,
+} from '@/api/flagshipReportStore';
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
+import {
+  simulationPolicyId,
+  V2_CURRENT_LAW_POLICY_ID,
+  v2ReportYear,
+  type V2ReportSummary,
+} from '@/api/v2Reports';
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
@@ -25,11 +37,12 @@ function modelVersionOf(output: unknown): string | null {
   }
 }
 
-/** The API's record of a report: its year, how it ended, and when. */
-function useApiReport(countryId: CountryId, apiReportId: string) {
+/** The API's record of a v1 report: its year, how it ended, and when. None for a v2 report. */
+function useApiReport(countryId: CountryId, apiReportId: string | null) {
   return useQuery({
-    queryKey: flagshipReportQueryKeys.status(countryId, apiReportId),
-    queryFn: () => fetchReportById(countryId, apiReportId),
+    queryKey: flagshipReportQueryKeys.status(countryId, apiReportId ?? ''),
+    queryFn: () => fetchReportById(countryId, apiReportId!),
+    enabled: !!apiReportId,
     staleTime: 60_000,
     retry: false,
   }).data;
@@ -51,23 +64,84 @@ function ReportStatus({ status }: { status?: string }) {
   return null;
 }
 
+/** How a v2 report ended, as the v1 record's status words it: complete, error, or still going. */
+function v2ReportOutcome(
+  summary: Pick<V2ReportSummary, 'status'> | null | undefined
+): string | undefined {
+  if (!summary) {
+    return undefined;
+  }
+  return summary.status === 'succeeded'
+    ? 'complete'
+    : summary.status === 'failed'
+      ? 'error'
+      : summary.status;
+}
+
+/**
+ * Where a record's report stands: for a report on the v2 routes, its v2
+ * report at the run the record shows; else the v1 report's record, as
+ * before. A v2 record with no run (a row migrated from v1, not run since)
+ * has not been calculated for it, whatever runs other readers started:
+ * only the report's own fields (its year and baseline) are read, from its
+ * summary, and none of its runs is shown.
+ */
+function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
+  const onV2 = readsV2Report(report);
+  const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
+  const v2RunId = onV2 ? (report.reportRunId ?? null) : null;
+  const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId);
+  const v2Summary = useV2ReportSummary(countryId, onV2 && !v2RunId ? report.reportId : null);
+  if (onV2) {
+    const v2Report = v2RunId ? v2ReportAtRun : v2Summary;
+    const done = !!v2RunId && v2ReportAtRun?.status === 'succeeded';
+    return {
+      known: !!v2Report,
+      status: v2RunId ? v2ReportOutcome(v2ReportAtRun) : 'not_run',
+      year:
+        v2Report && v2ReportYear(v2Report) !== undefined
+          ? String(v2ReportYear(v2Report))
+          : undefined,
+      ranModel: done ? (v2ReportAtRun?.run?.policyengine_version ?? null) : null,
+      finishedAt: done ? (v2ReportAtRun?.run?.completed_at ?? null) : null,
+      baselineSimulationId: undefined,
+      // Current law runs no policy; any other baseline is a reform's.
+      baselineRanReform: v2Report
+        ? simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID
+        : undefined,
+    };
+  }
+  const done = v1Report?.status === 'complete';
+  return {
+    known: !!v1Report,
+    status: v1Report?.status,
+    year: v1Report?.year,
+    ranModel: done ? modelVersionOf(v1Report?.output) : null,
+    finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
+    baselineSimulationId: v1Report?.simulation_1_id,
+    baselineRanReform: undefined,
+  };
+}
+
 /**
  * A saved reform's latest report on its library card: done, failed, or
  * still running (any other state the API's record is in).
  */
 export function LatestReportBadge({
   countryId,
-  apiReportId,
+  report,
 }: {
   countryId: CountryId;
-  apiReportId: string;
+  report: FlagshipReportRecord;
 }) {
-  const api = useApiReport(countryId, apiReportId);
-  if (!api) {
+  const standing = useReportStanding(countryId, report);
+  // A v2 report with no run (one migrated from v1) has no result to report.
+  // Opening it starts no run either.
+  if (!standing.known || standing.status === 'not_run') {
     return null;
   }
-  if (api.status === 'complete' || api.status === 'error') {
-    return <ReportStatus status={api.status} />;
+  if (standing.status === 'complete' || standing.status === 'error') {
+    return <ReportStatus status={standing.status} />;
   }
   return <Badge variant="outline">In progress</Badge>;
 }
@@ -79,7 +153,7 @@ export function LatestReportBadge({
  */
 function useBaselinePolicyId(countryId: CountryId, simulationId: string | undefined) {
   return useQuery({
-    queryKey: flagshipReportQueryKeys.baselineSimulation(countryId, simulationId ?? ''),
+    queryKey: flagshipReportQueryKeys.simulation(countryId, simulationId ?? ''),
     queryFn: () => fetchSimulationById(countryId, simulationId!),
     enabled: !!simulationId,
     staleTime: Infinity,
@@ -99,24 +173,38 @@ function ReportBaseline({
   countryId,
   report,
   baselineSimulationId,
+  baselineRanReform,
   reformName,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
   baselineSimulationId: string | undefined;
+  /** A v2 report's: whether its baseline ran a policy (current law runs none). */
+  baselineRanReform?: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
   const namedLabel =
     readReportMeta(reportLink(report))?.baseline?.label ??
     (report.baselineReformId ? reformName?.(report.baselineReformId) || UNNAMED_COMPARISON : null);
-  const currentLawPolicyId = useSelector((state: RootState) => state.metadata.currentLawId);
+  // Current law is the loaded metadata's, which is the page's country's,
+  // read while it loads. A list of another country's reports (the admin
+  // page shows them) can't be judged against it, so their baselines are
+  // neither read nor named.
+  const inMetadataCountry = useSelector(
+    (state: RootState) => state.metadata.currentCountry === countryId
+  );
+  const currentLawPolicyId = useSelector((state: RootState) =>
+    inMetadataCountry ? state.metadata.currentLawId : undefined
+  );
   const baselinePolicyId = useBaselinePolicyId(
     countryId,
-    namedLabel ? undefined : baselineSimulationId
+    namedLabel || !inMetadataCountry ? undefined : baselineSimulationId
   );
   const label =
     namedLabel ??
-    (ranAgainstReform(baselinePolicyId, currentLawPolicyId) ? UNNAMED_COMPARISON : null);
+    (baselineRanReform || ranAgainstReform(baselinePolicyId, currentLawPolicyId)
+      ? UNNAMED_COMPARISON
+      : null);
   if (!label) {
     return null;
   }
@@ -131,6 +219,40 @@ function ReportBaseline({
 }
 
 /**
+ * How a report row opens its report: in this tab, at its page in a new
+ * tab, or not at all.
+ */
+type ReportOpening =
+  | { kind: 'thisTab'; open: () => void }
+  | { kind: 'newTab'; href: string }
+  | { kind: 'nowhere' };
+
+/** A report row's way to its report, labelled for how far the report got. */
+function OpenReport({ opening, done }: { opening: ReportOpening; done: boolean }) {
+  const label = done ? 'View results' : 'Open';
+  if (opening.kind === 'thisTab') {
+    return (
+      <Button size="sm" variant="outline" onClick={opening.open} style={{ width: '100%' }}>
+        {label}
+        <IconArrowRight size={14} />
+      </Button>
+    );
+  }
+  if (opening.kind === 'newTab') {
+    return (
+      <Button asChild size="sm" variant="outline" style={{ width: '100%' }}>
+        <a href={opening.href} target="_blank" rel="noopener noreferrer">
+          {label}
+          <IconExternalLink size={14} aria-hidden />
+          <span className="tw:sr-only"> (opens in a new tab)</span>
+        </a>
+      </Button>
+    );
+  }
+  return null;
+}
+
+/**
  * One report: what it scored, when its results are from, and the two ways
  * on — its stored results as of that run, or a fresh run of the same
  * report on today's model.
@@ -139,7 +261,7 @@ function ReportRow({
   countryId,
   report,
   first,
-  onOpen,
+  opening,
   onRerun,
   rerunning,
   reformName,
@@ -147,22 +269,24 @@ function ReportRow({
   countryId: CountryId;
   report: FlagshipReportRecord;
   first: boolean;
-  onOpen: () => void;
+  opening: ReportOpening;
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
-  const api = useApiReport(countryId, report.apiReportId);
+  const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
   // carries it), so it is read from the API's record.
-  const year = report.year ?? api?.year;
-  const done = api?.status === 'complete';
+  const year = report.year ?? standing.year;
+  const done = standing.status === 'complete';
   const currentModel = useSelector((state: RootState) => state.metadata.version);
   // The same reform on the same model gives the same results: a re-run
   // is offered only once the model has moved on from the one that ran it.
-  const ranModel = done ? modelVersionOf(api?.output) : null;
+  // A v2 report names the .py version it ran on, which the v2
+  // catalog's version is.
+  const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;
-  const finished = done && api?.finished_at ? api.finished_at : null;
+  const finished = standing.finishedAt;
   return (
     <div
       data-report-row=""
@@ -197,12 +321,13 @@ function ReportRow({
         <ReportBaseline
           countryId={countryId}
           report={report}
-          baselineSimulationId={api?.simulation_1_id}
+          baselineSimulationId={standing.baselineSimulationId}
+          baselineRanReform={standing.baselineRanReform}
           reformName={reformName}
         />
       </div>
       <span>
-        <ReportStatus status={api?.status} />
+        <ReportStatus status={standing.status} />
       </span>
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
         {onRerun && upToDate && (
@@ -221,10 +346,7 @@ function ReportRow({
         )}
       </span>
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button size="sm" variant="outline" onClick={onOpen} style={{ width: '100%' }}>
-          {done ? 'View results' : 'Open'}
-          <IconArrowRight size={14} />
-        </Button>
+        <OpenReport opening={opening} done={done} />
       </span>
     </div>
   );
@@ -242,6 +364,9 @@ export default function ReformReports({
   onRerun,
   rerunning = false,
   reformName,
+  openIn = 'thisTab',
+  cannotOpenReason,
+  emptyNote = 'No reports yet. Run one with “View full impact report”.',
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -251,9 +376,27 @@ export default function ReformReports({
   rerunning?: boolean;
   /** A saved reform's name, for the reform a report was compared with. */
   reformName?: (reformId: string) => string | null | undefined;
+  /** Where a report opens: in this tab, or at its page in a new one. */
+  openIn?: 'thisTab' | 'newTab';
+  /** Why the reports can't be opened: shown once above them, and no report has a way to open it. */
+  cannotOpenReason?: string;
+  /** What the list says when no report was run from the reform. */
+  emptyNote?: string;
 }) {
   const nav = useAppNavigate();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A report opens at its link: the account row's ID, which anyone can
+  // open, or in this browser the v1 report's number, or the v2 report's
+  // ID with the run it calculated (reportPath).
+  const openingFor = (report: FlagshipReportRecord): ReportOpening => {
+    if (cannotOpenReason) {
+      return { kind: 'nowhere' };
+    }
+    const path = reportPath(countryId, report);
+    return openIn === 'newTab'
+      ? { kind: 'newTab', href: path }
+      : { kind: 'thisTab', open: () => nav.push(path) };
+  };
 
   return (
     <section
@@ -272,25 +415,32 @@ export default function ReformReports({
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          No reports yet. Run one with “View full impact report”.
+          {emptyNote}
         </Text>
       ) : (
-        <Stack style={{ gap: 0 }}>
-          {sorted.map((report, index) => (
-            <ReportRow
-              key={report.id}
-              countryId={countryId}
-              report={report}
-              first={index === 0}
-              // A report opens at its link: the account row's ID, which anyone
-              // can open, or in this browser the v1 report's number.
-              onOpen={() => nav.push(`/${countryId}/report/${reportLink(report)}`)}
-              onRerun={onRerun && (() => onRerun(report))}
-              rerunning={rerunning}
-              reformName={reformName}
-            />
-          ))}
-        </Stack>
+        <>
+          {cannotOpenReason && (
+            <Text
+              style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+            >
+              {cannotOpenReason}
+            </Text>
+          )}
+          <Stack style={{ gap: 0 }}>
+            {sorted.map((report, index) => (
+              <ReportRow
+                key={report.id}
+                countryId={countryId}
+                report={report}
+                first={index === 0}
+                opening={openingFor(report)}
+                onRerun={onRerun && (() => onRerun(report))}
+                rerunning={rerunning}
+                reformName={reformName}
+              />
+            ))}
+          </Stack>
+        </>
       )}
     </section>
   );

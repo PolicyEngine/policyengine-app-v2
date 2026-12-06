@@ -37,6 +37,33 @@ export function stubPublicApiFetch(handlers: Record<string, RouteHandler> = {}) 
   return fetchStub;
 }
 
+/**
+ * A route handler whose first request gets its answer (`first`) only once
+ * the test calls `release`, so a test can act while that request is still
+ * out; every later request is answered at once by `later`.
+ */
+export function holdFirstRequest({ first, later }: { first: RouteHandler; later: RouteHandler }): {
+  handler: RouteHandler;
+  release: () => void;
+} {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requestCount = 0;
+  return {
+    handler: async (url, request) => {
+      requestCount += 1;
+      if (requestCount > 1) {
+        return later(url, request);
+      }
+      await released;
+      return first(url, request);
+    },
+    release,
+  };
+}
+
 /** A same-origin path (`/api/…`), as the app's other clients send, made absolute. */
 function absoluteUrl(input: string): string {
   return new URL(input, 'http://localhost').toString();

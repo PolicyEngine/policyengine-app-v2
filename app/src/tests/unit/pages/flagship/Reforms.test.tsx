@@ -26,7 +26,6 @@ import {
   KEPT_PARAMETER_CHANGE,
   REFORM_WITH_ONLY_REMOVED_PARAMETERS,
   REFORM_WITH_REMOVED_PARAMETER,
-  REMOVED_PROVISION,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -85,13 +84,14 @@ vi.mock('@/api/policy', async (importOriginal) => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 
-// Every report's baseline simulation: Maryland, run against policy 88.
+// Every report's simulations, in Maryland: its baseline (9) runs policy 88,
+// and its reform (10) runs policy 89, whose changes are the report's.
 vi.mock('@/api/simulation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/simulation')>()),
-  fetchSimulationById: async () => ({
+  fetchSimulationById: async (_countryId: string, simulationId: string) => ({
     population_type: 'geography',
     population_id: 'state/md',
-    policy_id: '88',
+    policy_id: simulationId === '10' ? '89' : '88',
   }),
 }));
 
@@ -675,6 +675,23 @@ describe('ReformsPage', () => {
     await screen.findByText('CTC to $3,600 for children under 6');
 
     expect(mockFindMine).toHaveBeenCalledWith('us');
+  });
+
+  test('given a saved reform is opened then its title wraps a name without spaces, as the saved-reform view the admin page shares does', async () => {
+    // Given
+    seedDeductionMetadata();
+    const UNSPACED_NAME = 'CTC_to_3600_for_children_under_6_written_without_any_spaces';
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, label: UNSPACED_NAME }]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // When
+    await user.click(await screen.findByText(UNSPACED_NAME));
+
+    // Then
+    expect(screen.getByRole('heading', { level: 1, name: UNSPACED_NAME }).style.overflowWrap).toBe(
+      'anywhere'
+    );
   });
 
   test('given a reform card is clicked then its detail reads it, with nothing to edit there', async () => {
@@ -1272,6 +1289,9 @@ describe('ReformsPage', () => {
       policyId: '87',
     };
 
+    /** The reform policy every report ran (its reform simulation's, 89). */
+    const RUN_POLICY_ID = '89';
+
     /** CHAT_REFORM's provision, as its report ran it. */
     const RUN_PROVISION = {
       path: 'gov.irs.credits.ctc.amount.base[0].amount',
@@ -1292,12 +1312,31 @@ describe('ReformsPage', () => {
       apiReportId: '904',
       title: 'CTC',
       sourceNote: 'Hand-built',
-      provisions: [RUN_PROVISION],
       createdAt: '2026-10-14T09:00:00Z',
       reformId: 'rf-1',
       budgetWindowYears: 10,
       baselineReformId: 'rf-plan-b',
     };
+
+    /** CHAT_REFORM's change as the report's reform policy (89) sets it, with what else it sets. */
+    const runPolicy = (otherChanges: Record<string, Record<string, number>> = {}) =>
+      v1PolicyContent(
+        { [RUN_PROVISION.path]: { '2026-01-01.2100-12-31': 3600 }, ...otherChanges },
+        Object.keys(otherChanges).filter((path) => path === REMOVED_US_PARAMETER)
+      );
+
+    /** The run's provision as the re-run builds it from the reform policy, in the report's year. */
+    const RUN_FROM_POLICY = expect.objectContaining({
+      path: RUN_PROVISION.path,
+      value: 3600,
+      intervals: RUN_PROVISION.intervals,
+    });
+
+    /** Policies by ID: the reform policy (89) and the comparison (88). */
+    const policiesById =
+      (reformPolicy: unknown, comparisonPolicy: unknown) =>
+      async (_countryId: string, policyId: string) =>
+        policyId === RUN_POLICY_ID ? reformPolicy : comparisonPolicy;
 
     /** A report kept in this browser: its link is the v1 report's number. */
     const BROWSER_REPORT = {
@@ -1306,14 +1345,13 @@ describe('ReformsPage', () => {
       apiReportId: '902',
       title: 'CTC',
       sourceNote: 'Hand-built',
-      provisions: [RUN_PROVISION],
       year: '2026',
       createdAt: '2026-10-14T09:00:00Z',
       reformId: 'rf-1',
     };
 
     beforeEach(() => {
-      mockFetchPolicyById.mockResolvedValue(v1PolicyContent({}, []));
+      mockFetchPolicyById.mockImplementation(policiesById(runPolicy(), v1PolicyContent({}, [])));
       mockFetchReportByIdOverride.current = null;
     });
 
@@ -1357,153 +1395,54 @@ describe('ReformsPage', () => {
       expect(mockRun).not.toHaveBeenCalled();
     });
 
-    test('given the report cannot be read and its saved comparison sets removed parameters then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the report is unreadable, so a re-run would compare with Plan B's policy
-      mockFindMine.mockResolvedValue([
-        CHAT_REFORM,
-        {
-          ...PLAN_B_REFORM,
-          parameters: [...CHAT_REFORM.parameters, REMOVED_PARAMETER_CHANGE],
-          missingParameters: [REMOVED_US_PARAMETER],
-        },
-      ]);
-      mockFindReports.mockResolvedValue([ACCOUNT_REPORT]);
+    test('given the report cannot be read then Re-run says so and runs nothing, as what it ran is unknown', async () => {
+      // Given
       mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-      const user = userEvent.setup();
-      renderReforms('/us/reforms?filter=yours');
-      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+      const user = await openReform([ACCOUNT_REPORT]);
 
       // When
       await user.click(screen.getByRole('button', { name: /re-run/i }));
 
       // Then
-      const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-      expect(within(dialog).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(mockRun).not.toHaveBeenCalled();
-    });
-
-    /**
-     * Opens rf-1, whose saved reform sets the removed parameter, past its
-     * own transfer dialog, with its report unreadable and no metadata loaded.
-     */
-    async function openUnreadableReportOfAffectedReform(report: object) {
-      mockFindMine.mockResolvedValue([
-        { ...CHAT_REFORM, missingParameters: [REMOVED_US_PARAMETER] },
-        PLAN_B_REFORM,
-      ]);
-      mockFindReports.mockResolvedValue([report]);
-      mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-      const user = userEvent.setup();
-      renderReforms('/us/reforms?filter=yours');
-      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-      const reformDialog = await screen.findByRole('dialog', { name: REFORM_DIALOG_NAME });
-      await user.click(within(reformDialog).getByRole('button', { name: 'Not now' }));
-      return user;
-    }
-
-    test('given the report cannot be read and its own saved reform sets removed parameters it changes then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the report changes the removed parameter that rf-1 still sets
-      const user = await openUnreadableReportOfAffectedReform({
-        ...BROWSER_REPORT,
-        provisions: [RUN_PROVISION, REMOVED_PROVISION],
-      });
-
-      // When
-      await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-      // Then
-      const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-      expect(within(dialog).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(mockRun).not.toHaveBeenCalled();
-    });
-
-    test('given the report cannot be read and its own saved reform sets a removed parameter the report does not change then Re-run runs', async () => {
-      // Given: rf-1 was edited after the report ran, so the report never set it
-      const user = await openUnreadableReportOfAffectedReform(BROWSER_REPORT);
-
-      // When
-      await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-      // Then
-      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: REPORT_DIALOG_NAME })).not.toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
     });
 
-    test('given the report cannot be read and a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the saved reforms are fine, but the report's own changes include a removed parameter
-      seedDeductionMetadata();
-      try {
-        mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
+    test('given the reform policy the report ran cannot be read then Re-run says so and runs nothing', async () => {
+      // Given
+      mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 89'));
+      const user = await openReform([BROWSER_REPORT]);
 
-        // When
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
+      // When
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
 
-        // Then: only the parameter the model no longer lists is named
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-        expect(
-          within(dialog)
-            .getAllByRole('listitem')
-            .map((item) => item.textContent)
-        ).toEqual([REMOVED_US_PARAMETER]);
-        expect(mockRun).not.toHaveBeenCalled();
-      } finally {
-        store.dispatch(clearMetadata());
-      }
-    });
-
-    test("given the report's policies cannot be read and a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing", async () => {
-      // Given: the report reads, but none of its policies does, so the API says nothing
-      seedDeductionMetadata();
-      try {
-        mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 88'));
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
-
-        // When
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-        // Then
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-        expect(
-          within(dialog)
-            .getAllByRole('listitem')
-            .map((item) => item.textContent)
-        ).toEqual([REMOVED_US_PARAMETER]);
-        expect(mockRun).not.toHaveBeenCalled();
-      } finally {
-        store.dispatch(clearMetadata());
-      }
+      // Then
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
     });
 
     test('given the report and its policies read with nothing missing but a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the API finds nothing in the policies it read, which do not hold the change
+      // Given: the API lists nothing missing in the reform policy, which changes a removed parameter
       seedDeductionMetadata();
       try {
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            v1PolicyContent(
+              {
+                'gov.irs.credits.ctc.amount.base': { '2026-01-01.2100-12-31': 3600 },
+                [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+              },
+              []
+            ),
+            v1PolicyContent({}, [])
+          )
+        );
+        const user = await openReform([BROWSER_REPORT]);
 
         // When
         await user.click(screen.getByRole('button', { name: /re-run/i }));
@@ -1521,9 +1460,14 @@ describe('ReformsPage', () => {
       }
     });
 
-    test("given the report's policies cannot be checked then Re-run runs as before", async () => {
-      // Given
-      mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 88'));
+    test('given the comparison policy cannot be checked then Re-run runs as before', async () => {
+      // Given: the reform policy reads; the comparison (88) does not
+      mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) => {
+        if (policyId === RUN_POLICY_ID) {
+          return runPolicy();
+        }
+        throw new Error('Failed to fetch policy 88');
+      });
       const user = await openReform([BROWSER_REPORT]);
 
       // When
@@ -1547,11 +1491,12 @@ describe('ReformsPage', () => {
     });
 
     test('given a report whose own policies set parameters the model no longer has then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the saved reforms are fine, but the report ran a policy (88) with a removed parameter
-      mockFetchPolicyById.mockResolvedValue(
-        v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
-          REMOVED_US_PARAMETER,
-        ])
+      // Given: the saved reforms are fine, but the report's reform policy (89) sets a removed parameter
+      mockFetchPolicyById.mockImplementation(
+        policiesById(
+          runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }),
+          v1PolicyContent({}, [])
+        )
       );
       const user = await openReform([BROWSER_REPORT]);
 
@@ -1580,7 +1525,8 @@ describe('ReformsPage', () => {
       expect({ title, sourceNote, provisions, reformId, year }).toEqual({
         title: 'CTC',
         sourceNote: 'Hand-built',
-        provisions: [RUN_PROVISION],
+        // The changes the report ran: its reform policy's, read from the API.
+        provisions: [RUN_FROM_POLICY],
         reformId: 'rf-1',
         year: 2028,
       });
@@ -1596,7 +1542,6 @@ describe('ReformsPage', () => {
       saveReportMeta('902', {
         title: 'CTC',
         sourceNote: 'Hand-built',
-        provisions: [RUN_PROVISION],
         createdAt: '2026-10-14T09:00:00Z',
         budgetWindow: { startYear: 2026, windowSize: 3 },
         baseline: { reformId: 'rf-plan-b', policyId: '88', label: 'Plan B' },
@@ -1618,14 +1563,11 @@ describe('ReformsPage', () => {
     });
 
     describe('given Re-run finds parameters the model no longer has', () => {
-      /** The account report, with a provision for the removed parameter too. */
-      const REPORT_WITH_REMOVED_PARAMETER = {
-        ...ACCOUNT_REPORT,
-        provisions: [RUN_PROVISION, REMOVED_PROVISION],
-      };
+      /** The account report: its reform policy changes the removed parameter too. */
+      const REPORT_WITH_REMOVED_PARAMETER = ACCOUNT_REPORT;
 
       beforeEach(() => {
-        // Every policy the report ran (88) sets the kept and the removed parameter.
+        // Every policy the report ran (88 and 89) sets the kept and the removed parameter.
         mockFetchPolicyById.mockResolvedValue(
           v1PolicyContent(
             {
@@ -1658,7 +1600,7 @@ describe('ReformsPage', () => {
         expect({ title, sourceNote, provisions, reformId, year }).toEqual({
           title: 'CTC',
           sourceNote: 'Hand-built',
-          provisions: [RUN_PROVISION],
+          provisions: [RUN_FROM_POLICY],
           reformId: 'rf-1',
           year: 2028,
         });
@@ -1717,11 +1659,18 @@ describe('ReformsPage', () => {
       });
 
       test('then with nothing left to run, Transfer and run again is off and says why', async () => {
+        // Given: the reform policy (89) changes the removed parameter alone
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
+              REMOVED_US_PARAMETER,
+            ]),
+            runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } })
+          )
+        );
+
         // When
-        const { dialog } = await openTransferDialog({
-          ...ACCOUNT_REPORT,
-          provisions: [REMOVED_PROVISION],
-        });
+        const { dialog } = await openTransferDialog(ACCOUNT_REPORT);
 
         // Then
         expect(
@@ -1732,40 +1681,15 @@ describe('ReformsPage', () => {
         );
       });
 
-      test('then a report that cannot be read is not transferred, and the dialog says so', async () => {
-        // Given: Re-run falls back to Plan B's parameters, but nothing says what year or population ran
-        mockFindMine.mockResolvedValue([
-          CHAT_REFORM,
-          {
-            ...PLAN_B_REFORM,
-            parameters: [...CHAT_REFORM.parameters, REMOVED_PARAMETER_CHANGE],
-            missingParameters: [REMOVED_US_PARAMETER],
-          },
-        ]);
-        mockFindReports.mockResolvedValue([REPORT_WITH_REMOVED_PARAMETER]);
-        mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-        const user = userEvent.setup();
-        renderReforms('/us/reforms?filter=yours');
-        await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-
-        // When
-        await user.click(within(dialog).getByRole('button', { name: 'Transfer and run again' }));
-
-        // Then: the saved report keeps its run rather than take one in another year or place
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-          'Could not transfer the report. Try again.'
-        );
-        expect(mockRun).not.toHaveBeenCalled();
-      });
-
       test('then a comparison left with no changes is not transferred, and the dialog says why', async () => {
         // Given: the comparison policy (88) sets only the removed parameter
-        mockFetchPolicyById.mockResolvedValue(
-          v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
-            REMOVED_US_PARAMETER,
-          ])
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }),
+            v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
+              REMOVED_US_PARAMETER,
+            ])
+          )
         );
         const { user, dialog } = await openTransferDialog(REPORT_WITH_REMOVED_PARAMETER);
 

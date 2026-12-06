@@ -1,6 +1,15 @@
 [
   {
     "type": "iframe",
+    "slug": "rent-and-property-taxes",
+    "title": "Rent and property taxes across states",
+    "description": "Compare selected income-tax credits and deductions for rent and property taxes, alongside rebates and bill programs, using program-specific 2025 reference periods across all 50 states and DC. Research draft with explicit coverage limits.",
+    "source": "https://property-tax-relief.vercel.app/us/rent-and-property-taxes",
+    "tags": ["us", "policy", "interactives", "tax"],
+    "countryId": "us"
+  },
+  {
+    "type": "iframe",
     "slug": "energy-autumn-budget",
     "title": "Energy bills and the Autumn Budget 2026",
     "description": "Estimate what UK households will pay for energy at forecast prices in 2026-27 and 2027-28, and what Autumn Budget support options would cost and who they would reach, modelled with PolicyEngine UK.",
@@ -146,7 +155,6 @@
     "source": "https://uk-cliff-watch.vercel.app/",
     "tags": ["uk", "featured", "policy", "interactives"],
     "countryId": "uk",
-    "displayWithResearch": true,
     "image": "uk-cliff-watch.jpg",
     "date": "2026-06-26 12:00:00",
     "authors": ["vahid-ahmadi"],
@@ -405,7 +413,6 @@
     "source": "https://policyengine.github.io/tanf-calculator/",
     "tags": ["us", "policy", "interactives"],
     "countryId": "us",
-    "displayWithResearch": true,
     "image": "tanf-calculator.png",
     "date": "2026-03-18 12:00:00",
     "authors": ["ziming-hua"],
@@ -419,7 +426,6 @@
     "source": "https://coverage-compass-policy-engine.vercel.app/",
     "tags": ["us", "policy", "interactives"],
     "countryId": "us",
-    "displayWithResearch": true,
     "image": "coverage-compass.png",
     "date": "2026-05-06 12:00:00",
     "authors": ["daphne-hansell"],
@@ -433,7 +439,6 @@
     "source": "https://cliff-watch.vercel.app/",
     "tags": ["us", "featured", "policy", "interactives"],
     "countryId": "us",
-    "displayWithResearch": true,
     "image": "cliffwatch.png",
     "date": "2026-04-14 12:00:00",
     "authors": ["daphne-hansell"],
@@ -447,7 +452,6 @@
     "source": "https://marriage-zeta-beryl.vercel.app/us/marriage",
     "tags": ["us", "featured", "policy", "interactives"],
     "countryId": "us",
-    "displayWithResearch": true,
     "image": "marriage-calculator.webp",
     "date": "2026-02-13 12:00:00",
     "authors": ["daphne-hansell"],
@@ -461,7 +465,6 @@
     "source": "https://marriage-zeta-beryl.vercel.app/us/marriage?country=uk",
     "tags": ["uk", "featured", "policy", "interactives"],
     "countryId": "uk",
-    "displayWithResearch": true,
     "image": "marriage-calculator-uk.jpg",
     "date": "2026-09-11 12:00:00",
     "authors": ["max-ghenis", "vahid-ahmadi"],
@@ -501,7 +504,6 @@
     "source": "https://uk-student-loan-calculator.vercel.app/",
     "tags": ["uk", "featured", "policy"],
     "countryId": "uk",
-    "displayWithResearch": true,
     "image": "uk-student-loan-calculator.webp",
     "date": "2026-02-06 12:00:00",
     "authors": ["vahid-ahmadi"],
@@ -575,8 +577,8 @@
   {
     "type": "iframe",
     "slug": "aca-reforms-calculator",
-    "title": "ACA Reforms Calculator",
-    "description": "Compare how ACA policy changes like the IRA extension, 700% FPL bill, and CRFB reform proposals would affect your household's premium tax credits",
+    "title": "ACA calculator",
+    "description": "See what a household would pay for its benchmark marketplace plan in 2026 and 2027 under current law, and in 2027 under H.R. 1834, which would revive the enhanced premium tax credits.",
     "source": "https://aca-calc.vercel.app/?embedded=true",
     "tags": ["us", "featured", "healthcare", "policy", "interactives"],
     "countryId": "us"
@@ -584,11 +586,12 @@
   {
     "type": "iframe",
     "slug": "aca-calc",
-    "title": "ACA Reforms Calculator",
-    "description": "Compare how ACA policy changes like the IRA extension, 700% FPL bill, and CRFB reform proposals would affect your household's premium tax credits",
+    "title": "ACA calculator",
+    "description": "See what a household would pay for its benchmark marketplace plan in 2026 and 2027 under current law, and in 2027 under H.R. 1834, which would revive the enhanced premium tax credits.",
     "source": "https://aca-calc.vercel.app/?embedded=true",
     "tags": ["us", "healthcare", "policy", "interactives"],
-    "countryId": "us"
+    "countryId": "us",
+    "toolsMenu": { "label": "ACA calculator" }
   },
   {
     "type": "iframe",

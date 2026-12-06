@@ -374,7 +374,7 @@ async function lookUpStateRecords(
   signal: AbortSignal
 ): Promise<StateDistrictRecords> {
   const limit = requestLimitFor(queryClient);
-  const metadata = await createReportRecords(
+  const { report: metadata } = await createReportRecords(
     'us',
     { region, baselinePolicyId, reformPolicyId, year },
     (request) => limit.run(request, signal)
@@ -801,6 +801,8 @@ export function useStateDistrictRuns(request: StateDistrictRunsRequest): StateDi
         retry: false,
         refetchInterval: (query: { state: { data?: StateRun } }) =>
           query.state.data?.status === 'computing' ? STATE_DISTRICT_POLL_INTERVAL_MS : false,
+        // Keep polling while the tab is hidden.
+        refetchIntervalInBackground: true,
         staleTime: Infinity,
         gcTime: Infinity,
       };

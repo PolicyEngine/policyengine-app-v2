@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { ApiFlagshipHouseholdStore } from '@/api/flagshipHouseholdStore';
 import { fetchPolicyById } from '@/api/policy';
@@ -9,10 +10,15 @@ import { useV3Policies } from '@/hooks/useV3Policies';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { runV2FlagshipHousehold, v2PolicyIdFor } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { policyKeys } from '@/libs/queryKeys';
+import { policyKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
+import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
+import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
+import { householdAsSent } from '@/utils/householdAsSent';
 
 /**
  * A household built in full (the household builder's model), run for a
@@ -60,6 +66,200 @@ export function useFlagshipHouseholdPayload({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+}
+
+/** The household a run was asked for, and what was sent for it. */
+export interface RequestedHousehold {
+  /** The household as the reader described it. */
+  household: Household;
+  /** The household as it was sent (householdAsSent): what its result is for. */
+  sent: Household;
+  /** API v1's payload for `sent`. */
+  payload: V1HouseholdCreateEnvelope;
+}
+
+/** Called with the household's ID once the API has stored it, while it is calculated. */
+type OnHouseholdCreated = (householdId: string, payload: V1HouseholdCreateEnvelope) => void;
+
+interface HouseholdRunQueryArgs {
+  year: string;
+  baselinePolicyId: string;
+  reformPolicyId: string;
+  /** The household asked for; nothing runs while null. */
+  requested: RequestedHousehold | null;
+  onCreated?: OnHouseholdCreated;
+}
+
+/** On the v1 routes: the household is created and calculated through v1's household routes. */
+function useV1HouseholdRunQuery({
+  year,
+  baselinePolicyId,
+  reformPolicyId,
+  requested,
+  onCreated,
+}: HouseholdRunQueryArgs) {
+  return useFlagshipHouseholdPayload({
+    year,
+    baselinePolicyId,
+    reformPolicyId,
+    payload: requested?.payload ?? null,
+    onCreated,
+  });
+}
+
+/**
+ * On the v2 routes: the household is stored and calculated through
+ * `/v2/household-calculations`, current law as no policy and a reform by
+ * its v2 policy, with only the variables the Household tab reads
+ * (householdTabVariables). Once stored, the stored household (which never
+ * changes) goes into the query cache, for the variation to read without
+ * asking again, and the caller hears its ID. Keyed by what is sent, as on
+ * the v1 routes.
+ */
+function useV2HouseholdRunQuery({
+  year,
+  baselinePolicyId,
+  reformPolicyId,
+  requested,
+  onCreated,
+}: HouseholdRunQueryArgs) {
+  const queryClient = useQueryClient();
+  const metadata = useSelector((state: RootState) => state.metadata);
+  const { currentLawId } = metadata;
+  const countryId = requested?.payload.country_id ?? null;
+  // The Household tab's views render once the model's variables are in the
+  // store (V3VariablesGate), so the list is whole when a household is asked for.
+  const variables = useMemo(
+    () => (countryId ? householdTabVariables(countryId, year, metadata) : []),
+    [countryId, year, metadata]
+  );
+  // The latest callback, outside the query's key.
+  const created = useRef(onCreated);
+  created.current = onCreated;
+  return useQuery({
+    queryKey: [
+      'flagship-household-v2',
+      countryId,
+      year,
+      baselinePolicyId,
+      reformPolicyId,
+      currentLawId,
+      variables,
+      requested?.payload ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      runV2FlagshipHousehold(
+        {
+          year,
+          household: requested!.sent,
+          payload: requested!.payload,
+          baselinePolicyId: v2PolicyIdFor(baselinePolicyId, currentLawId),
+          reformPolicyId: v2PolicyIdFor(reformPolicyId, currentLawId),
+          variables,
+        },
+        {
+          signal,
+          onStored: (stored) => {
+            queryClient.setQueryData(
+              v2StoredHouseholdKeys.byId(stored.country_id, stored.id),
+              stored
+            );
+            created.current?.(stored.id, requested!.payload);
+          },
+        }
+      ),
+    enabled: !!requested,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+/** A requested household's run on the routes v3 uses (V3_API_ROUTES, a constant). */
+const useHouseholdRunQuery =
+  V3_API_ROUTES === 'v2' ? useV2HouseholdRunQuery : useV1HouseholdRunQuery;
+
+const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreateEnvelope) =>
+  JSON.stringify(first) === JSON.stringify(second);
+
+/**
+ * A v3 household result's run, asked for when the reader presses
+ * Calculate, for the report section's households and the standalone
+ * household report alike. The household asked for is fixed when asked,
+ * so the result keeps describing it while the reader edits the builder.
+ * Every household is sent as householdAsSent prepares it, and the one on
+ * screen is compared in that form.
+ */
+export function useRequestedHouseholdRun({
+  year,
+  baselinePolicyId,
+  reformPolicyId,
+  onCreated,
+}: {
+  year: string;
+  baselinePolicyId: string;
+  reformPolicyId: string;
+  /** Called with the household's ID once the API has stored it, while it is calculated. */
+  onCreated?: OnHouseholdCreated;
+}) {
+  const metadata = useSelector((state: RootState) => state.metadata);
+  const sentFor = (household: Household) => householdAsSent(household, metadata, year);
+  const [requested, setRequested] = useState<RequestedHousehold | null>(null);
+  const run = useHouseholdRunQuery({
+    year,
+    baselinePolicyId,
+    reformPolicyId,
+    requested,
+    onCreated,
+  });
+  const running = !!requested && run.isFetching;
+  const failed = !!requested && !running && run.isError;
+
+  /**
+   * Asks for a household's run. The same household again is the same
+   * query, which keeps its error until asked again, so it asks once more.
+   */
+  const request = (household: Household) => {
+    const sent = sentFor(household);
+    const payload = sent.toV1CreationPayload();
+    if (requested && samePayload(requested.payload, payload)) {
+      void run.refetch();
+    } else {
+      setRequested({ household, sent, payload });
+    }
+  };
+
+  return {
+    /** The household asked for; null until Calculate. */
+    requested,
+    /** The run's query, for its data and error. */
+    run,
+    running,
+    failed,
+    /** The run's result, once it has one and is not running again. */
+    result: requested && !running ? run.data : undefined,
+    request,
+    /**
+     * After a failure: the household as it is now when it can run, so an
+     * input fixed after the failure counts; otherwise the household that
+     * failed, once more, never one that cannot run.
+     */
+    retry: (household: Household, canRun: boolean) => {
+      if (canRun) {
+        request(household);
+      } else {
+        void run.refetch();
+      }
+    },
+    /** Forgets the request and its result: the next result waits for Calculate. */
+    clear: () => setRequested(null),
+    /** Whether the household on screen, or on its way, is this one. */
+    shows: (household: Household) =>
+      !!requested &&
+      !failed &&
+      samePayload(requested.payload, sentFor(household).toV1CreationPayload()),
+  };
 }
 
 interface HouseholdPoliciesArgs {
@@ -125,7 +325,8 @@ export const useFlagshipHouseholdPolicies =
 
 /**
  * Saves each household the report calculates to the session's user, in the
- * background: a `/v2/user-households` row for its v1 household. Only where
+ * background: a `/v2/user-households` row for its v1 household, or for its
+ * stored v2 household on the v2 routes (V3_API_ROUTES). Only where
  * saved work goes to the account (see useV3SavedWork), and in the account's
  * country. Once saved, a household is not looked up or saved again on the
  * page, even when the session ends on it. A failed save is logged to the
@@ -139,8 +340,9 @@ export function useSaveCalculatedHousehold({
 }: {
   countryId: CountryId;
   /**
-   * The calculated v1 household and its summary, which names the row;
-   * nothing is saved while there is none.
+   * The calculated household (its v1 ID, or its stored v2 ID on the v2
+   * routes) and its summary, which names the row; nothing is saved while
+   * there is none.
    */
   household: { id: string; name: string } | undefined;
 }) {

@@ -1,0 +1,219 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  jsonResponse,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  OTHER_SAVED_DYNAMIC_ROW_ID,
+  SAVED_DYNAMIC_ROW_ID,
+  savedDynamic,
+  UNNAMED_SAVED_DYNAMIC,
+} from '@/tests/fixtures/api/savedDynamicMocks';
+import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+
+/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
+const mockFindMine = vi.fn();
+const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
+vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
+  getSavedDynamicStore: () => ({
+    findMine: mockFindMine,
+    update: mockUpdate,
+    delete: mockDelete,
+  }),
+}));
+
+const DYNAMIC_PARAMETERS_PATH = '/v2/model-catalog/dynamic-parameters';
+
+function renderSection(query = '') {
+  renderWithCountry(
+    <QueryClientProvider client={testQueryClient()}>
+      <SavedDynamicsSection query={query} />
+    </QueryClientProvider>,
+    'us',
+    '/us/reforms?filter=yours'
+  );
+}
+
+/** The list entry for a saved dynamic, by the name it shows. */
+const entryNamed = (name: string) => screen.findByRole('listitem', { name });
+
+describe('SavedDynamicsSection', () => {
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [DYNAMIC_PARAMETERS_PATH]: () =>
+        jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockReset();
+    mockUpdate.mockReset();
+    mockDelete.mockReset();
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('given saved dynamics then each lists its name and the dynamic parameters it sets', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
+
+    // When
+    renderSection();
+
+    // Then
+    expect(screen.getByRole('heading', { name: 'Dynamics' })).toBeInTheDocument();
+    const named = await entryNamed('Short-run elasticities');
+    expect(await within(named).findByText('Income elasticity of labor supply')).toBeInTheDocument();
+    const unnamed = await entryNamed('Untitled dynamic');
+    expect(
+      await within(unnamed).findByText('Substitution elasticity of labor supply')
+    ).toBeInTheDocument();
+    expect(mockFindMine).toHaveBeenCalledWith('us');
+  });
+
+  test('given a saved dynamic whose values could not be read then it says so', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ parameters: [], parametersUnavailable: true })]);
+
+    // When
+    renderSection();
+
+    // Then
+    const entry = await entryNamed('Short-run elasticities');
+    expect(within(entry).getByText('Values could not be loaded')).toBeInTheDocument();
+  });
+
+  test('given no saved dynamics then the section says there are none', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([]);
+
+    // When
+    renderSection();
+
+    // Then
+    expect(await screen.findByText('No saved dynamics yet.')).toBeInTheDocument();
+  });
+
+  test('given the list fails to load then trying again reads it again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine
+      .mockRejectedValueOnce(new Error('Service unavailable'))
+      .mockResolvedValue([savedDynamic()]);
+    renderSection();
+    await screen.findByText('Could not load your dynamics');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
+  });
+
+  test('given a new name then the saved dynamic is renamed and the list read again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockResolvedValue(savedDynamic({ label: 'Long-run elasticities' }));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
+    const nameField = within(entry).getByRole('textbox', { name: 'Name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Long-run elasticities');
+    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+      label: 'Long-run elasticities',
+    });
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+  });
+
+  test('given an emptied name then the saved dynamic is saved without one', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockResolvedValue(savedDynamic({ label: null }));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
+    await user.clear(within(entry).getByRole('textbox', { name: 'Name' }));
+    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, { label: null });
+  });
+
+  test('given a rename that fails then the entry says so and keeps its name', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockRejectedValue(new Error('Service unavailable'));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
+    await user.type(within(entry).getByRole('textbox', { name: 'Name' }), ' (old)');
+    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(
+      await within(entry).findByText('Could not rename the dynamic. Try again.')
+    ).toBeInTheDocument();
+    expect(within(entry).getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'Short-run elasticities (old)'
+    );
+  });
+
+  test('given a confirmed delete then the saved dynamic is deleted and the list read again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
+    mockDelete.mockResolvedValue(undefined);
+    renderSection();
+    const entry = await entryNamed('Untitled dynamic');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete dynamic' }));
+
+    // Then
+    expect(mockDelete).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID);
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+  });
+
+  test('given a search then only saved dynamics whose name or dynamic parameters match are listed', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
+
+    // When
+    renderSection('substitution');
+
+    // Then
+    expect(await entryNamed('Untitled dynamic')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Short-run elasticities' })).toBeNull();
+  });
+});

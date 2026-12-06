@@ -64,6 +64,11 @@ export type CalcStatusValue = 'initializing' | 'idle' | 'pending' | 'complete' |
  * A computing run's stage from the API. `floor` and `max` bound its
  * progress: the percent at which the stage starts, and the highest
  * percent before the next stage starts.
+ *
+ * It also carries the server's measured times, when the API sends them.
+ * Times are by the browser's clock: when the poll's answer arrived, less
+ * the server's elapsed time, so the browser's clock is never compared
+ * with the server's.
  */
 export interface RunStage {
   /** e.g. 'queued', 'loading_data', 'reform'; later API versions may add stages */
@@ -71,6 +76,16 @@ export interface RunStage {
   floor?: number;
   max?: number;
   segments?: { completed: number; total: number };
+  /** When the run's job was submitted (epoch ms, by the browser's clock). */
+  submittedAt?: number;
+  /** When the current stage started (epoch ms, by the browser's clock). */
+  stageStartedAt?: number;
+  /** The current stage's typical length (ms), when the run's plan was measured. */
+  stageExpectedMs?: number;
+  /** A run's typical length from submission (ms), when the run's plan was measured. */
+  expectedDurationMs?: number;
+  /** The 90th percentile of a run's length from submission (ms), when measured. */
+  expectedDurationP90Ms?: number;
 }
 
 export interface CalcStatus {
@@ -122,6 +137,13 @@ export interface CalcStatus {
    * Error information (only present when status is 'error')
    */
   error?: CalcError;
+
+  /**
+   * Failed polls in a row that a computing society-wide run has outlasted,
+   * up to MAX_FAILED_POLLS; the status is otherwise the last computing one.
+   * Absent once a poll is answered.
+   */
+  failedPolls?: number;
 
   /**
    * Metadata about this calculation

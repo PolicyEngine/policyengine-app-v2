@@ -12,10 +12,6 @@ import {
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
-import {
-  KEPT_PROVISION,
-  REMOVED_PROVISION,
-} from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 
 /**
  * The report page at a saved report's link where accounts exist: the
@@ -32,7 +28,6 @@ const SAVED_REPORT: FlagshipReportRecord = {
   apiReportId: EXISTING_REPORT_ID,
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [KEPT_PROVISION, REMOVED_PROVISION],
   createdAt: '2026-10-13T00:00:00Z',
   reformId: ASSOCIATION_IDS.REFORM,
 };

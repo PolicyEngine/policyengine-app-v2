@@ -82,6 +82,27 @@ export const v1PolicyKey = (countryId: string, policyId: string) =>
 /** How long a fetched v1 policy stays cached without a reader. */
 export const V1_POLICY_GC_TIME = 30 * 60 * 1000;
 
+/** A v2 policy (`GET /v2/policies/{id}`), per country. */
+export const v2PolicyKey = (countryId: string, policyId: string) =>
+  ['v2-policy', countryId, policyId] as const;
+
+/** How long a fetched v2 policy stays cached without a reader. */
+export const V2_POLICY_GC_TIME = 30 * 60 * 1000;
+
+/** An API v2 dynamic (`GET /v2/dynamics/{id}`), per country. */
+export const v2DynamicKey = (countryId: string, dynamicId: string) =>
+  ['v2-dynamic', countryId, dynamicId] as const;
+
+/**
+ * A v1 household as `GET /{country}/household/{id}` returns it, per country.
+ * The admin page's saved household panel reads households through it.
+ */
+export const v1HouseholdKey = (countryId: string, householdId: string) =>
+  ['v1-household', countryId, householdId] as const;
+
+/** How long a fetched v1 household stays cached without a reader. */
+export const V1_HOUSEHOLD_GC_TIME = 30 * 60 * 1000;
+
 export const householdKeys = {
   all: ['households'] as const,
   byId: (householdId: string) => [...householdKeys.all, 'household_id', householdId] as const,
@@ -161,4 +182,47 @@ export const adminUserKeys = {
     [...adminUserKeys.all(subject), 'user', userId] as const,
   typeChanges: (subject: string | null, userId: string) =>
     [...adminUserKeys.all(subject), 'user-type-changes', userId] as const,
+  /** Not under `user`, so a change of the user's type never cancels or overwrites it. */
+  savedItems: (subject: string | null, userId: string) =>
+    [...adminUserKeys.all(subject), 'saved-items', userId] as const,
+};
+
+/**
+ * Stored v2 households (`/v2/households`), per country. Stored households
+ * never change, so the household run that stores one and the variation
+ * charts that read it share one entry.
+ */
+export const v2StoredHouseholdKeys = {
+  all: ['v2-stored-household'] as const,
+  byId: (countryId: string, householdId: string) =>
+    [...v2StoredHouseholdKeys.all, countryId, householdId] as const,
+};
+
+/**
+ * A policy's calculation of a stored v2 household across earnings, with
+ * the variables it calculates: the Household tab's background variation
+ * and both variation charts read it under this one key; a variable picked
+ * on Varying earnings that the variation lacks has its own.
+ */
+export const v2HouseholdVariationKeys = {
+  all: ['v2-household-variation'] as const,
+  byParams: (
+    countryId: string,
+    householdId: string,
+    policyId: string,
+    currentLawId: string | number,
+    year: string,
+    personName: string | null,
+    variables: readonly string[]
+  ) =>
+    [
+      ...v2HouseholdVariationKeys.all,
+      countryId,
+      householdId,
+      policyId,
+      currentLawId,
+      year,
+      personName ?? '',
+      variables,
+    ] as const,
 };
