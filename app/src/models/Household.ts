@@ -1,3 +1,4 @@
+import { isZipCompatibleWithCounty } from '@/data/usZip3Counties';
 import type { CountryId } from '@/libs/countries';
 import type { SPMSelection } from '@/types/spm';
 import { BaseModel } from './BaseModel';
@@ -2033,11 +2034,23 @@ export class Household extends BaseModel<HouseholdModelData> {
       ) {
         delete nextLastCompleteCounty[countySlotKey];
       }
+      const existingZipRaw = groupData.zip_code;
+      const existingZipAtYear = isYearValueMap(existingZipRaw)
+        ? existingZipRaw[normalizedYear]
+        : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+          ? existingZipRaw
+          : undefined;
+      const existingZipIncompatible =
+        variableName === 'county_fips' &&
+        nextCompleteCounty !== undefined &&
+        typeof existingZipAtYear === 'string' &&
+        !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty);
       const shouldClear = !isCountyEdit
         ? true
-        : prevCompleteCounty !== undefined &&
-          nextCompleteCounty !== undefined &&
-          prevCompleteCounty !== nextCompleteCounty;
+        : (prevCompleteCounty !== undefined &&
+            nextCompleteCounty !== undefined &&
+            prevCompleteCounty !== nextCompleteCounty) ||
+          existingZipIncompatible;
       if (dependents && shouldClear) {
         for (const dependent of dependents) {
           clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);

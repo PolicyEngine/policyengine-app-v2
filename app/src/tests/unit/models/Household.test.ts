@@ -1332,6 +1332,33 @@ describe('Household', () => {
       expect(nyWithStateName.householdData.households?.['your household'].zip_code).toEqual({
         '2026': '10001',
       });
+
+      // Adding first county_fips=36119 (Westchester) when zip_code=10001 (Manhattan) is set
+      // clears the conflicting Manhattan ZIP while still preserving compatible 10601 + 36119
+      const nyZipOnlyHh = Household.fromAppInput({
+        id: 'ny-zip-only',
+        countryId: 'us',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_code: { '2026': 'NY' },
+              zip_code: { '2026': '10001' },
+            },
+          },
+        },
+      });
+      const westchesterEdited = nyZipOnlyHh
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(westchesterEdited.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36119',
+      });
+      expect(
+        westchesterEdited.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
     });
   });
 });
