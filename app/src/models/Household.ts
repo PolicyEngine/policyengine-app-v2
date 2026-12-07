@@ -791,8 +791,140 @@ const US_STATE_TO_CANONICAL: Record<string, string> = {
   '78': 'VI',
 };
 
-function normalizeUsStateValue(value: unknown): string | undefined {
+const US_STATE_CODE_ENUM_NAMES: readonly string[] = [
+  'AL',
+  'AK',
+  'AZ',
+  'AR',
+  'CA',
+  'CO',
+  'CT',
+  'DE',
+  'FL',
+  'GA',
+  'HI',
+  'ID',
+  'IL',
+  'IN',
+  'IA',
+  'KS',
+  'KY',
+  'LA',
+  'ME',
+  'MD',
+  'MA',
+  'MI',
+  'MN',
+  'MS',
+  'MO',
+  'MT',
+  'NE',
+  'NV',
+  'NH',
+  'NJ',
+  'NM',
+  'NY',
+  'NC',
+  'ND',
+  'OH',
+  'OK',
+  'OR',
+  'PA',
+  'RI',
+  'SC',
+  'SD',
+  'TN',
+  'TX',
+  'UT',
+  'VT',
+  'VA',
+  'WA',
+  'WV',
+  'WI',
+  'WY',
+  'DC',
+  'GU',
+  'MP',
+  'PW',
+  'PR',
+  'VI',
+  'AA',
+  'AE',
+  'AP',
+];
+
+const US_STATE_NAME_ENUM_NAMES: readonly string[] = [
+  'AL',
+  'AK',
+  'AZ',
+  'AR',
+  'CA',
+  'CO',
+  'CT',
+  'DC',
+  'DE',
+  'FL',
+  'GA',
+  'HI',
+  'ID',
+  'IL',
+  'IN',
+  'IA',
+  'KS',
+  'KY',
+  'LA',
+  'ME',
+  'MD',
+  'MA',
+  'MI',
+  'MN',
+  'MS',
+  'MO',
+  'MT',
+  'NE',
+  'NV',
+  'NH',
+  'NJ',
+  'NM',
+  'NY',
+  'NC',
+  'ND',
+  'OH',
+  'OK',
+  'OR',
+  'PA',
+  'RI',
+  'SC',
+  'SD',
+  'TN',
+  'TX',
+  'UT',
+  'VT',
+  'VA',
+  'WA',
+  'WV',
+  'WI',
+  'WY',
+  'GU',
+  'MP',
+  'PW',
+  'PR',
+  'VI',
+  'AA',
+  'AE',
+  'AP',
+];
+
+function normalizeUsStateValue(value: unknown, fieldName?: string): string | undefined {
   if (typeof value === 'number' && Number.isInteger(value)) {
+    if (fieldName === 'state_code') {
+      const code = US_STATE_CODE_ENUM_NAMES[value];
+      return code ? US_STATE_TO_CANONICAL[code] : undefined;
+    }
+    if (fieldName === 'state_name') {
+      const code = US_STATE_NAME_ENUM_NAMES[value];
+      return code ? US_STATE_TO_CANONICAL[code] : undefined;
+    }
     return US_STATE_TO_CANONICAL[String(value)];
   }
   if (typeof value === 'string') {
@@ -2069,7 +2201,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     // wipe valid dependent county_fips / zip_code fields.
     let existingEquivalentUsState = false;
     if (entityKey === 'households' && US_STATE_ALIAS_VARIABLES.includes(variableName)) {
-      const nextCanonicalState = normalizeUsStateValue(value);
+      const nextCanonicalState = normalizeUsStateValue(value, variableName);
       if (nextCanonicalState !== undefined) {
         for (const aliasVar of US_STATE_ALIAS_VARIABLES) {
           const rawAlias = groupData[aliasVar];
@@ -2078,7 +2210,7 @@ export class Household extends BaseModel<HouseholdModelData> {
             : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
               ? rawAlias
               : undefined;
-          if (normalizeUsStateValue(aliasValAtYear) === nextCanonicalState) {
+          if (normalizeUsStateValue(aliasValAtYear, aliasVar) === nextCanonicalState) {
             existingEquivalentUsState = true;
             break;
           }
@@ -2207,7 +2339,7 @@ export class Household extends BaseModel<HouseholdModelData> {
 
       if (dependents) {
         if (isFirstStateAdd) {
-          const nextCanonicalState = normalizeUsStateValue(value);
+          const nextCanonicalState = normalizeUsStateValue(value, variableName);
           const nextStateFips = nextCanonicalState
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
@@ -2445,7 +2577,7 @@ export class Household extends BaseModel<HouseholdModelData> {
             }
           }
         } else if (
-          isBlankGeoParent(value) &&
+          isBlankGeoParent(value, variableName) &&
           (UK_COMPATIBLE_PARENT_FIELDS.has(variableName) ||
             US_STATE_ALIAS_VARIABLES.includes(variableName) ||
             variableName === 'county_fips' ||

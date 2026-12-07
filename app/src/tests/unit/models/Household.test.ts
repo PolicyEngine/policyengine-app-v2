@@ -1999,6 +1999,31 @@ describe('Household', () => {
           'DOÑA_ANA_COUNTY_NM'
         );
       expect(usDonaAna.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-28: Saved state_code=42 (StateCode.TX.index) + Dallas ZIP 75201 preserves ZIP
+      // when reselecting TX in the state picker (both state_code='TX' and state_name='TX'),
+      // while state_fips=42 (PA) treats 42 as Pennsylvania FIPS.
+      const savedTxOrdinalSameField = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 42)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '75201')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'TX');
+      expect(savedTxOrdinalSameField.householdData.households?.['your household'].zip_code).toEqual(
+        { '2026': '75201' }
+      );
+
+      const savedTxOrdinalAlias = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 42)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '75201')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'TX');
+      expect(savedTxOrdinalAlias.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '75201',
+      });
+
+      const savedPaFips = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 42)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '19103')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 48);
+      expect(savedPaFips.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });
