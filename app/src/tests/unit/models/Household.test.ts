@@ -2282,6 +2282,19 @@ describe('Household', () => {
       expect(marylandQuad.householdData.households?.['your household'].cbsa_code).toEqual({
         '2026': '25180',
       });
+
+      // Round-40 (#8): Adding state_code="CA" to cross-state border ZIP "89019" +
+      // PUMA "07101" preserves both (San Bernardino County, CA, not Inyo County).
+      const caBorderZipPuma = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '89019')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '07101')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'CA');
+      expect(caBorderZipPuma.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '89019',
+      });
+      expect(caBorderZipPuma.householdData.households?.['your household'].puma).toEqual({
+        '2026': '07101',
+      });
     });
   });
 });

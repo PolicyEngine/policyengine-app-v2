@@ -1,4 +1,6 @@
 import {
+  US_BORDER_ZCTA_TUPLES,
+  US_BORDER_ZIP3_TUPLES,
   US_DISJOINT_PUMA_SLDL_CBSA,
   US_DISJOINT_PUMA_SLDU_CBSA,
   US_DISJOINT_PUMA_SLDU_SLDL,
@@ -66030,11 +66032,16 @@ export function isUsStateStraddlerSetJointlyCompatible(
 
   // Only certify sets whose exact block intersection we can verify:
   // (a) any subset of {puma, sldu, sldl, cbsa_code}, OR
-  // (b) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties).
-  const EXACT_STRADDLERS = new Set(['puma', 'sldu', 'sldl', 'cbsa_code']);
-  const allExact = entries.every((e) => EXACT_STRADDLERS.has(e.field));
+  // (b) a border zip_code/zcta/three_digit_zip_code combined with {puma, sldu, sldl, cbsa_code}, OR
+  // (c) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties).
+  const EXACT_DISTRICT_STRADDLERS = new Set(['puma', 'sldu', 'sldl', 'cbsa_code']);
+  const POSTAL_STRADDLERS = new Set(['zip_code', 'zcta', 'three_digit_zip_code']);
+  const allExactDistrict = entries.every((e) => EXACT_DISTRICT_STRADDLERS.has(e.field));
+  const allPostalOrDistrict = entries.every(
+    (e) => EXACT_DISTRICT_STRADDLERS.has(e.field) || POSTAL_STRADDLERS.has(e.field)
+  );
   const isCbsaPair = entries.length === 2 && byField.has('cbsa_code');
-  if (!allExact && !isCbsaPair) {
+  if (!allExactDistrict && !allPostalOrDistrict && !isCbsaPair) {
     return false;
   }
 
@@ -66042,8 +66049,12 @@ export function isUsStateStraddlerSetJointlyCompatible(
   const slduRaw = byField.get('sldu');
   const sldlRaw = byField.get('sldl');
   const cbsaRaw = byField.get('cbsa_code');
+  const zipRaw = byField.get('zip_code');
+  const zctaRaw = byField.get('zcta');
+  const zip3Raw = byField.get('three_digit_zip_code');
 
   const puma7 = pumaRaw !== undefined ? normalizePuma7(fips, pumaRaw) : '';
+  const puma5 = puma7 ? puma7.slice(2) : '';
   const slduTok = slduRaw !== undefined ? normalizeSldToken(slduRaw) : '';
   const sldlTok = sldlRaw !== undefined ? normalizeSldToken(sldlRaw) : '';
   const cbsa5 =
@@ -66054,6 +66065,50 @@ export function isUsStateStraddlerSetJointlyCompatible(
   }
   if (cbsaRaw !== undefined && cbsa5.length !== 5) {
     return false;
+  }
+
+  // Exact border ZCTA / ZIP3 tuple check when postal straddlers are combined with districts
+  const hasPostal = zipRaw !== undefined || zctaRaw !== undefined || zip3Raw !== undefined;
+  if (hasPostal && allPostalOrDistrict) {
+    const zip5 = zipRaw !== undefined ? parseFiveDigitZip(zipRaw) : undefined;
+    const zcta5 = zctaRaw !== undefined ? parseFiveDigitZip(zctaRaw) : undefined;
+    const zip5Str = zip5 !== undefined ? String(zip5).padStart(5, '0') : '';
+    const zcta5Str = zcta5 !== undefined ? String(zcta5).padStart(5, '0') : '';
+    const zip3Str =
+      zip3Raw !== undefined ? String(zip3Raw).trim().replace(/\D/g, '').padStart(3, '0') : '';
+    if (zip5Str && zcta5Str && zip5Str !== zcta5Str) {
+      return false;
+    }
+    const effZip5 = zip5Str || zcta5Str;
+    if (effZip5 && zip3Str && effZip5.slice(0, 3) !== zip3Str) {
+      return false;
+    }
+    const tuples = effZip5
+      ? US_BORDER_ZCTA_TUPLES[`${fips}:${effZip5}`]
+      : zip3Str
+        ? US_BORDER_ZIP3_TUPLES[`${fips}:${zip3Str}`]
+        : undefined;
+    if (tuples) {
+      return tuples.some((tok) => {
+        const [tp, tu, tl, tb] = tok.split('|');
+        if (puma5 && tp !== puma5) {
+          return false;
+        }
+        if (slduTok && tu !== slduTok) {
+          return false;
+        }
+        if (sldlTok && tl !== sldlTok) {
+          return false;
+        }
+        if (cbsa5 && tb !== cbsa5) {
+          return false;
+        }
+        return true;
+      });
+    }
+    if (!isCbsaPair) {
+      return false;
+    }
   }
 
   // Exact pairwise checks for {puma, sldu, sldl}
