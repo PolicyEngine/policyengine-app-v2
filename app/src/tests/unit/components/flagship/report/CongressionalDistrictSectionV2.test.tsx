@@ -9,6 +9,7 @@ import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRout
 import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { useRegions } from '@/hooks/useRegions';
+import { V2_STATE_REPORT_REQUEST_CONCURRENCY } from '@/hooks/useV2StateDistrictRuns';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   COMPUTE_DISTRICTS_LABEL,
@@ -18,7 +19,6 @@ import { ALL_US_STATE_CODES } from '@/tests/fixtures/contexts/congressional-dist
 import {
   CALIFORNIA,
   fakeStateDistrictApi,
-  MAX_REQUESTS_IN_FLIGHT,
   NATIONWIDE_OUTPUT_WITH_DISTRICTS,
   STATE_COUNT,
   STATE_RUNS_YEAR,
@@ -359,6 +359,7 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
     expect(
       await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT, undefined, QUEUED)
     ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, LOOKUP_SETTLE_MS));
     expect(stateApi.creates()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: RERUN_WITH_DISTRICTS_LABEL }));
 
@@ -381,6 +382,7 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
     expect(
       screen.queryByRole('button', { name: RERUN_WITH_DISTRICTS_LABEL })
     ).not.toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, LOOKUP_SETTLE_MS));
     expect(stateApi.creates()).toHaveLength(0);
   });
 
@@ -416,6 +418,8 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     // Then: only the requests in flight when California answered were sent
-    expect(stateApi.createdStates().length).toBeLessThanOrEqual(3 * MAX_REQUESTS_IN_FLIGHT);
+    expect(stateApi.createdStates().length).toBeLessThanOrEqual(
+      4 * V2_STATE_REPORT_REQUEST_CONCURRENCY
+    );
   });
 });

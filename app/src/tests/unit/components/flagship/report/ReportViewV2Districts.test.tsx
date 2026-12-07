@@ -5,12 +5,11 @@ import { V2_CURRENT_LAW_POLICY_ID, type V2EconomyReportItem } from '@/api/v2Repo
 import ReportView from '@/components/flagship/report/ReportView';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import { V2_STATE_REPORT_REQUEST_CONCURRENCY } from '@/hooks/useV2StateDistrictRuns';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { CALIFORNIA, STATE_COUNT } from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
 import {
-  MAX_REQUESTS_IN_FLIGHT,
-  STATE_COUNT,
-} from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
-import {
+  ALL_STATE_DISTRICT_COUNT,
   fakeV2StateApi,
   olderUsNationwideReport,
   ON_OPEN_US_CARD_COPY,
@@ -186,19 +185,55 @@ describe('ReportView US districts on the API v2 routes', { timeout: 30_000 }, ()
       fakeV2StateApi({ delayMs: SLOW_ANSWER_MS })
     );
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
-    await waitFor(() => expect(stateApi.maxInFlight()).toBe(MAX_REQUESTS_IN_FLIGHT));
+    await waitFor(() => expect(stateApi.maxInFlight()).toBe(V2_STATE_REPORT_REQUEST_CONCURRENCY));
 
     // When
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     await new Promise((resolve) => setTimeout(resolve, 6 * SLOW_ANSWER_MS));
 
     // Then: only the requests already sent were answered
-    expect(stateApi.creates().length).toBeLessThanOrEqual(2 * MAX_REQUESTS_IN_FLIGHT);
+    expect(stateApi.creates().length).toBeLessThanOrEqual(2 * V2_STATE_REPORT_REQUEST_CONCURRENCY);
 
     // When
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
 
     // Then
     await waitFor(() => expect(new Set(stateApi.createdStates()).size).toBe(STATE_COUNT), QUEUED);
+  });
+
+  test('given the tab hidden while a failed state’s Retry is on its way then the state is asked for again when the tab opens', async () => {
+    // Given: California's first run failed, and each answer takes a while
+    const user = userEvent.setup();
+    const { stateApi } = renderV2USReport(
+      usNationwideReport(),
+      fakeV2StateApi({
+        create: (state, attempt) =>
+          state === CALIFORNIA && attempt === 0 ? { status: 'failed' } : {},
+        delayMs: SLOW_ANSWER_MS,
+      })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+    await screen.findByText(
+      `${STATE_COUNT - 1} of ${STATE_COUNT} states are in.`,
+      undefined,
+      QUEUED
+    );
+
+    // When: the reader retries, and leaves the tab before the answer comes
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await new Promise((resolve) => setTimeout(resolve, 2 * SLOW_ANSWER_MS));
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+
+    // Then
+    expect(
+      await screen.findByRole(
+        'img',
+        { name: `District map of ${ALL_STATE_DISTRICT_COUNT} districts` },
+        QUEUED
+      )
+    ).toBeInTheDocument();
+    // The first run failed, the Retry was dropped, and the tab asked again
+    expect(stateApi.createdStates().filter((state) => state === CALIFORNIA)).toHaveLength(3);
   });
 });
