@@ -1119,5 +1119,53 @@ describe('Household', () => {
         '2026': '36119',
       });
     });
+
+    it('preserves existing ZIP when clearing and retyping the same county_fips or reading scalar county_fips', () => {
+      let hh = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10601')
+        .setEntityVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+
+      // Clear and retype 36119 keystroke-by-keystroke
+      for (const nextVal of ['', '3', '36', '361', '3611', '36119']) {
+        hh = hh.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          '2026',
+          nextVal
+        );
+      }
+      expect(hh.householdData.households?.['your household'].zip_code).toEqual({ '2026': '10601' });
+      expect(hh.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36119',
+      });
+
+      // Imported scalar county_fips displays for active year and editing does not clear ZIP prematurely
+      const scalarHh = Household.fromAppInput({
+        countryId: 'us',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              zip_code: '10601',
+              county_fips: '36119',
+            },
+          },
+        },
+      });
+      expect(
+        scalarHh.getGroupVariableAtYear('households', 'your household', 'county_fips', '2026')
+      ).toBe('36119');
+      const backspaced = scalarHh.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        '2026',
+        '3611'
+      );
+      expect(backspaced.householdData.households?.['your household'].zip_code).toBe('10601');
+    });
   });
 });

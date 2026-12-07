@@ -258,9 +258,17 @@ function getPreferredGroupNameFromData(
 
 function getYearValue(
   value: AppHouseholdInputPerson[string] | AppHouseholdInputGroup[string] | undefined,
-  year: string
+  year: string,
+  defaultScalarYear?: string
 ): HouseholdScalar | undefined {
   if (!isYearValueMap(value)) {
+    if (
+      value !== undefined &&
+      !Array.isArray(value) &&
+      (defaultScalarYear === undefined || defaultScalarYear === year)
+    ) {
+      return value as HouseholdScalar;
+    }
     return undefined;
   }
 
@@ -882,7 +890,12 @@ export class Household extends BaseModel<HouseholdModelData> {
     variableName: string,
     year: string
   ): HouseholdScalar | undefined {
-    return getYearValue(this.appInputData.people[personName]?.[variableName], year);
+    const defaultScalarYear = this.year !== null ? String(this.year) : undefined;
+    return getYearValue(
+      this.appInputData.people[personName]?.[variableName],
+      normalizeYear(year),
+      defaultScalarYear
+    );
   }
 
   getPersonVariableEntries(personName: string): HouseholdVariableEntry[] {
@@ -910,7 +923,8 @@ export class Household extends BaseModel<HouseholdModelData> {
     year: string
   ): HouseholdScalar | undefined {
     const groups = getGroupCollectionFromData(this.appInputData, entityName);
-    return getYearValue(groups?.[groupKey]?.[variableName], year);
+    const defaultScalarYear = this.year !== null ? String(this.year) : undefined;
+    return getYearValue(groups?.[groupKey]?.[variableName], normalizeYear(year), defaultScalarYear);
   }
 
   getEntityVariableAtYear(
@@ -1735,7 +1749,11 @@ export class Household extends BaseModel<HouseholdModelData> {
         variableName === 'county_fips'
           ? typeof previousValue === 'string' && /^\d{5}$/.test(previousValue.trim())
           : typeof previousValue === 'string' && previousValue.trim().length > 0;
-      if (dependents && (!isCountyEdit || hadCompleteCounty)) {
+      const hasCompleteCounty =
+        variableName === 'county_fips'
+          ? typeof value === 'string' && /^\d{5}$/.test(value.trim())
+          : typeof value === 'string' && value.trim().length > 0;
+      if (dependents && (!isCountyEdit || (hadCompleteCounty && hasCompleteCounty))) {
         for (const dependent of dependents) {
           clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
         }
