@@ -10,6 +10,11 @@
   },
   "redirects": [
     {
+      "source": "/us/poverty",
+      "destination": "/poverty",
+      "permanent": true
+    },
+    {
       "source": "/uk/cec",
       "destination": "/uk",
       "permanent": false
@@ -177,6 +182,18 @@
     {
       "source": "/scorecard/:path*",
       "destination": "https://policyengine-scorecard.vercel.app/scorecard/:path*"
+    },
+    {
+      "source": "/poverty",
+      "destination": "https://policyengine-poverty.vercel.app/poverty"
+    },
+    {
+      "source": "/poverty/",
+      "destination": "https://policyengine-poverty.vercel.app/poverty/"
+    },
+    {
+      "source": "/poverty/:path*",
+      "destination": "https://policyengine-poverty.vercel.app/poverty/:path*"
     }
   ]
 }
