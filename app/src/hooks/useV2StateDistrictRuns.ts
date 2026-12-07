@@ -10,6 +10,7 @@ import {
 } from '@/api/v2StateDistrictReports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import {
+  US_SOCIETY_WIDE_DURATION_MS,
   US_STATE_DISTRICT_RUN_TIME_LIMIT_MS,
   US_STATE_SOCIETY_WIDE_DURATION_MS,
 } from '@/constants/calculationDurations';
@@ -44,6 +45,8 @@ export const V2_STATE_REPORT_POLL_INTERVAL_MS = 5000;
 const FAILED_MESSAGE = 'The calculation failed';
 const NO_DISTRICTS_MESSAGE = 'The result has no congressional districts.';
 const NO_RUN_MESSAGE = 'API v2 answered the state report without a run.';
+const RERUN_TIME_LIMIT_MESSAGE =
+  'The re-run is taking much longer than expected. It may still finish on the server: retry to ask for it again.';
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error && error.message ? error.message : FAILED_MESSAGE;
@@ -207,8 +210,9 @@ const NO_STATE_OPTIONS: ReturnType<typeof getUSStates> = [];
  * from one API v2 report per state (the 50 states and DC) with the
  * nationwide report's policies, dynamics and year, as useStateDistrictRuns
  * gives them from API v1 reports on the API v1 routes. Nothing is sent
- * while `enabled` is false (the Districts tab is not open), but what was
- * answered stays shown. Once enabled, each state's report is created or
+ * while `enabled` is false (the Districts tab is not open), and the
+ * requests still waiting for a place in flight are dropped, but what was
+ * answered stays shown; the re-run below is the one exception. Once enabled, each state's report is created or
  * found again by its definition (`POST /v2/reports`), at most four
  * requests in flight per browser tab, and a state still calculating is
  * read by its run every 5 s. A state's progress follows the clock; one
@@ -224,7 +228,8 @@ const NO_STATE_OPTIONS: ReturnType<typeof getUSStates> = [];
  * (`nationalRerun`), after which every state's report is asked for on
  * the new versions. Every request goes as the page's reader
  * (useV2ReportClient). Every view of the report shares the creates and
- * reads through their query keys.
+ * reads through their query keys, and a view that stops asking drops the
+ * requests still waiting for all of them: only the Districts tab asks.
  */
 export function useV2StateDistrictRuns({
   national,
@@ -356,8 +361,12 @@ export function useV2StateDistrictRuns({
   });
 
   // While the tab waits on the page's re-run, nothing it reads changes: a
-  // clock draws it again, so the bar moves and the time limit is seen.
-  const waitingOnRerun = enabled && rerunWithStates?.kind === 'rerunning';
+  // clock draws it again, so the bar moves and the time limit is seen. It
+  // stops once the re-run ended without a new nationwide run shown.
+  const waitingOnRerun =
+    enabled &&
+    rerunWithStates?.kind === 'rerunning' &&
+    !(rerunWithStates.posted && nationalRerun?.state.status !== 'running');
   const [, setClockTick] = useState(0);
   useEffect(() => {
     if (!waitingOnRerun) {
@@ -372,6 +381,14 @@ export function useV2StateDistrictRuns({
 
   const standings: StateStanding[] = states.map((state, index): StateStanding => {
     const located = locations[index];
+    // Asks for the state's report again from nothing, so a request dropped
+    // when the tab hides leaves no earlier answer to show, and is sent
+    // again when it opens.
+    const askAgain = () =>
+      void queryClient.resetQueries(
+        { queryKey: stateReportKeys.location(nationalKey, state.value), exact: true },
+        { cancelRefetch: false }
+      );
     // A state asked for again waits for its new answer.
     if (located.isFetching) {
       return { kind: 'waiting' };
@@ -380,7 +397,7 @@ export function useV2StateDistrictRuns({
       return {
         kind: 'failed',
         error: errorMessage(located.error),
-        retry: () => void located.refetch({ cancelRefetch: false }),
+        retry: askAgain,
       };
     }
     const location = located.data;
@@ -427,7 +444,7 @@ export function useV2StateDistrictRuns({
     return {
       kind: 'failed',
       error: report.run?.error_message || FAILED_MESSAGE,
-      retry: () => void located.refetch({ cancelRefetch: false }),
+      retry: askAgain,
     };
   });
 
@@ -561,14 +578,15 @@ export function useV2StateDistrictRuns({
     const elapsed = Date.now() - rerunWithStates.since;
     if (elapsed > US_STATE_DISTRICT_RUN_TIME_LIMIT_MS) {
       return withoutBlock(
-        runsState({ status: 'error', error: STATE_RUN_TIME_LIMIT_MESSAGE, canRetry: true, retry })
+        runsState({ status: 'error', error: RERUN_TIME_LIMIT_MESSAGE, canRetry: true, retry })
       );
     }
     return withoutBlock(
       runsState({
         status: 'computing',
         pendingStates: states.map((state) => state.value),
-        progress: clockProgress(elapsed, US_STATE_SOCIETY_WIDE_DURATION_MS),
+        // The page's nationwide run takes longest; the states run beside it.
+        progress: clockProgress(elapsed, US_SOCIETY_WIDE_DURATION_MS),
       })
     );
   }
