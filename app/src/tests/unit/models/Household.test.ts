@@ -1166,6 +1166,22 @@ describe('Household', () => {
         '3611'
       );
       expect(backspaced.householdData.households?.['your household'].zip_code).toBe('10601');
+
+      // Clearing 36119 and typing a DIFFERENT county (36061) clears stale White Plains ZIP 10601
+      let changed = hh;
+      for (const nextVal of ['', '3', '36', '360', '3606', '36061']) {
+        changed = changed.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          '2026',
+          nextVal
+        );
+      }
+      expect(changed.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36061',
+      });
+      expect(changed.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });

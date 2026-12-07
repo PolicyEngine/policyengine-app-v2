@@ -783,6 +783,8 @@ export class Household extends BaseModel<HouseholdModelData> {
 
   private readonly appInputData: AppHouseholdInputData;
 
+  private readonly lastCompleteCountyValue: Readonly<Record<string, string>>;
+
   private constructor(args: {
     id: string;
     countryId: CountryId;
@@ -790,6 +792,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     year?: number | null;
     appInputData: AppHouseholdInputData;
     spm?: SPMSelection;
+    lastCompleteCounty?: Readonly<Record<string, string>>;
   }) {
     super();
 
@@ -806,6 +809,21 @@ export class Household extends BaseModel<HouseholdModelData> {
     this.labelValue = args.label ?? null;
     this.yearValue = args.year ?? null;
     this.appInputData = cloneAppHouseholdInputData(args.appInputData);
+    const seeded: Record<string, string> = { ...(args.lastCompleteCounty ?? {}) };
+    const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : '';
+    for (const [groupKey, groupData] of Object.entries(this.appInputData.households ?? {})) {
+      const cf = groupData.county_fips;
+      if (isYearValueMap(cf)) {
+        for (const [yr, val] of Object.entries(cf)) {
+          if (typeof val === 'string' && /^\d{5}$/.test(val.trim())) {
+            seeded[`${groupKey}:${normalizeYear(yr)}`] = val.trim();
+          }
+        }
+      } else if (typeof cf === 'string' && /^\d{5}$/.test(cf.trim()) && defaultScalarYear) {
+        seeded[`${groupKey}:${defaultScalarYear}`] = cf.trim();
+      }
+    }
+    this.lastCompleteCountyValue = seeded;
   }
 
   get spm(): SPMSelection | undefined {
@@ -813,7 +831,15 @@ export class Household extends BaseModel<HouseholdModelData> {
   }
 
   withSPM(spm: SPMSelection | undefined): Household {
-    return Household.fromAppInput({ ...this.toJSON(), spm });
+    return new Household({
+      id: this.id,
+      countryId: this.countryId,
+      ...(spm ? { spm } : {}),
+      label: this.label,
+      year: this.year,
+      appInputData: this.appInputData,
+      lastCompleteCounty: this.lastCompleteCountyValue,
+    });
   }
 
   get countryId(): CountryId {
@@ -1739,28 +1765,53 @@ export class Household extends BaseModel<HouseholdModelData> {
 
     setYearValue(groupData, variableName, normalizedYear, value, defaultScalarYear);
 
+    const nextLastCompleteCounty: Record<string, string> = { ...this.lastCompleteCountyValue };
     if (entityKey === 'households' && previousValue !== value) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
+      const countySlotKey = `${groupKey}:${normalizedYear}`;
       const isCountyEdit =
         variableName === 'county_fips' ||
         variableName === 'county' ||
         variableName === 'county_str';
-      const hadCompleteCounty =
+      const prevCompleteCounty =
         variableName === 'county_fips'
           ? typeof previousValue === 'string' && /^\d{5}$/.test(previousValue.trim())
-          : typeof previousValue === 'string' && previousValue.trim().length > 0;
-      const hasCompleteCounty =
+            ? previousValue.trim()
+            : this.lastCompleteCountyValue[countySlotKey]
+          : typeof previousValue === 'string' && previousValue.trim().length > 0
+            ? previousValue.trim()
+            : undefined;
+      const nextCompleteCounty =
         variableName === 'county_fips'
           ? typeof value === 'string' && /^\d{5}$/.test(value.trim())
-          : typeof value === 'string' && value.trim().length > 0;
-      if (dependents && (!isCountyEdit || (hadCompleteCounty && hasCompleteCounty))) {
+            ? value.trim()
+            : undefined
+          : typeof value === 'string' && value.trim().length > 0
+            ? value.trim()
+            : undefined;
+      if (variableName === 'county_fips' && nextCompleteCounty !== undefined) {
+        nextLastCompleteCounty[countySlotKey] = nextCompleteCounty;
+      } else if (
+        variableName === 'state_name' ||
+        variableName === 'state_code' ||
+        variableName === 'state_code_str' ||
+        variableName === 'state_fips'
+      ) {
+        delete nextLastCompleteCounty[countySlotKey];
+      }
+      const shouldClear = !isCountyEdit
+        ? true
+        : prevCompleteCounty !== undefined &&
+          nextCompleteCounty !== undefined &&
+          prevCompleteCounty !== nextCompleteCounty;
+      if (dependents && shouldClear) {
         for (const dependent of dependents) {
           clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
         }
       }
     }
 
-    return this.withHouseholdData(nextData);
+    return this.withHouseholdData(nextData, nextLastCompleteCounty);
   }
 
   setEntityVariableAtYear(
@@ -1910,7 +1961,10 @@ export class Household extends BaseModel<HouseholdModelData> {
     return deepEqual(this.toJSON(), other.toJSON());
   }
 
-  private withHouseholdData(appInputData: AppHouseholdInputData): Household {
+  private withHouseholdData(
+    appInputData: AppHouseholdInputData,
+    lastCompleteCounty: Readonly<Record<string, string>> = this.lastCompleteCountyValue
+  ): Household {
     return new Household({
       id: this.id,
       countryId: this.countryId,
@@ -1918,6 +1972,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       label: this.label,
       year: this.year,
       appInputData,
+      lastCompleteCounty,
     });
   }
 
