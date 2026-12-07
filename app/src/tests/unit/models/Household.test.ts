@@ -2119,6 +2119,40 @@ describe('Household', () => {
       ).toEqual({
         '2026': '106',
       });
+
+      // Round-32 (#7): UNKNOWN sentinel in zip_code or zcta does not clear compatible
+      // three_digit_zip_code="106" when adding Westchester County 36119
+      const unknownZipPrefix106 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', 'UNKNOWN')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '106'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        unknownZipPrefix106.householdData.households?.['your household'].three_digit_zip_code
+      ).toEqual({
+        '2026': '106',
+      });
+
+      const unknownZctaPrefix106 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', 'unknown')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '106'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        unknownZctaPrefix106.householdData.households?.['your household'].three_digit_zip_code
+      ).toEqual({
+        '2026': '106',
+      });
     });
   });
 });
