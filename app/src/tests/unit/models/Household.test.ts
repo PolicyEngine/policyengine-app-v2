@@ -2153,6 +2153,59 @@ describe('Household', () => {
       ).toEqual({
         '2026': '106',
       });
+
+      // Round-34 (#11): Greater London -> LONDON rewrite preserves local_authority="HILLINGDON"
+      const greaterLondonToLondon = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'Greater London')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'HILLINGDON'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'LONDON');
+      expect(
+        greaterLondonToLondon.householdData.households?.['your household'].local_authority
+      ).toEqual({
+        '2026': 'HILLINGDON',
+      });
+
+      // Round-34 (#12): Adding local_authority="ASHFORD" when both constituency_code="E14001069"
+      // and brma="CANTERBURY" straddle Ashford prunes to highest-specificity dependent so
+      // no collectively empty 3-way intersection is submitted
+      const ashfordTriple = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'constituency_code',
+          '2026',
+          'E14001069'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'CANTERBURY')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'ASHFORD'
+        );
+      expect(ashfordTriple.householdData.households?.['your household'].constituency_code).toEqual({
+        '2026': 'E14001069',
+      });
+      expect(ashfordTriple.householdData.households?.['your household'].brma).toBeUndefined();
+
+      // Round-34 (P0 OGL-only): Belfast BRMA is not compatible with Antrim & Newtownabbey LA
+      const antrimBelfast = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'BELFAST')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'ANTRIM_AND_NEWTOWNABBEY'
+        );
+      expect(antrimBelfast.householdData.households?.['your household'].brma).toBeUndefined();
     });
   });
 });

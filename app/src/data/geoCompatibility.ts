@@ -26852,7 +26852,7 @@ const UK_BRMA_TO_LA_IDXS: Record<string, readonly number[]> = {
   BASINGSTOKE: [17, 142, 310],
   BATH: [19, 220, 269, 276, 347, 376],
   BEDFORD: [20, 59],
-  BELFAST: [5, 6, 21, 177],
+  BELFAST: [21, 177],
   BIRMINGHAM: [23, 43, 175, 222, 260, 268, 326],
   BLACKWATER_VALLEY: [32, 102, 133, 142, 257, 299, 332],
   BLACK_COUNTRY: [43, 92, 260, 284, 326, 353],
@@ -26933,7 +26933,7 @@ const UK_BRMA_TO_LA_IDXS: Record<string, readonly number[]> = {
   LINCOLN: [104, 176, 202, 215, 341],
   LINCOLNSHIRE_FENS: [30, 104, 278, 279],
   LOTHIAN: [70, 105, 190, 261],
-  LOUGH_NEAGH_LOWER: [8, 119, 177, 195, 207],
+  LOUGH_NEAGH_LOWER: [8, 177, 195],
   LOUGH_NEAGH_UPPER: [5, 21, 58, 177, 191, 195],
   LOWESTOFT_GREAT_YARMOUTH: [109, 131, 218, 281],
   LUTON: [46, 59, 179, 214],
@@ -26958,7 +26958,7 @@ const UK_BRMA_TO_LA_IDXS: Record<string, readonly number[]> = {
   NORTH_CUMBRIA: [81, 209, 336, 361, 364, 370],
   NORTH_DEVON: [211, 318],
   NORTH_LANARKSHIRE: [101, 127, 216, 342],
-  NORTH_NI: [58, 195],
+  NORTH_NI: [58],
   NORTH_NOTTINGHAM: [10, 18, 28, 126, 184, 202],
   NORTH_POWYS: [238],
   NORTH_WEST_KENT: [84, 130, 263],
@@ -27000,7 +27000,7 @@ const UK_BRMA_TO_LA_IDXS: Record<string, readonly number[]> = {
   SOUTH_CHESHIRE: [65, 66],
   SOUTH_DEVON: [277, 307, 316],
   SOUTH_EAST_HERTS: [44, 103, 112, 148, 214, 334],
-  SOUTH_EAST_NI: [6, 8, 21, 177, 207],
+  SOUTH_EAST_NI: [6, 21, 177, 207],
   SOUTH_GWYNEDD: [134],
   SOUTH_LANARKSHIRE: [93, 127, 216, 261, 280],
   SOUTH_NI: [8, 195, 207],
@@ -58831,6 +58831,7 @@ export function isUsDistrictCompatibleWithState(
 }
 
 const UK_REGION_ALIASES: Record<string, string> = {
+  GREATER_LONDON: 'LONDON',
   YORKSHIRE_AND_THE_HUMBER: 'YORKSHIRE',
   YORKSHIRE_HUMBER: 'YORKSHIRE',
   EAST: 'EAST_OF_ENGLAND',
@@ -59056,6 +59057,113 @@ export function isUkFieldCompatibleWithParent(
   }
   const target = normalizeGeoToken(parentStr);
   return depIdxs.some((idx) => ukRegionIdxToCountry(idx) === target);
+}
+
+function ukCodeStrictlyInsideLa(
+  code: string,
+  targetLa: number,
+  prefixMap: Record<string, readonly UkMultiLaRange[]>,
+  extraMap?: Record<string, readonly number[]>
+): boolean {
+  const norm = code.trim().toUpperCase();
+  if (extraMap && norm in extraMap) {
+    const las = extraMap[norm];
+    return las.length === 1 && las[0] === targetLa;
+  }
+  if (norm.length !== 9 || !/^\d+$/.test(norm.slice(3))) {
+    return false;
+  }
+  const ranges = prefixMap[norm.slice(0, 3)];
+  if (!ranges) {
+    return false;
+  }
+  const match = binarySearchMultiLaRange(Number(norm.slice(3)), ranges);
+  if (match === undefined) {
+    return false;
+  }
+  return typeof match === 'number'
+    ? match === targetLa
+    : match.length === 1 && match[0] === targetLa;
+}
+
+export function isUkFieldStrictlyInsideParent(
+  dependentField: string,
+  dependentValue: unknown,
+  parentField:
+    | 'region'
+    | 'region_code'
+    | 'region_code_oa'
+    | 'country'
+    | 'local_authority'
+    | 'local_authority_code'
+    | 'la_code_oa',
+  parentValue: unknown
+): boolean {
+  const depStr = decodeUkEnumValue(dependentField, dependentValue);
+  const parentStr = decodeUkEnumValue(parentField, parentValue);
+  if (depStr === undefined || parentStr === undefined) {
+    return false;
+  }
+  if (
+    parentField === 'local_authority' ||
+    parentField === 'local_authority_code' ||
+    parentField === 'la_code_oa'
+  ) {
+    const targetLa = ukParentToLaIdx(parentField, parentStr);
+    if (targetLa === undefined) {
+      return false;
+    }
+    if (dependentField === 'oa_code') {
+      return targetLa < UK_CURRENT_LA_COUNT
+        ? ukOaToLaIdx(depStr) === targetLa
+        : ukOaToLegacyLaIdx(depStr) === targetLa;
+    }
+    if (dependentField === 'brma') {
+      const las = lookupUkNamedEntry(depStr, UK_BRMA_TO_LA_IDXS);
+      return las !== undefined && las.length === 1 && las[0] === targetLa;
+    }
+    if (dependentField === 'ward_code') {
+      return ukCodeStrictlyInsideLa(
+        depStr,
+        targetLa,
+        UK_WARD_PREFIX_TO_LA_RANGES,
+        UK_WARD_EXTRA_TO_LA_IDXS
+      );
+    }
+    if (dependentField === 'lsoa_code') {
+      return ukCodeStrictlyInsideLa(depStr, targetLa, UK_LSOA_PREFIX_TO_LA_RANGES);
+    }
+    if (dependentField === 'msoa_code') {
+      return ukCodeStrictlyInsideLa(depStr, targetLa, UK_MSOA_PREFIX_TO_LA_RANGES);
+    }
+    if (dependentField === 'constituency_code' || dependentField === 'constituency_code_oa') {
+      return ukCodeStrictlyInsideLa(depStr, targetLa, UK_CONSTITUENCY_PREFIX_TO_LA_RANGES);
+    }
+    if (
+      dependentField === 'itl1_code' ||
+      dependentField === 'itl2_code' ||
+      dependentField === 'itl3_code'
+    ) {
+      const las = UK_ITL_TO_LA_IDXS[depStr.trim().toUpperCase()];
+      return las !== undefined && las.length === 1 && las[0] === targetLa;
+    }
+    return false;
+  }
+
+  const depIdxs = ukFieldRegionIdxs(dependentField, depStr);
+  if (!depIdxs || depIdxs.length === 0) {
+    return false;
+  }
+  if (parentField === 'region_code' || parentField === 'region_code_oa') {
+    const targetIdx = UK_REGION_CODE_TO_IDX[parentStr.trim().toUpperCase()];
+    return targetIdx !== undefined && depIdxs.length === 1 && depIdxs[0] === targetIdx;
+  }
+  if (parentField === 'region') {
+    const targetRegion = normalizeUkRegionToken(parentStr);
+    return depIdxs.length === 1 && UK_REGIONS[depIdxs[0]] === targetRegion;
+  }
+  const target = normalizeGeoToken(parentStr);
+  return depIdxs.every((idx) => ukRegionIdxToCountry(idx) === target);
 }
 
 const US_NAMED_COUNTY_TO_FIPS: Record<string, string> = {

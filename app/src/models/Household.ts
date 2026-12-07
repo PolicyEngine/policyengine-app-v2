@@ -8,6 +8,7 @@ import {
   isPlaceCompatibleWithState,
   isSubCountyStrictlyInsideCounty,
   isUkFieldCompatibleWithParent,
+  isUkFieldStrictlyInsideParent,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsFlagCompatibleWithCounty,
@@ -2459,6 +2460,34 @@ export class Household extends BaseModel<HouseholdModelData> {
             | 'local_authority'
             | 'local_authority_code'
             | 'la_code_oa';
+          const UK_SUB_SPECIFICITY: readonly string[] = [
+            'oa_code',
+            'lsoa_code',
+            'msoa_code',
+            'ward_code',
+            'constituency_code',
+            'constituency_code_oa',
+            'brma',
+            'local_authority',
+            'local_authority_code',
+            'la_code_oa',
+            'itl3_code',
+            'itl2_code',
+            'itl1_code',
+            'region',
+            'region_code',
+            'region_code_oa',
+          ];
+          const sameLevelAliases = new Set<string>(
+            ukParent === 'local_authority' ||
+              ukParent === 'local_authority_code' ||
+              ukParent === 'la_code_oa'
+              ? ['local_authority', 'local_authority_code', 'la_code_oa']
+              : ukParent === 'region' || ukParent === 'region_code' || ukParent === 'region_code_oa'
+                ? ['region', 'region_code', 'region_code_oa']
+                : ['country']
+          );
+          const survivingUk: string[] = [];
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
             if (depVal === null) {
@@ -2468,9 +2497,38 @@ export class Household extends BaseModel<HouseholdModelData> {
               (typeof depVal === 'string' || typeof depVal === 'number') &&
               isUkFieldCompatibleWithParent(dependent, depVal, ukParent, value)
             ) {
+              if (!sameLevelAliases.has(dependent)) {
+                survivingUk.push(dependent);
+              }
               continue;
             }
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+          }
+          // When 2+ sub-fields straddle the newly added parent (none strictly
+          // contained inside it, e.g. Ashford constituency + Canterbury BRMA when
+          // adding Ashford LA), pairwise compatibility does not guarantee a
+          // non-empty 3-way intersection; keep only the highest-specificity one.
+          if (survivingUk.length > 1) {
+            const hasStrictlyContainedUk = survivingUk.some((dep) => {
+              const dv = readAtYear(dep);
+              return (
+                (typeof dv === 'string' || typeof dv === 'number') &&
+                isUkFieldStrictlyInsideParent(dep, dv, ukParent, value)
+              );
+            });
+            if (!hasStrictlyContainedUk) {
+              const ranked = [...survivingUk].sort((a, b) => {
+                const ia = UK_SUB_SPECIFICITY.indexOf(a);
+                const ib = UK_SUB_SPECIFICITY.indexOf(b);
+                return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+              });
+              const winner = ranked[0];
+              for (const dep of survivingUk) {
+                if (dep !== winner) {
+                  clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+                }
+              }
+            }
           }
         } else if (isFirstCountyAdd) {
           const SUB_COUNTY_SPECIFICITY: readonly string[] = [
