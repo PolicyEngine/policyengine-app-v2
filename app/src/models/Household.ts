@@ -1,6 +1,9 @@
 import {
   isBlockOrTractCompatibleWithCounty,
   isUkFieldCompatibleWithParent,
+  isUsFlagCompatibleWithCounty,
+  isUsFlagCompatibleWithState,
+  isUsGeoFlag,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
   stateAbbrToFips,
@@ -2111,6 +2114,14 @@ export class Household extends BaseModel<HouseholdModelData> {
             ) {
               continue;
             }
+            if (
+              isUsGeoFlag(dependent) &&
+              typeof depVal === 'boolean' &&
+              nextStateFips &&
+              isUsFlagCompatibleWithState(dependent, depVal, nextStateFips)
+            ) {
+              continue;
+            }
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
         } else if (isFirstUkParentAdd) {
@@ -2146,6 +2157,12 @@ export class Household extends BaseModel<HouseholdModelData> {
               !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
             ) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              continue;
+            }
+            if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
+              if (!isUsFlagCompatibleWithCounty(dependent, depVal, nextCompleteCounty)) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
               continue;
             }
             if (existingZipIncompatible) {

@@ -1507,6 +1507,31 @@ describe('Household', () => {
         '2025': 'CITY_OF_EDINBURGH',
       });
       expect(ukLaBrmaToScotland.householdData.households?.h.brma).toEqual({ '2025': 'LOTHIAN' });
+
+      // Round-15: in_nyc flag preserved for NY and cleared for Westchester 36119;
+      // UK LSOA E01000098 preserved when adding LONDON
+      const nycThenNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', true)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(nycThenNy.householdData.households?.['your household'].in_nyc).toEqual({
+        '2026': true,
+      });
+
+      const nycThenWestchester = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', true)
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        nycThenWestchester.householdData.households?.['your household'].in_nyc
+      ).toBeUndefined();
+
+      const ukLsoaThenLondon = Household.starter('uk', '2025')
+        .setGroupVariableAtYear('households', 'your household', 'lsoa_code', '2025', 'E01000098')
+        .setGroupVariableAtYear('households', 'your household', 'region', '2025', 'LONDON');
+      expect(ukLsoaThenLondon.householdData.households?.['your household'].lsoa_code).toEqual({
+        '2025': 'E01000098',
+      });
     });
   });
 });
