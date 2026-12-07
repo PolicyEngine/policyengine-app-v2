@@ -2101,6 +2101,24 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'county', '2026', 1997)
         .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'CA');
       expect(savedCounty1997Ca.householdData.households?.['your household'].county).toBeUndefined();
+
+      // Round-31 (#9): Empty zip_code="" does not clear compatible three_digit_zip_code="106"
+      // when adding Westchester County 36119
+      const emptyZipPrefix106 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '106'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        emptyZipPrefix106.householdData.households?.['your household'].three_digit_zip_code
+      ).toEqual({
+        '2026': '106',
+      });
     });
   });
 });

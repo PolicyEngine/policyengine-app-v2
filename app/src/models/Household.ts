@@ -2318,13 +2318,23 @@ export class Household extends BaseModel<HouseholdModelData> {
 
       const existingZipAtYear = readAtYear('zip_code');
       const existingZctaAtYear = readAtYear('zcta');
+      const hasNonEmptyZip =
+        (typeof existingZipAtYear === 'string' && existingZipAtYear.trim().length > 0) ||
+        typeof existingZipAtYear === 'number';
+      const hasNonEmptyZcta =
+        (typeof existingZctaAtYear === 'string' && existingZctaAtYear.trim().length > 0) ||
+        typeof existingZctaAtYear === 'number';
       const existingZipIncompatible =
         isCountyEdit &&
         nextCompleteCounty !== undefined &&
-        (((typeof existingZipAtYear === 'string' || typeof existingZipAtYear === 'number') &&
-          !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty)) ||
-          ((typeof existingZctaAtYear === 'string' || typeof existingZctaAtYear === 'number') &&
-            !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty, false)));
+        ((hasNonEmptyZip &&
+          !isZipCompatibleWithCounty(existingZipAtYear as string | number, nextCompleteCounty)) ||
+          (hasNonEmptyZcta &&
+            !isZipCompatibleWithCounty(
+              existingZctaAtYear as string | number,
+              nextCompleteCounty,
+              false
+            )));
       const isFirstStateAdd =
         isBlankGeoParent(previousValue) &&
         US_STATE_ALIAS_VARIABLES.includes(variableName) &&
