@@ -1023,20 +1023,27 @@ export class Household extends BaseModel<HouseholdModelData> {
     this.yearValue = args.year ?? null;
     this.appInputData = cloneAppHouseholdInputData(args.appInputData);
     const seeded: Record<string, string> = { ...(args.lastCompleteCounty ?? {}) };
-    const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : '';
-    for (const [groupKey, groupData] of Object.entries(this.appInputData.households ?? {})) {
-      const cf = groupData.county_fips;
-      if (isYearValueMap(cf)) {
-        for (const [yr, val] of Object.entries(cf)) {
-          const normalized = normalizeCompleteCountyFips(val) ?? normalizeValidUsCountyFips(val);
-          if (normalized !== undefined) {
-            seeded[`${groupKey}:${normalizeYear(yr)}`] = normalized;
+    if (args.lastCompleteCounty === undefined) {
+      const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : '';
+      const allow4DigitFallback = this.spmValue?.geography_kind !== 'county';
+      for (const [groupKey, groupData] of Object.entries(this.appInputData.households ?? {})) {
+        const cf = groupData.county_fips;
+        if (isYearValueMap(cf)) {
+          for (const [yr, val] of Object.entries(cf)) {
+            const normalized =
+              normalizeCompleteCountyFips(val) ??
+              (allow4DigitFallback ? normalizeValidUsCountyFips(val) : undefined);
+            if (normalized !== undefined) {
+              seeded[`${groupKey}:${normalizeYear(yr)}`] = normalized;
+            }
           }
-        }
-      } else if (defaultScalarYear) {
-        const normalized = normalizeCompleteCountyFips(cf) ?? normalizeValidUsCountyFips(cf);
-        if (normalized !== undefined) {
-          seeded[`${groupKey}:${defaultScalarYear}`] = normalized;
+        } else if (defaultScalarYear) {
+          const normalized =
+            normalizeCompleteCountyFips(cf) ??
+            (allow4DigitFallback ? normalizeValidUsCountyFips(cf) : undefined);
+          if (normalized !== undefined) {
+            seeded[`${groupKey}:${defaultScalarYear}`] = normalized;
+          }
         }
       }
     }

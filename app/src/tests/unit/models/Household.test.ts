@@ -1915,6 +1915,29 @@ describe('Household', () => {
       expect(hillsboroZip.householdData.households?.['your household'].zip_code).toEqual({
         '2026': '97129',
       });
+
+      // Round-25: typing county_fips "20209" digit-by-digit with county SPM enabled
+      // does not cache transient "2020" as Anchorage 02020 and preserves ZIP "66012"
+      let typed20209 = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '66012');
+      for (const prefix of ['2', '20', '202', '2020', '20209']) {
+        typed20209 = typed20209.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          '2026',
+          prefix
+        );
+      }
+      const pasted20209 = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '66012')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '20209');
+      expect(typed20209.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '66012',
+      });
+      expect(typed20209.toV1CreationPayload()).toEqual(pasted20209.toV1CreationPayload());
     });
   });
 });
