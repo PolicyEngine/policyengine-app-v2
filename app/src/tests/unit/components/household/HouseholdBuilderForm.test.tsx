@@ -471,4 +471,74 @@ describe('rankVariablesBySearch', () => {
     });
     expect(updated.householdData.households?.['your household'].zip_code).toBeUndefined();
   });
+
+  test('clearing numeric state_fips writes null (not 0) preserving ZIP, and boolean geo flag distinguishes null from false', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+        zip_code: {
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+        in_nyc: {
+          name: 'in_nyc',
+          label: 'Is in NYC',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'bool',
+          defaultValue: false,
+        },
+      },
+    };
+    const nyHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'zip_code', YEAR, '10001')
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, 36)
+      .addEntityVariableIfMissingAtYear('households', 'your household', 'in_nyc', YEAR, null);
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: nyHh,
+      basicNonPersonFields: ['state_fips', 'in_nyc'],
+      onChange,
+    });
+
+    // Null in_nyc displays "Auto (unset)" rather than "False"
+    const nycSelect = screen.getByLabelText('Is in NYC');
+    expect(nycSelect).toHaveTextContent('Auto (unset)');
+    expect(nycSelect).not.toHaveTextContent('False');
+
+    // Deleting digits from state_fips=36 and blurring sets null and keeps NY ZIP 10001
+    const stateInput = screen.getByLabelText('State FIPS code');
+    expect(stateInput).toHaveValue('36');
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const cleared: Household = onChange.mock.calls[0][0];
+    expect(cleared.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: null,
+    });
+    expect(cleared.householdData.households?.['your household'].zip_code).toEqual({
+      [YEAR]: '10001',
+    });
+  });
 });

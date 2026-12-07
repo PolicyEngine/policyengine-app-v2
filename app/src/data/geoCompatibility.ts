@@ -57467,6 +57467,23 @@ export function normalizeValidUsCountyFips(value: unknown): string | undefined {
   return undefined;
 }
 
+const US_COUNTY_4DIGIT_PREFIXES = new Set(
+  Object.keys(US_COUNTY_TO_ZIP_RANGES).map((code) => code.slice(0, 4))
+);
+
+/**
+ * Recognizes unpadded 4-digit US county FIPS strings (e.g. "6037" -> "06037")
+ * that cannot be a 4-digit keystroke prefix of any 5-digit US county FIPS.
+ */
+export function normalizeUnambiguous4DigitUsCountyFips(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!/^[1-9]\d{3}$/.test(trimmed) || US_COUNTY_4DIGIT_PREFIXES.has(trimmed)) {
+    return undefined;
+  }
+  const padded = `0${trimmed}`;
+  return padded in US_COUNTY_TO_ZIP_RANGES ? padded : undefined;
+}
+
 export function isUsFlagCompatibleWithState(
   flagField: string,
   flagValue: boolean,

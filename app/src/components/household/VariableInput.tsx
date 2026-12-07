@@ -22,7 +22,12 @@ import { Household as HouseholdModel } from '@/models/Household';
 import { getInputFormattingProps } from '@/utils/householdValues';
 import { coerceByValueType } from '@/utils/valueCoercion';
 import { getNormalizedVariableMetadata } from '@/utils/variableMetadata';
-import { getValue, setValue, VariableInfo } from '@/utils/VariableResolver';
+import {
+  GEOGRAPHY_PICKER_INPUT_VARIABLES,
+  getValue,
+  setValue,
+  VariableInfo,
+} from '@/utils/VariableResolver';
 
 export interface VariableInputProps {
   variable: VariableInfo;
@@ -75,6 +80,11 @@ export default function VariableInput({
       ? { ...numericFormatting, decimalScale: undefined }
       : numericFormatting;
   const isPercentage = resolvedVariable.unit === '/1';
+  const isGeoInput =
+    GEOGRAPHY_PICKER_INPUT_VARIABLES.has(resolvedVariable.name) ||
+    resolvedVariable.name === 'state_name' ||
+    resolvedVariable.name === 'block_geoid' ||
+    resolvedVariable.name === 'oa_code';
   const isUnsetNumericValue = currentValue === null;
   const rawNumericValue =
     typeof currentValue === 'number'
@@ -140,9 +150,12 @@ export default function VariableInput({
   const commitNumericInputValue = () => {
     const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
     const isClearedNumericInput = cleanedNumericInput === '';
-    if (isClearedNumericInput && isUnsetNumericValue) {
+    if (isClearedNumericInput && (isUnsetNumericValue || isGeoInput)) {
       setIsEditingNumericValue(false);
       setNumericInputValue('');
+      if (currentValue !== null) {
+        handleChange(null);
+      }
       return;
     }
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);
@@ -185,6 +198,30 @@ export default function VariableInput({
   switch (resolvedVariable.valueType) {
     // Note: Same pattern in ValueInputBox.tsx - extract to shared component if reused again
     case 'bool': {
+      if (isGeoInput || currentValue === null) {
+        const selectValue =
+          currentValue === true ? 'true' : currentValue === false ? 'false' : '__unset__';
+        return (
+          <div>
+            <Select
+              value={selectValue}
+              onValueChange={(val) =>
+                handleChange(val === 'true' ? true : val === 'false' ? false : null)
+              }
+              disabled={disabled}
+            >
+              <SelectTrigger aria-label={ariaLabel}>
+                <SelectValue placeholder="Auto (unset)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__unset__">Auto (unset)</SelectItem>
+                <SelectItem value="true">True</SelectItem>
+                <SelectItem value="false">False</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      }
       const isChecked = Boolean(currentValue);
       return (
         <div className="tw:flex tw:items-center tw:gap-1 tw:justify-start">

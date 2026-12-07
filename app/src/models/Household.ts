@@ -13,6 +13,7 @@ import {
   isUsPartialCountyFlag,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
+  normalizeUnambiguous4DigitUsCountyFips,
   normalizeValidUsCountyFips,
   stateAbbrToFips,
 } from '@/data/geoCompatibility';
@@ -802,7 +803,10 @@ function normalizeUsStateValue(value: unknown): string | undefined {
 function normalizeCompleteCountyFips(value: unknown): string | undefined {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    return /^\d{5}$/.test(trimmed) ? trimmed : undefined;
+    if (/^\d{5}$/.test(trimmed)) {
+      return trimmed;
+    }
+    return normalizeUnambiguous4DigitUsCountyFips(trimmed);
   }
   if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 99999) {
     return String(value).padStart(5, '0');
@@ -1045,14 +1049,27 @@ export class Household extends BaseModel<HouseholdModelData> {
       const trimmed = val.trim();
       return /^\d{5}$/.test(trimmed) || normalizeValidUsCountyFips(trimmed) !== undefined;
     };
+    const reconcile4DigitCountyYears: Array<{
+      groupKey: string;
+      year: string;
+      padded: string;
+      raw: string;
+    }> = [];
+    const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
     if (spm?.geography_kind !== 'county' && nextData.households) {
-      for (const groupData of Object.values(nextData.households)) {
+      for (const [groupKey, groupData] of Object.entries(nextData.households)) {
         const cf = groupData.county_fips;
         if (isYearValueMap(cf)) {
           const cleaned: Record<string, HouseholdScalar> = {};
           for (const [yr, val] of Object.entries(cf)) {
             if (typeof val === 'string' && val.trim() !== '' && !isCompleteCountyFipsString(val)) {
               continue;
+            }
+            if (typeof val === 'string' && !/^\d{5}$/.test(val.trim())) {
+              const padded = normalizeValidUsCountyFips(val);
+              if (padded) {
+                reconcile4DigitCountyYears.push({ groupKey, year: yr, padded, raw: val });
+              }
             }
             cleaned[yr] = val;
           }
@@ -1063,10 +1080,20 @@ export class Household extends BaseModel<HouseholdModelData> {
           }
         } else if (typeof cf === 'string' && cf.trim() !== '' && !isCompleteCountyFipsString(cf)) {
           delete groupData.county_fips;
+        } else if (typeof cf === 'string' && !/^\d{5}$/.test(cf.trim()) && defaultScalarYear) {
+          const padded = normalizeValidUsCountyFips(cf);
+          if (padded) {
+            reconcile4DigitCountyYears.push({
+              groupKey,
+              year: defaultScalarYear,
+              padded,
+              raw: cf,
+            });
+          }
         }
       }
     }
-    return new Household({
+    let nextHousehold = new Household({
       id: this.id,
       countryId: this.countryId,
       ...(spm ? { spm } : {}),
@@ -1075,6 +1102,31 @@ export class Household extends BaseModel<HouseholdModelData> {
       appInputData: nextData,
       lastCompleteCounty: this.lastCompleteCountyValue,
     });
+    for (const item of reconcile4DigitCountyYears) {
+      // Ensure any surviving 4-digit unpadded county FIPS (including prefix-ambiguous
+      // ones like "2013" -> "02013") reconciles conflicting finer geography on SPM exit.
+      const prepData = cloneAppHouseholdInputData(nextHousehold.appInputData);
+      const prepGrp = prepData.households?.[item.groupKey];
+      if (prepGrp) {
+        clearVariableAtYear(prepGrp, 'county_fips', normalizeYear(item.year), defaultScalarYear);
+      }
+      const nextSeeded = { ...nextHousehold.lastCompleteCountyValue };
+      delete nextSeeded[`${item.groupKey}:${normalizeYear(item.year)}`];
+      const cleared = nextHousehold
+        .withHouseholdData(prepData, nextSeeded)
+        .setGroupVariableAtYear('households', item.groupKey, 'county_fips', item.year, item.padded);
+      const restoredData = cloneAppHouseholdInputData(cleared.appInputData);
+      const grp = restoredData.households?.[item.groupKey];
+      if (grp) {
+        if (isYearValueMap(grp.county_fips)) {
+          grp.county_fips[normalizeYear(item.year)] = item.raw;
+        } else {
+          grp.county_fips = item.raw;
+        }
+      }
+      nextHousehold = cleared.withHouseholdData(restoredData);
+    }
+    return nextHousehold;
   }
 
   get countryId(): CountryId {
@@ -2193,7 +2245,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             } else if (CROSS_STATE_STRADDLERS.has(dependent)) {
               survivingStraddlers.push(dependent);
-            } else {
+            } else if (!isUsGeoFlag(dependent) || depVal === true) {
               hasSingleStateDependent = true;
             }
           }

@@ -1776,6 +1776,36 @@ describe('Household', () => {
       expect(laUnpaddedNational.householdData.households?.['your household'].county_fips).toEqual({
         '2026': '6037',
       });
+
+      // Round-20: unpadded 4-digit county_fips "6037" (and ambiguous "2013" on SPM exit)
+      // clears conflicting ZIP 10001; false city flag (in_nyc=false) does not defeat
+      // first-state cross-state straddler pruning (ZIP 97910 + CBSA 36620 + state_fips=16)
+      const unpadded6037 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '6037')
+        .withSPM({ geography_kind: 'national' });
+      expect(unpadded6037.householdData.households?.['your household'].zip_code).toBeUndefined();
+      expect(unpadded6037.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '6037',
+      });
+
+      const unpadded2013 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '2013')
+        .withSPM({ geography_kind: 'national' });
+      expect(unpadded2013.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const idahoStraddlers = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '97910')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '36620')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 16);
+      expect(idahoStraddlers.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '97910',
+      });
+      expect(
+        idahoStraddlers.householdData.households?.['your household'].cbsa_code
+      ).toBeUndefined();
     });
   });
 });
