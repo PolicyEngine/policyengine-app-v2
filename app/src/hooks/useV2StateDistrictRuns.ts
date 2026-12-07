@@ -15,7 +15,11 @@ import {
 } from '@/constants/calculationDurations';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
 import { useRegions } from '@/hooks/useRegions';
-import { useMergedDistricts, type StateDistrictRuns } from '@/hooks/useStateDistrictRuns';
+import {
+  STATE_RUN_TIME_LIMIT_MESSAGE,
+  useMergedDistricts,
+  type StateDistrictRuns,
+} from '@/hooks/useStateDistrictRuns';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { clockProgress } from '@/libs/calculations/runProgress';
 import { onVersions } from '@/libs/flagship/localAreaReportRun';
@@ -37,8 +41,6 @@ export const V2_STATE_REPORT_REQUEST_CONCURRENCY = 4;
 export const V2_STATE_REPORT_POLL_INTERVAL_MS = 5000;
 
 // The panel puts the state's name before these, so they name no state.
-const TIME_LIMIT_MESSAGE =
-  'Taking much longer than expected. The run may still finish on the server: retry to check it again.';
 const FAILED_MESSAGE = 'The calculation failed';
 const NO_DISTRICTS_MESSAGE = 'The result has no congressional districts.';
 const NO_RUN_MESSAGE = 'API v2 answered the state report without a run.';
@@ -103,16 +105,34 @@ type RerunWithStates =
   /** The page's re-run was refused. */
   | { kind: 'failed'; message: string };
 
-/** The queries' keys, one set per nationwide report and run, so another year or run asks afresh. */
+/** The nationwide report and run a query belongs to, so another year or run asks afresh. */
+type NationalKey = readonly [countryId: string, nationalReportId: string, nationalRunId: string];
+
+/** The queries' keys, one set per nationwide report and run. */
 const stateReportKeys = {
-  location: (countryId: string, nationalReportId: string, nationalRunId: string, state: string) =>
-    ['v2-state-district-report', countryId, nationalReportId, nationalRunId, state] as const,
+  /** Every state's create, to cancel those still waiting. */
+  locations: (national: NationalKey) => ['v2-state-district-report', ...national] as const,
+  location: (national: NationalKey, state: string) =>
+    [...stateReportKeys.locations(national), state] as const,
+  /** Every state's reads, to cancel those still waiting. */
+  reads: (national: NationalKey) => ['v2-state-district-report-run', ...national] as const,
   // Following a run afresh (Retry after the time limit) reads it under a new key.
-  read: (countryId: string, reportId: string, runId: string, followedSince: number) =>
-    ['v2-state-district-report-run', countryId, reportId, runId, followedSince] as const,
-  rerun: (countryId: string, nationalReportId: string, nationalRunId: string) =>
-    ['v2-state-district-rerun', countryId, nationalReportId, nationalRunId] as const,
+  read: (
+    national: NationalKey,
+    state: string,
+    followed: { reportId: string; runId: string; followedSince: number }
+  ) =>
+    [
+      ...stateReportKeys.reads(national),
+      state,
+      followed.reportId,
+      followed.runId,
+      followed.followedSince,
+    ] as const,
+  rerun: (national: NationalKey) => ['v2-state-district-rerun', ...national] as const,
 };
+
+const NOTHING_FOLLOWED = { reportId: '', runId: '', followedSince: 0 };
 
 /** One limit per query client, so per browser tab, shared by every view. */
 const requestLimits = new WeakMap<QueryClient, ConcurrencyLimit>();
@@ -180,6 +200,8 @@ const doNothing = () => {};
 
 const NO_STATES: string[] = [];
 
+const NO_STATE_OPTIONS: ReturnType<typeof getUSStates> = [];
+
 /**
  * A US nationwide report's congressional districts on the API v2 routes,
  * from one API v2 report per state (the 50 states and DC) with the
@@ -213,22 +235,51 @@ export function useV2StateDistrictRuns({
   const client = useV2ReportClient();
   const limit = requestLimitFor(queryClient);
   const { data: regions } = useRegions('us');
-  const states = useMemo(() => getUSStates(regions ?? []), [regions]);
+  const nationalRun = national?.status === 'succeeded' ? national.run : null;
+  const hasNationalRun = !!national && !!nationalRun;
+  // Without a nationwide run (every page but an API v2 report page's
+  // nationwide report) there are no states, and so no queries.
+  const states = useMemo(
+    () => (hasNationalRun ? getUSStates(regions ?? []) : NO_STATE_OPTIONS),
+    [hasNationalRun, regions]
+  );
   const totalStates = states.length;
 
-  const nationalRun = national?.status === 'succeeded' ? national.run : null;
   const countryId = national?.country_id ?? '';
   const nationalReportId = national?.id ?? '';
   const nationalRunId = nationalRun?.id ?? '';
+  const nationalKey: NationalKey = [countryId, nationalReportId, nationalRunId];
   const nationalOutOfDate =
-    !!national && !!nationalRun && isRunOutOfDate(nationalRun, national.current_versions);
+    hasNationalRun && isRunOutOfDate(nationalRun, national.current_versions);
   // States are asked for only beside a nationwide run on the current versions.
-  const canAsk = !!national && !!nationalRun && !nationalOutOfDate && totalStates > 0;
+  const canAsk = hasNationalRun && !nationalOutOfDate && totalStates > 0;
+  // A state answered on other versions shows the older-versions notice, so
+  // the states still waiting are not asked for. Read from the cache, which
+  // holds each answer before the queries below draw this view again.
+  const anyAnsweredOnOtherVersions = states.some(
+    (state) =>
+      queryClient.getQueryData<StateReportLocation>(
+        stateReportKeys.location(nationalKey, state.value)
+      )?.kind === 'other_versions'
+  );
+  const asking = enabled && canAsk && !anyAnsweredOnOtherVersions;
   // Only a reader who may run the page's report again (its saved report's
   // owner) is offered the re-run of it and its districts.
   const offeredRerun = nationalRerun?.canRerun ? nationalRerun : null;
 
-  const rerunKey = stateReportKeys.rerun(countryId, nationalReportId, nationalRunId);
+  // Turning a query off sends nothing new, but leaves the requests waiting
+  // for a place in flight: cancelling them takes them out of the queue.
+  // Each comes back when the tab opens again.
+  useEffect(() => {
+    if (asking) {
+      return;
+    }
+    const key: NationalKey = [countryId, nationalReportId, nationalRunId];
+    void queryClient.cancelQueries({ queryKey: stateReportKeys.locations(key) });
+    void queryClient.cancelQueries({ queryKey: stateReportKeys.reads(key) });
+  }, [asking, queryClient, countryId, nationalReportId, nationalRunId]);
+
+  const rerunKey = stateReportKeys.rerun(nationalKey);
   // Set by the re-run in the query cache, so every view of the report follows it.
   const { data: rerunWithStates = null } = useQuery<RerunWithStates | null>({
     queryKey: rerunKey,
@@ -240,10 +291,10 @@ export function useV2StateDistrictRuns({
 
   const locations = useQueries({
     queries: states.map((state) => ({
-      queryKey: stateReportKeys.location(countryId, nationalReportId, nationalRunId, state.value),
+      queryKey: stateReportKeys.location(nationalKey, state.value),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         locateStateReport({ ...national!, run: nationalRun! }, state.value, client, limit, signal),
-      enabled: enabled && canAsk,
+      enabled: asking,
       retry: false,
       staleTime: Infinity,
       gcTime: Infinity,
@@ -251,16 +302,21 @@ export function useV2StateDistrictRuns({
   });
 
   const reads = useQueries({
-    queries: states.map((_state, index) => {
+    queries: states.map((state, index) => {
       const location = locations[index].data;
       const followed =
         location?.kind === 'run' && isV2ReportRunning(location.report) ? location : null;
       return {
         queryKey: stateReportKeys.read(
-          countryId,
-          followed?.report.id ?? '',
-          followed?.report.run?.id ?? '',
-          followed?.followedSince ?? 0
+          nationalKey,
+          state.value,
+          followed
+            ? {
+                reportId: followed.report.id,
+                runId: followed.report.run?.id ?? '',
+                followedSince: followed.followedSince,
+              }
+            : NOTHING_FOLLOWED
         ),
         queryFn: async ({ signal }: { signal: AbortSignal }): Promise<StateReportRead> => {
           const report = await limit.run(
@@ -281,7 +337,7 @@ export function useV2StateDistrictRuns({
               Date.now() - followed!.followedSince > US_STATE_DISTRICT_RUN_TIME_LIMIT_MS,
           };
         },
-        enabled: enabled && canAsk && !!followed,
+        enabled: asking && !!followed,
         refetchInterval: (query: { state: { data?: StateReportRead } }) => {
           const lastRead = query.state.data;
           return lastRead && isV2ReportRunning(lastRead.report) && !lastRead.pastTimeLimit
@@ -345,15 +401,10 @@ export function useV2StateDistrictRuns({
     const report = read.data?.report ?? location.report;
     if (isV2ReportRunning(report)) {
       if (read.data?.pastTimeLimit) {
-        const locationKey = stateReportKeys.location(
-          countryId,
-          nationalReportId,
-          nationalRunId,
-          state.value
-        );
+        const locationKey = stateReportKeys.location(nationalKey, state.value);
         return {
           kind: 'failed',
-          error: TIME_LIMIT_MESSAGE,
+          error: STATE_RUN_TIME_LIMIT_MESSAGE,
           retry: () =>
             queryClient.setQueryData<StateReportLocation>(locationKey, {
               ...location,
@@ -510,7 +561,7 @@ export function useV2StateDistrictRuns({
     const elapsed = Date.now() - rerunWithStates.since;
     if (elapsed > US_STATE_DISTRICT_RUN_TIME_LIMIT_MS) {
       return withoutBlock(
-        runsState({ status: 'error', error: TIME_LIMIT_MESSAGE, canRetry: true, retry })
+        runsState({ status: 'error', error: STATE_RUN_TIME_LIMIT_MESSAGE, canRetry: true, retry })
       );
     }
     return withoutBlock(

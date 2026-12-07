@@ -1,16 +1,16 @@
-import type { ReactNode } from 'react';
 import {
   hasConstituencyImpacts,
   hasLocalAuthorityImpacts,
 } from '@/adapters/societyWideOutputNormalizer';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaComputePanel from '@/components/report/UKLocalAreaComputePanel';
 import { Button, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
-import { colors, spacing, typography } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useLocalAreaBreakdownAreas, useUKLocalAreaOutput } from '@/hooks/useUKLocalAreaOutput';
 import { useV2LocalAreaReport } from '@/hooks/useV2LocalAreaReport';
 
@@ -43,28 +43,6 @@ export default function UKLocalAreaSection(props: UKLocalAreaSectionProps) {
     <V1UKLocalAreaSection {...props} />
   );
 }
-
-/** The bordered box the panel and the notes sit in when there are no maps to draw. */
-function SectionPanel({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.container,
-        background: colors.background.primary,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-const NOTE_STYLE = {
-  margin: 0,
-  fontSize: typography.fontSize.sm,
-  color: colors.text.secondary,
-} as const;
 
 /**
  * On the API v1 routes: a result that holds its area impacts (an older saved
@@ -149,7 +127,7 @@ function V2UKLocalAreaSection({
     return (
       <SectionPanel>
         <Stack style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
-          <Text style={NOTE_STYLE}>
+          <Text style={SECTION_NOTE_STYLE}>
             Local-area impacts are calculated only on the current version of the model, and this
             report’s results come from an earlier version.
             {blocked.rerun ? ' Re-running the report calculates both.' : ''}
@@ -167,7 +145,7 @@ function V2UKLocalAreaSection({
   if (blocked?.reason === 'no_local_area_dataset') {
     return (
       <Stack style={{ gap: spacing.md }}>
-        <Text style={NOTE_STYLE}>
+        <Text style={SECTION_NOTE_STYLE}>
           This version of the model calculates local areas within national results, and this
           report’s results hold none.
         </Text>

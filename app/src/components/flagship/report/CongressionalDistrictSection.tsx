@@ -1,33 +1,11 @@
-import type { ReactNode } from 'react';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
+import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
 import StateDistrictComputePanel from '@/components/flagship/report/StateDistrictComputePanel';
 import { Button, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
-import { colors, spacing, typography } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useCongressionalDistrictImpacts } from '@/hooks/useCongressionalDistrictImpacts';
-
-/** The bordered box the panel and the notice sit in. */
-function SectionPanel({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        padding: spacing.lg,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.container,
-        background: colors.background.primary,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-const NOTE_STYLE = {
-  margin: 0,
-  fontSize: typography.fontSize.sm,
-  color: colors.text.secondary,
-} as const;
 
 /**
  * A US report's Districts tab content, inside its
@@ -64,7 +42,7 @@ export default function CongressionalDistrictSection({
     return (
       <SectionPanel>
         <Stack style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
-          <Text style={NOTE_STYLE}>
+          <Text style={SECTION_NOTE_STYLE}>
             District impacts are calculated only on the current version of the model, and this
             report’s results come from an earlier version.
             {blocked.rerun ? ' Re-running the report calculates both.' : ''}
