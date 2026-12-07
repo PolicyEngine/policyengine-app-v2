@@ -14,29 +14,31 @@ Property income sits on top of a taxpayer's earnings and pensions, so their othe
 
 ```chart
 {
-  "type": "bar",
-  "title": "Figure 1: Income tax rates on property income by band, 2027-28",
-  "subtitle": "% of taxable property income, by the top of each band of total income, with the full personal allowance. The Scottish higher band is split at £50,270, where the rest-of-UK higher rate starts.",
-  "xKey": "band",
-  "orientation": "horizontal",
-  "valueLabels": false,
-  "height": 460,
+  "type": "line",
+  "title": "Figure 1: Income tax rates on property income, 2027-28",
+  "subtitle": "The income tax rate on each extra pound of property income, by total income, with the full personal allowance. The Scottish higher band runs from £43,663; the rest-of-UK higher rate starts at £50,271.",
+  "xKey": "income",
+  "xLabel": "Total income (£ a year)",
   "series": [
-    {"key": "main", "name": "Scotland, main rates", "color": "tertiary"},
-    {"key": "budget", "name": "Scotland, proposed property rates", "color": "primary"},
-    {"key": "ruk", "name": "Rest of the UK, announced property rates", "color": "quinary"}
+    {"key": "budget", "name": "Scotland, proposed property rates", "color": "primary", "step": true},
+    {"key": "main", "name": "Scotland, main rates", "color": "tertiary", "step": true},
+    {"key": "ruk", "name": "Rest of the UK, announced property rates", "color": "quinary", "step": true}
   ],
   "data": [
-    {"band": "To £16,676", "main": 19, "budget": 25, "ruk": 24},
-    {"band": "To £30,117", "main": 20, "budget": 26, "ruk": 24},
-    {"band": "To £43,662", "main": 21, "budget": 27, "ruk": 24},
-    {"band": "To £50,270", "main": 42, "budget": 48, "ruk": 24},
-    {"band": "To £75,000", "main": 42, "budget": 48, "ruk": 44},
-    {"band": "To £125,140", "main": 45, "budget": 51, "ruk": 44},
-    {"band": "Over £125,140", "main": 48, "budget": 54, "ruk": 49}
+    {"income": 0, "main": 0, "budget": 0, "ruk": 0},
+    {"income": 12570, "main": 19, "budget": 25, "ruk": 24},
+    {"income": 16676, "main": 20, "budget": 26, "ruk": 24},
+    {"income": 30117, "main": 21, "budget": 27, "ruk": 24},
+    {"income": 43662, "main": 42, "budget": 48, "ruk": 24},
+    {"income": 50270, "main": 42, "budget": 48, "ruk": 44},
+    {"income": 75000, "main": 45, "budget": 51, "ruk": 44},
+    {"income": 125140, "main": 48, "budget": 54, "ruk": 49},
+    {"income": 150000, "main": 48, "budget": 54, "ruk": 49}
   ],
-  "source": "Scottish Budget 2027-28, Table 2.01; UK Autumn Budget 2026",
-  "format": {"decimals": 0, "suffix": "%"}
+  "yLabel": "Rate on property income (%)",
+  "format": {"decimals": 0, "suffix": "%"},
+  "xFormat": {"decimals": 0, "prefix": "£", "separator": true},
+  "source": "Scottish Budget 2027-28, Table 2.01; UK Autumn Budget 2026"
 }
 ```
 
