@@ -2240,6 +2240,18 @@ describe('Household', () => {
       expect(croydonTriple.householdData.households?.['your household'].local_authority).toEqual({
         '2026': 'CROYDON',
       });
+
+      // Round-37 (#7): Adding state_code="KS" when unqualified puma="01000" and
+      // cbsa_code="28140" both match KS (but have empty intersection inside KS) prunes
+      // cbsa_code and preserves puma="01000" so the submitted household is valid.
+      const kansasPumaCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '01000')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '28140')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'KS');
+      expect(kansasPumaCbsa.householdData.households?.['your household'].puma).toEqual({
+        '2026': '01000',
+      });
+      expect(kansasPumaCbsa.householdData.households?.['your household'].cbsa_code).toBeUndefined();
     });
   });
 });

@@ -2357,14 +2357,22 @@ export class Household extends BaseModel<HouseholdModelData> {
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
           const CROSS_STATE_STRADDLERS = new Set([
+            'place_fips',
             'zip_code',
             'zcta',
+            'puma',
+            'sldl',
+            'sldu',
             'cbsa_code',
             'three_digit_zip_code',
           ]);
           const STRADDLER_ORDER: readonly string[] = [
+            'place_fips',
             'zip_code',
             'zcta',
+            'puma',
+            'sldl',
+            'sldu',
             'cbsa_code',
             'three_digit_zip_code',
           ];

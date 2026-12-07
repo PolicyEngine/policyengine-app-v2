@@ -65955,12 +65955,29 @@ export function isFieldStrictlyInsideState(
     }
     return true;
   }
-  if (field === 'cbsa_code' || field === 'three_digit_zip_code') {
+  if (
+    field === 'cbsa_code' ||
+    field === 'three_digit_zip_code' ||
+    field === 'puma' ||
+    field === 'sldl' ||
+    field === 'sldu'
+  ) {
     if (!isUsDistrictCompatibleWithState(field, value, fips)) {
       return false;
     }
     for (const otherFips of Object.keys(US_STATE_FIPS_TO_ZIP_RANGES)) {
       if (otherFips !== fips && isUsDistrictCompatibleWithState(field, value, otherFips)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (field === 'place_fips') {
+    if (!isPlaceCompatibleWithState(value, fips)) {
+      return false;
+    }
+    for (const otherFips of Object.keys(US_STATE_FIPS_TO_ZIP_RANGES)) {
+      if (otherFips !== fips && isPlaceCompatibleWithState(value, otherFips)) {
         return false;
       }
     }
