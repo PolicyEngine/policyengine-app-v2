@@ -1359,6 +1359,79 @@ describe('Household', () => {
       expect(
         westchesterEdited.householdData.households?.['your household'].zip_code
       ).toBeUndefined();
+
+      // Exact 5-digit ZCTA compatibility: Bronx 10451 cleared for Westchester 36119,
+      // while straddling 10470 + 36119 and CT planning region 06238 + 09110 are preserved
+      const bronxVsWestchester = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10451')
+        .setEntityVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        bronxVsWestchester.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
+
+      const valid10470 = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10470')
+        .setEntityVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(valid10470.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10470',
+      });
+
+      const ctPlanningRegion = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '06238')
+        .setEntityVariableAtYear('households', 'your household', 'county_fips', '2026', '09110');
+      expect(ctPlanningRegion.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '06238',
+      });
+
+      // Adding first compatible parent preserves existing US ZIP or UK OA
+      const zipThenNy = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(zipThenNy.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10001',
+      });
+
+      const zipThenCa = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'CA');
+      expect(zipThenCa.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const ukOaThenScotland = Household.fromAppInput({
+        id: 'uk-oa-only',
+        countryId: 'uk',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              oa_code: { '2026': 'S00135307' },
+            },
+          },
+        },
+      }).setGroupVariableAtYear('households', 'your household', 'region', '2026', 'SCOTLAND');
+      expect(ukOaThenScotland.householdData.households?.['your household'].oa_code).toEqual({
+        '2026': 'S00135307',
+      });
+
+      const ukOaThenWales = Household.fromAppInput({
+        id: 'uk-oa-only-conflict',
+        countryId: 'uk',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              oa_code: { '2026': 'S00135307' },
+            },
+          },
+        },
+      }).setGroupVariableAtYear('households', 'your household', 'region', '2026', 'WALES');
+      expect(ukOaThenWales.householdData.households?.['your household'].oa_code).toBeUndefined();
     });
   });
 });

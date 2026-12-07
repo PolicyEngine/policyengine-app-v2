@@ -1,4 +1,10 @@
-import { isZipCompatibleWithCounty } from '@/data/usZip3Counties';
+import {
+  isUkOaCompatibleWithCountry,
+  isUkOaCompatibleWithRegion,
+  isZipCompatibleWithCounty,
+  isZipCompatibleWithState,
+  stateAbbrToFips,
+} from '@/data/geoCompatibility';
 import type { CountryId } from '@/libs/countries';
 import type { SPMSelection } from '@/types/spm';
 import { BaseModel } from './BaseModel';
@@ -2034,26 +2040,116 @@ export class Household extends BaseModel<HouseholdModelData> {
       ) {
         delete nextLastCompleteCounty[countySlotKey];
       }
-      const existingZipRaw = groupData.zip_code;
-      const existingZipAtYear = isYearValueMap(existingZipRaw)
-        ? existingZipRaw[normalizedYear]
-        : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
-          ? existingZipRaw
-          : undefined;
+      const readAtYear = (field: string): unknown => {
+        const raw = groupData[field];
+        return isYearValueMap(raw)
+          ? raw[normalizedYear]
+          : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+            ? raw
+            : undefined;
+      };
+      const existingZipAtYear = readAtYear('zip_code');
       const existingZipIncompatible =
         variableName === 'county_fips' &&
         nextCompleteCounty !== undefined &&
         typeof existingZipAtYear === 'string' &&
         !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty);
-      const shouldClear = !isCountyEdit
-        ? true
-        : (prevCompleteCounty !== undefined &&
-            nextCompleteCounty !== undefined &&
-            prevCompleteCounty !== nextCompleteCounty) ||
-          existingZipIncompatible;
-      if (dependents && shouldClear) {
-        for (const dependent of dependents) {
-          clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+
+      const isFirstStateAdd =
+        previousValue === undefined && US_STATE_ALIAS_VARIABLES.includes(variableName);
+      const isFirstUkParentAdd =
+        previousValue === undefined &&
+        (variableName === 'region' || variableName === 'country') &&
+        typeof value === 'string';
+      const isFirstCountyAdd =
+        variableName === 'county_fips' &&
+        prevCompleteCounty === undefined &&
+        nextCompleteCounty !== undefined;
+
+      if (dependents) {
+        if (isFirstStateAdd) {
+          const nextCanonicalState = normalizeUsStateValue(value);
+          const nextStateFips = nextCanonicalState
+            ? stateAbbrToFips(nextCanonicalState)
+            : undefined;
+          const fipsPrefixedFields = new Set([
+            'county_fips',
+            'block_geoid',
+            'tract_geoid',
+            'congressional_district_geoid',
+            'school_district',
+          ]);
+          for (const dependent of dependents) {
+            const depVal = readAtYear(dependent);
+            if (
+              dependent === 'zip_code' &&
+              typeof depVal === 'string' &&
+              nextStateFips &&
+              isZipCompatibleWithState(depVal, nextStateFips)
+            ) {
+              continue;
+            }
+            if (
+              fipsPrefixedFields.has(dependent) &&
+              typeof depVal === 'string' &&
+              nextStateFips &&
+              depVal.trim().startsWith(nextStateFips)
+            ) {
+              continue;
+            }
+            clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+          }
+        } else if (isFirstUkParentAdd) {
+          const existingOa = readAtYear('oa_code');
+          const oaCompatible =
+            typeof existingOa === 'string' &&
+            existingOa.trim().length > 0 &&
+            (variableName === 'region'
+              ? isUkOaCompatibleWithRegion(existingOa, value)
+              : isUkOaCompatibleWithCountry(existingOa, value));
+          if (!oaCompatible) {
+            for (const dependent of dependents) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            }
+          }
+        } else if (isFirstCountyAdd) {
+          for (const dependent of dependents) {
+            const depVal = readAtYear(dependent);
+            if (depVal === undefined) {
+              continue;
+            }
+            if (dependent === 'zip_code') {
+              if (
+                typeof depVal === 'string' &&
+                !isZipCompatibleWithCounty(depVal, nextCompleteCounty)
+              ) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
+              continue;
+            }
+            if (
+              (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
+              typeof depVal === 'string' &&
+              !depVal.trim().startsWith(nextCompleteCounty)
+            ) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              continue;
+            }
+            if (existingZipIncompatible) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            }
+          }
+        } else {
+          const shouldClear = !isCountyEdit
+            ? true
+            : prevCompleteCounty !== undefined &&
+              nextCompleteCounty !== undefined &&
+              prevCompleteCounty !== nextCompleteCounty;
+          if (shouldClear) {
+            for (const dependent of dependents) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            }
+          }
         }
       }
     }
