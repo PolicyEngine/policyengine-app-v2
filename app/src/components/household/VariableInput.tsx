@@ -17,6 +17,7 @@ import {
   Switch,
   Text,
 } from '@/components/ui';
+import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
 import { colors, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
 import { getInputFormattingProps } from '@/utils/householdValues';
@@ -187,11 +188,17 @@ export default function VariableInput({
   const commitTextInputValue = () => {
     setIsEditingTextValue(false);
 
-    if (textInputValue === textValue) {
+    const committedValue =
+      resolvedVariable.name === 'county_fips'
+        ? (normalizeValidUsCountyFips(textInputValue) ?? textInputValue)
+        : textInputValue;
+
+    if (committedValue === textValue) {
       return;
     }
 
-    handleChange(textInputValue);
+    setTextInputValue(committedValue);
+    handleChange(committedValue);
   };
 
   // Render based on valueType

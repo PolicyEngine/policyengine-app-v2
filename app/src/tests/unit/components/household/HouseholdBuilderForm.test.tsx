@@ -541,4 +541,56 @@ describe('rankVariablesBySearch', () => {
       [YEAR]: '10001',
     });
   });
+
+  test('blurring 4-digit county_fips 2013 in generic picker normalizes to 02013 and clears conflicting ZIP 10001', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        county_fips: {
+          name: 'county_fips',
+          label: 'County FIPS',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+        zip_code: {
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+      },
+    };
+    const nyHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'zip_code', YEAR, '10001')
+      .addEntityVariableIfMissingAtYear('households', 'your household', 'county_fips', YEAR, null);
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: nyHh,
+      basicNonPersonFields: ['county_fips'],
+      onChange,
+    });
+
+    const countyInput = screen.getByLabelText('County FIPS');
+    fireEvent.focus(countyInput);
+    fireEvent.change(countyInput, { target: { value: '2013' } });
+    fireEvent.blur(countyInput);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updated: Household = onChange.mock.calls[0][0];
+    expect(updated.householdData.households?.['your household'].county_fips).toEqual({
+      [YEAR]: '02013',
+    });
+    expect(updated.householdData.households?.['your household'].zip_code).toBeUndefined();
+  });
 });

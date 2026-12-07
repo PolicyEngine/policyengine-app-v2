@@ -1806,6 +1806,33 @@ describe('Household', () => {
       expect(
         idahoStraddlers.householdData.households?.['your household'].cbsa_code
       ).toBeUndefined();
+
+      // Round-21: ZIP 10708 + in_yonkers=false preserved on Westchester 36119;
+      // 4-digit ZIP string "2139" preserved for MA (25); committed 4-digit county "2013"
+      // under national SPM immediately clears conflicting ZIP 10001
+      const yonkersFalse = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10708')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(yonkersFalse.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10708',
+      });
+      expect(yonkersFalse.householdData.households?.['your household'].in_yonkers).toEqual({
+        '2026': false,
+      });
+
+      const cambridgeZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '2139')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 25);
+      expect(cambridgeZip.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '2139',
+      });
+
+      const national2013 = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'national' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '2013');
+      expect(national2013.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });

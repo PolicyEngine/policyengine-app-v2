@@ -57546,15 +57546,52 @@ function zipMatchesRanges(zipNum: number, encoded: string | undefined): boolean 
   return false;
 }
 
+const US_PARTIAL_COUNTY_FLAG_ZIP_RULES: Record<
+  string,
+  { onlyIn: ReadonlySet<number>; straddle: ReadonlySet<number> }
+> = {
+  in_yonkers: {
+    onlyIn: new Set([10470, 10703, 10704, 10705, 10710]),
+    straddle: new Set([10583, 10701, 10707, 10708]),
+  },
+  in_wilmington: {
+    onlyIn: new Set(),
+    straddle: new Set([19801, 19802, 19805, 19806, 19807]),
+  },
+};
+
+export function isUsPartialFlagCompatibleWithZip(
+  flagField: string,
+  flagValue: boolean,
+  zipCode: string | number
+): boolean {
+  const rule = US_PARTIAL_COUNTY_FLAG_ZIP_RULES[flagField];
+  const zipNum = parseFiveDigitZip(zipCode);
+  if (!rule || zipNum === undefined) {
+    return false;
+  }
+  if (flagValue) {
+    return rule.onlyIn.has(zipNum) || rule.straddle.has(zipNum);
+  }
+  return !rule.onlyIn.has(zipNum);
+}
+
 function parseFiveDigitZip(zipCode: string | number): number | undefined {
-  const trimmed =
-    typeof zipCode === 'number' && Number.isInteger(zipCode) && zipCode >= 0 && zipCode <= 99999
-      ? String(zipCode).padStart(5, '0')
-      : typeof zipCode === 'string'
-        ? zipCode.trim()
-        : '';
-  const five = /^\d{5}(?:-\d{4})?$/.test(trimmed) ? trimmed.slice(0, 5) : undefined;
-  return five !== undefined ? Number(five) : undefined;
+  if (typeof zipCode === 'number') {
+    return Number.isInteger(zipCode) && zipCode > 0 && zipCode <= 99999 ? zipCode : undefined;
+  }
+  if (typeof zipCode === 'string') {
+    const trimmed = zipCode.trim();
+    if (/^\d{5}-\d{4}$/.test(trimmed)) {
+      const n = Number(trimmed.slice(0, 5));
+      return n > 0 ? n : undefined;
+    }
+    if (/^\d{1,5}$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return n > 0 ? n : undefined;
+    }
+  }
+  return undefined;
 }
 
 export function stateAbbrToFips(stateAbbr: string): string | undefined {

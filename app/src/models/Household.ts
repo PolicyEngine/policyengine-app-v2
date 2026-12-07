@@ -11,6 +11,7 @@ import {
   isUsFlagCompatibleWithState,
   isUsGeoFlag,
   isUsPartialCountyFlag,
+  isUsPartialFlagCompatibleWithZip,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
   normalizeUnambiguous4DigitUsCountyFips,
@@ -2119,7 +2120,10 @@ export class Household extends BaseModel<HouseholdModelData> {
             : undefined;
       const nextCompleteCounty =
         variableName === 'county_fips'
-          ? normalizeCompleteCountyFips(value)
+          ? (normalizeCompleteCountyFips(value) ??
+            (this.spmValue?.geography_kind !== 'county'
+              ? normalizeValidUsCountyFips(value)
+              : undefined))
           : typeof value === 'string' && value.trim().length > 0
             ? value.trim()
             : undefined;
@@ -2364,6 +2368,22 @@ export class Household extends BaseModel<HouseholdModelData> {
                 .padStart(5, '0');
               if (zv === ztv) {
                 keepSet.add('zcta');
+              }
+            }
+            if (winner === 'zip_code' || winner === 'zcta') {
+              const winZip = readAtYear(winner);
+              if (typeof winZip === 'string' || typeof winZip === 'number') {
+                for (const dep of survivingSubCounty) {
+                  if (isUsPartialCountyFlag(dep)) {
+                    const flagVal = readAtYear(dep);
+                    if (
+                      typeof flagVal === 'boolean' &&
+                      isUsPartialFlagCompatibleWithZip(dep, flagVal, winZip)
+                    ) {
+                      keepSet.add(dep);
+                    }
+                  }
+                }
               }
             }
             for (const dep of survivingSubCounty) {
