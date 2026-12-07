@@ -2206,6 +2206,40 @@ describe('Household', () => {
           'ANTRIM_AND_NEWTOWNABBEY'
         );
       expect(antrimBelfast.householdData.households?.['your household'].brma).toBeUndefined();
+
+      // Round-35 (#11): Adding local_authority="CROYDON" to E14001527 + OUTER_SOUTH_LONDON
+      // preserves all three fields because their 3-way intersection is non-empty (E00005398)
+      const croydonTriple = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'constituency_code',
+          '2026',
+          'E14001527'
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'brma',
+          '2026',
+          'OUTER_SOUTH_LONDON'
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CROYDON'
+        );
+      expect(croydonTriple.householdData.households?.['your household'].constituency_code).toEqual({
+        '2026': 'E14001527',
+      });
+      expect(croydonTriple.householdData.households?.['your household'].brma).toEqual({
+        '2026': 'OUTER_SOUTH_LONDON',
+      });
+      expect(croydonTriple.householdData.households?.['your household'].local_authority).toEqual({
+        '2026': 'CROYDON',
+      });
     });
   });
 });

@@ -9,6 +9,7 @@ import {
   isSubCountyStrictlyInsideCounty,
   isUkFieldCompatibleWithParent,
   isUkFieldStrictlyInsideParent,
+  isUkLaConstituencyBrmaJointlyCompatible,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsFlagCompatibleWithCounty,
@@ -2505,9 +2506,11 @@ export class Household extends BaseModel<HouseholdModelData> {
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
           // When 2+ sub-fields straddle the newly added parent (none strictly
-          // contained inside it, e.g. Ashford constituency + Canterbury BRMA when
-          // adding Ashford LA), pairwise compatibility does not guarantee a
-          // non-empty 3-way intersection; keep only the highest-specificity one.
+          // contained inside it), pairwise compatibility does not always guarantee
+          // a non-empty 3-way intersection (62 LA + constituency + BRMA triples
+          // across the UK are pairwise compatible yet jointly disjoint, e.g.
+          // Ashford + E14001069 + Canterbury; valid triples like Croydon +
+          // E14001527 + OUTER_SOUTH_LONDON must be preserved).
           if (survivingUk.length > 1) {
             const hasStrictlyContainedUk = survivingUk.some((dep) => {
               const dv = readAtYear(dep);
@@ -2516,7 +2519,28 @@ export class Household extends BaseModel<HouseholdModelData> {
                 isUkFieldStrictlyInsideParent(dep, dv, ukParent, value)
               );
             });
-            if (!hasStrictlyContainedUk) {
+            const isLaParent =
+              ukParent === 'local_authority' ||
+              ukParent === 'local_authority_code' ||
+              ukParent === 'la_code_oa';
+            let jointlyCompatibleUk = !isLaParent;
+            if (!hasStrictlyContainedUk && isLaParent) {
+              const conField = survivingUk.find(
+                (d) => d === 'constituency_code' || d === 'constituency_code_oa'
+              );
+              const hasBrma = survivingUk.includes('brma');
+              if (conField && hasBrma) {
+                jointlyCompatibleUk = isUkLaConstituencyBrmaJointlyCompatible(
+                  ukParent,
+                  value,
+                  readAtYear(conField),
+                  readAtYear('brma')
+                );
+              } else {
+                jointlyCompatibleUk = true;
+              }
+            }
+            if (!hasStrictlyContainedUk && !jointlyCompatibleUk) {
               const ranked = [...survivingUk].sort((a, b) => {
                 const ia = UK_SUB_SPECIFICITY.indexOf(a);
                 const ib = UK_SUB_SPECIFICITY.indexOf(b);

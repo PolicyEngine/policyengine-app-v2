@@ -59086,6 +59086,115 @@ function ukCodeStrictlyInsideLa(
     : match.length === 1 && match[0] === targetLa;
 }
 
+const UK_DISJOINT_LA_CONSTITUENCY_BRMA: ReadonlySet<string> = new Set([
+  '103|E14001516|STEVENAGE_NORTH_HERTS',
+  '109|E14001569|IPSWICH',
+  '10|E14001471|NORTH_NOTTINGHAM',
+  '11|E14001069|CANTERBURY',
+  '127|S14000101|RENFREWSHIRE_AND_INVERCLYDE',
+  '133|E14001532|BLACKWATER_VALLEY',
+  '135|E14001306|CENTRAL_LONDON',
+  '135|E14001306|INNER_NORTH_LONDON',
+  '137|E14001160|CENTRAL_LONDON',
+  '139|E14001553|INNER_NORTH_LONDON',
+  '14|E14001293|INNER_NORTH_LONDON',
+  '162|E14001306|INNER_EAST_LONDON',
+  '165|E14001586|OUTER_SOUTH_LONDON',
+  '177|N05000004|BELFAST',
+  '183|E14001251|SOUTHERN_GREATER_MANCHESTER',
+  '192|E14001291|EXETER',
+  '193|E14001146|CENTRAL_NORFOLK_NORWICH',
+  '194|E14001212|BRIGHTON_AND_HOVE',
+  '195|N05000018|SOUTH_WEST_NI',
+  '202|E14001375|NORTH_NOTTINGHAM',
+  '202|E14001375|NOTTINGHAM',
+  '209|E14001183|TYNESIDE',
+  '214|E14001393|SOUTH_EAST_HERTS',
+  '216|S14000099|SOUTH_LANARKSHIRE',
+  '219|E14001490|NORTHAMPTON',
+  '21|N05000013|SOUTH_EAST_NI',
+  '241|E14001167|OUTER_EAST_LONDON',
+  '259|E14001111|BOLTON_AND_BURY',
+  '259|E14001145|BOLTON_AND_BURY',
+  '269|E14001572|BATH',
+  '276|E14001394|BATH',
+  '279|E14001487|LINCOLNSHIRE_FENS',
+  '287|E14001513|STAFFORDSHIRE_NORTH',
+  '294|E14001309|SOLIHULL',
+  '304|E14001251|CENTRAL_GREATER_MANCHESTER',
+  '327|E14001334|OUTER_NORTH_EAST_LONDON',
+  '332|E14001249|BLACKWATER_VALLEY',
+  '333|E14001088|HIGH_WEALD',
+  '333|E14001330|CRAWLEY_REIGATE',
+  '334|E14001284|OUTER_NORTH_LONDON',
+  '335|E14001310|INNER_NORTH_LONDON',
+  '344|E14001090|CHERWELL_VALLEY',
+  '348|E14001263|PORTSMOUTH',
+  '357|E14001579|WORCESTER_NORTH',
+  '371|E14001544|YORK',
+  '372|E14001582|LEEDS',
+  '376|E14001572|BATH',
+  '385|E14001192|NORTHAMPTON',
+  '387|E14001490|NORTHAMPTON',
+  '3|E14001195|DERBY',
+  '42|E14001223|INNER_SOUTH_EAST_LONDON',
+  '58|N05000005|LOUGH_NEAGH_UPPER',
+  '58|N05000012|LOUGH_NEAGH_UPPER',
+  '59|E14001289|LUTON',
+  '64|E14001072|OXFORD',
+  '65|E14001539|SOUTH_CHESHIRE',
+  '66|E14001164|SOUTH_CHESHIRE',
+  '66|E14001222|WIRRAL',
+  '76|E14001386|GLOUCESTER',
+  '8|N05000007|LOUGH_NEAGH_LOWER',
+  '8|N05000015|SOUTH_NI',
+  '9|E14001166|CHICHESTER',
+]);
+
+function canonicalUkNamedKey(value: string, table: Record<string, unknown>): string | undefined {
+  const rawUpper = value.trim().toUpperCase();
+  if (rawUpper in table) {
+    return rawUpper;
+  }
+  const key = normalizeGeoToken(value);
+  if (key in table) {
+    return key;
+  }
+  if (value.includes('&')) {
+    const noAmp = normalizeGeoToken(value.replace(/&/g, ' '));
+    if (noAmp in table) {
+      return noAmp;
+    }
+    const withAnd = normalizeGeoToken(value.replace(/&/g, ' AND '));
+    if (withAnd in table) {
+      return withAnd;
+    }
+  }
+  return undefined;
+}
+
+export function isUkLaConstituencyBrmaJointlyCompatible(
+  parentField: 'local_authority' | 'local_authority_code' | 'la_code_oa',
+  parentValue: unknown,
+  constituencyValue: unknown,
+  brmaValue: unknown
+): boolean {
+  const parentStr = decodeUkEnumValue(parentField, parentValue);
+  const conStr = decodeUkEnumValue('constituency_code', constituencyValue);
+  const brmaStr = decodeUkEnumValue('brma', brmaValue);
+  if (parentStr === undefined || conStr === undefined || brmaStr === undefined) {
+    return false;
+  }
+  const targetLa = ukParentToLaIdx(parentField, parentStr);
+  const brmaKey = canonicalUkNamedKey(brmaStr, UK_BRMA_TO_LA_IDXS);
+  if (targetLa === undefined || brmaKey === undefined) {
+    return false;
+  }
+  return !UK_DISJOINT_LA_CONSTITUENCY_BRMA.has(
+    `${targetLa}|${conStr.trim().toUpperCase()}|${brmaKey}`
+  );
+}
+
 export function isUkFieldStrictlyInsideParent(
   dependentField: string,
   dependentValue: unknown,
