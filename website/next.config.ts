@@ -146,6 +146,14 @@ const nextConfig: NextConfig = {
         destination: "/uk/autumn-budget-2026/:path*",
         permanent: false,
       },
+      // Research cards link to /<country>/<slug>, and app slugs can't
+      // contain "/", so the Scottish Budget 2027-28 card's address
+      // forwards to the dashboard's zone at /uk/budgets/scottish-2027-28.
+      {
+        source: "/uk/scottish-budget-2027-28",
+        destination: "/uk/budgets/scottish-2027-28",
+        permanent: false,
+      },
       // Vanity redirects to the standalone PolicyBench site (external).
       // policybench.org is country-agnostic, so both the bare and
       // country-prefixed paths land on its root.
