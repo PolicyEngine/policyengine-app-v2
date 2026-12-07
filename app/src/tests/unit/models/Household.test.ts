@@ -1096,5 +1096,28 @@ describe('Household', () => {
       });
       expect(edited2026.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
+
+    it('preserves existing ZIP when typing county_fips from scratch keystroke-by-keystroke', () => {
+      let hh = Household.starter('us', '2026').setEntityVariableAtYear(
+        'households',
+        'your household',
+        'zip_code',
+        '2026',
+        '10601'
+      );
+      for (const prefix of ['3', '36', '361', '3611', '36119']) {
+        hh = hh.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          '2026',
+          prefix
+        );
+      }
+      expect(hh.householdData.households?.['your household'].zip_code).toEqual({ '2026': '10601' });
+      expect(hh.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36119',
+      });
+    });
   });
 });

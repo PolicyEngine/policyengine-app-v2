@@ -1727,7 +1727,15 @@ export class Household extends BaseModel<HouseholdModelData> {
 
     if (entityKey === 'households' && previousValue !== value) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
-      if (dependents) {
+      const isCountyEdit =
+        variableName === 'county_fips' ||
+        variableName === 'county' ||
+        variableName === 'county_str';
+      const hadCompleteCounty =
+        variableName === 'county_fips'
+          ? typeof previousValue === 'string' && /^\d{5}$/.test(previousValue.trim())
+          : typeof previousValue === 'string' && previousValue.trim().length > 0;
+      if (dependents && (!isCountyEdit || hadCompleteCounty)) {
         for (const dependent of dependents) {
           clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
         }
