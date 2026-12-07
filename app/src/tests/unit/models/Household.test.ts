@@ -1680,6 +1680,61 @@ describe('Household', () => {
       expect(usPlaceManhattan.householdData.households?.['your household'].place_fips).toEqual({
         '2026': '3651000',
       });
+
+      // Round-18: 5-digit place_fips="51000" preserved for NY; Yorkshire display label rewrite
+      // preserves Sheffield OA/BRMA; first-county add clears incompatible school_district & keeps compatible
+      const usPlace5Ny = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '51000')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(usPlace5Ny.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '51000',
+      });
+
+      const sheffield = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'region',
+          '2026',
+          'Yorkshire and the Humber'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00038827')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'SHEFFIELD')
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'YORKSHIRE');
+      expect(sheffield.householdData.households?.['your household'].oa_code).toEqual({
+        '2026': 'E00038827',
+      });
+      expect(sheffield.householdData.households?.['your household'].brma).toEqual({
+        '2026': 'SHEFFIELD',
+      });
+
+      const incompatSchool = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '5307710'
+        )
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(
+        incompatSchool.householdData.households?.['your household'].school_district
+      ).toBeUndefined();
+
+      const compatSchool = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0622710'
+        )
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(compatSchool.householdData.households?.['your household'].school_district).toEqual({
+        '2026': '0622710',
+      });
     });
   });
 });

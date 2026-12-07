@@ -235,13 +235,14 @@ export function addVariable(
     instanceNames.push(ensured.groupKey);
   }
 
+  const initialValue = resolveInitialVariableValue(variableName, variableInfo);
   for (const instanceName of instanceNames) {
     nextHousehold = nextHousehold.addEntityVariableIfMissingAtYear(
       entityType,
       instanceName,
       variableName,
       year,
-      variableInfo.defaultValue
+      initialValue
     );
   }
 
@@ -291,8 +292,25 @@ export function addVariableToEntity(
     resolvedEntityName,
     variableName,
     year,
-    variableInfo.defaultValue
+    resolveInitialVariableValue(variableName, variableInfo)
   );
+}
+
+/**
+ * Avoid writing catalog defaults (like state_fips=6 or local_authority=MAIDSTONE)
+ * when adding a geography picker field, since doing so would clear existing
+ * compatible geography (e.g. zip_code or oa_code/brma) before the user picks a value.
+ */
+function resolveInitialVariableValue(variableName: string, variableInfo: VariableInfo): any {
+  const isGeoInput =
+    GEOGRAPHY_PICKER_INPUT_VARIABLES.has(variableName) ||
+    variableName === 'state_name' ||
+    variableName === 'block_geoid' ||
+    variableName === 'oa_code';
+  if (isGeoInput && variableInfo.valueType !== 'bool') {
+    return null;
+  }
+  return variableInfo.defaultValue;
 }
 
 /**

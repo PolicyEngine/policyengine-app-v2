@@ -5,6 +5,7 @@ import {
   isPlaceCompatibleWithCounty,
   isPlaceCompatibleWithState,
   isUkFieldCompatibleWithParent,
+  isUsDistrictCompatibleWithCounty,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
   isUsGeoFlag,
@@ -2106,7 +2107,9 @@ export class Household extends BaseModel<HouseholdModelData> {
         'la_code_oa',
       ]);
       const isFirstStateAdd =
-        isBlankGeoParent(previousValue) && US_STATE_ALIAS_VARIABLES.includes(variableName);
+        isBlankGeoParent(previousValue) &&
+        US_STATE_ALIAS_VARIABLES.includes(variableName) &&
+        !isBlankGeoParent(value);
       const isFirstUkParentAdd =
         isBlankGeoParent(previousValue) &&
         UK_COMPATIBLE_PARENT_FIELDS.has(variableName) &&
@@ -2217,12 +2220,13 @@ export class Household extends BaseModel<HouseholdModelData> {
               }
               continue;
             }
-            if (
-              (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
-              typeof depVal === 'string' &&
-              !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
-            ) {
-              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
+              if (
+                typeof depVal === 'string' &&
+                !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
+              ) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
               continue;
             }
             if (dependent === 'place_fips') {
@@ -2240,12 +2244,26 @@ export class Household extends BaseModel<HouseholdModelData> {
               }
               continue;
             }
-            if (existingZipIncompatible) {
-              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            if (
+              (typeof depVal === 'string' || typeof depVal === 'number') &&
+              isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty)
+            ) {
+              if (existingZipIncompatible) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
+              continue;
             }
+            clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
-        } else if (isBlankGeoParent(value) && UK_COMPATIBLE_PARENT_FIELDS.has(variableName)) {
-          // Setting UK parent geography to UNKNOWN/blank preserves finer geography.
+        } else if (
+          isBlankGeoParent(value) &&
+          (UK_COMPATIBLE_PARENT_FIELDS.has(variableName) ||
+            US_STATE_ALIAS_VARIABLES.includes(variableName) ||
+            variableName === 'county_fips' ||
+            variableName === 'county' ||
+            variableName === 'county_str')
+        ) {
+          // Setting/initializing a parent geography field to null/UNKNOWN/blank preserves finer geography.
         } else {
           const shouldClear = !isCountyEdit
             ? true
