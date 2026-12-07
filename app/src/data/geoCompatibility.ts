@@ -57767,9 +57767,11 @@ export function isPlaceCompatibleWithCounty(
     if (raw.slice(0, 2) !== cf.slice(0, 2)) {
       return false;
     }
-    placeNum = Number(raw.slice(2));
-  } else if (/^\d{5}$/.test(raw)) {
-    placeNum = Number(raw);
+    const pNum = Number(raw.slice(2));
+    placeNum = pNum > 0 ? pNum : undefined;
+  } else if (/^\d{1,5}$/.test(raw)) {
+    const pNum = Number(raw);
+    placeNum = pNum > 0 ? pNum : undefined;
   }
   if (placeNum === undefined) {
     return false;
@@ -57793,13 +57795,16 @@ export function isPlaceCompatibleWithState(
         ? placeFips.trim()
         : '';
   if (/^\d{7}$/.test(raw)) {
+    const pNum = Number(raw.slice(2));
     return (
       raw.slice(0, 2) === fips &&
-      zipMatchesRanges(Number(raw.slice(2)), US_STATE_FIPS_TO_PLACE_RANGES[fips])
+      pNum > 0 &&
+      zipMatchesRanges(pNum, US_STATE_FIPS_TO_PLACE_RANGES[fips])
     );
   }
-  if (/^\d{5}$/.test(raw)) {
-    return zipMatchesRanges(Number(raw), US_STATE_FIPS_TO_PLACE_RANGES[fips]);
+  if (/^\d{1,5}$/.test(raw)) {
+    const pNum = Number(raw);
+    return pNum > 0 && zipMatchesRanges(pNum, US_STATE_FIPS_TO_PLACE_RANGES[fips]);
   }
   return false;
 }
@@ -61376,6 +61381,18 @@ export function namedCountyToFips(countyName: unknown): string | undefined {
   return US_NAMED_COUNTY_TO_FIPS[norm];
 }
 
+function isCtCrossVintageCountyPair(cfA: string, cfB: string): boolean {
+  // Connecticut has both legacy counties (09001..09015) and 2022 planning
+  // regions (09110..09190) in the compatibility tables. They partition CT
+  // under two vintages, so overlapping a planning region does not mean a
+  // legacy-county sub-unit crosses into another legacy county (or vice versa).
+  const aLegacy = /^090\d\d$/.test(cfA);
+  const bLegacy = /^090\d\d$/.test(cfB);
+  const aPlanning = /^091\d0$/.test(cfA);
+  const bPlanning = /^091\d0$/.test(cfB);
+  return (aLegacy && bPlanning) || (aPlanning && bLegacy);
+}
+
 /**
  * Returns true if every populated US block matching (field, value) lies inside
  * ``countyFips`` (i.e. adding ``countyFips`` cannot shrink an existing valid block set).
@@ -61403,7 +61420,11 @@ export function isSubCountyStrictlyInsideCounty(
       return false;
     }
     for (const otherCf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
-      if (otherCf !== cf && isZipCompatibleWithCounty(value, otherCf)) {
+      if (
+        otherCf !== cf &&
+        !isCtCrossVintageCountyPair(cf, otherCf) &&
+        isZipCompatibleWithCounty(value, otherCf)
+      ) {
         return false;
       }
     }
@@ -61415,7 +61436,12 @@ export function isSubCountyStrictlyInsideCounty(
     }
     const st = cf.slice(0, 2);
     for (const otherCf of Object.keys(US_COUNTY_TO_PLACE_RANGES)) {
-      if (otherCf !== cf && otherCf.startsWith(st) && isPlaceCompatibleWithCounty(value, otherCf)) {
+      if (
+        otherCf !== cf &&
+        otherCf.startsWith(st) &&
+        !isCtCrossVintageCountyPair(cf, otherCf) &&
+        isPlaceCompatibleWithCounty(value, otherCf)
+      ) {
         return false;
       }
     }
@@ -61436,6 +61462,7 @@ export function isSubCountyStrictlyInsideCounty(
       if (
         otherCf !== cf &&
         otherCf.startsWith(st) &&
+        !isCtCrossVintageCountyPair(cf, otherCf) &&
         isUsDistrictCompatibleWithCounty(field, value, otherCf)
       ) {
         return false;
@@ -61448,7 +61475,51 @@ export function isSubCountyStrictlyInsideCounty(
       return false;
     }
     for (const otherCf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
-      if (otherCf !== cf && isUsDistrictCompatibleWithCounty(field, value, otherCf)) {
+      if (
+        otherCf !== cf &&
+        !isCtCrossVintageCountyPair(cf, otherCf) &&
+        isUsDistrictCompatibleWithCounty(field, value, otherCf)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if every populated US block matching (field, value) lies inside
+ * a single state ``stateAbbrOrFips`` (i.e. adding that state cannot shrink the
+ * existing valid block set).
+ */
+export function isFieldStrictlyInsideState(
+  field: string,
+  value: string | number,
+  stateAbbrOrFips: string
+): boolean {
+  const rawState = stateAbbrOrFips.trim().toUpperCase();
+  const fips = /^\d{2}$/.test(rawState) ? rawState : STATE_ABBR_TO_FIPS[rawState];
+  if (!fips) {
+    return false;
+  }
+  if (field === 'zip_code' || field === 'zcta') {
+    if (!isZipCompatibleWithState(value, fips)) {
+      return false;
+    }
+    for (const otherFips of Object.keys(US_STATE_FIPS_TO_ZIP_RANGES)) {
+      if (otherFips !== fips && isZipCompatibleWithState(value, otherFips)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (field === 'cbsa_code' || field === 'three_digit_zip_code') {
+    if (!isUsDistrictCompatibleWithState(field, value, fips)) {
+      return false;
+    }
+    for (const otherFips of Object.keys(US_STATE_FIPS_TO_ZIP_RANGES)) {
+      if (otherFips !== fips && isUsDistrictCompatibleWithState(field, value, otherFips)) {
         return false;
       }
     }

@@ -1,6 +1,7 @@
 import {
   isBlockOrTractCompatibleWithCounty,
   isEquivalentUkParentValue,
+  isFieldStrictlyInsideState,
   isNamedCountyCompatibleWithState,
   isPlaceCompatibleWithCounty,
   isPlaceCompatibleWithState,
@@ -2253,7 +2254,15 @@ export class Household extends BaseModel<HouseholdModelData> {
             if (!keep) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             } else if (CROSS_STATE_STRADDLERS.has(dependent)) {
-              survivingStraddlers.push(dependent);
+              if (
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                nextStateFips &&
+                isFieldStrictlyInsideState(dependent, depVal, nextStateFips)
+              ) {
+                hasSingleStateDependent = true;
+              } else {
+                survivingStraddlers.push(dependent);
+              }
             } else if (!isUsGeoFlag(dependent) || depVal === true) {
               hasSingleStateDependent = true;
             }

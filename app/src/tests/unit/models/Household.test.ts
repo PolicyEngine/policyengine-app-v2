@@ -1863,6 +1863,40 @@ describe('Household', () => {
       expect(mountVernon10708.householdData.households?.['your household'].place_fips).toEqual({
         '2026': '49121',
       });
+
+      // Round-23:
+      // 1. CT legacy county 09005 ignores overlapping planning region 09160 so ZIP 06794 + place 52770 both survive
+      const ctLegacyCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '06794')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '52770')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09005');
+      expect(ctLegacyCounty.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '06794',
+      });
+      expect(ctLegacyCounty.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '52770',
+      });
+
+      // 2. Redundant state_name="AL" with strictly-in-state ZIP 36027 preserves CBSA 17980
+      const alabamaCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '36027')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '17980')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'AL');
+      expect(alabamaCbsa.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '36027',
+      });
+      expect(alabamaCbsa.householdData.households?.['your household'].cbsa_code).toEqual({
+        '2026': '17980',
+      });
+
+      // 3. Unpadded place_fips "2690" survives CT county_fips 09005 just like "02690"
+      const ctUnpaddedPlace = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'CT')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '2690')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09005');
+      expect(ctUnpaddedPlace.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '2690',
+      });
     });
   });
 });
