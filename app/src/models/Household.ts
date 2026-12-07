@@ -2166,7 +2166,7 @@ export class Household extends BaseModel<HouseholdModelData> {
         (((typeof existingZipAtYear === 'string' || typeof existingZipAtYear === 'number') &&
           !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty)) ||
           ((typeof existingZctaAtYear === 'string' || typeof existingZctaAtYear === 'number') &&
-            !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty)));
+            !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty, false)));
 
       const UK_COMPATIBLE_PARENT_FIELDS = new Set([
         'region',
@@ -2220,7 +2220,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               (typeof depVal === 'string' || typeof depVal === 'number') &&
               nextStateFips
             ) {
-              keep = isZipCompatibleWithState(depVal, nextStateFips);
+              keep = isZipCompatibleWithState(depVal, nextStateFips, dependent === 'zip_code');
             } else if (dependent === 'county_fips' && nextStateFips) {
               const normCf =
                 normalizeCompleteCountyFips(depVal) ?? normalizeValidUsCountyFips(depVal);
@@ -2353,7 +2353,7 @@ export class Household extends BaseModel<HouseholdModelData> {
             if (dependent === 'zip_code' || dependent === 'zcta') {
               keep =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
-                isZipCompatibleWithCounty(depVal, nextCompleteCounty);
+                isZipCompatibleWithCounty(depVal, nextCompleteCounty, dependent === 'zip_code');
             } else if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
               keep =
                 typeof depVal === 'string' &&

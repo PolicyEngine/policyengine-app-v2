@@ -57598,18 +57598,47 @@ export function stateAbbrToFips(stateAbbr: string): string | undefined {
   return STATE_ABBR_TO_FIPS[stateAbbr.trim().toUpperCase()];
 }
 
-export function isZipCompatibleWithCounty(zipCode: string | number, countyFips: string): boolean {
+const MAX_USPS_ZIP_INT = 99950;
+const KNOWN_2020_ZCTA_CACHE = new Map<number, boolean>();
+
+function isKnown2020Zcta(zipNum: number): boolean {
+  const cached = KNOWN_2020_ZCTA_CACHE.get(zipNum);
+  if (cached !== undefined) {
+    return cached;
+  }
+  for (const ranges of Object.values(US_STATE_FIPS_TO_ZIP_RANGES)) {
+    if (zipMatchesRanges(zipNum, ranges)) {
+      KNOWN_2020_ZCTA_CACHE.set(zipNum, true);
+      return true;
+    }
+  }
+  KNOWN_2020_ZCTA_CACHE.set(zipNum, false);
+  return false;
+}
+
+export function isZipCompatibleWithCounty(
+  zipCode: string | number,
+  countyFips: string,
+  allowScfFallback = true
+): boolean {
   const zipNum = parseFiveDigitZip(zipCode);
   const cf = countyFips.trim();
   if (zipNum === undefined || !/^\d{5}$/.test(cf)) {
     return false;
   }
-  return zipMatchesRanges(zipNum, US_COUNTY_TO_ZIP_RANGES[cf]);
+  if (zipMatchesRanges(zipNum, US_COUNTY_TO_ZIP_RANGES[cf])) {
+    return true;
+  }
+  if (allowScfFallback && zipNum <= MAX_USPS_ZIP_INT && !isKnown2020Zcta(zipNum)) {
+    return zipMatchesRanges(Math.floor(zipNum / 100), US_COUNTY_TO_ZIP3_RANGES[cf]);
+  }
+  return false;
 }
 
 export function isZipCompatibleWithState(
   zipCode: string | number,
-  stateAbbrOrFips: string
+  stateAbbrOrFips: string,
+  allowScfFallback = true
 ): boolean {
   const zipNum = parseFiveDigitZip(zipCode);
   if (zipNum === undefined) {
@@ -57620,7 +57649,13 @@ export function isZipCompatibleWithState(
   if (!fips) {
     return false;
   }
-  return zipMatchesRanges(zipNum, US_STATE_FIPS_TO_ZIP_RANGES[fips]);
+  if (zipMatchesRanges(zipNum, US_STATE_FIPS_TO_ZIP_RANGES[fips])) {
+    return true;
+  }
+  if (allowScfFallback && zipNum <= MAX_USPS_ZIP_INT && !isKnown2020Zcta(zipNum)) {
+    return isUsDistrictCompatibleWithState('three_digit_zip_code', Math.floor(zipNum / 100), fips);
+  }
+  return false;
 }
 
 export function isBlockOrTractCompatibleWithCounty(geoid: string, countyFips: string): boolean {
@@ -57852,7 +57887,7 @@ export function isUsDistrictCompatibleWithCounty(
     );
   }
   if (field === 'cbsa_code') {
-    if (!/^\d{5}$/.test(raw)) {
+    if (!/^\d{1,5}$/.test(raw) || Number(raw) <= 0) {
       return false;
     }
     return zipMatchesRanges(Number(raw), US_COUNTY_TO_CBSA_RANGES[cf]);
@@ -57860,13 +57895,16 @@ export function isUsDistrictCompatibleWithCounty(
   if (field === 'puma') {
     if (/^\d{6,7}$/.test(raw)) {
       const padded = raw.padStart(7, '0');
+      const pNum = Number(padded.slice(2));
       return (
         padded.slice(0, 2) === stateFips &&
-        zipMatchesRanges(Number(padded.slice(2)), US_COUNTY_TO_PUMA_RANGES[cf])
+        pNum > 0 &&
+        zipMatchesRanges(pNum, US_COUNTY_TO_PUMA_RANGES[cf])
       );
     }
-    if (/^\d{5}$/.test(raw)) {
-      return zipMatchesRanges(Number(raw), US_COUNTY_TO_PUMA_RANGES[cf]);
+    if (/^\d{1,5}$/.test(raw)) {
+      const pNum = Number(raw);
+      return pNum > 0 && zipMatchesRanges(pNum, US_COUNTY_TO_PUMA_RANGES[cf]);
     }
     return false;
   }
@@ -61416,14 +61454,15 @@ export function isSubCountyStrictlyInsideCounty(
     return false;
   }
   if (field === 'zip_code' || field === 'zcta') {
-    if (!isZipCompatibleWithCounty(value, cf)) {
+    const allowScf = field === 'zip_code';
+    if (!isZipCompatibleWithCounty(value, cf, allowScf)) {
       return false;
     }
     for (const otherCf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
       if (
         otherCf !== cf &&
         !isCtCrossVintageCountyPair(cf, otherCf) &&
-        isZipCompatibleWithCounty(value, otherCf)
+        isZipCompatibleWithCounty(value, otherCf, allowScf)
       ) {
         return false;
       }
@@ -61504,11 +61543,12 @@ export function isFieldStrictlyInsideState(
     return false;
   }
   if (field === 'zip_code' || field === 'zcta') {
-    if (!isZipCompatibleWithState(value, fips)) {
+    const allowScf = field === 'zip_code';
+    if (!isZipCompatibleWithState(value, fips, allowScf)) {
       return false;
     }
     for (const otherFips of Object.keys(US_STATE_FIPS_TO_ZIP_RANGES)) {
-      if (otherFips !== fips && isZipCompatibleWithState(value, otherFips)) {
+      if (otherFips !== fips && isZipCompatibleWithState(value, otherFips, allowScf)) {
         return false;
       }
     }

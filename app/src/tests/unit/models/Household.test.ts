@@ -1897,6 +1897,24 @@ describe('Household', () => {
       expect(ctUnpaddedPlace.householdData.households?.['your household'].place_fips).toEqual({
         '2026': '2690',
       });
+
+      // Round-24:
+      // 1. Unpadded PUMA "4103" survives adding state_name="NY"
+      const nyUnpaddedPuma = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '4103')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(nyUnpaddedPuma.householdData.households?.['your household'].puma).toEqual({
+        '2026': '4103',
+      });
+
+      // 2. Post-2020 USPS ZIP 97129 (Hillsboro, OR) survives OR state + 41067 county
+      const hillsboroZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '97129')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'OR')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '41067');
+      expect(hillsboroZip.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '97129',
+      });
     });
   });
 });
