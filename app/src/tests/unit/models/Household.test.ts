@@ -1938,6 +1938,32 @@ describe('Household', () => {
         '2026': '66012',
       });
       expect(typed20209.toV1CreationPayload()).toEqual(pasted20209.toV1CreationPayload());
+
+      // Round-26:
+      // 1. Removing county_fips clears cached lastCompleteCounty so a subsequent
+      //    ZIP + compatible county edit preserves the ZIP (no stale LA county memory)
+      const removedThenReadded = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037')
+        .removeEntityVariable('households', 'your household', 'county_fips')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10601')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(removedThenReadded.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10601',
+      });
+
+      // 2. UK BRMA display name with '&' ("Bradford & South Dales") survives adding region="YORKSHIRE"
+      const ukBrmaAmp = Household.starter('uk', '2025')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'brma',
+          '2025',
+          'Bradford & South Dales'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'region', '2025', 'YORKSHIRE');
+      expect(ukBrmaAmp.householdData.households?.['your household'].brma).toEqual({
+        '2025': 'Bradford & South Dales',
+      });
     });
   });
 });

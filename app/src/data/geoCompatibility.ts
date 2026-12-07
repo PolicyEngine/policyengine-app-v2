@@ -57436,9 +57436,36 @@ const US_GEO_FLAG_SPECS: Record<string, UsFlagSpec> = {
 
 function normalizeGeoToken(value: string): string {
   return value
+    .replace(/['\u2019]/g, '')
     .trim()
     .toUpperCase()
-    .replace(/[\s-]+/g, '_');
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function lookupUkNamedRegionIdxs(
+  value: string,
+  table: Record<string, readonly number[]>
+): readonly number[] | undefined {
+  const rawUpper = value.trim().toUpperCase();
+  if (rawUpper in table) {
+    return table[rawUpper];
+  }
+  const key = normalizeGeoToken(value);
+  if (key in table) {
+    return table[key];
+  }
+  if (value.includes('&')) {
+    const noAmp = normalizeGeoToken(value.replace(/&/g, ' '));
+    if (noAmp in table) {
+      return table[noAmp];
+    }
+    const withAnd = normalizeGeoToken(value.replace(/&/g, ' AND '));
+    if (withAnd in table) {
+      return table[withAnd];
+    }
+  }
+  return undefined;
 }
 
 export function isUsGeoFlag(field: string): boolean {
@@ -57754,13 +57781,13 @@ function ukFieldRegionIdxs(field: string, value: string): readonly number[] | un
     return lookupEngRangeIdxs(raw, 'E14', UK_E14_REGION_RANGES);
   }
   if (field === 'local_authority') {
-    return UK_LA_TO_REGION_IDXS[norm];
+    return lookupUkNamedRegionIdxs(value, UK_LA_TO_REGION_IDXS);
   }
   if (field === 'local_authority_code' || field === 'la_code_oa') {
     return UK_LA_CODE_TO_REGION_IDXS[raw];
   }
   if (field === 'brma') {
-    return UK_BRMA_TO_REGION_IDXS[norm];
+    return lookupUkNamedRegionIdxs(value, UK_BRMA_TO_REGION_IDXS);
   }
   if (field === 'region_code' || field === 'region_code_oa') {
     const idx = UK_REGION_CODE_TO_IDX[raw];

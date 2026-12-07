@@ -2533,6 +2533,24 @@ export class Household extends BaseModel<HouseholdModelData> {
     const groups = getGroupCollectionFromData(nextData, entityGroupKey);
     removeVariableFromEntityData(groups?.[entityKey], variableName);
 
+    if (
+      entityGroupKey === 'households' &&
+      (variableName === 'county_fips' ||
+        variableName === 'state_name' ||
+        variableName === 'state_code' ||
+        variableName === 'state_code_str' ||
+        variableName === 'state_fips')
+    ) {
+      const nextLastCompleteCounty: Record<string, string> = { ...this.lastCompleteCountyValue };
+      const prefix = `${entityKey}:`;
+      for (const key of Object.keys(nextLastCompleteCounty)) {
+        if (key.startsWith(prefix)) {
+          delete nextLastCompleteCounty[key];
+        }
+      }
+      return this.withHouseholdData(nextData, nextLastCompleteCounty);
+    }
+
     return this.withHouseholdData(nextData);
   }
 
