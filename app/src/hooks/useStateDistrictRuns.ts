@@ -708,7 +708,7 @@ async function pollStateRun(
  * Each state's districts as one list, kept the same list until a state's
  * districts change, so the map is not drawn again on every poll.
  */
-function useMergedDistricts(stateDistricts: Array<District[] | null>): District[] {
+export function useMergedDistricts(stateDistricts: Array<District[] | null>): District[] {
   const merged = useRef<{ inputs: Array<District[] | null>; districts: District[] } | null>(null);
   const previous = merged.current;
   if (
