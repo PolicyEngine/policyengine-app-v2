@@ -131,6 +131,8 @@ export interface FakeV2StateApiOptions {
   create?: (state: string, attempt: number) => StateAnswer | typeof REFUSED;
   /** A state's answer to the nth read of its run (from 0); the create's answer when not given. */
   read?: (state: string, readIndex: number) => StateAnswer;
+  /** How long each answer takes, in ms; 1 when not given. */
+  delayMs?: number;
 }
 
 export interface FakeV2StateApi {
@@ -204,7 +206,7 @@ export function fakeV2StateApi(options: FakeV2StateApiOptions = {}): FakeV2State
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
       try {
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        await new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 1));
         return await answer(request);
       } finally {
         inFlight -= 1;
@@ -216,6 +218,13 @@ export function fakeV2StateApi(options: FakeV2StateApiOptions = {}): FakeV2State
     maxInFlight: () => maxInFlight,
   };
 }
+
+/**
+ * How long a test waits for the 51 states to pass through the four
+ * requests in flight: longer than Testing Library's default second, which
+ * a slower machine can take.
+ */
+export const STATE_QUEUE_TIMEOUT_MS = 10_000;
 
 /** Every state's districts, as the map shows them once all are in. */
 export const ALL_STATE_DISTRICT_COUNT = ALL_US_STATE_CODES.reduce(

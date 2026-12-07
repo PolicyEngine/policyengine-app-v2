@@ -18,6 +18,7 @@ import { ALL_US_STATE_CODES } from '@/tests/fixtures/contexts/congressional-dist
 import {
   CALIFORNIA,
   fakeStateDistrictApi,
+  MAX_REQUESTS_IN_FLIGHT,
   NATIONWIDE_OUTPUT_WITH_DISTRICTS,
   STATE_COUNT,
   STATE_RUNS_YEAR,
@@ -35,6 +36,7 @@ import {
   olderUsNationwideReport,
   REFUSED,
   RERUN_WITH_DISTRICTS_LABEL,
+  STATE_QUEUE_TIMEOUT_MS,
   stateRunIdOf,
   US_NEWER_VERSIONS,
   US_REPORT_DYNAMIC_ID,
@@ -162,15 +164,18 @@ function renderV2Page({
   return { stateApi, globalFetch };
 }
 
+/** Long enough for the 51 states to pass through the requests in flight. */
+const QUEUED = { timeout: STATE_QUEUE_TIMEOUT_MS };
+
 /** The map once it shows this many districts. */
 const mapOf = (districtCount: number) =>
-  screen.findByRole('img', { name: `District map of ${districtCount} districts` });
+  screen.findByRole('img', { name: `District map of ${districtCount} districts` }, QUEUED);
 
 /** How many create requests named the state. */
 const createsFor = (stateApi: FakeV2StateApi, state: string) =>
   stateApi.createdStates().filter((created) => created === state).length;
 
-describe('CongressionalDistrictSection on an API v2 report page', () => {
+describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUSStateRegions();
@@ -186,7 +191,7 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
     const { stateApi, globalFetch } = renderV2Page();
 
     // Then
-    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT));
+    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT), QUEUED);
     expect([...stateApi.createdStates()].sort()).toEqual([...ALL_US_STATE_CODES].sort());
     expect(stateApi.creates()[0]).toEqual({
       kind: 'economy',
@@ -256,7 +261,11 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
 
     // When
     expect(
-      await screen.findByText(`${STATE_COUNT - 1} of ${STATE_COUNT} states are in.`)
+      await screen.findByText(
+        `${STATE_COUNT - 1} of ${STATE_COUNT} states are in.`,
+        undefined,
+        QUEUED
+      )
     ).toBeInTheDocument();
     expect(screen.getByText(`${stateName(CALIFORNIA)}: ${failure}`)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -277,7 +286,11 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
 
     // When
     expect(
-      await screen.findByText(`${STATE_COUNT - 1} of ${STATE_COUNT} states are in.`)
+      await screen.findByText(
+        `${STATE_COUNT - 1} of ${STATE_COUNT} states are in.`,
+        undefined,
+        QUEUED
+      )
     ).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`^${stateName(UTAH)}: `))).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -298,7 +311,11 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
 
     // Then
     expect(
-      await screen.findByText(`The result for ${stateName(UTAH)} has no congressional districts.`)
+      await screen.findByText(
+        `The result for ${stateName(UTAH)} has no congressional districts.`,
+        undefined,
+        QUEUED
+      )
     ).toBeInTheDocument();
   });
 
@@ -312,7 +329,7 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
     });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderV2Page({ stateApi });
-    await screen.findByText(`${STATE_COUNT - 1} of ${STATE_COUNT} states`);
+    await screen.findByText(`${STATE_COUNT - 1} of ${STATE_COUNT} states`, undefined, QUEUED);
 
     // When: California's run is still calculating when the limit has passed
     await act(() => vi.advanceTimersByTimeAsync(US_STATE_DISTRICT_RUN_TIME_LIMIT_MS + 1));
@@ -320,7 +337,7 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
 
     // Then
     expect(
-      await screen.findByText(`${stateName(CALIFORNIA)}: ${TIME_LIMIT_FAILURE}`)
+      await screen.findByText(`${stateName(CALIFORNIA)}: ${TIME_LIMIT_FAILURE}`, undefined, QUEUED)
     ).toBeInTheDocument();
 
     // When: the run has finished by the time the reader retries
@@ -339,13 +356,15 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
     const { stateApi } = renderV2Page({ shown: olderUsNationwideReport(), reportRerun });
 
     // When
-    expect(await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT)).toBeInTheDocument();
+    expect(
+      await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT, undefined, QUEUED)
+    ).toBeInTheDocument();
     expect(stateApi.creates()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: RERUN_WITH_DISTRICTS_LABEL }));
 
     // Then: the page re-runs its report, and each state's report starts beside it
     expect(reportRerun.rerun).toHaveBeenCalledWith({ force: false });
-    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT));
+    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT), QUEUED);
   });
 
   test('given a reader of someone else’s report on an older version then it explains, with no re-run', async () => {
@@ -356,7 +375,9 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
     });
 
     // Then
-    expect(await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT)).toBeInTheDocument();
+    expect(
+      await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT, undefined, QUEUED)
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: RERUN_WITH_DISTRICTS_LABEL })
     ).not.toBeInTheDocument();
@@ -373,7 +394,28 @@ describe('CongressionalDistrictSection on an API v2 report page', () => {
     renderV2Page({ stateApi });
 
     // Then
-    expect(await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT)).toBeInTheDocument();
+    expect(
+      await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT, undefined, QUEUED)
+    ).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /District map/ })).not.toBeInTheDocument();
+  });
+
+  test('given a state answered on newer versions then the states still waiting are not asked for', async () => {
+    // Given: California, fifth to be asked for, answers on newer versions, and
+    // each answer takes a while, so most states still wait for a request
+    const stateApi = fakeV2StateApi({
+      create: (state) => (state === CALIFORNIA ? { versions: US_NEWER_VERSIONS } : {}),
+      delayMs: 50,
+    });
+
+    // When
+    renderV2Page({ stateApi });
+    expect(
+      await screen.findByText(OLDER_VERSIONS_DISTRICTS_TEXT, undefined, QUEUED)
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // Then: only the requests in flight when California answered were sent
+    expect(stateApi.createdStates().length).toBeLessThanOrEqual(3 * MAX_REQUESTS_IN_FLIGHT);
   });
 });

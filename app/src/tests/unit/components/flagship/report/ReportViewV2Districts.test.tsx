@@ -6,12 +6,16 @@ import ReportView from '@/components/flagship/report/ReportView';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { STATE_COUNT } from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
+import {
+  MAX_REQUESTS_IN_FLIGHT,
+  STATE_COUNT,
+} from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
 import {
   fakeV2StateApi,
   olderUsNationwideReport,
   ON_OPEN_US_CARD_COPY,
   PLAIN_US_CARD_COPY,
+  STATE_QUEUE_TIMEOUT_MS,
   US_REPORT_YEAR,
   usNationwideReport,
   V2_NATIONWIDE_OUTPUT_WITHOUT_DISTRICTS,
@@ -68,8 +72,10 @@ function reportView(shown: V2EconomyReportItem) {
 }
 
 /** A US nationwide report on an API v2 report page, with API v2 answering its state reports. */
-function renderV2USReport(shown: V2EconomyReportItem = usNationwideReport()) {
-  const stateApi: FakeV2StateApi = fakeV2StateApi();
+function renderV2USReport(
+  shown: V2EconomyReportItem = usNationwideReport(),
+  stateApi: FakeV2StateApi = fakeV2StateApi()
+) {
   readerApi.fetch = stateApi.fetch;
   vi.stubGlobal(
     'fetch',
@@ -86,10 +92,16 @@ function renderV2USReport(shown: V2EconomyReportItem = usNationwideReport()) {
   return { stateApi, show };
 }
 
+/** Long enough for the 51 states to pass through the requests in flight. */
+const QUEUED = { timeout: STATE_QUEUE_TIMEOUT_MS };
+
 /** Long enough for any state request a render starts to be sent. */
 const SETTLE_MS = 100;
 
-describe('ReportView US districts on the API v2 routes', () => {
+/** An answer slow enough that most states wait for one of the requests in flight. */
+const SLOW_ANSWER_MS = 200;
+
+describe('ReportView US districts on the API v2 routes', { timeout: 30_000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -136,7 +148,7 @@ describe('ReportView US districts on the API v2 routes', () => {
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
 
     // Then
-    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT));
+    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT), QUEUED);
   });
 
   test('given the tab visited and then hidden then another year’s report asks for no state until the tab opens again', async () => {
@@ -144,7 +156,7 @@ describe('ReportView US districts on the API v2 routes', () => {
     const user = userEvent.setup();
     const { stateApi, show } = renderV2USReport();
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
-    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT));
+    await waitFor(() => expect(stateApi.creates()).toHaveLength(STATE_COUNT), QUEUED);
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
 
     // When: a budget window shows its next year, with its own run
@@ -162,7 +174,31 @@ describe('ReportView US districts on the API v2 routes', () => {
     await user.click(screen.getByRole('tab', { name: 'Districts' }));
 
     // Then
-    await waitFor(() => expect(stateApi.creates()).toHaveLength(2 * STATE_COUNT));
+    await waitFor(() => expect(stateApi.creates()).toHaveLength(2 * STATE_COUNT), QUEUED);
     expect(stateApi.creates().at(-1)).toMatchObject({ year: US_REPORT_YEAR + 1 });
+  });
+
+  test('given the tab hidden while states wait for a request then those states are not asked for until it opens again', async () => {
+    // Given: each answer takes a while, so most states wait for one of the requests in flight
+    const user = userEvent.setup();
+    const { stateApi } = renderV2USReport(
+      usNationwideReport(),
+      fakeV2StateApi({ delayMs: SLOW_ANSWER_MS })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+    await waitFor(() => expect(stateApi.maxInFlight()).toBe(MAX_REQUESTS_IN_FLIGHT));
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    await new Promise((resolve) => setTimeout(resolve, 6 * SLOW_ANSWER_MS));
+
+    // Then: only the requests already sent were answered
+    expect(stateApi.creates().length).toBeLessThanOrEqual(2 * MAX_REQUESTS_IN_FLIGHT);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Districts' }));
+
+    // Then
+    await waitFor(() => expect(new Set(stateApi.createdStates()).size).toBe(STATE_COUNT), QUEUED);
   });
 });
