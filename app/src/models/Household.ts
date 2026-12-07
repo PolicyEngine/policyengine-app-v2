@@ -831,13 +831,35 @@ export class Household extends BaseModel<HouseholdModelData> {
   }
 
   withSPM(spm: SPMSelection | undefined): Household {
+    const nextData = cloneAppHouseholdInputData(this.appInputData);
+    if (spm?.geography_kind !== 'county' && nextData.households) {
+      for (const groupData of Object.values(nextData.households)) {
+        const cf = groupData.county_fips;
+        if (isYearValueMap(cf)) {
+          const cleaned: Record<string, HouseholdScalar> = {};
+          for (const [yr, val] of Object.entries(cf)) {
+            if (typeof val === 'string' && val.trim() !== '' && !/^\d{5}$/.test(val.trim())) {
+              continue;
+            }
+            cleaned[yr] = val;
+          }
+          if (Object.keys(cleaned).length === 0) {
+            delete groupData.county_fips;
+          } else {
+            groupData.county_fips = cleaned;
+          }
+        } else if (typeof cf === 'string' && cf.trim() !== '' && !/^\d{5}$/.test(cf.trim())) {
+          delete groupData.county_fips;
+        }
+      }
+    }
     return new Household({
       id: this.id,
       countryId: this.countryId,
       ...(spm ? { spm } : {}),
       label: this.label,
       year: this.year,
-      appInputData: this.appInputData,
+      appInputData: nextData,
       lastCompleteCounty: this.lastCompleteCountyValue,
     });
   }
@@ -1502,6 +1524,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       label: this.label,
       year: this.year,
       appInputData: this.appInputData,
+      lastCompleteCounty: this.lastCompleteCountyValue,
     });
   }
 
@@ -1513,6 +1536,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       label,
       year: this.year,
       appInputData: this.appInputData,
+      lastCompleteCounty: this.lastCompleteCountyValue,
     });
   }
 

@@ -1182,6 +1182,35 @@ describe('Household', () => {
         '2026': '36061',
       });
       expect(changed.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Renaming household mid-edit (after clearing 36119) still clears stale ZIP when 36061 completes
+      let renamedEdit = hh
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '')
+        .withLabel('Renamed Household');
+      for (const nextVal of ['3', '36', '360', '3606', '36061']) {
+        renamedEdit = renamedEdit.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          '2026',
+          nextVal
+        );
+      }
+      expect(renamedEdit.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36061',
+      });
+      expect(renamedEdit.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Switching to national SPM drops any partial county_fips (e.g. "36") while preserving ZIP
+      const partialThenNational = hh
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36')
+        .withSPM({ geography_kind: 'national' });
+      expect(
+        partialThenNational.householdData.households?.['your household'].county_fips
+      ).toBeUndefined();
+      expect(partialThenNational.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10601',
+      });
     });
   });
 });
