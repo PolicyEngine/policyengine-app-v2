@@ -944,7 +944,7 @@ describe('Household', () => {
       expect(wales.householdData.households?.['your household'].brma).toBeUndefined();
     });
 
-    it('clears US zip_code and in_nyc when state_name changes from NY to CA', () => {
+    it('clears US zip_code, in_nyc, and county flags like in_ala when state_name changes', () => {
       const nyc = Household.starter('us', '2026')
         .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'NY')
         .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
@@ -960,6 +960,64 @@ describe('Household', () => {
       expect(ca.householdData.households?.['your household'].state_name).toEqual({ '2026': 'CA' });
       expect(ca.householdData.households?.['your household'].zip_code).toBeUndefined();
       expect(ca.householdData.households?.['your household'].in_nyc).toBeUndefined();
+
+      const alameda = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'CA')
+        .setEntityVariableAtYear('households', 'your household', 'in_ala', '2026', true);
+      const ny = alameda.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'NY'
+      );
+      expect(ny.householdData.households?.['your household'].in_ala).toBeUndefined();
+    });
+
+    it('clears explicit UK country when region changes from SCOTLAND to WALES', () => {
+      const scotland = Household.starter('uk', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'country', '2026', 'SCOTLAND')
+        .setEntityVariableAtYear('households', 'your household', 'region', '2026', 'SCOTLAND');
+
+      const wales = scotland.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'region',
+        '2026',
+        'WALES'
+      );
+      expect(wales.householdData.households?.['your household'].region).toEqual({
+        '2026': 'WALES',
+      });
+      expect(wales.householdData.households?.['your household'].country).toBeUndefined();
+    });
+
+    it('preserves active-year scalar geography when editing a different year', () => {
+      const base = Household.fromAppInput({
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_name: { '2025': 'NY' },
+              zip_code: '10001',
+            },
+          },
+        },
+      });
+
+      const edited2026 = base.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'CA'
+      );
+      expect(edited2026.householdData.households?.['your household'].zip_code).toEqual({
+        '2025': '10001',
+      });
     });
   });
 });
