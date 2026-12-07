@@ -17,7 +17,7 @@ import {
   isUsGeoFlag,
   isUsPartialCountyFlag,
   isUsPartialFlagCompatibleWithZip,
-  isUsStateCbsaPairJointlyCompatible,
+  isUsStateStraddlerSetJointlyCompatible,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
   namedCountyToFips,
@@ -2444,34 +2444,37 @@ export class Household extends BaseModel<HouseholdModelData> {
             );
             const winner = ranked[0];
             const keepSet = new Set<string>([winner]);
-            if (winner === 'zip_code' && survivingStraddlers.includes('zcta')) {
-              const zv = String(readAtYear('zip_code') ?? '')
-                .trim()
-                .padStart(5, '0');
-              const ztv = String(readAtYear('zcta') ?? '')
-                .trim()
-                .padStart(5, '0');
-              if (zv === ztv) {
-                keepSet.add('zcta');
-              }
+            const keptEntries: Array<{ field: string; value: string | number }> = [];
+            const winnerVal = readAtYear(winner);
+            if (typeof winnerVal === 'string' || typeof winnerVal === 'number') {
+              keptEntries.push({ field: winner, value: winnerVal });
             }
-            // A CBSA is a union of whole counties, so (state, otherField, cbsa_code)
-            // has a non-empty block intersection whenever any county in nextStateFips
-            // matches both otherField and cbsa_code (e.g. MD + puma=00101 + cbsa=25180).
-            if (
-              nextStateFips &&
-              survivingStraddlers.length === 2 &&
-              survivingStraddlers.includes('cbsa_code') &&
-              winner !== 'cbsa_code'
-            ) {
-              const winVal = readAtYear(winner);
-              const cbsaVal = readAtYear('cbsa_code');
+            for (let idx = 1; idx < ranked.length; idx += 1) {
+              const dep = ranked[idx];
+              const depVal = readAtYear(dep);
+              if (typeof depVal !== 'string' && typeof depVal !== 'number') {
+                continue;
+              }
+              if (winner === 'zip_code' && dep === 'zcta') {
+                const zv = String(winnerVal ?? '')
+                  .trim()
+                  .padStart(5, '0');
+                const ztv = String(depVal).trim().padStart(5, '0');
+                if (zv === ztv) {
+                  keepSet.add('zcta');
+                  keptEntries.push({ field: dep, value: depVal });
+                }
+                continue;
+              }
               if (
-                (typeof winVal === 'string' || typeof winVal === 'number') &&
-                (typeof cbsaVal === 'string' || typeof cbsaVal === 'number') &&
-                isUsStateCbsaPairJointlyCompatible(nextStateFips, winner, winVal, cbsaVal)
+                nextStateFips &&
+                isUsStateStraddlerSetJointlyCompatible(nextStateFips, [
+                  ...keptEntries,
+                  { field: dep, value: depVal },
+                ])
               ) {
-                keepSet.add('cbsa_code');
+                keepSet.add(dep);
+                keptEntries.push({ field: dep, value: depVal });
               }
             }
             for (const dep of survivingStraddlers) {

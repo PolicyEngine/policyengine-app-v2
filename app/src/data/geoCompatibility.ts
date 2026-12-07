@@ -1,3 +1,13 @@
+import {
+  US_DISJOINT_PUMA_SLDL_CBSA,
+  US_DISJOINT_PUMA_SLDU_CBSA,
+  US_DISJOINT_PUMA_SLDU_SLDL,
+  US_DISJOINT_SLDU_SLDL_CBSA,
+  US_PUMA_TO_SLDL_RANGES,
+  US_PUMA_TO_SLDU_RANGES,
+  US_SLDU_TO_SLDL_RANGES,
+} from './usStraddlerTables';
+
 // Auto-generated from microcosm-geo US (populated blocks of us_block_spine_2020.npz
 // + CT 2022 planning regions) and UK (uk_oa_spine_2021.npz + split BRMAs + legacy LAs
 // + LSOA/MSOA/ward/constituency/ITL/OA-LA layers) spines for exact form-level compatibility checks.
@@ -65926,37 +65936,190 @@ export function isSubCountyStrictlyInsideCounty(
  * a single state ``stateAbbrOrFips`` (i.e. adding that state cannot shrink the
  * existing valid block set).
  */
+function normalizeSldToken(value: string | number): string {
+  const s = String(value).trim().toUpperCase();
+  if (/^\d{1,3}$/.test(s)) {
+    return s.padStart(3, '0');
+  }
+  return s;
+}
+
+function normalizePuma7(fips: string, value: string | number): string {
+  const digits = String(value).trim().replace(/\D/g, '');
+  if (!digits) {
+    return '';
+  }
+  if (digits.length === 7 && digits.startsWith(fips)) {
+    return digits;
+  }
+  if (digits.length <= 5) {
+    return `${fips}${digits.padStart(5, '0')}`;
+  }
+  return '';
+}
+
+function isTokenInEncodedRanges(encoded: string | undefined, token: string): boolean {
+  if (!encoded || !token) {
+    return false;
+  }
+  const isNum = /^\d+$/.test(token);
+  const numVal = isNum ? Number(token) : NaN;
+  for (const part of encoded.split(',')) {
+    if (!part) {
+      continue;
+    }
+    if (part === token) {
+      return true;
+    }
+    const dash = part.indexOf('-');
+    if (dash > 0 && isNum) {
+      const lo = part.slice(0, dash);
+      const hi = part.slice(dash + 1);
+      if (/^\d+$/.test(lo) && /^\d+$/.test(hi) && lo.length === token.length) {
+        const loN = Number(lo);
+        const hiN = Number(hi);
+        if (numVal >= loN && numVal <= hiN) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function isUsEntryCompatibleWithCounty(field: string, value: string | number, cf: string): boolean {
+  if (field === 'zip_code' || field === 'zcta') {
+    return isZipCompatibleWithCounty(value, cf, field === 'zip_code');
+  }
+  if (field === 'place_fips') {
+    return isPlaceCompatibleWithCounty(value, cf);
+  }
+  return isUsDistrictCompatibleWithCounty(field, value, cf);
+}
+
 export function isUsStateCbsaPairJointlyCompatible(
   stateAbbrOrFips: string,
   otherField: string,
   otherValue: string | number,
   cbsaValue: string | number
 ): boolean {
+  return isUsStateStraddlerSetJointlyCompatible(stateAbbrOrFips, [
+    { field: otherField, value: otherValue },
+    { field: 'cbsa_code', value: cbsaValue },
+  ]);
+}
+
+/**
+ * Exact block-level joint compatibility check for a set of US cross-state
+ * straddler fields (puma, sldu, sldl, cbsa_code, or a single non-CBSA field
+ * paired with cbsa_code) inside a given state.
+ */
+export function isUsStateStraddlerSetJointlyCompatible(
+  stateAbbrOrFips: string,
+  entries: ReadonlyArray<{ field: string; value: string | number }>
+): boolean {
   const rawState = stateAbbrOrFips.trim().toUpperCase();
   const fips = /^\d{2}$/.test(rawState) ? rawState : STATE_ABBR_TO_FIPS[rawState];
-  if (!fips) {
+  if (!fips || entries.length === 0) {
     return false;
   }
-  for (const cf of Object.keys(US_COUNTY_TO_CBSA_RANGES)) {
-    if (!cf.startsWith(fips)) {
-      continue;
-    }
-    if (!isUsDistrictCompatibleWithCounty('cbsa_code', cbsaValue, cf)) {
-      continue;
-    }
-    if (otherField === 'zip_code' || otherField === 'zcta') {
-      if (isZipCompatibleWithCounty(otherValue, cf, otherField === 'zip_code')) {
-        return true;
+  const byField = new Map<string, string | number>();
+  for (const e of entries) {
+    byField.set(e.field, e.value);
+  }
+
+  // Only certify sets whose exact block intersection we can verify:
+  // (a) any subset of {puma, sldu, sldl, cbsa_code}, OR
+  // (b) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties).
+  const EXACT_STRADDLERS = new Set(['puma', 'sldu', 'sldl', 'cbsa_code']);
+  const allExact = entries.every((e) => EXACT_STRADDLERS.has(e.field));
+  const isCbsaPair = entries.length === 2 && byField.has('cbsa_code');
+  if (!allExact && !isCbsaPair) {
+    return false;
+  }
+
+  const pumaRaw = byField.get('puma');
+  const slduRaw = byField.get('sldu');
+  const sldlRaw = byField.get('sldl');
+  const cbsaRaw = byField.get('cbsa_code');
+
+  const puma7 = pumaRaw !== undefined ? normalizePuma7(fips, pumaRaw) : '';
+  const slduTok = slduRaw !== undefined ? normalizeSldToken(slduRaw) : '';
+  const sldlTok = sldlRaw !== undefined ? normalizeSldToken(sldlRaw) : '';
+  const cbsa5 =
+    cbsaRaw !== undefined ? String(cbsaRaw).trim().replace(/\D/g, '').padStart(5, '0') : '';
+
+  if (pumaRaw !== undefined && !puma7) {
+    return false;
+  }
+  if (cbsaRaw !== undefined && cbsa5.length !== 5) {
+    return false;
+  }
+
+  // Exact pairwise checks for {puma, sldu, sldl}
+  if (puma7 && slduTok && !isTokenInEncodedRanges(US_PUMA_TO_SLDU_RANGES[puma7], slduTok)) {
+    return false;
+  }
+  if (puma7 && sldlTok && !isTokenInEncodedRanges(US_PUMA_TO_SLDL_RANGES[puma7], sldlTok)) {
+    return false;
+  }
+  if (
+    slduTok &&
+    sldlTok &&
+    !isTokenInEncodedRanges(US_SLDU_TO_SLDL_RANGES[`${fips}:${slduTok}`], sldlTok)
+  ) {
+    return false;
+  }
+
+  // Exact 3-way (puma, sldu, sldl) exclusion check
+  if (
+    puma7 &&
+    slduTok &&
+    sldlTok &&
+    US_DISJOINT_PUMA_SLDU_SLDL.has(`${puma7}:${slduTok}:${sldlTok}`)
+  ) {
+    return false;
+  }
+
+  // When cbsa_code is present, require a shared county in `fips` matching all
+  // entries and exclude exact county-overlapping but block-disjoint triples.
+  if (cbsa5) {
+    let hasCommonCounty = false;
+    for (const cf of Object.keys(US_COUNTY_TO_CBSA_RANGES)) {
+      if (!cf.startsWith(fips)) {
+        continue;
       }
-    } else if (otherField === 'place_fips') {
-      if (isPlaceCompatibleWithCounty(otherValue, cf)) {
-        return true;
+      if (!isUsDistrictCompatibleWithCounty('cbsa_code', cbsa5, cf)) {
+        continue;
       }
-    } else if (isUsDistrictCompatibleWithCounty(otherField, otherValue, cf)) {
-      return true;
+      if (
+        entries.every(
+          (e) => e.field === 'cbsa_code' || isUsEntryCompatibleWithCounty(e.field, e.value, cf)
+        )
+      ) {
+        hasCommonCounty = true;
+        break;
+      }
+    }
+    if (!hasCommonCounty) {
+      return false;
+    }
+    if (puma7 && slduTok && US_DISJOINT_PUMA_SLDU_CBSA.has(`${puma7}:${slduTok}:${cbsa5}`)) {
+      return false;
+    }
+    if (puma7 && sldlTok && US_DISJOINT_PUMA_SLDL_CBSA.has(`${puma7}:${sldlTok}:${cbsa5}`)) {
+      return false;
+    }
+    if (
+      slduTok &&
+      sldlTok &&
+      US_DISJOINT_SLDU_SLDL_CBSA.has(`${fips}:${slduTok}:${sldlTok}:${cbsa5}`)
+    ) {
+      return false;
     }
   }
-  return false;
+
+  return true;
 }
 
 export function isFieldStrictlyInsideState(

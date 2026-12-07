@@ -2265,6 +2265,23 @@ describe('Household', () => {
       expect(marylandPumaCbsa.householdData.households?.['your household'].cbsa_code).toEqual({
         '2026': '25180',
       });
+
+      // Round-39 (#7): Adding state_code="MD" to puma="00101" + sldu="002" + cbsa_code="25180"
+      // preserves all four jointly compatible Washington County, MD inputs.
+      const marylandQuad = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '00101')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '002')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '25180')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'MD');
+      expect(marylandQuad.householdData.households?.['your household'].puma).toEqual({
+        '2026': '00101',
+      });
+      expect(marylandQuad.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '002',
+      });
+      expect(marylandQuad.householdData.households?.['your household'].cbsa_code).toEqual({
+        '2026': '25180',
+      });
     });
   });
 });
