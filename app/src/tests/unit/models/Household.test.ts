@@ -1532,6 +1532,55 @@ describe('Household', () => {
       expect(ukLsoaThenLondon.householdData.households?.['your household'].lsoa_code).toEqual({
         '2025': 'E01000098',
       });
+
+      // Round-16: named county preserved for NY & cleared for Westchester 36119;
+      // UK region_code, display-name region, local_authority, and Isles of Scilly ward E06000053
+      const namedCounty = Household.starter('us', '2026').setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county',
+        '2026',
+        'NEW_YORK_COUNTY_NY'
+      );
+      expect(
+        namedCounty.setGroupVariableAtYear(
+          'households',
+          'your household',
+          'state_name',
+          '2026',
+          'NY'
+        ).householdData.households?.['your household'].county
+      ).toEqual({ '2026': 'NEW_YORK_COUNTY_NY' });
+      expect(
+        namedCounty
+          .withSPM({ geography_kind: 'county' })
+          .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119')
+          .householdData.households?.['your household'].county
+      ).toBeUndefined();
+
+      const ukNi = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'N20000795')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'BELFAST');
+      for (const [f, v] of [
+        ['region_code', 'N99999999'],
+        ['region', 'Northern Ireland'],
+        ['local_authority', 'BELFAST'],
+      ] as const) {
+        const next = ukNi.setGroupVariableAtYear('households', 'your household', f, '2026', v);
+        expect(next.householdData.households?.['your household'].oa_code).toEqual({
+          '2026': 'N20000795',
+        });
+        expect(next.householdData.households?.['your household'].brma).toEqual({
+          '2026': 'BELFAST',
+        });
+      }
+
+      const scilly = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'ward_code', '2026', 'E06000053')
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'SOUTH_WEST');
+      expect(scilly.householdData.households?.['your household'].ward_code).toEqual({
+        '2026': 'E06000053',
+      });
     });
   });
 });

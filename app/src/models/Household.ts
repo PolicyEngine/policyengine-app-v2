@@ -1,5 +1,6 @@
 import {
   isBlockOrTractCompatibleWithCounty,
+  isNamedCountyCompatibleWithState,
   isUkFieldCompatibleWithParent,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
@@ -2066,11 +2067,20 @@ export class Household extends BaseModel<HouseholdModelData> {
           ((typeof existingZctaAtYear === 'string' || typeof existingZctaAtYear === 'number') &&
             !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty)));
 
+      const UK_COMPATIBLE_PARENT_FIELDS = new Set([
+        'region',
+        'region_code',
+        'region_code_oa',
+        'country',
+        'local_authority',
+        'local_authority_code',
+        'la_code_oa',
+      ]);
       const isFirstStateAdd =
         isBlankGeoParent(previousValue) && US_STATE_ALIAS_VARIABLES.includes(variableName);
       const isFirstUkParentAdd =
         isBlankGeoParent(previousValue) &&
-        (variableName === 'region' || variableName === 'country') &&
+        UK_COMPATIBLE_PARENT_FIELDS.has(variableName) &&
         typeof value === 'string' &&
         !isBlankGeoParent(value);
       const isFirstCountyAdd =
@@ -2107,6 +2117,14 @@ export class Household extends BaseModel<HouseholdModelData> {
               }
             }
             if (
+              (dependent === 'county' || dependent === 'county_str') &&
+              typeof depVal === 'string' &&
+              nextStateFips &&
+              isNamedCountyCompatibleWithState(depVal, nextStateFips)
+            ) {
+              continue;
+            }
+            if (
               fipsPrefixedFields.has(dependent) &&
               typeof depVal === 'string' &&
               nextStateFips &&
@@ -2125,7 +2143,14 @@ export class Household extends BaseModel<HouseholdModelData> {
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
         } else if (isFirstUkParentAdd) {
-          const ukParent = variableName as 'region' | 'country';
+          const ukParent = variableName as
+            | 'region'
+            | 'region_code'
+            | 'region_code_oa'
+            | 'country'
+            | 'local_authority'
+            | 'local_authority_code'
+            | 'la_code_oa';
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
             if (
@@ -2140,6 +2165,10 @@ export class Household extends BaseModel<HouseholdModelData> {
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
             if (depVal === undefined) {
+              continue;
+            }
+            if (dependent === 'county' || dependent === 'county_str') {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
               continue;
             }
             if (dependent === 'zip_code' || dependent === 'zcta') {
@@ -2169,11 +2198,8 @@ export class Household extends BaseModel<HouseholdModelData> {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             }
           }
-        } else if (
-          isBlankGeoParent(value) &&
-          (variableName === 'region' || variableName === 'country')
-        ) {
-          // Setting UK region/country to UNKNOWN/blank preserves finer geography.
+        } else if (isBlankGeoParent(value) && UK_COMPATIBLE_PARENT_FIELDS.has(variableName)) {
+          // Setting UK parent geography to UNKNOWN/blank preserves finer geography.
         } else {
           const shouldClear = !isCountyEdit
             ? true
