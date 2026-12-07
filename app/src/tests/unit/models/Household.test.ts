@@ -2252,6 +2252,19 @@ describe('Household', () => {
         '2026': '01000',
       });
       expect(kansasPumaCbsa.householdData.households?.['your household'].cbsa_code).toBeUndefined();
+
+      // Round-38 (#10): Adding state_code="MD" to puma="00101" + cbsa_code="25180"
+      // preserves both because Washington County, MD (24043) matches both PUMA and CBSA.
+      const marylandPumaCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '00101')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '25180')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'MD');
+      expect(marylandPumaCbsa.householdData.households?.['your household'].puma).toEqual({
+        '2026': '00101',
+      });
+      expect(marylandPumaCbsa.householdData.households?.['your household'].cbsa_code).toEqual({
+        '2026': '25180',
+      });
     });
   });
 });

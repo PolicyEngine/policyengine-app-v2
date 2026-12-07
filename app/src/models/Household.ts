@@ -17,6 +17,7 @@ import {
   isUsGeoFlag,
   isUsPartialCountyFlag,
   isUsPartialFlagCompatibleWithZip,
+  isUsStateCbsaPairJointlyCompatible,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
   namedCountyToFips,
@@ -2452,6 +2453,25 @@ export class Household extends BaseModel<HouseholdModelData> {
                 .padStart(5, '0');
               if (zv === ztv) {
                 keepSet.add('zcta');
+              }
+            }
+            // A CBSA is a union of whole counties, so (state, otherField, cbsa_code)
+            // has a non-empty block intersection whenever any county in nextStateFips
+            // matches both otherField and cbsa_code (e.g. MD + puma=00101 + cbsa=25180).
+            if (
+              nextStateFips &&
+              survivingStraddlers.length === 2 &&
+              survivingStraddlers.includes('cbsa_code') &&
+              winner !== 'cbsa_code'
+            ) {
+              const winVal = readAtYear(winner);
+              const cbsaVal = readAtYear('cbsa_code');
+              if (
+                (typeof winVal === 'string' || typeof winVal === 'number') &&
+                (typeof cbsaVal === 'string' || typeof cbsaVal === 'number') &&
+                isUsStateCbsaPairJointlyCompatible(nextStateFips, winner, winVal, cbsaVal)
+              ) {
+                keepSet.add('cbsa_code');
               }
             }
             for (const dep of survivingStraddlers) {

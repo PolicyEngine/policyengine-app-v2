@@ -65926,6 +65926,39 @@ export function isSubCountyStrictlyInsideCounty(
  * a single state ``stateAbbrOrFips`` (i.e. adding that state cannot shrink the
  * existing valid block set).
  */
+export function isUsStateCbsaPairJointlyCompatible(
+  stateAbbrOrFips: string,
+  otherField: string,
+  otherValue: string | number,
+  cbsaValue: string | number
+): boolean {
+  const rawState = stateAbbrOrFips.trim().toUpperCase();
+  const fips = /^\d{2}$/.test(rawState) ? rawState : STATE_ABBR_TO_FIPS[rawState];
+  if (!fips) {
+    return false;
+  }
+  for (const cf of Object.keys(US_COUNTY_TO_CBSA_RANGES)) {
+    if (!cf.startsWith(fips)) {
+      continue;
+    }
+    if (!isUsDistrictCompatibleWithCounty('cbsa_code', cbsaValue, cf)) {
+      continue;
+    }
+    if (otherField === 'zip_code' || otherField === 'zcta') {
+      if (isZipCompatibleWithCounty(otherValue, cf, otherField === 'zip_code')) {
+        return true;
+      }
+    } else if (otherField === 'place_fips') {
+      if (isPlaceCompatibleWithCounty(otherValue, cf)) {
+        return true;
+      }
+    } else if (isUsDistrictCompatibleWithCounty(otherField, otherValue, cf)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function isFieldStrictlyInsideState(
   field: string,
   value: string | number,
