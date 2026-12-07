@@ -792,6 +792,17 @@ const US_STATE_TO_CANONICAL: Record<string, string> = {
   US_VIRGIN_ISLANDS: 'VI',
   VIRGIN_ISLANDS: 'VI',
   '78': 'VI',
+  PW: 'PW',
+  PALAU: 'PW',
+  '70': 'PW',
+  AA: 'AA',
+  ARMED_FORCES_AMERICAS: 'AA',
+  'ARMED_FORCES_AMERICAS_(EXCEPT_CANADA)': 'AA',
+  AE: 'AE',
+  ARMED_FORCES_EUROPE: 'AE',
+  'ARMED_FORCES_AFRICA/CANADA/EUROPE/MIDDLE_EAST': 'AE',
+  AP: 'AP',
+  ARMED_FORCES_PACIFIC: 'AP',
 };
 
 const US_STATE_CODE_ENUM_NAMES: readonly string[] = [
@@ -2200,20 +2211,47 @@ export class Household extends BaseModel<HouseholdModelData> {
         : undefined;
 
     // Capture any existing equivalent US state alias at this year BEFORE mutating
-    // so adding e.g. state_name="NY" when state_code="NY" is already set does not
-    // wipe valid dependent county_fips / zip_code fields.
+    // so adding e.g. state_name="NY" when state_code="NY" is already set (or adding
+    // state_fips=0 alongside Armed Forces state_code="AE") does not wipe valid fields.
+    const ARMED_FORCES_STATES = new Set(['AA', 'AE', 'AP']);
     let existingEquivalentUsState = false;
     if (entityKey === 'households' && US_STATE_ALIAS_VARIABLES.includes(variableName)) {
       const nextCanonicalState = normalizeUsStateValue(value, variableName);
+      const isZeroStateFips =
+        variableName === 'state_fips' &&
+        (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+      const readAliasAtYear = (aliasVar: string): unknown => {
+        const rawAlias = groupData[aliasVar];
+        return isYearValueMap(rawAlias)
+          ? rawAlias[normalizedYear]
+          : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+            ? rawAlias
+            : undefined;
+      };
       if (nextCanonicalState !== undefined) {
         for (const aliasVar of US_STATE_ALIAS_VARIABLES) {
-          const rawAlias = groupData[aliasVar];
-          const aliasValAtYear = isYearValueMap(rawAlias)
-            ? rawAlias[normalizedYear]
-            : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
-              ? rawAlias
-              : undefined;
+          const aliasValAtYear = readAliasAtYear(aliasVar);
           if (normalizeUsStateValue(aliasValAtYear, aliasVar) === nextCanonicalState) {
+            existingEquivalentUsState = true;
+            break;
+          }
+          if (
+            ARMED_FORCES_STATES.has(nextCanonicalState) &&
+            aliasVar === 'state_fips' &&
+            (aliasValAtYear === 0 ||
+              (typeof aliasValAtYear === 'string' && aliasValAtYear.trim() === '0'))
+          ) {
+            existingEquivalentUsState = true;
+            break;
+          }
+        }
+      } else if (isZeroStateFips) {
+        for (const aliasVar of US_STATE_ALIAS_VARIABLES) {
+          if (aliasVar === 'state_fips') {
+            continue;
+          }
+          const existingNorm = normalizeUsStateValue(readAliasAtYear(aliasVar), aliasVar);
+          if (existingNorm !== undefined && ARMED_FORCES_STATES.has(existingNorm)) {
             existingEquivalentUsState = true;
             break;
           }

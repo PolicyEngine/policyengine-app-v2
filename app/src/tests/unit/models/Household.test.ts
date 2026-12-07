@@ -2295,6 +2295,18 @@ describe('Household', () => {
       expect(caBorderZipPuma.householdData.households?.['your household'].puma).toEqual({
         '2026': '07101',
       });
+
+      // Round-41 (#6): Adding state_fips=0 alongside Armed Forces state_code="AE"
+      // preserves state_code="AE" instead of wiping it and leaving invalid FIPS 0 alone.
+      const armedForcesFipsZero = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AE')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0);
+      expect(armedForcesFipsZero.householdData.households?.['your household'].state_code).toEqual({
+        '2026': 'AE',
+      });
+      expect(armedForcesFipsZero.householdData.households?.['your household'].state_fips).toEqual({
+        '2026': 0,
+      });
     });
   });
 });
