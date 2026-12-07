@@ -11,13 +11,13 @@
   {
     "type": "iframe",
     "slug": "milburn-review",
-    "title": "The Milburn review of young people and work",
+    "title": "The Milburn review of young people and work dashboard",
     "description": "Explore PolicyEngine UK estimates of the benefit and employer National Insurance measures in the Milburn review's final report: the public finances, households by age, and your own household.",
     "source": "https://uk-milburn-review.vercel.app/uk/milburn-review",
     "tags": ["uk", "featured", "policy", "interactives"],
     "countryId": "uk",
     "displayWithResearch": true,
-    "image": "uk-milburn-review-briefing/cover.webp",
+    "image": "milburn-review-dashboard.webp",
     "date": "2026-11-22 12:00:00",
     "authors": ["vahid-ahmadi", "maria-juaristi"]
   },
@@ -43,7 +43,7 @@
     "tags": ["uk", "featured", "policy", "interactives"],
     "countryId": "uk",
     "displayWithResearch": true,
-    "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
+    "image": "scottish-budget-2027-28-dashboard.webp",
     "date": "2026-12-04 09:00:00",
     "authors": ["maria-juaristi", "vahid-ahmadi"]
   },
