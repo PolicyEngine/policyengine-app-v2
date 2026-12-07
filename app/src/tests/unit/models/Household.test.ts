@@ -1833,6 +1833,36 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
         .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '2013');
       expect(national2013.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-22: named county="WESTCHESTER_COUNTY_NY" preserves ZIP 10708 + in_yonkers=false;
+      // strictly contained ZIP 10708 + place_fips 49121 both survive county_fips="36119"
+      const namedWestchester = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10708')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'WESTCHESTER_COUNTY_NY'
+        );
+      expect(namedWestchester.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10708',
+      });
+      expect(namedWestchester.householdData.households?.['your household'].in_yonkers).toEqual({
+        '2026': false,
+      });
+
+      const mountVernon10708 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10708')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '49121')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(mountVernon10708.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10708',
+      });
+      expect(mountVernon10708.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '49121',
+      });
     });
   });
 });

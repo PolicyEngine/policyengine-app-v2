@@ -4,6 +4,7 @@ import {
   isNamedCountyCompatibleWithState,
   isPlaceCompatibleWithCounty,
   isPlaceCompatibleWithState,
+  isSubCountyStrictlyInsideCounty,
   isUkFieldCompatibleWithParent,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
@@ -14,6 +15,7 @@ import {
   isUsPartialFlagCompatibleWithZip,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
+  namedCountyToFips,
   normalizeUnambiguous4DigitUsCountyFips,
   normalizeValidUsCountyFips,
   stateAbbrToFips,
@@ -2110,23 +2112,28 @@ export class Household extends BaseModel<HouseholdModelData> {
     ) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
       const countySlotKey = `${groupKey}:${normalizedYear}`;
-      const isCountyEdit = variableName === 'county_fips';
+      const isNamedCountyEdit = variableName === 'county' || variableName === 'county_str';
+      const isCountyEdit = variableName === 'county_fips' || isNamedCountyEdit;
       const prevCompleteCounty =
         variableName === 'county_fips'
           ? (normalizeCompleteCountyFips(previousValue) ??
             this.lastCompleteCountyValue[countySlotKey])
-          : typeof previousValue === 'string' && previousValue.trim().length > 0
-            ? previousValue.trim()
-            : undefined;
+          : isNamedCountyEdit
+            ? namedCountyToFips(previousValue)
+            : typeof previousValue === 'string' && previousValue.trim().length > 0
+              ? previousValue.trim()
+              : undefined;
       const nextCompleteCounty =
         variableName === 'county_fips'
           ? (normalizeCompleteCountyFips(value) ??
             (this.spmValue?.geography_kind !== 'county'
               ? normalizeValidUsCountyFips(value)
               : undefined))
-          : typeof value === 'string' && value.trim().length > 0
-            ? value.trim()
-            : undefined;
+          : isNamedCountyEdit
+            ? namedCountyToFips(value)
+            : typeof value === 'string' && value.trim().length > 0
+              ? value.trim()
+              : undefined;
       if (variableName === 'county_fips' && nextCompleteCounty !== undefined) {
         nextLastCompleteCounty[countySlotKey] = nextCompleteCounty;
       } else if (
@@ -2153,7 +2160,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       const existingZipAtYear = readAtYear('zip_code');
       const existingZctaAtYear = readAtYear('zcta');
       const existingZipIncompatible =
-        variableName === 'county_fips' &&
+        isCountyEdit &&
         nextCompleteCounty !== undefined &&
         (((typeof existingZipAtYear === 'string' || typeof existingZipAtYear === 'number') &&
           !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty)) ||
@@ -2179,9 +2186,7 @@ export class Household extends BaseModel<HouseholdModelData> {
         typeof value === 'string' &&
         !isBlankGeoParent(value);
       const isFirstCountyAdd =
-        variableName === 'county_fips' &&
-        prevCompleteCounty === undefined &&
-        nextCompleteCounty !== undefined;
+        isCountyEdit && prevCompleteCounty === undefined && nextCompleteCounty !== undefined;
 
       if (dependents) {
         if (isFirstStateAdd) {
@@ -2322,7 +2327,17 @@ export class Household extends BaseModel<HouseholdModelData> {
               continue;
             }
             if (dependent === 'county' || dependent === 'county_str') {
-              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              if (namedCountyToFips(depVal) !== nextCompleteCounty) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
+              continue;
+            }
+            if (dependent === 'county_fips') {
+              const depCf =
+                normalizeCompleteCountyFips(depVal) ?? normalizeValidUsCountyFips(depVal);
+              if (depCf !== nextCompleteCounty) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
               continue;
             }
             let keep = false;
@@ -2351,7 +2366,19 @@ export class Household extends BaseModel<HouseholdModelData> {
               survivingSubCounty.push(dependent);
             }
           }
-          if (survivingSubCounty.length > 1) {
+          // If any surviving dependent lies strictly inside nextCompleteCounty (e.g.
+          // ZIP 10708 or place 49121 inside Westchester 36119), adding the county cannot
+          // shrink the existing valid block set, so preserve all compatible dependents.
+          // Only when every surviving dependent straddles the county border (e.g. ZIP
+          // 95941 + CD 601 across Yuba 06115) prune to the highest-specificity one.
+          const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
+            const dv = readAtYear(dep);
+            return (
+              (typeof dv === 'string' || typeof dv === 'number' || typeof dv === 'boolean') &&
+              isSubCountyStrictlyInsideCounty(dep, dv, nextCompleteCounty)
+            );
+          });
+          if (!hasStrictlyContainedDependent && survivingSubCounty.length > 1) {
             const ranked = [...survivingSubCounty].sort((a, b) => {
               const ia = SUB_COUNTY_SPECIFICITY.indexOf(a);
               const ib = SUB_COUNTY_SPECIFICITY.indexOf(b);
