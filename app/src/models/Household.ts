@@ -1,6 +1,6 @@
 import {
-  isUkOaCompatibleWithCountry,
-  isUkOaCompatibleWithRegion,
+  isBlockOrTractCompatibleWithCounty,
+  isUkFieldCompatibleWithParent,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
   stateAbbrToFips,
@@ -2048,19 +2048,28 @@ export class Household extends BaseModel<HouseholdModelData> {
             ? raw
             : undefined;
       };
+      const isBlankGeoParent = (val: unknown): boolean =>
+        val === undefined ||
+        val === null ||
+        (typeof val === 'string' && (!val.trim() || val.trim().toUpperCase() === 'UNKNOWN'));
+
       const existingZipAtYear = readAtYear('zip_code');
+      const existingZctaAtYear = readAtYear('zcta');
       const existingZipIncompatible =
         variableName === 'county_fips' &&
         nextCompleteCounty !== undefined &&
-        typeof existingZipAtYear === 'string' &&
-        !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty);
+        (((typeof existingZipAtYear === 'string' || typeof existingZipAtYear === 'number') &&
+          !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty)) ||
+          ((typeof existingZctaAtYear === 'string' || typeof existingZctaAtYear === 'number') &&
+            !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty)));
 
       const isFirstStateAdd =
-        previousValue === undefined && US_STATE_ALIAS_VARIABLES.includes(variableName);
+        isBlankGeoParent(previousValue) && US_STATE_ALIAS_VARIABLES.includes(variableName);
       const isFirstUkParentAdd =
-        previousValue === undefined &&
+        isBlankGeoParent(previousValue) &&
         (variableName === 'region' || variableName === 'country') &&
-        typeof value === 'string';
+        typeof value === 'string' &&
+        !isBlankGeoParent(value);
       const isFirstCountyAdd =
         variableName === 'county_fips' &&
         prevCompleteCounty === undefined &&
@@ -2073,7 +2082,6 @@ export class Household extends BaseModel<HouseholdModelData> {
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
           const fipsPrefixedFields = new Set([
-            'county_fips',
             'block_geoid',
             'tract_geoid',
             'congressional_district_geoid',
@@ -2082,12 +2090,18 @@ export class Household extends BaseModel<HouseholdModelData> {
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
             if (
-              dependent === 'zip_code' &&
-              typeof depVal === 'string' &&
+              (dependent === 'zip_code' || dependent === 'zcta') &&
+              (typeof depVal === 'string' || typeof depVal === 'number') &&
               nextStateFips &&
               isZipCompatibleWithState(depVal, nextStateFips)
             ) {
               continue;
+            }
+            if (dependent === 'county_fips' && nextStateFips) {
+              const normCf = normalizeCompleteCountyFips(depVal);
+              if (normCf && normCf.startsWith(nextStateFips)) {
+                continue;
+              }
             }
             if (
               fipsPrefixedFields.has(dependent) &&
@@ -2100,17 +2114,16 @@ export class Household extends BaseModel<HouseholdModelData> {
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
         } else if (isFirstUkParentAdd) {
-          const existingOa = readAtYear('oa_code');
-          const oaCompatible =
-            typeof existingOa === 'string' &&
-            existingOa.trim().length > 0 &&
-            (variableName === 'region'
-              ? isUkOaCompatibleWithRegion(existingOa, value)
-              : isUkOaCompatibleWithCountry(existingOa, value));
-          if (!oaCompatible) {
-            for (const dependent of dependents) {
-              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+          const ukParent = variableName as 'region' | 'country';
+          for (const dependent of dependents) {
+            const depVal = readAtYear(dependent);
+            if (
+              typeof depVal === 'string' &&
+              isUkFieldCompatibleWithParent(dependent, depVal, ukParent, value)
+            ) {
+              continue;
             }
+            clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
         } else if (isFirstCountyAdd) {
           for (const dependent of dependents) {
@@ -2118,9 +2131,9 @@ export class Household extends BaseModel<HouseholdModelData> {
             if (depVal === undefined) {
               continue;
             }
-            if (dependent === 'zip_code') {
+            if (dependent === 'zip_code' || dependent === 'zcta') {
               if (
-                typeof depVal === 'string' &&
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
                 !isZipCompatibleWithCounty(depVal, nextCompleteCounty)
               ) {
                 clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
@@ -2130,7 +2143,7 @@ export class Household extends BaseModel<HouseholdModelData> {
             if (
               (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
               typeof depVal === 'string' &&
-              !depVal.trim().startsWith(nextCompleteCounty)
+              !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
             ) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
               continue;
@@ -2139,6 +2152,11 @@ export class Household extends BaseModel<HouseholdModelData> {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             }
           }
+        } else if (
+          isBlankGeoParent(value) &&
+          (variableName === 'region' || variableName === 'country')
+        ) {
+          // Setting UK region/country to UNKNOWN/blank preserves finer geography.
         } else {
           const shouldClear = !isCountyEdit
             ? true

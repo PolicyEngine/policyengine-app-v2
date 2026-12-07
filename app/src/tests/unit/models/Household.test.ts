@@ -1432,6 +1432,81 @@ describe('Household', () => {
         },
       }).setGroupVariableAtYear('households', 'your household', 'region', '2026', 'WALES');
       expect(ukOaThenWales.householdData.households?.['your household'].oa_code).toBeUndefined();
+
+      // Round-14: numeric county_fips + state_name, zcta alias clearing, populated-only
+      // ZIP check (94501 + SF 06075), UK UNKNOWN->NORTHERN_IRELAND & LA/BRMA->SCOTLAND,
+      // and CT 2020 block + 2022 planning region (090093461011001 + 09140)
+      const numericCountyNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', 36061)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(numericCountyNy.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': 36061,
+      });
+
+      const zctaConflict = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '10451')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(zctaConflict.householdData.households?.['your household'].zcta).toBeUndefined();
+
+      const unpopWaterZip = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '94501')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06075');
+      expect(unpopWaterZip.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const ctBlockPlanningRegion = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          '090093461011001'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09140');
+      expect(
+        ctBlockPlanningRegion.householdData.households?.['your household'].block_geoid
+      ).toEqual({ '2026': '090093461011001' });
+
+      const ukUnknownToNi = Household.fromAppInput({
+        id: 'uk-unknown-ni',
+        countryId: 'uk',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 35 } } },
+          households: {
+            h: {
+              members: ['you'],
+              region: { '2025': 'UNKNOWN' },
+              oa_code: { '2025': 'N20000795' },
+              brma: { '2025': 'BELFAST' },
+            },
+          },
+        },
+      }).setGroupVariableAtYear('households', 'h', 'region', '2025', 'NORTHERN_IRELAND');
+      expect(ukUnknownToNi.householdData.households?.h.oa_code).toEqual({ '2025': 'N20000795' });
+      expect(ukUnknownToNi.householdData.households?.h.brma).toEqual({ '2025': 'BELFAST' });
+
+      const ukLaBrmaToScotland = Household.fromAppInput({
+        id: 'uk-edinburgh-scotland',
+        countryId: 'uk',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 35 } } },
+          households: {
+            h: {
+              members: ['you'],
+              local_authority: { '2025': 'CITY_OF_EDINBURGH' },
+              brma: { '2025': 'LOTHIAN' },
+            },
+          },
+        },
+      }).setGroupVariableAtYear('households', 'h', 'region', '2025', 'SCOTLAND');
+      expect(ukLaBrmaToScotland.householdData.households?.h.local_authority).toEqual({
+        '2025': 'CITY_OF_EDINBURGH',
+      });
+      expect(ukLaBrmaToScotland.householdData.households?.h.brma).toEqual({ '2025': 'LOTHIAN' });
     });
   });
 });
