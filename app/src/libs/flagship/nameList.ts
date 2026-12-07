@@ -62,15 +62,53 @@ export function nameListOptions(value: unknown, ...currentLaw: unknown[]): strin
 }
 
 /**
- * The value a checklist sets: the checked names in the template's order (and
- * multiplicity), so checking current law's names again gives current law's
- * list exactly.
+ * The value a checklist sets: the checked names in the template's order,
+ * preserving each kept name's multiplicity from `value` when present (so a
+ * saved reform's duplicate entries are never overwritten by current law) and
+ * otherwise from `template` (so re-ticking current law's names reproduces
+ * current law's list exactly).
  */
 export function checkedNameList(
   template: readonly string[],
-  checked: ReadonlySet<string>
+  checked: ReadonlySet<string>,
+  value?: unknown
 ): string[] {
-  return template.filter((name) => checked.has(name));
+  const valueCounts = new Map<string, number>();
+  if (isNameList(value)) {
+    for (const name of value) {
+      valueCounts.set(name, (valueCounts.get(name) ?? 0) + 1);
+    }
+  }
+  const templateCounts = new Map<string, number>();
+  for (const name of template) {
+    templateCounts.set(name, (templateCounts.get(name) ?? 0) + 1);
+  }
+  const emitted = new Map<string, number>();
+  const seenTemplateSlots = new Map<string, number>();
+  const result: string[] = [];
+  for (const name of template) {
+    const slot = (seenTemplateSlots.get(name) ?? 0) + 1;
+    seenTemplateSlots.set(name, slot);
+    if (!checked.has(name)) {
+      continue;
+    }
+    const desired = valueCounts.get(name) ?? templateCounts.get(name) ?? 1;
+    const soFar = emitted.get(name) ?? 0;
+    if (soFar < desired) {
+      result.push(name);
+      emitted.set(name, soFar + 1);
+    }
+    const totalSlots = templateCounts.get(name) ?? 1;
+    if (slot === totalSlots) {
+      let count = emitted.get(name) ?? 0;
+      while (count < desired) {
+        result.push(name);
+        count += 1;
+      }
+      emitted.set(name, count);
+    }
+  }
+  return result;
 }
 
 /**
@@ -91,16 +129,18 @@ export function lockedNameListItems(
   checked: ReadonlySet<string>,
   param?: Pick<ParameterMetadata, 'parameter' | 'values'>
 ): ReadonlySet<string> {
+  const nonSummed = new Set(param?.parameter ? (NON_SUMMED_LIST_NAMES[param.parameter] ?? []) : []);
+  if (nonSummed.size > 0 && !canEmptyNameList(param?.values)) {
+    const summedChecked = [...checked].filter((name) => !nonSummed.has(name));
+    return summedChecked.length <= 1 ? new Set(summedChecked) : new Set();
+  }
   if (canEmptyNameList(param?.values)) {
     return new Set();
   }
-  const nonSummed = new Set(param?.parameter ? (NON_SUMMED_LIST_NAMES[param.parameter] ?? []) : []);
-  if (nonSummed.size > 0) {
-    const summedChecked = [...checked].filter((name) => !nonSummed.has(name));
-    if (summedChecked.length <= 1) {
-      return new Set(summedChecked);
-    }
-    return new Set();
-  }
   return checked.size <= 1 ? new Set(checked) : new Set();
+}
+
+/** Whether a parameter has entries filtered out before summing (e.g. SNAP's `ssi`). */
+export function hasNonSummedListNames(parameter?: string): boolean {
+  return Boolean(parameter && (NON_SUMMED_LIST_NAMES[parameter]?.length ?? 0) > 0);
 }

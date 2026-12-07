@@ -254,9 +254,10 @@ export default function DraftTable({
     if (!path) {
       return;
     }
-    const control = tableRef.current?.querySelector<HTMLInputElement | HTMLButtonElement>(
+    const controls = tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
       `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
     );
+    const control = controls ? Array.from(controls).find((el) => !el.disabled) : undefined;
     if (!control) {
       return;
     }

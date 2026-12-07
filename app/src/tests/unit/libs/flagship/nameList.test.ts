@@ -50,10 +50,22 @@ describe('nameListTemplate & checkedNameList', () => {
     const template = nameListTemplate(credits, credits, credits);
 
     expect(nameListOptions(credits, credits)).toEqual(['heat_pump', 'door', 'window']);
-    expect(checkedNameList(template, new Set(['heat_pump', 'door']))).toEqual([
+    expect(checkedNameList(template, new Set(['heat_pump', 'door']), credits)).toEqual([
       'heat_pump',
       'door',
       'heat_pump',
+    ]);
+  });
+
+  test('given a saved value has more occurrences than current law then unticking another name preserves them', () => {
+    const currentLaw = ['door', 'fan', 'window'];
+    const saved = ['door', 'fan', 'fan', 'window'];
+    const template = nameListTemplate(saved, currentLaw, currentLaw);
+
+    expect(checkedNameList(template, new Set(['fan', 'window']), saved)).toEqual([
+      'fan',
+      'fan',
+      'window',
     ]);
   });
 });

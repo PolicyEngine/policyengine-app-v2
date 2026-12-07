@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   checkedNameList,
+  hasNonSummedListNames,
   lockedNameListItems,
   nameListOptions,
   nameListTemplate,
@@ -24,6 +25,8 @@ interface ListValueInputProps {
 
 /** Why the last name can't be unticked. */
 export const KEEP_ONE_NAME = 'Keep at least one: the model reads an empty list as none at all.';
+export const KEEP_ONE_SUMMED_NAME =
+  'Keep at least one program besides SSI: the model excludes SSI when summing this list.';
 
 /**
  * A checklist for a list of names, such as the programs that make a
@@ -64,6 +67,10 @@ export default function ListValueInput({
   const checked = new Set(isNameList(value) ? value : []);
   const lockedItems = lockedNameListItems(checked, param);
   const hasLocked = lockedItems.size > 0;
+  const lockHint =
+    hasNonSummedListNames(param.parameter) && checked.size > 1
+      ? KEEP_ONE_SUMMED_NAME
+      : KEEP_ONE_NAME;
 
   const toggle = (name: string, keep: boolean) => {
     const next = new Set(checked);
@@ -72,7 +79,7 @@ export default function ListValueInput({
     } else {
       next.delete(name);
     }
-    onChange(checkedNameList(template, next));
+    onChange(checkedNameList(template, next, value));
   };
 
   return (
@@ -100,7 +107,7 @@ export default function ListValueInput({
         return (
           <label
             key={name}
-            title={locked ? KEEP_ONE_NAME : undefined}
+            title={locked ? lockHint : undefined}
             className={locked ? 'tw:cursor-not-allowed' : 'tw:cursor-pointer'}
             style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.sm }}
           >
@@ -132,7 +139,7 @@ export default function ListValueInput({
           id={hintId}
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
-          {KEEP_ONE_NAME}
+          {lockHint}
         </span>
       )}
     </div>

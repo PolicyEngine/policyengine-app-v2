@@ -295,16 +295,25 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const provision = fresh
       ? { ...current, value: current.baselineValue, intervals: undefined }
       : current;
-    // Ticking a list back to current law restores current law rather than
-    // freezing that year's list across scheduled future changes.
-    const existingIntervals = provisionFor(memberPath)?.intervals ?? [];
-    if (
-      !fresh &&
-      isNameList(value) &&
-      sameParameterValue(value, baselineAt(memberPath, from)) &&
-      existingIntervals.every((interval) => interval.startDate >= `${from}-01-01`)
-    ) {
-      setDraftProvisionIntervals(draft.countryId, current, [], undefined, undefined, editor.list);
+    // Ticking a list back to current law restores current law from `from` on
+    // (preserving any earlier override before `from`) rather than freezing
+    // that year's list across scheduled future changes.
+    if (!fresh && isNameList(value) && sameParameterValue(value, baselineAt(memberPath, from))) {
+      const effective = provisionChanged(current) ? provisionIntervals(current) : [];
+      const cutoff = `${from}-01-01`;
+      const prior = effective
+        .filter((interval) => interval.startDate < cutoff)
+        .map((interval) =>
+          interval.endDate >= cutoff ? { ...interval, endDate: `${from - 1}-12-31` } : interval
+        );
+      setDraftProvisionIntervals(
+        draft.countryId,
+        current,
+        prior,
+        undefined,
+        undefined,
+        editor.list
+      );
       return;
     }
     setValueFromYear({
