@@ -1581,6 +1581,105 @@ describe('Household', () => {
       expect(scilly.householdData.households?.['your household'].ward_code).toEqual({
         '2026': 'E06000053',
       });
+
+      // Round-17: UK equivalent region rewrite preserves OA & BRMA; UK ward_code N10000304
+      // preserved for BELFAST; legacy LA CARLISLE clears Allerdale OA E00096409; US place_fips
+      // 3651000 preserved for NY & Manhattan 36061, cleared for Westchester 36119
+      const ukEquivRegion = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'region',
+          '2026',
+          'Northern Ireland'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'N20000795')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'BELFAST')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'region',
+          '2026',
+          'NORTHERN_IRELAND'
+        );
+      expect(ukEquivRegion.householdData.households?.['your household'].oa_code).toEqual({
+        '2026': 'N20000795',
+      });
+      expect(ukEquivRegion.householdData.households?.['your household'].brma).toEqual({
+        '2026': 'BELFAST',
+      });
+
+      const ukWardBelfast = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'ward_code', '2026', 'N10000304')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'BELFAST'
+        );
+      expect(ukWardBelfast.householdData.households?.['your household'].ward_code).toEqual({
+        '2026': 'N10000304',
+      });
+
+      const ukAllerdaleVsCarlisle = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096409')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CARLISLE'
+        );
+      expect(
+        ukAllerdaleVsCarlisle.householdData.households?.['your household'].oa_code
+      ).toBeUndefined();
+
+      const ukAllerdaleVsCumberland = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096409')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CUMBERLAND'
+        );
+      expect(ukAllerdaleVsCumberland.householdData.households?.['your household'].oa_code).toEqual({
+        '2026': 'E00096409',
+      });
+
+      const usPlaceNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '3651000')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(usPlaceNy.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '3651000',
+      });
+
+      const usPlaceWestchester = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'NEW_YORK_COUNTY_NY'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '3651000')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        usPlaceWestchester.householdData.households?.['your household'].place_fips
+      ).toBeUndefined();
+      expect(
+        usPlaceWestchester.householdData.households?.['your household'].county
+      ).toBeUndefined();
+
+      const usPlaceManhattan = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '3651000')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36061');
+      expect(usPlaceManhattan.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '3651000',
+      });
     });
   });
 });

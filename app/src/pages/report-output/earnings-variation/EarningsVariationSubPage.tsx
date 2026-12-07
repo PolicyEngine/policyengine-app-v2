@@ -27,6 +27,7 @@ import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import { normalizeVariableValueType } from '@/utils/variableMetadata';
+import { GEOGRAPHY_PICKER_INPUT_VARIABLES } from '@/utils/VariableResolver';
 import BaselineAndReformChart from './BaselineAndReformChart';
 import BaselineOnlyChart from './BaselineOnlyChart';
 
@@ -175,7 +176,8 @@ export default function EarningsVariationSubPage({
         // Exclude other inputs and marginal_tax_rate (has its own page)
         if (
           !variable ||
-          (variable.isInputVariable && !offeredInputs.has(varName)) ||
+          ((variable.isInputVariable || GEOGRAPHY_PICKER_INPUT_VARIABLES.has(varName)) &&
+            !offeredInputs.has(varName)) ||
           varName === 'marginal_tax_rate'
         ) {
           return false;

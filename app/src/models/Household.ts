@@ -1,6 +1,9 @@
 import {
   isBlockOrTractCompatibleWithCounty,
+  isEquivalentUkParentValue,
   isNamedCountyCompatibleWithState,
+  isPlaceCompatibleWithCounty,
+  isPlaceCompatibleWithState,
   isUkFieldCompatibleWithParent,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
@@ -2011,16 +2014,42 @@ export class Household extends BaseModel<HouseholdModelData> {
       }
     }
 
+    let existingEquivalentUkParent = false;
+    const UK_PARENT_EQUIV_GROUPS: readonly (readonly string[])[] = [
+      ['region', 'region_code', 'region_code_oa'],
+      ['country'],
+      ['local_authority', 'local_authority_code', 'la_code_oa'],
+    ];
+    if (entityKey === 'households') {
+      const ukGroup = UK_PARENT_EQUIV_GROUPS.find((grp) => grp.includes(variableName));
+      if (ukGroup) {
+        for (const aliasVar of ukGroup) {
+          const rawAlias = groupData[aliasVar];
+          const aliasValAtYear = isYearValueMap(rawAlias)
+            ? rawAlias[normalizedYear]
+            : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+              ? rawAlias
+              : undefined;
+          if (isEquivalentUkParentValue(aliasVar, aliasValAtYear, variableName, value)) {
+            existingEquivalentUkParent = true;
+            break;
+          }
+        }
+      }
+    }
+
     setYearValue(groupData, variableName, normalizedYear, value, defaultScalarYear);
 
     const nextLastCompleteCounty: Record<string, string> = { ...this.lastCompleteCountyValue };
-    if (entityKey === 'households' && previousValue !== value && !existingEquivalentUsState) {
+    if (
+      entityKey === 'households' &&
+      previousValue !== value &&
+      !existingEquivalentUsState &&
+      !existingEquivalentUkParent
+    ) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
       const countySlotKey = `${groupKey}:${normalizedYear}`;
-      const isCountyEdit =
-        variableName === 'county_fips' ||
-        variableName === 'county' ||
-        variableName === 'county_str';
+      const isCountyEdit = variableName === 'county_fips';
       const prevCompleteCounty =
         variableName === 'county_fips'
           ? (normalizeCompleteCountyFips(previousValue) ??
@@ -2125,6 +2154,14 @@ export class Household extends BaseModel<HouseholdModelData> {
               continue;
             }
             if (
+              dependent === 'place_fips' &&
+              (typeof depVal === 'string' || typeof depVal === 'number') &&
+              nextStateFips &&
+              isPlaceCompatibleWithState(depVal, nextStateFips)
+            ) {
+              continue;
+            }
+            if (
               fipsPrefixedFields.has(dependent) &&
               typeof depVal === 'string' &&
               nextStateFips &&
@@ -2186,6 +2223,15 @@ export class Household extends BaseModel<HouseholdModelData> {
               !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
             ) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              continue;
+            }
+            if (dependent === 'place_fips') {
+              if (
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                !isPlaceCompatibleWithCounty(depVal, nextCompleteCounty)
+              ) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
               continue;
             }
             if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {

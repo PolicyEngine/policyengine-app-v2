@@ -37,4 +37,37 @@ describe('getInputVariables on the v2 variables', () => {
       { value: 'JOINT', label: 2 },
     ]);
   });
+
+  test('given geography spine variables with isInputVariable false then the picker still offers them unless hidden', () => {
+    const metadata = {
+      variables: {
+        zip_code: {
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          valueType: 'str',
+          isInputVariable: false,
+          hiddenInput: false,
+        },
+        county_fips: {
+          name: 'county_fips',
+          label: 'County FIPS code',
+          entity: 'household',
+          valueType: 'str',
+          isInputVariable: false,
+          hiddenInput: false,
+        },
+        hidden_zip: {
+          name: 'zip_code',
+          label: 'Hidden ZIP',
+          entity: 'household',
+          valueType: 'str',
+          isInputVariable: false,
+          hiddenInput: true,
+        },
+      },
+    };
+    const names = getInputVariables(metadata).map((variable) => variable.name);
+    expect(names).toEqual(['zip_code', 'county_fips']);
+  });
 });

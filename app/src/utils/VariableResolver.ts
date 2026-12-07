@@ -352,7 +352,57 @@ export function removeVariableFromEntity(
 }
 
 /**
- * Get all input variables from metadata (excluding hidden and computed)
+ * Geography constraint variables that derive deterministically from the
+ * canonical geography spine (`block_geoid` / `oa_code`) when omitted, so the
+ * backend publishes them with `isInputVariable: false`, yet the geography
+ * resolver still accepts them as user-entered household location inputs.
+ */
+export const GEOGRAPHY_PICKER_INPUT_VARIABLES = new Set([
+  // US geography constraint inputs
+  'zip_code',
+  'zcta',
+  'county',
+  'county_fips',
+  'state_code',
+  'state_fips',
+  'place_fips',
+  'school_district',
+  'congressional_district_geoid',
+  'tract_geoid',
+  'puma',
+  'cbsa_code',
+  'sldu',
+  'sldl',
+  'in_nyc',
+  'in_denver',
+  'in_yonkers',
+  'in_wilmington',
+  'in_la',
+  'in_san_francisco',
+  'in_ala',
+  'in_cc',
+  'in_marin',
+  'in_oc',
+  'in_riv',
+  'in_sbd',
+  'in_scc',
+  'in_smc',
+  'in_harris_county_tx',
+  'in_multnomah_county_or',
+  // UK geography constraint inputs
+  'region',
+  'local_authority',
+  'brma',
+  'ward_code',
+  'lsoa_code',
+  'msoa_code',
+  'constituency_code',
+  'country',
+]);
+
+/**
+ * Get all input variables from metadata (excluding hidden and computed, while
+ * retaining geography constraint inputs that derive from the geography spine).
  */
 export function getInputVariables(metadata: any): VariableInfo[] {
   if (!metadata.variables) {
@@ -361,5 +411,8 @@ export function getInputVariables(metadata: any): VariableInfo[] {
 
   return Object.values(metadata.variables)
     .map((v: any) => getNormalizedVariableMetadata(v))
-    .filter((v: any) => v.isInputVariable && !v.hiddenInput);
+    .filter(
+      (v: any) =>
+        (v.isInputVariable || GEOGRAPHY_PICKER_INPUT_VARIABLES.has(v.name)) && !v.hiddenInput
+    );
 }
