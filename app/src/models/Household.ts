@@ -549,71 +549,59 @@ const US_COUNTY_DEPENDENT_GEOGRAPHY: readonly string[] = [
   'in_harris_county_tx',
 ];
 
+const UK_ALL_GEOGRAPHY_VARIABLES: readonly string[] = [
+  'country',
+  'region',
+  'region_code',
+  'region_code_oa',
+  'local_authority',
+  'local_authority_code',
+  'la_code_oa',
+  'brma',
+  'constituency_code',
+  'constituency_code_oa',
+  'ward_code',
+  'oa_code',
+  'lsoa_code',
+  'msoa_code',
+  'itl3_code',
+  'itl2_code',
+  'itl1_code',
+];
+
+const UK_LOCAL_GEOGRAPHY_VARIABLES: readonly string[] = [
+  'local_authority',
+  'local_authority_code',
+  'la_code_oa',
+  'brma',
+  'constituency_code',
+  'constituency_code_oa',
+  'ward_code',
+  'oa_code',
+  'lsoa_code',
+  'msoa_code',
+];
+
+function normalizeCompleteCountyFips(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return /^\d{5}$/.test(trimmed) ? trimmed : undefined;
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 99999) {
+    return String(value).padStart(5, '0');
+  }
+  return undefined;
+}
+
 const DEPENDENT_GEOGRAPHY_VARIABLES: Record<string, readonly string[]> = {
   // UK hierarchy
-  country: [
-    'region',
-    'region_code',
-    'local_authority',
-    'local_authority_code',
-    'brma',
-    'constituency_code',
-    'ward_code',
-    'oa_code',
-    'lsoa_code',
-    'msoa_code',
-    'itl3_code',
-    'itl2_code',
-    'itl1_code',
-  ],
-  region: [
-    'country',
-    'region_code',
-    'local_authority',
-    'local_authority_code',
-    'brma',
-    'constituency_code',
-    'ward_code',
-    'oa_code',
-    'lsoa_code',
-    'msoa_code',
-    'itl3_code',
-    'itl2_code',
-    'itl1_code',
-  ],
-  region_code: [
-    'country',
-    'region',
-    'local_authority',
-    'local_authority_code',
-    'brma',
-    'constituency_code',
-    'ward_code',
-    'oa_code',
-    'lsoa_code',
-    'msoa_code',
-    'itl3_code',
-    'itl2_code',
-    'itl1_code',
-  ],
-  local_authority: [
-    'local_authority_code',
-    'brma',
-    'constituency_code',
-    'ward_code',
-    'oa_code',
-    'lsoa_code',
-    'msoa_code',
-  ],
-  local_authority_code: [
-    'local_authority',
-    'brma',
-    'constituency_code',
-    'ward_code',
-    'oa_code',
-    'lsoa_code',
-    'msoa_code',
-  ],
+  country: UK_ALL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'country'),
+  region: UK_ALL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'region'),
+  region_code: UK_ALL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'region_code'),
+  region_code_oa: UK_ALL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'region_code_oa'),
+  local_authority: UK_LOCAL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'local_authority'),
+  local_authority_code: UK_LOCAL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'local_authority_code'),
+  la_code_oa: UK_LOCAL_GEOGRAPHY_VARIABLES.filter((v) => v !== 'la_code_oa'),
   // US hierarchy
   state_name: US_STATE_DEPENDENT_GEOGRAPHY.filter((v) => v !== 'state_name'),
   state_code: US_STATE_DEPENDENT_GEOGRAPHY.filter((v) => v !== 'state_code'),
@@ -815,12 +803,16 @@ export class Household extends BaseModel<HouseholdModelData> {
       const cf = groupData.county_fips;
       if (isYearValueMap(cf)) {
         for (const [yr, val] of Object.entries(cf)) {
-          if (typeof val === 'string' && /^\d{5}$/.test(val.trim())) {
-            seeded[`${groupKey}:${normalizeYear(yr)}`] = val.trim();
+          const normalized = normalizeCompleteCountyFips(val);
+          if (normalized !== undefined) {
+            seeded[`${groupKey}:${normalizeYear(yr)}`] = normalized;
           }
         }
-      } else if (typeof cf === 'string' && /^\d{5}$/.test(cf.trim()) && defaultScalarYear) {
-        seeded[`${groupKey}:${defaultScalarYear}`] = cf.trim();
+      } else if (defaultScalarYear) {
+        const normalized = normalizeCompleteCountyFips(cf);
+        if (normalized !== undefined) {
+          seeded[`${groupKey}:${defaultScalarYear}`] = normalized;
+        }
       }
     }
     this.lastCompleteCountyValue = seeded;
@@ -1799,17 +1791,14 @@ export class Household extends BaseModel<HouseholdModelData> {
         variableName === 'county_str';
       const prevCompleteCounty =
         variableName === 'county_fips'
-          ? typeof previousValue === 'string' && /^\d{5}$/.test(previousValue.trim())
-            ? previousValue.trim()
-            : this.lastCompleteCountyValue[countySlotKey]
+          ? (normalizeCompleteCountyFips(previousValue) ??
+            this.lastCompleteCountyValue[countySlotKey])
           : typeof previousValue === 'string' && previousValue.trim().length > 0
             ? previousValue.trim()
             : undefined;
       const nextCompleteCounty =
         variableName === 'county_fips'
-          ? typeof value === 'string' && /^\d{5}$/.test(value.trim())
-            ? value.trim()
-            : undefined
+          ? normalizeCompleteCountyFips(value)
           : typeof value === 'string' && value.trim().length > 0
             ? value.trim()
             : undefined;

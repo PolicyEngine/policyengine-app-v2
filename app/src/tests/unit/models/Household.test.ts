@@ -1211,6 +1211,67 @@ describe('Household', () => {
       expect(partialThenNational.householdData.households?.['your household'].zip_code).toEqual({
         '2026': '10601',
       });
+
+      // Imported household with numeric county_fips=36119 still clears stale ZIP 10601 when edited to 36061
+      const importedNumeric = Household.fromAppInput({
+        id: 'imported-num',
+        countryId: 'us',
+        year: 2026,
+        spm: { geography_kind: 'national' },
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_name: { '2026': 'NY' },
+              county_fips: { '2026': 36119 },
+              zip_code: { '2026': '10601' },
+            },
+          },
+        },
+      });
+      let editedImported = importedNumeric
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '');
+      editedImported = editedImported.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        '2026',
+        '36061'
+      );
+      expect(editedImported.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // UK region edit clears accepted UK OA aliases (la_code_oa, constituency_code_oa, region_code_oa)
+      const ukAliasHh = Household.fromAppInput({
+        id: 'uk-alias',
+        countryId: 'uk',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              region: { '2026': 'SCOTLAND' },
+              la_code_oa: { '2026': 'S12000036' },
+              constituency_code_oa: { '2026': 'S14000022' },
+              region_code_oa: { '2026': 'S99999999' },
+            },
+          },
+        },
+      });
+      const ukWales = ukAliasHh.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'region',
+        '2026',
+        'WALES'
+      );
+      expect(ukWales.householdData.households?.['your household'].la_code_oa).toBeUndefined();
+      expect(
+        ukWales.householdData.households?.['your household'].constituency_code_oa
+      ).toBeUndefined();
+      expect(ukWales.householdData.households?.['your household'].region_code_oa).toBeUndefined();
     });
   });
 });
