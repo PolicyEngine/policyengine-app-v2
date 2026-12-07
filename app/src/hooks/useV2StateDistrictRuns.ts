@@ -71,7 +71,8 @@ export interface V2StateDistrictRunsInput {
   national: V2EconomyReportItem | null;
   /**
    * Whether the Districts tab is open. Nothing is created or read while it
-   * is not; what was answered stays shown.
+   * is not, apart from the re-run of the report and its districts the
+   * reader asked for; what was answered stays shown.
    */
   enabled: boolean;
   /**
@@ -212,10 +213,10 @@ const NO_STATE_OPTIONS: ReturnType<typeof getUSStates> = [];
  * gives them from API v1 reports on the API v1 routes. Nothing is sent
  * while `enabled` is false (the Districts tab is not open), and the
  * requests still waiting for a place in flight are dropped, but what was
- * answered stays shown; the re-run below is the one exception. Once enabled, each state's report is created or
- * found again by its definition (`POST /v2/reports`), at most four
- * requests in flight per browser tab, and a state still calculating is
- * read by its run every 5 s. A state's progress follows the clock; one
+ * answered stays shown; the re-run below is the one exception. Once
+ * enabled, each state's report is created or found again by its
+ * definition (`POST /v2/reports`), at most four requests in flight per
+ * browser tab, and a state still calculating is read by its run every 5 s. A state's progress follows the clock; one
  * still calculating on the first read after US_STATE_DISTRICT_RUN_TIME_LIMIT_MS
  * fails with Retry, which reads the same run afresh. A failed run, or a
  * refused create, offers Retry, which asks for the state's report again

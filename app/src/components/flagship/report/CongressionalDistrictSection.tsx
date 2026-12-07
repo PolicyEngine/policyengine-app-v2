@@ -30,7 +30,8 @@ export default function CongressionalDistrictSection({
   /**
    * Whether the tab is open now. Its content stays drawn once it has
    * opened; while it is hidden, an API v2 report page asks for no state's
-   * report, for example when a budget window shows another year.
+   * report, for example when a budget window shows another year, apart
+   * from a re-run of the report and its districts the reader asked for.
    */
   open?: boolean;
 }) {
