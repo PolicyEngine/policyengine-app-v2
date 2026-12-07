@@ -1,4 +1,5 @@
 import {
+  decodeUkEnumValue,
   isBlockOrTractCompatibleWithCounty,
   isEquivalentUkParentValue,
   isFieldStrictlyInsideState,
@@ -2160,10 +2161,28 @@ export class Household extends BaseModel<HouseholdModelData> {
             ? raw
             : undefined;
       };
-      const isBlankGeoParent = (val: unknown): boolean =>
-        val === undefined ||
-        val === null ||
-        (typeof val === 'string' && (!val.trim() || val.trim().toUpperCase() === 'UNKNOWN'));
+      const UK_COMPATIBLE_PARENT_FIELDS = new Set([
+        'region',
+        'region_code',
+        'region_code_oa',
+        'country',
+        'local_authority',
+        'local_authority_code',
+        'la_code_oa',
+      ]);
+      const isBlankGeoParent = (val: unknown, fieldName?: string): boolean => {
+        if (val === undefined || val === null) {
+          return true;
+        }
+        const effective =
+          fieldName && UK_COMPATIBLE_PARENT_FIELDS.has(fieldName)
+            ? (decodeUkEnumValue(fieldName, val) ?? val)
+            : val;
+        return (
+          typeof effective === 'string' &&
+          (!effective.trim() || effective.trim().toUpperCase() === 'UNKNOWN')
+        );
+      };
 
       const existingZipAtYear = readAtYear('zip_code');
       const existingZctaAtYear = readAtYear('zcta');
@@ -2174,25 +2193,15 @@ export class Household extends BaseModel<HouseholdModelData> {
           !isZipCompatibleWithCounty(existingZipAtYear, nextCompleteCounty)) ||
           ((typeof existingZctaAtYear === 'string' || typeof existingZctaAtYear === 'number') &&
             !isZipCompatibleWithCounty(existingZctaAtYear, nextCompleteCounty, false)));
-
-      const UK_COMPATIBLE_PARENT_FIELDS = new Set([
-        'region',
-        'region_code',
-        'region_code_oa',
-        'country',
-        'local_authority',
-        'local_authority_code',
-        'la_code_oa',
-      ]);
       const isFirstStateAdd =
         isBlankGeoParent(previousValue) &&
         US_STATE_ALIAS_VARIABLES.includes(variableName) &&
         !isBlankGeoParent(value);
       const isFirstUkParentAdd =
-        isBlankGeoParent(previousValue) &&
+        isBlankGeoParent(previousValue, variableName) &&
         UK_COMPATIBLE_PARENT_FIELDS.has(variableName) &&
-        typeof value === 'string' &&
-        !isBlankGeoParent(value);
+        (typeof value === 'string' || typeof value === 'number') &&
+        !isBlankGeoParent(value, variableName);
       const isFirstCountyAdd =
         isCountyEdit && prevCompleteCounty === undefined && nextCompleteCounty !== undefined;
 
@@ -2312,7 +2321,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               continue;
             }
             if (
-              typeof depVal === 'string' &&
+              (typeof depVal === 'string' || typeof depVal === 'number') &&
               isUkFieldCompatibleWithParent(dependent, depVal, ukParent, value)
             ) {
               continue;

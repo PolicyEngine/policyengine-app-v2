@@ -1964,6 +1964,41 @@ describe('Household', () => {
       expect(ukBrmaAmp.householdData.households?.['your household'].brma).toEqual({
         '2025': 'Bradford & South Dales',
       });
+
+      // Round-27:
+      // 12. Saved numeric UK BRMA index 0 (ASHFORD) survives selecting SOUTH_EAST
+      const ukNumericBrma0 = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 0)
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'SOUTH_EAST');
+      expect(ukNumericBrma0.householdData.households?.['your household'].brma).toEqual({
+        '2026': 0,
+      });
+
+      // 13. Saved UK BRMA "Bolton & Bury" survives adding compatible LA "ROCHDALE"
+      const ukBrmaBoltonRochdale = Household.starter('uk', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'brma', '2026', 'Bolton & Bury')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'ROCHDALE'
+        );
+      expect(ukBrmaBoltonRochdale.householdData.households?.['your household'].brma).toEqual({
+        '2026': 'Bolton & Bury',
+      });
+
+      // 14. Selecting DOÑA_ANA_COUNTY_NM clears incompatible Santa Fe ZIP 87501
+      const usDonaAna = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '87501')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'DOÑA_ANA_COUNTY_NM'
+        );
+      expect(usDonaAna.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });

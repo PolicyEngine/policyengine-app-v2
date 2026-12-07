@@ -57443,10 +57443,642 @@ function normalizeGeoToken(value: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-function lookupUkNamedRegionIdxs(
-  value: string,
-  table: Record<string, readonly number[]>
-): readonly number[] | undefined {
+const UK_REGION_ENUM_NAMES: readonly string[] = [
+  'UNKNOWN',
+  'NORTH_EAST',
+  'NORTH_WEST',
+  'YORKSHIRE',
+  'EAST_MIDLANDS',
+  'WEST_MIDLANDS',
+  'EAST_OF_ENGLAND',
+  'LONDON',
+  'SOUTH_EAST',
+  'SOUTH_WEST',
+  'WALES',
+  'SCOTLAND',
+  'NORTHERN_IRELAND',
+];
+
+const UK_COUNTRY_ENUM_NAMES: readonly string[] = [
+  'ENGLAND',
+  'NORTHERN_IRELAND',
+  'SCOTLAND',
+  'WALES',
+  'UNKNOWN',
+];
+
+const UK_BRMA_ENUM_NAMES: readonly string[] = [
+  'ASHFORD',
+  'AYLESBURY',
+  'BARNSLEY',
+  'BARROW_IN_FURNESS',
+  'BASINGSTOKE',
+  'BATH',
+  'BEDFORD',
+  'BIRMINGHAM',
+  'BLACK_COUNTRY',
+  'BLACKWATER_VALLEY',
+  'BOLTON_AND_BURY',
+  'BOURNEMOUTH',
+  'BRADFORD_SOUTH_DALES',
+  'BRIGHTON_AND_HOVE',
+  'BRISTOL',
+  'BURY_ST_EDMUNDS',
+  'CAMBRIDGE',
+  'CANTERBURY',
+  'CENTRAL_GREATER_MANCHESTER',
+  'CENTRAL_LANCS',
+  'CENTRAL_LONDON',
+  'CENTRAL_NORFOLK_NORWICH',
+  'CHELMSFORD',
+  'CHELTENHAM',
+  'CHERWELL_VALLEY',
+  'CHESTERFIELD',
+  'CHICHESTER',
+  'CHILTERNS',
+  'COLCHESTER',
+  'COVENTRY',
+  'CRAWLEY_REIGATE',
+  'DARLINGTON',
+  'DERBY',
+  'DONCASTER',
+  'DOVER_SHEPWAY',
+  'DURHAM',
+  'EAST_CHESHIRE',
+  'EAST_LANCS',
+  'EAST_THAMES_VALLEY',
+  'EASTBOURNE',
+  'EASTERN_STAFFORDSHIRE',
+  'EXETER',
+  'FYLDE_COAST',
+  'GLOUCESTER',
+  'GRANTHAM_NEWARK',
+  'GREATER_LIVERPOOL',
+  'GRIMSBY',
+  'GUILDFORD',
+  'HALIFAX',
+  'HARLOW_STORTFORD',
+  'HARROGATE',
+  'HEREFORDSHIRE',
+  'HIGH_WEALD',
+  'HULL_EAST_RIDING',
+  'HUNTINGDON',
+  'INNER_EAST_LONDON',
+  'INNER_NORTH_LONDON',
+  'INNER_SOUTH_EAST_LONDON',
+  'INNER_SOUTH_WEST_LONDON',
+  'INNER_WEST_LONDON',
+  'IPSWICH',
+  'ISLE_OF_WIGHT',
+  'KENDAL',
+  'KERNOW_WEST',
+  'KINGS_LYNN',
+  'KIRKLEES',
+  'LANCASTER',
+  'LEEDS',
+  'LEICESTER',
+  'LINCOLN',
+  'LINCOLNSHIRE_FENS',
+  'LOWESTOFT_GREAT_YARMOUTH',
+  'LUTON',
+  'MAIDSTONE',
+  'MEDWAY_SWALE',
+  'MENDIP',
+  'MID_EAST_DEVON',
+  'MID_WEST_DORSET',
+  'MID_STAFFS',
+  'MILTON_KEYNES',
+  'NEWBURY',
+  'NORTH_CHESHIRE',
+  'NORTH_CORNWALL_DEVON_BORDERS',
+  'NORTH_CUMBRIA',
+  'NORTH_DEVON',
+  'NORTH_NOTTINGHAM',
+  'NORTH_WEST_KENT',
+  'NORTH_WEST_LONDON',
+  'NORTHAMPTON',
+  'NORTHANTS_CENTRAL',
+  'NORTHUMBERLAND',
+  'NOTTINGHAM',
+  'OLDHAM_ROCHDALE',
+  'OUTER_EAST_LONDON',
+  'OUTER_NORTH_EAST_LONDON',
+  'OUTER_NORTH_LONDON',
+  'OUTER_SOUTH_EAST_LONDON',
+  'OUTER_SOUTH_LONDON',
+  'OUTER_SOUTH_WEST_LONDON',
+  'OUTER_WEST_LONDON',
+  'OXFORD',
+  'PEAKS_DALES',
+  'PETERBOROUGH',
+  'PLYMOUTH',
+  'PORTSMOUTH',
+  'READING',
+  'RICHMOND_HAMBLETON',
+  'ROTHERHAM',
+  'RUGBY_EAST',
+  'SALISBURY',
+  'SCARBOROUGH',
+  'SCUNTHORPE',
+  'SHEFFIELD',
+  'SHROPSHIRE',
+  'SOLIHULL',
+  'SOUTH_CHESHIRE',
+  'SOUTH_DEVON',
+  'SOUTH_EAST_HERTS',
+  'SOUTH_WEST_ESSEX',
+  'SOUTH_WEST_HERTS',
+  'SOUTHAMPTON',
+  'SOUTHEND',
+  'SOUTHERN_GREATER_MANCHESTER',
+  'SOUTHPORT',
+  'ST_HELENS',
+  'STAFFORDSHIRE_NORTH',
+  'STEVENAGE_NORTH_HERTS',
+  'SUNDERLAND',
+  'SUSSEX_EAST',
+  'SWINDON',
+  'TAMESIDE_GLOSSOP',
+  'TAUNTON_WEST_SOMERSET',
+  'TEESSIDE',
+  'THANET',
+  'TYNESIDE',
+  'WAKEFIELD',
+  'WALTON',
+  'WARWICKSHIRE_SOUTH',
+  'WEST_CHESHIRE',
+  'WEST_CUMBRIA',
+  'WEST_PENNINE',
+  'WEST_WILTSHIRE',
+  'WESTON_S_MARE',
+  'WIGAN',
+  'WINCHESTER',
+  'WIRRAL',
+  'WOLDS_AND_COAST',
+  'WORCESTER_NORTH',
+  'WORCESTER_SOUTH',
+  'WORTHING',
+  'YEOVIL',
+  'YORK',
+  'BELFAST',
+  'LOUGH_NEAGH_LOWER',
+  'LOUGH_NEAGH_UPPER',
+  'NORTH_NI',
+  'NORTH_WEST_NI',
+  'SOUTH_NI',
+  'SOUTH_EAST_NI',
+  'SOUTH_WEST_NI',
+  'ABERDEEN_AND_SHIRE',
+  'ARGYLL_AND_BUTE',
+  'AYRSHIRES',
+  'DUMFRIES_AND_GALLOWAY',
+  'DUNDEE_AND_ANGUS',
+  'EAST_DUNBARTONSHIRE',
+  'FIFE',
+  'FORTH_VALLEY',
+  'GREATER_GLASGOW',
+  'HIGHLAND_AND_ISLANDS',
+  'LOTHIAN',
+  'NORTH_LANARKSHIRE',
+  'PERTH_AND_KINROSS',
+  'RENFREWSHIRE_AND_INVERCLYDE',
+  'SCOTTISH_BORDERS',
+  'SOUTH_LANARKSHIRE',
+  'WEST_DUNBARTONSHIRE',
+  'WEST_LOTHIAN',
+  'BLAENAU_GWENT',
+  'BRECON_AND_RADNOR',
+  'BRIDGEND',
+  'CAERPHILLY',
+  'CARDIFF',
+  'CARMARTHENSHIRE',
+  'CEREDIGION',
+  'FLINTSHIRE',
+  'MERTHYR_CYNON',
+  'MONMOUTHSHIRE',
+  'NEATH_PORT_TALBOT',
+  'NEWPORT',
+  'NORTH_CLWYD',
+  'NORTH_POWYS',
+  'NORTH_WEST_WALES',
+  'PEMBROKESHIRE',
+  'SOUTH_GWYNEDD',
+  'SWANSEA',
+  'TAFF_RHONDDA',
+  'TORFAEN',
+  'VALE_OF_GLAMORGAN',
+  'WREXHAM',
+];
+
+const UK_LA_ENUM_NAMES: readonly string[] = [
+  'ABERDEEN_CITY',
+  'ABERDEENSHIRE',
+  'ADUR',
+  'ALLERDALE',
+  'AMBER_VALLEY',
+  'ANGUS',
+  'ANTRIM_AND_NEWTOWNABBEY',
+  'ARDS_AND_NORTH_DOWN',
+  'ARGYLL_AND_BUTE',
+  'ARMAGH_CITY_BANBRIDGE_AND_CRAIGAVON',
+  'ARUN',
+  'ASHFIELD',
+  'ASHFORD',
+  'BABERGH',
+  'BARKING_AND_DAGENHAM',
+  'BARNET',
+  'BARNSLEY',
+  'BARROW_IN_FURNESS',
+  'BASILDON',
+  'BASINGSTOKE_AND_DEANE',
+  'BASSETLAW',
+  'BATH_AND_NORTH_EAST_SOMERSET',
+  'BEDFORD',
+  'BELFAST',
+  'BEXLEY',
+  'BIRMINGHAM',
+  'BLABY',
+  'BLACKBURN_WITH_DARWEN',
+  'BLACKPOOL',
+  'BLAENAU_GWENT',
+  'BOLSOVER',
+  'BOLTON',
+  'BOSTON',
+  'BOURNEMOUTH_CHRISTCHURCH_AND_POOLE',
+  'BRACKNELL_FOREST',
+  'BRADFORD',
+  'BRAINTREE',
+  'BRECKLAND',
+  'BRENT',
+  'BRENTWOOD',
+  'BRIDGEND',
+  'BRIGHTON_AND_HOVE',
+  'BRISTOL_CITY_OF',
+  'BROADLAND',
+  'BROMLEY',
+  'BROMSGROVE',
+  'BROXBOURNE',
+  'BROXTOWE',
+  'BUCKINGHAMSHIRE',
+  'BURNLEY',
+  'BURY',
+  'CAERPHILLY',
+  'CALDERDALE',
+  'CAMBRIDGE',
+  'CAMDEN',
+  'CANNOCK_CHASE',
+  'CANTERBURY',
+  'CARDIFF',
+  'CARLISLE',
+  'CARMARTHENSHIRE',
+  'CASTLE_POINT',
+  'CAUSEWAY_COAST_AND_GLENS',
+  'CENTRAL_BEDFORDSHIRE',
+  'CEREDIGION',
+  'CHARNWOOD',
+  'CHELMSFORD',
+  'CHELTENHAM',
+  'CHERWELL',
+  'CHESHIRE_EAST',
+  'CHESHIRE_WEST_AND_CHESTER',
+  'CHESTERFIELD',
+  'CHICHESTER',
+  'CHORLEY',
+  'CITY_OF_EDINBURGH',
+  'CITY_OF_LONDON',
+  'CLACKMANNANSHIRE',
+  'COLCHESTER',
+  'CONWY',
+  'COPELAND',
+  'CORBY',
+  'CORNWALL',
+  'COTSWOLD',
+  'COUNTY_DURHAM',
+  'COVENTRY',
+  'CRAVEN',
+  'CRAWLEY',
+  'CROYDON',
+  'CUMBERLAND',
+  'DACORUM',
+  'DARLINGTON',
+  'DARTFORD',
+  'DAVENTRY',
+  'DENBIGHSHIRE',
+  'DERBY',
+  'DERBYSHIRE_DALES',
+  'DERRY_CITY_AND_STRABANE',
+  'DONCASTER',
+  'DORSET',
+  'DOVER',
+  'DUDLEY',
+  'DUMFRIES_AND_GALLOWAY',
+  'DUNDEE_CITY',
+  'EALING',
+  'EAST_AYRSHIRE',
+  'EAST_CAMBRIDGESHIRE',
+  'EAST_DEVON',
+  'EAST_DUNBARTONSHIRE',
+  'EAST_HAMPSHIRE',
+  'EAST_HERTFORDSHIRE',
+  'EAST_LINDSEY',
+  'EAST_LOTHIAN',
+  'EAST_NORTHAMPTONSHIRE',
+  'EAST_RENFREWSHIRE',
+  'EAST_RIDING_OF_YORKSHIRE',
+  'EAST_STAFFORDSHIRE',
+  'EAST_SUFFOLK',
+  'EASTBOURNE',
+  'EASTLEIGH',
+  'EDEN',
+  'ELMBRIDGE',
+  'ENFIELD',
+  'EPPING_FOREST',
+  'EPSOM_AND_EWELL',
+  'EREWASH',
+  'EXETER',
+  'FALKIRK',
+  'FAREHAM',
+  'FENLAND',
+  'FERMANAGH_AND_OMAGH',
+  'FIFE',
+  'FLINTSHIRE',
+  'FOLKESTONE_AND_HYTHE',
+  'FOREST_OF_DEAN',
+  'FYLDE',
+  'GATESHEAD',
+  'GEDLING',
+  'GLASGOW_CITY',
+  'GLOUCESTER',
+  'GOSPORT',
+  'GRAVESHAM',
+  'GREAT_YARMOUTH',
+  'GREENWICH',
+  'GUILDFORD',
+  'GWYNEDD',
+  'HACKNEY',
+  'HALTON',
+  'HAMBLETON',
+  'HAMMERSMITH_AND_FULHAM',
+  'HARBOROUGH',
+  'HARINGEY',
+  'HARLOW',
+  'HARROGATE',
+  'HARROW',
+  'HART',
+  'HARTLEPOOL',
+  'HASTINGS',
+  'HAVANT',
+  'HAVERING',
+  'HEREFORDSHIRE_COUNTY_OF',
+  'HERTSMERE',
+  'HIGH_PEAK',
+  'HIGHLAND',
+  'HILLINGDON',
+  'HINCKLEY_AND_BOSWORTH',
+  'HORSHAM',
+  'HOUNSLOW',
+  'HUNTINGDONSHIRE',
+  'HYNDBURN',
+  'INVERCLYDE',
+  'IPSWICH',
+  'ISLE_OF_ANGLESEY',
+  'ISLE_OF_WIGHT',
+  'ISLES_OF_SCILLY',
+  'ISLINGTON',
+  'KENSINGTON_AND_CHELSEA',
+  'KETTERING',
+  'KINGS_LYNN_AND_WEST_NORFOLK',
+  'KINGSTON_UPON_HULL_CITY_OF',
+  'KINGSTON_UPON_THAMES',
+  'KIRKLEES',
+  'KNOWSLEY',
+  'LAMBETH',
+  'LANCASTER',
+  'LEEDS',
+  'LEICESTER',
+  'LEWES',
+  'LEWISHAM',
+  'LICHFIELD',
+  'LINCOLN',
+  'LISBURN_AND_CASTLEREAGH',
+  'LIVERPOOL',
+  'LUTON',
+  'MAIDSTONE',
+  'MALDON',
+  'MALVERN_HILLS',
+  'MANCHESTER',
+  'MANSFIELD',
+  'MEDWAY',
+  'MELTON',
+  'MENDIP',
+  'MERTHYR_TYDFIL',
+  'MERTON',
+  'MID_DEVON',
+  'MID_SUFFOLK',
+  'MID_SUSSEX',
+  'MID_ULSTER',
+  'MID_AND_EAST_ANTRIM',
+  'MIDDLESBROUGH',
+  'MIDLOTHIAN',
+  'MILTON_KEYNES',
+  'MOLE_VALLEY',
+  'MONMOUTHSHIRE',
+  'MORAY',
+  'NA_H_EILEANAN_SIAR',
+  'NEATH_PORT_TALBOT',
+  'NEW_FOREST',
+  'NEWARK_AND_SHERWOOD',
+  'NEWCASTLE_UPON_TYNE',
+  'NEWCASTLE_UNDER_LYME',
+  'NEWHAM',
+  'NEWPORT',
+  'NEWRY_MOURNE_AND_DOWN',
+  'NORTH_AYRSHIRE',
+  'NORTH_DEVON',
+  'NORTH_EAST_DERBYSHIRE',
+  'NORTH_EAST_LINCOLNSHIRE',
+  'NORTH_HERTFORDSHIRE',
+  'NORTH_KESTEVEN',
+  'NORTH_LANARKSHIRE',
+  'NORTH_LINCOLNSHIRE',
+  'NORTH_NORFOLK',
+  'NORTH_NORTHAMPTONSHIRE',
+  'NORTH_SOMERSET',
+  'NORTH_TYNESIDE',
+  'NORTH_WARWICKSHIRE',
+  'NORTH_WEST_LEICESTERSHIRE',
+  'NORTH_YORKSHIRE',
+  'NORTHAMPTON',
+  'NORTHUMBERLAND',
+  'NORWICH',
+  'NOTTINGHAM',
+  'NUNEATON_AND_BEDWORTH',
+  'OADBY_AND_WIGSTON',
+  'OLDHAM',
+  'ORKNEY_ISLANDS',
+  'OXFORD',
+  'PEMBROKESHIRE',
+  'PENDLE',
+  'PERTH_AND_KINROSS',
+  'PETERBOROUGH',
+  'PLYMOUTH',
+  'PORTSMOUTH',
+  'POWYS',
+  'PRESTON',
+  'READING',
+  'REDBRIDGE',
+  'REDCAR_AND_CLEVELAND',
+  'REDDITCH',
+  'REIGATE_AND_BANSTEAD',
+  'RENFREWSHIRE',
+  'RHONDDA_CYNON_TAF',
+  'RIBBLE_VALLEY',
+  'RICHMOND_UPON_THAMES',
+  'RICHMONDSHIRE',
+  'ROCHDALE',
+  'ROCHFORD',
+  'ROSSENDALE',
+  'ROTHER',
+  'ROTHERHAM',
+  'RUGBY',
+  'RUNNYMEDE',
+  'RUSHCLIFFE',
+  'RUSHMOOR',
+  'RUTLAND',
+  'RYEDALE',
+  'SALFORD',
+  'SANDWELL',
+  'SCARBOROUGH',
+  'SCOTTISH_BORDERS',
+  'SEDGEMOOR',
+  'SEFTON',
+  'SELBY',
+  'SEVENOAKS',
+  'SHEFFIELD',
+  'SHETLAND_ISLANDS',
+  'SHROPSHIRE',
+  'SLOUGH',
+  'SOLIHULL',
+  'SOMERSET',
+  'SOMERSET_WEST_AND_TAUNTON',
+  'SOUTH_AYRSHIRE',
+  'SOUTH_CAMBRIDGESHIRE',
+  'SOUTH_DERBYSHIRE',
+  'SOUTH_GLOUCESTERSHIRE',
+  'SOUTH_HAMS',
+  'SOUTH_HOLLAND',
+  'SOUTH_KESTEVEN',
+  'SOUTH_LAKELAND',
+  'SOUTH_LANARKSHIRE',
+  'SOUTH_NORFOLK',
+  'SOUTH_NORTHAMPTONSHIRE',
+  'SOUTH_OXFORDSHIRE',
+  'SOUTH_RIBBLE',
+  'SOUTH_SOMERSET',
+  'SOUTH_STAFFORDSHIRE',
+  'SOUTH_TYNESIDE',
+  'SOUTHAMPTON',
+  'SOUTHEND_ON_SEA',
+  'SOUTHWARK',
+  'SPELTHORNE',
+  'ST_ALBANS',
+  'ST_HELENS',
+  'STAFFORD',
+  'STAFFORDSHIRE_MOORLANDS',
+  'STEVENAGE',
+  'STIRLING',
+  'STOCKPORT',
+  'STOCKTON_ON_TEES',
+  'STOKE_ON_TRENT',
+  'STRATFORD_ON_AVON',
+  'STROUD',
+  'SUNDERLAND',
+  'SURREY_HEATH',
+  'SUTTON',
+  'SWALE',
+  'SWANSEA',
+  'SWINDON',
+  'TAMESIDE',
+  'TAMWORTH',
+  'TANDRIDGE',
+  'TEIGNBRIDGE',
+  'TELFORD_AND_WREKIN',
+  'TENDRING',
+  'TEST_VALLEY',
+  'TEWKESBURY',
+  'THANET',
+  'THREE_RIVERS',
+  'THURROCK',
+  'TONBRIDGE_AND_MALLING',
+  'TORBAY',
+  'TORFAEN',
+  'TORRIDGE',
+  'TOWER_HAMLETS',
+  'TRAFFORD',
+  'TUNBRIDGE_WELLS',
+  'UTTLESFORD',
+  'VALE_OF_GLAMORGAN',
+  'VALE_OF_WHITE_HORSE',
+  'WAKEFIELD',
+  'WALSALL',
+  'WALTHAM_FOREST',
+  'WANDSWORTH',
+  'WARRINGTON',
+  'WARWICK',
+  'WATFORD',
+  'WAVERLEY',
+  'WEALDEN',
+  'WELLINGBOROUGH',
+  'WELWYN_HATFIELD',
+  'WEST_BERKSHIRE',
+  'WEST_DEVON',
+  'WEST_DUNBARTONSHIRE',
+  'WEST_LANCASHIRE',
+  'WEST_LINDSEY',
+  'WEST_LOTHIAN',
+  'WEST_NORTHAMPTONSHIRE',
+  'WEST_OXFORDSHIRE',
+  'WEST_SUFFOLK',
+  'WESTMINSTER',
+  'WESTMORLAND_AND_FURNESS',
+  'WIGAN',
+  'WILTSHIRE',
+  'WINCHESTER',
+  'WINDSOR_AND_MAIDENHEAD',
+  'WIRRAL',
+  'WOKING',
+  'WOKINGHAM',
+  'WOLVERHAMPTON',
+  'WORCESTER',
+  'WORTHING',
+  'WREXHAM',
+  'WYCHAVON',
+  'WYRE',
+  'WYRE_FOREST',
+  'YORK',
+];
+
+const UK_ENUM_TABLES: Record<string, readonly string[]> = {
+  region: UK_REGION_ENUM_NAMES,
+  country: UK_COUNTRY_ENUM_NAMES,
+  brma: UK_BRMA_ENUM_NAMES,
+  local_authority: UK_LA_ENUM_NAMES,
+};
+
+export function decodeUkEnumValue(field: string, value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    const names = UK_ENUM_TABLES[field];
+    if (names && value >= 0 && value < names.length) {
+      return names[value];
+    }
+  }
+  return undefined;
+}
+
+function lookupUkNamedEntry<T>(value: string, table: Record<string, T>): T | undefined {
   const rawUpper = value.trim().toUpperCase();
   if (rawUpper in table) {
     return table[rawUpper];
@@ -57466,6 +58098,13 @@ function lookupUkNamedRegionIdxs(
     }
   }
   return undefined;
+}
+
+function lookupUkNamedRegionIdxs(
+  value: string,
+  table: Record<string, readonly number[]>
+): readonly number[] | undefined {
+  return lookupUkNamedEntry(value, table);
 }
 
 export function isUsGeoFlag(field: string): boolean {
@@ -58060,7 +58699,7 @@ function ukCodeMatchesLa(
 
 function ukParentToLaIdx(parentField: string, parentValue: string): number | undefined {
   if (parentField === 'local_authority') {
-    return UK_LA_NAME_TO_IDX[normalizeGeoToken(parentValue)];
+    return lookupUkNamedEntry(parentValue, UK_LA_NAME_TO_IDX);
   }
   if (parentField === 'local_authority_code' || parentField === 'la_code_oa') {
     return UK_LA_CODE_TO_IDX[parentValue.trim().toUpperCase()];
@@ -58087,11 +58726,13 @@ export function isEquivalentUkParentValue(
   fieldB: string,
   valB: unknown
 ): boolean {
-  if (typeof valA !== 'string' || typeof valB !== 'string') {
+  const decodedA = decodeUkEnumValue(fieldA, valA);
+  const decodedB = decodeUkEnumValue(fieldB, valB);
+  if (decodedA === undefined || decodedB === undefined) {
     return false;
   }
-  const a = valA.trim();
-  const b = valB.trim();
+  const a = decodedA.trim();
+  const b = decodedB.trim();
   if (!a || !b || a.toUpperCase() === 'UNKNOWN' || b.toUpperCase() === 'UNKNOWN') {
     return false;
   }
@@ -58117,7 +58758,7 @@ export function isEquivalentUkParentValue(
 
 export function isUkFieldCompatibleWithParent(
   dependentField: string,
-  dependentValue: string,
+  dependentValue: unknown,
   parentField:
     | 'region'
     | 'region_code'
@@ -58126,49 +58767,54 @@ export function isUkFieldCompatibleWithParent(
     | 'local_authority'
     | 'local_authority_code'
     | 'la_code_oa',
-  parentValue: string
+  parentValue: unknown
 ): boolean {
+  const depStr = decodeUkEnumValue(dependentField, dependentValue);
+  const parentStr = decodeUkEnumValue(parentField, parentValue);
+  if (depStr === undefined || parentStr === undefined) {
+    return false;
+  }
   if (
     parentField === 'local_authority' ||
     parentField === 'local_authority_code' ||
     parentField === 'la_code_oa'
   ) {
-    const targetLa = ukParentToLaIdx(parentField, parentValue);
+    const targetLa = ukParentToLaIdx(parentField, parentStr);
     if (targetLa === undefined) {
       return false;
     }
     if (dependentField === 'oa_code') {
       return targetLa < UK_CURRENT_LA_COUNT
-        ? ukOaToLaIdx(dependentValue) === targetLa
-        : ukOaToLegacyLaIdx(dependentValue) === targetLa;
+        ? ukOaToLaIdx(depStr) === targetLa
+        : ukOaToLegacyLaIdx(depStr) === targetLa;
     }
     if (dependentField === 'brma') {
-      const las = UK_BRMA_TO_LA_IDXS[normalizeGeoToken(dependentValue)];
+      const las = lookupUkNamedEntry(depStr, UK_BRMA_TO_LA_IDXS);
       return las !== undefined && las.includes(targetLa);
     }
     if (dependentField === 'ward_code') {
       return ukCodeMatchesLa(
-        dependentValue,
+        depStr,
         targetLa,
         UK_WARD_PREFIX_TO_LA_RANGES,
         UK_WARD_EXTRA_TO_LA_IDXS
       );
     }
     if (dependentField === 'lsoa_code') {
-      return ukCodeMatchesLa(dependentValue, targetLa, UK_LSOA_PREFIX_TO_LA_RANGES);
+      return ukCodeMatchesLa(depStr, targetLa, UK_LSOA_PREFIX_TO_LA_RANGES);
     }
     if (dependentField === 'msoa_code') {
-      return ukCodeMatchesLa(dependentValue, targetLa, UK_MSOA_PREFIX_TO_LA_RANGES);
+      return ukCodeMatchesLa(depStr, targetLa, UK_MSOA_PREFIX_TO_LA_RANGES);
     }
     if (dependentField === 'constituency_code' || dependentField === 'constituency_code_oa') {
-      return ukCodeMatchesLa(dependentValue, targetLa, UK_CONSTITUENCY_PREFIX_TO_LA_RANGES);
+      return ukCodeMatchesLa(depStr, targetLa, UK_CONSTITUENCY_PREFIX_TO_LA_RANGES);
     }
     if (
       dependentField === 'itl1_code' ||
       dependentField === 'itl2_code' ||
       dependentField === 'itl3_code'
     ) {
-      const las = UK_ITL_TO_LA_IDXS[dependentValue.trim().toUpperCase()];
+      const las = UK_ITL_TO_LA_IDXS[depStr.trim().toUpperCase()];
       return las !== undefined && las.includes(targetLa);
     }
     if (
@@ -58176,24 +58822,24 @@ export function isUkFieldCompatibleWithParent(
       dependentField === 'local_authority_code' ||
       dependentField === 'la_code_oa'
     ) {
-      return ukParentToLaIdx(dependentField, dependentValue) === targetLa;
+      return ukParentToLaIdx(dependentField, depStr) === targetLa;
     }
     return false;
   }
 
-  const depIdxs = ukFieldRegionIdxs(dependentField, dependentValue);
+  const depIdxs = ukFieldRegionIdxs(dependentField, depStr);
   if (!depIdxs || depIdxs.length === 0) {
     return false;
   }
   if (parentField === 'region_code' || parentField === 'region_code_oa') {
-    const targetIdx = UK_REGION_CODE_TO_IDX[parentValue.trim().toUpperCase()];
+    const targetIdx = UK_REGION_CODE_TO_IDX[parentStr.trim().toUpperCase()];
     return targetIdx !== undefined && depIdxs.includes(targetIdx);
   }
   if (parentField === 'region') {
-    const targetRegion = normalizeUkRegionToken(parentValue);
+    const targetRegion = normalizeUkRegionToken(parentStr);
     return depIdxs.some((idx) => UK_REGIONS[idx] === targetRegion);
   }
-  const target = normalizeGeoToken(parentValue);
+  const target = normalizeGeoToken(parentStr);
   return depIdxs.some((idx) => ukRegionIdxToCountry(idx) === target);
 }
 
@@ -61435,9 +62081,48 @@ const US_NAMED_COUNTY_TO_FIPS: Record<string, string> = {
   ZIEBACH_COUNTY_SD: '46137',
 };
 
+let US_NAMED_COUNTY_ASCII_TO_FIPS: Record<string, string> | undefined;
+
+function getUsNamedCountyAsciiToFips(): Record<string, string> {
+  if (!US_NAMED_COUNTY_ASCII_TO_FIPS) {
+    const map: Record<string, string> = {};
+    for (const [k, v] of Object.entries(US_NAMED_COUNTY_TO_FIPS)) {
+      const stripped = normalizeGeoToken(k.normalize('NFD').replace(/\p{M}/gu, ''));
+      if (stripped && !(stripped in map)) {
+        map[stripped] = v;
+      }
+    }
+    US_NAMED_COUNTY_ASCII_TO_FIPS = map;
+  }
+  return US_NAMED_COUNTY_ASCII_TO_FIPS;
+}
+
 export function namedCountyToFips(countyName: unknown): string | undefined {
   if (typeof countyName !== 'string') {
     return undefined;
+  }
+  const rawUpper = countyName.trim().toUpperCase();
+  if (!rawUpper || rawUpper === 'UNKNOWN') {
+    return undefined;
+  }
+  if (rawUpper in US_NAMED_COUNTY_TO_FIPS) {
+    return US_NAMED_COUNTY_TO_FIPS[rawUpper];
+  }
+  const unicodeNorm = rawUpper
+    .replace(/['\u2019]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  if (unicodeNorm && unicodeNorm in US_NAMED_COUNTY_TO_FIPS) {
+    return US_NAMED_COUNTY_TO_FIPS[unicodeNorm];
+  }
+  const asciiNoDiacritics = normalizeGeoToken(countyName.normalize('NFD').replace(/\p{M}/gu, ''));
+  if (asciiNoDiacritics && asciiNoDiacritics !== 'UNKNOWN') {
+    const hit =
+      US_NAMED_COUNTY_TO_FIPS[asciiNoDiacritics] ??
+      getUsNamedCountyAsciiToFips()[asciiNoDiacritics];
+    if (hit !== undefined) {
+      return hit;
+    }
   }
   const norm = normalizeGeoToken(countyName);
   if (!norm || norm === 'UNKNOWN') {
