@@ -63,7 +63,7 @@ PolicyEngine runs the announced rule as a reform on the [Microcosm UK](https://w
     {"decile": "9", "gain": 54, "pct": 0.07},
     {"decile": "10", "gain": 42, "pct": 0.03}
   ],
-  "source": "PolicyEngine estimates, policyengine 6.22.0 (policyengine-uk 2.179.2, Microcosm UK build 6608c43f)",
+  "source": "PolicyEngine estimates, policyengine 6.22.0 (policyengine-uk 2.179.2)",
   "valueLabels": false,
   "select": {"label": "Measure", "default": "gain"}
 }
@@ -73,7 +73,7 @@ The gain falls with income because fewer households qualify: 87% of households i
 
 ## Methodology and limits
 
-The figures are static PolicyEngine UK calculations for 2026-27: policyengine 6.22.0, which certifies policyengine-uk 2.179.2 and Microcosm UK build 6608c43f. Both simulations use the baseline of [our Scottish Budget dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28): the Office for Budget Responsibility's October 2026 forecast and current policy. They assume no behavioural response and no change in Council Tax Reduction take-up. The scripts and results are in our [analysis of the measure](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/66). The model contains the UK payment for England only, so we add Scotland's as a reform: a second simulation pays £100 to each household in Scotland in bands A to D, or in bands E to H with a modelled Council Tax Reduction award, and every population figure is the difference in household net income between the two simulations. The example households apply the same rule to each household's band and modelled award.
+The figures are static PolicyEngine UK calculations for 2026-27: policyengine 6.22.0, which certifies policyengine-uk 2.179.2 and the Microcosm UK dataset. Both simulations use the baseline of [our Scottish Budget dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28): the Office for Budget Responsibility's October 2026 forecast and current policy. They assume no behavioural response and no change in Council Tax Reduction take-up. The scripts and results are in our [analysis of the measure](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/66). The model contains the UK payment for England only, so we add Scotland's as a reform: a second simulation pays £100 to each household in Scotland in bands A to D, or in bands E to H with a modelled Council Tax Reduction award, and every population figure is the difference in household net income between the two simulations. The example households apply the same rule to each household's band and modelled award.
 
 The model gives a Council Tax Reduction award to about 150,000 households in Scotland, against 458,950 recipients in March 2026. Every household in bands A to D qualifies whatever its award, so the undercount affects the total only in bands E to H. The data holds more than one weighted record of a survey household, and we count the distinct survey households behind an estimate: 1,684 in Scotland. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. Deciles are tenths of people in Scotland, ranked by equivalised household net income, and each decile's gain is the average across its households. The cost and the decile figures equal our dashboard's for this measure.
 

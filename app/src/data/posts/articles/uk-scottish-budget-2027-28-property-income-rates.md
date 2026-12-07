@@ -14,29 +14,31 @@ Property income sits on top of a taxpayer's earnings and pensions, so their othe
 
 ```chart
 {
-  "type": "bar",
-  "title": "Figure 1: Income tax rates on property income by band, 2027-28",
-  "subtitle": "% of taxable property income, by the top of each band of total income, with the full personal allowance. The Scottish higher band is split at £50,270, where the rest-of-UK higher rate starts.",
-  "xKey": "band",
-  "orientation": "horizontal",
-  "valueLabels": false,
-  "height": 460,
+  "type": "line",
+  "title": "Figure 1: Income tax rates on property income, 2027-28",
+  "subtitle": "The income tax rate on each extra pound of property income, by total income, with the full personal allowance. The Scottish higher band runs from £43,663; the rest-of-UK higher rate starts at £50,271.",
+  "xKey": "income",
+  "xLabel": "Total income (£ a year)",
   "series": [
-    {"key": "main", "name": "Scotland, main rates", "color": "tertiary"},
-    {"key": "budget", "name": "Scotland, proposed property rates", "color": "primary"},
-    {"key": "ruk", "name": "Rest of the UK, announced property rates", "color": "quinary"}
+    {"key": "budget", "name": "Scotland, proposed property rates", "color": "primary", "step": true},
+    {"key": "main", "name": "Scotland, main rates", "color": "tertiary", "step": true},
+    {"key": "ruk", "name": "Rest of the UK, announced property rates", "color": "quinary", "step": true}
   ],
   "data": [
-    {"band": "To £16,676", "main": 19, "budget": 25, "ruk": 24},
-    {"band": "To £30,117", "main": 20, "budget": 26, "ruk": 24},
-    {"band": "To £43,662", "main": 21, "budget": 27, "ruk": 24},
-    {"band": "To £50,270", "main": 42, "budget": 48, "ruk": 24},
-    {"band": "To £75,000", "main": 42, "budget": 48, "ruk": 44},
-    {"band": "To £125,140", "main": 45, "budget": 51, "ruk": 44},
-    {"band": "Over £125,140", "main": 48, "budget": 54, "ruk": 49}
+    {"income": 0, "main": 0, "budget": 0, "ruk": 0},
+    {"income": 12570, "main": 19, "budget": 25, "ruk": 24},
+    {"income": 16676, "main": 20, "budget": 26, "ruk": 24},
+    {"income": 30117, "main": 21, "budget": 27, "ruk": 24},
+    {"income": 43662, "main": 42, "budget": 48, "ruk": 24},
+    {"income": 50270, "main": 42, "budget": 48, "ruk": 44},
+    {"income": 75000, "main": 45, "budget": 51, "ruk": 44},
+    {"income": 125140, "main": 48, "budget": 54, "ruk": 49},
+    {"income": 150000, "main": 48, "budget": 54, "ruk": 49}
   ],
-  "source": "Scottish Budget 2027-28, Table 2.01; UK Autumn Budget 2026",
-  "format": {"decimals": 0, "suffix": "%"}
+  "yLabel": "Rate on property income (%)",
+  "format": {"decimals": 0, "suffix": "%"},
+  "xFormat": {"decimals": 0, "prefix": "£", "separator": true},
+  "source": "Scottish Budget 2027-28, Table 2.01; UK Autumn Budget 2026"
 }
 ```
 
@@ -151,5 +153,5 @@ The household figures are PolicyEngine UK calculations with policyengine-uk 2.17
 - **Landlords.** Each is a constructed single adult, not a survey household. Each employee is 45; the retired landlord is 70 and receives the full new State Pension of £13,036 a year. Rental profit is after allowable expenses, with no mortgage interest or other finance costs.
 - **Scotland.** The band limits are those of [Table 2.01](https://www.gov.scot/publications/scottish-budget-2027-to-2028/pages/2/). The model has no parameter for Scottish property rates, so we add 6% of taxable property income to the tax charged at the main Scottish rates. The rise is the same in every band, so this equals charging 25% to 54% band by band.
 - **England.** The same person on the rest-of-UK schedule, at the property rates the UK Government has announced for April 2027: 24%, 44% and 49%.
-- **Population figures.** The yield and the decile averages are those of our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28), from its [results file](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/9df543032b8c8be77dbcbf93e557765656828015/dashboard/public/data/results.json): a static microsimulation of the Microcosm UK data certified in policyengine 6.22.0 (build 6608c43f), on the same model version, measured against property income taxed at the main Scottish rates. The share of taxpayers with property income is from our [analysis of the income tax comparison](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/68). We count the distinct survey households behind an estimate and publish it only when it rests on at least 3.
+- **Population figures.** The yield and the decile averages are those of our [Scottish Budget 2027-28 dashboard](https://www.policyengine.org/uk/budgets/scottish-2027-28), from its [results file](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/blob/9df543032b8c8be77dbcbf93e557765656828015/dashboard/public/data/results.json): a static microsimulation of the Microcosm UK data certified in policyengine 6.22.0, on the same model version, measured against property income taxed at the main Scottish rates. The share of taxpayers with property income is from our [analysis of the income tax comparison](https://github.com/PolicyEngine/uk-scottish-budget-2027-28/pull/68). We count the distinct survey households behind an estimate and publish it only when it rests on at least 3.
 - **Static.** Landlords keep the same property and the same rents with and without the proposed rates, and the population figures hold behaviour fixed.
