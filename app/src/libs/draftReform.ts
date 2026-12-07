@@ -864,6 +864,25 @@ export function setDraftLabel(label: string): void {
   writeDraft({ ...draft, label });
 }
 
+/** Keeps a saved reform's draft in sync without changing its other edits. */
+export function renameDraftReform(reformId: string, countryId: string, label: string): void {
+  const active = getSnapshot();
+  if (active?.countryId === countryId && active.editingReformId === reformId) {
+    writeDraft({ ...active, label });
+    return;
+  }
+
+  const key = setAsideKey(countryId);
+  const setAside = readDraft(key);
+  if (setAside?.editingReformId === reformId) {
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...setAside, label }));
+    } catch {
+      // localStorage unavailable — the draft simply doesn't persist.
+    }
+  }
+}
+
 /**
  * Records the saved reform a run kept the draft as, so the draft's next
  * save or run updates that reform rather than adding another. Only the

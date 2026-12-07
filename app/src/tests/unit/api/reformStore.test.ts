@@ -234,6 +234,20 @@ describe('ApiReformStore', () => {
     expect(fetchCall(fetchMock).body).toEqual({ name: 'Renamed' });
   });
 
+  it('given the v1 policy is unavailable then the saved rename still succeeds', async () => {
+    const { store, fetchMock, fetchPolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, name: 'Renamed' }));
+    fetchPolicy.mockRejectedValueOnce(new Error('Failed to read policy'));
+
+    await expect(store.update(ASSOCIATION_IDS.REFORM, { label: 'Renamed' })).resolves.toMatchObject(
+      {
+        label: 'Renamed',
+        policyId: String(MATERIALIZED_POLICY_ID),
+        parametersUnavailable: true,
+      }
+    );
+  });
+
   it('given a transfer without the parameters the model no longer has, when updated, then only the policy is repointed and the name, baseline and provenance stay', async () => {
     // Given
     const { store, fetchMock, materializePolicy } = apiReformStore();
@@ -544,6 +558,11 @@ describe('LocalStorageReformStore', () => {
 
     expect(updated.label).toBe('Renamed');
     expect(updated.policyId).toBe(String(MATERIALIZED_POLICY_ID));
+    expect(await store.findById(created.id!)).toMatchObject({
+      label: 'Renamed',
+      policyId: created.policyId,
+      parameters: created.parameters,
+    });
     expect(materializePolicy).not.toHaveBeenCalled();
   });
 
