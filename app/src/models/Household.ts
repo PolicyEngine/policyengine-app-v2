@@ -511,6 +511,12 @@ const US_COUNTY_DEPENDENT_GEOGRAPHY: readonly string[] = [
   'county',
   'county_fips',
   'county_str',
+  'cbsa_code',
+  'congressional_district_geoid',
+  'sldu',
+  'sldl',
+  'puma',
+  'school_district',
   'zip_code',
   'zcta',
   'three_digit_zip_code',
@@ -644,11 +650,30 @@ function setYearValue(
   target: Record<string, HouseholdFieldValue | string[]>,
   variableName: string,
   year: string,
-  value: HouseholdScalar
+  value: HouseholdScalar,
+  defaultScalarYear?: string
 ): void {
   const existing = target[variableName];
+  if (isYearValueMap(existing)) {
+    target[variableName] = {
+      ...existing,
+      [year]: value,
+    };
+    return;
+  }
+  if (
+    existing !== undefined &&
+    !Array.isArray(existing) &&
+    defaultScalarYear !== undefined &&
+    defaultScalarYear !== year
+  ) {
+    target[variableName] = {
+      [defaultScalarYear]: existing,
+      [year]: value,
+    };
+    return;
+  }
   target[variableName] = {
-    ...(isYearValueMap(existing) ? existing : {}),
     [year]: value,
   };
 }
@@ -1647,7 +1672,8 @@ export class Household extends BaseModel<HouseholdModelData> {
       throw new Error(`Person ${personKey} not found`);
     }
 
-    setYearValue(person, variableName, normalizeYear(year), value);
+    const defaultScalarYear = this.year !== null ? String(this.year) : undefined;
+    setYearValue(person, variableName, normalizeYear(year), value, defaultScalarYear);
 
     return this.withHouseholdData(nextData);
   }
@@ -1688,18 +1714,18 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
 
     const normalizedYear = normalizeYear(year);
+    const defaultScalarYear = this.year !== null ? String(this.year) : undefined;
     const groupData = groups[groupKey];
     const previousField = groupData[variableName];
     const previousValue = isYearValueMap(previousField)
       ? previousField[normalizedYear]
       : previousField;
 
-    setYearValue(groupData, variableName, normalizedYear, value);
+    setYearValue(groupData, variableName, normalizedYear, value, defaultScalarYear);
 
     if (entityKey === 'households' && previousValue !== value) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
       if (dependents) {
-        const defaultScalarYear = this.year !== null ? String(this.year) : undefined;
         for (const dependent of dependents) {
           clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
         }

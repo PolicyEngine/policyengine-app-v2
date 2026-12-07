@@ -1019,5 +1019,52 @@ describe('Household', () => {
         '2025': '10001',
       });
     });
+
+    it('clears stale cbsa_code and district fields when US county_fips changes', () => {
+      const la = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'CA')
+        .setEntityVariableAtYear('households', 'your household', 'county_fips', '2026', '06037')
+        .setEntityVariableAtYear('households', 'your household', 'cbsa_code', '2026', '31080');
+
+      const alameda = la.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        '2026',
+        '06001'
+      );
+      expect(alameda.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '06001',
+      });
+      expect(alameda.householdData.households?.['your household'].cbsa_code).toBeUndefined();
+    });
+
+    it('preserves active-year scalar parent field when editing another year', () => {
+      const base = Household.fromAppInput({
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_name: 'NY',
+            },
+          },
+        },
+      });
+
+      const edited2026 = base.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'CA'
+      );
+      expect(edited2026.householdData.households?.['your household'].state_name).toEqual({
+        '2025': 'NY',
+        '2026': 'CA',
+      });
+    });
   });
 });
