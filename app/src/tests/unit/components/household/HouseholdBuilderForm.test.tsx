@@ -403,4 +403,72 @@ describe('rankVariablesBySearch', () => {
   test('given no match then the list is empty', () => {
     expect(rankVariablesBySearch(VARIABLES, 'pension')).toEqual([]);
   });
+
+  test('adding null-initialized state_fips and typing 06 commits California and clears NY ZIP', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+        zip_code: {
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+        in_nyc: {
+          name: 'in_nyc',
+          label: 'Is in NYC',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'bool',
+          defaultValue: false,
+        },
+      },
+    };
+    const nyHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'zip_code', YEAR, '10001')
+      .addEntityVariableIfMissingAtYear('households', 'your household', 'state_fips', YEAR, null);
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: nyHh,
+      basicNonPersonFields: ['state_fips'],
+      onChange,
+    });
+
+    const input = screen.getByLabelText('State FIPS code');
+    expect(input).toHaveValue('');
+
+    // Focus and blur without typing keeps state_fips unset (no spurious 0 write)
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+
+    // Typing "06" and blurring commits state_fips=6 even though defaultValue is 6
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '06' } });
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updated: Household = onChange.mock.calls[0][0];
+    expect(updated.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: 6,
+    });
+    expect(updated.householdData.households?.['your household'].zip_code).toBeUndefined();
+  });
 });

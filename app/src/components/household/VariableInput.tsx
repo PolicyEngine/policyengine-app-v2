@@ -75,6 +75,7 @@ export default function VariableInput({
       ? { ...numericFormatting, decimalScale: undefined }
       : numericFormatting;
   const isPercentage = resolvedVariable.unit === '/1';
+  const isUnsetNumericValue = currentValue === null;
   const rawNumericValue =
     typeof currentValue === 'number'
       ? currentValue
@@ -99,9 +100,17 @@ export default function VariableInput({
     }
 
     if (!isEditingNumericValue) {
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
+      setNumericInputValue(
+        isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
+      );
     }
-  }, [editableNumericValue, isEditingNumericValue, displayFormatting, resolvedVariable.valueType]);
+  }, [
+    editableNumericValue,
+    isEditingNumericValue,
+    isUnsetNumericValue,
+    displayFormatting,
+    resolvedVariable.valueType,
+  ]);
 
   useEffect(() => {
     if (resolvedVariable.valueType === 'float' || resolvedVariable.valueType === 'int') {
@@ -131,10 +140,17 @@ export default function VariableInput({
   const commitNumericInputValue = () => {
     const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
     const isClearedNumericInput = cleanedNumericInput === '';
+    if (isClearedNumericInput && isUnsetNumericValue) {
+      setIsEditingNumericValue(false);
+      setNumericInputValue('');
+      return;
+    }
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);
     if (parsedValue === null) {
       setIsEditingNumericValue(false);
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
+      setNumericInputValue(
+        isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
+      );
       return;
     }
 
@@ -148,7 +164,7 @@ export default function VariableInput({
       return;
     }
 
-    if (!isClearedNumericInput && coercedValue === rawNumericValue) {
+    if (!isClearedNumericInput && !isUnsetNumericValue && coercedValue === rawNumericValue) {
       return;
     }
 
@@ -255,7 +271,9 @@ export default function VariableInput({
               value={numericInputValue}
               onFocus={() => {
                 setIsEditingNumericValue(true);
-                setNumericInputValue(toEditableNumericString(editableNumericValue));
+                setNumericInputValue(
+                  isUnsetNumericValue ? '' : toEditableNumericString(editableNumericValue)
+                );
               }}
               onBlur={commitNumericInputValue}
               onKeyDown={(e) => {

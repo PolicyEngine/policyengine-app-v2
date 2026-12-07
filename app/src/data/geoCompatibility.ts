@@ -57445,6 +57445,28 @@ export function isUsGeoFlag(field: string): boolean {
   return field in US_GEO_FLAG_SPECS;
 }
 
+export function isUsPartialCountyFlag(field: string): boolean {
+  return Boolean(US_GEO_FLAG_SPECS[field]?.isPartialCounty);
+}
+
+export function normalizeValidUsCountyFips(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 99999) {
+    const padded = String(value).padStart(5, '0');
+    return padded in US_COUNTY_TO_ZIP_RANGES ? padded : undefined;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d{5}$/.test(trimmed)) {
+      return trimmed in US_COUNTY_TO_ZIP_RANGES ? trimmed : undefined;
+    }
+    if (/^[1-9]\d{3}$/.test(trimmed)) {
+      const padded = `0${trimmed}`;
+      return padded in US_COUNTY_TO_ZIP_RANGES ? padded : undefined;
+    }
+  }
+  return undefined;
+}
+
 export function isUsFlagCompatibleWithState(
   flagField: string,
   flagValue: boolean,
@@ -57748,10 +57770,11 @@ export function isUsDistrictCompatibleWithCounty(
     return false;
   }
   if (field === 'school_district') {
-    if (/^\d{7}$/.test(raw)) {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
       return (
-        raw.slice(0, 2) === stateFips &&
-        zipMatchesRanges(Number(raw.slice(2)), US_COUNTY_TO_SCHOOL_DISTRICT_RANGES[cf])
+        padded.slice(0, 2) === stateFips &&
+        zipMatchesRanges(Number(padded.slice(2)), US_COUNTY_TO_SCHOOL_DISTRICT_RANGES[cf])
       );
     }
     if (/^\d{5}$/.test(raw)) {
@@ -57776,10 +57799,11 @@ export function isUsDistrictCompatibleWithCounty(
     return zipMatchesRanges(Number(raw), US_COUNTY_TO_CBSA_RANGES[cf]);
   }
   if (field === 'puma') {
-    if (/^\d{7}$/.test(raw)) {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
       return (
-        raw.slice(0, 2) === stateFips &&
-        zipMatchesRanges(Number(raw.slice(2)), US_COUNTY_TO_PUMA_RANGES[cf])
+        padded.slice(0, 2) === stateFips &&
+        zipMatchesRanges(Number(padded.slice(2)), US_COUNTY_TO_PUMA_RANGES[cf])
       );
     }
     if (/^\d{5}$/.test(raw)) {
@@ -57806,6 +57830,24 @@ export function isUsDistrictCompatibleWithCounty(
       return allowed.includes(raw.slice(2));
     }
     return false;
+  }
+  return false;
+}
+
+export function isUsDistrictCompatibleWithState(
+  field: string,
+  value: string | number,
+  stateAbbrOrFips: string
+): boolean {
+  const rawState = stateAbbrOrFips.trim().toUpperCase();
+  const fips = /^\d{2}$/.test(rawState) ? rawState : STATE_ABBR_TO_FIPS[rawState];
+  if (!fips) {
+    return false;
+  }
+  for (const countyFips of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
+    if (countyFips.startsWith(fips) && isUsDistrictCompatibleWithCounty(field, value, countyFips)) {
+      return true;
+    }
   }
   return false;
 }

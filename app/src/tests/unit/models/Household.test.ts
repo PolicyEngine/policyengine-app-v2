@@ -1735,6 +1735,47 @@ describe('Household', () => {
       expect(compatSchool.householdData.households?.['your household'].school_district).toEqual({
         '2026': '0622710',
       });
+
+      // Round-19: integer CD preserved when adding compatible state; first-county add
+      // keeps only highest-specificity sub-county dependent when 2+ survive; withSPM
+      // preserves valid 4-digit unpadded county_fips ("6037") while dropping partial prefixes
+      const cdThenNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          3612
+        )
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36);
+      expect(
+        cdThenNy.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({ '2026': 3612 });
+
+      const yubaCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '95941')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          601
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06115');
+      expect(yubaCounty.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '95941',
+      });
+      expect(
+        yubaCounty.householdData.households?.['your household'].congressional_district_geoid
+      ).toBeUndefined();
+
+      const laUnpaddedNational = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 6)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '6037')
+        .withSPM({ geography_kind: 'national' });
+      expect(laUnpaddedNational.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '6037',
+      });
     });
   });
 });

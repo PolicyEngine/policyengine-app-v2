@@ -6,11 +6,14 @@ import {
   isPlaceCompatibleWithState,
   isUkFieldCompatibleWithParent,
   isUsDistrictCompatibleWithCounty,
+  isUsDistrictCompatibleWithState,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
   isUsGeoFlag,
+  isUsPartialCountyFlag,
   isZipCompatibleWithCounty,
   isZipCompatibleWithState,
+  normalizeValidUsCountyFips,
   stateAbbrToFips,
 } from '@/data/geoCompatibility';
 import type { CountryId } from '@/libs/countries';
@@ -1017,13 +1020,13 @@ export class Household extends BaseModel<HouseholdModelData> {
       const cf = groupData.county_fips;
       if (isYearValueMap(cf)) {
         for (const [yr, val] of Object.entries(cf)) {
-          const normalized = normalizeCompleteCountyFips(val);
+          const normalized = normalizeCompleteCountyFips(val) ?? normalizeValidUsCountyFips(val);
           if (normalized !== undefined) {
             seeded[`${groupKey}:${normalizeYear(yr)}`] = normalized;
           }
         }
       } else if (defaultScalarYear) {
-        const normalized = normalizeCompleteCountyFips(cf);
+        const normalized = normalizeCompleteCountyFips(cf) ?? normalizeValidUsCountyFips(cf);
         if (normalized !== undefined) {
           seeded[`${groupKey}:${defaultScalarYear}`] = normalized;
         }
@@ -1038,13 +1041,17 @@ export class Household extends BaseModel<HouseholdModelData> {
 
   withSPM(spm: SPMSelection | undefined): Household {
     const nextData = cloneAppHouseholdInputData(this.appInputData);
+    const isCompleteCountyFipsString = (val: string): boolean => {
+      const trimmed = val.trim();
+      return /^\d{5}$/.test(trimmed) || normalizeValidUsCountyFips(trimmed) !== undefined;
+    };
     if (spm?.geography_kind !== 'county' && nextData.households) {
       for (const groupData of Object.values(nextData.households)) {
         const cf = groupData.county_fips;
         if (isYearValueMap(cf)) {
           const cleaned: Record<string, HouseholdScalar> = {};
           for (const [yr, val] of Object.entries(cf)) {
-            if (typeof val === 'string' && val.trim() !== '' && !/^\d{5}$/.test(val.trim())) {
+            if (typeof val === 'string' && val.trim() !== '' && !isCompleteCountyFipsString(val)) {
               continue;
             }
             cleaned[yr] = val;
@@ -1054,7 +1061,7 @@ export class Household extends BaseModel<HouseholdModelData> {
           } else {
             groupData.county_fips = cleaned;
           }
-        } else if (typeof cf === 'string' && cf.trim() !== '' && !/^\d{5}$/.test(cf.trim())) {
+        } else if (typeof cf === 'string' && cf.trim() !== '' && !isCompleteCountyFipsString(cf)) {
           delete groupData.county_fips;
         }
       }
@@ -2126,61 +2133,92 @@ export class Household extends BaseModel<HouseholdModelData> {
           const nextStateFips = nextCanonicalState
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
-          const fipsPrefixedFields = new Set([
-            'block_geoid',
-            'tract_geoid',
-            'congressional_district_geoid',
-            'school_district',
+          const CROSS_STATE_STRADDLERS = new Set([
+            'zip_code',
+            'zcta',
+            'cbsa_code',
+            'three_digit_zip_code',
           ]);
+          const STRADDLER_ORDER: readonly string[] = [
+            'zip_code',
+            'zcta',
+            'cbsa_code',
+            'three_digit_zip_code',
+          ];
+          let hasSingleStateDependent = false;
+          const survivingStraddlers: string[] = [];
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
+            if (depVal === null) {
+              continue;
+            }
+            let keep = false;
             if (
               (dependent === 'zip_code' || dependent === 'zcta') &&
               (typeof depVal === 'string' || typeof depVal === 'number') &&
-              nextStateFips &&
-              isZipCompatibleWithState(depVal, nextStateFips)
+              nextStateFips
             ) {
-              continue;
-            }
-            if (dependent === 'county_fips' && nextStateFips) {
-              const normCf = normalizeCompleteCountyFips(depVal);
-              if (normCf && normCf.startsWith(nextStateFips)) {
-                continue;
-              }
-            }
-            if (
+              keep = isZipCompatibleWithState(depVal, nextStateFips);
+            } else if (dependent === 'county_fips' && nextStateFips) {
+              const normCf =
+                normalizeCompleteCountyFips(depVal) ?? normalizeValidUsCountyFips(depVal);
+              keep = Boolean(normCf && normCf.startsWith(nextStateFips));
+            } else if (
               (dependent === 'county' || dependent === 'county_str') &&
               typeof depVal === 'string' &&
-              nextStateFips &&
-              isNamedCountyCompatibleWithState(depVal, nextStateFips)
+              nextStateFips
             ) {
-              continue;
-            }
-            if (
+              keep = isNamedCountyCompatibleWithState(depVal, nextStateFips);
+            } else if (
               dependent === 'place_fips' &&
               (typeof depVal === 'string' || typeof depVal === 'number') &&
-              nextStateFips &&
-              isPlaceCompatibleWithState(depVal, nextStateFips)
+              nextStateFips
             ) {
-              continue;
-            }
-            if (
-              fipsPrefixedFields.has(dependent) &&
+              keep = isPlaceCompatibleWithState(depVal, nextStateFips);
+            } else if (
+              (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
               typeof depVal === 'string' &&
-              nextStateFips &&
-              depVal.trim().startsWith(nextStateFips)
+              nextStateFips
             ) {
-              continue;
-            }
-            if (
-              isUsGeoFlag(dependent) &&
-              typeof depVal === 'boolean' &&
-              nextStateFips &&
-              isUsFlagCompatibleWithState(dependent, depVal, nextStateFips)
+              keep = depVal.trim().startsWith(nextStateFips);
+            } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean' && nextStateFips) {
+              keep = isUsFlagCompatibleWithState(dependent, depVal, nextStateFips);
+            } else if (
+              (typeof depVal === 'string' || typeof depVal === 'number') &&
+              nextStateFips
             ) {
-              continue;
+              keep = isUsDistrictCompatibleWithState(dependent, depVal, nextStateFips);
             }
-            clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            if (!keep) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            } else if (CROSS_STATE_STRADDLERS.has(dependent)) {
+              survivingStraddlers.push(dependent);
+            } else {
+              hasSingleStateDependent = true;
+            }
+          }
+          if (!hasSingleStateDependent && survivingStraddlers.length > 1) {
+            const ranked = [...survivingStraddlers].sort(
+              (a, b) => STRADDLER_ORDER.indexOf(a) - STRADDLER_ORDER.indexOf(b)
+            );
+            const winner = ranked[0];
+            const keepSet = new Set<string>([winner]);
+            if (winner === 'zip_code' && survivingStraddlers.includes('zcta')) {
+              const zv = String(readAtYear('zip_code') ?? '')
+                .trim()
+                .padStart(5, '0');
+              const ztv = String(readAtYear('zcta') ?? '')
+                .trim()
+                .padStart(5, '0');
+              if (zv === ztv) {
+                keepSet.add('zcta');
+              }
+            }
+            for (const dep of survivingStraddlers) {
+              if (!keepSet.has(dep)) {
+                clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+              }
+            }
           }
         } else if (isFirstUkParentAdd) {
           const ukParent = variableName as
@@ -2193,6 +2231,9 @@ export class Household extends BaseModel<HouseholdModelData> {
             | 'la_code_oa';
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
+            if (depVal === null) {
+              continue;
+            }
             if (
               typeof depVal === 'string' &&
               isUkFieldCompatibleWithParent(dependent, depVal, ukParent, value)
@@ -2202,58 +2243,82 @@ export class Household extends BaseModel<HouseholdModelData> {
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
           }
         } else if (isFirstCountyAdd) {
+          const SUB_COUNTY_SPECIFICITY: readonly string[] = [
+            'block_geoid',
+            'tract_geoid',
+            'zip_code',
+            'zcta',
+            'place_fips',
+            'in_yonkers',
+            'in_wilmington',
+            'school_district',
+            'congressional_district_geoid',
+            'puma',
+            'sldl',
+            'sldu',
+            'cbsa_code',
+            'three_digit_zip_code',
+          ];
+          const survivingSubCounty: string[] = [];
           for (const dependent of dependents) {
             const depVal = readAtYear(dependent);
-            if (depVal === undefined) {
+            if (depVal === null) {
               continue;
             }
             if (dependent === 'county' || dependent === 'county_str') {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
               continue;
             }
+            let keep = false;
             if (dependent === 'zip_code' || dependent === 'zcta') {
-              if (
+              keep =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
-                !isZipCompatibleWithCounty(depVal, nextCompleteCounty)
-              ) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
-              }
-              continue;
-            }
-            if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
-              if (
+                isZipCompatibleWithCounty(depVal, nextCompleteCounty);
+            } else if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
+              keep =
                 typeof depVal === 'string' &&
-                !isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty)
-              ) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
-              }
-              continue;
-            }
-            if (dependent === 'place_fips') {
-              if (
+                isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty);
+            } else if (dependent === 'place_fips') {
+              keep =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
-                !isPlaceCompatibleWithCounty(depVal, nextCompleteCounty)
-              ) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
-              }
-              continue;
+                isPlaceCompatibleWithCounty(depVal, nextCompleteCounty);
+            } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
+              keep = isUsFlagCompatibleWithCounty(dependent, depVal, nextCompleteCounty);
+            } else if (typeof depVal === 'string' || typeof depVal === 'number') {
+              keep =
+                !existingZipIncompatible &&
+                isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty);
             }
-            if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
-              if (!isUsFlagCompatibleWithCounty(dependent, depVal, nextCompleteCounty)) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
-              }
-              continue;
+            if (!keep) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            } else if (!isUsGeoFlag(dependent) || isUsPartialCountyFlag(dependent)) {
+              survivingSubCounty.push(dependent);
             }
-            if (
-              (typeof depVal === 'string' || typeof depVal === 'number') &&
-              isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty)
-            ) {
-              if (existingZipIncompatible) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+          }
+          if (survivingSubCounty.length > 1) {
+            const ranked = [...survivingSubCounty].sort((a, b) => {
+              const ia = SUB_COUNTY_SPECIFICITY.indexOf(a);
+              const ib = SUB_COUNTY_SPECIFICITY.indexOf(b);
+              return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+            });
+            const winner = ranked[0];
+            const keepSet = new Set<string>([winner]);
+            if (winner === 'zip_code' && survivingSubCounty.includes('zcta')) {
+              const zv = String(readAtYear('zip_code') ?? '')
+                .trim()
+                .padStart(5, '0');
+              const ztv = String(readAtYear('zcta') ?? '')
+                .trim()
+                .padStart(5, '0');
+              if (zv === ztv) {
+                keepSet.add('zcta');
               }
-              continue;
             }
-            clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            for (const dep of survivingSubCounty) {
+              if (!keepSet.has(dep)) {
+                clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+              }
+            }
           }
         } else if (
           isBlankGeoParent(value) &&

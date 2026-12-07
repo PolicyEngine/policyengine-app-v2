@@ -307,7 +307,7 @@ function resolveInitialVariableValue(variableName: string, variableInfo: Variabl
     variableName === 'state_name' ||
     variableName === 'block_geoid' ||
     variableName === 'oa_code';
-  if (isGeoInput && variableInfo.valueType !== 'bool') {
+  if (isGeoInput) {
     return null;
   }
   return variableInfo.defaultValue;
