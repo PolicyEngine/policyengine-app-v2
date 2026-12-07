@@ -36,6 +36,19 @@
   },
   {
     "type": "iframe",
+    "slug": "scottish-budget-2027-28",
+    "title": "Scottish Budget 2027-28 dashboard",
+    "description": "Explore PolicyEngine UK estimates of the Scottish Budget 2027-28: the property income rates, the £100 energy payment, how Scottish income tax compares with the rest of the UK, and your own household.",
+    "source": "https://uk-scottish-budget-2027-28.vercel.app/uk/budgets/scottish-2027-28",
+    "tags": ["uk", "featured", "policy", "interactives"],
+    "countryId": "uk",
+    "displayWithResearch": true,
+    "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
+    "date": "2026-12-04 09:00:00",
+    "authors": ["maria-juaristi", "vahid-ahmadi"]
+  },
+  {
+    "type": "iframe",
     "slug": "energy-autumn-budget",
     "title": "Energy bills and the Autumn Budget 2026",
     "description": "Estimate what UK households will pay for energy at forecast prices in 2026-27 and 2027-28, and what Autumn Budget support options would cost and who they would reach, modelled with PolicyEngine UK.",
