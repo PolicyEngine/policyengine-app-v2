@@ -12,7 +12,7 @@
     {
       "source": "/us/poverty",
       "destination": "/poverty",
-      "permanent": true
+      "permanent": false
     },
     {
       "source": "/uk/cec",
