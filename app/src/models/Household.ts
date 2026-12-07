@@ -580,7 +580,206 @@ const UK_LOCAL_GEOGRAPHY_VARIABLES: readonly string[] = [
   'oa_code',
   'lsoa_code',
   'msoa_code',
+  'itl3_code',
+  'itl2_code',
 ];
+
+const US_STATE_ALIAS_VARIABLES: readonly string[] = [
+  'state_name',
+  'state_code',
+  'state_code_str',
+  'state_fips',
+];
+
+const US_STATE_TO_CANONICAL: Record<string, string> = {
+  AL: 'AL',
+  ALABAMA: 'AL',
+  '1': 'AL',
+  '01': 'AL',
+  AK: 'AK',
+  ALASKA: 'AK',
+  '2': 'AK',
+  '02': 'AK',
+  AZ: 'AZ',
+  ARIZONA: 'AZ',
+  '4': 'AZ',
+  '04': 'AZ',
+  AR: 'AR',
+  ARKANSAS: 'AR',
+  '5': 'AR',
+  '05': 'AR',
+  CA: 'CA',
+  CALIFORNIA: 'CA',
+  '6': 'CA',
+  '06': 'CA',
+  CO: 'CO',
+  COLORADO: 'CO',
+  '8': 'CO',
+  '08': 'CO',
+  CT: 'CT',
+  CONNECTICUT: 'CT',
+  '9': 'CT',
+  '09': 'CT',
+  DE: 'DE',
+  DELAWARE: 'DE',
+  '10': 'DE',
+  DC: 'DC',
+  DISTRICT_OF_COLUMBIA: 'DC',
+  '11': 'DC',
+  FL: 'FL',
+  FLORIDA: 'FL',
+  '12': 'FL',
+  GA: 'GA',
+  GEORGIA: 'GA',
+  '13': 'GA',
+  HI: 'HI',
+  HAWAII: 'HI',
+  '15': 'HI',
+  ID: 'ID',
+  IDAHO: 'ID',
+  '16': 'ID',
+  IL: 'IL',
+  ILLINOIS: 'IL',
+  '17': 'IL',
+  IN: 'IN',
+  INDIANA: 'IN',
+  '18': 'IN',
+  IA: 'IA',
+  IOWA: 'IA',
+  '19': 'IA',
+  KS: 'KS',
+  KANSAS: 'KS',
+  '20': 'KS',
+  KY: 'KY',
+  KENTUCKY: 'KY',
+  '21': 'KY',
+  LA: 'LA',
+  LOUISIANA: 'LA',
+  '22': 'LA',
+  ME: 'ME',
+  MAINE: 'ME',
+  '23': 'ME',
+  MD: 'MD',
+  MARYLAND: 'MD',
+  '24': 'MD',
+  MA: 'MA',
+  MASSACHUSETTS: 'MA',
+  '25': 'MA',
+  MI: 'MI',
+  MICHIGAN: 'MI',
+  '26': 'MI',
+  MN: 'MN',
+  MINNESOTA: 'MN',
+  '27': 'MN',
+  MS: 'MS',
+  MISSISSIPPI: 'MS',
+  '28': 'MS',
+  MO: 'MO',
+  MISSOURI: 'MO',
+  '29': 'MO',
+  MT: 'MT',
+  MONTANA: 'MT',
+  '30': 'MT',
+  NE: 'NE',
+  NEBRASKA: 'NE',
+  '31': 'NE',
+  NV: 'NV',
+  NEVADA: 'NV',
+  '32': 'NV',
+  NH: 'NH',
+  NEW_HAMPSHIRE: 'NH',
+  '33': 'NH',
+  NJ: 'NJ',
+  NEW_JERSEY: 'NJ',
+  '34': 'NJ',
+  NM: 'NM',
+  NEW_MEXICO: 'NM',
+  '35': 'NM',
+  NY: 'NY',
+  NEW_YORK: 'NY',
+  '36': 'NY',
+  NC: 'NC',
+  NORTH_CAROLINA: 'NC',
+  '37': 'NC',
+  ND: 'ND',
+  NORTH_DAKOTA: 'ND',
+  '38': 'ND',
+  OH: 'OH',
+  OHIO: 'OH',
+  '39': 'OH',
+  OK: 'OK',
+  OKLAHOMA: 'OK',
+  '40': 'OK',
+  OR: 'OR',
+  OREGON: 'OR',
+  '41': 'OR',
+  PA: 'PA',
+  PENNSYLVANIA: 'PA',
+  '42': 'PA',
+  RI: 'RI',
+  RHODE_ISLAND: 'RI',
+  '44': 'RI',
+  SC: 'SC',
+  SOUTH_CAROLINA: 'SC',
+  '45': 'SC',
+  SD: 'SD',
+  SOUTH_DAKOTA: 'SD',
+  '46': 'SD',
+  TN: 'TN',
+  TENNESSEE: 'TN',
+  '47': 'TN',
+  TX: 'TX',
+  TEXAS: 'TX',
+  '48': 'TX',
+  UT: 'UT',
+  UTAH: 'UT',
+  '49': 'UT',
+  VT: 'VT',
+  VERMONT: 'VT',
+  '50': 'VT',
+  VA: 'VA',
+  VIRGINIA: 'VA',
+  '51': 'VA',
+  WA: 'WA',
+  WASHINGTON: 'WA',
+  '53': 'WA',
+  WV: 'WV',
+  WEST_VIRGINIA: 'WV',
+  '54': 'WV',
+  WI: 'WI',
+  WISCONSIN: 'WI',
+  '55': 'WI',
+  WY: 'WY',
+  WYOMING: 'WY',
+  '56': 'WY',
+  GU: 'GU',
+  GUAM: 'GU',
+  '66': 'GU',
+  MP: 'MP',
+  NORTHERN_MARIANA_ISLANDS: 'MP',
+  '69': 'MP',
+  PR: 'PR',
+  PUERTO_RICO: 'PR',
+  '72': 'PR',
+  VI: 'VI',
+  US_VIRGIN_ISLANDS: 'VI',
+  VIRGIN_ISLANDS: 'VI',
+  '78': 'VI',
+};
+
+function normalizeUsStateValue(value: unknown): string | undefined {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return US_STATE_TO_CANONICAL[String(value)];
+  }
+  if (typeof value === 'string') {
+    const key = value
+      .trim()
+      .toUpperCase()
+      .replace(/[\s-]+/g, '_');
+    return US_STATE_TO_CANONICAL[key];
+  }
+  return undefined;
+}
 
 function normalizeCompleteCountyFips(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -1779,10 +1978,32 @@ export class Household extends BaseModel<HouseholdModelData> {
         ? previousField
         : undefined;
 
+    // Capture any existing equivalent US state alias at this year BEFORE mutating
+    // so adding e.g. state_name="NY" when state_code="NY" is already set does not
+    // wipe valid dependent county_fips / zip_code fields.
+    let existingEquivalentUsState = false;
+    if (entityKey === 'households' && US_STATE_ALIAS_VARIABLES.includes(variableName)) {
+      const nextCanonicalState = normalizeUsStateValue(value);
+      if (nextCanonicalState !== undefined) {
+        for (const aliasVar of US_STATE_ALIAS_VARIABLES) {
+          const rawAlias = groupData[aliasVar];
+          const aliasValAtYear = isYearValueMap(rawAlias)
+            ? rawAlias[normalizedYear]
+            : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+              ? rawAlias
+              : undefined;
+          if (normalizeUsStateValue(aliasValAtYear) === nextCanonicalState) {
+            existingEquivalentUsState = true;
+            break;
+          }
+        }
+      }
+    }
+
     setYearValue(groupData, variableName, normalizedYear, value, defaultScalarYear);
 
     const nextLastCompleteCounty: Record<string, string> = { ...this.lastCompleteCountyValue };
-    if (entityKey === 'households' && previousValue !== value) {
+    if (entityKey === 'households' && previousValue !== value && !existingEquivalentUsState) {
       const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
       const countySlotKey = `${groupKey}:${normalizedYear}`;
       const isCountyEdit =

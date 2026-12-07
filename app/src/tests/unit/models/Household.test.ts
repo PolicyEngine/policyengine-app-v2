@@ -1272,6 +1272,66 @@ describe('Household', () => {
         ukWales.householdData.households?.['your household'].constituency_code_oa
       ).toBeUndefined();
       expect(ukWales.householdData.households?.['your household'].region_code_oa).toBeUndefined();
+
+      // UK local_authority edit clears stale itl3_code / itl2_code (Westminster TLI32 -> Tower Hamlets)
+      const ukItlHh = Household.fromAppInput({
+        id: 'uk-itl',
+        countryId: 'uk',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              region: { '2026': 'LONDON' },
+              local_authority: { '2026': 'WESTMINSTER' },
+              itl3_code: { '2026': 'TLI32' },
+              itl2_code: { '2026': 'TLI3' },
+            },
+          },
+        },
+      });
+      const ukTower = ukItlHh.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'local_authority',
+        '2026',
+        'TOWER_HAMLETS'
+      );
+      expect(ukTower.householdData.households?.['your household'].itl3_code).toBeUndefined();
+      expect(ukTower.householdData.households?.['your household'].itl2_code).toBeUndefined();
+
+      // Adding equivalent US state alias (state_name="NY" when state_code="NY" already exists)
+      // preserves valid NYC county_fips="36061" and zip_code="10001"
+      const nyAliasHh = Household.fromAppInput({
+        id: 'ny-alias',
+        countryId: 'us',
+        year: 2026,
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_code: { '2026': 'NY' },
+              county_fips: { '2026': '36061' },
+              zip_code: { '2026': '10001' },
+            },
+          },
+        },
+      });
+      const nyWithStateName = nyAliasHh.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'NY'
+      );
+      expect(nyWithStateName.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36061',
+      });
+      expect(nyWithStateName.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10001',
+      });
     });
   });
 });
