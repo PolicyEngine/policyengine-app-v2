@@ -1719,7 +1719,9 @@ export class Household extends BaseModel<HouseholdModelData> {
     const previousField = groupData[variableName];
     const previousValue = isYearValueMap(previousField)
       ? previousField[normalizedYear]
-      : previousField;
+      : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
+        ? previousField
+        : undefined;
 
     setYearValue(groupData, variableName, normalizedYear, value, defaultScalarYear);
 

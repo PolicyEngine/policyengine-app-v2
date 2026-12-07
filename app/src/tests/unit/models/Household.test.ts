@@ -1066,5 +1066,35 @@ describe('Household', () => {
         '2026': 'CA',
       });
     });
+
+    it('clears 2026 conflicting ZIP even when 2025 scalar state_name matches the new 2026 state', () => {
+      const base = Household.fromAppInput({
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { you: { age: { '2025': 35, '2026': 36 } } },
+          households: {
+            'your household': {
+              members: ['you'],
+              state_name: 'CA',
+              zip_code: { '2026': '10001' },
+            },
+          },
+        },
+      });
+
+      const edited2026 = base.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'CA'
+      );
+      expect(edited2026.householdData.households?.['your household'].state_name).toEqual({
+        '2025': 'CA',
+        '2026': 'CA',
+      });
+      expect(edited2026.householdData.households?.['your household'].zip_code).toBeUndefined();
+    });
   });
 });
