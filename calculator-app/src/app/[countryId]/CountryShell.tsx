@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalculatorProviders } from "./providers";
 import { CountryProvider } from "@/contexts/CountryContext";
@@ -23,6 +23,25 @@ export function CountryShell({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const ambiguousShare =
+    pathname.split("/")[2] === "report-output" &&
+    searchParams.get("share")?.includes(" ");
+  const [browserQuery, setBrowserQuery] = useState<{
+    pathname: string;
+    searchParams: typeof searchParams;
+    rawSearch: string;
+  }>();
+
+  useLayoutEffect(() => {
+    // Next writes the new browser URL during its insertion effect.
+    if (ambiguousShare) {
+      setBrowserQuery({
+        pathname,
+        searchParams,
+        rawSearch: window.location.search,
+      });
+    }
+  }, [ambiguousShare, pathname, searchParams]);
 
   const navValue = useMemo(
     () => ({
@@ -34,19 +53,36 @@ export function CountryShell({
     [router],
   );
 
-  const locationValue = useMemo(
-    () => ({
+  const locationValue = useMemo(() => {
+    const query = searchParams.toString();
+    const rawSearch =
+      browserQuery?.pathname === pathname &&
+      browserQuery.searchParams === searchParams
+        ? browserQuery.rawSearch
+        : undefined;
+    return {
       pathname,
-      search: searchParams.toString() ? `?${searchParams.toString()}` : "",
-    }),
-    [pathname, searchParams],
-  );
+      search: query ? `?${query}` : "",
+      // During navigation the URL and the router can update in separate commits.
+      rawSearch:
+        rawSearch !== undefined &&
+        new URLSearchParams(rawSearch).toString() === query
+          ? rawSearch
+          : undefined,
+    };
+  }, [browserQuery, pathname, searchParams]);
+
+  // A legacy share can look like two different valid tokens after form decoding.
+  const waitingForShareQuery =
+    ambiguousShare && locationValue.rawSearch === undefined;
 
   return (
     <CountryProvider value={countryId}>
       <NavigationProvider value={navValue}>
         <LocationProvider value={locationValue}>
-          <CalculatorProviders>{children}</CalculatorProviders>
+          <CalculatorProviders>
+            {waitingForShareQuery ? null : children}
+          </CalculatorProviders>
         </LocationProvider>
       </NavigationProvider>
     </CountryProvider>

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageReportStore } from '@/api/reportAssociation';
 import { useSaveSharedReport } from '@/hooks/useSaveSharedReport';
 import {
   createMockMutation,
@@ -20,6 +21,7 @@ import {
   TEST_ERRORS,
   TEST_IDS,
 } from '@/tests/fixtures/hooks/useSaveSharedReportMocks';
+import type { UserReport } from '@/types/ingredients/UserReport';
 
 // Mock hooks
 const mockCreateSimulation = createMockMutation();
@@ -126,6 +128,87 @@ describe('useSaveSharedReport', () => {
     });
     expect(mockCreateReport.mutateAsync).toHaveBeenCalled();
   });
+
+  test('given empty association IDs then saving reports from each country twice uses distinct keys', async () => {
+    const { reportId } = MOCK_SAVE_SHARE_DATA.userReport;
+    const shareData = {
+      ...MOCK_SAVE_SHARE_DATA,
+      userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
+    };
+    const otherCountry = {
+      ...shareData,
+      userReport: { ...shareData.userReport, countryId: 'uk' as const },
+    };
+    const savedReports = new Map<string, UserReport>();
+    mockCreateReport.mutateAsync.mockImplementation(
+      async (association: Omit<UserReport, 'createdAt'>) => {
+        const report = { ...MOCK_SAVED_USER_REPORT, ...association };
+        savedReports.set(report.id, report);
+        return report;
+      }
+    );
+    mockReportStore.findByUserReportId.mockImplementation(
+      async (id: string) => savedReports.get(id) ?? null
+    );
+    const { result } = renderHook(() => useSaveSharedReport(), {
+      wrapper: createWrapper(createMockStore()),
+    });
+
+    await act(async () => {
+      const usReport = await result.current.saveSharedReport(shareData);
+      const ukReport = await result.current.saveSharedReport(otherCountry);
+      expect(usReport).toMatchObject({ countryId: 'us', reportId });
+      expect(ukReport).toMatchObject({ countryId: 'uk', reportId });
+      expect(usReport.id).not.toBe(ukReport.id);
+      expect(await result.current.saveSharedReport(shareData)).toEqual(usReport);
+      expect(await result.current.saveSharedReport(otherCountry)).toEqual(ukReport);
+    });
+    expect(mockCreateReport.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(result.current.saveResult).toBe('already_saved');
+  });
+
+  test.each([true, false])(
+    'given an explicit ID collides with an empty-ID share then rejects the second save (empty first: %s)',
+    async (emptyFirst) => {
+      const { countryId, reportId } = MOCK_SAVE_SHARE_DATA.userReport;
+      const id = `shared-${countryId}-${reportId}`;
+      const emptyShare = {
+        ...MOCK_SAVE_SHARE_DATA,
+        userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id: '' },
+      };
+      const explicitShare = {
+        ...MOCK_SAVE_SHARE_DATA,
+        userReport: { ...MOCK_SAVE_SHARE_DATA.userReport, id, reportId: '456' },
+      };
+      const [first, second] = emptyFirst
+        ? [emptyShare, explicitShare]
+        : [explicitShare, emptyShare];
+      const store = new LocalStorageReportStore();
+      mockReportStore.findByUserReportId.mockImplementation(store.findByUserReportId.bind(store));
+      mockCreateReport.mutateAsync.mockImplementation(store.createWithId.bind(store));
+      const { result } = renderHook(() => useSaveSharedReport(), {
+        wrapper: createWrapper(createMockStore()),
+      });
+
+      try {
+        await act(async () => {
+          expect(await result.current.saveSharedReport(first)).toMatchObject({
+            id,
+            reportId: first.userReport.reportId,
+          });
+          await expect(result.current.saveSharedReport(second)).rejects.toThrow(
+            'A different saved report already uses this ID.'
+          );
+        });
+        expect(mockCreateReport.mutateAsync).toHaveBeenCalledTimes(1);
+        expect(await store.findByUser('anonymous', countryId)).toEqual([
+          expect.objectContaining({ id, reportId: first.userReport.reportId }),
+        ]);
+      } finally {
+        window.localStorage.removeItem('user-report-associations');
+      }
+    }
+  );
 
   test('given existing report then returns already_saved without creating duplicates', async () => {
     // Given
