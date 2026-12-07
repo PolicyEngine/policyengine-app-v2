@@ -2024,6 +2024,83 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '19103')
         .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 48);
       expect(savedPaFips.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-29:
+      // APP-A: Exact unpopulated-ZCTA (89437 -> Storey NV 32029, 32899 -> Brevard FL 12009)
+      // and territory postal ZIP (00802 -> St. Thomas VI 78030) compatibility before SCF fallback
+      const unpop89437Ca = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '89437')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'CA');
+      expect(unpop89437Ca.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const unpop89437Washoe = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '89437')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '32031');
+      expect(
+        unpop89437Washoe.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
+
+      const unpop89437Nv = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '89437')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NV');
+      expect(unpop89437Nv.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '89437',
+      });
+
+      const unpop89437Storey = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '89437')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '32029');
+      expect(unpop89437Storey.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '89437',
+      });
+
+      const unpop32899Brevard = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '32899')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '12009');
+      expect(unpop32899Brevard.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '32899',
+      });
+
+      const unpop32899Orange = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '32899')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '12095');
+      expect(
+        unpop32899Orange.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
+
+      const terr00802Vi = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '00802')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'VI');
+      expect(terr00802Vi.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '00802',
+      });
+
+      const terr00802StThomas = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '00802')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '78030');
+      expect(terr00802StThomas.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '00802',
+      });
+
+      const terr00802StCroix = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '00802')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '78010');
+      expect(
+        terr00802StCroix.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
+
+      // APP-B: Saved numeric US county enum ordinal 1997 (New York County, NY) survives NY and clears on CA
+      const savedCounty1997Ny = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county', '2026', 1997)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(savedCounty1997Ny.householdData.households?.['your household'].county).toEqual({
+        '2026': 1997,
+      });
+
+      const savedCounty1997Ca = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county', '2026', 1997)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'CA');
+      expect(savedCounty1997Ca.householdData.households?.['your household'].county).toBeUndefined();
     });
   });
 });

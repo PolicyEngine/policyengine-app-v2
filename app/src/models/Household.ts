@@ -2375,7 +2375,8 @@ export class Household extends BaseModel<HouseholdModelData> {
               keep = Boolean(normCf && normCf.startsWith(nextStateFips));
             } else if (
               (dependent === 'county' || dependent === 'county_str') &&
-              typeof depVal === 'string' &&
+              (typeof depVal === 'string' ||
+                (dependent === 'county' && typeof depVal === 'number')) &&
               nextStateFips
             ) {
               keep = isNamedCountyCompatibleWithState(depVal, nextStateFips);
