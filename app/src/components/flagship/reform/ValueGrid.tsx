@@ -360,7 +360,7 @@ export default function ValueGrid({
               minHeight: 36,
               minWidth: 96,
               maxWidth: list ? 320 : undefined,
-              padding: list ? `${spacing.sm} 12px` : '0 12px',
+              padding: list ? `${spacing.sm} ${spacing.md}` : `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
               background: colors.gray[100],
               color: colors.text.secondary,

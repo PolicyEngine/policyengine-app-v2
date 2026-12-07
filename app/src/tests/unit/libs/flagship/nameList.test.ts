@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { canEmptyNameList, checkedNameList, nameListOptions } from '@/libs/flagship/nameList';
+import {
+  canEmptyNameList,
+  checkedNameList,
+  lockedNameListItems,
+  nameListOptions,
+  nameListTemplate,
+} from '@/libs/flagship/nameList';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
@@ -28,7 +34,7 @@ describe('nameListOptions', () => {
   });
 });
 
-describe('checkedNameList', () => {
+describe('nameListTemplate & checkedNameList', () => {
   test('given names ticked in any order then the value follows the options order', () => {
     expect(checkedNameList(SNAP_PROGRAMS, new Set(['tanf', 'ssi']))).toEqual(['ssi', 'tanf']);
   });
@@ -37,6 +43,18 @@ describe('checkedNameList', () => {
     expect(checkedNameList(SNAP_PROGRAMS, new Set([...SNAP_PROGRAMS].reverse()))).toEqual(
       SNAP_PROGRAMS
     );
+  });
+
+  test('given current law has duplicate occurrences then unticking another name preserves them', () => {
+    const credits = ['heat_pump', 'door', 'heat_pump', 'window'];
+    const template = nameListTemplate(credits, credits, credits);
+
+    expect(nameListOptions(credits, credits)).toEqual(['heat_pump', 'door', 'window']);
+    expect(checkedNameList(template, new Set(['heat_pump', 'door']))).toEqual([
+      'heat_pump',
+      'door',
+      'heat_pump',
+    ]);
   });
 });
 
@@ -48,5 +66,26 @@ describe('canEmptyNameList', () => {
 
   test('given current law sets an empty list on some date then a reform can too', () => {
     expect(canEmptyNameList({ '2020-01-01': [], '2024-01-01': ['ia_qbi_deduction'] })).toBe(true);
+  });
+});
+
+describe('lockedNameListItems', () => {
+  test('given SNAP categorical eligibility with only ssi and tanf then tanf is locked while ssi can toggle', () => {
+    const locked = lockedNameListItems(new Set(['ssi', 'tanf']), {
+      parameter: 'gov.usda.snap.categorical_eligibility',
+      values: { '2009-01-01': SNAP_PROGRAMS },
+    });
+
+    expect(locked.has('tanf')).toBe(true);
+    expect(locked.has('ssi')).toBe(false);
+  });
+
+  test('given SNAP categorical eligibility with all three checked then nothing is locked', () => {
+    const locked = lockedNameListItems(new Set(SNAP_PROGRAMS), {
+      parameter: 'gov.usda.snap.categorical_eligibility',
+      values: { '2009-01-01': SNAP_PROGRAMS },
+    });
+
+    expect(locked.size).toBe(0);
   });
 });

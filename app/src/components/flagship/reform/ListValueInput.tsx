@@ -1,7 +1,13 @@
+import { useId, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import { Checkbox } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { canEmptyNameList, checkedNameList, nameListOptions } from '@/libs/flagship/nameList';
+import {
+  checkedNameList,
+  lockedNameListItems,
+  nameListOptions,
+  nameListTemplate,
+} from '@/libs/flagship/nameList';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { getCurrentValue, isNameList } from '@/utils/parameterValues';
@@ -33,10 +39,31 @@ export default function ListValueInput({
   baseline,
   ariaLabel,
 }: ListValueInputProps) {
+  const hintId = useId();
   const variables = useSelector((state: RootState) => state.metadata.variables);
-  const options = nameListOptions(value, baseline, getCurrentValue(param.values));
+  // Remember names a saved reform carried so unticking one leaves it visible to re-tick.
+  const retainedRef = useRef<{ key: string | undefined; names: string[] }>({
+    key: param.parameter,
+    names: isNameList(value) ? [...value] : [],
+  });
+  if (retainedRef.current.key !== param.parameter) {
+    retainedRef.current = {
+      key: param.parameter,
+      names: isNameList(value) ? [...value] : [],
+    };
+  } else if (isNameList(value)) {
+    for (const name of value) {
+      if (!retainedRef.current.names.includes(name)) {
+        retainedRef.current.names.push(name);
+      }
+    }
+  }
+  const currentLawValue = getCurrentValue(param.values);
+  const template = nameListTemplate(retainedRef.current.names, baseline, currentLawValue, value);
+  const options = nameListOptions(retainedRef.current.names, baseline, currentLawValue, value);
   const checked = new Set(isNameList(value) ? value : []);
-  const keepLast = checked.size === 1 && !canEmptyNameList(param.values);
+  const lockedItems = lockedNameListItems(checked, param);
+  const hasLocked = lockedItems.size > 0;
 
   const toggle = (name: string, keep: boolean) => {
     const next = new Set(checked);
@@ -45,13 +72,14 @@ export default function ListValueInput({
     } else {
       next.delete(name);
     }
-    onChange(checkedNameList(options, next));
+    onChange(checkedNameList(template, next));
   };
 
   return (
     <div
       role="group"
       aria-label={ariaLabel ?? `New value for ${param.label}`}
+      aria-describedby={hasLocked ? hintId : undefined}
       className="tw:flex tw:flex-col"
       style={{
         gap: spacing.xs,
@@ -67,7 +95,7 @@ export default function ListValueInput({
     >
       {options.map((name) => {
         const isChecked = checked.has(name);
-        const locked = isChecked && keepLast;
+        const locked = isChecked && lockedItems.has(name);
         const label: string | undefined = variables?.[name]?.label;
         return (
           <label
@@ -80,7 +108,7 @@ export default function ListValueInput({
               checked={isChecked}
               disabled={locked}
               onCheckedChange={(next) => toggle(name, next === true)}
-              style={{ marginTop: 2 }}
+              className="tw:mt-0.5"
             />
             <span style={{ color: isChecked ? colors.text.primary : colors.text.secondary }}>
               {label && label !== name ? label : name}
@@ -89,7 +117,7 @@ export default function ListValueInput({
                   style={{
                     marginLeft: spacing.xs,
                     fontSize: typography.fontSize.xs,
-                    color: colors.text.tertiary,
+                    color: colors.text.secondary,
                   }}
                 >
                   {name}
@@ -99,8 +127,11 @@ export default function ListValueInput({
           </label>
         );
       })}
-      {keepLast && (
-        <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+      {hasLocked && (
+        <span
+          id={hintId}
+          style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+        >
           {KEEP_ONE_NAME}
         </span>
       )}

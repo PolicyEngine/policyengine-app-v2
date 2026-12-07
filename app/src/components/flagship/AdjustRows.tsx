@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { IconX } from '@tabler/icons-react';
+import { useSelector } from 'react-redux';
 import { Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
@@ -143,6 +145,14 @@ function AdjustRow({
   countryId: string;
   noun: 'provision' | 'assumption';
 }) {
+  const paramMetadata = useSelector(
+    (state: RootState) => state.metadata.parameters?.[provision.path]
+  );
+  const inputParam =
+    paramMetadata ?? ({ parameter: provision.path, unit: provision.unit } as ParameterMetadata);
+  const paramValues = paramMetadata?.values
+    ? new ValueIntervalCollection(paramMetadata.values)
+    : null;
   const name = reportProvisionName(provision);
   // What the value was before any change: the reform's baseline, or the model's default assumption.
   const baselineBeside =
@@ -203,6 +213,8 @@ function AdjustRow({
           {periods.map((period, index) => {
             const label = `${name}, ${periodLabel(period, countryId)}`;
             const onChange = (next: unknown) => rows.setPeriodValue(provision.path, index, next);
+            const periodBaseline =
+              paramValues?.getValueAtDate(period.startDate) ?? provision.baselineValue;
             return (
               <div
                 key={period.startDate}
@@ -228,11 +240,11 @@ function AdjustRow({
                 ) : (
                   <div style={{ width: listValue ? undefined : 150 }}>
                     <NumberInput
-                      param={{ unit: provision.unit } as ParameterMetadata}
+                      param={inputParam}
                       value={rows.periodValues[provision.path]?.[index]}
                       onChange={onChange}
                       ariaLabel={label}
-                      baseline={provision.baselineValue}
+                      baseline={periodBaseline}
                     />
                   </div>
                 )}
@@ -264,7 +276,7 @@ function AdjustRow({
             // a list of names, Build's checklist.
             <div style={{ width: listValue ? undefined : 150 }}>
               <NumberInput
-                param={{ unit: provision.unit } as ParameterMetadata}
+                param={inputParam}
                 value={value}
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}

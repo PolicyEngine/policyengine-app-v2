@@ -1,3 +1,4 @@
+import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import type { ValuesList } from '@/types/subIngredients/valueInterval';
 import { isNameList } from '@/utils/parameterValues';
 
@@ -14,33 +15,62 @@ import { isNameList } from '@/utils/parameterValues';
  */
 
 /**
- * The names a list's checklist offers, in the order a value lists them:
+ * List entries the model formula filters out before summing: keeping only
+ * these names leaves `add()` with an empty list and crashes the simulation
+ * (`None > 0` in `meets_snap_categorical_eligibility`).
+ */
+const NON_SUMMED_LIST_NAMES: Record<string, readonly string[]> = {
+  'gov.usda.snap.categorical_eligibility': ['ssi'],
+};
+
+/**
+ * The ordered template of names (preserving duplicate occurrences from the
+ * first list that introduces each name): current law's for the value's year
+ * first, then today's current law's, then any others the value already holds.
+ *
+ * Preserving multiplicity ensures editing one entry in a list where another
+ * entry legitimately appears twice (for example energy-efficiency credits
+ * summed per occurrence) never silently drops the duplicate.
+ */
+export function nameListTemplate(value: unknown, ...currentLaw: unknown[]): string[] {
+  const seen = new Set<string>();
+  const template: string[] = [];
+  for (const list of [...currentLaw, value]) {
+    if (isNameList(list)) {
+      const addedFromThisList = new Set<string>();
+      for (const name of list) {
+        if (!seen.has(name)) {
+          template.push(name);
+          addedFromThisList.add(name);
+        }
+      }
+      for (const name of addedFromThisList) {
+        seen.add(name);
+      }
+    }
+  }
+  return template;
+}
+
+/**
+ * The unique names a list's checklist offers, in the order a value lists them:
  * current law's for the value's year first, then today's current law's,
  * then any others the value already holds (from a saved reform).
  */
 export function nameListOptions(value: unknown, ...currentLaw: unknown[]): string[] {
-  const options: string[] = [];
-  for (const list of [...currentLaw, value]) {
-    if (isNameList(list)) {
-      for (const name of list) {
-        if (!options.includes(name)) {
-          options.push(name);
-        }
-      }
-    }
-  }
-  return options;
+  return Array.from(new Set(nameListTemplate(value, ...currentLaw)));
 }
 
 /**
- * The value a checklist sets: the checked names in the options' order, so
- * checking current law's names again gives current law's list exactly.
+ * The value a checklist sets: the checked names in the template's order (and
+ * multiplicity), so checking current law's names again gives current law's
+ * list exactly.
  */
 export function checkedNameList(
-  options: readonly string[],
+  template: readonly string[],
   checked: ReadonlySet<string>
 ): string[] {
-  return options.filter((name) => checked.has(name));
+  return template.filter((name) => checked.has(name));
 }
 
 /**
@@ -51,4 +81,26 @@ export function checkedNameList(
  */
 export function canEmptyNameList(values: ValuesList | undefined | null): boolean {
   return Object.values(values ?? {}).some((value) => isNameList(value) && value.length === 0);
+}
+
+/**
+ * Names currently locked against unticking so the checklist cannot produce a
+ * list that crashes the model (empty list, or SNAP with only `ssi` left).
+ */
+export function lockedNameListItems(
+  checked: ReadonlySet<string>,
+  param?: Pick<ParameterMetadata, 'parameter' | 'values'>
+): ReadonlySet<string> {
+  if (canEmptyNameList(param?.values)) {
+    return new Set();
+  }
+  const nonSummed = new Set(param?.parameter ? (NON_SUMMED_LIST_NAMES[param.parameter] ?? []) : []);
+  if (nonSummed.size > 0) {
+    const summedChecked = [...checked].filter((name) => !nonSummed.has(name));
+    if (summedChecked.length <= 1) {
+      return new Set(summedChecked);
+    }
+    return new Set();
+  }
+  return checked.size <= 1 ? new Set(checked) : new Set();
 }

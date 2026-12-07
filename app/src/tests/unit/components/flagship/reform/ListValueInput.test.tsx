@@ -137,6 +137,40 @@ describe('ValueInput for a list of names', () => {
     expect(onCommit).toHaveBeenLastCalledWith([]);
   });
 
+  test('given SNAP has only ssi and tanf left then tanf is locked so the model never gets ["ssi"] alone', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    render(<Harness initial={['ssi', 'tanf']} onCommit={onCommit} />);
+
+    const tanf = screen.getByRole('checkbox', { name: /tanf$/ });
+    const ssi = screen.getByRole('checkbox', { name: /ssi$/ });
+    expect(tanf).toBeDisabled();
+    expect(ssi).not.toBeDisabled();
+    expect(screen.getByRole('group')).toHaveAttribute('aria-describedby');
+
+    await user.click(tanf);
+    expect(onCommit).not.toHaveBeenCalled();
+
+    await user.click(ssi);
+    expect(onCommit).toHaveBeenLastCalledWith(['tanf']);
+  });
+
+  test('given a saved-only name is unticked then it stays visible so it can be re-ticked', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    render(<Harness initial={['ssi', 'tanf', 'legacy_program']} onCommit={onCommit} />);
+
+    const legacy = screen.getByRole('checkbox', { name: 'legacy_program' });
+    expect(legacy).toBeChecked();
+    await user.click(legacy);
+
+    expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
+    expect(screen.getByRole('checkbox', { name: 'legacy_program' })).not.toBeChecked();
+
+    await user.click(screen.getByRole('checkbox', { name: 'legacy_program' }));
+    expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf', 'legacy_program']);
+  });
+
   test('given names that are not variables then they read as themselves', () => {
     const counties = ['ALAMEDA_COUNTY_CA', 'ALPINE_COUNTY_CA'];
     render(

@@ -43,19 +43,23 @@ describe('Adjust panel rows for a list of names', () => {
     const user = userEvent.setup();
     render(<Harness />);
 
-    await user.click(screen.getByRole('checkbox', { name: 'tanf' }));
+    // For SNAP categorical eligibility, tanf stays locked when it is the only
+    // non-SSI program left (leaving ["ssi"] alone crashes the model).
+    expect(screen.getByRole('checkbox', { name: 'tanf' })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: 'ssi' }));
 
     expect(screen.getByTestId('edited')).toHaveTextContent('true');
-    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi"]');
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["tanf"]');
   });
 
   test("given a name is ticked back to the report's list then the row reads as unedited", async () => {
     const user = userEvent.setup();
     render(<Harness />);
 
-    const tanf = screen.getByRole('checkbox', { name: 'tanf' });
-    await user.click(tanf);
-    await user.click(tanf);
+    const ssi = screen.getByRole('checkbox', { name: 'ssi' });
+    await user.click(ssi);
+    await user.click(ssi);
 
     // A new array with the same names: compared by content, not identity.
     expect(screen.getByTestId('edited')).toHaveTextContent('false');

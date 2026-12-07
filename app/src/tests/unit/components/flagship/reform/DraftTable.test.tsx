@@ -756,9 +756,10 @@ describe('DraftTable', () => {
     ]);
     // The last name stays ticked: the model reads an empty list as none at all.
     expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
-    // Ticked again, the list is current law's again, in its order.
+    // Ticked again, the list returns to current law with no retained interval overriding future law.
     await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
     expect(provision(LIST_PATH)?.value).toEqual(list);
+    expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
   });
 
   test('given a text value from an older reform then it shows read only', () => {
