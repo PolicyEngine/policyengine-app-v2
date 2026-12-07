@@ -900,4 +900,66 @@ describe('Household', () => {
       expect(saved.withBuilderClaimantRoles(ROLE_TEST_YEAR).isEqual(saved)).toBe(true);
     });
   });
+
+  describe('dependent geography reset on parent change', () => {
+    it('clears UK local_authority and brma when region changes from SCOTLAND to WALES', () => {
+      const scotland = Household.starter('uk', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'region', '2026', 'SCOTLAND')
+        .setEntityVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CITY_OF_EDINBURGH'
+        )
+        .setEntityVariableAtYear('households', 'your household', 'brma', '2026', 'LOTHIAN');
+
+      // Re-setting the same region keeps finer fields intact
+      const unchanged = scotland.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'region',
+        '2026',
+        'SCOTLAND'
+      );
+      expect(unchanged.householdData.households?.['your household'].local_authority).toEqual({
+        '2026': 'CITY_OF_EDINBURGH',
+      });
+      expect(unchanged.householdData.households?.['your household'].brma).toEqual({
+        '2026': 'LOTHIAN',
+      });
+
+      // Changing region clears stale dependent fields so no geography conflict arises
+      const wales = scotland.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'region',
+        '2026',
+        'WALES'
+      );
+      expect(wales.householdData.households?.['your household'].region).toEqual({
+        '2026': 'WALES',
+      });
+      expect(wales.householdData.households?.['your household'].local_authority).toBeUndefined();
+      expect(wales.householdData.households?.['your household'].brma).toBeUndefined();
+    });
+
+    it('clears US zip_code and in_nyc when state_name changes from NY to CA', () => {
+      const nyc = Household.starter('us', '2026')
+        .setEntityVariableAtYear('households', 'your household', 'state_name', '2026', 'NY')
+        .setEntityVariableAtYear('households', 'your household', 'zip_code', '2026', '10001')
+        .setEntityVariableAtYear('households', 'your household', 'in_nyc', '2026', true);
+
+      const ca = nyc.setEntityVariableAtYear(
+        'households',
+        'your household',
+        'state_name',
+        '2026',
+        'CA'
+      );
+      expect(ca.householdData.households?.['your household'].state_name).toEqual({ '2026': 'CA' });
+      expect(ca.householdData.households?.['your household'].zip_code).toBeUndefined();
+      expect(ca.householdData.households?.['your household'].in_nyc).toBeUndefined();
+    });
+  });
 });

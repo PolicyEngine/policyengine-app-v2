@@ -409,6 +409,189 @@ function getUniqueBuilderPersonName(existingKeys: Set<string>, preferredName: st
   return candidate;
 }
 
+/**
+ * Coarser household geography variables mapped to the finer-grained dependent
+ * variables that must be cleared for that year when the coarser variable
+ * changes, preventing cross-region/cross-state conflicts (e.g. changing UK
+ * region from SCOTLAND to WALES while retaining CITY_OF_EDINBURGH / LOTHIAN,
+ * or changing US state_name from NY to CA while retaining zip_code 10001).
+ */
+const DEPENDENT_GEOGRAPHY_VARIABLES: Record<string, readonly string[]> = {
+  // UK hierarchy
+  country: [
+    'region',
+    'region_code',
+    'local_authority',
+    'local_authority_code',
+    'brma',
+    'constituency_code',
+    'ward_code',
+    'oa_code',
+    'lsoa_code',
+    'msoa_code',
+    'itl3_code',
+    'itl2_code',
+    'itl1_code',
+  ],
+  region: [
+    'local_authority',
+    'local_authority_code',
+    'brma',
+    'constituency_code',
+    'ward_code',
+    'oa_code',
+    'lsoa_code',
+    'msoa_code',
+    'itl3_code',
+    'itl2_code',
+    'itl1_code',
+  ],
+  region_code: [
+    'region',
+    'local_authority',
+    'local_authority_code',
+    'brma',
+    'constituency_code',
+    'ward_code',
+    'oa_code',
+    'lsoa_code',
+    'msoa_code',
+    'itl3_code',
+    'itl2_code',
+    'itl1_code',
+  ],
+  local_authority: ['brma', 'constituency_code', 'ward_code', 'oa_code', 'lsoa_code', 'msoa_code'],
+  local_authority_code: [
+    'local_authority',
+    'brma',
+    'constituency_code',
+    'ward_code',
+    'oa_code',
+    'lsoa_code',
+    'msoa_code',
+  ],
+  // US hierarchy
+  state_name: [
+    'state_code',
+    'state_code_str',
+    'state_fips',
+    'county',
+    'county_fips',
+    'county_str',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+    'place_fips',
+    'cbsa_code',
+    'congressional_district_geoid',
+    'sldu',
+    'sldl',
+    'puma',
+    'school_district',
+    'tract_geoid',
+    'block_geoid',
+    'in_nyc',
+    'in_yonkers',
+    'in_wilmington',
+  ],
+  state_code: [
+    'state_name',
+    'state_code_str',
+    'state_fips',
+    'county',
+    'county_fips',
+    'county_str',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+    'place_fips',
+    'cbsa_code',
+    'congressional_district_geoid',
+    'sldu',
+    'sldl',
+    'puma',
+    'school_district',
+    'tract_geoid',
+    'block_geoid',
+    'in_nyc',
+    'in_yonkers',
+    'in_wilmington',
+  ],
+  state_fips: [
+    'state_name',
+    'state_code',
+    'state_code_str',
+    'county',
+    'county_fips',
+    'county_str',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+    'place_fips',
+    'cbsa_code',
+    'congressional_district_geoid',
+    'sldu',
+    'sldl',
+    'puma',
+    'school_district',
+    'tract_geoid',
+    'block_geoid',
+    'in_nyc',
+    'in_yonkers',
+    'in_wilmington',
+  ],
+  county: [
+    'county_fips',
+    'county_str',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+    'place_fips',
+    'tract_geoid',
+    'block_geoid',
+    'in_nyc',
+    'in_yonkers',
+    'in_wilmington',
+  ],
+  county_fips: [
+    'county',
+    'county_str',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+    'place_fips',
+    'tract_geoid',
+    'block_geoid',
+    'in_nyc',
+    'in_yonkers',
+    'in_wilmington',
+  ],
+};
+
+function clearVariableAtYear(
+  target: Record<string, HouseholdFieldValue | string[]>,
+  variableName: string,
+  year: string
+): void {
+  const existing = target[variableName];
+  if (existing === undefined) {
+    return;
+  }
+  if (isYearValueMap(existing)) {
+    if (!(year in existing)) {
+      return;
+    }
+    const { [year]: _removed, ...rest } = existing;
+    if (Object.keys(rest).length === 0) {
+      delete target[variableName];
+    } else {
+      target[variableName] = rest;
+    }
+    return;
+  }
+  delete target[variableName];
+}
+
 function setYearValue(
   target: Record<string, HouseholdFieldValue | string[]>,
   variableName: string,
@@ -1456,7 +1639,23 @@ export class Household extends BaseModel<HouseholdModelData> {
       throw new Error(`Group ${groupKey} not found in ${String(entityKey)}`);
     }
 
-    setYearValue(groups[groupKey], variableName, normalizeYear(year), value);
+    const normalizedYear = normalizeYear(year);
+    const groupData = groups[groupKey];
+    const previousField = groupData[variableName];
+    const previousValue = isYearValueMap(previousField)
+      ? previousField[normalizedYear]
+      : previousField;
+
+    setYearValue(groupData, variableName, normalizedYear, value);
+
+    if (entityKey === 'households' && previousValue !== value) {
+      const dependents = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
+      if (dependents) {
+        for (const dependent of dependents) {
+          clearVariableAtYear(groupData, dependent, normalizedYear);
+        }
+      }
+    }
 
     return this.withHouseholdData(nextData);
   }
