@@ -91,7 +91,8 @@ export default function AllYearsView({
   years: string[];
   outputs: Record<string, SocietyWideReportOutput | null>;
   statusByYear: Record<string, YearStatus>;
-  onCalculateAll: () => void;
+  /** Asks for the years not run; absent where every year runs with the report (an API v2 budget window). */
+  onCalculateAll?: () => void;
 }) {
   const window = useBudgetWindow(
     countryId,
@@ -175,7 +176,7 @@ export default function AllYearsView({
             </Text>
           )}
         </div>
-        {notRun.length > 0 && (
+        {notRun.length > 0 && onCalculateAll && (
           <Button size="sm" variant="outline" onClick={onCalculateAll}>
             Calculate{' '}
             {notRun.length === 1

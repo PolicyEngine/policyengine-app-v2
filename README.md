@@ -6,7 +6,8 @@ A modern web application for policy analysis and simulation, built with React, T
 
 ### Prerequisites
 
-- Bun 1.0 or higher (https://bun.sh)
+- Bun 1.2.21 (https://bun.sh), as pinned in `package.json`
+- Node.js 22 or higher. Use Node 26 to match the CI Tests jobs.
 
 ### Installation
 
@@ -69,9 +70,9 @@ make format
 The v3 workspace (the flagship shell: Ask, Build, Reforms, reports and the
 account page) can sign users in with social sign-on (Auth0) and save their
 reforms and reports to their PolicyEngine account through the PolicyEngine
-API (`/v2/me` and `/v2/user-*`). It is off unless all of these are set at
-build time (see `calculator-app/.env.example`), alongside
-`NEXT_PUBLIC_FLAGSHIP_SHELL=true`:
+API (`/v2/me` and `/v2/user-*`). Sign-in requires the four settings below at
+build time (see `calculator-app/.env.example`). The US workspace is on by
+default. To enable the UK workspace, set `NEXT_PUBLIC_FLAGSHIP_SHELL_UK=true`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -80,27 +81,29 @@ build time (see `calculator-app/.env.example`), alongside
 | `NEXT_PUBLIC_AUTH0_CLIENT_ID` | SPA application for the environment |
 | `NEXT_PUBLIC_AUTH0_AUDIENCE` | PolicyEngine API resource server identifier |
 
-The browser sends every PolicyEngine API request, with the user's token or
-unauthenticated user, to the calculator's own route,
-`/api/policyengine/{API path}`. The route adds the calculator's server
-credential and calls the API that `POLICYENGINE_API_URL` names: production
-on production deployments, the staging service on previews and in local
-work (see `calculator-app/.env.example`).
+The calculator browser sends PolicyEngine Public API requests to its own
+route, `/api/policyengine/{API path}`. Saved-work requests carry the user's
+token or browser user ID. The route adds the calculator's server credential
+when configured. Production deployments default to the production API.
+Set `POLICYENGINE_API_URL` to the staging API for previews and local work
+(see `calculator-app/.env.example`).
 
-- On the US and UK workspace, saved reforms and reports always go to the
-  PolicyEngine API. Signed in, they belong to the account. Signed out, they
-  belong to this browser's unauthenticated user: a random UUID made on the
-  first visit, kept in localStorage (`pe-browser-user-id`) with no expiry,
-  and sent as the `PolicyEngine-Unauthenticated-User` header. It is the
-  credential for that work, so it never goes in a URL or a log.
+- With sign-in configured in the US or UK workspace, saved reforms and reports
+  go to the PolicyEngine API. Signed in, they belong to the account. Signed
+  out, they belong to this browser's unauthenticated user. The calculator
+  generates a random UUID on first use and sends it in the
+  `PolicyEngine-Unauthenticated-User` header. It keeps the UUID in localStorage
+  (`pe-browser-user-id`) with no expiry, or in memory for the current page if
+  localStorage is unavailable. Keep this credential out of URLs and logs.
 - A saved reform is a pointer to its PolicyEngine API policy (with its
   name, baseline and origin); its changes are read back from the policy.
-  Running a report creates its policy, simulations and report in the API.
+  Running a report creates simulations and a report in the API and reuses the
+  saved reform's policy when available.
 - Signing in upgrades the browser's unauthenticated user
-  (`POST /v2/me/upgrade`): on a first sign-in it becomes the account, so
-  everything saved stays; for an existing account its work moves into that
-  account. The browser then starts over with a new UUID. A failed upgrade
-  keeps the UUID, so the next sign-in tries again.
+  (`POST /v2/me/upgrade`). On a first sign-in, an existing unauthenticated user
+  becomes the account. For an existing account, the API moves the browser's saved
+  work into it. The browser then starts over with a new UUID. A failed upgrade
+  keeps the UUID so the next sign-in tries again.
 - With sign-in off, and outside the US and UK, saved work stays in this
   browser, in v3's own keys.
 - The legacy calculator (policies, households, simulations and reports
@@ -116,6 +119,7 @@ work (see `calculator-app/.env.example`).
 ├── app/                 # Calculator source shared by calculator-app, Storybook and Vitest
 │   ├── src/             # Source files and the data files the website reads
 │   └── public/          # Static files (calculator-app/public links here)
+├── packages/            # Workspace packages for Public API forwarding and the browser API client
 ├── .github/             # GitHub Actions workflows
 └── Makefile             # Build commands
 ```

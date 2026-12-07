@@ -24,15 +24,6 @@ const UK_WINDOW_META: FlagshipReportMeta = {
   title: 'Higher personal allowance',
   sourceNote: 'Hand-built',
   createdAt: '2026-10-13T00:00:00Z',
-  provisions: [
-    {
-      path: 'gov.hmrc.income_tax.allowances.personal_allowance.amount',
-      breadcrumb: 'HMRC → Income tax → Allowances → Personal allowance',
-      unit: 'currency-GBP',
-      baselineValue: 12570,
-      value: 13000,
-    },
-  ],
   budgetWindow: { startYear: UK_REPORT_START_YEAR, windowSize: 10 },
 };
 

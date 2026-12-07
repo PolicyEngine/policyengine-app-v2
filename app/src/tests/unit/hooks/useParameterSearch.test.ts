@@ -100,3 +100,20 @@ test('given the worker widened the filters then the hook reports what they were'
 
   expect(result.current.widenedFilters).toBe(widened);
 });
+
+test('given an index that ranks no path lower then the worker builds its index the same way', () => {
+  // Given: an index over model assumptions alone.
+  const assumptionIndex = createParameterSearchIndex(index.entries, [], undefined, undefined, {
+    ranksPathsLower: false,
+  });
+
+  // When
+  renderHook(() => useParameterSearch(assumptionIndex, 'child', DEFAULT_SEARCH_FILTERS, 20, true));
+
+  // Then
+  const worker = MockSearchWorker.instances[0];
+  expect(worker.postMessage.mock.calls[0][0]).toMatchObject({
+    type: 'init',
+    ranksPathsLower: false,
+  });
+});

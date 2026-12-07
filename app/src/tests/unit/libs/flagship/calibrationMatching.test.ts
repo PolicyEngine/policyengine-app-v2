@@ -6,6 +6,7 @@ import {
   calibrationTargetLabel,
   calibrationValueKind,
   calibrationVariableLabel,
+  dashboardRelease,
   dashboardTargetsUrl,
   fetchCalibrationTargets,
   fetchGeographyCalibrationTargets,
@@ -19,6 +20,7 @@ import {
   ukCalibrationMatchesForPaths,
   weightedMeanAbsError,
 } from '@/libs/flagship/calibrationMatching';
+import { US_LOCAL_AREA_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
 import {
   MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
@@ -126,6 +128,33 @@ describe('dashboardTargetsUrl', () => {
     expect(dashboardTargetsUrl({ level: 'state' })).toBe(
       'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?level=state'
     );
+  });
+
+  test('given a release then the targets page opens that release', () => {
+    expect(
+      dashboardTargetsUrl({
+        source: 'irs_soi',
+        level: 'state',
+        release: US_LOCAL_AREA_CALIBRATION_RELEASE,
+      })
+    ).toBe(
+      'https://calibration-diagnostics.vercel.app/calibration/dashboard/microcosm/targets?release=microcosm-us-2024-local%2Fpopulace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z&source=irs_soi&level=state'
+    );
+  });
+});
+
+describe('dashboardRelease', () => {
+  test('given a US state then its links open the release its targets came from', () => {
+    expect(dashboardRelease('KS', 'us', US_LOCAL_AREA_CALIBRATION_RELEASE)).toBe(
+      US_LOCAL_AREA_CALIBRATION_RELEASE
+    );
+  });
+
+  test('given the US, a UK area or no release then the links keep the default', () => {
+    expect(dashboardRelease('US', 'us', 'microcosm-us-2024-national/x')).toBeNull();
+    expect(dashboardRelease('Wales', 'uk', 'microcosm-uk/x')).toBeNull();
+    expect(dashboardRelease('KS', 'us', null)).toBeNull();
+    expect(dashboardRelease(null, 'us', US_LOCAL_AREA_CALIBRATION_RELEASE)).toBeNull();
   });
 });
 
@@ -395,6 +424,26 @@ describe('calibrationTargetLabel', () => {
     expect(calibrationTargetLabel(mockEitcCalibrationRow)).toBe(
       'Returns · 18k to 19k · no qualifying children'
     );
+  });
+
+  test('given the local-area release’s whole-table and repeated slices then they read once or not at all', () => {
+    // Kansas's top-band filer count and New York's whole-table amount, as
+    // buildo-acs-local-766b7c7 spells their breakdowns.
+    expect(
+      calibrationTargetLabel({
+        ...mockCalibrationRows[0],
+        sourceMeasureId: null,
+        measure: 'count',
+        breakdown: '$500,000 or more · All filing statuses · $500,000 or more',
+      })
+    ).toBe('Count · $500,000 or more');
+    expect(
+      calibrationTargetLabel({
+        ...mockCalibrationRows[0],
+        sourceMeasureId: 'partnership_scorp_income_amount',
+        breakdown: 'All returns · All filing statuses · All income ranges',
+      })
+    ).toBe('Amount');
   });
 
   test('given a measure id without a quantity word then it reads as words', () => {

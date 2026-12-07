@@ -3,6 +3,7 @@ import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import { BracketLayout, ParameterGroupMember } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw } from '@/utils/parameterValues';
+import { useDraftListWords } from './draftListEditor';
 import ValueInput from './ValueInput';
 
 interface BracketTableProps {
@@ -72,6 +73,8 @@ export default function BracketTable({
   onFocus,
   footer,
 }: BracketTableProps) {
+  // The reform's words, or the model assumptions': the editor around it says which.
+  const words = useDraftListWords();
   const pathOf = (field: string) => brackets.rows.find((row) => row.cells[field])?.cells[field];
   const unitOf = (field: string) => {
     const path = pathOf(field);
@@ -144,7 +147,7 @@ export default function BracketTable({
                 return (
                   <td
                     key={field}
-                    title={`Current law: ${baselineText}`}
+                    title={`${words.baseline}: ${baselineText}`}
                     style={{ padding: spacing.xs, verticalAlign: 'top' }}
                   >
                     <div
@@ -183,7 +186,7 @@ export default function BracketTable({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        Baseline: {baselineText}
+                        {words.baselineBeside}: {baselineText}
                       </span>
                     )}
                   </td>

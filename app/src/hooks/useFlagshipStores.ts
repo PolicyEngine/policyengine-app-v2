@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useStore } from 'react-redux';
 import {
@@ -8,7 +8,12 @@ import {
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
-import { fetchV2PolicyItem, getReformStore, type ReformStore } from '@/api/reformStore';
+import {
+  createV2ReformPolicyItem,
+  fetchV2PolicyItem,
+  getReformStore,
+  type ReformStore,
+} from '@/api/reformStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import { isAccountId, type ApiStoreContext } from '@/api/v2Associations';
 import { useCountryContext } from '@/contexts/CountryContext';
@@ -67,6 +72,27 @@ export function useV3SavedWork(): V3SavedWork {
 }
 
 /**
+ * The catalog IDs of named parameters on the v2 routes, loading any not
+ * loaded yet (each comes with its parameter loaded on demand); names the
+ * catalog version does not have are left out.
+ */
+export function useResolveV2ParameterIds(): (
+  countryId: string,
+  names: readonly string[]
+) => Promise<Record<string, string>> {
+  const loadParameters = useLoadV3Parameters();
+  const reduxStore = useStore<RootState>();
+  return useCallback(
+    async (_countryId: string, names: readonly string[]) => {
+      await loadParameters([...names]);
+      const ids = selectV2ParameterIds(reduxStore.getState());
+      return Object.fromEntries(names.filter((name) => ids[name]).map((name) => [name, ids[name]]));
+    },
+    [loadParameters, reduxStore]
+  );
+}
+
+/**
  * The reform store for this session. Which policies an account's reforms
  * point at (v1 or `/v2/policies`) follows V3_API_ROUTES (see
  * libs/flagship/v3ApiRoutes); on v2, the catalog IDs a policy names come
@@ -74,7 +100,7 @@ export function useV3SavedWork(): V3SavedWork {
  */
 export function useReformStore(): ReformStore {
   const { account } = useV3SavedWork();
-  const loadParameters = useLoadV3Parameters();
+  const resolveParameterIds = useResolveV2ParameterIds();
   const reduxStore = useStore<RootState>();
   const queryClient = useQueryClient();
 
@@ -85,13 +111,7 @@ export function useReformStore(): ReformStore {
       getReformStore(account, {
         getParameterMetadata: () => reduxStore.getState().metadata?.parameters,
         getV2Catalog: () => selectV2Catalog(reduxStore.getState()),
-        resolveParameterIds: async (_countryId, names) => {
-          await loadParameters(names);
-          const ids = selectV2ParameterIds(reduxStore.getState());
-          return Object.fromEntries(
-            names.filter((name) => ids[name]).map((name) => [name, ids[name]])
-          );
-        },
+        resolveParameterIds,
         // Policies never change, so each is fetched once per session
         // rather than on every list of the account's reforms.
         fetchPolicy: (countryId, policyId) => readV1Policy(queryClient, countryId, policyId),
@@ -102,8 +122,21 @@ export function useReformStore(): ReformStore {
             staleTime: Infinity,
             gcTime: V2_POLICY_GC_TIME,
           }),
+        // The policy a save makes goes where the report page reads it, so
+        // a run that reuses it opens a page that need not read it back.
+        createV2Policy: async (countryId, parameters, catalog, parameterIds, metadata) => {
+          const policy = await createV2ReformPolicyItem(
+            countryId,
+            parameters,
+            catalog,
+            parameterIds,
+            metadata
+          );
+          queryClient.setQueryData(v2PolicyKey(countryId, policy.id), policy);
+          return policy.id;
+        },
       }),
-    [account, loadParameters, queryClient, reduxStore]
+    [account, resolveParameterIds, queryClient, reduxStore]
   );
 }
 
@@ -145,20 +178,35 @@ export function useFlagshipReportStore(): FlagshipReportStoreSelection {
  * when there is none: a report someone else ran.
  */
 export function useReportRecord(link: string | undefined) {
-  const { store, scope } = useFlagshipReportStore();
-  const { data } = useQuery({
-    queryKey: [...savedReportQueryKeys.record, scope, link ?? ''],
-    queryFn: () => findReportRecordByLink(store, link!),
+  return useReportRecordQuery(link).data ?? null;
+}
+
+/**
+ * useReportRecord's query, for a reader that waits until the session's
+ * record is known. With an account a UUID link is a saved report's ID, so
+ * only that row is read; without one, the run the link names (`runId`)
+ * picks this browser's record of that run (findReportRecordByLink).
+ */
+export function useReportRecordQuery(link: string | undefined, runId?: string | null) {
+  const { store, scope, isAccount } = useFlagshipReportStore();
+  const recordRunId = isAccount ? null : (runId ?? null);
+  return useQuery({
+    queryKey: [
+      ...savedReportQueryKeys.record,
+      scope,
+      link ?? '',
+      ...(recordRunId ? [recordRunId] : []),
+    ],
+    queryFn: () => findReportRecordByLink(store, link!, { isAccount, runId: recordRunId }),
     enabled: !!link,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
-  return data ?? null;
 }
 
 /** A saved report as anyone holding its link reads it. */
 export interface SharedReport {
-  /** The owner's title, source note, provisions, budget window and validation. */
+  /** The owner's title, source note, budget window and validation; the changes are its policy's. */
   record: FlagshipReportRecord;
   /** The owner's saved reform the report was compared with; null for current law. */
   baselineReform: { name: string | null } | null;
@@ -187,6 +235,23 @@ export function cacheSharedReport(
     baselineReform: null,
   };
   queryClient.setQueryData(sharedReportKey(countryId, record.id), shared);
+}
+
+/**
+ * Puts a saved report's new current run where useSharedReport reads it,
+ * once the owner's update of it succeeded: its page, open now or cached,
+ * then shows that run. The earlier run's validation pin goes with it, as
+ * the update dropped it.
+ */
+export function setSharedReportRun(
+  queryClient: QueryClient,
+  countryId: string,
+  link: string,
+  reportRunId: string
+): void {
+  queryClient.setQueryData<SharedReport | null>(sharedReportKey(countryId, link), (shared) =>
+    shared ? { ...shared, record: { ...shared.record, reportRunId, validation: null } } : shared
+  );
 }
 
 /**
