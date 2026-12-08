@@ -17,14 +17,9 @@ import {
   Switch,
   Text,
 } from '@/components/ui';
-import {
-  isValidUsCdGeoid,
-  isValidUsStateFips,
-  normalizeValidUsCountyFips,
-  stateAbbrToFips,
-} from '@/data/geoCompatibility';
+import { isValidUsCdGeoid, isValidUsStateFips } from '@/data/geoCompatibility';
 import { colors, typography } from '@/designTokens';
-import { Household as HouseholdModel } from '@/models/Household';
+import { coerceGeoBoolean, Household as HouseholdModel } from '@/models/Household';
 import { getInputFormattingProps } from '@/utils/householdValues';
 import { coerceByValueType } from '@/utils/valueCoercion';
 import { getNormalizedVariableMetadata } from '@/utils/variableMetadata';
@@ -197,35 +192,10 @@ export default function VariableInput({
         return;
       }
       if (resolvedVariable.name === 'state_fips') {
-        const hhGroups = household.householdData.households;
-        const hhObj = hhGroups ? Object.values(hhGroups)[0] : undefined;
-        const readHhAtYear = (field: string): unknown => {
-          const raw = hhObj?.[field];
-          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-            return (raw as Record<string, unknown>)[year];
-          }
-          return raw;
-        };
-        const isMilState = (v: unknown) =>
-          typeof v === 'string' && ['AA', 'AE', 'AP'].includes(v.trim().toUpperCase());
-        const rawZip = readHhAtYear('zip_code');
-        const rawZip3 = readHhAtYear('three_digit_zip_code');
-        const zip3FromZip =
-          typeof rawZip === 'string' || typeof rawZip === 'number'
-            ? String(rawZip).trim().replace(/\D/g, '').slice(0, 3)
-            : '';
-        const z3 =
-          typeof rawZip3 === 'string' || typeof rawZip3 === 'number'
-            ? String(rawZip3).trim().padStart(3, '0')
-            : zip3FromZip;
-        const z3Num = /^\d{3}$/.test(z3) ? Number(z3) : -1;
-        const hasMilitaryPostalContext =
-          isMilState(readHhAtYear('state_code')) ||
-          isMilState(readHhAtYear('state_name')) ||
-          isMilState(readHhAtYear('state_code_str')) ||
-          (z3Num >= 90 && z3Num <= 98) ||
-          z3Num === 340 ||
-          (z3Num >= 962 && z3Num <= 966);
+        const hasMilitaryPostalContext = household.hasUsMilitaryPostalContextAtYear(
+          year,
+          entityName
+        );
         if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
           setIsEditingNumericValue(false);
           setNumericInputError('Enter a valid US state or territory FIPS code.');
@@ -292,41 +262,15 @@ export default function VariableInput({
     let committedValue = textInputValue;
     if (resolvedVariable.name === 'county_fips') {
       const trimmedCounty = textInputValue.trim();
-      if (trimmedCounty === '' || trimmedCounty.toUpperCase() === 'UNKNOWN') {
+      if (trimmedCounty === '') {
         setTextInputError(null);
-        committedValue = trimmedCounty;
+        committedValue = '';
       } else {
-        let normalizedCounty = normalizeValidUsCountyFips(trimmedCounty);
-        if (!normalizedCounty && /^\d{1,3}$/.test(trimmedCounty) && Number(trimmedCounty) > 0) {
-          const hhGroups = household.householdData.households;
-          const hhObj = hhGroups ? Object.values(hhGroups)[0] : undefined;
-          const readHhAtYear = (field: string): unknown => {
-            const raw = hhObj?.[field];
-            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-              return (raw as Record<string, unknown>)[year];
-            }
-            return raw;
-          };
-          const rawSf = readHhAtYear('state_fips');
-          const rawSc =
-            readHhAtYear('state_code') ??
-            readHhAtYear('state_name') ??
-            readHhAtYear('state_code_str');
-          const stFips =
-            typeof rawSf === 'number' && rawSf > 0
-              ? String(rawSf).padStart(2, '0')
-              : typeof rawSf === 'string' && /^\d{1,2}$/.test(rawSf.trim()) && Number(rawSf) > 0
-                ? String(Number(rawSf)).padStart(2, '0')
-                : typeof rawSc === 'string'
-                  ? stateAbbrToFips(rawSc)
-                  : undefined;
-          if (stFips) {
-            const cand5 = `${stFips}${trimmedCounty.padStart(3, '0')}`;
-            if (normalizeValidUsCountyFips(cand5)) {
-              normalizedCounty = trimmedCounty;
-            }
-          }
-        }
+        const normalizedCounty = household.resolveUsCountyFipsAtYear(
+          trimmedCounty,
+          year,
+          entityName
+        );
         if (!normalizedCounty) {
           setTextInputError('Enter a valid US county FIPS code.');
           return;
@@ -354,14 +298,9 @@ export default function VariableInput({
     // Note: Same pattern in ValueInputBox.tsx - extract to shared component if reused again
     case 'bool': {
       if (isGeoInput || currentValue === null) {
-        const lowerCurrent =
-          typeof currentValue === 'string' ? currentValue.trim().toLowerCase() : null;
+        const coercedBool = coerceGeoBoolean(currentValue);
         const selectValue =
-          currentValue === true || lowerCurrent === 'true'
-            ? 'true'
-            : currentValue === false || lowerCurrent === 'false'
-              ? 'false'
-              : '__unset__';
+          coercedBool === true ? 'true' : coercedBool === false ? 'false' : '__unset__';
         return (
           <div>
             <Select

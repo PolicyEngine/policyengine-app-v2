@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent } from '@test-utils';
+import { fireEvent, render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import SPMGeographyChoice from '@/components/household/SPMGeographyChoice';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
@@ -12,6 +12,7 @@ import {
   SPM_TEST_YEAR,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
+import { getSPMSelectionError } from '@/utils/spmSelection';
 
 function Choice() {
   const [household, setHousehold] = useState(stateOnlyHousehold);
@@ -108,5 +109,42 @@ describe('SPM geography choice', () => {
     expect(screen.getByText(/Forecast: test-canonical-forecast/)).toBeInTheDocument();
     expect(screen.getByText(/"forecast_sha256"/)).toHaveTextContent(SPM_RECEIPT.forecast_sha256);
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  });
+
+  test('Round 63 P1 #15: local SPM county field rejects 99999, preserves in_yonkers=false, and blocks readiness', () => {
+    const initial = Household.starter('us', SPM_TEST_YEAR)
+      .withSPM({ geography_kind: 'county' })
+      .setGroupVariableAtYear('households', 'your household', 'county_fips', SPM_TEST_YEAR, '36119')
+      .setGroupVariableAtYear('households', 'your household', 'in_yonkers', SPM_TEST_YEAR, false);
+    const onChange = vi.fn();
+
+    render(
+      <SPMGeographyChoice
+        household={initial}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+
+    const countyInput = screen.getByRole('textbox', { name: /County FIPS code/ });
+    fireEvent.change(countyInput, { target: { value: '99999' } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(countyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid five-digit US county FIPS/i);
+    expect(initial.householdData.households?.['your household'].in_yonkers).toEqual({
+      [SPM_TEST_YEAR]: false,
+    });
+
+    const invalidDirect = initial.setGroupVariableAtYear(
+      'households',
+      'your household',
+      'county_fips',
+      SPM_TEST_YEAR,
+      '99999'
+    );
+    expect(getSPMSelectionError(invalidDirect, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toMatch(
+      /valid five-digit county FIPS/i
+    );
   });
 });

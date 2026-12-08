@@ -3120,6 +3120,77 @@ describe('Household', () => {
       expect(yonkersTextSldu.householdData.households?.['your household'].sldu).toEqual({
         '2026': '037',
       });
+
+      // Round-63 (P0 #4): Adding county_fips="36119" retains in_yonkers="no" (native boolean string token).
+      const yonkersNoFlag = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '037')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', 'no')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(yonkersNoFlag.householdData.households?.['your household'].in_yonkers).toEqual({
+        '2026': 'no',
+      });
+
+      // Round-63 (P1 #12): Replacing state_fips=6 with state_fips=0 preserves compatible military ZIP "09012".
+      const replaceStateToMil = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 6)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0);
+      expect(replaceStateToMil.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '09012',
+      });
+      expect(replaceStateToMil.householdData.households?.['your household'].state_fips).toEqual({
+        '2026': 0,
+      });
+
+      // Round-63 (P1 #10 & #11): Military postal context helper matches resolver (valid AE forms, rejects 962abc, respects group & scalar year).
+      const hhMulti = Household.fromDraft({
+        id: 'multi-hh-r63',
+        countryId: 'us',
+        year: 2025,
+        householdData: {
+          people: { p1: { age: { '2026': 35 } }, p2: { age: { '2026': 35 } } },
+          households: {
+            h1: { members: ['p1'], zip_code: '09012' },
+            h2: { members: ['p2'], zip_code: { '2026': '11362' } },
+          },
+        },
+      });
+      expect(hhMulti.hasUsMilitaryPostalContextAtYear('2025', 'h1')).toBe(true);
+      expect(hhMulti.hasUsMilitaryPostalContextAtYear('2026', 'h1')).toBe(false);
+      expect(hhMulti.hasUsMilitaryPostalContextAtYear('2026', 'h2')).toBe(false);
+
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', 9012)
+          .hasUsMilitaryPostalContextAtYear('2026', 'your household')
+      ).toBe(true);
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'three_digit_zip_code',
+            '2026',
+            '099'
+          )
+          .hasUsMilitaryPostalContextAtYear('2026', 'your household')
+      ).toBe(true);
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'state_code_str',
+            '2026',
+            'Armed Forces Europe'
+          )
+          .hasUsMilitaryPostalContextAtYear('2026', 'your household')
+      ).toBe(true);
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '962abc')
+          .hasUsMilitaryPostalContextAtYear('2026', 'your household')
+      ).toBe(false);
     });
   });
 });

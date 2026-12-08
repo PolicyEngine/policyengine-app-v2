@@ -829,4 +829,70 @@ describe('rankVariablesBySearch', () => {
     expect(countyInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid US county FIPS/i);
   });
+
+  test('Round 63 P1 #13 & #14: county_fips accepts short 081 with ZIP/in_nyc/state_name/ordinal state_code and rejects UNKNOWN', () => {
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        county_fips: {
+          name: 'county_fips',
+          label: 'County FIPS',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+      },
+    };
+
+    const validSiblings: Array<[string, string | number]> = [
+      ['zip_code', '11362'],
+      ['in_nyc', 'true'],
+      ['state_name', 'New York'],
+      ['state_code', 31],
+    ];
+    for (const [sibKey, sibVal] of validSiblings) {
+      const onChange = vi.fn();
+      const hh = Household.starter('us', YEAR)
+        .withSPM({ geography_kind: 'national' })
+        .setGroupVariableAtYear('households', 'your household', sibKey, YEAR, sibVal);
+      const { unmount } = renderForm({
+        layout: 'columns',
+        labelInputs: true,
+        metadata,
+        household: hh,
+        basicNonPersonFields: ['county_fips'],
+        onChange,
+      });
+      const countyInput = screen.getByLabelText('County FIPS');
+      fireEvent.focus(countyInput);
+      fireEvent.change(countyInput, { target: { value: '081' } });
+      fireEvent.blur(countyInput);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      unmount();
+    }
+
+    const onChangeUnk = vi.fn();
+    const hhUnk = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'county_fips', YEAR, '36119');
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: hhUnk,
+      basicNonPersonFields: ['county_fips'],
+      onChange: onChangeUnk,
+    });
+    const countyInputUnk = screen.getByLabelText('County FIPS');
+    fireEvent.focus(countyInputUnk);
+    fireEvent.change(countyInputUnk, { target: { value: 'UNKNOWN' } });
+    fireEvent.blur(countyInputUnk);
+    expect(onChangeUnk).not.toHaveBeenCalled();
+    expect(countyInputUnk).toHaveAttribute('aria-invalid', 'true');
+  });
 });

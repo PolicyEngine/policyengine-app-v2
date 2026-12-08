@@ -1000,18 +1000,70 @@ const US_FLAG_CHECK_SUBSTATE_FIELDS = [
   'school_district',
 ] as const;
 
-function coerceGeoBoolean(val: unknown): boolean | undefined {
+export function coerceGeoBoolean(val: unknown): boolean | undefined {
   if (typeof val === 'boolean') {
     return val;
   }
-  if (typeof val === 'string') {
-    const low = val.trim().toLowerCase();
-    if (low === 'true') {
+  if (typeof val === 'number') {
+    if (val === 1) {
       return true;
     }
-    if (low === 'false') {
+    if (val === 0) {
       return false;
     }
+    return undefined;
+  }
+  if (typeof val === 'string') {
+    const low = val.trim().toLowerCase();
+    if (low === 'true' || low === '1' || low === 'yes' || low === 't') {
+      return true;
+    }
+    if (low === 'false' || low === '0' || low === 'no' || low === 'f') {
+      return false;
+    }
+  }
+  return undefined;
+}
+
+function inferUsMilitaryStateFromZip(v: unknown): 'AA' | 'AE' | 'AP' | undefined {
+  if (typeof v !== 'string' && typeof v !== 'number') {
+    return undefined;
+  }
+  const t = String(v).trim();
+  const five = /^\d{5}-\d{4}$/.test(t) ? t.slice(0, 5) : /^\d{1,5}$/.test(t) ? t : undefined;
+  if (!five) {
+    return undefined;
+  }
+  const n = Number(five);
+  if (n >= 34000 && n <= 34099) {
+    return 'AA';
+  }
+  if (n >= 9000 && n <= 9999) {
+    return 'AE';
+  }
+  if (n >= 96200 && n <= 96699) {
+    return 'AP';
+  }
+  return undefined;
+}
+
+function inferUsMilitaryStateFromZip3(v: unknown): 'AA' | 'AE' | 'AP' | undefined {
+  if (typeof v !== 'string' && typeof v !== 'number') {
+    return undefined;
+  }
+  const t = String(v).trim();
+  if (!/^\d{1,3}$/.test(t)) {
+    return undefined;
+  }
+  const n = Number(t);
+  if (n === 340) {
+    return 'AA';
+  }
+  if (n >= 90 && n <= 99) {
+    return 'AE';
+  }
+  if (n >= 962 && n <= 966) {
+    return 'AP';
   }
   return undefined;
 }
@@ -2719,46 +2771,8 @@ export class Household extends BaseModel<HouseholdModelData> {
           if (nextCanonicalState === undefined && isZeroStateFipsAdd) {
             const rawZipMil = readAtYear('zip_code');
             const rawZip3Mil = readAtYear('three_digit_zip_code');
-            const inferMilFromZip = (v: unknown): 'AA' | 'AE' | 'AP' | undefined => {
-              const t = String(v ?? '').trim();
-              const five = /^\d{5}-\d{4}$/.test(t)
-                ? t.slice(0, 5)
-                : /^\d{1,5}$/.test(t)
-                  ? t
-                  : undefined;
-              if (!five) {
-                return undefined;
-              }
-              const n = Number(five);
-              if (n >= 34000 && n <= 34099) {
-                return 'AA';
-              }
-              if (n >= 9000 && n <= 9999) {
-                return 'AE';
-              }
-              if (n >= 96200 && n <= 96699) {
-                return 'AP';
-              }
-              return undefined;
-            };
-            const inferMilFromZip3 = (v: unknown): 'AA' | 'AE' | 'AP' | undefined => {
-              const t = String(v ?? '').trim();
-              if (!/^\d{1,3}$/.test(t)) {
-                return undefined;
-              }
-              const n = Number(t);
-              if (n === 340) {
-                return 'AA';
-              }
-              if (n >= 90 && n <= 99) {
-                return 'AE';
-              }
-              if (n >= 962 && n <= 966) {
-                return 'AP';
-              }
-              return undefined;
-            };
-            nextCanonicalState = inferMilFromZip(rawZipMil) ?? inferMilFromZip3(rawZip3Mil);
+            nextCanonicalState =
+              inferUsMilitaryStateFromZip(rawZipMil) ?? inferUsMilitaryStateFromZip3(rawZip3Mil);
           }
           const nextStateFips = nextCanonicalState
             ? stateAbbrToFips(nextCanonicalState)
@@ -3576,7 +3590,40 @@ export class Household extends BaseModel<HouseholdModelData> {
               nextCompleteCounty !== undefined &&
               prevCompleteCounty !== nextCompleteCounty;
           if (shouldClear) {
+            const isZeroStateFipsReplace =
+              variableName === 'state_fips' &&
+              (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+            const survivingMilZipState = isZeroStateFipsReplace
+              ? inferUsMilitaryStateFromZip(readAtYear('zip_code'))
+              : undefined;
+            const survivingMilZip3State = isZeroStateFipsReplace
+              ? inferUsMilitaryStateFromZip3(readAtYear('three_digit_zip_code'))
+              : undefined;
+            const targetMilState = survivingMilZipState ?? survivingMilZip3State;
             for (const dependent of dependents) {
+              if (isZeroStateFipsReplace) {
+                const depValMil = readAtYear(dependent);
+                if (dependent === 'zip_code' && survivingMilZipState !== undefined) {
+                  continue;
+                }
+                if (
+                  dependent === 'three_digit_zip_code' &&
+                  survivingMilZip3State !== undefined &&
+                  (!survivingMilZipState || survivingMilZip3State === survivingMilZipState)
+                ) {
+                  continue;
+                }
+                if (US_STATE_ALIAS_VARIABLES.includes(dependent)) {
+                  const normDepState = normalizeUsStateValue(depValMil, dependent);
+                  if (
+                    normDepState &&
+                    (normDepState === 'AA' || normDepState === 'AE' || normDepState === 'AP') &&
+                    (!targetMilState || normDepState === targetMilState)
+                  ) {
+                    continue;
+                  }
+                }
+              }
               if (isCountyEdit && nextCompleteCounty !== undefined) {
                 const depVal = readAtYear(dependent);
                 if (
@@ -3626,6 +3673,58 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
 
     return this.withHouseholdData(nextData, nextLastCompleteCounty);
+  }
+
+  hasUsMilitaryPostalContextAtYear(year: string, groupKey?: string): boolean {
+    const hhGroups = this.householdData.households;
+    const targetKey = groupKey ?? (hhGroups ? Object.keys(hhGroups)[0] : undefined);
+    const groupData = targetKey ? hhGroups?.[targetKey] : undefined;
+    if (!groupData) {
+      return false;
+    }
+    const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
+    const readField = (field: string): unknown => {
+      const raw = groupData[field];
+      return isYearValueMap(raw)
+        ? raw[year]
+        : defaultScalarYear === undefined || defaultScalarYear === year
+          ? raw
+          : undefined;
+    };
+    for (const stateVar of US_STATE_ALIAS_VARIABLES) {
+      const norm = normalizeUsStateValue(readField(stateVar), stateVar);
+      if (norm === 'AA' || norm === 'AE' || norm === 'AP') {
+        return true;
+      }
+    }
+    return (
+      inferUsMilitaryStateFromZip(readField('zip_code')) !== undefined ||
+      inferUsMilitaryStateFromZip3(readField('three_digit_zip_code')) !== undefined
+    );
+  }
+
+  resolveUsCountyFipsAtYear(
+    rawCounty: string,
+    year: string,
+    groupKey?: string
+  ): string | undefined {
+    const trimmed = rawCounty.trim();
+    const direct = normalizeValidUsCountyFips(trimmed);
+    if (direct) {
+      return direct;
+    }
+    if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return undefined;
+    }
+    const hhGroups = this.householdData.households;
+    const targetKey = groupKey ?? (hhGroups ? Object.keys(hhGroups)[0] : undefined);
+    const groupData = targetKey ? hhGroups?.[targetKey] : undefined;
+    if (!groupData) {
+      return undefined;
+    }
+    const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
+    const resolved = readUsShortCountyWithSiblings(trimmed, groupData, year, defaultScalarYear);
+    return resolved ? trimmed : undefined;
   }
 
   setEntityVariableAtYear(

@@ -1,5 +1,6 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Input, Label, Stack, Text } from '@/components/ui';
+import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
 import type { Household } from '@/models/Household';
 import { getModelMetadataError, type SPMModelMetadata } from '@/utils/spmSelection';
 
@@ -21,6 +22,8 @@ export default function SPMGeographyChoice({
   isReadOnly,
 }: Props) {
   const id = useId();
+  const [countyDrafts, setCountyDrafts] = useState<Record<string, string>>({});
+  const [countyErrors, setCountyErrors] = useState<Record<string, string | null>>({});
   const metadataError = getModelMetadataError(household.countryId, metadata);
   if (metadataError) {
     return (
@@ -78,29 +81,95 @@ export default function SPMGeographyChoice({
             'county_fips',
             year
           );
+          const storedCountyStr = county === undefined || county === null ? '' : String(county);
+          const displayCounty =
+            group.key in countyDrafts ? countyDrafts[group.key] : storedCountyStr;
+          const countyError = countyErrors[group.key] ?? null;
           const countyId = `${id}-${group.key}`;
           return (
             <Stack key={group.key} gap="xs">
               <Label htmlFor={countyId}>County FIPS code ({group.key})</Label>
               <Input
                 id={countyId}
-                value={county === undefined || county === null ? '' : String(county)}
+                value={displayCounty}
                 inputMode="numeric"
                 maxLength={5}
                 placeholder="Five digits, including leading zeros"
                 disabled={disabled || isReadOnly || unavailable}
-                onChange={(event) =>
-                  onChange(
-                    household.setGroupVariableAtYear(
-                      'households',
-                      group.key,
-                      'county_fips',
-                      year,
-                      event.target.value
-                    )
-                  )
-                }
+                aria-invalid={Boolean(countyError)}
+                onChange={(event) => {
+                  const nextVal = event.target.value;
+                  const trimmed = nextVal.trim();
+                  if (trimmed === '') {
+                    setCountyDrafts((prev) => {
+                      const next = { ...prev };
+                      delete next[group.key];
+                      return next;
+                    });
+                    setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
+                    onChange(
+                      household.setGroupVariableAtYear(
+                        'households',
+                        group.key,
+                        'county_fips',
+                        year,
+                        ''
+                      )
+                    );
+                    return;
+                  }
+                  if (/^\d{5}$/.test(trimmed)) {
+                    const validCounty = normalizeValidUsCountyFips(trimmed);
+                    if (validCounty) {
+                      setCountyDrafts((prev) => {
+                        const next = { ...prev };
+                        delete next[group.key];
+                        return next;
+                      });
+                      setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
+                      onChange(
+                        household.setGroupVariableAtYear(
+                          'households',
+                          group.key,
+                          'county_fips',
+                          year,
+                          validCounty
+                        )
+                      );
+                    } else {
+                      setCountyDrafts((prev) => ({ ...prev, [group.key]: nextVal }));
+                      setCountyErrors((prev) => ({
+                        ...prev,
+                        [group.key]: 'Enter a valid five-digit US county FIPS code.',
+                      }));
+                    }
+                    return;
+                  }
+                  setCountyDrafts((prev) => ({ ...prev, [group.key]: nextVal }));
+                  if (/[^\d]/.test(trimmed)) {
+                    setCountyErrors((prev) => ({
+                      ...prev,
+                      [group.key]: 'Enter a valid five-digit US county FIPS code.',
+                    }));
+                  } else {
+                    setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
+                  }
+                }}
+                onBlur={() => {
+                  const trimmed = displayCounty.trim();
+                  if (trimmed !== '' && !normalizeValidUsCountyFips(trimmed)) {
+                    setCountyErrors((prev) => ({
+                      ...prev,
+                      [group.key]: 'Enter a valid five-digit US county FIPS code.',
+                    }));
+                  }
+                }}
               />
+              {countyError && (
+                <Text size="sm" role="alert">
+                  {countyError}
+                </Text>
+              )}
             </Stack>
           );
         })}

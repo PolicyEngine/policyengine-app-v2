@@ -1,3 +1,4 @@
+import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
 import type { Household } from '@/models/Household';
 import type { MetadataState } from '@/types/metadata';
 
@@ -47,12 +48,12 @@ export function getSPMSelectionError(
       !groups.length ||
       groups.some(
         ({ key }) =>
-          !/^\d{5}$/.test(
+          !normalizeValidUsCountyFips(
             String(household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? '')
           )
       )
     ) {
-      return 'Enter a five-digit county FIPS code for each household to use local SPM thresholds.';
+      return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';
     }
   }
   return null;
