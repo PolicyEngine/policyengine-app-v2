@@ -2307,6 +2307,45 @@ describe('Household', () => {
       expect(armedForcesFipsZero.householdData.households?.['your household'].state_fips).toEqual({
         '2026': 0,
       });
+
+      // Round-42 (#7): Switching Armed Forces state_code AE -> AP with shared state_fips=0
+      // and AE ZIP 09012 clears the stale incompatible AE ZIP.
+      const armedForcesSwitch = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AE')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AP');
+      expect(armedForcesSwitch.householdData.households?.['your household'].state_code).toEqual({
+        '2026': 'AP',
+      });
+      expect(
+        armedForcesSwitch.householdData.households?.['your household'].zip_code
+      ).toBeUndefined();
+
+      // Adding state_code="AP" when state_fips=0 and AE ZIP 09012 are already set
+      // clears incompatible 09012 while keeping state_fips=0; adding "AE" keeps both.
+      const fipsZeroThenAp = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AP');
+      expect(fipsZeroThenAp.householdData.households?.['your household'].state_code).toEqual({
+        '2026': 'AP',
+      });
+      expect(fipsZeroThenAp.householdData.households?.['your household'].state_fips).toEqual({
+        '2026': 0,
+      });
+      expect(fipsZeroThenAp.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const fipsZeroThenAe = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AE');
+      expect(fipsZeroThenAe.householdData.households?.['your household'].state_code).toEqual({
+        '2026': 'AE',
+      });
+      expect(fipsZeroThenAe.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '09012',
+      });
     });
   });
 });

@@ -2235,15 +2235,6 @@ export class Household extends BaseModel<HouseholdModelData> {
             existingEquivalentUsState = true;
             break;
           }
-          if (
-            ARMED_FORCES_STATES.has(nextCanonicalState) &&
-            aliasVar === 'state_fips' &&
-            (aliasValAtYear === 0 ||
-              (typeof aliasValAtYear === 'string' && aliasValAtYear.trim() === '0'))
-          ) {
-            existingEquivalentUsState = true;
-            break;
-          }
         }
       } else if (isZeroStateFips) {
         for (const aliasVar of US_STATE_ALIAS_VARIABLES) {
@@ -2395,6 +2386,40 @@ export class Household extends BaseModel<HouseholdModelData> {
           const nextStateFips = nextCanonicalState
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
+          const isArmedForcesZipCompatible = (val: unknown, code: string): boolean => {
+            const digits = String(val ?? '').trim();
+            if (!/^\d{1,5}$/.test(digits)) {
+              return false;
+            }
+            const n = Number(digits);
+            if (code === 'AA') {
+              return n >= 34000 && n <= 34099;
+            }
+            if (code === 'AE') {
+              return n >= 9000 && n <= 9999;
+            }
+            if (code === 'AP') {
+              return n >= 96200 && n <= 96699;
+            }
+            return false;
+          };
+          const isArmedForcesZip3Compatible = (val: unknown, code: string): boolean => {
+            const digits = String(val ?? '').trim();
+            if (!/^\d{1,3}$/.test(digits)) {
+              return false;
+            }
+            const n = Number(digits);
+            if (code === 'AA') {
+              return n === 340;
+            }
+            if (code === 'AE') {
+              return n >= 90 && n <= 99;
+            }
+            if (code === 'AP') {
+              return n >= 962 && n <= 966;
+            }
+            return false;
+          };
           const CROSS_STATE_STRADDLERS = new Set([
             'place_fips',
             'zip_code',
@@ -2423,7 +2448,19 @@ export class Household extends BaseModel<HouseholdModelData> {
               continue;
             }
             let keep = false;
-            if (
+            if (nextCanonicalState && ARMED_FORCES_STATES.has(nextCanonicalState)) {
+              if (dependent === 'state_fips') {
+                keep = depVal === 0 || (typeof depVal === 'string' && depVal.trim() === '0');
+              } else if (US_STATE_ALIAS_VARIABLES.includes(dependent)) {
+                keep = normalizeUsStateValue(depVal, dependent) === nextCanonicalState;
+              } else if (dependent === 'zip_code') {
+                keep = isArmedForcesZipCompatible(depVal, nextCanonicalState);
+              } else if (dependent === 'three_digit_zip_code') {
+                keep = isArmedForcesZip3Compatible(depVal, nextCanonicalState);
+              } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
+                keep = depVal === false;
+              }
+            } else if (
               (dependent === 'zip_code' || dependent === 'zcta') &&
               (typeof depVal === 'string' || typeof depVal === 'number') &&
               nextStateFips
