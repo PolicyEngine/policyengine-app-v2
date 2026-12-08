@@ -3784,6 +3784,17 @@ describe('Household', () => {
       expect(ukAliasSwapHh?.local_authority_code).toBeUndefined();
       expect(ukAliasSwapHh?.la_code_oa).toEqual({ '2026': 'E06000063' });
       expect(ukAliasSwapHh?.oa_code).toEqual({ '2026': 'E00096409' });
+
+      // Round-83 (P1 #8): ZIP 72073 + place_fips 33850 + county_fips 05001 preserves place_fips.
+      const zipPlaceCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '72073')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '33850')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '05001');
+      const zipPlaceCountyHh =
+        zipPlaceCounty.toV1CreationPayload().data.households?.['your household'];
+      expect(zipPlaceCountyHh?.zip_code).toEqual({ '2026': '72073' });
+      expect(zipPlaceCountyHh?.place_fips).toEqual({ '2026': '33850' });
+      expect(zipPlaceCountyHh?.county_fips).toEqual({ '2026': '05001' });
     });
   });
 });

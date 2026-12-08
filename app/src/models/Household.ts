@@ -17,6 +17,7 @@ import {
   isUkFieldStrictlyInsideParent,
   isUkLaConstituencyBrmaJointlyCompatible,
   isUsCountyPlaceDistrictSetJointlyCompatible,
+  isUsCountyZipPlaceCompatible,
   isUsCountyZipSchoolDistrictCompatible,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
@@ -3646,7 +3647,41 @@ export class Household extends BaseModel<HouseholdModelData> {
                 if (winner === 'zip_code' || winner === 'zcta') {
                   const winZip = readAtYear(winner);
                   if (typeof winZip === 'string' || typeof winZip === 'number') {
-                    if (survivingSubCounty.includes('school_district')) {
+                    if (survivingSubCounty.includes('place_fips')) {
+                      const placeVal = readAtYear('place_fips');
+                      if (
+                        (typeof placeVal === 'string' || typeof placeVal === 'number') &&
+                        isUsCountyZipPlaceCompatible(
+                          nextCompleteCounty,
+                          winZip,
+                          placeVal,
+                          winner === 'zip_code'
+                        )
+                      ) {
+                        const zctaPlaceOk =
+                          !keepSet.has('zcta') ||
+                          winner === 'zcta' ||
+                          (() => {
+                            const rawZ = readAtYear('zcta');
+                            return (
+                              (typeof rawZ === 'string' || typeof rawZ === 'number') &&
+                              isUsCountyZipPlaceCompatible(
+                                nextCompleteCounty,
+                                rawZ,
+                                placeVal,
+                                false
+                              )
+                            );
+                          })();
+                        if (zctaPlaceOk) {
+                          keepSet.add('place_fips');
+                        }
+                      }
+                    }
+                    if (
+                      !keepSet.has('place_fips') &&
+                      survivingSubCounty.includes('school_district')
+                    ) {
                       const sdVal = readAtYear('school_district');
                       if (
                         (typeof sdVal === 'string' || typeof sdVal === 'number') &&

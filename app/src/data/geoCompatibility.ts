@@ -67684,6 +67684,18 @@ export function resolveUsShortCountyFromSiblings(
         continue;
       }
     }
+    if (siblings.placeFips !== undefined) {
+      const zipEntriesForPlace = siblings.entries.filter(
+        (e) => e.field === 'zip_code' || e.field === 'zcta'
+      );
+      if (
+        !zipEntriesForPlace.every((ze) =>
+          isUsCountyZipPlaceCompatible(cf, ze.value, siblings.placeFips!, ze.field === 'zip_code')
+        )
+      ) {
+        continue;
+      }
+    }
     if (siblings.placeFips !== undefined && placeDistrictEntries.length > 0) {
       const fips2 = cf.slice(0, 2);
       const placeDigits = String(siblings.placeFips).trim().replace(/\D/g, '');
@@ -71812,4 +71824,4475 @@ export function areUkLaParentsIdentical(
   const idxA = ukParentToLaIdx(fieldA, strA);
   const idxB = ukParentToLaIdx(fieldB, strB);
   return idxA !== undefined && idxA === idxB;
+}
+
+// Exact (county_fips -> zcta_b36:place5_b36,...) compatibility over populated blocks for every
+// county whose populated (zcta, place_fips) pairs are not a full Cartesian product.
+const US_COUNTY_ZCTA_PLACE_COMPAT: Record<string, string> = {
+  '01001': 'rs3:2hg;rs6:4zg;rsm:zyg,11l4,1ai0;rtf:zyg;rtu:1ai0,1c3c;rtv:2hg,1ai0,1c3c',
+  '01003':
+    's63:3lg,1jjc,1k6o,1kjc;s67:6ds;s6m:f5s,jh4;s6n:f5s,yf4,1jjc,1k6o;s6q:hzs,kts,183c,19lc;s6s:jh4,1bg0;s6v:6ds,kts,owg,zjs,1l00;s72:kts,owg;s79:x4g;s7b:yf4,1k6o;s7f:zjs;s7j:jh4;s7l:owg,183c;s7m:19ko;s7o:1bg0;s7r:yf4,1ebc;s80:1ebc,1ifc;s82:yf4,1k6o;s83:1kjc;s84:kts,1l00',
+  '01005': 'rsg:bv4,iyg;rsh:5x4,c2g;rsr:2vg,iyg;rtc:y7s;s2e:5x4',
+  '01007': 'r16:71s;r1e:71s,ajs;r5c:1oe0,1qg0,1sjc;r5g:1oe0,1sjc',
+  '01009':
+    'r0l:12s;r13:5r4,1f8o,1l80;r1l:bxs,xv4,158o;r1z:pyg;r2f:pyg,158o;r2x:xv4;r3l:12s,1a4,bxs,qls,17zc,1f8o,1l80;r3q:1dko;r3x:xv4,1dko;r50:dv4,xv4;r58:pyg,1ixt;rqo:1a4,1j00,1l80;rrg:1l80',
+  '01011': 'rst:k6g;rth:11d4;ruh:1o3c',
+  '01013': 'rsx:mt4;rt1:omg;s4o:z3s',
+  '01015':
+    'rpd:n54,1jfc;rxl:1fg,r4g,18fc,1g60,1qkc;rxn:1fg,r4g,18fc;rxp:1fg;rxq:1fg,1g60,1q00;rxr:1fg,bd4,18fc,1rco;ryy:ws,1g60;rz8:18fc;rzd:ws,tj4,152o,1q00;rzj:17ko,1jfc;rzk:152o,1a0o;rzp:1fg,1g60,1q00;rzr:ws',
+  '01017': 'rzo:2s;sfo:ets;sfq:1occ;sfr:k7s,lp4,1k40;sfy:vds,19jc;sfz:lp4,s8g,vv4;sgf:1pxc',
+  '01019': 'rqv:9ug;rqw:aj4;rqx:ct4;rr9:7mg,9ug,mls;rrj:wf4,1geo;rzk:1jvc',
+  '01021': 'r1c:8t4;r1h:bog;r1i:bog;r2l:tsg;r4z:1mpc;scu:zvs',
+  '01023': 'sh4:8ig;sh8:mx4;shc:xh4;shf:159c;shg:19i0;shj:eog,1ic0;shl:1n4o',
+  '01025': 's44:lzs;s4e:lzs;s4j:lzs,or4;s5e:1r2o;s6k:cjs;s75:9cg,tfs,1erc;sds:1mm0',
+  '01027': 'r28:reg,11n4;r4e:reg;ryz:27g,xds,11n4;rz6:fn4;rze:fn4,xds;rzf:11n4',
+  '01029': 'rz6:rf4;rza:hvs,lxs;rzc:hvs,q7s,rf4;rzl:1cxc',
+  '01031': 's0z:hz4;s16:ins;s1r:15k0;s4l:uxs;s4z:uxs',
+  '01033': 'rhc:ax4;ri6:wj4,14wo;rie:xog;rik:1hqo,1nmo;ril:14wo;riy:xog,14wo,1hqo,1nmo',
+  '01035': 's35:9n4,j54;s40:9n4;s4o:z3s;s57:1do0',
+  '01037':
+    'r0i:167c,1czr;r28:nn4,pig,14dc;r2p:qzs,ugg,167c;r40:pig,qzs,167c,1eio,1kg0;r4e:1kg0;r4f:1kg0,1qao;r5b:1kg0,1qao;rsq:iqg',
+  '01039':
+    'rt2:mbs;s3o:1bg,9ds,x14,1ghc;s3p:1bg,2qs,mbs,q5s,1dzc,1ghc;s4a:kps,xt4;s4n:xt4;s4z:2qs,rug,1800,182o;s56:1d7c,1dzc;s58:1dzc',
+  '01041': 'rs9:6yg;rss:gjs;rsy:n9s;rsz:n9s;rtd:yig,19s0,1fu0;rtz:1fu0',
+  '01043':
+    'r0o:1ms,u54;r0r:2u4;r1r:4hg,en4,hd4,nj4,rfs;r1t:en4,g63,nj4,1qwo;r1u:4hg,en4,jl4,1jh8;r26:meg;r2d:cvg,en4,g63,meg,nj4,pfs;r2j:rfs;r2n:2u4,u54;r57:en4,1jh8,1qwo',
+  '01045':
+    's0f:gcg,oqg,153c;s0n:1vg;s0y:bt4,exs,wrs,161c;s16:ins,wrs;s1q:gcg,oqg,11cg,161c,1a60;s1s:161c;s20:161c,18hc;s22:lbs;s2b:1a60',
+  '01047': 'sbh:1hc0,1hdo,1od4;sbj:1hc0,1hdo,1od4;sdb:1860',
+  '01049':
+    'rlh:qb4;rln:1bwb;rqx:ct4;rqy:ejs,mug;rqz:ejs;rr3:lb4;rr4:lb4,m4g,qb4,1al0,1cvc,1leo;rr7:m4g,vjs,1bwb,1hw0;rra:mug;rre:qb4,ssg,1leo;rrh:ssg;rrj:1geo;rrk:1134;rrm:1bwb,1cvc,1hw0,1leo;rro:1leo;rrp:pds,qb4,1odc',
+  '01051':
+    'rsk:d94,11l4;rsm:ffs,i94,rl4,11l4;rso:hls;rsp:d94,i94,11l4;rti:d94,11l4,1c3c;rtu:1c3c;ru6:ifc,1lmo;ruk:i94,rl4,1r20;rul:5us,ifc,1d6a,1r20',
+  '01053': 's3u:73s,h54,1e60;s49:kp4,1bhc;s5y:2bg;s5z:2bg',
+  '01055':
+    'rp9:ceo,m54,1cu0,1msw;rpb:2y4,m54,n54,rb4;rpc:m54,y2o;rpd:n54,rb4;rpe:m54,1cu0;rpf:n54,1jfc;rqo:1a4,hx4,1pio;rqq:2c4,9ba,hx4,tcg,1ddc,1dw0,1reo;rqs:63s,7ap,9ba,hx4,1646,1goo,1reo;rr8:m8g,tcg;rrq:1pio;rzj:1jfc;rzk:2y4',
+  '01057': 'rfd:3zg;rfe:4ks;rfm:n3s;rfn:3zg,jxs,n3s;rfr:n3s;rgq:n3s,1s1c',
+  '01059': 'rg3:r5s;rgd:19wo,1k2o;rge:1d20;rgh:1k2o;rgp:1oy0;rid:3ys,1fqo;rie:1fqo',
+  '01061': 's0d:zp4;s0h:zp4,1ly0;s0q:5hs;s0u:cj4;s1g:izs,mqg;s1k:psg;s2f:zp4,1itc;s59:1gbc',
+  '01063': 'rcj:694;rd2:j14,1nw0;sck:l4g',
+  '01065': 'rch:is;rde:13uo;sco:oh4;sd9:15i0',
+  '01067': 's0f:gcg,q4g;s0m:3g;s0v:p74;s1l:q4g;s1t:164o',
+  '01069':
+    's0d:dyg,gcg,1di0,1ly0;s0f:dyg,gcg,ux4,1q0o;s0h:gcg,1ly0;s0o:26s,2lg,dyg,gcg;s0v:cx4;s0w:dr4,zf4;s0x:dyg,gcg;s1j:dr4,nqg;s1l:gcg,ux4;s1q:gcg;s2a:nqg;s2f:zf4;s2g:1q0o',
+  '01071':
+    'rks:774;rkw:gxs,1auo;rl4:rhs,1ke0;rl7:vx4;rlg:18io;rlh:1auo;rlk:sr4,1h1c,1ipc;rll:rhs,1h1c;rln:1h8o;rlo:1ke0;rls:1b3i,1h1c,1ipc,1sk0',
+  '01073':
+    'r0d:cs,kwg,o7s,10ts,14q0;r0e:16k0;r0s:4m4,5eg,794,xfs;r0u:4m4,5eg,q94,rp4,yr4;r0v:4m4,5eg,d2g,s4g,1eh0;r18:7ig;r1x:5eg,s4g;r1y:cs,1kzc,1qrc;r20:5eg,jds,11bs;r24:5eg,m14;r27:m14,mf4,ur4,13pc;r29:cs,7ig,9ag,o7s;r2g:q94;r2r:ur4,1poo;r2u:5eg,t7s,wds;r3b:4m4,vkw,yr4;r3g:mf4,ur4,13pc;r3h:5eg,7ig,mf4,o7s,14e0;r3i:5eg,10ts,14q0,1lfc;r3j:m14,mf4;r3q:brs,1aso;r3r:5eg,1b2o;r3u:5eg,1qrc;r4a:brs;r50:dv4,1n60;r51:1sg,5eg,brs,t7s,wds,1ndc;r58:ur4,1n60,1poo;r5v:5eg;r5w:5eg;r5x:5eg;r5y:5eg;r5z:5eg,m14;r60:5eg;r61:5eg,rmg,1om0;r62:5eg,t7s,wds,13w0,1ndc,1om0;r63:5eg;r64:5eg;r65:5eg,t7s,13w0;r66:cs,5eg,7ig,kwg,o7s;r67:5eg,a8g,brs,1aso;r68:rmg,rp4,13w0,1om0;r69:5eg,m14,mf4,1luo;r6a:5eg;r6d:5eg,11bs;r6e:5eg;r6f:5eg,t7s,13w0,1om0;r6g:5eg,hrs,yvs,10ts,11v4,1b2o;r6i:5eg,rmg,rp4,1om0;r6k:5eg,jds,11bs;r6l:rmg;r6p:5eg;r6q:5eg;r6r:5eg,a8g,brs,o6s,t7s,1ndc;r6y:5eg,rp4,1om0;r6z:5eg,13w0,1om0;r70:4m4,rp4;r7a:5eg',
+  '01075': 'rfc:3tg;rfk:fqg;rg6:uhs;rg8:11ns;rgi:1kw0;rgo:1ok0',
+  '01077':
+    'rh6:1cs;rhq:kr4,1g40,1nv0;rhs:kr4;rht:kr4,1nv0;rhu:kr4,1g40;ri5:up4;ri8:wwg;ric:1f3c;rj1:1ps0',
+  '01079': 'rhe:dx4,16h0;ri3:qv4;ria:13tc;riw:pvs,1n3c;rix:1nbc',
+  '01081':
+    'se9:2dg,180o;sec:2dg,180o;sf2:2dg;sf4:2dg,xr4;sfl:2dg;sfo:180o;sg1:xr4;sg2:16s0;sg3:19w0;sg6:19w0,1ixi;sgd:19w0,1ixi;sgf:2dg,1pxc',
+  '01083':
+    'rh7:2a4;rh9:2a4;rha:2a4;rhg:i4g;ri7:wog;ri9:13k0;riv:2a4,fig,sjs;rkr:1qs;rl1:sjs;rl8:2a4,sjs,zbs',
+  '01085': 'rsw:l8g;rt4:nrs,q0g,13r4,1r7c;scw:yd4,1r7c;sdt:4e4,1r7c',
+  '01087': 'ru3:1i40;rub:lmg,1nnc;rug:1nnc;sg2:16s0,1nnc',
+  '01089':
+    'rkt:sjs;rl0:p14,sjs;rl1:pts,sjs;rl2:q34,114g;rl8:sjs,1na0;rl9:sjs,zbs;rla:sjs,zbs;rlb:sjs,114g,13io;rlc:15so,18dc;rld:q34,13io,15wo;rlf:sjs,18dc;rlp:pts,sjs,114g;rmh:sjs;rmi:sjs;rmj:sjs;rml:sjs;rmm:sjs;rmo:sjs,1dbc;rmq:sjs,13io;rmr:sjs,13io;rmw:sjs;rn4:sjs;rp4:sjs',
+  '01091':
+    'scc:fns;sci:fd4,jx4;scm:fns,1cdc;scs:fd4,xd4,1cdc;sd7:14zc;sd8:1520;sdq:1520,1lc0;sdr:1mlc;sds:1cko',
+  '01093':
+    'rfb:3qs;rfg:79s,1noo;rfv:79s,ov4,p3s,pcg,1noo,1s1c;rfw:p4g;rfx:3qs,p8g;rg2:pcg;rgd:3qs;rgq:79s,n3s,p3s,1s1c',
+  '01095':
+    'r0o:1ms,u54;r53:1o0o;rkz:nzs;rqm:rg,63s,p0g;rqn:rg,p0g;rqs:63s;rqt:rg,63s,ggg,1goo;rrc:rg,p0g;rrg:ggg',
+  '01097':
+    's61:2pg,e4g,1glc;s65:3m4;s68:82g;s69:8v4,14lc;s6h:bjs,ovs,1glc;s6i:bmg;s6j:3m4;s6l:e4g,1glc;s6o:f8g;s71:nxs;s74:3m4;s7k:82g,8v4,14lc,14nc;s7v:1glc,1gqo;s7w:1gqo;s7z:1hfc;s86:40s,12kw,1mgo,1mw0;s8q:12kw;s8r:12kw;s8s:12kw;s8t:12kw;s8u:12kw;s8v:12kw;s8w:12kw;s8x:12kw;s8y:12kw,1c80;s8z:b3s;s90:1c80;s91:12kw,1c80,1glc,1hfc;s93:12kw;s95:12kw;s96:12kw,1hfc;s97:12kw,1mw0;sa4:12kw;saf:1c80;sb4:12kw;sb9:12kw;sbb:12kw',
+  '01099': 's3t:3s4,1p60;s47:j74;s4d:j74,lug,10x4;s4s:j74,12q8;s53:19pc;s5c:1oa0;s5d:1p60',
+  '01101':
+    'rsd:1a40;rst:1a40;rt7:13co;rtg:1a40;rtl:13co;rts:13co,1a40;rut:13co;ruw:13co;rux:13co;ruy:13co;ruz:13co;rv0:13co;rv1:13co;rv2:13co;rv3:13co;rv4:13co;rv5:13co;rv7:13co;rv8:13co,1a40;rv9:13co,1a40',
+  '01103':
+    'rgx:fig;rgz:fig,1c7c,1nbc;rhh:j1s;rhi:jsg;ri0:fig,jsg,pt4,1j60;riu:1c7c,1j60;rix:1nbc;rl6:sjs',
+  '01105': 'sd0:1034;sdu:1o40',
+  '01107': 'rci:y4,z7s,112s;rcn:9hs,19zc;rd1:ivs,yys;rd6:nps;rdl:1dgo',
+  '01109': 'rs5:31g;rsa:7wg;rsz:nts;ru7:1nco;ru9:1nco;rua:1nco',
+  '01111': 'rzb:nx4;rzm:1e6o,1em0;rzo:1p80;rzq:13pp,1q40;rzs:13pp,1sco',
+  '01113': 'sfw:smg;sg3:19w0;sg5:vd4,19w0;sg6:vd4,19w0',
+  '01115':
+    'r0c:wds,1014,13fc;r1q:19g0;r2u:wds,13fc;r3c:1014;r3k:1sg,1014,13fc,17io,1k0o;r3p:19g0,1e3c;r3s:19g0;r3v:1cs0;r3z:1e3c;r4a:1sg,17io,1k0o;r51:1sg,13fc,1ndc;rqp:28s;rrn:28s,1k8o',
+  '01117':
+    'r0f:ms,8t4,q94;r0u:q94,rp4;r1c:ms,8t4;r1f:avs,19eo;r1n:avs,cxs,1hrc;r2e:pns,1oyo,1qw0;r2g:ms,q94,rp4,19eo;r2u:gw2,wds,1hzu;r3e:ms,6zs,q94;r3f:8t4,12tk,19a0,1ry0;r3o:ms,q94,rp4,swp,19eo;r47:1hrc;r4b:avs,pns,1kdc,1ofc,1qw0;r54:1kdc,1ofc;r56:1kdc,1oyo;r5e:avs,1qw0,1rxc;r68:rp4;r6y:5eg,7bw,avs,gw2,h1k,qm2,rp4,swp,10u4,19eo,1hzu,1om0;r6z:1om0;r70:rp4,swp,19eo',
+  '01119': 'rcz:if4,mog;rd0:ips;rd4:m74;rda:404,ips,xqg;rdh:18oo;sh1:404;sh7:emg;shp:xqg,1sw0',
+  '01121':
+    'r0m:1ldc;r14:6d4;r1g:6d4,b5s,jyg;r2w:x9s;r4d:1ldc;r4e:6d4,b5s,11ig,170o,1ldc;r4f:b5s,jyg,170o,1ldc,1lko;r4o:x9s,1ldc,1lk0,1pc0;rxn:18fc;rz8:x9s,18fc;rzg:14s0,18fc',
+  '01123':
+    'r0i:vg,p54,18a0;r28:p54;r2p:vg;ru6:1dew,1lmo;rz3:nhs;rz4:fag,nhs,1600;sfm:90g,ex4;sfp:ex4;sfx:vg,ex4,tig;sg2:1dew',
+  '01125':
+    'r3b:vkw,1sjc;r5g:1oe0,1sjc;rbd:16lc,1nm0;rbg:dns,rjs,1nm0;rbh:1nm0;rbi:16lc,1nm0;rck:7kg;rcs:cl4,16lc;rct:ccg,dns,1nm0;rdd:16lc,1nm0;rde:13uo;rdf:16lc,1nm0;rdg:16lc,1nm0;rdr:1nm0;rdu:7kg,1nm0,1oe0',
+  '01127':
+    'r1y:gb4,1kzc;r1z:1ik0;r3u:gb4;r4c:1kzc;re5:tn4;re7:tn4;re8:tn4,1ik0;rfh:99s,ub4;rfi:deg;rfm:i0g;rg5:ub4;rga:157c;rgb:177c;rgc:18yo;rgg:1ik0',
+  '01129':
+    's69:8v4;s6e:at4,r3u;s6p:fjs,1mso;s6z:lx4;s78:wn4;s7d:jgg,z34,zn4,1ii0;s7g:zn4;s7i:eog,11og;s7t:1g5c;s87:1mso;s88:1ozc',
+  '01131': 'sc3:6p4;sc6:8vs;sc8:9og;sda:173c;sdc:1a7c;sdd:1ahc,1sso',
+  '01133': 'rf8:dg;rf9:1xg;rfl:gf4;rfx:p8g,ykg;rg7:ykg,156o;rg9:156o',
+  '02013': '24td:ua;24tv:cr6,14uk;24u7:j10;24v0:ueq;24wd:1fpo',
+  '02016': '24t6:1t;24t7:38y;24uf:1ers;24vq:15v8;24wc:1fae;24x1:1qbm;24x8:1qbm',
+  '02050':
+    '24tb:l4;24tc:o6;24th:2qm,b22,xz2,1kmw;24tj:3f2,514,w3u,14og,15j0,190a;24tl:9s8;24tz:dru;24u2:g8g;24ud:mlm;24uv:1qqw;24ux:tav;24v2:unw;24v9:wp8;24va:wsa;24ve:z2s;24vi:1112;24vm:14fa;24vp:1odc;24vt:17qg;24w3:1b4o;24w7:1dug;24w8:1e3m;24wk:1iuq;24wv:1osm;24ww:1p1s;24wx:1p4u;24x6:15m2',
+  '02060': '24v1:uku;24vl:1464;24wm:1jpa',
+  '02063': '24ty:a0a,dfm;24wt:1m5w;24x2:1rfc;24x9:1t7i',
+  '02066':
+    '24tq:avy,zby;24tx:dck,u0u,1i9c,1m8o,1oge,1tt6;24ua:asw,l5o,nj8,11gc,143c,1iqa;24uc:m6c,nj8,116w,14tv,1m8o,1oex;24yh:19rs;24zo:11gc',
+  '02068': '24xk:2hg;24y9:7ty,eid;24yn:jgk,ot2;24yo:2hg;24yz:eid;24z4:ot2',
+  '02070': '24tf:13g;24tt:bwm;24u0:eme,w0s,1c25,1pk4;24u4:gtu;24vg:106i;24vo:15fy;24wu:1ny2',
+  '02090':
+    '24xh:ip2,1jqe;24xi:ghm;24xj:ip2;24xl:3uw,12n4,1752;24xp:9yw,cxa,i3o,ip2,j9w,mh6,1jqe;24xs:3uw,ip2,j9w,kqe,mh6,1b5s,1kbd,1pli;24xu:oid,1fcm;24y5:i3o;24zj:cxa',
+  '02100': '250z:dmu,ifw,nyi,z9g,1374,13pb;251m:ifw',
+  '02105': '250s:2nk;250x:h30;250y:nvg;250z:v9a;2511:ldg,pqo,1syw;2514:1a0y;251d:1muc',
+  '02122':
+    '24tg:2ee,elp,ogu,15qd;24ts:btk,co4,161c;24tw:d9i;24ur:2ee,elp,kri,kwi,o4m,pkk,s70,14aa,1cts;24ut:pws,1l26;24uy:co4,sqq,te2;24uz:sqq,tn8,15pe,1bpd,1ef5,1fbi;24vj:12q6;24vn:1pn6;24vr:ogu,161c;24wf:1gqc,1gr6;24wg:4b5,duw,yy7,1dkg,1gwg;24wl:ky1,sqq,1ef5,1ja0,1kdq;24wo:1kdq;24wy:4th,1pn6',
+  '02150': '24ta:1d2y;24uw:sys;24v3:i2,17c,ap0,vli,vsq,11yo,1u40;24vc:x7k;24vv:188s;24vw:196e',
+  '02158':
+    '24te:xc;24tn:a7i;24u5:hoe;24u9:109k;24us:ptq;24v8:w6w;24vk:13ho;24w2:1avi;24w9:1ep0;24wa:1ayk,1f18;24we:1g80;24wi:17o8',
+  '02164':
+    '24t8:ams;24t9:1cwu;24to:age;24tp:ajq;24u3:gbi;24uu:r3k,vuo,153q;24v1:que;24vd:xsy;24vs:16gm;24vz:19xw;24w0:1ag8;24w1:1asg,1pt0;24w5:1cbg;24xb:roy',
+  '02170':
+    '24uc:iaw,x11;24vb:5ge,q2w,vd1,10tz,1boc,1s3s;24vx:7g9,7hq,jag,jpq,lrc,vdq,xdo,170h,199g,1jnr,1li5;24w4:5ge,q2w,vd1,10tz;24w6:jpq,lrc,vd1,10tz,170h,1jnr,1lxh,1s3s;24wj:1iom,1ld0;24wq:aak,m26,1li5;24ws:9j2,1lda,1lqm;24wz:1ang,1opk;24x4:1iom,1ld0,1lda,1tsw;24xa:q2w,1tsw',
+  '02180':
+    '24wb:1f7c;24wn:1kao;24x0:1q8k;24yj:h62;24ym:lbs;24yx:wd0;24z6:epg,mik,16dk;24zd:1g1w;24zf:1h5m;24zg:1hu2;24zm:1ml6;24zr:1rxo;24zs:1sva;24zt:6qs',
+  '02185':
+    '24sf:1doc;24y1:1ls;24y3:1r7k;24ye:1doc;24yr:sji;24z3:1blw;24za:1bjy;24zq:1rum;24zx:17gg;24zz:3h0',
+  '02188':
+    '24y7:7eo;24yg:ea6;24yt:ubo;24yu:uu0;24yv:vig;24yw:w9y,1e50;24z5:167g;24z7:16jo;24ze:1gna;24zh:1i38;24zu:1iq',
+  '02195': '2515:wj4,1aja',
+  '02198':
+    '2512:sde;2518:1c8e;253i:cmg;253j:t1u,1nis;253l:dos,g6i,pbe,14rx,1stc;253m:ql8;253n:qoa;253p:v68;253q:11pi;253r:1b7q,1da6',
+  '02240':
+    '24xm:oxi;24yc:adm;24yh:5aa,ed8,eer,f7s,f8m,fg4,k50,1swo;24yi:fq4,fw8;24z8:12m,17do;24zk:1lwq;24zo:1n3i,1o14',
+  '02290':
+    '24ti:2zs;24ue:n70;24uq:phi;24vf:zi2;24wh:1gzi;24wr:1lki;24x7:15s6;24xh:cty,1u22;24y0:109,1fo;24y2:32u;24y4:4fq;24y6:546,icu;24ya:5vo,90q;24yd:bhc;24yk:knc;24yl:l8q;24yp:q5y;24yq:qi6;24ys:svq;24yy:wg2;24z0:103g;24z1:x1g;24z2:127u;24z4:kpf,14xm;24z9:17ha;24zb:1e0k;24zc:1ely;24zi:1kju;24zl:1lzs;24zp:1rlg;24zw:93s;24zy:yec',
+  '04001':
+    '1uao:1hc;1uas:bou;1uat:g68;1uav:n16;1uay:xie;1ub0:12uc;1ub4:1c3y;1ub6:g68,1h8e;1ub8:1pmm;1uqu:1rwa;1uqv:9uq,cmg,e9m,1bcq;1uqw:ivg,1du6;1uqx:6l3,c8a,k82,tii,1hox,1m3y;1uqy:q7w;1uqz:wx0;1ur0:x4s;1ur3:12y8,1c5w,1slk;1ur4:q7w,1cne;1ur6:19y6,1jzk;1ur7:1c5w,1slk;1urr:ec4;1uru:y3s;1urw:11te;1us0:1a22;1us1:1az4;1us3:1beo;1usc:1ego,1mdo',
+  '04003':
+    '1u1u:4ga,zjq;1u1v:4tw,119y;1u1x:5p0;1u1z:fgy,17io;1u20:fgy;1u21:foq;1u22:h1c;1u25:1fk4;1u27:1054,14au,1fkt;1u28:qbs,1re4;1u29:xma;1u2c:119y;1u2h:1id8,1iss;1u2i:17io;1u2m:1c20;1u2o:1d8s;1u2r:1fk4,1fkt;1u2u:1leo;1u2z:1s42;1u36:1fk4,1fkt',
+  '04005':
+    '1uaz:ilg;1ucx:i84,jbp;1ud0:f8c,i84,10z9,1l0i;1ud1:i84,s57,10wc;1ud7:i84;1udb:4ec;1udd:1162;1ude:155y;1udg:77g;1udi:jug;1udj:md1,1nsi;1udk:5ed;1udv:vcm,1l6w;1udw:4zq;1udy:10sg;1ue0:4zq,mub,v6n,13z6;1ue4:1lgm;1ue5:10iq,1mne;1ue6:155y,19t8,1ouf,1s60;1ue7:vcm,1l6w,1ss8;1uec:md1;1ued:s9s;1uls:s6v;1um8:12uy,1efa',
+  '04007':
+    '1tov:opg;1tqg:fv4,1sni;1tz1:91k,c1c,gwc,lmm,qzo,16xa,1aw2,1fxb,1rd4;1tzw:ars;1u03:91k,ars,lmm,zri;1u05:47e,48n,a50,e8g,gmh,ihf,juv,knw,l90,qrw,rsa,ts8,yxn,zhx,13y7,15fo,1bew,1blm,1hm0,1lm1,1qmv,1rha;1u06:15ta,1cji;1u08:16z8,1i1k;1u09:1bas,1bau;1u0e:dqq,giq,1cji;1u0h:1lki;1u0i:nso,1tua;1ub9:7qw,7yo,8ru',
+  '04009':
+    '1tzu:6py;1tzv:8xo,1kng;1u00:j92;1u06:15ta;1u07:63v,8xo,16vc;1u0a:6vs,1bu8,1ct8,1gh6,1jaa;1u0f:1ct8,1gh6;1u0g:1kng',
+  '04011': '1tzx:b3g;1tzy:g0e,jsi,1tsc;1u04:b3g,10qi',
+  '04012':
+    '1tu5:5n2,1ohs,1pok;1tu8:ae6;1tue:gtk;1tuo:5f5,ag4,14y6,1522;1tuq:uzk,18re;1tus:5uu,1cdo,1iyc,1pok,1qxa;1tv1:wi,1qxa;1tvf:1842',
+  '04013':
+    '1tl7:16fs;1tl8:16fs;1tla:16fs;1tlb:16fs;1tlc:16fs;1tld:16fs;1tlg:16fs;1tlh:16fs;1tli:16fs;1tlj:16fs;1tlk:16fs;1tll:16fs;1tlm:16fs;1tln:16fs;1tlo:16fs;1tlp:16fs;1tlq:16fs;1tlr:16fs;1tls:16fs;1tlv:16fs;1tlw:16fs;1tlx:16fs;1tlz:16fs;1tm0:16fs;1tm1:16fs;1tm2:16fs;1tm3:16fs;1tm5:16fs;1tm8:16fs;1tm9:16fs;1tma:16fs;1tmb:16fs;1tmc:16fs;1tmd:16fs;1tmg:16fs;1tmi:16fs;1tmj:16fs;1tml:16fs;1tmm:16fs;1tnf:16fs;1tnh:16fs;1tni:1vi,8pw,1234,16fs;1tnj:1234,16fs;1tog:26m;1toz:lwc;1tp2:l54,18va;1tqp:zhs;1tqq:zhs;1tqr:zhs;1tqs:zhs;1tqt:zhs;1tqu:l54,zhs;1tqv:zhs;1tqw:zhs;1tqx:zhs;1tqy:zhs;1tr0:l54,zhs;1tr1:zhs;1tr3:zhs;1trc:99c;1trd:99c,l54;1tre:99c;1trl:l54;1trm:l54,zhs;1tro:l54;1ts0:99c,1if6;1ts1:99c;1ts2:14ua,1e5k;1ts3:16fs,1e5k;1ts5:14ua,16fs,1e5k;1ts6:16fs,1e5k;1ts7:16fs,1e5k;1ts9:1e5k;1tsa:1e5k;1tsb:1e5k;1tsc:1e5k;1tse:1e5k;1tsf:1ahm;1tsi:1e5k;1tsk:jis,1e5k;1tsx:1e5k,1kbs;1tsy:1kbs;1tsz:ncu,1kbs;1tt0:1kbs;1tt2:99c;1ttb:l54;1ttc:l54;1ttd:99c,l54;1tte:l54;1tth:lgs,15pe,16fs;1tti:lgs,15pe;1ttj:lgs,15pe;1ttk:lgs,15pe,16fs;1ttl:lgs,16fs;1ttm:lgs,16fs;1ttn:lgs,16fs;1tto:lgs,16fs;1ttp:lgs;1ttq:lgs,16fs;1tu0:ka;1tu1:sdo;1tu2:33o;1tu3:3n4;1tu6:64k,kve,lwc;1tu9:3n4;1tub:7us,8pw,1234,16fs,1e5k;1tuf:h58;1tuh:kve,1kpe;1tui:lwc;1tuj:l18,ttr,yaq,16fs,1c4a;1tuk:3n4,64k,anw,lgs,lwc,vw2;1tum:ai2,10ue;1tun:64k;1tup:lgs,15pe,1i9c;1tuv:1i9c;1tux:3n4,16fs,1l8u;1tuy:1lik,1stc;1tuz:anw,lgs;1tv5:64k,1j6e,1sx8;1tv7:1tw8;1tvh:15pe,1i9c;1tvi:1j6e;1tvj:1iab;1tvl:7us;1tvm:1i9c,1j6e;1tvn:1j6e;1tvp:lgs,15pe;1tvq:lgs,15pe;1tvr:15pe;1tvv:1j6e;1tvw:1j6e;1tvy:1ruc;1tw0:3n4;1tw3:lwc;1tw4:64k,1j6e',
+  '04015':
+    '1tv4:1ry8;1udh:7n0,8vg,bh2;1udi:7n0,s5w,10eu;1uo1:1uy,aoq,t10,v68,xam,1739,1773,1oup;1uo3:udm;1uo4:di4,egk,udm;1uo6:udm;1uo9:aoq,t10,120m;1uob:nse;1uod:lr7,xam,1geo,1qd5;1uoq:j7j;1uot:6cc,shk;1uov:9ym;1uow:48i,vzy,1dvu;1uox:1324;1uoy:dh0,15hm,1mbq;1up0:lr2,1loe;1up1:dh0,1otg;1up2:1ty6;1up4:30r,j7j,zk7,10ko,10nb,1she;1up5:f5a;1up6:6cc;1up8:yxx;1up9:1rll',
+  '04017':
+    '1t88:13gm;1ua5:vp9,1770,1fae,1fcc,1jvo,1q0s,1rma;1uaf:ac8;1uag:1rma;1uar:atq;1uau:ipm,1er8;1uaw:oxi;1uax:upa,1770,1fae,1q0s;1uay:psw,xie;1ub1:oxi;1ub2:1734;1ub3:psw,1748,1770;1ub5:1gbc,1jvo;1ub7:1fcc,1jvo;1ub9:gfy,12kw,198c,1er8,1nqf,1roi;1uba:1t32;1udl:pog,1iwo,1t32;1udp:1iwo;1udq:q6x;1udr:r8u,1rkm;1uds:s3y;1udt:9qu,sji,13gm;1udu:i54,rw6,sne,wv2,1rkm;1udz:o26,u64;1ue2:i54;1ue3:1edc,1f2m;1ue7:evk,1ea7,1k1i,1sre,1ss8;1uee:1f4k;1uqx:mpi;1ur2:17aw;1urc:wv2',
+  '04019':
+    '1tu1:o6,9di,1peu,1rse;1u1t:2k8;1u1u:s48;1u26:mxa,1by4;1u2b:13tc,1i5b,1ser;1u2e:mxa;1u2l:1by4;1u2q:q4,17c,17m,190,1r2,9ow,bmw,czi,nkm,nsy,u1y,xw0,12cu,17km,1d2y,1dme,1ej6,1gzi,1lmg,1q26;1u2v:1lmg;1u2x:cda,1ae0,1new,1olo;1u31:2lw,gyk;1u39:3rk,y5q,11vw,16o4;1u3a:1a7w;1u3e:y5q;1u4l:1new;1u4o:88e,ihk,13tc,1new;1u4p:ihk,1new;1u4q:1new;1u4r:1new;1u4s:1new;1u4u:1new;1u4v:1new;1u4w:1new;1u4x:1h4i,1new,1nfv;1u4y:1new;1u4z:8ny,1new;1u50:tjm,1new;1u52:88e,8ny,1new;1u53:1new;1u57:1new;1u5a:1new;1u5e:1new;1u5i:1new;1u5j:1kv8,1nfv;1u5k:1kv8;1u5l:13tc;1u5n:8m0,13tc;1u5p:88e,y5q,1new;1u5q:88e,y5q,13tc;1u5r:y5q,16o4,1njv;1u5t:1new,1njv;1u5u:fuk,1new;1u5v:1ae0,1new;1u5w:1jk0,1new;1u5x:8ny,1jk0,1new;1u5y:8ny;1u63:13tc;1u64:1i74,1new;1u65:fuk,1ors',
+  '04021':
+    '1toe:lpo,18z6;1tof:26m,lpo;1tog:26m;1toh:82k,1bmb,1ja2,1rbg;1toi:84i;1toj:2q2,h94;1too:59g,byk,ic0,1boo;1tor:84i,byk,h94,16lm,1a40;1tos:6xq,ic0;1tox:spc;1toy:82k,y9m;1toz:ua,y9m;1tp0:18va,1djm;1tp1:16lm;1tp2:18va,1djm;1tp3:ic0,1djm;1tp5:1a40;1tp7:59g,wrg,1bmg,1boo,1hww,1ja2,1of0;1tpw:1hca;1tpx:1j0k;1tqg:fyg;1tqh:2q2,84i,a6e,h94,1jrs,1opk;1tqi:84i,byk,h94;1ts0:lyp,wrg,1hww;1tuj:1dco;1u03:1lqc;1u2a:xxy;1u2f:7e4,xxy,13ho,1bsk;1u2n:1d10;1u2q:tqa;1u3e:1a40;1u5n:1bsk',
+  '04023':
+    '1u23:h3a;1u2d:4lu,t9r,12aw;1u2g:159u;1u2t:1gn0;1u2w:1afo,1np3;1u31:1ja;1u32:1mlg,1np3;1u34:1afo',
+  '04025':
+    '1tu4:53m;1tuc:bqs,1tkk;1tv6:1tkk;1tvy:1ruc;1ul9:189w;1ulb:189w,18bu;1uld:189w,1scc;1ull:189w;1ulm:18bu;1uln:9wo,18bu;1uls:3fc;1ult:3ys;1ulu:7h6;1ulv:9wo,15bs,1scc;1ulw:apu;1ulx:ca8,1pli;1uly:cnu,1pli;1ulz:ert,18bu;1um1:ert,yv0;1um3:s02;1um4:15li,1s06;1um5:c5x,yv0,1hac;1um6:9wo,15bs;1um7:unc;1um8:1efa;1um9:1eh8;1umn:1psv',
+  '04027':
+    '1tud:3sy,e0g;1tug:k46,1cz2;1tut:1cz2;1tuu:13pl,19fa,1gj4,1u04;1tuw:1je6;1tv0:1je6,1qvc,1qvm;1tv8:3mu,f9q,1u04;1tv9:66s,fve,ha8,jba,yla,13yw,1gj4,1qc6,1u04,1u40;1tvb:jba',
+  '05001': '1jk3:sm;1jl6:ehy;1jlj:ktg;1jm1:q4a;1jnw:1bsk;1jog:1g2q',
+  '05003': '1j9v:cj4,12rk,1lb2;1ja2:j1a;1ja6:j1a,mrg;1jai:100e;1jal:15ae;1jan:17se;1jb0:1mk2',
+  '05005':
+    '1jyx:jry;1jz4:o4m;1k15:4m4;1k1e:bya;1k1n:k3m;1k1u:tcy;1k23:z4q;1k25:6op,7hg,z4q,10ke,12kw,1c0w;1k2a:12kw',
+  '05007':
+    '1k3s:3qg,43s,9w4,lvs,uyg;1k3t:43s,9is,9w4,oug,1am2;1k3u:3qg;1k3v:3qg,lvs;1k3y:9is,1am2;1k3z:9w4;1k42:dos;1k4c:jva,k5a,w2b;1k4e:acs,kaa,oug,1do2,1f2w;1k4g:9w4,lvs,ykq;1k4j:lvs;1k4p:9is,w6w,1am2,1ezk;1k4r:ykq;1k4v:3qg,15tk;1k50:2cg,uyg,182t,1am2;1k52:9is,w6w,1am2;1k55:oug,1do2;1k56:4fg,9is,gja,1ezk;1k58:4fg,1ezk;1k5c:1ga8',
+  '05009':
+    '1k0p:32a,3s4,474,ni4,1j32,1nvk;1k0z:tg;1k13:474;1k1i:ejm;1k1l:hbm;1k1w:ejm,u4g,1eiw;1k2e:148w',
+  '05011': '1j9r:2na;1ja7:oc4;1jav:1kke',
+  '05013': '1jcw:mvm,ndy,1hie;1jcx:ndy;1jdi:1ha2',
+  '05015': '1k0z:tg;1k14:4ag,137e;1k1j:3i4,p6y;1k1k:h5s;1k1q:m2g,137e;1k2c:5im,137e',
+  '05017': '1j9y:eag;1ja0:h44;1jad:tga',
+  '05019':
+    '1jc9:3ny;1jcv:3ny,mj4,1lte;1jdo:1lte;1jht:ua,11s;1jhv:1fy,7zs,mhg;1jiy:13re;1jjy:1fy;1jjz:1fy',
+  '05021':
+    '1jvq:bxg,dfm,wu8;1jvs:dfm;1jvy:m5s;1jw3:sqg;1jw9:wu8;1jwl:15rw;1jwm:16je,1bte;1jwo:wu8,17o8;1jwt:12fw,194q;1jww:1bte;1jx2:1g4e',
+  '05023':
+    '1jl8:g1s;1jlv:m8a,or4;1jmg:hhg;1jnn:18pq;1joz:1mbq;1jyj:bng;1jyq:f7s;1jz3:nzm,1mbq;1jz6:1i92;1jza:bng;1k05:1i92',
+  '05025': '1jac:sgg;1jak:11z8;1jap:19w8,1bmq,1fjk,1n6a;1jav:1bmq',
+  '05027': '1jcs:gng;1jd4:x98;1jd5:xj8;1jdm:1jtq;1jg5:1gz8',
+  '05029': '1jkr:9va;1jlr:npm;1jm8:r7g;1jmz:yvk;1jn2:108q,14ge;1jnj:yvk,17kw;1jod:1f0e',
+  '05031':
+    '1jv5:70s,rjy;1jv8:rjy;1jv9:rjy;1jvf:384,rjy;1jvi:53m,zsw;1jvk:5vy,rjy;1jvl:70s;1jvn:8sy;1jvp:974;1jvv:g54;1jw5:66s,t5g,zsw;1jwf:zsw;1jwz:rjy;1jx8:g54',
+  '05033':
+    '1k9l:qy,fl4,sam,116w,1bf8;1k9w:9ns;1k9y:agy;1k9z:fl4;1kaa:10hw;1kab:116w;1kag:9ns,1bf8;1kaj:1itw;1kak:9ns,f2s,sam,1j5k',
+  '05035':
+    '1jsd:1lik;1jt1:aua;1jt3:aua,cas,r1c,r44;1jt7:fog;1jt8:g2m;1jtf:kv4;1jto:pr3;1ju4:aua,y38,1gik,1lik;1jug:14h,g2m,1lik;1juo:aua,kv4,1ice',
+  '05037': '1jmt:hj4;1jt0:ag4,1j82;1jt7:15cw;1jtn:om4;1jud:15cw;1jur:1j82;1jv0:hj4,1j82,1nhe',
+  '05039': '1jcd:94m,18e2;1jcu:ios,qng;1jd0:qng;1jdf:1euk',
+  '05041': '1j9q:1ja;1j9y:mo4;1j9z:ffa,zn2;1jae:x02;1jau:19fk,1hf2;1jay:1kr2',
+  '05043': '1j9y:big,r4y;1ja2:swa;1jaf:swa,zxw;1jau:1hf2;1jaz:1mj8;1jb1:1mne',
+  '05045':
+    '1jkw:bpy,p8m;1jky:bpy;1jkz:bpy;1jl3:dca,1ifg;1jlb:gu4;1jlm:lzy,mjy,1n9w;1jlp:mjy;1jmy:bpy,yj2;1jn3:111w;1jnn:18pq;1jot:p8m,1jiw',
+  '05047': '1k6t:ka,xm,e6a,1mb6;1k9s:6ig;1k9x:6ig,a9g;1kad:xm,e6a,14ve,1mb6',
+  '05049': '1jy8:pqy;1jy9:1wm,adm;1jyp:adm;1jz2:n34;1jze:xp2;1k00:1bye;1k07:1jnw',
+  '05051':
+    '1jh9:j24,prs,pu2;1jhh:pu2;1jhl:prs,t9m,16wq,1adq;1ji5:15sq;1jil:pu2;1jis:10m2;1jj0:15sq;1jj4:cvm;1jmf:j24,vze',
+  '05053': '1jkf:1i6k;1jmc:uby;1jnk:181k;1jnl:185q;1jo6:1d5q',
+  '05055': '1jvt:dwa;1jw4:t24;1jwb:t24,y4w;1jwi:13ec,1572,1js2',
+  '05057':
+    '1jeh:ply,13ew,15l8,166w;1jf5:5fa;1jff:goa;1jfi:jkg,x8e;1jfr:wq2;1jfz:14uk;1jg3:1cbq;1jg6:1km2',
+  '05059': '1jhv:jfg;1ji1:4zg;1jid:f0a,z5k;1jie:jfg;1jmw:rlm,xie,xne,1658,1ab8',
+  '05061': '1jfd:emy;1jfv:ziw,1hmk;1jfw:9ss,11gw;1jg3:1cbq',
+  '05063':
+    '1jxx:33y,4ga,d2a,ec4,xgq,1022,1bxk,1en2,1g9e;1jyh:9h4;1jym:d2a;1jyn:ec4;1jyu:ikm;1jzd:xgq;1jzm:11te;1jzo:13o2;1jzs:17f2;1k03:1g9e',
+  '05065':
+    '1jy8:pqy;1jyd:14sw;1jyf:85m,16vw;1jyw:jba;1jz0:mfs;1jzg:ys8,10w2,10yk;1jzl:10yk;1jzp:14sw;1jzq:85m,16vw;1jzx:ys8;1k08:1joq',
+  '05067':
+    '1jk5:za;1jke:3n4;1jm3:qsg;1jmt:3n4;1jn4:za,8es,em4,qsg,1298,1l3k;1jop:1i9w;1jvz:me4;1jx3:1gqw;1jx5:8es,1i38',
+  '05069':
+    '1j8x:16oe;1j8y:16oe,1m02;1j8z:16oe,1gb2;1jk4:vy;1jm1:q4a;1jno:1978;1jo8:1d6k;1joo:1i2e;1jov:1jqe',
+  '05071':
+    '1k6t:b6s;1k72:aws,mmg,tjm,14xw;1k74:b6s;1k7b:mmg;1k7c:b6s,njs;1k7h:ss4;1k7i:mmg,ss4,tjm;1k7o:13j2;1k7q:14xw',
+  '05073': '1jf6:6ea;1jf7:7da;1jfp:ul4;1jg4:1f68',
+  '05075':
+    '1jve:jg;1jvj:564;1jw1:pws,zkk,17rk,1k8q;1jw2:qcm;1jw8:wlw;1jwd:zkk;1jwp:17rk;1jwq:180q;1jwr:18y2;1jwy:1e32;1jx1:wlw,1fw2;1jx8:564,pws,17rk,1cp2,1k8q',
+  '05077': '1jsn:22g;1jth:nts;1jts:t3s;1jtv:t3s,1ar2;1ju0:22g,t3s,y1k;1ju8:1072',
+  '05079': '1ja3:lea;1ja4:lfy;1jar:1f9k',
+  '05081': '1jf0:ms;1jf2:ms,1u4,13me,1mmk,1nkj;1jfg:ipm;1jfx:13me;1jg9:1mmk;1jga:1mu2',
+  '05083':
+    '1k6y:5ka;1k77:11v2;1k7n:11v2;1k7r:9em,159k,1g3k;1k7z:10ae,1ckw;1k81:1g3k;1k9r:5yg;1ka7:5ka,xf2;1kaf:9em,18vk',
+  '05085':
+    '1jk7:27g,7y4,1kfe;1jkn:7y4;1jko:8vg;1jla:q4,c6m,grm,s7a;1jm0:q4,q3g;1jmb:s7a;1jme:vyk;1jny:1cj8;1jow:1kfe',
+  '05087': '1k4i:p1y;1k4k:q7m,sha;1k4m:sha;1k54:1bvw;1k5h:1l62',
+  '05089': '1k0p:18o2;1k17:7jy;1k1m:7jy,iiy;1k2d:13fq;1k2o:18o2;1k2t:1gf8;1k33:1gf8,1no2',
+  '05091': '1jfh:j0g,k9g;1jfj:jw4;1jfy:k9g,1h3e',
+  '05093':
+    '1jsr:1py,5nm,e0g,ldg,1jh8;1jt6:fly;1jtq:31g,ria;1jtr:s0m;1jty:7mg,wje;1jua:h2g,y2e,14kk;1juq:4w4;1juz:y2e,1mkw;1jvu:e0g;1jvw:h2g;1jw6:u3m;1jwa:h2g,u3m,xt8',
+  '05095': '1jkl:6wm,hus,zuk;1jkt:asm;1jlx:pb4,qek;1jn0:zuk;1jnq:1al8;1ju8:zuk',
+  '05097': '1ji7:7yy;1jif:l2m;1jit:10sq;1jiw:56y,12lq;1jix:13kq;1jj1:15ze',
+  '05099': '1jca:5ly;1jff:goa;1jg1:5ly,186k,1928;1jg2:5qy,834,1b3k,1mgq;1jg8:1mgq',
+  '05101': '1k1g:ds4,1kw2;1k1t:qxg;1k27:10tk;1k2m:17p2;1k2z:10tk;1k31:1lcq',
+  '05103': '1jbp:89s,frs;1jc8:3es;1jce:aly,1928;1jd3:w4e;1jdg:1fl8;1jg1:1928',
+  '05105': '1jk1:6y;1jkg:4kg,j3s;1jkp:96a;1jly:pua;1jnh:1662;1jni:19a,167q',
+  '05107':
+    '1jt9:g5y;1jti:o2e,tem;1jtv:tem,uly,14c8;1ju6:y9w;1ju7:yt2;1ju9:14c8;1jue:17qq;1jut:g5y;1juu:o2e',
+  '05109': '1jht:slg;1jhu:16s;1jic:dys;1jif:l2m;1jim:d84,slg;1jiu:119e;1jiv:123e',
+  '05111':
+    '1jtu:udm,1a0e;1ju5:y42;1juh:1a0e;1juq:1ijw;1jvx:id4;1jw0:ngg;1jx4:15r2,1i0q;1jxb:1jsw,1l1w',
+  '05113': '1jfl:lky;1ji9:c44,1j6e;1jig:lky,1m98;1jih:nos;1jip:5a,5q4,yuq;1jj8:1j6e;1jj9:lky,1m98',
+  '05115':
+    '1k69:1bl2;1k6a:1zy,f4g,vue,13ce,17z2,1bl2;1k6v:1a4,1zy,17z2;1k79:f4g,1bl2;1k7f:1a4,o1a;1k7j:vue;1k7u:17z2',
+  '05117': '1jkh:jc4;1jl4:eba;1jl5:eds;1jls:nvg;1jog:1ilk;1joq:1ilk',
+  '05119':
+    '1jk2:g4,vmw;1jkn:qta;1jlh:bgs;1jlt:o7y,1n7e;1jm4:qta,1d88;1jmr:qta;1jmv:vmw;1jn5:yew,12xe;1jn6:12xe;1jn8:12xe,1d88;1jn9:qta,woe,12xe,1d88;1jna:12xe;1jnc:kly,12xe,1d88;1jnr:11k8,1anq;1jny:12xe,1cj8;1jp0:1n7e;1jp3:1ne2;1jpl:vmw;1jpm:vmw;1jpo:vmw;1jpp:vmw;1jpq:bgs,tqk,vmw,1gq2,1n7e,1ne2;1jpr:8bg,vmw;1jpt:vmw;1jpu:vmw;1jpv:vmw;1jpw:vmw;1jq7:vmw;1jqb:vmw',
+  '05121': '1jvh:4ns,19nw;1jvt:13qk;1jwc:yjw;1jwh:13qk;1jwn:17mk;1jws:18yw;1jwu:19nw;1jxa:1kiq',
+  '05123':
+    '1jsy:82a;1jt2:82a,bja;1jtb:82a,ium,xe8;1jtg:lay;1jto:q1s;1jtz:xe8;1juc:lay,150e;1juw:1lqw;1juy:xe8,1maw',
+  '05125':
+    '1jhh:pu2;1jk2:g4,2bm,35m,7as,1cz2;1jkb:35m,42y,1cck;1jkf:42y,7as,nn4;1jkj:42y,7as,1c02;1jkm:g4,42y,7as;1jlt:fsm;1jmf:pu2;1jmv:fsm,1cck,1cz2;1jon:1hvq;1jpq:fsm;1jpu:2bm',
+  '05127': '1k9q:5sm;1ka8:xuw;1kam:5sm,1juk',
+  '05129': '1k1o:kog;1k1x:ug4;1k22:y6k,1mzw;1k2l:16nk;1k2r:kog,16nk,1bv2;1k32:1mzw',
+  '05131':
+    '1k91:ixy;1k93:ixy;1k94:ixy;1k98:ixy;1k9g:5tg,ixy;1k9n:2t4,ixy;1ka0:m7g;1ka1:mlm;1ka2:niy;1ka4:q6s;1ka5:a4g,u0a;1ka8:xuw;1ka9:z3w',
+  '05133': '1jf3:424;1jfc:e9m;1jfl:kua;1jfm:ppa;1jfq:424,vpe',
+  '05135':
+    '1jxe:14w8,1mfw;1jy9:1wm,pqy;1jyh:9h4,1dlk;1jyp:adm;1jys:h94;1jz2:n34,ow1,14w8;1k01:1dlk',
+  '05137': '1jlf:j7y;1jo9:j7y;1jyt:i9s;1jzf:1798;1jzk:10ok;1jzr:1798',
+  '05139':
+    '1jcc:86g;1jci:86g,g9a,u1y,12mk,1ix8;1jcz:hzs,qay;1jd1:rvm;1jda:10rw;1jdb:12mk;1jde:1dy2;1jdg:10rw;1jdh:1fze',
+  '05141': '1jkd:3km;1jks:b04;1jkv:b04,e5g;1jl3:dca;1jmg:hhg;1jo9:hhg,1dd8;1k1h:e5g;1k1x:e5g',
+  '05143':
+    '1k3h:gcm,hyy,lcm,m44;1k3j:hyy,lcm;1k3k:hvm,hyy,re4,1ht8;1k3x:8js,10c2;1k47:gcm,lcm;1k49:h7g;1k4a:hvm,hyy,1842;1k4o:8js,uua,1gdk;1k4t:10c2;1k4x:hvm,1842;1k56:gja,re4,1ezk,1ht8;1k58:hyy,1ezk;1k5d:ars,1gdk;1k5i:1ldk;1kan:1mse',
+  '05145':
+    '1jka:2j4;1jkc:3js,ima;1jkk:6dg;1jl9:gls;1jlg:jzg;1jlo:mda;1jlw:oss;1jm9:rt4,1cmk;1jma:s3y;1jmd:uhs;1jmu:xck;1jnd:152w;1jns:ima;1jnt:1aw2;1jnv:1bk8;1jnz:ima,jzg,keg,oss,s3y,uhs,1cmk,1llw;1joy:1llw',
+  '05147': '1jk6:244,m94;1jl0:bzy;1jln:m94;1jm2:q5y;1jmt:wsk,15nq;1jnf:15nq',
+  '05149':
+    '1k6w:3ts,bta,dd4;1k71:9zg;1k75:dd4;1k76:9zg,des;1k7e:nra;1k7p:13s8,176q;1k7t:176q;1k7w:1b7q',
+  '06001':
+    '20x1:fm;20x2:fm;20y0:k28;20y2:k28;20y3:k28,1ng2;20y5:2as,98c,9ye,i0m,pgo,1gk0;20y6:i0m,pgo;20y8:pgo;20y9:pgo;20ya:98c,pgo;20ye:weg;20yf:weg;20yg:98c,i0m,pgo,1qno;20yj:k28;20yo:k28,13ac;20yu:18lc,1ng2;20yw:fg2;20z5:98c,1gj8;20z6:2as,98c,1gj8;20z7:1gj8;20z8:2as,9ye,1gk0;20ze:1ng2;20zf:1qno;20zg:pgo,18lc;20zt:14w8;20zu:14w8;20zv:14w8;20zx:14w8;20zy:14w8;20zz:14w8;2100:hfm,14w8;2101:14w8;2102:14w8,17xm;2103:14w8,17xm;2104:14w8;2105:14w8;210a:4mo,14w8,17xm;210b:14w8;210d:14w8;212m:4mo;212n:4mo;212o:4mo,14w8;212p:4mo,14w8;212q:iq,4mo;212r:iq,4mo;212s:4mo;212t:4mo;212u:iq,4mo;2134:4mo,14w8',
+  '06003': '21h3:3n0;21su:tti;2260:y4,zhg,10by',
+  '06005':
+    '21rl:162;21sd:ii4;21so:6t8,7qy,7r0,sao;21sq:sj8,zkk,183g;21su:tti;21td:183g,1a7s;21te:166,6p4,tti,188i,1a7s;21th:18mi;21tn:1b5w;21tx:few,1nps;21u1:166,wim,188i,1s46;21ub:few',
+  '06007':
+    '21zx:2xc;220a:2xc,19m3;220c:4om;220d:528;220m:a1i;220o:76m,a1i,fn2,ytc;220q:ax0;220y:fn2;2211:j3i;2212:76u,j86;2218:o4c;221e:76m,ytc,1l8q;221i:fn2;221p:770,9w2,cdf,fn2,15yq,16i6,1at2,1ojq,1uvq;221q:2xc,4om,j3i,qkc,tc8,15yq,15ys,16i6,1bzs,1kgq;221s:16i6;221t:76m,ytc,16u8;221x:a1i,b56,13sm;221y:1at2;2222:1l8q',
+  '06009':
+    '21h1:1mo;21h2:1mo,1r04;21h3:24y,f3m;21h4:2k4;21h8:cia;21hd:2k4;21hp:11eo,19p0;21hq:12ak;21hr:j7l,12lu;21hs:19p0;21ht:1dpg;21hv:1r04;21hw:19uq,1r6q;21hy:1sa0;21hz:1tdo',
+  '06011': '2208:1v8,b8a;220s:bj6,19c6;221a:o54;221f:zr6;221u:19c6;2223:wl2,1lzm;222b:1u1e',
+  '06013':
+    '20x5:ex7;20x6:5cg,7y5,dvo,ery;20x7:h6,96z,dvo,1sb6;20x9:1qk;20xb:4si;20xd:1qk,6a6,77m,tx0;20xe:77m;20xh:apm;20xi:ccg;20xj:ccg;20xk:azc,ccg,1rx6;20xl:ccg;20xn:ccg,cey,18kk,1aif;20xp:dbu,1c7u;20xq:dvo,1gre;20xs:ery;20xu:gtg,1arw;20xv:1qk;20yb:pp8;20yc:tx0;20yd:u6q,15ug,1aif;20yh:oy,zky,12b7,1698,1rx6;20yk:11yb;20yp:tx0,14y6;20yr:u6q,11yb,15ug;20ys:187c;20yt:3en,18c0;20yx:18xe;20z0:1c7u;20z3:11yb;20za:1gre;20zb:13ty,1gre;20zn:96z,1i7u,1sb6;20zo:1go7,1sb6;20zp:3r,cey,u6q,1sb6;20zq:cey,141e,1j2a,1sb6;212q:tdy;212r:tdy;212s:tdy;215d:148y,1arw;215f:hbq,1arw,1gp2;215g:1arw,1gp2;215h:g91,1arw,1gp2;215i:3g6,hbq,11la,1arw,1cdo,1gp2,1o4k',
+  '06015': '21pn:4qu,d4u,jcu,q6n;21pu:jcu;21pz:mhu;21q4:tv2;21qn:1juk',
+  '06017':
+    '21rx:be4;21ry:2h1;21s3:etw;21s7:etw;21sh:mna;21si:mna;21sj:mna;21sk:o5i;21sz:be4;21tf:7xa,b5e,be4,etw,18ec;21tk:7ww,gvs,1j7m;21tu:7ww,etw,gvs,1j7m;21tw:o5i;21ul:7xa,18ry;21v2:18ry;21w2:gvs;226m:1nz4;226u:10fa,1kes',
+  '06019':
+    '1zx6:b0i;1zxu:ruc;1zy2:vfu;2082:2gm,1iz2;2085:512;2086:56w;2088:8cg,1oos;2089:8ym;208b:ayy,ku0;208c:ayy;208g:eeq;208j:ayy,ku0;208m:ime;208o:1thb;208p:jmk;208q:kue,10q0;208u:56w,thu;208v:tr6;208y:512;2094:104s;2095:1kxu;209a:15o8;209c:173k;209e:ku0;209f:2gm;209g:19qy;209i:1ahe;209k:uyc,1b54;209l:9ks,10we,1fqo;209o:1fsm;209q:tr6,173k,1ioy;209s:1iz2;209w:1pxm;20a3:1kxu;20at:ku0;20au:ku0;20av:ku0,zsw;20aw:ku0,15a9;20ax:ku0,15a9;20ay:g5c,ku0,19qy,1tc8;20b2:ku0;20b3:ku0;20bc:jis,ku0;20bd:ku0;20be:ku0;20bf:56w,ku0;20bh:5za,7qo,g5c,ku0,ywg,11hs;20bi:ku0;20bj:ku0,1mmy,1o5k;20bk:ku0;20bm:ku0;20bt:ku0;20bw:ku0;20bx:ku0',
+  '06021': '2209:28u;220z:gza;221b:olu;221n:15vm;222c:1u44',
+  '06023':
+    '21ot:hs2,12q4;21ov:3ge,doa,hs2,qy8,s3o,12q4,1850;21p3:lu;21pb:iiw,yni;21pd:1ws,z1i;21pg:1ws,hs2,s3o;21ph:5iy;21ps:ig6;21pt:ija,qy8;21pw:jio,rvi,1azo;21py:426,lq2;21q2:qng,tgh,1slu,1sqq;21q3:rvi;21q7:qy8,wns;21q9:1130,12oy;21qa:12oy;21qb:15u2;21qf:17va;21qg:1ad4;21qi:1azo;21qk:hwc,1doo;21ql:1a82,1ieu;21qp:1a82;21qq:52f,1q2o,1t41;21qr:1stg;21qt:1u2y;21r9:1j2k',
+  '06025':
+    '1z5v:67u;1z5z:7hq;1z61:7me;1z6b:gt2,gt8,1imm;1z6h:pj0;1z6i:qfa;1z6j:rzs;1z6p:5os,13nk;1z6r:156q;1z6y:16ri;1z75:1imm;1z76:eog,1dly,1dmc;1z77:1dly;1z7d:1ta6;1z7f:1udg',
+  '06027':
+    '1wpx:9tm;1z8o:lmd,qjp,1q4j;1za8:1jb4;1zad:1o82;205l:53s;205m:53s,58u,ez2,109x,1cq4,1swo,1u0f;205u:dwu;205y:s1q;205z:17fq;2062:t9a;206h:wus;206l:8y8,159u',
+  '06029':
+    '1zwz:298,euo,gmu;1zx1:5m2,uj6;1zx2:778;1zxb:e6y;1zxg:gmg,1o4u;1zxi:1860;1zxk:elq,idg;1zxl:jpa,umo,1860;1zxm:n8u;1zxy:tk6;1zy0:uj6,129s,1kyf,1srw;1zy1:uxk,1spj;1zy3:vlo;1zy9:y60;1zya:yl6;1zyb:ynw;1zyc:zag;1zyf:15li;1zyn:9x8,10ew,1iv6,1jte;1zys:fng,j3w,1kmk,1nuu,1nv8,1r22;1zz0:1qc0;1zz4:1sgm;1zz7:15li,1srw;1zz9:11q,uj6,1uhq;1zzb:n8u,1uqo;1zzp:2py;1zzs:2py,44s;1zzt:2py,ftv,u4s,1947;1zzu:2py,2qi,ftv,g4n,pzt;1zzv:2py,90w,ctr,g4n,gmg,gqj,hva,kza,nwr,uxk,1947,1aky,1o4u,1spj;1zzw:2py,a8u,ngs,158o,1b5g,1iv6;1zzx:2py,15a7,15cz;1zzz:2py,uof,15c6;2000:2py,nve,1chy;2001:2py,uof,10e4,19h8;2002:2py,1chy,1l45;2059:7jo,11dw;205d:7jo;205o:5u8;205q:ta2;205v:go0,13z8;205w:go0;205z:saa;2060:suw;2063:ta2;206q:1a1g;206r:a5h,1au8,1au9;206w:1ch6;206x:3ni,nd6,ta2,129k,1kzw,1o98;207h:1o98',
+  '06031':
+    '1zwy:230;1zx0:2jq;1zx8:cio;1zxq:230,noe,ons,ot8,qg9;1zxz:2jq,tmi;1zy5:vr4,vri;1zy6:vri;1zyq:1m2c',
+  '06033':
+    '21mm:ard;21mn:ary,1kuy;21mq:b1a;21nf:ash,tcs,1jxa;21nh:un2,1446;21nl:ash,pvx,y7y;21nm:y9i;21np:pvx,10is;21ns:13ku;21nv:pvx;21od:13ku,1qry',
+  '06035':
+    '222x:4w0;2248:wc4;224k:14le;225p:fc6;225t:pq0,17bg;225u:sni;225x:w8m;225z:yq8;2261:10mo;226a:sx8,1kr6,1lyq,1np0;226h:aqe,1tj4',
+  '06037':
+    '1xg1:ivx,rtk,xy8;1xg2:ivx,xy8;1xg3:xy8;1xg4:xy8;1xg5:xy8;1xg6:xy8;1xg7:xy8;1xg8:xy8,1rsb;1xga:xy8;1xgb:ivx,xy8;1xgc:xy8;1xgd:xy8;1xge:xy8;1xgf:xy8;1xgg:xy8;1xgh:xy8;1xgi:xy8;1xgj:xy8;1xgk:xy8;1xgl:xy8;1xgm:bjy,g1u,11o0;1xgn:bjy,g1u,xy8;1xgo:xy8;1xgp:xy8;1xgq:xy8;1xgr:xy8;1xgs:xy8;1xgt:xy8;1xgv:xy8;1xgw:g1u,xy8;1xgx:xy8;1xgy:xy8;1xgz:xy8;1xh0:xy8;1xh1:xy8;1xh2:xy8,1t4q;1xh3:xy8;1xh4:3us,bjy,g1u;1xh5:xy8;1xh6:xy8;1xh7:s76,xy8,1rsb;1xh8:xy8,1swk,1t9s;1xh9:e5s,p44,u6c,xy8;1xha:xy8,1t4q;1xhb:xy8,1swk,1t9s;1xhc:xy8,1t4q;1xhd:xy8;1xhg:xy8;1xhk:u6c,xy8,1rsb;1xhl:xy8;1xhm:ivx,rtk,xy8,1rli;1xhn:blw,xy8,1tf0,1u26;1xhp:xy8,1tf0;1xhq:xy8;1xhr:g1u,xy8;1xhs:xy8;1xht:xy8;1xhu:dk0,xy8;1xhv:xy8;1xhw:xy8;1xhx:xy8,1t4q;1xhz:xy8;1xi5:xy8;1xi7:xy8;1xih:xy8;1xim:xy8;1xin:xy8;1xll:3ra,3us,di2;1xlu:4v8,xy8,1t4q;1xlv:4v8;1xlw:4v8,xy8;1xm4:8wa,blw,1tf0;1xm5:blw,g8a,ye6;1xm6:blw,ye6,1tf0,1u26;1xme:dk0,u6c,xy8;1xmg:dk0,xy8;1xmo:f92;1xmp:f92;1xmq:f92;1xmt:hak;1xmv:lqg,xy8,1swk;1xmw:8wa,lqg,xy8,1pq8,1tf0;1xmx:vy,lqg,1swk;1xmy:vy,e5s,p44,s76,vjq;1xn2:pqs,1ab6;1xn3:di2,ivx,rtk,zvg,1ke0,1scq;1xn8:vy,p44,vjq;1xna:ye6;1xnb:17o6;1xnd:ywu,17o6,1oxc;1xne:z14;1xni:zvg;1xnk:xy8;1xnm:16qc,1cay,1cc4;1xnn:19x6,1cc4;1xnp:1ab6,1pq8;1xnq:pqs,vjq,1ab6,1pq8;1xns:1ke0;1xo2:7em,1oxc;1xo3:xy8;1xo4:dk0,xy8,zce;1xo5:xy8;1xod:s76;1xoe:s76,xy8;1xof:p44,s76;1xog:e5s,p44,s76,vrw;1xoh:s76;1xr5:1i0g;1xr6:xy8,1i0g;1xr7:xy8,1i0g;1xr8:1i0g;1xr9:xy8,1i0g;1xtx:wro,xy8,1pq8,1sxc;1xty:xy8,1sxc;1xtz:1pq8;1xu0:vy,1pq8;1xu1:wro,1pq8;1xwp:2kw,17x8,1ci4,1tix,1tt8;1xwq:1knq,1tt8;1xwr:1tt8;1xws:gfg,uw0,1knq,1tt8;1xwt:1hcy,1knq,1tt8;1xwu:17x8,1hcy,1tix,1tt8;1xxb:9oo;1xxi:p2y;1xxj:ubs,1cs2;1xxq:uw0,1knq;1xxr:uw0;1xxs:g1u,11o0;1xy2:14j2,1hcy;1xyc:17x8;1xym:1hcy;1xzh:28g,9oo;1xzj:9oo;1xzk:2iy;1xzm:3ue;1xzq:wro,xy8,1sxc;1xzs:us4;1xzt:us4,x6g;1xzv:us4;1xzw:p2y;1xzx:wro,xy8,1pq8;1y03:3ue,ye6,16wy;1y0b:x6g,xy8;1y0c:xy8,19x6;1y0k:x6g;1y0o:xy8;1y0p:8wa;1y0q:8wa,blw;1y0r:8wa;1y0z:x6g,1jgk;1y2a:x6g;1y2b:x6g;1y2c:x6g,1jgk;1y2d:blw,us4,x6g;1y2e:x6g;1y2f:x6g;1y2g:x6g;1y2i:8wa,x6g;1y2l:x6g;1y2m:x6g;1y2n:x6g;1y2u:x6g;1y3c:x6g;1y7t:zu,177k;1y7y:1we,ztw,13zg;1y7z:1we,g6w,ga0,1oas;1y80:64q,ffa;1y82:2m2,64q,ffa,sey,1kgf;1y83:n5c,u3f,177k;1y88:ztw,11jc,1kgf;1y8c:n5c,u3f,u4l;1y8g:1jem;1y8m:1khw;1y8w:xy8;1y8y:xy8;1y92:n5c;1yal:177k;1yan:177k;1yao:zu,177k;1yap:xy8,177k;1yaq:177k;1yar:zu,g6w,177k,1gpg;1yas:177k,1gn4,1gpg;1yb9:177k;1ydd:n5c;1yde:n5c;1ydf:n5c;1ydg:n5c;1ydh:n5c;1ydi:n5c;1ydj:n5c;1ydk:n5c;1ydm:n5c;1ydq:n5c,u4l,xy8;1yg5:ay,7em;1yg6:7em,pv2,xy8;1yg7:xy8;1yg8:xy8;1yga:xy8;1ygb:xy8;1ygf:xy8;1ygk:xy8;1ygp:1hb4;1ygs:xy8;1ygt:xy8;1ygu:xy8;1ygy:xy8;1ygz:xy8;1yh3:xy8;1yh8:xy8,1f18;1yha:xy8,1f18;1yhb:xy8;1yhc:xy8;1yhd:xy8;1yhi:1hb4;1yhj:1hb4;1yhk:xy8;1yhm:1hb4;1yhn:1hb4;1yho:xy8;1yht:1t5i;1yhu:1t5i;1yhw:xy8,1oxc;1yhz:xy8;1yi3:xy8;1yid:1l76;1yig:93o,ozl,1r8v;1yij:1hb4;1yim:5w,ci,nzo,vso,1hb4;1yix:xy8;1yiy:xy8;1yiz:xy8;1yj1:xy8;1yj2:xy8;1yj7:xy8;1yjj:xy8;1yjw:xy8;1ylp:6wq;1ylq:6wq;1yls:6wq,xy8;1ylt:6wq,xy8;1ylu:6wq;1yoh:xy8;1yoi:xy8;1yok:xy8;1yol:xy8;1yom:xy8;1yon:xy8;1yoo:xy8;1yra:2m2,ago,n5q,sey,1rwf;1yre:2tu,sey;1yrh:18t4;1yrj:am4,18t4;1yru:2m2,9tq,ago,cx2,1rwf;1yrv:cx2;1yrw:9tq,cx2,1eza;1ys3:h5i;1ys4:h5i;1ys5:h5i,1cj4,1kbo;1ysc:9tq,ago,n5q,1eza;1ysd:n5q;1ysg:s5m,v4k,1kju,1qzq,1teu;1ysh:odo,s5m;1ysi:2kw,2tu,odo,s5m,v4k,1teu;1ysk:s5m,1cs2;1ysm:am4,vi6;1ysq:11qq;1ysr:11qq;1yt1:et4;1yt2:18t4;1yt3:18t4;1yt4:18t4;1yt6:1cj4,1kjg;1yt9:1eza;1ytb:ga0,1fqa,1gn4,1oas;1ytc:ga0,1cj4,1fqa,1oas;1ytg:1we,ga0,h5i,13zg,1oas;1ytp:et4,s5m,18t4,1cs2,1sas,1syw;1ytq:1qzq,1syw;1ytr:1qzq,1syw;1yts:1kju,1syw;1yu1:ok,1khw;1yu3:ok,11qq;205i:5w;2064:gy4,uis;2066:uyq;2067:ukc,uyq,16k4;2068:uis,uyq,19kc;206f:wbc,16k4,1nng;206m:5w,16k4;206n:5w,ep8,gy4,vso,16k4;206o:16k4,1nng;207r:ukc,16k4,1nng',
+  '06039':
+    '2081:da,13pq;2084:38m;208a:a9a,hwq;208e:b0w,14po,1v1a;2090:5oy,yri,1cbl;2091:vjc,yqm,1736;2092:yqm,yre,170n;2097:140s;2098:da,14po;209x:140s',
+  '06041':
+    '2185:1dpu,1gr0,1i4q;2187:y9b,1gr0,1i4q;2188:teq,v7a,1clg,1gr0;218o:3zg,1m43,1op6;218s:5n8;218t:cpa;218x:ev2;218y:hvk;2191:ub7;2195:s94;2196:ub7;2197:cpa,teq,v7a;2199:13c,10ta,1m43,1o19;219d:5dy,14km;219e:13kg;219f:14km;219h:14km;219o:s94,18q0;219p:1clg;219s:1clg,1dpu,1jp4;219v:ub7,1fr2;219x:zcs,12ji,1iak;21a2:1l8c;21a3:ev2,1ove;21a5:1fr2,1uiw',
+  '06043':
+    '208n:ioq;21je:9b2;21jj:cuc,nuc,ugs;21jq:h88;21jt:6q4,nuc;21jx:qs4;21k1:ugs;21ka:3ne,5t1,qs4,zfw,10jy,12da;21kh:10jy;21l5:ugs;21lp:d12,1smu,1v28,1v2c',
+  '06045':
+    '21ma:jw;21mf:5so,17vo;21mk:92w;21mr:bli;21ms:cwo;21n1:at4,jc2;21n9:1kc;21nd:qqk;21ni:vkw;21nk:way;21nn:z0q;21no:92w,104e;21nu:17vo;21nw:18no;21nx:1956;21ny:7pi,1agm;21oa:7pi,1o0o,1qlq;21oi:6ky,1u1s;21r5:vnm',
+  '06047':
+    '208k:f4s,f5y,1kai;208z:xz0,1s4k;209t:1kai;21j9:2fu,yq6;21jb:2v0;21jk:d6e;21jn:e8w;21jp:h72;21ju:ocw,1i18;21jw:q4l;21k5:vo0,18fi;21k6:d6e,weu;21kc:3ko,106q,1qeq;21kd:yq6,106q,1qeq;21kk:jo0,106q;21l1:18fi;21l5:1jvc;21la:1l7k;21lg:e8w;21lo:d6e,1uf0',
+  '06049':
+    '222u:8m;2233:8a4;2246:x9y;225h:144,7l6,dvv;225k:9ig;225q:frc;225s:jba;225v:ugg;225w:vxq;226e:13du;23c3:13hc',
+  '06051':
+    '205k:44i;205m:44i,9pu,16ug,1nqu;205p:6cw,1qjc;2061:t14;206d:vmu,11i2,1rzl;206i:2c2,dek,yla,yzy,1mo8;225n:b6c,1s8u;226d:b6c,1oza',
+  '06053':
+    '2036:65i,wiq;203u:1dr0;20gd:1dk0;20gh:1dk0;20gi:1dk0;20gj:5ui,h02,19fa,1dk0;20gk:ab8,1dk0;20gx:8oi;20gz:8oi,11pk;20h0:8qk;20h1:ab8;20h2:ng8;20h3:nwy;20h4:jd1;20h6:tq0,181a;20h8:wiq;20h9:zbm;20hg:ef4,11pk;20hj:11pk;20hk:11pk;20hq:16bk;20ht:ece,11pk,16bk;20hu:1gks;20hv:ef4,1e8o,1il2;20i0:1jyg;20i2:1kss;21b0:264,19fa;21b8:98q,h02,19fa;21bz:h02,126o;21d0:h02,vbk,16h0,19fa',
+  '06055':
+    '20x3:19k;20x8:1o8,e50;20xf:7ms;20ym:1254,12s2,151o,1cx4,1jhz,1v2q;20yn:12s2;20yq:151o;20z1:1cx4;20z2:e50,1dho;20z4:e50;20zr:1v2q',
+  '06057':
+    '21rm:umi;21v4:tsc,1jxo;2215:nri,1coy;2216:urx,17ly;2219:11s,nri;221j:np6,1396,14ba,1coy,1she;221k:14ba;221z:1coy;222a:1she;225r:ixa;2275:tsc,1q6k',
+  '06059':
+    '1xx8:1jk,6s2;1xx9:6s2,lls;1xxb:6s2,v28;1xxi:6s2,dp2,v28;1xxj:lls,ube;1xxq:6s2;1xyw:1l2i;1xzw:dp2;1y00:dp2,xco,1cne;1y0k:1iji;1y0m:rs0;1y0n:1iji;1zga:sde;1zgb:sde;1zgc:sde;1zge:sde;1zgi:uh4;1zgk:sde;1zgm:sde;1zgp:sde;1zgq:sde;1zgs:sde;1zgw:dui,1gho;1zgx:13hq;1zgy:cr8,1h8o;1zgz:cr8;1zh1:dui;1zh2:uh4;1zh9:uaj;1zhi:rs0;1zhj:rs0;1zhk:rs0;1zhl:rs0,1iji;1zhn:u8a;1zhp:qb,u9g;1zhr:10li,1t8m;1zhs:qb,u9g;1zht:13hq;1zhw:cr8,13hq;1zhx:13hq;1zhy:13hq;1zhz:13hq;1zi8:1e7w;1zi9:1e7w;1zib:1gho;1zic:uh4,11cq,1jhq,1pw2,1u1f;1zid:ua8;1zie:1pw2;1zif:csk,uh4,19z7,1pw2;1zij:rs0,1t8m;1zio:v9q,19z7;1zir:uh4,118g;1zis:118g;1ziu:u6i,19wv;1zj1:1h8o;1zj3:mdk,1h8o;1zj4:cr8,1h8o;1zj5:14ez,1h8o,1qdy;1zj6:15ng,1h8o;1zj7:1h8o;1zj8:jl0;1zl8:14ez,1qdy;1zla:1qdy;1zlt:1jk,lls;1zlu:1jk,mdk;1zlw:1jk,6s2,mdk,1l2i;1zlx:1jk;1zly:1jk,lls;1zlz:1jk;1zm0:1jk;1zmd:690;1zmf:690;1zmn:lls;1zmo:lls;1zmp:lls;1zmr:lls;1zmw:mdk;1zmx:mdk,1l2i;1zmz:mdk;1zn0:mdk;1zn1:mdk;1znh:1rug;1znl:15ng;1znm:15ng;1znn:15ng;1zno:mdk,15ng;1znp:15ng;1znq:18dy,1v00;1zo6:1jk,1v00;1zo7:1v00',
+  '06061':
+    '21rm:13ud;21rn:2h0,13ud;21ro:8t6;21sf:j5u;21sw:w02,1c4c,1j3q;21sy:nol,xac,17mq,1c4c;21t6:13co;21t9:1cka;21tb:17mq;21tp:xac,1c4c,1cka;21tq:1cka;21tt:1j3q;21ud:zg;21up:b6q;21uq:zg,fnu;21uy:zzc;21v4:tsc;21vm:nol,1cka;21vn:1cka;21w5:1c4c;226k:8t6,9fc;226l:1nz4;226m:1nz4;226n:tqs,1nyc;226p:9fc,f0f,1mnj;226s:1nyc',
+  '06063':
+    '220b:3qw,1oso;220j:ue,8f6,198a;220u:d5m,s24;2217:o1m;221g:6qw,zyy;221v:g82,nxx,t8w,zyy,19l4,1kty,1qgo;2225:v3s,w8t;2227:1o6w;2228:6qw,1qgo;2238:9z6,uf5,1sfa;225j:5ea,dbn,dc8,nkw,sy0,11ds,18mc;225l:a39;225m:avu,dbn,ner,1r65,1tni;2262:3ok,avu,e9h,ner,scf,ugr,ygw,190w;2269:3ok;226f:a39;226h:8f6,gb6,oln,uer,uf0',
+  '06065':
+    '1yso:gdq,t30;1z0c:1oa0;1z55:s4g,v4y;1z57:4ng,s4g;1z5e:s42;1z5f:eoe,s4g,16kw,1on8;1z5o:2y4;1z5r:3o6,7m0,9ys;1z5t:5ki,10be,1b2s;1z5y:780;1z62:9ao,16mu;1z64:b04,1s3x;1z67:ena;1z68:eno,mgo;1z69:ene,eno,mgo,s4k,1joc;1z6l:v4y,1s3x;1z6m:1004,14cu;1z6q:eno,16mu;1z6s:16kw;1z6u:16mu;1z6w:16mu;1z72:19ws;1z76:b04,152g,1ojc,1s3x;1z78:1on8;1z7e:eno,16mu,1tqw;1z8g:7m0;1zan:9ys;1zdh:t30,1bu8;1zdj:cm6,hbt,qgu,1bu8,1ujo;1zdk:ul9,1bu8,1ujo;1zdl:1bu8;1zdm:1bu8,1ujo;1zdn:pwm,1bu8;1zdo:ul9,zzq,1bu8,1ujo;1zdp:t30,1bu8;1zdy:z8w;1ze1:1bu8;1zea:ugu,ujy,1oai,1txi;1zec:ugu,1sec;1zeg:cw,un7,1dfc;1zej:1rq;1zen:fyx,plq,1dfc;1zeo:fyx,plq,1dfc,1r1o;1zep:nvk,plq,qh8,1u9y;1zes:qh8,1cf8;1zet:rxn,16mu;1zev:120m;1zex:120m,1bu8;1zez:120m;1zf1:120m;1zf5:1288;1zf6:12n0,1txi;1zf7:k43,12n0;1zfb:uqk,14ls,1fs8;1zfe:8fk,ngq,ugu,ul9,zw8,zzq,17r0;1zff:z8w,17r0,1bu8;1zfq:1fs8;1zfr:1fs8;1zfs:ugu,1056,1txi;1zft:1056,14ls,17r0,1cf8;1zfu:1056;1zfv:8fk,1056,17r0;1zfy:1oa0;1zfz:1oa0;1zg0:1dfc,1oa0;1zg3:1txi;1zg4:k43,nvk,plq,1056,1u9y;1zng:t30,13s8;1znz:cm6,qgu;1zo0:cm6,gdq;1zo1:cm6,gtu;1zo2:cm6,co4;1zo3:cm6,1oai',
+  '06067':
+    '21rs:1yx,8se,142c;21ru:ahg;21rz:cwa;21s5:1pe,8se,ahg,j2q;21s8:gzo,iwi;21sa:hdo;21sc:8se,hz2,15qk;21se:j0e;21sg:low,pou;21sm:aou,pou;21sn:qlw;21sp:sgi,1sby;21t0:yjc;21t3:zo2,19v8;21t8:j2q,yjc,142c,1b0u;21ta:15qk;21ti:nex,19v8;21tj:j0e;21tl:hdo,1b0u,1dds;21tq:ahg;21ts:1sby;21tv:19wy;21u2:1sby;21u5:1u9k;21vi:19v8;21vx:gzo,joi;21vy:gzo,1dds;21xf:1dds;21xi:1dds;21xj:1dds;21xk:1dds;21xl:1dds;21xm:1dds;21xn:1dds;21xo:kxm,vqu,1dds;21xp:1yx,8se,142c,1dds;21xq:1dds;21xr:iwi,1720,1dds;21xs:vqu,1720,1dds;21xt:1yx,1dds;21xu:v6i,1cji,1dds;21xv:v6i,zo2,19v8,1cji;21xw:iwi,1dds,1rxg;21xx:gzo,1dds,1rxg;21xy:gzo,1rxg;21xz:1dds;21y0:jqu,1dds;21y1:1dds;21y2:1dds;21y3:1dds;21y6:1dds;21y9:1yx,8se,j2q,142c,1dds;21ya:j2q,142c;21yb:1pe,j2q,142c;21yw:1yx,1dds',
+  '06069': '21b0:264;21bj:qbs,1aua,1q0c;21c5:1gha;21cz:1q0c',
+  '06071':
+    '1yr9:19vf;1yrg:a6y;1yrh:a72;1yri:a6y;1ys2:19vf;1ys9:19vf;1ysb:19vf;1ysx:15l4;1ysy:11n8,15l4;1ysz:11n8;1yt0:15l4;1ytk:1dqm,1qrk;1ytm:1qrk;1z6a:54b,5j8;1z6k:sz6,1qhu;1z6o:122s;1z79:1qhu;1z7a:1qhu;1z7g:qjc,sz6,1v68;1z7h:qjc;1z7x:88;1z83:1to,1rq6;1z84:1to,y9w;1z85:2pk;1z86:jdm;1z87:33y,vsa;1z89:nnm;1z8a:4xy;1z8b:4xy,4yq;1z8c:5g8,j1k,1anm;1z8d:ufo;1z8g:1v5u;1z8h:ufo;1z8i:d8q;1z8k:bhm,woy,1e5k;1z8l:d8q;1z8v:5g8,j1k,1anm;1z8w:j1k,1anm;1z8x:j1k;1z92:1jj0;1z94:psq,14pk;1z95:psq;1z96:px0,1e5k;1z9a:woy;1z9c:ufo;1z9e:woy,1a9m,1e5k;1z9g:y9w;1z9i:yg4;1z9j:px0,106c,1a9m;1z9n:135a;1z9t:1e5k;1z9v:88,17ui,187q;1z9w:187q;1z9x:woy,1a9m,1v5u;1z9y:woy,106c,1a9m;1za0:1anm,1e5k;1za1:1anm;1za2:ufo;1za6:1cus;1za9:ufo;1zaa:4xy;1zaf:d8q,ufo;1zag:psq,12c4,17ui,1rq6;1zai:1rq6;1zaj:1kv8,1rq6;1zal:187q,1ute;1zam:1uww;1zan:14ob,1v5u;1zap:1e5k;1zas:px0,1e5k;1zat:1e5k;1zav:d8q,12ok,1anm,1e5k;1zaw:1e5k;1zay:px0,1anm,1e5k;1zaz:1e5k;1zb3:1e5k;1zo0:a6y;206y:1iko',
+  '06073':
+    '1ywt:x4,em4,oq4;1ywu:5py,ac0,v46,12vy;1ywx:5xq;1ywy:83w;1yx2:5py,ac0;1yx3:ac0,1exc;1yx5:ac0;1yx6:ac0;1yx7:ac0;1yx8:em4;1yxo:s06;1yxq:ske;1yxr:sn4;1yxx:90r,gr4,uv8,19y6,1kv4;1yxy:uv8;1yy1:v46,vqc,1kv4;1yy4:12fm;1yy6:12vy;1yyi:186k;1yyj:194e;1yyx:90r,v46,1kv4;1yyy:sn4,1kv4;1yzn:5sa,1556;1yzo:5v0;1yzr:hhy;1yzs:8my;1yzt:8my;1yzu:8my;1yzv:8my;1yzy:ea2,1exc,1jy2;1z03:x4,90r,d76,gr4,nov,oq4,sn4,19y6;1z04:5vs,90r,gr4,19y6;1z05:5vs,d76,gr4,nov,oq4,uom,1uco;1z08:8my,hhy,1gmc;1z09:hlg,195k,1exc;1z0a:5sa,hlg,pvg;1z0b:hlg,1exc,1r2g;1z0c:i3q,1556,19ps;1z0d:e7q,gws,hlg,ous,1gmc;1z0k:szy;1z0l:1exc;1z0o:hqw,uom,1uco;1z12:1556;1z13:856;1z14:1556;1z15:1556;1z16:856,85d,1556;1z17:16he;1z1c:195k;1z1d:19si,1exg;1z1f:hv2,19z4,1exc;1z1h:1gmc;1z1j:1exc,1i6o;1z1n:1exc,1jy2;1z1q:ous,ung,1gmc;1z1t:1s1g;1z1u:16he,1r2g;1z1v:1s1g;1z1w:5sa,1s1g;1z24:1exc;1z25:1exc;1z28:1gmc;1z2d:1exc;1z2e:1exc;1z2f:1exc;1z2g:1exc;1z2h:1exc;1z2i:1exc;1z2j:1exc;1z2k:1exc;1z2l:1exc;1z2m:1exc;1z2n:1exc;1z2p:1exc;1z2q:1exc;1z2r:uv8,1exc;1z2s:1exc;1z2t:1exc;1z2u:cmy,1exc;1z2v:1exc;1z2w:1exc;1z2x:1exc;1z2y:1exc;1z2z:1exc;1z30:1exc;1z32:1exc;1z33:1exc;1z34:1exc;1z35:1exc;1z36:1exc;1z37:1exc;1z3a:1exc;1z3b:cmy;1z3c:1exc;1z3f:1exc;1z3g:1exc;1z3l:1exc;1z3n:1exc;1z3u:s06,1exc;1z3v:cmy;1z41:1exc;1z4d:1exc;1z4m:1exc',
+  '06077':
+    '21gi:1lvc;21gj:1lvc;21gk:cuj,1lvc;21gl:2h5,tdd,1lvc;21gm:tdd,1lvc,1nvf;21gn:w2e,1lvc;21gp:1lvc;21gq:1lvc;21gr:1lvc;21gs:11y4,1lvc;21gv:i8e,lqu,1lvc,1siy;21gz:1lvc;21h0:4c,bck,f00,1uja;21ha:i8e;21hb:k30,veo,1lvc;21hg:w5i,17tq;21hh:whk;21hk:whk,wka,1rpe;21hm:wka,1od4;21hx:1rpe;21i2:1uja;21jc:1pwu;21js:hl2;21k2:veo;21k8:z3g;21k9:z3g;21l2:1b36;21lc:1pwu;21ld:1pwu;21lr:129a;21sg:bck,f00,1omg;21ty:1omg',
+  '06079':
+    '202h:gn1,y4y,1gl6;202i:y3a;202l:2ki,7l7,1gl6;202n:7l7;202q:7l7;2030:27o,7oc,xze,13pw,154e,1ung;2032:2d4,lrm;2034:2ki;2036:150o;2038:7ru;203a:9d0;203c:dao;203d:o81;203m:9d0,1236;203o:5cn,13pw,1ung;203p:o81,154e;203q:h7g,uly,1ob6,1tra;203t:18au;203v:1goa;203w:1gsy;203x:1hdq;2045:1ivy;2049:1ob6',
+  '06081':
+    '20j6:3xw;20j9:6eu;20je:6zu,q2u,10n2,1gnw;20ji:bdc,dtq;20jj:6fm,dtq;20jm:gxc;20jn:gxc,ogs,125i;20jo:uc6;20jp:wpc;20jt:105y,1400,1t88;20jv:2dw,1t88;20jw:u5y,191o;20jy:10n2;20k5:11mg;20k6:11mg,125i;20kc:16ae;20ks:17sk;20kt:1400,1adi,1up4;20ku:hff,uc6,1adi,1up4;20kv:1400,1adi;20kx:1adi;20ky:1e6c;20l2:1e7i;20lc:bdc,1e6c,1kj2;20mo:1kj2;20rj:g64,105y;20u9:1gnw;20ua:3id,py8,1gnw;20ub:1gnw;20uc:jju,1gnw',
+  '06083':
+    '1zrp:8ty,1mf6,1pd5;1zt7:1mf6;1zu5:1ham;1zu7:11os,1ham;1zu9:fvi,115f,1ham;1zua:1qqs;1zuc:11os,1ham,1mf6,1pd5;1zud:1ham;1zue:fvi,1ham;1zuf:fvi,nfu;1zul:fvi,nfu,sg4,1ham,1qqs;1zye:dof,13dg;2037:6ra;2039:92i;203e:o8m;203g:wt8,116i,1rc6;203h:1rbs;203k:xdg;203l:y2w;203y:mfi,1he4,1jme;203z:15rc,1he4;2042:1he4;2044:2um,y2w,1i5i;2047:2um,y2w,1i5i,1k00',
+  '06085':
+    '20jq:xe8,xem,16nm;20js:dl6,xe8,xem,y8q;20jw:16nm;20k8:xe8,12bq;20k9:12bq;20kb:12bq;20lh:1new;20li:1new;20lj:1new;20ll:1new;20rh:16nm;20rj:16nm;20rk:xem,16nm,1l0y;20rl:16nm,1l0y;20rm:16nm;21ay:1ggw;21b4:7zd,1ggw;21b9:1ggw;21ba:dl6,1ggw;21bg:mrk,1gni;21bq:y1c,11rw,1i88;21bs:7zd,y1c,1ggw;21bt:vuq,16nm;21bv:10uu,1ggw;21bx:120u,1ggw;21c6:120u,1gni;21ca:1ggw,1hb0;21cb:1ggw,1hb0;21cd:1hb0;21ce:1hb0;21cu:1ggw,1i88;21dy:1ggw;21dz:1ggw;21e0:1ggw;21e1:1ggw;21e4:1ggw;21e5:7zd,1ggw;21e6:1ggw;21e7:1ggw;21e8:1ggw;21e9:1ggw;21ea:1ggw;21eb:1ggw;21ec:7s8,1ggw;21ed:7zd,1ggw;21ee:1ggw,1hb0;21ef:14i,fw6,1ggw;21eg:6x4,7zd,kw8,1ggw,1hb0;21eh:1ggw;21ei:1ggw;21ej:1ggw;21ek:fw6,1ggw;21el:1ggw;21em:1ggw;21en:1ggw;21eo:1ggw;21eq:1ggw;21er:1ggw;21f0:1ggw',
+  '06087':
+    '21az:1u2,1u6,8io,coi,e09,1b0g,1iic,1k34;21b1:444,6ji;21b2:5wk;21b3:6ji;21b6:8io;21bd:dye;21be:444,idu,wsu,12f8,1v76;21bf:jqg,1sk4;21c1:12f8;21ck:5ri,5wk,6ji,16wk,178c,1hbs,1igs;21cm:8io,wci,18m9,1hbs,1qje;21co:1hbs;21cp:wci,1hbs;21cq:12f8,1igs;21cx:wci,1k34;21d0:19v,1u6,coi,e09,jqg,s91,v98,16h4,1b0g,1sk4',
+  '06089':
+    '222p:9kv,tlc,1a8g,1iya;222q:1a8g;222r:3su,syl,128m,16o0,1a8g;222v:1kq,opw,1a8g;222w:3su;222z:4zv;2231:71e,sw2;2234:93a;2235:94g;2237:1a8g,1iyh;223a:cty;223d:94g;223g:i5o,yho;223l:k3s;223s:p08;223z:rz0,15kq;2243:uhm;2248:yho;224e:10to;224h:11t2;224l:10to,1504;224n:15cy;224p:3su,10to,16o0;224s:18hu;2250:11t2,1cpq;2253:1iya;2254:1j80;225c:1ts2',
+  '06091':
+    '1x0f:1rj2;2206:ra;220w:f9u,nh0;2214:nh0;221k:180c;225y:y8c,1jdq;2264:7pw,1i9s;2265:1jdu;2266:1jfs',
+  '06093':
+    '223b:f40;223d:fma;223f:hq4;223k:je0,o0u;223m:mkk;223p:o0u;223q:o3y;223r:opq;223w:qrq;2249:yk0;224a:yks,12eg,1obk;224g:11ki,1v34;224j:fma,12gs;225a:8ux,gm2,unk,1sp6;225d:1v34;226e:1q9a',
+  '06095':
+    '20xa:42y;20xx:hvy,1mcu,1qxe;20xy:hvy,nzv;20xz:hvy;20yz:1b20;20zd:1mcu;20zh:1r0i;20zi:1r0i;20zj:1r0i;20zk:1r0i;21s4:eyy;21s9:h36;21tz:h36,hvy,1qxe;21u0:ro,oyc,1qxe',
+  '06097':
+    '218q:5la;218r:5lo,8s0,1dks,1is8;218w:cs0,1c9e,1k26;218z:cs0,17ks;219j:17ks;219k:5fg,17tc,17te,1r3m;219m:17ks,17tc;21a4:5la,1r3m;21m1:1i36;21m3:lm6,v6y,1i36,1uaq;21m4:v6y,1i36;21m5:1i36;21m7:1c9e,1i36;21m9:1i36;21mj:153m;21ml:9de,1oqj;21mp:ay6;21n0:j9c,oa6,1uaq;21n3:lm6;21n5:mp8;21n6:gw6,n64,tfw;21n8:nrw;21na:oa6;21nc:pi8,1uaq;21ne:sre,1ik8,1oqj;21ng:tfw;21nq:11r4;21nt:5la,sre,153m;21nz:oa6;21o0:5fg,nrw,153m,1ilu;21o4:620,gw6,hda,ihx,1k1y,1oa6;21oe:11r4;21ok:v6y,1uaq;21op:1ik8',
+  '06099':
+    '21jf:9nw,tna,11qs;21jl:dg4;21jo:ejs;21jr:hge;21jv:puo;21jy:9nw,qxk;21k0:tna;21k1:u7w;21km:11b6;21kn:77t,9nw,11b6,1cqo,1t9e;21kq:ev,11b6;21kr:11b6;21ks:efb,11b6,1djm;21kt:hge,11b6,1b4c;21ku:6b0,9nw,cxm,11b6,1700,1b5e,1t9e;21kw:dg4,13gk;21kx:g4r,txe,14nq,15nn,1r40;21kz:es3,ntu,17ao;21l3:1b4c;21l4:1djm;21lg:1qcs;21li:tna,1qcs;21lm:1sik;21ln:1t6o',
+  '06101':
+    '21st:1byw;21t7:g4k,13m0,1q5s;21tm:g4k,1b1m,1q5s;21to:1byw;221d:wcw;221h:107i;2226:1npe;222f:1v3w;222h:1v3w',
+  '06103':
+    '2239:cle,iyg,19zo,1ar4;223a:ug4;223h:iyg;223n:mog,va0,19dq;2247:y24;224b:z48;224d:10vm;224f:10vm;224q:178q;224r:17d0;224u:19dq;224w:42k,dsk,17d0,19dq,1a7o;2256:1o9m;2258:1rvm',
+  '06105':
+    '21pi:ysk;21pj:726,1q3n;21q8:ysk,1cwq;21qj:1doa,1q3n;223c:f7w,vum;223t:p4i,193s;223y:ruq;2240:t0c;2244:vum;2257:b46,1q3g;2259:f7w,t0c,1snm',
+  '06107':
+    '1zwx:wc;1zx3:7ku,1832;1zx4:83i,17zn;1zxb:szk;1zxe:fgg;1zxf:s2,frq,1og0;1zxh:hue,vpy,w54,1ox1;1zxj:i80;1zxn:nik;1zxv:sha;1zxx:1ooe;1zy4:vpy;1zy7:h94,w6o,1owk;1zyg:18dk,1og0;1zyh:g7o,18wf,18xs,1uqa,1uqh;1zyi:18wf;1zyk:rwo,yjm,16tu,192u,1938,1mbs,1mbw;1zyl:1ari,1c80;1zyp:83i,9i2,17zn,18uu,1ira,1kvi;1zyr:18f4,1m34;1zyu:1oeo;1zyv:1ooe;1zyw:1ori;1zyy:gd6,znz,1q84,1slo,1uqa;1zz1:1s0a;1zza:vpy,1ul8;1zzf:nik,17aw,1s0a,1t2x;1zzg:i80,rvr,sha,w7g,1iue,1s0a,1uxa;205z:tdo;2083:oxw;208f:dnw,1uxa;208i:e8i,ewm,h5n,wue,11k4,1me0;208v:wue,1py0;208x:1u96;209b:dnw,g5q,15yc;209u:1me0;209y:1uxa;20a1:1py0',
+  '06109':
+    '21jd:a66,o7g;21jh:a66;21ji:bi0;21jt:o7g,1864;21jz:a66,smq;21k7:b5i,wvy,1jfe;21ki:119m,1jfe;21l6:9ho,bi0,gck,smq,11j5,17vq,1k2q,1k5g,1qf4,1qh2;21l8:1k5g;21lb:1m4a;21lf:1k5g,1qbf;21lj:119m,1k5g,1qh2',
+  '06111':
+    '1ygb:3t6;1ygo:8zs,1omu;1yhs:1omu;1yht:unr,1omu;1yhu:1omu;1yi9:14zg;1zrd:151a,1e6q;1zrf:1e6q;1zrg:1e6q,1i9e;1zrm:7r2;1zro:7r2,1i42;1zrr:il8,189o;1zrx:11wy,1omu;1zry:151a;1zrz:101a,112m,151a,159g;1zs6:1664;1zs9:1664;1zsb:9rx,1664,18zc;1zsc:h9e,1664;1zsg:189o;1zsh:1664,18zc;1zsj:18zc;1zt0:1i1m;1zt3:1i4c,1jkg;1zt5:1jkg;1zt6:1k1k',
+  '06113':
+    '21rp:1tg0;21rq:6ka,oc4,1o2s;21rr:hmm;21rw:amw;21s0:dys,1qqe;21s2:dys,h20;21sb:hmm,yrs;21sl:oc4;21st:txs;21t1:yrs;21tr:1cue;21u3:1tg0;21u6:1udu;21u7:txs,11ud,1um0,1uz8;21u9:1uz8;21wg:1um0;220x:flw',
+  '06115':
+    '21u4:1tlg;21zx:w2s,wq4,zmi,15g2;21zz:3j4;220e:wq4;220f:9qc;220i:88k;220l:9qc;220v:ezc;221l:w2s,15g2,18md;221m:ezc;2221:1jru',
+  '08001':
+    '1pqa:4rg;1pqb:2nz,4rg,1sor;1pqi:334;1pqj:334;1pqr:334;1pqs:1sor;1pqu:cq7,fn7;1pqv:1nmy,1sor;1pqw:fn7;1pr2:2nz,1sor;1pr3:1hm0,1sor;1prh:334;1pt2:334,4p6;1pu0:1ldz;1pu1:334,1rys;1pw4:4rg;1pw8:168u;1pwc:334;1pwd:4rg,168u,1hv6,1nmy,1p18;1pwl:168u,1nmy,1s4w;1pwp:15x6,1nmy;1pwq:15x6,1sor;1pwv:334;1pwx:15x6,1nmy;1pxg:k9q,15x6,1hm0,1hv6,1nmy,1sor;1q6x:6oz,z4q,1nzx;1q6y:1nmy,1nzx;1q6z:cq7;1q80:6oz,cq7,fn7',
+  '08003': '1qkt:ua,vt;1qls:suc',
+  '08005':
+    '1pqi:334;1pqj:334;1pqk:334;1pql:334;1pqm:334;1pqn:334,9vz;1pqo:334,9vz,lop;1pqp:334;1pqq:h8,334;1pt2:4p6,6ky,1rys;1pt3:8h5,195a;1pt5:f5a;1pta:j4h,yx3,1hql;1ptb:9vz,ahi,aol,phn;1ptc:9vz,ggi,phn,u0u;1ptd:aol,j4h;1ptk:yx3;1ptl:9vz,aol,phn,yx3;1ptm:9vz,yx3;1ptn:686,cfi,cn5,yx3;1pts:cfi,cn5,yx3;1pu0:cpd,1ldz;1pu1:334,1rys;1pwc:334;1pwe:spw;1pwg:lke;1pwm:334;1pwn:lke;1pws:1hql;1px2:nes;1px3:334,lke',
+  '08007': '1qld:28p;1qlt:28p;1qm3:17vg',
+  '08009': '1qit:8zh;1qjs:1bb7;1qk1:1kky;1qkc:1p5y;1qkf:1qiu;1qki:1rmk',
+  '08011': '1qj8:qrh;1qji:xos;1qjl:10g3',
+  '08013':
+    '1pqs:zrn;1pqx:i8e;1pqy:j92,wa3,yhj,zrn;1pqz:zrn,1md4;1pyl:622,pum,1q0i;1pym:1cc,622,ec9,nvl,y5q,14aa,1hbq,1lus,1mbl,1mw5;1pyn:622,i8e,zrn,18bp;1pyo:622,19pk;1pyp:622,i8e;1pyu:622;1q1f:bt2;1q2v:nf2,nvl,u8r;1q36:5uk,i6v,1513,1fq8;1q3l:3kc,ro4,1ru7;1q45:zgy;1q47:pum,zgy,10bi,15hw;1q48:zgy;1q4e:13g;1q4k:j92;1q58:13g,10bi;1q5c:15hw',
+  '08015': '1qnl:126q,1arc,1fww,1j9l;1qnv:7sp,upk;1qob:mlr;1qok:14wi;1qoq:1arc',
+  '08017': '1qci:276;1qcq:axr;1qd5:vn6',
+  '08019':
+    '1q2c:gi6;1q2e:izw;1q2f:6wm,hnm,kyv,19xc,1pk9,1pko;1q2k:mxz;1q2s:5r3,gi6,tlu,1ft2;1q3g:1iag',
+  '08021': '1qlc:1tf,cwb;1qlg:98n;1qll:cwb;1qlw:wg7;1qlx:1130;1qm4:1eq4;1qm7:1gc6',
+  '08023': '1qlf:5jq;1qlp:l8v;1qm7:1g30;1qm8:1gjt',
+  '08025': '1qix:egu;1qjq:16zd;1qjr:17bl;1qk4:1lq7',
+  '08027': '1qp0:1i7e,1se2',
+  '08029': '1qte:1770;1qth:9qz;1qtj:dtx;1qtk:fbe;1qtm:1770;1qtn:syx,y5l;1qtw:187o',
+  '08033': '1qr0:gep;1qr8:1dga',
+  '08035':
+    '1pqo:334;1pt4:9kv;1pt8:9k3,9k9,9kv;1pt9:9kv;1ptc:12l8;1ptg:9kv,lsq;1pti:xlq,197k;1ptk:yx3;1pto:8w,s3e,zgj;1ptp:s3e,zt6,1f2t,1l1z;1ptq:s3e;1ptt:s3e,yx3;1ptu:s3e;1ptv:zt6;1pty:on3,zgj,12l8,12lm,18gu,1i3k,1l1h,1l5s,1nlf;1ptz:1h57,1sfg;1pu2:334,18gu',
+  '08037':
+    '1q1z:10j5;1q33:10j5;1qz8:366,hz8,13ag;1qz9:3t3,icz;1qzb:icz;1qzj:h4o;1qzk:hz8;1qzp:gbn,pzz;1qzx:13ag;1r01:13ag,1ctd;1r07:1u68;1r09:1prc',
+  '08039': '1pt6:i5c;1pt7:ibg,1asv;1pth:vh2;1qda:11z3;1qdf:1ii3',
+  '08041':
+    '1pt6:5dm;1ptw:13yw,1801,1ug5;1ptx:1801;1qco:8os,ip7;1qcp:9id;1qcx:li1,1h4f;1qcz:9id,p6y;1qd9:11dp;1qdb:ccg,199v;1qdc:1cck;1qdk:o6;1qe7:9id;1qfa:l4a;1qfb:ccg;1qfc:ccg;1qfd:ccg;1qfe:ccg,1lfi;1qff:ccg;1qfg:5dm,ccg;1qfh:ccg;1qfi:ccg;1qfj:1h4f,1lfi;1qfl:l4a,li1;1qfm:ccg;1qfn:b97,ccg;1qfo:ccg;1qfp:ccg;1qfq:ccg;1qfr:ccg;1qfs:ccg;1qft:5dm,ccg,nh0;1qfu:b97,ccg;1qfv:ccg;1qfw:ccg;1qfx:ccg,li1,1h4f;1qfy:1e1y;1qfz:ccg;1qg1:b97,ccg;1qga:ccg;1qgn:ccg',
+  '08043':
+    '1qnw:717,942,yu1,18c9;1qo5:btu;1qo6:bww;1qo7:bww,dhp,t1z;1qoa:btu,kv4,1e4q,1tpf;1qoh:t1z;1qoo:1928;1qos:1e4q',
+  '08045':
+    '1qyp:9me,9zl,nr0,1577,15kj;1qzb:9al,9m4,14r8;1qzn:3y8,18ag;1qzz:1577;1r02:1dkv;1r04:1i5v',
+  '08047': '1q1f:bt2;1q1y:5f5,1eol;1q23:5f5,9ym;1q3e:1eol',
+  '08049': '1q2i:lu9;1q2m:odx;1q2n:ogz;1q2r:t0g;1q2z:w2g;1q38:18my;1q3i:odx,1mse;1q3m:lu9,1u4p',
+  '08051': '1qo8:e4m;1qo9:14ka;1qoe:pyg;1qop:1a5y;1qu2:1jfp;1qzb:11gr',
+  '08053': '1qm3:19hs;1qoj:9lu,wnu',
+  '08055': '1qj4:mk8;1qjj:y10;1qkh:1rji',
+  '08057': '1q3k:1rde',
+  '08059':
+    '1pqa:2nz,jpq,1t5k;1pqb:2nz,1sor;1pqc:2nz,jpq;1pqd:2nz,1sor;1pqf:2nz;1pqs:1sor;1pqt:1sor;1pr3:1sor;1pr5:2nz,1t5k;1ptn:686,cfi,v5l,x6g;1ptr:ery,v5l,yx3;1pts:cfi,v5l;1pw4:wsf,14e6,1t5k;1pw6:hun,x6g,1t5k;1pw7:1zj,x6g,1t5k;1pwi:x6g;1pwj:x6g;1pwk:x6g;1pwo:x6g;1pwr:ery,x6g;1q1d:1zj,hf3,mux,nsj,x6g,1sui,1t5k;1q1f:2nz,bt2,jpq,nsj;1q29:2vm;1q2f:6wm,jla,vop;1q2t:tow;1q2u:ty2;1q2x:vop;1q35:ery,ty2,x6g,146j',
+  '08061': '1qj0:h35;1qj9:qt0;1qjz:6ea,1hs4,1ofz',
+  '08063': '1qcl:51e;1qcn:86g;1qcv:knh;1qde:1h9s;1qdg:1lh1;1qe5:1r16',
+  '08065': '1q31:y74,y8n,1p1d;1qoz:1p1d',
+  '08067': '1qle:429;1qlt:tqf,1jsw;1qqd:h03;1qqf:h03;1qr2:h03,11rg',
+  '08069':
+    '1q4h:4tr;1q4l:jdn;1q4p:l5t;1q4s:l5t,xck;1q4t:l5t;1q4u:l5t;1q4w:l5t,zup,1nt2,1tyl;1q52:ur3;1q53:xck;1q55:4tr,ur3,zup;1q56:ur3,zup;1q5d:1cuw;1q5f:1nt2;1q5h:1s7y;1q5i:1tyl',
+  '08071':
+    '1qik:l4,109z;1qir:6ft;1qja:si4;1qjd:vay;1qka:bzy,iqq,si4,uaa,1h89,1kvn,1onm,1psv;1qkj:1lb7,1stc',
+  '08073': '1qck:2hv;1qcy:mwg;1qd1:t83;1qd8:ypg',
+  '08075': '1qaa:2yo;1qae:eds;1qag:kqj;1qao:try;1qat:12m0;1qax:17qv;1qaz:18xn;1qb3:1l1r',
+  '08077':
+    '1qvx:ofg;1qvz:ofg,178j;1qw0:bp9,m80,ofg;1qw1:ofg;1qw2:ofg;1qw3:ofg,1cwf;1qwg:bp9,m80;1qwh:m6h;1qwk:zau;1qwm:17yi;1qzc:c1h;1qzi:exn',
+  '08079': '1qlm:be5',
+  '08081': '1qyy:ftb;1qzd:dpc,1225;1qzs:1225',
+  '08083': '1qqx:den;1qqz:g0y;1qr3:yer;1qr4:114j;1qra:1oeg',
+  '08085': '1qt5:13xd;1qt7:13xd;1qtq:14zk;1qts:16dz;1qtt:16us;1qtz:1d5l',
+  '08087':
+    '1q89:175h;1q8d:u7s,1s6f;1q8e:1teq;1q9p:5q4,lgi,z9b,143r,1foz,1og9;1q9t:z9b;1qab:7df;1qal:s8y;1qb2:1je6',
+  '08089': '1qiu:adw;1qj3:ll3;1qje:adw,whq,wj9,161r;1qjm:11f8;1qjv:1eau;1qk5:whq,1mma',
+  '08091': '1qt7:c7l;1qtv:17j8;1qu0:z8w,1avx,1djc',
+  '08093': '1q1w:16i;1q2g:jre,qpy;1q2p:qpy;1qd0:psc',
+  '08095': '1qa9:1h7;1qaj:qz4,1865;1qam:sra;1qay:1865',
+  '08097': '1qyz:2sk,1jd7,1uig;1qz3:1jd7;1qz9:3t3;1qzb:1d42;1qzu:15mh;1r06:1jd7;1r08:1uig',
+  '08099': '1qj5:oce;1qj7:qmw;1qjb:qmw,spr;1qjg:x9i;1qkk:1tmd',
+  '08101':
+    '1qi1:1bu8;1qi3:1bu8;1qi4:can,1bu8;1qi5:1bu8;1qi6:5l9,1bu8,1g1h,1qqh;1qi7:1c0c;1qi8:1bu8;1qij:can;1qim:37p;1qin:53e;1qip:60j;1qjx:can,1fm7',
+  '08103': '1qzt:12hf;1r00:1cio',
+  '08105': '1qlh:9x3;1qlo:f9v;1qm0:13ub;1qma:19k,n11,1juz',
+  '08107': '1q37:16k3;1q39:19cx;1q3n:1uq3;1q3r:1kyp;1qzr:r26',
+  '08109': '1qlh:9x3;1qln:e7o;1qlz:13jm;1qm5:1fp9;1qmb:5ub',
+  '08111': '1qu1:1igk',
+  '08113': '1qtr:16cg;1qtu:173y;1qty:1a7h,1gz3;1qu3:14jq,1n97',
+  '08115': '1qap:uu5;1qaw:17kr;1qb1:1h6q',
+  '08117': '1q20:5pu,6hc;1q2b:frs,vae,13vu,1if1;1q2j:d8e,m4y;1q42:rbc,1if1',
+  '08119': '1qct:eaq,1qe9;1qcu:fwd,12vg;1qcw:kwn;1qcz:p6y;1qe4:nu2,1qe9;1qe7:1ufe',
+  '08121': '1qa8:pp;1qav:17hp;1qcs:d70',
+  '08123':
+    '1q48:kiw,lvs,zgy,129s;1q4h:4tr,ur3,129s;1q4i:eq0;1q4k:j92,lvs,15x6;1q4o:kiw;1q4s:1hcu,1nt2;1q4y:lvs;1q52:4tr,ur3,12y8;1q5a:129s;1q5b:ji8,ot7,12y8;1q5e:1hcu;1q5i:1hcu,1tyl;1q6z:6oz,eq0,z4q,15x6;1q76:31q,1hcu;1q77:6ng;1q7b:hn0,1hcu;1q7g:ji8;1q7h:2br,6oz,kiw,ldg,lvs;1q7j:n43;1q7r:mip,ot7,v9f,1tyl;1q7u:ji8,ot7,12y8;1q82:t6k,v09,z4q;1q83:t6k,v09;1q84:v9f;1q85:ji8,xn9;1q88:16h1;1q8a:19j1;1q8b:ji8,n43,129s,12y8,1af4;1qah:ppa;1qau:1cn9',
+  '08125': '1qaf:hrl;1qan:tnd;1qb7:1qb7;1qba:weo,1uli;1qbb:1uxq;1qd2:uo1;1qd4:vk4',
+  '09001':
+    '4zo:ix4,1kjk;4zq:55k,fmi,sxe,14tq,1fgs;502:1fgs;504:1gjo;53g:668;53h:668;53i:668;53j:668;53k:668;53m:668;53n:668,eer,xmk,1lyk,1nmm;53o:1akt;53q:18ns,1lbz;53r:xy8,1lbz;58g:w6q,1f0h,1gnk;58x:3p2;590:6vi,8vg,8zc,938,e7y;593:dio;596:3p2,e7y;597:e7y;598:1ww,3tx,4qz,8rk,8ti,uo3,ux9,vko,1f0h,1lx5;59g:em0,15b8,15d6,1mra;59k:klm,1112,12d4;59l:1akt,1ezq;59q:884,dio,pzu,umn;59r:obk,pzu,19oq,1ea0,1kbs;5a0:130w,177a;5aa:177a;5ab:177a;5ad:177a;5ae:177a;5af:177a,1fiq;5au:17wk,1dsi;5b1:5h8,w35,w7c,ygk,1d92,1db0,1eol,1s2t;5b2:17wk,1dsi;5b4:cet,cr1,pu0,177a,17xj,1bhv,1fiq,1kgn,1shu;5b7:nkc,1sbk;5be:1itc;5bk:nkc,1d38,1my8;5bl:992,nkc,1iy7,1ung;5bp:1kbs;5bq:17wk,1kbs;5br:1kbs;5bt:1kbs;5bu:1kbs;5bv:1kbs',
+  '09003':
+    '4mq:4o2;4my:6hw;4n4:6rm;4n7:9jm,cfs;4nl:o4m;4nn:1f9z;4np:uza;4ns:yhe;4nu:yhe;4o3:12v6;4o4:12v6;4o5:12v6;4oc:166c;4oe:6hw;4om:1h8y,1qbm,1st2;4ou:1llr;4ox:1ly4;4oy:t56,1gte,1j50,1mlg;4p5:1h8y,1qbm;4p8:1st2;4pb:sjs;4pc:1v8k;4pj:sjs;4pl:sjs,1rs4;4pm:sjs;4pn:1rs4;4po:hik;4pp:1tka;4pq:sjs,1rs4;4pr:14aa;4ps:sjs;4pu:sjs;4px:1rs4;4py:hik;4pz:1rs4;4q0:sjs;4z3:1m0w;4zz:1ahw',
+  '09005':
+    '4n6:8dy;4nj:l4u;4nr:w9y;4o9:13oc;4oa:157c;4od:13oc;4of:1apo,1e28;4oh:1e28;4ok:w9y;4ol:1gdu;4pe:1vee;57i:22q;57j:3td;57k:6a4;57l:d8y;57m:d8y,dcu;57n:nie;57r:xes,1n10;588:8vg,b9z,14k0;589:14pu;58b:17qq;58i:1m20;58j:1mdo;58m:1n10;58n:16zx,1n10;58q:14pu;58r:17qq,1q1w;58s:d8y,1ram;58u:1vvw',
+  '09007':
+    '4y1:kci;4y4:b36;4y5:bwc;4y9:etc;4ye:g04;4yf:11w6;4yg:has,vya;4yi:kci;4yu:tcy;4yx:tcy;4zd:10hm;4zf:10hm;4zp:11w6;4zv:lgi,18a6,1fqi;500:1bqm;50i:1r2u',
+  '09009':
+    '4xt:vy,f14;4xx:5o1;4y2:ayg;4ya:vy,f14;4yt:r0s;4yz:yfq;4z6:zua;4z7:zua;4zg:10nv,1vxu;4zh:10nv;4zs:160i;4zt:hqc,16e4;4zx:18hy;508:t9m;50c:1ov4;50u:144g;50v:144g;50w:hqc,144g;50x:hqc,144g;50y:144g;50z:144g;510:1rw0;512:1cup;513:144g;566:1pq8;568:1pq8;569:1pq8;56a:1pq8;56c:1pq8;56e:1pq8;582:12hk,1pq8',
+  '09011':
+    '4vk:14c8;4vu:1yu;4vz:nam;4w2:zhn;4w3:zhn;4w4:d34,qdg,ql8,xse,153g,1bmq;4wf:utg;4wh:195k;4wj:12fm,153g,184c;4wl:14zk;4wo:17d4;4wy:195k;4x6:12fm,1kv8;4x7:19ms;4x8:17d4;4xa:195k;4xd:1pw2;4xh:17d4;4y7:c80',
+  '09013':
+    '4nh:e24;4oi:1eby;4on:1hcu;4os:e24,1jsc;4p0:e24;4ta:drf,1i06;4tm:ytc;4u4:ytc,1l30;4u5:1l30',
+  '09015':
+    '4sy:1iz6,1u7m;4t6:71c,gbs,1q7q;4tb:eho,1q7q;4td:eni;4tr:zog,168a,1cti;4ts:1u7m;4tw:1cc0;4ty:1cti;4u2:1iz6;4ud:zog;4ue:vti;4ug:1u7m;4uh:vt6,1cql,1j6y,1vhb;4ui:vt6;4wi:11y4;4x2:1ad6,1q7q;4xf:1q7q',
+  '10001':
+    'fct:8aw,bb8,gcw,gi3,quy,tva,w6c,x2u,1b9t,1qf3;fcu:gcw;fcw:8aw,bb8,gcw,1bmg,1qda;fdq:8aw,1b9t,1qrq;fds:bb8;fdu:bww,u64;fdz:kjg,1bfs,1qda,1qf3;fe2:5le,ly0,1bfs;fe6:jxs;fe8:jxs,pk0;fe9:pnm;fea:sd4;feb:u64;fei:ya6,1b9t,1qf3;fej:10l8;fex:bww,w6c,1fxq;fez:1lcq;ff0:1qda',
+  '10003':
+    'f79:36q,mna,1d88;f7a:36q,mna;f7b:bta;f7e:f82;f7f:rnu,14i2,17l6;f7h:10ae,15pe,1d88;f7j:133i,14i2,17l6,17lg;f7l:7lm,133i;f7o:133i;f7p:133i;f7s:36q,1374,1d88,1o28;f82:15pe;f83:197s;f85:1d88;f86:10ae,1jy6;f88:rnu;fa1:1nv0;fa2:hxk,1nv0;fa4:ixo,13hy;fa5:ixo,1nv0;fa6:1nv0;fa7:o92,rnu,1nv0;fa8:rnu,17l6,17lg;fa9:3l6,bta,hxk;faa:12w,16i,1a4;fex:1fxq',
+  '10005':
+    'fdm:4e2,1g8k;fdn:4ho;fdp:6p4;fdv:eme;fdw:fq4;fdx:ij8;fe0:kqo;fe1:lue,116w,15ls;fe3:mg2;fe6:oco;fec:vvi;fee:w9y;feg:ws0,10l8;fej:10l8,1fqi;fem:xd9,10zo;fen:116w;feo:w9y,11ai;feq:116w,15ls;fer:g4k,q5o,1aiq;fet:56y,6p4,1dmo;fev:1e14',
+  '12001':
+    'p5l:jfb;p5n:jfb;p5p:jfb;p5q:jfb;p5r:jfb;p5s:jfb;p5t:jfb,ss4;p5u:jfb;p5w:jfb;p5z:af,njx,ss4;p60:af;p62:1db,116w;p66:ss4;p6o:ml7;p6p:jfb;p6r:af,njx,116w;p71:af,jfb,ss4;p76:ss4;p7f:yw9;p7h:116w;p86:1lt9',
+  '12003': 'oq0:k4b;oqn:wda',
+  '12005':
+    'p01:8lq,167g,1goj;p03:1k8b;p04:7i5,w9t,167g,16hv,1goj;p05:8lq,w9t,167g,19hu,1goj;p07:1685,1kkg;p08:w2i,1685,1kkg;p09:w9t;p0a:y6k;p0d:sxo,1685;p18:w9t;p1k:y6k',
+  '12007': 'oq4:m1r;oqi:ums;orf:1gvh;p66:6qd',
+  '12009':
+    'p9u:zbj,1dv5;paf:1dv5;pak:1jh8;pb0:zbj,1jh8;pdx:xxj,1n10;pdz:pr3,xxj;pe0:rmg,xxj,y0b,1n10;pe1:xxj,15o0;pe3:15o0;pe4:15o0;pe5:l14,15o0;peg:7wq;pei:a5a,a7d;pel:16q7;pem:a5a,a7d,1bgc,1ek5,1moq;pen:19ak,1ek5;per:7wq,a5z;peu:xxj;pev:xxj,15zt;pex:pt6,xxj,1dow,1g99;pf0:xxj,15zt,1lds,1ldu;pf9:l14;pfa:l14,ww1;pfb:xy8;pfc:y5v;pfd:y5v,1257,1jyh;pff:1bgc,1lds,1ldu;pfj:1ek5;pg0:yxn,15o0',
+  '12011':
+    'pgs:clr,oow;pgx:lyc,oow,170m;ph7:oow;ph8:oow;ph9:oow,170m,1n5e;pha:oow;phb:oow,zh3,170m,171b,1n5e;phc:awd,cpn,oow,171b;phd:zh3,171b;phe:awd,171b;phf:zh3,171b;phg:171b;phh:zh3,171b;pic:18si;pie:nsy,ugj,18si;pif:a8r,x9x;pig:cwl,v7m,18si;pih:b40;pii:a8r;pij:b40,16j9;pik:a8r,x9x,124x;pil:18si;pin:b40;pip:a8r,cwl,nt6;pis:b40,16j9;pp1:iio;pp4:iio;pp5:iio,uo6,1o6o;pp6:iio,130v,1o6o;pp8:iio,ugj,130v,1dxx;pp9:iio,uhx,124x,130v,1ij7;ppb:5xj,iio,j2e,uhx,uim,130v,1bov,1m1l,1o6o;ppc:clr,cpn,iio,oow,18b5;ppd:uhx,uim,18b5,1hs4;ppe:clr,cpn,oow;ppf:clr,iio;ppg:iio,oow;pph:6oa,cpn,18b5;ppj:uhx,uim,124x,1ij7;ppl:1ij7;ppm:18b5,1hs4;ppn:18b5,1hs4;ppo:cpn,18b5;ppp:cpn,18b5,1hs4;ppq:cpn,1hs4,1n3a;ppr:1n3a;pps:awd,cpn;ppu:awd,cpn,1gkn;ppv:cpn,171b,1gkn,1n3a;ppw:171b,1gkn,1n3a;ppy:iio,130v,1o6o;pqf:uim,1hs4,1ij7;psx:cwl;psy:cwl',
+  '12013': 'p0l:rs;p0o:5cd',
+  '12015':
+    'q6y:1bsh;q6z:1bsh;q70:190u;q72:8zm,9zq,19og,1fln;q74:8yx,190u;q76:190u;q77:19og;q7w:8yx,190u;q7y:9zq;q7z:m80;qen:g2h,wzi;qeo:g2h,lfj,1bsh',
+  '12017':
+    'qkc:c67;qkd:c67,p00,uq9;qkh:9lu,180y;qki:9lu,mpd,180y;qkk:hkn;qkq:9ks,mpd,uq9,180y;qkt:9lu,180y;qku:ozb,p00,uq9,1h7a;qkw:ozb,p00,uq9;qky:q72,q7i;ql0:q72,q7a,q7i;ql1:9ks,mpd,q72,q7a;ql9:557,9ks,p00,uq9,180y,1h7a;qld:4q5,557,9lu,180y;qlz:ozb',
+  '12019':
+    'ooz:hhg;oq3:1or,l54,1743;oqp:ty5,132e;oqs:1or,ty5,yzq,132e;oqx:3vl,ty5,132e,147x;or3:1743;p74:s57',
+  '12021':
+    'qba:10qx;qbb:10qx;qbc:4ha,10qx;qbd:10qx;qbg:10sb,16xu,16yo,1816;qbh:16yo;qbk:10qx;qbl:uur,uw5,10rm;qbm:x8y,1la3,1o8f;qbo:kak;qbr:qdl,1lj6;qbs:mo5,148y;qca:9di;qcb:gj5,18d0;qcc:knr,x8r;qce:22d,pnm;qch:x8r',
+  '12023': 'opk:t5b;opl:t5b,1m3o;opy:iwk;oqf:hcb,t5b,1m3o',
+  '12027': 'qfu:1cm,1fyz',
+  '12029': 'p6c:c0n;p6w:p6y',
+  '12031':
+    'or5:r08;oui:r08;ouj:r08;ouk:r08;oul:r08;oum:r08;oun:r08;ouo:r08;oup:r08;ouq:r08;our:r08;ous:r08;ouw:r08;oux:r08;ouy:r08;ouz:r08;ov0:r08;ov1:r08;ov2:r08;ov3:r08;ov4:r08;ov5:r08;ov6:r08;ov7:r08;ov8:r08;ovd:1uo,r08;ove:2ia,r08;ovo:r08;ovq:r08;ovu:r08,r1m;ovy:r08;ow0:r08;ow1:r08;ow2:r08;ow3:r08;owa:1144;owl:r08',
+  '12033':
+    'p2t:6ek,krx,175h;p2u:175h;p2v:6ek,krx,175h;p2w:6ek,h6r,175h;p2x:47q,6ek,krx,175h,1n5v;p2y:10ou,1m0w,1n5v;p2z:10ou,177o,1m0w,1n5v;p30:177o;p33:10ou;p34:10ou;p36:g59,h6r,klo,175h;p3i:47q;p3p:g59,klo;p3q:g59,klo;p3r:8rm;p4x:zo1',
+  '12035': 'or4:xde;ory:7da,15tk;oso:4pg,hee,15tk;osp:15tk;otg:15tk',
+  '12037': 'oxs:195;oxu:89x;oy0:eyw,1cca',
+  '12039': 'oxw:93s,lc2;oy2:l9a;oy4:lc2;oy5:mhq,z1t;oyf:z1t;oyn:l9a,lc2,19rx;oyo:19rx',
+  '12041': 'p63:3u7;p6r:1gsz;p85:guy,1jtq',
+  '12043': 'ptr:zx2;q6n:192s;qzi:76r',
+  '12045': 'p1k:199v;p1t:1nho',
+  '12047': 'oqc:ran;oqd:ret;ork:1nq0',
+  '12049': 'q3u:5zz,iei,if7;q4p:v9p,13qk;q4x:uxw,13qk,1m5r;q5e:jpq,uxw,1p5e',
+  '12051': 'psw:a14,mbh,zw8,1888;ptr:1888;q6n:ib6,sq1,1888,192s',
+  '12053':
+    'pv7:1ajp;px9:1ajp;qp5:6sg,qg3,tj7,11zp,1fwi,1gqm,1grb,1og4;qp6:nrk,1grb;qp8:6sg,jnn,xhk,1fwi,1gqm;qpa:1gqm,1jgb,1mcp;qpb:1g3,3a2,mpp,12i9,17uw,1gqm,1md5;qpc:1gqm;qpd:1gqm;qph:6re,nj2,12i9,1gqm,1og4;qpi:12i9;qqt:11o9',
+  '12055': 'q3l:24e;q4c:tsx;q4u:24e,1e23;q4z:1e23',
+  '12057':
+    'pun:2lr;puu:6ae;puv:5az,6ae,1b12;pvb:6ae,dy3,1jcd,1kv8;pvi:jzg,1b12;pvv:h9v;pvw:96w,tla,w8f,120c;pvx:w8f,1kgb;pvy:x2a;pw4:9l5,s4u;pw6:96w,s4u,w8f,120c;pw7:w8f,1kgb;pwb:18em;pwd:18em;pwe:18em;pwf:18em;pwh:h9v,1b12;pwi:1aj,1c1v;pwk:1aj,1c1v;pwl:1aj,1hfm;pwq:6ae,jzg,15yr,19ka,1b12;pwr:2lr,1b12;pww:6ae,x2a,1e3h,1jcd;px4:1jcd;px6:6ae,1kv8;px8:5az,6ae,1kv8;pxa:2lr,1c1v,1hfm,1o7d;pxe:1is8;pxf:1is8;pxg:1is8;pxh:1is8;pxi:1is8;pxj:1is8;pxl:1is8;pxm:eto,x2a,1is8;pxn:1is8;pxo:8cp,tla,1is8,1kgb;pxp:tla,1is8,1kgb;pxq:fik,1is8;pxr:1jo1;pxs:1is8;pxt:eto,1is8,1j3c;pxu:8cp,tla,120c,1is8;pxv:6ae,eto,15yr,19ka,1is8;pxw:1is8;pxx:1is8;py0:8cp,120c;py1:9l5,120c,1jo1;py2:s4u,1mou;py5:1is8;pya:1jo1;pyb:1jo1;pyd:eto,1is8,1j3c;pyn:16us,1is8,1kgb',
+  '12059': 'p0p:5qy,gea,11qc;p1j:18vz,1ne7;p1s:1ne7',
+  '12061':
+    'pf8:h1w;pfi:1bqr,1e0p,1lkx;pfk:k05,1l7q,1l94;pfm:hsa,1l94;pfn:pxc,149b,1fug,1l7q,1ll7,1o9q;pfq:h1w,1l7q,1l94,1nd5;pfr:k05,1l9t,1lkx,1ocx;pfs:hsa,1l94;pfu:1lkx',
+  '12063':
+    'p0k:hd;p0n:2vh;p0q:7n0;p0v:bgi,r5s;p14:7n0,ku0;p16:kyv;p17:lao;p19:wwq;p1a:bgi,xbb;p1c:xbb;p1o:1fhh',
+  '12065': 'oy8:u64;oy9:vli;oyg:1zj,vli,zvo,1ln0,1m75;oyx:1ln0',
+  '12067': 'op9:cqc;oqq:cqc,xmf',
+  '12069':
+    'orq:1r7;otb:su7;otf:j9r;oub:su7;p8e:t6,189w,1kch;p8w:tks;p92:gh2;p9b:gh2;p9c:gh2,17vl;p9x:gh2,10ay;pa7:tg2,15ju;pag:10d1,1fof;pai:1iyh;pao:gh2,1kch;qs1:1qi;qs7:9z1,lg8,zf0;qsa:iyt;qsb:9z1,h5d,lg8,zf0;qsp:h5d;qsr:j9r,su7;qsw:lg8,urn,xi9;qsx:lg8,paf,1ovo;qt8:j9r,urn;qtd:xi9;qtg:zwd;qtm:urn,13gu,1ovo;qub:9z1;quc:urn,vfy,1ez2;qul:1ovo',
+  '12071':
+    'q5p:im5;q5r:vmh,122u,15xx;q5s:7xf;q5t:77q,im5,inj,ut1,13ns,1jeg,1l40;q5v:im5,15hr,1801,1lhs;q5w:gbi,mbt,q8s,19pu,1cxt;q5x:7xf,122u;q60:im5,1lhs;q61:im5,jsn,ut1;q62:7xf;q64:im5;q65:122u,1hgb;q67:ce6,im5,wh6,1nip;q68:v9,8y5,ut1,13ns;q6a:5ov,17v6,17vv,1ccz;q6c:81l;q6g:gbi;q6j:5t1,imu;q6o:ut1;q77:7f0,7xf;q78:1ccz;q79:1d5g;q7h:hr1;q7i:im5;q7j:gbi,1cxt,1jda;q7n:77q,im5,ut1;q7o:ut1;q7p:ut1;q7q:ut1;q7s:ut1;q86:7xf;q87:7xf,xjw;q89:7xf,xjn,xjw;qbi:5t1;qbr:5t1;qc6:5t1,gbi;qc7:5t1,gbi',
+  '12073':
+    'ox9:1ih4;oxb:1ih4;oxc:1ih4;oxd:1ih4,1oq4;oxe:1ih4;oxf:1ih4;oxg:1ih4;oxh:68b,yyc,1ih4;oxi:i9s,1ih4;oxj:1ih4;oxk:68b,1ih4;oxl:1ih4;oxp:7zi,8w5,1ih4',
+  '12075':
+    'p62:eoh;p65:6po,eoh;p69:8nt;p6a:11l,979,x0j;p7g:101x,1o25;p7v:15a4;p85:11l,guy,x0j;p88:f3r,19w3,1o1t,1o25;qkf:19ve;qkx:q2w;qma:1owd',
+  '12077': 'oxt:6mw,tpz,1h9d;oy6:p7n',
+  '12079': 'oqj:uqy;oy3:l9z;oyc:wqh',
+  '12081':
+    'qe2:u57;qe3:3cu,1n7o;qe5:64u,1fwa,1moi;qe7:3cu,1fwa;qe8:64u,1cs9,1n7o;qe9:64u,bcc,1moi;qea:3cu,64u,bcc,1fwa;qeb:u57;qec:u57;qef:bcc;qeg:14z,ot2;qeh:65j,ot2;qel:fpz,y33,15uy;qem:fpz;qes:vr2;qf7:1nrv',
+  '12083':
+    'osm:ti6;ote:1j9l;otv:13e2,1f2b;p7c:wiu;p7y:1a1n;qk4:45b;qkf:eer,19ve,19vy;qkg:eer,19ve,19vy;qli:135q,1f0t;qlj:135q;qlk:1f27;qll:xes;qlm:135q;qln:135q;qlo:v5v,135q,13sz;qlr:135q,1f0t;qls:135q;qlt:v5v,13sz,19vu;qlu:135q,135w;qm0:1f0t;qm3:1j9l',
+  '12085':
+    'ptb:nwf,rpx;qz0:q04;qz1:rfi,1397,1apy,1h57;qzy:15sv;r02:rfi,12dy,1h57;r04:1ebt,1h57;r05:19bb,1h57',
+  '12086':
+    'pgy:n5c;ph0:n5c;ph1:n5c;ph2:n5c,yro,yss;ph3:bhr,161w;ph4:n5c,n61,yss;ph6:n5c,n61,yss;phi:owj;phk:ksm,utq,10t0,19i7;phl:owj,oxx,utq;phm:hq7,owj;phn:owj;pi6:yro,13uq;pi7:yro;pi8:yro;pjh:yq0;pjp:h9j,yqp;pk2:du7;pk5:yq0;pk6:du7,iya,yq0;pk7:yq0;pk8:yq0;pk9:yq0;pka:yq0;pkb:yq0;pkc:yq0;pkd:azu,yq0;pke:azu,yq0;pkf:azu,yq0;pkg:yq0;pkh:yq0;pki:fxm,yq0,yuv;pkj:yq0,yqp;pkk:yqp;pkl:yqp,11zd;pkm:6y0,n5c,yq0;pkn:azu,k50,rus,13pv,1g4e;pko:b4c,iya,yq0,1mp7,1n1p;pkp:yq0;pkq:azu,yq0;pkr:6y0,k1v,n5c,yq0,186a,1n0n;pkt:s0c,yq0;pku:fxm,k1v,yq0,yuv,186a,1n0n;pky:2iz,32f,psh,1i2j;pkz:azu,b4c,k50,13pv,1g4e,1mp7,1n1p;pl0:azu,rus,17ox,1g4e;pl1:cbk,rus,15vn,15wc,1agx,1g53,1n6k;pl2:azu,15vn;pl4:22h,k96,125m,126b,13g5,1ho3;pl5:53c,kcn,yuv,125m;pl6:kcn,126b;pl9:13pv,1hv8,1mp7,1ngz;pla:du7,xvg,yvk,1ljj;plb:kcn,125m,13uq,186a,1ndi;plc:kcn,yuv,125m,186a;pld:kcn,yro,126b;ple:ksm,19i7;plg:du7,iya,1ia1;plh:rus,13pv,1hv8;pli:iya,1ia1,1mp7;plj:rtq,1ijw,1mp7,1ngz;plk:rus,15vn,1agx;pll:ksm,1ah2,1g53;plm:du7,xvg;pln:qjk,yro,126b,13g5;plo:22h,13g5;plp:kcn,125m,126b;plq:1ijw;plr:rtq,rus,1hv8;pls:1ijw;plt:rvd;plu:bm7,rtq,rus,1j7z,1j81,1jct;plv:1ah2;plx:cbk,ksm,1g53;ply:cbk;pm1:rtq,rvd;pm4:bm7,1j81',
+  '12087':
+    'pgp:unh;pho:qc4;php:s2f,124e;phs:4we,s7a,1h34;phu:c8m;phv:4yh;pi2:e7t,x6g;pi3:s11;pim:qc4,s2f,1iz6',
+  '12089': 'op7:7hg,nq6,10vf;opu:h3z;oq6:nq6;orl:1p3b',
+  '12091':
+    'p3s:bxv;p3v:bxv;p3x:dd9;p3y:fgy,1kuj;p40:pfz;p43:ivv,pfz,13al,1osw;p44:9id,ivv,1osw;p4n:ule;p4p:ivv,xgv;p4y:11m6;p4z:tjj,1ehd;p50:1kuj',
+  '12093': 'qzg:cf8,13i8;qzi:cf8,13i8,1j0k',
+  '12095':
+    'p8f:1b8,9s3,vnl,13er,16dc,1ftn;p8l:9ga;p8o:1b8,1p40;p9r:f5u,wun;p9x:1iv0,1p40;pa8:1b8;pag:1b8;pat:gs6,wun,14w8,1of0;paw:kff,1of0;pb2:1p40;pb5:14w8;pb7:14w8,1of0;pb8:gs6,14w8;pb9:nxt,14w8;pba:aua,fcs,nxt,14w8;pbb:276,14w8;pbc:14w8,14z0,17uh;pbd:438,fcs,132m,17lg,1f95;pbe:9s3,f5u,gs6,vnl,wun,14w8,17uh,1of0;pbf:14w8,14z0;pbg:438,aua,14w8;pbi:14w8;pbk:1kgk;pbl:kff,1kdv,1kgk;pbm:9s3,13er,14z0,17uh;pbn:352,dod,t1s,14w8,1iub;pbo:541;pbp:1nzb;pbq:276,14w8;pbs:xso,14w8,1fwm,1if1;pbt:be,1aqa,1kdv;pbu:be,1kgk;pbv:14w8;pbw:be;pbx:be,14w8;pby:37a,t15;pc0:tbw,tni,14w8;pc1:541,1mcc;pc3:14w8,14z0;pc4:352,dod,p5u,t1s;pc5:pfr,1fwm;pc7:fcs,nxt,132m,14w8,17lg;qsu:kr8,13er;qt7:iyt;qtk:12zh;qtl:9s3,13er,1odm;qua:kr8,p5u,t1s,13er,1o82;qub:37a,iyt,p5u,t1s,12zh,1jfu,1odm',
+  '12097':
+    'q5k:iyt,18oc;q5l:iyt;qt1:sie;qt3:79j,sie;qt4:sie,1cbl;qt6:7mb,sie;qt7:8ph,iyt;qti:7mb,18oc;qtj:18oc;qtt:1cbl;qtv:1cbl;qtw:1cbl;qzg:1oxr',
+  '12099':
+    'prt:1n3s;prv:ts8,129s,15q3,1b1r;prw:15s6,1b1r;prx:1n3s;pry:23,a2i,k3m,lu9,t60,160i,17kr;prz:x3o,1b1r,1n3s;ps0:rnu,ro6,129s,15q3;ps1:1dsz,1mv6,1n3s;ps2:7g7,129s,15q3,1b1r;ps3:w2x,1bx0,1j7w,1mhw,1n3s;ps4:15q3,1j7w,1n3s;ps5:l2y,syu,1bxi;ps6:1bx0,1mhw;ps7:l2y,mj4,160i;ps9:mj4,18dq,1dsz,1guf,1n3s;psa:roj,15q3,1b1r;psi:62r;psk:1m2z;psm:40g;psn:5ms;pso:5ms;psp:5ms;psq:5ms;psr:62r,6m7,13ba;pss:62r,khi;psu:7sk;psw:tbk;pt0:d70;pt1:d70;pt5:1mhw;pte:roj,vaq;ptg:u5l;pth:1xg,ry4,u5l,udr,160i;pti:1xg,pku,udr,wy4,1cy3,1e8c;ptj:l2y,ry4;ptn:l2y;ptp:roj,rp8,1j6t;ptq:w2x,1j7w,1mhw,1myp;ptw:15ig;ptx:roj;pty:roj,roy;pu0:15op,1g76;pu3:62r,d70,ltf;pu4:d70;pu6:5ms;pu7:5ms,naw;pud:1ftz;pug:5ms',
+  '12101':
+    'pv7:cfx,chb,srf,1jvt;pv9:cfx,chb,16o9,1cwf;pvo:c6w,16o9,1p4p,1p4v;pvp:16o9,1p4p,1p51,1p57;pvq:16o9,1p4p,1p4v,1p51,1p57;pvr:1mjn;pvs:1mjn;pvt:16o9,1mjn;pvw:u8w;pvx:u8w;pw4:13fg;pw6:u8w,13fg;pw7:u8w,1mjn;pwm:1cfr;pwo:16o9,1cfr,1cwf;px9:srf;qpe:19rj,1eg9;qq5:arx;qq6:u8w;qq7:arx,u8w;qqk:3l6,fn7,11f8,197s;qql:fn7,11f8,11fx;qqm:r9y,zws,1axv;qqn:1jwa;qqz:37m,mo9,pbt,1eg9;qr0:37m,r9y,11fx,197s;qr1:xs9,1eg9;qrb:1g3;qrm:fn7,nz7;qrn:3l6,fn7,nz7,s6v',
+  '12103':
+    'q05:1cm0;q06:uov,17yn,1cm0;q07:1cm0;q08:1cm0;q09:1cm0;q0a:1cit,1jt1;q0b:3nj,lqn,1cit,1cm0,1g7v;q0c:38o,wps,12d9,1a31,1a3q,1e4v;q0d:rwv,uov,17yn,1cm0,1e4v,1n0h;q0e:1cm0;q0f:lqn,1cm0;q0g:1cm0;q0h:1cm0;q0i:uov,17yn,1cm0;q0j:1cm0,1jf5;q0k:17yn,1cm0;q1c:38o;q1n:9xn;q1o:3wz,9xn,uf5;q1r:9xn;q1s:uf5,13me,17yn,1g1y;q1t:9xn,1c61;q1u:gxl,uf5,17yn,1cm0;q1v:9xn,ebz,l40;q1w:9xn,uf5;q1x:9xn;q1z:9xn;q22:3yd,m3u,uf5;q23:uf5;q24:38o,1e4v;q25:uf5,17yn;q26:uf5,1aib;q28:1e4v;q29:2oo,17yn,1e4v;q2a:uf5,1aib,1e4v;q2d:uov,17yn,1n0h;q2e:17yn;q2h:py1,pzf;q2i:3xo,3z2;qr9:eti,13me;qrd:15xq;qrf:ebz,15xq;qrg:15xq,1iwe;qrh:eti;qrk:eti,1iwe;qrl:1iwe;qrr:1c61;qru:ebz,l40,15xq',
+  '12105':
+    'q2x:amn,c4t,jdx,tii;q2z:tii;q31:tii;q35:tii;q36:rqm,tii;q37:tii,xw5,1o2u;q38:nbl,tii;q39:nbl,tii,tiu,xw5;q3b:tii;q3j:1yu,jdx,q8g;q3n:28k,nos;q3q:uk,2u3,ekb,nbl,ovu,1oeb;q3v:69p;q3x:coy,lww,vy0;q3y:eba,tav,1oeb;q3z:ekb,1oeb;q41:uk,ilg;q43:j7o;q44:coy,eba,lbn,lww,tav,18oc,1oeb;q47:ovu;q4a:syd;q4b:tav;q4d:u1y;q4f:puk;q4i:vy0;q4j:uk,byz,u1y,1m8j,1oeb;q4k:69p,jb5,10f4,1o2u;q4s:1yu,tii,18pq;q51:1m8j;q54:cdu,ekb,q8g,r8k,1lp3,1oeb;q55:1yu,eba,q8g,syd,tav,1oeb;q58:cdu,eba,1oeb;q5k:iyt,vy0;q5l:iyt;q5m:eba,ned,puk,u1y;qsa:iyt;qtj:18oc',
+  '12107': 'os0:bv3,18rt;osj:exi;ot0:q5o;ott:15kj;otx:18rt;ou5:1mg6;ou9:1mg6',
+  '12109':
+    'or4:7fi,btp,xde,1c84,1c8t;or5:11oy;or6:162l,1dsd;or8:1c84,1leo;ora:1c9i,1c9u;org:1or8;orj:11oy,1c84,1or8;osx:heo,mgc;ow3:j8d',
+  '12111':
+    'qyp:ir0,19az;qyq:ir0,is1,u52,1cgg;qyr:ir0,is1,itf;qyt:ir0;qyu:ir0,is1;qyv:u52;qyw:19az,1awh,1nmj;qyx:19az;qz1:pgh;qzp:ir0,itf,1nmj;qzq:ir0,itf,pwx,19az,1nmj;qzr:19az,1awh;qzs:19az;qzu:19az;qzv:19az;qzy:19az',
+  '12113':
+    'p3m:299;p3n:10hw;p4h:lls;p4j:z2x,14be,1jfm,1okk;p4k:mdk;p4l:m8,4ht,6vx,9ho,a4l,dny,h85,rc1,109k,17y3;p4m:o4r,112q,112v;p4q:m8,4ht,zau,10hw,18ok,1bjj,1gr1,1nry;p4r:9ho,hud,15gd,16uk,1lun;p53:21w,299,dgq,evf,jlc,mdk,10ef,16uk',
+  '12115':
+    'qen:g2h,1gjo;qeo:g2h;qes:vr2;qet:uk0,1581,1kvx;qev:ln1,1anv,1din,1g1m,1gdr,1kvx;qew:jag,17m5,1din,1dmt,1g0x;qex:3st,1dmt,1g1m;qey:dbt,dck,12ez,1din;qez:dck,jag,rxk,1j8c;qf0:1din;qf1:17m5,1din;qf2:ln1,15um;qf3:17m5,1anv,1din,1g0x,1gdr;qf4:jag,u57,13m6;qf5:tuq;qf6:1din,1exc;qf7:dbt,1din;qff:13m6;qg3:uk0,11pn,1l0s;qgd:1l0s,1l26;qge:12bv;qgf:12bv,1m07;qgg:12bv;qgh:12bv;qgj:12bv;qgk:18bu,1l0s;qgl:12bv,18bu,1gjo,1l26',
+  '12117':
+    'p8d:qe,h62;p8f:i1b;p8j:8iy,h62;p8k:8iy,vtu,1ofp;p8q:qe,i1b;p96:8iy,h62;p98:jva;p9m:mmg,tnd;p9q:vtu;p9r:qe,8iy,h62;pa5:55a,15c7,1ofp;pa6:9gz,15c7;pab:z37,1d42;pad:1d42;paj:i1b,1mfh;paw:8iy,kff;pbe:qe',
+  '12119':
+    'otb:1j9l;ote:1j9l;otf:1j9l,1nxn;pux:7fd,1mc0;puy:8ql;pv5:ac8;pvm:trj;px9:8ql,1mc0;qlw:1nxn;qu9:ac8,1nxn',
+  '12121': 'op4:6b3;oqk:vjf;oqo:vjf',
+  '12123': 'oyj:17bq;oyk:17bq;oyv:1gy9',
+  '12125': 'oqe:t1u,1os7;or7:19u0;p89:1os7',
+  '12127':
+    'os2:cr1;os5:cr1,o6u;os6:cr1,crq,1973;os7:cr1,1fy5;osc:cr1;osf:18wo,1973;osg:1973,1cw2;osh:1973;osi:d3j;osk:fap;oso:hee;ost:fap;otk:fap,k28,11ip,1cw2;otl:11ip;otq:cr1,o6u,150e;ots:150e,151s;otw:17jd;ou6:1eb4;p8p:cv7,13zl;p8w:d0r,d2h,d3j,120r,1mpj;p8z:d0r;p90:d0r,120r;p91:d9s;p9e:d9s,tc9;p9k:tc9;p9z:12xe;pa3:13zl;pa4:d9s',
+  '12129': 'oxz:bt0;oyi:165d;oyr:1ch5;oyu:1fn1',
+  '12131': 'p0x:cyo;p0z:cyo;p13:j5l;p1n:zhs;p46:zhs;p4n:16sz',
+  '12133': 'p0r:8gv;p0s:98n,1m7u;p11:f7x;p1q:1l71;p1r:1m7u',
+  '13001': 'obd:4n4,qfo;oc3:qfo;ocr:1lr8',
+  '13003': 'oeg:3mk;oey:1a5c;of6:1s0s',
+  '13005': 'oba:18s,1f3g',
+  '13007': 'uri:16mk',
+  '13009': 'ny2:sak;nyt:sak,13qc',
+  '13011': 'nji:1i4;njj:3uc;nkf:pcs;nkj:unc;nkq:10yg;nku:12yc',
+  '13013': 'n5n:370,a68;njp:7rw;nkk:7rw;nmk:5vg,1sd8;nnu:1kkg;no8:5vg,a68,1g7w,1sd8',
+  '13015': 'n87:c4;n8o:ak8,l3k,llg;n8p:ak8,l3k;n95:l3k;n9d:llg,xp0;naa:llg,1mds;nag:ak8,1rms',
+  '13017': 'ohy:ms8',
+  '13019': 'oee:sg;oev:15vc;of1:1d68;ohx:lak',
+  '13023': 'nxi:ddc,l88;nxl:15o',
+  '13025': 'oc6:u9c;oc7:uvw;och:tjo,15rg;ocu:1qic',
+  '13027': 'oeh:14x4;oel:hsk;oeu:14x4;oez:1cs8;oh4:4ek;oiq:19yc',
+  '13029': 'o61:1aas;o64:8yy,1e6s',
+  '13031': 'ngv:8hk;nhu:1c08;nhw:1do4;ni2:1kiw;ni4:1kiw;ni5:1kiw',
+  '13033': 'nh6:pec;nhe:1pa0;nhl:13jc;ni0:1h1g;nrp:6z4;ns0:qdc,xgg;nse:1pa0,1qhk',
+  '13035': 'nbc:ne0;nbt:w3g;nbu:wj0',
+  '13037': 'upx:29c;uqu:keo;ura:z6o;ure:14ns',
+  '13039': 'oc1:xo8;ocb:xmk;occ:xo8;ocm:xmk,1ggg;oct:1qcw;ocx:xo8,1spo',
+  '13043': 'nhj:13eo,1cm0;nhv:1cm0',
+  '13045':
+    'n8c:7d4,15dg;n8e:7tg;n8k:aes;n8l:aes,15dg;n8m:aes;na2:1fgo;nab:1mig;nac:ly0,1pd4;nae:15dg;nah:1rts',
+  '13047': 'nps:nvw,vnw,1eek;npx:nvw,yn8;npy:nvw;nqb:1eek',
+  '13049': 'oc1:nh4,umk',
+  '13051':
+    'o5i:6to,1h8o;o62:6to,1bx4;o68:1o7o;o89:1h8o;o8c:1h8o,1mx8;o8d:oq8,1h8o;o8e:j70,w0c,14do,1h8o;o8f:1c3c,1h8o;o8g:oq8,1bx4,1h8o;o8h:1h8o;o8i:1m1z,1mx8,1rrg,1s68;o8j:1ixc;o8n:oq8,1h8o;o8r:p2a,t92,1bx4,1h8o,1p30;o8t:1h8o',
+  '13055': 'npm:113w;npn:138g;nq3:1le0;nq9:1ntw',
+  '13057': 'n8b:3vw,163w;n8i:a0s,uhw,1pos;n8j:a0s,uhw;naf:1pos;nak:uhw,1510,1sy8;nal:1sy8',
+  '13059': 'nm1:2nk;nm2:2nk;nm5:2nk;nm6:2nk;nm7:2nk;nm9:2nk;nmm:2nk,6zw;nna:2nk;nob:2nk,1sls',
+  '13061': 'uq8:6ws;uqz:ns0',
+  '13063':
+    'nbo:75k,10qo;nbw:wvg,10qo;nby:75k,vwj,wvg;nca:10qo;nck:nk8,ycc,14wc;ncy:1eig;ndc:evk;ndi:evk,nk8;ndk:1eig;ndl:evk,nk8;nf1:dps',
+  '13065': 'oef:270;oem:j4s;oen:m6g;oeq:270,dh8,uo4',
+  '13067':
+    'n5k:m08,12e4;n70:m08,12e4,1j5w;n72:12e4;n74:12e4;n76:12e4;n77:12e4;n78:12e4;n7k:m08,1j5w,1pfg;n7m:119c,1j5w;n85:bc,xbs;n8a:3a4,119c;n8f:3a4;n8u:119c,1j5w;n8v:3a4,1c8s;n9c:bc,xbs,xca;n9k:bc,xbs,12e4;na0:3a4,119c;ner:12e4,1j5w,1pfg',
+  '13069': 'obc:1l8;obj:8vk;obx:if4;obz:if4;oci:16s0',
+  '13071': 'oh6:5mw;ohs:hys;ohv:ku8;oi1:og4;oig:og4,14xw;oij:ku8,173o;oin:18w8;oj0:5mw,14xw',
+  '13073': 'nrm:1yg;nrt:ln0,12lw;nrx:rk4;nry:sbc;nuj:ln0,12lw',
+  '13075': 'oec:g0,ay8,1jzg;oej:ay8;oeo:ay8;oet:zg0;of3:1jzg',
+  '13077':
+    'nbg:qkc;nbp:s6o;ncj:14n0;ncn:c00,jto,16gc;ncp:16gc;ncs:19fo;nd0:s6o,1hrc,1o04;nd1:16gc,1hzw,1o04;ndd:1o04',
+  '13079': 'nyi:xzw;nyy:xzw,15oc;nza:xzw,1etc',
+  '13081': 'nxj:f4w,1qns;ogw:1z8',
+  '13083': 'npu:1qvk;nq6:1qvk;nq8:169c,1np8;nqd:169c,1rz8',
+  '13085': 'nk6:gxg',
+  '13087': 'upz:35g;uq1:3s0;uq3:3s0,lus;uq9:86o;uqi:d1o',
+  '13089':
+    'n5e:3l0,1hjk;n5x:crk,1hjk;n66:3l0,5b8,h0k,iq0,17ao,1hjk;n68:334,3l0,5b8,9wi;n69:334,h0k,iq0,17ao,17c8,1hjk;n6a:r6w,19l4;n6b:1dcg,1kxk;n6e:1kxk;n6y:105o,1dcg,1kxk;n7c:1b3k;n7j:crk,1hjk;n7n:1b3k,1kyg,1nx0;n7o:1nx0;n7r:1kyg,1nx0;n7s:1dcg,1kyg;n7y:1kxk;ndi:1kxk;ndu:334,iq0,17c8;ndv:334,iq0;ne4:334,r6w,19l4;ne5:334,5b8,9wi,h0k;ne7:334,8g0,bpg;nea:334;nec:334,8g0,17c8;neh:334,8g0,bpg,iq0,17c8;neq:j40;nes:i5s,1nx0;net:8g0,bpg,i5s;nex:bpg,1nx0;ney:j40;nf2:j40;nfc:i5s,j40',
+  '13091': 'nxf:c2o;nxg:c9o;nxi:l88;nxr:jps;nys:13o0;nz9:1e3o',
+  '13093': 'nxb:9fs;nyj:zsg;nyv:i48;nz2:1b20;nzn:1ob0;nzo:zsg,1pas',
+  '13095': 'ogl:t8;ogp:t8,1coc;ogr:t8;oh5:t8',
+  '13097':
+    'n8a:3a4,104w;n8q:ifw,104w;n92:ifw,104w;n93:ifw,m10;na0:3a4,ifw,104w;nac:1pd4;naj:ifw,m10',
+  '13099': 'upx:29c;uq7:6l4;uqg:b60;uqp:gjg;ur9:b60,w8w',
+  '13103': 'o5s:ros;o66:1eds;o69:1k5o',
+  '13105': 'nmo:7hs;nmy:hj8;nmz:kjc',
+  '13107':
+    'ngh:1760,17pg,1luc;nh5:ou4;nhg:185s;nhl:1ld8;nhs:17pg;ni8:1kt0;nif:a00,185s,1kt0,1o6c;nx6:ic,1760',
+  '13109': 'ngu:55s;ngx:55s,ct4,ges,rso;nh3:ges;nh9:rso',
+  '13111': 'njl:6w0,leg,11d8;nkd:leg;nkr:11d8;nkv:11d8,13xc;nkw:14ok',
+  '13113': 'nb1:8j4;nb9:1o7w;nba:mco,1o7w;nbb:mco,1t1c;nct:1a30;nde:1o7w',
+  '13115': 'n87:1hws;n8s:avw;n9f:zxw;n9h:5p0;n9t:zxw,1ffw,1hws;n9x:1ffw;na5:zxw,1ffw',
+  '13117': 'n6g:g5g;n6h:g5g',
+  '13119': 'njs:9z8;njt:aaw;nkp:rmu,z2s;nkt:rmu,12l4;nn3:o60;nnq:o60,1g1o',
+  '13121':
+    'n5g:1b4,13va,1fx0;n5h:1b4,wqh;n5l:1b4,13va,1fx0;n5y:1b4,wqh,1fx0;n60:wqh;n7f:13va,1510,1fx0;n7g:1b4,wqh,1fx0;n7w:1gv8;n81:wqh;nb9:c00,lwc,19fo,1jne,1ofo;nba:1jne;ncs:c00,lwc,19fo,1jne;ncw:1jne;ndf:lwc,1jne,1ofo;ndk:1jne;ndr:334;ndt:334;ndu:334;ndv:334;ndw:334;ndx:334;ndy:334;ndz:334,1jne;ne0:334;ne1:334;ne2:334;ne3:334,jug;ne4:334;ne5:334;ne6:334;ne7:334,1gv8;nec:334;nee:334;nef:334,1gv8;neg:1gv8;nej:334,jug,1jne;nek:334;nem:334;neo:1jne;nep:dps,jug,1jne;neq:1gv8;ner:1gv8;neu:334,1gv8;new:334,dps,jug,s54;nf1:dps,jug,1jne,1ofo;nf2:1gv8;nf6:334,s54;nff:334',
+  '13123': 'nju:c84;nk8:jkc;nkb:jkc;nkc:jkc,kwk',
+  '13125': 'nru:k8g,p9o;ns4:k8g,143k',
+  '13127': 'obk:8x4,fau,hwg;obm:1gi0;obn:hwg,lok,1koc;obp:8x4,fau,hwg,lok,1koc;obr:wi8',
+  '13129': 'n87:9m0;n97:lzg;not:9m0,1dy8;npp:1blg;npq:lzg,1d1k;npr:1dy8',
+  '13131': 'uqb:9kg;uqc:9kg,9ms;us9:9ms,1rl8',
+  '13133': 'nn6:qws,1iqc,1rt0;nnt:1iqc;nnx:1oh8,1t0k;no6:1rt0',
+  '13135':
+    'n5n:370;n5t:qp0,1j90;n5v:gcg;n60:izc,1l8k,1ltk;n6f:1j90;n6j:z3k;n6k:z3k,zro;n6l:gcg,z3k;n6m:z3k;n6n:zro,151e;n6s:10f0,1j90;n7b:5lc,171c,1a3b;n7i:1j90;n7r:151e;n7w:5lc,171c,1a3b;n7x:171c;n80:5lc,izc,1a3b;n81:izc,1a3b;nfc:1a3b;njp:7rw;njq:93c,1dzs,1l8k,1ltk;njr:7rw,93c;nkk:7rw',
+  '13137': 'nji:1i4,3uc,1d2c;njj:3uc;njv:cp8,1m4g;nk3:3uc,f80,1544;nk7:h7k;nkz:1544',
+  '13139':
+    'nj9:omc;njc:omc,186k;nje:omc;njf:omc,186k;njp:7rw;njq:93c,1dzs;njr:7rw,93c,nes;njz:cyk;nke:93c,nes,186k;nkf:pcs;nkk:7rw;nkq:pcs,10yg;nl2:omc,186k',
+  '13141': 'nzj:1k08',
+  '13143': 'n8e:7tg,1pkw;n8h:8yo;na8:8yo,1m3o;nab:1mig;nae:1m3o,1pkw',
+  '13145': 'ojg:atk;ojj:kvs;ojk:1to,1bcw;ojn:1to,ry4;ojw:kvs;ojy:1b5w;ok2:1icc;ok7:1qdo;ok9:1rdg',
+  '13147': 'njo:7g8;njs:9z8,j9g;nkp:1dls;nmo:j9g;nn7:sns,1dls;nnq:1g1o',
+  '13149': 'n8c:ldo;na2:ldo;nbd:ble,ldo,o58,pog;nc0:pog',
+  '13151': 'nbo:rzo;nbu:10dg;nbw:1kvc;nc8:teh,10dg;ncc:11io;ncd:11io,1kvc;nd5:1kvc',
+  '13153': 'nx9:1q4c;nxc:1q4c;nxw:big;nyf:1ak4,1q4c;nz1:1ak4;nzk:1q4c;nzp:big,1q4c;nzu:1ewg,1q4c',
+  '13155': 'oim:18b8',
+  '13157':
+    'njp:7rw;nk1:eqw,16ss;nk2:eqw,16ss;nkk:7rw,uwo,1abk;nkl:21k,wec;nku:eqw,12yc;nl1:16ss;nl3:1abk,1m6s;nlb:1abk,1m6s',
+  '13159': 'nyw:14g0;nzh:1hug',
+  '13161': 'obw:h9w;oc3:h9w,szg,1h39',
+  '13163': 'ngt:4ds;nhe:10p4;nil:1pmg;nrn:3fk;ns2:12ps;ns7:1kbw;nsh:12ps,1t60',
+  '13165': 'nhm:13r4,1ajc;ns6:1ajc',
+  '13167': 'nx6:ic;nyh:xv8;nzs:1t7k',
+  '13169': 'ny0:qmo',
+  '13171': 'nb0:44g;nch:13tg',
+  '13173': 'oer:yeo;of5:1kww',
+  '13175': 'nxd:9iw;nxn:hk0;nxp:it4,iw8;nxq:iw8;nxv:jis;nyx:15o,14ic;nz7:1dwo',
+  '13177': 'oib:zbc;oiz:1j54',
+  '13179': 'o5h:14w,1pxc;o5t:14w,n7s,rmg,u2c,1pxc;o5u:nz0;o5v:nz0;o60:13mg;o63:1e4g;o6d:1pxc',
+  '13181': 'ns1:zx4',
+  '13183': 'o5w:10vc',
+  '13185':
+    'odt:d7w,gs0,1duc,1osw;odu:1duc,1osw;odx:5dk,14jw,1osw;ody:gs0;oeo:rtg;oes:gs0,yhs;oex:15z8;ogi:1osw;ogj:14jw',
+  '13187': 'nk5:ge0;nlx:ge0',
+  '13189': 'nrs:gzs;ns8:1muw',
+  '13191': 'o5l:gr8;o6b:fpw,gr8,lm8',
+  '13193': 'ny9:vho;nyp:12is;nyv:14cw;nz0:vho,18js',
+  '13195': 'nk2:vig;nm1:v9w;nmr:a70;nms:djk;nmt:eq4;nmx:gow,vig;nna:v9w;nnq:1g1o',
+  '13197': 'ojf:91s,1mek',
+  '13199': 'nbe:ozk;nbg:10gk;nbi:r0o;nbq:10gk;ncb:111k;ndh:1sqg;ojs:127w;ojy:1b5w;ok6:1q3k',
+  '13201': 'uql:7lo,dw0',
+  '13205': 'oh0:3qg;ohe:9qo;oid:133s;oir:1aa0;oiw:1gjk',
+  '13207': 'nx8:728;nxk:g34;nxx:npo,1j0g;nye:x04;o2y:728',
+  '13209': 'ngq:n0,1e8,tl8,15ac;ngs:1e8;nhp:n0,15ac;nie:1m94;nih:1e8,1orc;nii:tl8,1p98',
+  '13211': 'nml:7bk;nmn:7bk;nmp:908;nne:7bk,pzc,11yk;nnr:1ga8',
+  '13213': 'nox:bys,ljw;npg:ljw',
+  '13217': 'n5q:fhc,19bs,1c10;n5s:1c10;n61:1jak;n6u:19bs;n6v:12a8;n6w:1668;n7a:1c10',
+  '13219': 'nml:6bs,17g4,1qc4;nmm:6zw;no5:1qc4',
+  '13221': 'nmj:2es;nmu:2es,fnk;nnc:zn0;nnv:12s4;nnx:12s4;nob:2es',
+  '13223': 'n90:ggc;n99:u5g;n9l:7so;n9p:ggc,u5g',
+  '13225': 'nxc:9gk,nzs,1q4c;nxy:nzs;nz1:1ak4',
+  '13227': 'n8b:163w;n9b:wcs,163w;na7:wcs,1m2w;na9:163w',
+  '13229': 'obg:6e4,1qgs;obi:888;ocf:888,13bk;ock:18f4;ocl:18f4,19ws',
+  '13231': 'nb2:esg,tzm;ncg:131g;nci:147g;ndg:1s3w,1too;ndj:1too',
+  '13233': 'n88:200;n8t:b6s;n9l:200,7so,1f50;naa:1mds',
+  '13235': 'ny4:sus',
+  '13237': 'nxs:fuu,k4k',
+  '13241': 'njx:cuo,14zg;nk9:hq8,1j02;nko:1m4g;nky:14zg;nl4:14zg,1j02;nl9:1m4g;nlc:1n14',
+  '13243': 'uqk:dkc;uqo:g9c;ury:1i3s',
+  '13245':
+    'nrp:38s,6z4;nrw:38s;nrx:38s;nrz:38s,tco;nud:38s;nug:38s;nuh:38s;nui:38s;nuj:38s;nul:38s;nuo:38s',
+  '13247': 'n5o:ex4,yos,13v0;n5p:ex4;n7y:ex4',
+  '13249': 'oji:ktg',
+  '13251': 'nhq:16fk,18tw;nht:18tw;nhz:1f9o;nib:u14,1lzs',
+  '13253': 'uqt:i14;ur7:vwg',
+  '13255': 'nbj:jmo,lu0,r98,teh,1ljg;nbk:r98,18zc;nbo:1ljg;nc8:teh;nd8:1ljg',
+  '13257': 'nka:1n84;nkt:3e0,12l4;nld:3e0,1n84',
+  '13259': 'ojr:110s;ok1:1e60',
+  '13261': 'ogt:1ms;ogv:1qo;oh3:1ms;ohr:hc8,zic;oic:zic;ois:1bjw',
+  '13263': 'ojd:7jc;ojm:p0c;ojo:x0w;ojs:127w;ok2:127w;ok3:1m24;okc:1ss0',
+  '13265': 'nmv:foc,1hxk;nns:1hxk',
+  '13267': 'ngx:1274;nh0:dbs;nh1:drc,1274;nh7:pq0,137o;nhx:1ds0',
+  '13269': 'nxa:9co,v0k;ny7:v0k;nz8:1e24;ojo:v0k',
+  '13271': 'ny5:11vw;nyn:11vw,1hi0;nys:13o0;nzf:1hi0;oc8:w6k;ocd:1100',
+  '13273': 'uqa:8do;uqq:8do,gwo,1h30;urp:19ug;urx:1h30',
+  '13275': 'oei:7as;oh4:4ek;ohm:eyo;oi5:1mtc;oid:133s;oil:189o;oiq:19yc;oj4:1mtc',
+  '13277': 'oin:18w8;oj5:1n0c;oj6:1aos,1n0c,1ojk;oj7:1o9g',
+  '13279': 'nhg:117s,18no,1gxk,1p98;nii:1p98',
+  '13281': 'njx:1mbg;nki:tf0,1mbg;nli:1tk0',
+  '13283': 'ni1:1jdo',
+  '13285': 'nbq:ua4;nc0:y7o,1rdg;nc1:y7o;ok9:1rdg',
+  '13287': 'ogy:2hw;oiv:1d9c;oj2:1ly8',
+  '13289': 'nxl:15o,gqg;nyc:whg',
+  '13291': 'njk:6jk',
+  '13293': 'nd9:1mq8;nda:s3k,zwc,1low,1mrs;nxk:1gkh;nzt:1td0',
+  '13295': 'noz:cc0,m3c,nvw;nph:c0x;npk:y6w;npv:1f5s;npx:c0x,m3c,nvw,yn8,1fw8;npy:nvw;nq6:10iw',
+  '13297': 'n5q:wjs,1pwk;n5u:wjs;n61:1jak;n6s:10f0,1pwk;nn5:q5k;nnj:5w8,149s;nnk:5w8,149s',
+  '13299': 'ob1:h1c,1ll0,1qgs;ob3:h1c,huw,1q0g,1qgs;oce:129g;ocg:13so;ocs:1q0g',
+  '13301': 'nrr:9nk;ns5:17n4;nsc:9nk,1q6o',
+  '13303': 'nxm:gtk,1e9w;ny3:shk,1e9w;nyz:18c0;nze:h24,1gmo;nzl:18c0,1mk0;nzq:1q88',
+  '13305': 'oc9:wm4;oca:osk,wm4;ocj:18ec;oco:1hl4;odr:wm4',
+  '13309': 'ngr:ro,1hi0;nh8:prk',
+  '13311': 'nk0:czc,1tgg;nkh:t5o;nl7:1h5c,1tgg',
+  '13313': 'np2:di0,1oyc;npc:ghw,1oyc;npd:ghw,1oyc;npw:ghw;nqb:1nzc,1oyc;nqc:1oyc',
+  '13315': 'nx5:54;nz3:1bbc;nz4:1bhk,1hsw;nzb:1ey0;nzg:1hsw',
+  '13317': 'nno:1d70;nnw:1n1w;no1:1d70,1n1w,1q9s',
+  '13319': 'nx7:15o;nxl:15o,gqg;nxz:q7w,w1w;nya:vy0,11ow;nym:11ow;nzm:1ndk',
+  '13321': 'oit:1c80;oj1:1lfk;oj3:1m0k;oj8:1q90',
+  '15001':
+    '22m8:2yy,cgw;22mn:ahs;22mo:bay,1blw,1ox2;22mt:c44,ccg,gdq,hqw,i9n;22mu:cgw;22mv:coy,vmw;22mw:dgq;22n5:9o2;22n6:1n3c,1n3s;22n8:c44,gdq,hqw,i9n,kqb;22nb:1e9q,1n3c,1okk;22nh:9q0,pdw,x0w,19cn;22ni:2yy,gdq,q72;22nn:7hg,ahs,mdk;22ns:9lu,x0w,19cn;22nw:y2e;22o3:4vp,5ti,5x7,9lu,x0w,154k;22o4:4jw,9o2,15cw,1pdq;22o5:y2e;22o8:19r8;22o9:1a3q;22oa:u5,26o,9lu,9n8,jtw,l3q,ydu,15nb,1a7w,1hfa,1i88;22oc:y2e;22od:1bhq;22of:1d42;22oh:5x7,12vb,154k,1h3b,1jtq,1jx0',
+  '15003':
+    '22m5:fa,7ps,1caw,1nzq;22ma:4v0,5qy,5ri,5rx,eqk,17ql,1q3a;22mb:j6a,ndo,ueg,10q8;22mg:8am,1fjk;22ml:9kg,1fb8;22my:f32;22mz:h62,p8c;22n2:hv2,ltr,135q;22nc:b4,aq4,gcw,lsq,1kal;22nu:9kg,xde;22oe:1caw;22oi:as2,1ha2,1k22,1q6w,1qf8;22ol:13co,13e2,1pq8;22on:8am,14jq,1l3k;22oo:10hw,10m2,10p4,15l8,1lg2;22or:1o82,1oc8;22ot:1h3j,1mu2,1phw,1pmc;22p9:1j7i;22pa:1j7i;22pb:1j7i;22pc:4uq,1j7i;22pd:1j7i;22pe:7ps,ayg,1j7i;22pf:1j7i;22pg:1j7i;22ph:4uq,1j7i;22pi:1j7i;22pl:4uq;22pm:1j7i;22q8:1j7i;22qa:1j7i;22qd:ayg;22qh:1ha2;22qi:1j7i;22qn:ltr',
+  '15007':
+    '22m7:1p4;22m9:5eg;22mi:6wm,8vg,1p5e;22mk:93s;22mq:1e7n;22n9:j92,yaq;22ne:m9e,1new,1nl5;22nf:nne;22nk:rgw;22nm:kn2,sa2;22no:u8w,yaq,18lk,1dt2;22nx:yaq;22ny:8zm,yvk,1eqe;22o1:nne,1ake;22os:1osw',
+  '15009':
+    '22mc:758;22mh:8ra;22mx:uh8;22n0:hik,1nre;22ng:nzw,1ijw;22nl:s5w,11b2,1nct;22np:uh8;22nt:ffk,mxp,x52,y0b,10ay,15qs,18he;22nv:xpw,124x;22o0:758,8es,w3k,112q,1892,1euk;22o2:12p2;22ob:hik,1ag8;22om:rte,w3k,11b2;22op:hik,zsw,1m9i,1mlq,1nre',
+  '16001':
+    '1sio:6ta,i2a,1nba;1sj6:y6a;1sje:y6a,147s;1sji:i2a,147s;1sk5:1nba;1skn:y6a;1sl2:6ta;1sl3:6ta,mus;1sl4:6ta;1sl5:6ta;1sl6:6ta,mus;1sl9:6ta,147s;1slc:6ta;1sld:6ta;1sle:361,6ta,i2a,mus,sxo;1slg:6ta;1slp:6ta',
+  '16003': '1sik:eis;1sjq:17wa',
+  '16005':
+    '1s75:1dga;1s76:bbs,lvs,1dga,1s6a;1s78:1dga;1s7d:1dga;1s7i:2ks;1s82:hfs;1s8d:v4a;1s8e:zcs;1s8i:11ps',
+  '16007': '1s7r:6ls;1s87:nes;1s8m:55a,15ls;1s8t:6ls,1aqs;1s94:1iva',
+  '16009': '1sog:gls;1som:lbs;1sp7:1dba;1sph:1az4,1j5a;1spq:1pvs',
+  '16011':
+    '1s76:lvs;1s77:lvs;1s7e:2s;1s7j:32a;1s7m:41a;1s7p:61s,lvs,q9a,15ya,1gna,1h4s;1s84:lja;1s96:1koa',
+  '16013': '1sa9:4ss,mps;1sag:9va;1sat:qja;1sb0:x7a,1oua;1sbd:1oua;1sbe:1oua',
+  '16015': '1sia:3js;1siu:f7s,mxa;1sj1:tss;1sj3:uka;1sj9:118a;1sk2:1d1a;1slg:1gw1',
+  '16017':
+    '1snw:6ea;1so3:bja;1sod:dwa;1soe:197s;1soh:hda;1sos:i9s,tns;1sow:y3s;1sox:yds;1sp8:1dqa;1spc:dwa,197s,1eka;1spk:hda,y3s,1dqa,1jms',
+  '16019':
+    '1scp:1ja,ums,v6s,10bs,1sba;1scq:ums;1scs:ums;1scu:1ja;1sdf:v6s;1sdg:v9a,1p1s;1sdv:1gfs,1p1s;1se1:v9a,1p1s;1se6:1sba',
+  '16021': '1snx:78a;1sp1:16na',
+  '16023': '1s7h:2fs,91a;1s8n:15qs',
+  '16025': '1san:kaa',
+  '16027':
+    '1sid:9ga,14ms;1sif:9ga,18ss;1siy:pua;1sjd:140a;1sjg:14ms;1sjn:9ga,17es;1sjs:18ss;1sjw:1b0s;1sk5:1nba;1skc:1vna;1skm:17es;1skn:9ga,17es',
+  '16029': '1s7l:3es;1s89:p2s;1s98:1m0r',
+  '16031': '1sa7:rs;1sae:8os;1saj:g6s;1sb2:12ra;1sb6:190a',
+  '16033': '1sdb:hps;1sdy:1mma',
+  '16035': '1sgo:19rs;1sgq:1ces;1sgx:1uea;1soj:jds',
+  '16037': '1s7u:ams;1s7v:bya;1s8j:11zs;1s8n:10ya;1s9a:1n8s',
+  '16039': '1siv:oga;1siz:qta;1sjj:168a;1sjk:16as',
+  '16041': '1s7w:cfs,1abs;1s80:fza;1s85:m8a;1s8v:1ecs;1s9i:fza,1v5s',
+  '16043': '1sd8:2sa,hks,1tws;1sdh:vbs;1sdl:vbs;1sdo:17ts;1sdq:1avs;1sdx:1avs,1iss;1se3:1q0s',
+  '16045': '1sip:jqa,zua;1sj8:zua',
+  '16047': '1saa:6ja;1saq:oss;1sas:qgs;1sbf:1uls',
+  '16049': '1sg2:eds;1sg5:jba;1sg6:l6s;1sga:pfa;1sgg:wps;1sgj:y1a;1sgt:1gda;1sgw:1nss;1sgy:1vda',
+  '16051': '1sdd:qoa;1sdj:101s;1sdm:145a;1sdu:1gas,1gfs;1sdv:1gfs;1sdw:1gus;1se2:16sa',
+  '16053': '1sal:ira;1sav:sca;1say:vvs',
+  '16055':
+    '1snt:2us;1so6:cxa,l9a,u5a,1h7a;1so7:cxa,fpa,s2a;1sop:r5s;1sor:s2a,s4s;1spa:rna,1e0a,1f6s,1nga;1spe:1f6s;1spp:1mos;1spw:dra,r5s,1h7a,1w9s',
+  '16057':
+    '1sgf:wia;1sgh:wzs;1sny:7ia;1sof:g4a;1soo:n9s;1soz:163a;1sp0:163a;1spb:19fa,1e2s;1spd:1ems;1spr:1rjs;1sps:1t5a',
+  '16059': '1seg:zfa;1sej:1jaa',
+  '16061': '1sg3:eva;1sgg:wps;1sgn:186a;1sgs:1fta;1sgz:1vsa',
+  '16063': '1sak:gta;1sb9:1g5s;1sbc:1l0s',
+  '16065': '1sds:1g0s,1o7s;1se0:1o7s;1sec:1g0s',
+  '16067': '1sae:8os;1saw:8os,sts;1sb7:1b8a;1sba:7s,sts,14za,1iis',
+  '16069': '1sfh:zws;1sg4:fcs;1sgk:z0a,1p6s;1sgp:1bps',
+  '16071': '1s8k:12os',
+  '16073': '1sic:82a;1siw:paa;1sj0:tga;1sjb:13ba;1sjm:16zs',
+  '16075': '1sir:mda;1sjr:17ys;1sjx:1bas',
+  '16077': '1s78:29j;1s7f:1gs;1s93:1hca',
+  '16079': '1sot:wus,1trs;1sp2:16xa;1sp5:19za;1sp6:1cos;1spn:1lfs;1spo:1lxa;1spt:1tfa',
+  '16081': '1sda:hia;1se4:hia,1q3a;1se7:1t0a',
+  '16083': '1s9x:tds,1rwa;1sac:8ca;1sah:a7s;1sao:lea;1sau:qya;1sb1:xma,1rwa;1sb4:174s',
+  '16085': '1sij:a5a,1lzs;1sin:h8a;1sja:11na;1skd:1wes',
+  '16087': '1sii:9ns;1sjh:14pa;1sk8:1ugs',
+  '17001':
+    '1c2l:1c4f;1c2p:52d,7py,c86,1c4f;1c34:8e5,c86;1c38:be7;1c39:brx;1c3m:l4h;1c3n:n9r;1c3u:wgw;1c3v:5b,4f5,uwk,xa5,1d0x;1c3w:xit;1c3x:yi7;1c3z:119v;1c47:188u;1c48:jh9,18yh;1c4d:1ak3,1d0x;1c4o:xit,1026,1ng4;1c4r:11kc',
+  '17003': '1cjm:80f;1ckt:go5,z4l;1cl5:173b;1clo:173b,1lg9,1nbf;1clq:173b,1lrt',
+  '17005':
+    '1bur:foe;1bwd:18d6;1bwm:1if1;1c12:odh,1i6d;1c19:uo9;1c1i:13kk;1c1t:1a2l;1c1v:16zp,1a2l,1ayw;1c24:1i6d',
+  '17007':
+    '1b2o:3xg,1m5c;1b2r:1ky,81i,8fs,1b6h,1m5c;1b2s:8l0;1b2w:a36;1b3i:m2s;1b49:8fs,1b6h,1m5c;1b5j:yqv',
+  '17009': '1c41:13gy,1dim;1c4n:136u;1c4q:1nyw',
+  '17011':
+    '1bb4:1me,a0a;1bb6:77w;1bb7:7gx;1bb9:a0a;1bbc:e8r;1bbe:f1n;1bbf:fu6;1bbl:vbq;1bbm:w8y;1bbt:zog;1bbu:zti;1bc0:127g;1bc1:144f;1bc2:148r;1bc5:16qb;1bcc:f1n,fu6,riv,1brf;1bcf:1gtz;1bch:1hcr;1bci:e8r,1gtz,1joc;1bco:1mal;1bcw:1ola;1bcz:zti,1siu',
+  '17013': '1bue:36d;1bul:724;1bvh:ozv;1bvj:pci;1bvp:tzc',
+  '17015': '1b2u:9hi;1b3q:vmc,war;1b3v:11yf;1b3x:139d;1b4i:1gbx;1b4m:vmc,1h8f;1bad:1m04',
+  '17017': '1cb7:1i2;1cb8:1xl;1cbe:3cv;1cbn:9lu;1cdf:1oc9',
+  '17019':
+    '1b11:yuu;1bop:1nf1;1boq:1nf1;1bp3:5kb;1bp4:6hw;1bp8:9k1;1bp9:9k1;1bpa:5kb,9k1,zlk,1gd0;1bps:f8i;1bpv:k7m;1bpx:kkm;1bpz:mhl;1bq1:rmu;1bq3:tbi;1bq4:yey;1bq5:vwi,zlk;1bqb:16nf;1bqe:1975;1bqf:19qh;1bqg:19xp;1bqi:1cfz;1bqn:1f1p;1bqo:1fc6;1bqp:1fnq;1bqq:1gd0;1bqr:zlk,1h3d;1bqt:1hwz;1bqu:1lyb;1bqw:1mce',
+  '17021':
+    '1c8e:20h;1c8l:7cy;1c8z:hh1;1c96:pql;1c98:usl;1c9e:12zz,187r;1c9f:137x;1c9i:13j4;1c9n:180j,1lji;1c9o:187r;1c9p:18cg;1c9z:1kad;1ca0:tl9,usl,weq,1lji;1ca2:1mht',
+  '17023': '1c5w:8yq;1c6h:10e3;1c6i:10gm;1c7e:1py1;1c7h:1qen',
+  '17025': '1ch4:bcr,1fdz;1chi:t11;1chj:keu;1ci2:ynz;1cin:1fdz;1cj7:1sm3',
+  '17027':
+    '1c07:ff,e94;1c08:2gd;1c0a:334;1c0b:3hx;1c0m:63t,1fti;1c0n:8nw,s59;1c11:mep;1c16:rba;1c19:uo9;1c1l:ff,148e;1c2d:1mmv;1cgh:9dw,1oqp',
+  '17029': '1brs:1z1;1bs0:9p3;1bsb:s72;1bsi:9p3,10ox;1bsn:169p;1c6g:ti0,x4q;1c79:1mnl',
+  '17031':
+    '1aas:1nu,7af,1buo,1qkf;1aat:1nu,13f5,1eey;1aav:f5m,hy0;1aaw:1eey;1aay:2ys,2zv,eq3,rbn,t0o,1ig4;1ab3:enk;1ab4:f5m,n3m,14w8,18nn;1ab6:f5m,1esb;1aba:mvo;1abd:n3m;1abe:n3m;1abh:neg;1abv:uhr;1ac5:132v;1ac8:13f5;1ace:n3m,159l,1buo;1acj:rbn,t0o,185l,1eey;1ack:f5m,18nn;1acm:1buo,1qkf;1acq:eq3,185l;1acs:1i3u;1act:1i3u;1ad5:7af;1ad6:1qkf;1ad7:1rbv;1ad9:mvo,n3m,15en,1rbv,1roi;1adj:33h;1adk:3u7,464,r2m;1adn:1kg5;1ae0:33h,hsy,rbn,1kg5;1ae6:i84;1aea:ks7,1dm8;1aeb:ldi;1aed:p9m,1ggz;1aex:10v2;1aey:1prj;1aez:6im;1af4:3u7,ldi,1182;1af6:r2m;1af7:464;1af8:ldi,1182,15kf;1af9:1k9n;1afd:rbn;1aff:1dnb;1afg:1ery,1ggz;1afh:1ggz;1afk:1gj5;1ag0:rbn;1ag1:1ggz;1ag2:1ggz;1ag3:1ggz;1ag9:iyu;1aga:iyu;1agb:1i3u;1agg:iyu;1aj1:16cl;1aj2:16cl;1aj4:16cl;1aj5:1dm8;1alu:4at,ktn,1k2s;1aly:568,fjp,1bb6,1duw;1am1:83b;1am3:atm,kly,wfg,z1p,1gah,1ihx,1jyg;1am7:aup;1ama:di1;1amb:fno;1ame:atm,ki3;1amf:10ok;1amh:n65;1ami:fjp,prb,109r,19ys;1amk:109r;1aml:gwg,pzz;1amm:atm,cvn,gwg,ki3,pzz,ron,1m0h;1amu:wfg;1amv:x0r,18an;1amz:10ok,1d5m;1an1:di1,11q4,165q;1an5:1d5m;1an8:11q4,165q;1an9:16as;1anb:6ch,7fu,qmq;1anc:roa;1and:qmq;1ane:tym;1anf:6ch,7fu;1anh:atm,175u;1ani:165q,17pc,189x;1anj:di1,189x;1ank:18an;1anl:18aa;1anm:18jo;1ann:17oz,17pc;1anp:1bb6;1anr:1d5m,1nd3;1ans:568,di1,1duw;1ant:fno,1io2;1anv:1ihx,1jyg;1anw:1m0h;1anx:165q,1m8s;1any:cvn,pzz,109r,165q;1ao0:1rb5;1ao2:1sfy;1ao7:17oz,1m8s;1aol:3j0,1kti;1aox:6m8,z22;1ap5:r8r;1ap9:7p8,d0p,rax,sqx,vgf,vh5,z5o,1rb5;1apa:vgf,vh5;1apb:7p8,r8r,1rb5;1api:z22;1apu:6m8,15s0,1dph;1aq6:1pwy;1ard:asw;1are:asw;1arf:asw;1arg:asw;1arh:asw;1ari:asw;1arj:asw;1ark:asw;1arl:asw;1arm:asw;1arn:asw;1aro:asw;1arp:asw;1arq:asw;1arr:asw;1ars:asw;1art:asw;1aru:asw;1arv:asw;1arw:asw;1arx:asw;1ary:asw;1arz:asw;1as0:asw;1as1:asw;1as2:asw;1as4:asw;1as5:asw;1as6:asw;1as7:asw;1as8:asw;1as9:7k6,asw;1asa:asw;1asc:asw;1asd:asw;1ase:3j0,6ch,asw,ktn;1asf:asw;1asg:asw;1ash:asw;1asi:asw;1asj:asw;1ask:asw;1asl:asw;1asm:asw,1i3u;1asn:asw;1asp:asw;1asr:asw;1ass:asw;1ast:asw;1asu:asw;1asv:asw;1asw:asw;1asx:asw;1asz:asw;1at0:asw;1at1:asw;1aua:psr,156p;1aub:asw,ib0;1aug:xr4;1aui:14w8;1awz:s2,11gq;1ax0:asw,b2n,1k2s;1ax1:j0a;1axn:841,asw,1dli',
+  '17033': '1c5p:178;1c63:kby;1c69:sfd;1c6p:16iq;1c6r:1871;1c6u:1dxf,1kcj;1c74:1kcj;1c7i:1qgt',
+  '17035': '1c5w:8yq;1c64:obo;1c6c:tnf;1c6g:ti0;1c6l:12sr;1c6n:1442;1c78:1mc1;1c79:1mnl',
+  '17037':
+    '1ads:cpi;1adv:es9;1aef:maq;1aep:uwx;1aeq:uzg;1aeu:zpj;1aev:cpi,zyk;1afm:es9,1l9r;1ap4:r7o;1ape:wuz;1apw:1g4c;1apy:1h3q;1aq0:1id8;1aq4:1p2z',
+  '17039': '1bmn:bkp,wda;1bmv:f9y;1bn9:ui4;1bna:wda;1bo1:1os5;1bo2:1pax;1bpu:jly;1bqy:1phf',
+  '17041': '1brq:1g9;1brr:1v2;1brt:282,m6e;1brz:867;1bsa:r81;1bsm:14lr;1bsx:1myf;1bt0:1o51',
+  '17043':
+    '1adh:6r,52z;1adj:33h,8qs;1adm:6r,41s,1s15;1ado:52z;1ae6:i84,1o6h;1aed:p9m;1aeh:myk,1qjc;1aej:mxu;1aen:t8z;1aes:mxu,myk,y9j,1o6h;1af1:52z,1ery;1afg:52z,p9m,1ery;1afi:1fgv;1afp:162u,163k,1o6h;1afs:1p9h;1aft:33h,8qs,1fgv,1owh,1prw,1rkw;1afv:1qjc,1rkw;1afw:8qs,mxu,1rkw;1afx:1qjc;1afy:1rkw;1afz:6r,1s15;1amv:edg,x0r,1s8d;1amw:5i5;1aom:2bo;1aoo:2bo,13ty;1aoy:b8s,1q85,1r7j;1aoz:fvz,1q85;1ap0:edg,fvz,1q85,1s8d;1ap1:1s8d;1ap3:2bo;1ap5:r8r;1ap7:162u,163k,1q85;1apb:7p8,edg,1q85,1r7j;1apg:xwj;1apo:xwj,13ty,1s8d;1aq3:1owh;1aq7:1q85;1aq9:edg;1aqb:2bo,13ty,1owh;1aqc:2bo,13ty;1aqd:13ty,1s8d',
+  '17045': '1brx:6ks;1bs4:b0h;1bsc:s7s;1bsd:u2y;1bsk:11iw;1bso:18gs,1nu7;1bst:1cnx;1bsz:1nu7',
+  '17047': '1c7g:1qdx;1cgm:fs;1cgv:5ko;1cgy:6xf;1cho:o1p',
+  '17049':
+    '1c5d:hjk;1c5n:t5;1c5q:3jq;1c60:fd7;1c62:hev;1c6j:10m1;1c6l:12sr;1c71:1hut;1c77:hjk,1lo7;1c7d:1p55',
+  '17051': '1buj:4ng;1bwg:1cbn;1c5u:6xs;1c62:v9k;1c6y:1fje;1c7b:1nnp;1chi:jkv,v9k;1cio:1fss',
+  '17053': '1b07:7xw;1b0l:i2p;1b0o:mh1;1b0y:ufl;1b14:118s;1b19:18xr;1b1b:1acv;1b1e:1dvz;1bnx:1hv6',
+  '17055':
+    '1cgs:438,776,15ch,1nj0,1ps9;1cgz:776;1ch2:b0u,15ch;1ch5:15ch;1chg:j1d;1ci0:p60;1ci4:z7u;1ci9:b0u,13la,15ch;1cii:17mg;1cis:1h0h;1ciy:p60,1lzr;1ciz:1nj0;1cj4:lhu,1pzh;1cj5:438;1clj:1f35;1clz:1sxn',
+  '17057':
+    '1bdz:2h3;1beb:dvr;1bef:i5l;1beg:jc7;1bep:t1r;1bf7:104p;1bfp:1i6q;1bfu:1lbx;1bfw:1nwq;1bgd:217;1bgv:72h;1bgw:2r7,8hr,ga2;1bh0:ga2;1bh7:jp7;1bhi:x7z;1bhj:y1l;1bhk:yam;1bht:1572;1bi3:1fio',
+  '17059': '1cib:14ii;1cif:177n;1ck6:isc;1ckq:tx6;1clf:1dea;1clk:170s,1hay',
+  '17061':
+    '1buo:8ue,hri;1buz:hri;1bvg:o7c;1bvm:r5v;1bvq:tzp;1bwe:1rc8;1bwh:1e0b;1bwi:1eix,1rc8;1bws:1qp4',
+  '17063':
+    '1alz:5w8,5zu,n8o;1am2:9mk;1am8:8mg,bpe,fb1;1amc:gha;1amg:m3i;1amt:uz3;1an0:10vf;1an3:129z;1an6:9mk,129z,12yj,1gyo;1anu:gnf,1j2i;1anz:1nyj',
+  '17065': '1cgx:6uj;1ch8:3p5,e4f;1ci3:zcw;1ci4:z7u',
+  '17067':
+    '1bey:vi8;1c2v:2ay;1c2x:34k;1c30:5sm;1c35:42i,8w7,jzb;1c3e:e7o,1b4o;1c3i:ie9;1c3k:jzb;1c3p:p0y;1c42:13yn;1c46:14ye,1b4o;1c4f:1axt;1c4r:p0y,1owu;1c4s:1qbe',
+  '17069': '1cjr:94i;1ck3:hw7;1cli:1euh',
+  '17071':
+    '1be2:4ju;1be9:8oz,ooo;1bel:mpj;1bf2:y8t;1bf8:113d;1bfh:17e5;1bfj:1chs;1bfs:1kj1;1c3e:e7o',
+  '17073':
+    '1b8x:15f;1b8y:17l;1b8z:23q;1b92:15f,87n;1b94:br7,c34;1b95:bij,c34;1b9i:m9a;1b9m:ru2;1b9q:15f,yzj,17df;1ba1:17o9;1ba2:17to;1bdx:qz;1be3:4rf;1bei:lxq;1ber:unj;1bfg:17df;1bg2:142m,1s3b',
+  '17075':
+    '1azz:1wv;1b00:3h7;1b06:76t;1b0a:9vl;1b0c:b5w;1b0f:biw;1b0g:dfi;1b0i:e9u;1b0j:for,t3k;1b0q:ml7;1b0x:t3k;1b10:y5k;1b13:10hc;1b15:11ug;1b17:179t;1b18:18fc;1b1i:1hek;1b1k:1lr3;1b1m:1p4s;1b1p:1piv;1b1q:1s4e',
+  '17077':
+    '1cj9:8m3;1cja:8m3;1cjb:8m3;1cjf:2e7;1cjo:8b9;1cjw:f4w;1cjz:fv9;1ck4:fv9,i19;1ckc:nlo;1cke:nqq;1cku:znq;1cl2:8m3,pl6,13p9;1clu:1nth',
+  '17079': '1c68:qnt,1eqi;1c6o:14rw;1c6z:1fjk;1c7f:1q6c;1c7j:1qk2;1c7k:1ra2;1c7l:1smt',
+  '17081':
+    '1cgq:3pi;1cgu:5dg;1cgw:5lr,13wu;1cha:fiz;1chq:sor;1ci8:13ho;1cig:17d2;1cj2:1oqc;1cj6:1s7a',
+  '17083': '1buk:6dk;1bv0:icg;1bv2:k14;1bv3:k2k;1bv9:nnh;1bvo:tn2,17yq;1bvz:1156',
+  '17085':
+    '1b2h:19r,1ah;1b35:gqb,11bb;1b38:hvh;1b3g:lu4,1lui;1b3l:p8j;1b43:151n;1b4j:1get;1b4t:1k5o;1b4v:151n,1oub',
+  '17087': '1cjg:3mz;1cjk:7db;1cjv:e2z;1ckb:nlb;1cl3:14cd;1cl8:nlb;1cll:1i0l;1clv:1o2v',
+  '17089':
+    '1aay:2zv;1adi:j1;1adj:33h;1adp:7j3;1adq:8ri,gqo;1ady:8ri,gqo,mib,1i4x,1ptp;1adz:8ey,hoz,u0f;1ae0:hsy;1ae3:hsy;1ae4:8ey,hsy,1ikg;1aee:ma0;1aeg:mib;1aek:7j3,hsy,p3h,1aac;1aem:scu;1aeo:u0f;1aev:xhq,zyk,1obj;1afi:1fgv,1p9h;1afj:8ey,xhq,1fgv;1afl:1ikg;1afm:7j3;1afr:8ey;1afs:1p9h;1aft:ma0;1aom:2bo;1aoo:2bo;1aop:2bo,12qy;1aoq:2bo,12qy;1aou:2bo,35a,158i;1aov:4m0;1apm:12qy;1apq:2bo,158i;1apr:12qy;1aq2:4m0,1bp9,1kmn',
+  '17091':
+    '1azp:1qq,5z4,t63,u1i,xkm,1fzg;1azy:1qq;1b01:5l1;1b02:5rj,5z4;1b03:5rj,5z4;1b05:76g;1b07:7xw;1b0a:9vl,1fzg;1b0n:iv8;1b0s:nwv;1b0t:qj4;1b12:5rj,zvo;1b16:12hx;1b1a:rxa;1b1d:1cnk;1b1g:1qq,1ff2,1l1z;1b1l:1n8j',
+  '17093':
+    '1amn:tre;1an3:tre,129z,1alj;1an6:xvg;1aon:2bo;1aoo:2bo;1aoq:1sue;1aow:12qy,1sue;1apk:11vw;1apl:121o;1apm:5q3,12qy;1app:xvg,11vw,121o,147b;1apr:12qy,17w7,1ain;1aps:1ain;1apt:1akg,1g4c,1sue;1apw:1g4c;1aq8:tre,11vw,17w7,1alj,1sue;1aqx:1ain;1aqy:tre,1ain',
+  '17095':
+    '1bdl:gua,luu,v6o;1bdm:luu;1bdu:35;1bdy:vo;1bec:16do;1bee:gua;1bek:mn0;1ben:q8n;1bew:v6o;1bf6:1013;1bff:17bz;1bfk:1dhw;1bfm:1fg5;1bfx:1o1f;1bg0:q8n,1p1w;1bg1:1r4a;1bhk:yam;1bic:1so9',
+  '17097':
+    '1aaq:18b,9mx,l6a,vmk,w36,16xj;1aay:2ys,2zv,eq3,l8t,vjo,w7i,158v,1b8g,1mjm;1ab3:2sa,7af,enk,xoy,1dsq;1ab8:l6a,1ocz;1ab9:l8t;1abi:lso,o0h,oug,1ez6,1lxl;1abj:lso,nuc,ope,1ogy,1p6l;1abn:qsi,vpt;1abs:qsi,qwh;1abt:l6a,ydi,1ocz;1abu:t8m;1abw:o9i,v58,vke,15br;1abx:o9i,vpt,xoy,11jz;1aby:l6n,nuc,o0h,w36,xru,16xj,1eyg,1nro;1abz:kr4,py6,urv,w7i,ycs;1ac0:lso,o9i,ope,xde,11jz,1p6l;1ac2:l6a;1ac3:vvy;1acc:py6,ycs,13md;1acd:spu,1ny6;1acg:15br,1p6l;1acl:7af,xoy;1acp:oug,vvy,ydi,1ey3,1eyg,1eyt,1ez6,1ocz;1acq:eq3,urv;1acx:l6a;1acz:3bj,16xj,1ogy,1p6l,1szg;1ad0:py6,t8m,vjo,1p5v;1ad1:ope,18hi,1p6l;1ad3:3bj,1p6l;1ad4:15br;1ad5:7af;1adc:1rsu;1adf:3bj,1ogy,1p6l,1rsu,1szg',
+  '17099':
+    '1anq:1cf9;1ap2:gmc,pd8;1apf:wzo;1apl:121o;1apw:vr9;1apx:1gzr;1apz:1hgd;1aq0:vr9,1id8;1aq5:1pfm;1bat:wjs;1bb8:98u;1bbd:e9h;1bbh:nqd;1bbo:x40;1bbq:yl3;1bbx:10dq,1gyo;1bby:11al;1bc4:wjs,16pl;1bc6:ehf,13uo,17xa,1pfm;1bca:98u,19pe;1bce:1f9n;1bcg:1gyo;1bck:u15,1kgi;1bcq:1mfa;1bcr:1mpe;1bcs:1mtd;1bct:wjs,15u6;1bcx:1pl1',
+  '17101': '1c5t:6be;1c6f:wpx,1f8k;1c70:1fkh;1c76:1kvb',
+  '17103':
+    '1ape:wuz;1aq1:1k1c;1b2m:1zr;1b31:za,fk2,13rs,142z;1b3b:ld5;1b3m:pfr;1b41:13rs;1bb2:za,wvc;1bba:cc5;1bbn:wvc;1bc9:18xe;1bcn:1kjr;1bcy:1pqg',
+  '17105':
+    '1amc:gha;1ang:16kj;1b08:8f8;1b09:9t2;1b0h:dwu;1b0m:ike;1b1d:1cnk;1bbb:cnp,1kgi;1bbp:ye8;1bck:1kgi;1bmz:j3w;1bn0:kav;1bn1:kuq;1bno:1b2v;1bnt:1gb7;1bnz:1kff',
+  '17107':
+    '1bmj:24g;1c8g:3eb;1c8m:a7i;1c8n:cof;1c9b:wll;1c9g:13g8;1cbu:6jc,hyd;1cbv:ihv;1cc3:ppi;1ccg:xlc;1ccq:11p1;1ccv:14jl;1cd6:1g65',
+  '17109':
+    '1bdv:4y;1be0:2u3;1be4:4zq;1be6:7su;1bem:ni2;1beo:svz;1bf3:mc6,zep;1bfi:1bho;1bfn:1gme;1c3a:bv6;1c4f:1axt;1c4m:1lm1',
+  '17111':
+    '1aay:2zv,1b8g;1ab0:7cr,7r1,dsv,1bla,1dab;1ab1:8y0,16gx,1mrk;1ab2:7r1,dsv,w4z,1bla;1ab8:l6a;1ab9:2zv,l8t;1abl:gi,4ir,9xr,ppv,wpk;1abm:q4b;1abu:t8m;1ac2:7cr,7r1,tov,z74,z9a,1aeo,1bla,1rxj;1ac3:rej,tov,vvy,z9a,1aeo,1b8g;1acn:1d3t,1iac,1jlg;1aco:1dhj,1rxj;1acx:l6a,1jlg;1add:7cr,ofn,1rxj;1ade:7cr,dsv,le8,ofn,pos,w4z,1dab,1rxj,1sb9;1adi:j1,2zv,vrz;1aem:ph7,scu,vrz;1aew:ckt,ph7,103m,1dge;1af0:vrz;1afo:1n6q',
+  '17113':
+    '1blx:53p;1bm0:53p;1bm1:53p,fxf,1n1b;1bmg:11t;1bmi:1t2;1bmk:3s1;1bml:8nj;1bmm:9z7;1bmo:byf;1bmq:cia;1bms:eax;1bmw:fxf;1bmx:i6b;1bn4:ohg;1bn5:qkx;1bn8:s46;1bnc:x5n;1bnd:x92;1bne:zcj;1bnl:152q;1bnu:1geg;1bnw:1hq4;1bny:1jr8;1bo0:1mi6',
+  '17115':
+    '1bng:10bk;1bs5:13ie;1c85:1is,eiv;1c8h:57o;1c8i:5n7;1c8p:eiv,yc2,13ie;1c8q:eiv,pmz;1c8r:eiv;1c8u:eiv;1c90:igf;1c93:eiv,kwj;1c95:pmz;1c9c:5n7,zg5;1c9h:yc2,13ie;1c9j:pmz,14v5;1c9m:eiv,17kn;1ca5:1ow4',
+  '17117':
+    '1buh:40p,13ag,1gdd;1buk:6dk;1bum:7e1;1buv:giq;1bv5:fpu,giq,gv0,mk4,13ag,1rfu;1bvz:1156;1bw5:giq,vsu,13dc,1qnb;1bwl:40p,1gdd;1bwo:1gdd,1jv7;1bwt:1rfu;1cbm:8n6;1cbq:a5p;1cc0:mog,1jqi;1cc9:qk7;1ccr:12fe;1ccw:14xb;1ccy:188h,1gs6;1cd9:1f2s,1hob;1cde:1oat',
+  '17119':
+    '1bu9:kh;1bua:uy,n7y;1bui:4bj;1buk:n7y;1buq:uy,4bj,gmp,1eu4;1but:1bn3;1buw:4bj,gmp,1eu4,1s93;1bux:hih,mvb,rf9,1b4b,1f0z,1s93;1buy:hih;1bv6:mvb,10kl,1msn;1bv7:uy,n7y;1bvc:nv2,zhl,12ci,1b4b;1bvi:p08;1bvk:pof,1iyw;1bvu:y2o;1bvw:zhl,1ns1;1bvx:105s;1bvy:10kl;1bw3:4bj,12xg;1bwa:14fz;1bwk:1f0z;1bwn:1iyw;1bwo:1r4n;1bwq:1ns1;1bwv:gmp,1s93;1bwx:p08,rf9,1bn3,1sfl;1bzt:j8l;1c0q:c1b,10kl,1b4b;1c15:nwi,qr2,1a2l,1fl7;1c1v:1a2l;1c21:1fl7;1c2e:1msn',
+  '17121':
+    '1cgh:9dj,9dw,1oqp;1cgn:pj;1cht:t9p;1chx:ucc;1chy:uyd;1cie:16lm;1cij:18sp;1cip:1fvo;1ciq:txj,1g1g;1cj0:1nxt;1cj1:1ong',
+  '17123': '1bcp:1mdh;1bcv:1npv;1bcx:1pl1;1bhd:qcz;1bhg:van;1bhh:wjf;1bi5:rw6,1j3y;1bia:wjf,1oyn',
+  '17125':
+    '1bh8:kn5;1bhm:zsf;1bi7:kn5,nji,1mgd;1cbd:37g;1cbt:h3b;1cc4:nji,pux;1ccf:ur5;1cco:10mr;1cd6:1g65',
+  '17127': '1cji:6pu;1ckp:tua;1ckw:11j9',
+  '17129': '1cb9:22a;1cc2:od4;1ccx:165d;1ccz:vy4,19rk;1cdc:1le3',
+  '17131':
+    '1b8v:hy,11zv,1bo6;1b9o:tw3,11zv;1b9q:1l7l;1b9r:10o7;1b9s:1bo6;1ba0:hur,14ak;1ba4:1bo6;1ba7:p21,1cxo;1ba9:7y9,1bo6,1hiw;1bdw:io;1beq:ubm;1bfd:1rid;1bfe:15i9;1bfo:1gtm;1bfy:1oa3',
+  '17133': '1c0s:c7t,gee;1c10:lqi,zje;1c14:q51;1c1c:zje;1c2f:1nm9;1c2i:1nm9,1p2m',
+  '17135':
+    '1bun:7tx,xx9;1bup:bug;1bur:foe;1bv4:k4d;1bvl:r1j,1gk8,1lj5;1bvn:r1j,t4a;1bvs:xx9;1bwb:bqh,150x,1ple;1bwc:16re;1bwd:18d6;1bwp:r1j,1lj5;1bwr:1oow;1bwu:1rtx;1c91:jmo;1c96:pql;1c9s:1cl1;1ca4:1ohb',
+  '17137':
+    '1cax:ib;1cbo:9o0;1cbr:cdy;1cby:lcf;1cca:ter,xxm,z09,1ip5,1saw;1ccp:11d4;1ccs:13pz;1cdg:1p8e;1cdj:1saw',
+  '17139': '1brr:1v2;1bru:4bw;1bs5:e8e;1bs8:m87;1bsh:vo0,yr8;1bsv:o3,1kpj',
+  '17141':
+    '1adt:dhb;1b2n:2kp;1b2q:7wg;1b30:efz,rd3,1e5k;1b31:nox,ylg;1b3a:kvt;1b3n:rd3;1b3r:87,wrd;1b3w:12mm;1b3y:13cm;1b45:17l0;1b48:1b0p;1b4c:dhb,qzq,uur,1dyi;1b4s:1k3i',
+  '17143':
+    '1bgt:6en;1bgz:aw5,1egr;1bh1:gc8,19iw;1bh4:19iw;1bh5:iaa;1bh9:mqz;1bhc:p7g,1i86;1bhf:uxn;1bhn:uxn,vlu,zzn;1bhs:134b;1bhz:1bs5;1bi2:1egr;1bi9:1mq4;1bj6:19iw;1bj7:19iw;1bj8:3rb,15z8,19iw,1qao;1bj9:3rb,19iw;1bja:19iw,1qao;1bjb:347,3rb,vlu;1bji:19iw;1bjj:134b,19iw;1bjk:19iw,19jm;1bjt:19iw',
+  '17145': '1c0u:e29;1c1u:1a7g;1chc:ger,1fn0;1ciw:1lfw;1clx:1r63',
+  '17147':
+    '1bp1:3yw;1bp6:9gs;1bpi:b56;1bpr:etc;1bq6:zvb;1bq8:12ro;1br0:1qq7;1brt:282;1bs9:p2r,wgj;1bsg:wgj',
+  '17149':
+    '1c2w:31o,hpp;1c2y:39z;1c3o:oij,1agu,1nk3;1c3r:s6c;1c3t:usy;1c40:126d;1c43:1416;1c44:hpp,14d3;1c45:14qt;1c49:190n;1c4a:19n8;1c4b:f6p,kfk,1agu,1m6z;1c4e:1api;1c4i:1e96',
+  '17151': '1ck0:ha6;1cka:n91;1cln:ha6',
+  '17153': '1ckd:14hf;1cks:u5h;1ckz:135r;1cl0:136h;1cl6:174r;1clc:1c03;1cls:1n47',
+  '17155': '1bbi:nxl,1091;1bbj:qb6;1bbr:zdm;1bbs:zku;1bbw:1091;1bcj:1jq5',
+  '17157':
+    '1c09:2ny;1c0p:a4z;1c0t:cth;1c0x:i4v;1c0y:izk;1c1s:19ls;1c1x:1bk7;1c1y:1cn7,1f5b;1c20:1ebp;1c26:1j4o;1c28:1jx0;1c2c:1m2n;1d4p:u6x',
+  '17159': '1c5v:828;1c5x:b7p;1c61:g7w;1c6q:1754;1c6s:18il;1cic:1507',
+  '17161':
+    '1b81:1e7q,1e8g;1b8w:13m;1b90:32r;1b91:7bv;1b93:8lq;1b94:br7,12h7;1b96:cmm;1b98:8bm,8lq,h15,1hzv;1b9k:p4k;1b9l:h15,r29,tvq;1b9n:sli;1b9s:d6d,11td,12h7,167j,1e7q;1b9t:12h7;1ba3:h15,1b8n,1ch2;1ba6:1ch2;1ba7:7bv,1cxo;1baa:8lq,1hzv;1bac:hgb,1lis',
+  '17163':
+    '1bvv:6or;1bvw:zhl;1bzt:6or,h67,j8l;1bzv:3ql,8zg,9ez,h67,1p0t;1bzw:h67,1p0t;1bzx:qm,9ez,h67;1bzy:802,1ga4;1bzz:qm,3ql,9ez,h67;1c00:8zg,jed,16mp,1l6v;1c0c:3ql,1i7g;1c0d:3ql,lge,1cvv,1hn8,1l6v;1c0f:3ql,9ez,jed,1l6v;1c0h:1gq0,1hn8;1c0i:3ql,jed,1hn8,1l6v;1c0o:8zg,jed;1c0q:c1b;1c0s:c7t,gee;1c0v:gee;1c0w:gee,goi;1c0z:lge,1i7g;1c1a:wsg,16mp;1c1b:edt,x2k;1c1d:108b,1fot;1c1e:ju9,10lb;1c1g:123u;1c1k:147o;1c1l:148e;1c1p:16mp,1hn8,1l6v;1c22:1fot;1c25:1i7g;1c29:1kqz;1c2d:1kqz;1c2i:kf7,183s',
+  '17165': '1cjp:8sl;1ck2:hr5;1ck7:lt1;1cki:pkg;1cl1:13k7;1cld:1cak;1cln:1k8k',
+  '17167':
+    '1c8j:7a2;1c8o:egp;1c8y:fgt;1c94:9sc,1jk0;1c97:snb;1c9d:111x;1c9q:18vy;1c9t:1dra,1j5e;1c9v:1dyv;1cbb:295,9sc,1lrg;1cbl:8ih;1cbp:9sc,1jk0;1ccl:y31;1ccu:477,e03,1494;1cd1:1arb;1cd8:1hi6,1j5e,1r5q;1cdd:1lrg;1cde:1oat;1cdh:1r5q;1cdp:1jk0;1cdq:nsj,1jk0;1cdr:1ilj,1jk0;1cds:tlz,x01,1jk0;1cdv:bgd,1dra,1hi6,1jk0;1cdz:1jk0;1ce0:1jk0',
+  '17169': '1bf0:xzs;1c33:893;1cbk:6wp;1cd5:1f6r',
+  '17171': '1cb6:rp;1cbh:5bn,j23,182p;1cca:11h3;1ccn:zqz;1ccp:13v1;1cdi:rp,mrc,11h3,1dg3,1rha',
+  '17173':
+    '1bt1:1riq;1c5y:d5r;1c67:qho;1c6e:w5p;1c72:1hy2;1c73:1k22;1c75:1kcw;1c92:k5g;1c9i:13j4;1c9l:16jg;1c9p:18cg;1c9x:1hdu,1pxb;1ca3:18cg,1miw',
+  '17175': '1be5:5xo;1bex:vdw;1bfv:1mh3;1bg3:1skn',
+  '17177':
+    '1b2n:2kp;1b2t:99k;1b2y:e5i;1b2z:efm,vzk;1b3c:lik,1ral;1b3j:mg5;1b3s:x1u;1b44:17h1;1b46:191d;1b4b:1df0;1b4e:1e11;1b4x:1rov',
+  '17179':
+    '1bha:ocr;1bhq:1325;1bhu:h3o,10cn,15qk,193j,1ix3;1bi4:1ix3;1bi8:1mm5;1bib:h3o,1ozd;1bje:djh;1bjf:h3o,1325;1bmh:1pa;1bmt:em4;1bmu:eu2;1bn2:nhp;1bn7:rvi;1bnf:qg0,zbt;1bnj:128j',
+  '17181': '1cjd:xh;1cje:16v,tt7;1cjs:bt0;1cjy:fo1,11y2;1cko:tt7;1ckx:11y2',
+  '17183':
+    '1b0k:gzp;1b0u:rtp,1ewa;1b1c:1cew;1b1f:1ewa;1boy:og;1boz:yi,qc9;1bp2:4rs;1bp5:932;1bpk:ebn,1m30;1bpl:1m30;1bpm:ebn,1m30;1bpt:ja1;1bpw:k8p;1bpy:mcj,174e;1bq0:qc9;1bq2:stg;1bq9:13m0;1bqa:16fu;1bqh:1bcm;1bqm:174e,1d9y;1bqs:1hvw;1bqz:3m9,1qg3',
+  '17185': '1c5m:mn;1cgr:3t4;1chw:uaj;1ci7:uaj,1390',
+  '17187': '1bdw:io;1bdz:2h3;1be7:8aj;1bev:v06;1bf1:y0i;1bfa:12l6;1bfl:1et1',
+  '17189':
+    '1c06:6e,1nq8;1c1j:13w4,14oa;1c1o:164a;1c1r:16su;1cgh:9dw,t5d,1oqp;1cgj:s1n,14oa;1cgo:1yb;1chb:g4a;1chs:t5d;1cik:1c8r;1cil:1d5z',
+  '17191': '1c6m:13at;1ch3:b5j;1chh:j5c;1chm:tkj;1chn:nca;1chu:tqb;1chv:u9t;1ciu:1i1b;1cj3:1pak',
+  '17193':
+    '1ch0:7mp;1ch1:8pp;1ch7:dpz,19xc;1chf:inn;1cho:o1p;1ci5:10q0;1ci6:122r;1cib:14ii;1cid:157f;1civ:1ja3',
+  '17195':
+    '1b3h:lx0;1b4f:1e3k;1b4p:bxp,cb2,lx0,1jz6;1b8u:ec;1b97:eon;1b9e:it2;1b9g:lps;1b9p:yxq;1b9y:12zm;1ba5:1btl;1bab:1lgm',
+  '17197':
+    '1alt:3jd,dir,gkj,ngz;1alv:dgy;1alw:1htq;1alz:n8o;1am0:5zu;1am2:9mk;1am8:bpe,fb1;1am9:dir,18jo,1axm,1jyg,1nd3,1r82;1amd:ih5,tre;1amf:lbc,lbw;1amn:dub,tre;1amo:j88,tre,14ko,1ddx;1amp:swp,tre,14ko,1bqc;1amr:dgy,dub,tre,1l00;1ams:tre,1bqc,1e2u;1amv:rnf,x0r,1ehu;1amw:5i5;1amx:5m4,dgy,j88,tre,y4h,y50,14ko,1ehu;1amy:tre,zrp,14ko,1rgx;1an2:1ehu;1an3:9mk,129z;1an4:1e3,rnf,10au,12gu;1an5:lbc,12jd,1nd3;1an7:tre,14ko;1anm:18jo,1nd3;1ann:rnf,17pc;1ano:165,19kc;1anv:1jyg;1anx:1m8s;1ao1:5zu,9mk,e1w,w6s,yk0,1cwm,1dkf,1lb7,1rcl;1ao4:1nd3;1ao7:1m8s;1aoa:5i5;1aob:rnf,y4h;1aon:2bo;1ap1:1s8d;1aps:tre,1ain,1ehu;1aqc:13ty;1aqd:13ty;1aqx:1ain;1aqy:dub,tre,1ain',
+  '17199':
+    '1chl:lhu;1cj4:lhu;1cj9:87a,8vu;1cjn:87a;1cjq:4z0,87a,8vu,c73,d9d,qie;1cjt:c73;1cju:dc9;1cjw:4z0,7s4,sen;1ck5:ina,qie;1ckk:ina,qie;1ckl:sen;1ckn:tqo;1ckv:d6u,1078,1agh,1j6u,1qml;1cla:1agh;1cln:1k8k',
+  '17201':
+    '1b2r:1ky,yqv;1b2w:a36;1b2z:vzk;1b30:1e5k;1b34:gf4;1b47:192g;1b4g:1e9w,1igu;1b4h:za6,1emj;1b4o:1igu;1b4w:1q62,1rnf;1b59:1e5k;1b5a:1e5k;1b5b:za6,1e5k;1b5c:1e5k;1b5f:1e5k;1b5g:a36,1e5k;1b5h:a36,14nx,1e5k;1b5j:yqv,za6;1b5k:a36;1b5m:yqv,1e5k;1b5n:za6',
+  '17203':
+    '1bgs:425;1bh6:ixr;1bhl:yt1;1bho:mfs,11i6;1bi1:1du6;1bia:1oyn;1bjf:3ap,1j90;1bmp:cfr;1bmt:em4;1bmy:ibd,u4e,18dw;1bn2:nhp;1bnk:128w;1bnv:1gv2',
+  '18001': '101j:3rs;1025:d6a;102c:l00;1038:12qi',
+  '18003':
+    '102d:lzi,o94,x2l;102f:o94;102h:qb4;102k:r7m;1031:x2l;1039:130i;103a:jag,14w0;103j:1ulq;103o:x2l;103x:1tq8;103z:1ulq;1042:jag;1043:jag,14w0;1044:jag;1045:jag;1046:jag,14w0;1047:jag;1048:jag;1049:jag;104e:jag;104f:jag;104g:jag;104i:jag,r7m;104j:jag;104p:jag;104z:jag;1059:jag,r7m,x2l',
+  '18005': 'zl8:fqs;10f5:bda;10f7:bda;10fu:aha;10g0:fys;10gc:oy4;10ge:qt4;10gf:u10;10hc:1ly8',
+  '18007': '10z1:11a;10z5:56a;10zq:f0a,1co0;10zs:jfg;110i:186i;110j:18ei,1m38;110y:1m38',
+  '18009': '10iw:epa;10j8:ovm,1h80;10jj:1370',
+  '18011':
+    'zj8:ww0,1ngq,1stq,1un8;zjp:1un8;zjr:1mcq;zjv:1stq,1un8;zjx:1stq,1un8;zkm:hs;zkw:1un8;zlv:t30;zp8:1un8',
+  '18013': 'zmc:bnv;10m0:145i',
+  '18015': '1075:5ya,ia4;1077:74s;1079:7as,7na,db1;107f:7as,7na,dla,1efi;107l:5ya,ia4;1119:1u9q',
+  '18017': '107o:k8y;1083:ygi;108n:17q0;108y:1f3i;109e:17q0,1pp8',
+  '18019':
+    '10ci:54a;10cn:9cs,tli;10d2:pkm;10d5:9za,tli;10d6:9za,tli,1o9q;10dj:pkm,11c0;10dn:15j0;10e2:15j0;10ec:9za,tli,1gzi',
+  '18021':
+    '10lq:ats;10wq:5ja,oam,v3i,1k5q;10wt:7va;10ww:92a;10wx:a8s;10x1:ats;10x9:oam;10xd:v3i;10y1:1k5q',
+  '18023': 'zir:b0s;zix:jjg;zj6:uti;zjd:11o0;zje:1400;zjl:1f1i',
+  '18025': '10cu:gda;10dd:za,wvi;10dg:102i;10dl:12d0',
+  '18027': '10nh:1q48;10nz:7sa;10o9:g7a;10ox:qs;10p2:1340;10p6:1790,1ce0;10pc:1ai0',
+  '18029': '109l:25a;109w:1foi;10a2:e1a;10a9:5vs,mq0,prk,wri;10ag:13bi;10b8:5vs,1foi,1rvq',
+  '18031': 'zml:9xs;10ft:9xs;10g8:9xs,mxi,vz8,12bi,159i;10gv:159i;10h4:1fv0;10hf:1s98',
+  '18033': '101d:1wa;101e:22a;101t:7cs;1022:bqs;102a:zs,kcy;102e:nlu;103l:1fki;103t:1qpq',
+  '18035':
+    'zi4:1uf8;zi9:cua;10hy:1410,1h0i,1uf8;10hz:fhs,1410;10i0:1410,1uf8;10i1:1410;10i2:1410;10ig:ma;10iu:9js,cua,1uf8;10iy:fhs;10j2:kw0;10k7:1h0i;10kk:1uf8',
+  '18037': '10nt:45a;10o7:ehs;10oc:hqm;10ol:qgm;10om:r84;10oq:t5i',
+  '18039':
+    'zvv:5za;zw2:fzs,1hw0;zw4:eps,fzs;zw5:eps,fzs,lwi;zwe:lwi;zwg:lwi;zws:11r0;zwv:1280;zx2:1450;zx5:156i;zxp:1pbq',
+  '18041': 'zlh:lni;10ir:bis',
+  '18043': '10cv:k7y;10cy:l30;10d0:k7y,n10;10dc:l30;10dq:14di',
+  '18045': '10z2:20s;10zg:bya;10zx:q4m,1piq;1100:upi;1106:119i;110h:15fi;110z:119i,1or8',
+  '18047':
+    '109q:2ts,17fi;109w:6ba,13mi;10a0:8is;10a8:wp0;10ae:11gz;10aj:15g0;10ak:17fi;10b8:15g0;10g8:vz8',
+  '18049': '1072:ks;107n:k6g;107v:uki;108v:k6g,1ebi',
+  '18051':
+    '10rb:p34;10rc:p94;10rk:ipm;10rl:jiy;10rq:zbi;10rw:zbi,16zi,1ifi;10s1:18e0;10s2:1900;10s6:1bvi;10sj:1ifi',
+  '18053':
+    '107b:bka,11z0;107k:hb4,10q0,1azi;107m:jfy;107p:kvi;107u:tzi;1088:t2i,1070,1liq;1089:kvi,plm,1070;108d:10q0;1096:plm,1hxi,1lhq;1097:1liq;1099:1o5q;109b:wei,1ojq',
+  '18055':
+    '10lc:4es,18di,1gri;10lq:t50;10lt:y3i;10lv:z40;10m1:14j0,1gri;10m5:18di;10m9:1gri;10me:18di;10mh:1ljq;10mn:1u1q',
+  '18057':
+    'zim:1ia;zin:20a;zio:7za,1rt8;zip:7za,1rt8;ziq:9qs;zit:hym;ziu:hym;ziw:hym;zjb:hym;zjg:15t0;zji:15t0,1rt8;zjp:1hii,1rt8;zju:7za,1rt8;zjx:7za,1rt8;zoc:hym;zog:7za;zoq:hym;zow:hym;zp0:7za;zpk:7za;zpu:7za',
+  '18059': 'ziw:iqm;zjb:z80;zlo:cls,ms0,1js8;zmb:1560;zmy:1t1q;zo5:cls;zoc:z80;10k8:1hn0',
+  '18061':
+    '10cm:14fi;10co:brs;10cq:c2a;10cr:12d0;10ct:fya;10db:vd0;10dc:wg0;10di:10r0;10e0:154i;10e1:15ci;10e4:18ji',
+  '18063':
+    'zkn:14a;zkw:6hs;zl2:aba;zl5:14a,aua;zl6:28s,cys;zl7:28s,6hs,cys,1ahi;zlv:t30;zlx:yai;zmd:16i0;zmf:1ag0;zmg:28s,1ahi;zms:1kgq;zo7:28s,1ahi;zoa:28s,6hs',
+  '18065':
+    'zlw:v2i;10ix:esa;10j4:mwi;10jb:ufi;10jc:x8i;10je:4js;10jg:11ti,1l58;10jk:13b0;10jl:13wi;10jm:7hs,13wi,14p0;10k8:ufi,1hn0;10k9:1jk8;10ka:1jt8;10kb:1ku8;10kc:1l58',
+  '18067': '106t:v60;106u:v60;107s:mz0;108l:v60;108z:1fci',
+  '18069': '101a:18s;102m:r8m,13o0;1036:10e0;103j:1e60;103s:13o0,1pt8',
+  '18071': '10fo:6ja;10fx:ces;10g3:jyg;10gs:1180;10h6:1h40;10hd:1oeq',
+  '18073': 'zqe:doa,1exi;zso:1sg8;110p:1d70;110q:b5s,1d80',
+  '18075': '10im:6ps;10iw:epa;10jt:19d0;10jv:1b90,1fxi;10jx:1cyi;10k5:1fxi',
+  '18077': '10de:uhi;10fy:dqs;10fz:ess;10gb:o34;10gi:68s,7qs,uhi,zhi',
+  '18079': '10fr:7fa;10gx:bw1,p54,16j0;10h5:1gq0;10he:1ovq',
+  '18081':
+    'zkq:2ma;zl8:fqs;zlf:2ma,jmy;zlq:n2i;zlr:2ma,n2i;zlz:2ma;zmc:1bv0;zmt:1mvq;zmw:n2i,15ki,1so8',
+  '18083':
+    '10ns:3zs,1cei;10nw:6ma,gas;10o4:d7a;10o8:fsa,jwy;10of:jwy;10p1:12zi;10p5:gas,1720;10ph:1cei;10pm:1g8i;10pz:1p48;10q4:1s78;10q5:1sh8',
+  '18085':
+    'zvw:74a;zvy:a9s,1hri;zwc:gla;zwq:wxi;zwr:11ci;zwu:1220;zx2:1450;zx7:16ji;zxe:19zi,1hri;zxj:1lo8;zxw:1pyq;zxy:1pyq;zy6:1tjq;1092:1hu0',
+  '18087': 'zxh:1hm0;zxn:1ms8;102i:qzm;102x:vj0;103v:1tn8',
+  '18089':
+    'zq7:8ja,1fl0;zqb:8ja,cga,voi,w1m,11g0,1fl0,1gn0,1thq;zqf:eva,1fl0;zqg:f1a;zqn:n6i,1gn0;zqo:nx4;zqp:1420;zqq:ptm;zqr:nx4;zqs:nx4;zqv:nx4;zra:qbm,w1r,11g0,14q0;zro:8ja,voi,yu0,1hfi;zs5:1fl0,1gn0;zs7:1gn0;zs8:1gni;zs9:1hfi;zsq:nx4,1swq;zsy:ku0;zsz:ku0;zt0:ku0;zt1:ku0,w1r,14q0;zt2:ku0,n6i;zt3:ku0;zt4:ku0,n6i;zt5:ku0;zt6:ku0,qbm,11g0',
+  '18091':
+    'zr8:o24;zrd:uq0;zre:ur0;zrg:vdi;zri:uq0,wli;zrs:yk0,11m0,11ni,1bfi,1mw8;zs3:1eq0;zsm:1pqq;zsn:1sd8;zwk:ur0;zx4:r34;zxq:i1m',
+  '18093': '10l8:28a;10l9:28a,36a;10ly:12ji;10m3:17qi;10me:28a;10mm:1t2q',
+  '18095':
+    'zht:pa,17y0;zi3:14s,bus,fos,1dy0,1tw8;zi4:14s;zi5:14s,199i;zi8:14s;zi9:14s,9js;zis:g9a;ziw:s1i;zj0:jty;zj4:s1i;zj7:wl0;zjc:10ei;zjj:17y0;zjk:s1i,wl0,199i;zjq:1l78',
+  '18097':
+    'zjx:rs3;zkr:38s,rs3;zkx:rs3;zmb:rs3;zmv:rs3;znd:rs3;zne:rs3;znf:38s,rs3;zng:rs3;znh:rs3;zni:rs3;znk:rs3,1el0;znq:rs3;zns:wqi;znt:rs3;znu:rs3;znv:rs3,1pwq;znw:rs3,11e0;znx:rs3;zny:rs3;zo0:rs3,1jf8;zo1:rs3;zo2:rs3,wqi;zo3:qk4,rs3,1j5q;zo4:cgs,rs3,1650,1jqg,1u5q;zo5:cls,rs3;zo7:rs3;zoa:aes,rs3;zob:rs3,wqi;zoc:rs3,wqi;zod:38s,rs3;zof:rs3;zog:rs3,11e0,1t3q;zoh:rs3;zoq:rs3;zou:rs3;zow:rs3,wqi;zoz:rs3;zp0:rs3,11e0;zp8:rs3;zpi:rs3',
+  '18099': 'zvp:1ks;zvs:57s;zvu:5na;zvz:cks;zwo:wk0;zwp:wk0;zxf:wk0,1axi;zxq:v80',
+  '18101': '10o2:c2s;10ox:77s,yni;10pp:eba,1ho0',
+  '18103': '1073:11s;1076:71s;107b:bka;107i:dps;1087:ze0;108e:11j0;108q:n70,11j0,19s0',
+  '18105':
+    '10kp:4is,1i9m;10kr:4is,otm;10ks:4is,g1s;10kt:4is;10ku:4is;10kw:4is;10lh:g1s,1ki8;10lm:otm;10ma:1i9m;10me:otm;10mg:1ki8',
+  '18107':
+    '10z0:ls;10zh:c5a,czs,vsr,153i;10zo:czs;1102:vei;1103:y0i;110d:153i;110f:15b0;110g:15bi;1111:1quq;1112:1rb8;1116:1tiq',
+  '18109': 'zkv:67a;zkx:13c0;zlz:3ua,67a,10m0,18gw;zm5:1310;zm6:67a,1310,13c0;zm8:13fi;zme:18ni',
+  '18111': 'zqe:1exi;zrh:w50,1exi;10z6:65a;10zw:lv0;10zz:uii;110b:13gi;110c:13m0;110q:13m0',
+  '18113': '1019:ms;101i:27s;1024:cca;102r:uei,1es0;102w:uo0;1033:uo0,xpi;103k:1es0;103v:1tn8',
+  '18115': '10ao:1dwi',
+  '18117': '10lk:k1g;10m4:1800;10m6:18l0;10ml:1rk8',
+  '18119': '10ll:ly0;10mc:1jj8',
+  '18121': '10wo:4gs;10xf:10ii;10xg:1150;10xi:1330;10xs:1150,1ek0;10xu:1evi',
+  '18123': '10o0:7ss;10pu:1m28;10pw:1n4q',
+  '18125': '10p8:18a0;10pb:19t0;10ps:1jw8;10q6:1tk8;10rw:1jw8',
+  '18127':
+    'zq5:3za;zq8:3za,78a,9ks,ena,1b50,1b70;zqb:w1m;zr9:pbm;zra:1b50,1si8;zrf:v9i;zrs:3za,1mu8;zs0:17a0,1b50;zsf:1ofq;zsh:3w,1b50,1g60,1hqi,1j08,1ofq,1si8;zsp:1si8',
+  '18129': '10qk:cra;10qo:n60;10qs:13x0;10r3:14vi;10r5:1be0;10ra:18si;10tc:18si',
+  '18131': '108g:1320;1095:1k1q;109g:1tdq;10zu:jig;1105:116i',
+  '18133': 'zkp:2fa;zl4:aos;zl5:plv;zlc:hw4,plv;zlj:mni,1oh8;zmk:1e50;zmn:1fbi',
+  '18135':
+    '10ig:ma;10j0:hl4;10je:yq0;10jf:z30;10ji:12mi;10js:18qi;10k4:1dpi;10k6:1gii;10ke:1o08;10ki:1gii,1te8',
+  '18137':
+    '109q:2ts,144i;10a7:qim;10af:120i;10ag:120i;10ai:144i;10al:144i,1830;10ap:1l88;10aq:1oxq',
+  '18139': 'zko:1ms;zkz:86s;zlh:lni;zly:zti;zm4:12fi;zml:1f9i',
+  '18141':
+    'zwi:m80,12j0;zwo:w5i;zww:12j0;zwx:m80,12j0;zx4:14o0;zx6:16di;zx8:16qi;zxd:m80,12j0,182i;zxq:1phq;zyh:1is8;zyt:1is8;zyu:1is8;zyv:1is8;zyw:1is8;zyx:1is8;zyz:1is8;zz8:1is8;zzf:m80,1is8;zzh:s0i,16qi,1ex0,1is8',
+  '18143': '10ce:25s;10ea:1gvi',
+  '18145': 'zl8:fqs;zla:ha4;zm9:13i0;zmo:1hhi;zmu:1pe8;10h4:1fv0',
+  '18147':
+    '10o3:cts,1ghi;10oc:1ghi;10oh:l1i;10pl:1fu0;10pn:1ghi;10qj:9pa;10qn:m50;10r6:p2m,1dji;10r7:1ej0',
+  '18149': 'zry:16d0;zs6:1gh0;zwk:np0;zwm:2sa,v5i;zxq:v80;108g:2sa',
+  '18151': '101b:1aa;101d:1wa;1029:ada,jyy;102e:nlu;102j:r2m;103c:17zi',
+  '18153': '10wu:7xa;10x4:eks;10x6:hjm;10xb:re4;10xh:11ei;10xz:1he0;10y2:1l3q',
+  '18155': '10a4:ib4;10am:1920;10ao:f3s;10ar:f3s,1oyq',
+  '18157':
+    '10yl:vh0;10yo:vh0;10yp:12s,axs,d4a,vh0;10yq:2va,136i,1rxq;10yr:1rxq;10yt:vh0,1h50,1kl8;10z4:2va;10z8:6ss;10ze:9ya,1kl8;10zp:d4a;110i:186i;110t:1esi;110v:1kl8;1114:1s7q',
+  '18159': 'zis:g9a;zj5:udi;zjo:1ha0;zjs:1mmq;zjw:1tfq',
+  '18161': '109n:1rp8;10jd:xii',
+  '18163':
+    '10t8:gz4;10ta:d0a,gz4,pu4;10tb:gz4,pu4,11ai;10tc:gz4;10td:gz4;10te:gz4;10tf:gz4;10tk:d0a,gz4;10tp:d0a',
+  '18165':
+    '10wn:4da;10wy:4da,ams,hf4,1fii,1o48;10x3:cws;10xv:1fii;10y4:1o48;10zc:8ga;110e:15a0;110m:19pi',
+  '18167':
+    '10vu:1ds0,1m78;10vv:1gz0,1m78;10vw:1m78;10vx:iem,16ii,1m78;10vz:1m78;10w1:1m78;10wq:iem;10wy:1hi0;10x7:iem;10xj:14v0;10xr:1ds0;10xu:iem;10xw:1fqi;10y0:1hi0;10y5:eea,14v0,1fqi,1hi0,1m08,1mnq,1sc8',
+  '18169': '107w:vii,1if0;107x:vk0;107z:w2i;108i:w2i,16ei;108u:1e5i;1094:1if0;109c:vk0,1p8q',
+  '18171':
+    '10yq:mu0;10z1:1lp8;10z2:rhm,va0,1ci0;10zg:jby;110i:mu0;110n:1ad0;110u:1k58;1113:1rzq;1115:pcm,u60,10j0,1990,1t4q',
+  '18173': '10q9:53s,9aa;10qi:9aa;10ql:fxa;10qr:z3i;10r2:14mi;10r9:1m3q',
+  '18175': '10ck:7ps,ya0,1g6i;10cw:jug;10d1:o84;10e5:1570;10e7:1g20;10ea:y8i',
+  '18177':
+    '10ik:54s;10in:7ma,eha,f8s,12h0,13li;10iq:94s;10iv:eha;10iz:fjs;10j1:jcy;10j5:myi;10j6:fjs,ngi;10jh:12h0;10ju:f8s;10jy:1dl0,1jpq,1svq',
+  '18179': '101m:4ss,1os8;1036:10e0,1ulq;103d:1840;103h:1b30;103r:1o0q;103z:1ulq',
+  '18181':
+    '10z7:6aa;10z9:6xs;10za:76s;10zd:97s;10zy:rf4;1107:12p0;1108:6xs,1360,16pi;110s:1dbi;1117:1tmq',
+  '18183': '101v:9qa;101x:bcs,1n1q;1030:wmi;103n:1j98',
+  '19001': '12ky:aa;12m8:8sj;12ru:1mmu;1385:6i1;138e:ltu;138h:pau;138q:19yl',
+  '19003': '1387:861;1389:cqc;138p:17vl;138r:1dtc',
+  '19005': '148i:qou;148n:xe3;148w:171l;148y:1dlu;1496:1rmu;1498:1ruc',
+  '19007':
+    '14jk:9i3,18pl,1epu;14jp:ac3;14jv:kau;14kb:15nl;14kc:15yu;14ke:16lc;14kl:1cvl;14kx:1p9u;14ky:1phc',
+  '19009': '12ll:2tj,p4l;12m2:6bs;12n0:k9l;12ny:p4l;13rr:vv3',
+  '19011':
+    '14a6:2oj;14a8:4ba;14a9:591;14at:n5c;14bd:vq3;14bl:10nl;14d5:1603;14d7:1793;14da:18jc;14do:1jxc;14e1:1pnl;14e2:1q1c;14e5:1qnu;14e7:1r5c;14ea:1ro3',
+  '19013':
+    '131x:92j,swu,1rll;132a:hml;132i:no3;132r:swu;132v:uel;132w:ujl;132z:xgl;133f:1esc;134d:92j,swu,1rll;134e:1rhu,1rll;134f:j6u,1rll;134j:j6u,k23,1rll',
+  '19015':
+    '12lr:401;12lw:5rs,mbc;12m0:5za;12p4:10hc;12p8:10hc,11du;12qs:199l;12r0:4ns;12r3:mbc,1chu;12rn:1jtl;12sk:1v3u',
+  '19017': '1326:fgj;132f:mdu;132v:uel;133e:1cru;133g:1euu;133m:mdu,1muc;133o:1ow3;133p:1ry3',
+  '19019':
+    '131r:2yj;132d:kc3;132p:rgc;132s:tec;132w:ujl;132y:x6l;133j:1lu3;133u:1usl;14aa:6aj;14di:1ec3;14dl:1ec3,1hac',
+  '19021':
+    '12z2:o1;130l:120c;130o:176l;130w:1f7c;1315:1knl;1318:wwl,1mcu;131c:1p13;13cq:15j;13dl:z3c',
+  '19023':
+    '131m:10j;131o:1uj;131p:20s;131v:6ls;1323:am3;1329:hgc;132k:p9l;1338:17bl;133d:1biu;133i:1jw3',
+  '19025':
+    '12zu:ksc,1fsl;1307:usc;1308:w8u;130h:10tu;130j:11su,1p7r;130v:1dfl;130z:1gp3,1p7r;1316:1l1c;13op:1vf3;13p5:wrl;13p9:zol',
+  '19027':
+    '12mi:cdu;13nt:8js,1u4u;13om:1x1;13os:6ea;13ow:f0a;13oz:o83,xac,1ejl;13p0:pyl;13p7:xac;13p8:yqu;13pb:11rl;13pf:1ejl;13pj:1noc',
+  '19029': '12lg:1qs;12li:2ps;12si:1utu;138b:dpc;138l:12ru;13rj:pku;13rs:ykl;13s0:1293',
+  '19031':
+    '14ag:afu;14bj:107c;14cy:134c;14dt:1lwl;14ee:h6c,1si3;14oh:4ga;14p7:hqc;14pw:1gdu,1oel;14q2:1ueu',
+  '19033':
+    '12w1:12pc,1dal,1di3,1ghl;12ws:atl,1q6c;12wx:h1c;12xl:13oc;12xm:17wu,1di3;12xs:1dal;12xv:1ghl;12xx:79j,1gnu;12y5:1n4c;12y7:1o3c;12ya:1q6c',
+  '19035': '13ct:2w1;13d0:a3c;13d2:aw3;13dh:xkc;13dn:122u;13dp:13gu;13e1:1edc;13ed:1rkc',
+  '19037': '131n:16s;132e:mcl;132t:3os,toc;1336:16p3;1337:17ac,18d3;148q:xt3;1497:1e5u',
+  '19039': '12pq:16hl;12qt:1a63;12sj:1v1c',
+  '19041':
+    '13dz:1cbl;13l1:m3u,1lbc;13lx:ghc;13m2:k73;13m4:m3u;13m5:nru;13m7:pfu;13ml:1h6l,1hbl;13mu:1s1u',
+  '19043':
+    '145f:1ab3;145m:ikc;145n:j1u;145o:j5l;145r:kpu;145s:mwl;145t:aol,n2u;145w:ptl,1ab3;145x:1833;146a:1833;146g:1i4c;146k:1mj3;146l:1qrl;148s:10b3;148t:111c,12ac;148u:12ac;148v:154u;148y:1dlu',
+  '19045':
+    '145h:f7s,1sbu;14bi:zyl;14nx:1ls;14op:7ks;14oq:7tj,109u;14or:9x3;14os:b4u;14p2:gcc;14pa:ofl;14pb:opl;14ph:109u;14py:1sbu;14q1:51j,1onc,1tjl',
+  '19047':
+    '13oo:2ks;13ov:9yc;13ox:f91;13oy:fe1;13p4:w3u;13pa:11p3;13pg:1fl3;13ph:1ivu;13pl:1ptu;13pn:1tau;13r4:24j;13rc:721,h53',
+  '19049':
+    '12kz:e1,1rt3;12lz:5ws;12ml:1squ;12mn:e33,pic;12mq:erj;12mt:g8l;12mu:gdl;12nx:otc;12nz:pic,1pou;12oy:z0u;12pj:14jl;12r0:1c43;12rd:1eyl;12s5:g8l,1q2l,1squ;12s7:1rt3;12sa:1squ;12sk:1v3u;12tv:1pou;12tx:b7c,1pou',
+  '19051': '14jd:5fa;14js:h8u;14k0:ll3;14ko:1e73',
+  '19053':
+    '12mp:eqa,1d1u;12mr:exs;12nr:mz3,yec;12nw:oqu;12ob:yec;12os:x5c;12ow:yd3;12s6:1q3u;12s8:yec,1s6u',
+  '19055':
+    '1332:12ql;145f:bl3;145g:f5a;145i:hlc;145k:hu3;145l:i2u;145m:ikc;145u:p5u;1461:f5a,11nu;14an:f6j;14b1:so3;14dm:1hll',
+  '19057':
+    '14l5:7da,18sg;14lr:e83;14m5:vyu,136u;14m6:13x3;14mi:1lcl;14mn:40g,7da,1skl;14mq:2us;14ms:1vdu',
+  '19059':
+    '13lv:2c1,1t5u;13mb:wvc;13mf:2c1,1473,1qz3,1t5u;13mj:19au;13mo:1a13,1lf3,1qz3;13mr:1mzc;13ms:1ntc',
+  '19061':
+    '144h:ha3,1hru;144i:2fs,ha3,1hru;144j:ha3;145c:4p1;145d:8q1;145j:2fs,hp3,okl,1fju;145k:hu3;145p:3ha,jul;145q:knc;145x:sgl;1460:10mc;1469:17mu;146c:9qu,ha3,1bxu;146h:3dj,1k2c;146m:1v6c;146n:1vnu',
+  '19063': '12z6:29j;12zn:gq3;130y:1ftu;13ly:jyc,pnc;13mt:1r93',
+  '19065':
+    '131q:271;132d:kc3;1333:131u;133a:198c;133j:1lu3;133m:1muc;133t:1syc;1487:azu;148d:j0l;148e:kyl;148j:r8u;1490:1eku;1492:1i1u;1495:1qxu;1497:1i1u,1rru;149b:1tel',
+  '19067': '12wz:lmc;12xm:17wu;12xw:1giu,1h34;12xz:1he3;1320:9ul,bxl;1324:bxl;1331:121l,1h34',
+  '19069':
+    '12l2:1dgu;12m1:66s;12mv:h7l;12oe:66s;12r7:1dgu;12wk:ua;12wr:9s3;12wv:cz3;12x5:q7c,qil;12xg:cz3,xmu;12y3:9s3,1jpu;131l:5a;132h:n93',
+  '19071':
+    '13uf:ktl;13ug:q2c;13ul:td3;13uo:1bz3;13up:1enc;13uq:1g53;13us:1kj,1kdl;13ut:1nd3;13uu:3nj,1o5u',
+  '19073': '12ma:aau;12mo:e5l;12nv:ooc;12oh:ufu;12qx:1bp3;12rf:1fv3;13pi:1ejl,1j0u',
+  '19075':
+    '131t:3ys;1325:c7l;1328:gil;132m:pm3;132q:sbl;1335:15sl;133d:1mfc;133h:15sl,1f63;133l:1mfc;133s:1sal',
+  '19077':
+    '12ky:aa;12lm:39s;12lp:3ts;12m8:8sj;12mu:gg8;12o3:psc,wun;12og:u9l;12pg:13fl;12qw:wun,1bbc;12ru:1mmu;12sl:1vcl',
+  '19079': '12lu:57s;12mz:jbu;12oi:um3;12ok:v13;12rb:1em3;12rq:1lsu;12rt:1mhu;12sf:1u7c;131f:1s5l',
+  '19081':
+    '12wn:6n1,hiu,t83;12wu:csu;12ww:dmu;12x0:lwc;12x2:hiu,n43,rdu,148c;12x3:od3;12xb:v2c;12xd:w53;12yc:1uwc',
+  '19083':
+    '12l2:t1,70s;12nq:mxu;12oa:svl;12oe:ttc,1aq3;12qm:17j3;12ra:mxu,1efu;12s2:1pdl;12sd:1ttl;131l:5a;132b:ivl;133k:1m0c',
+  '19085':
+    '13rd:hnu;13rt:zdc,1g3u;13ru:zm3;13ry:11f3;13s3:7na,14sc;13s4:14w3;13s5:1513;13sb:1c6l;13sc:1co3;13sr:1v03',
+  '19087':
+    '14ly:s2u;14m9:167l,1gwl,1n9c,1osc,1tgj;14mc:16a3;14md:108l,17gl;14mf:19fu;14mh:1i6u;14mk:1n9c;14mm:cgc,1s0l;14mr:1unl',
+  '19089': '12xu:1fdl;132c:jd3;1486:a4l;1488:dac;148r:yul;148z:1e5u',
+  '19091':
+    '12zb:5ka;12zc:681;12zl:dy3;12zx:nvl,1cll;1301:ql3;1304:szc;130e:zh3;130g:10ju;130q:1amc;130x:1f9u;1312:1hj3;131b:1o0u',
+  '19093': '13cu:3ra;13d8:mu3;13dd:sfc;13on:2ej;13p1:tbu',
+  '19095':
+    '14a3:1bs,i5c,rsu,13tc,1l2l,1sfl;14ak:c8u;14b0:sj3;14bf:wnu;14ct:1243;14cz:13tc;14d0:14au;14d8:185l;14dh:1bnu;14dq:1l2l;14e3:1qcl;14eh:1u8l',
+  '19097':
+    '145a:1n1;145b:4cj;145y:x7u;1464:11z3;1468:145u;146d:1dul;146e:1hmu;146f:1hzc;146i:1lgc;146j:1lhl;146n:1vnu;14a7:3ca;14d1:153l',
+  '19099':
+    '12lo:3sj;12me:bmc,1pv3;12o0:18vu;12on:v7c;12p5:10q3;12pk:14r3;12pl:14uu;12pm:1563;12qo:x2u,17ll;12r8:1dqu;12rc:1ew3;12rv:1mo3',
+  '19101': '14j9:3q1;14jg:1d33;14jw:kel,11f8;14jx:kel;14k7:ypl;14kk:1b03;14m3:zjl',
+  '19103':
+    '14az:s1l;14b4:s1l,ts3;14b5:ciu,ts3;14b6:ts3;14b9:ts3;14ba:ts3,1pju;14bb:mml;14d9:ciu,189c;14de:1asl;14dp:1l03;14du:1k7c,1nbu;14dw:1o8c;14ee:1si3;14fo:1k7c;14pf:zr3',
+  '19105':
+    '145d:8q1;14a5:1ja,1mac;14ac:9fl;14cx:12gl;14d2:15dl;14d4:15ou;14dc:19ic;14dd:19pu;14df:1atu;14ei:1vbc',
+  '19107':
+    '12ns:nkc;12oo:vou;12rz:1o23;12sc:1tic;14av:qnl;14bc:vmc;14d8:185l;14dr:w03,1l53;14eb:1s33;14jq:fbj;14k2:rcl;14k3:riu,12j3;14k8:12j3;14kg:19ku;14kp:1fhc;14kv:1keu',
+  '19109':
+    '12xf:x1l;12y8:1ofu;12yb:1sd3;12z3:vj,1hvl,1jc3;12z9:3es;12zb:1i0l;12ze:7h1;12zv:kzu;130c:y1u;130f:zpu;130g:u23,10ju;131a:1n83;131h:1sgu;131i:1tsc',
+  '19111':
+    '14ln:23a;14ls:ffa;14lt:gtu,m6c,st3;14lv:ffa,m2l;14lz:st3;14m0:vil,15il,1ifl;14m7:15hc;14mo:ffa,m6c,1t9l;14mp:1i5l;14mq:ffa,1th3',
+  '19113':
+    '14a2:rs;14ad:9gu;14ae:9n3;14ai:bil;14aj:1dpl;14ar:99c,jkl;14as:kdc;14ax:rqc;14bh:z73;14cu:99c,126l,1gbc;14d6:16bc;14dg:99c,1b8u;14dk:99c,1gbc;14ds:1lp3;14dx:rqc;14e7:1r5c;14e8:1r6l;14fl:99c;14fm:99c;14fn:4rj,99c,126l;14fo:99c;14fp:99c;14fv:99c,rqc,1gbc',
+  '19115': '14m8:15rc;14me:1923;14ml:1rfc;14ox:bv3;14oy:bwc,cwl,mf3;14pc:os3;14pe:os3,yi3',
+  '19117': '12m9:9tc,1ub3;12ms:fj1;12p3:10cc;12ri:1hgl;12sg:1ub3',
+  '19119': '13j2:1aj;13j7:gwc;13j9:nbl;13jc:tn3;13jd:xhu;13je:ygu;13jf:zc3;13ji:1glc',
+  '19121':
+    '12lt:50a;12mw:i0c;12p7:116c;12qy:1bqc;12r2:icu;12r9:50a;12rk:1hy3;12s1:1p2c;12s5:1squ;12sh:1urc',
+  '19123':
+    '12ln:3ij;12ov:y6u;12qn:17kc;12qz:1bvc;14ja:3wa;14jt:ihu;14k1:miu;14kh:3wa,vju,1a8l,1pl3;14kq:1h0c;14kz:1pl3',
+  '19125':
+    '12m4:7ia,q4u;12mm:13av;12o4:q4u,12mu;12o7:qwc;12oq:wf3;12pf:13av;12qz:1bvc;12r5:1d6u;12rw:1n5l',
+  '19127':
+    '12l1:qj;12mb:axc;12n2:l13;12nu:nuc;12o8:r6c;12ot:xpc;12ou:y4c;12p0:z8c;12pa:pel,12e3;12pe:139c;12re:1fcc;12rj:1huc;12rr:1lz3;132g:pel',
+  '19129': '13rh:joc;13ri:o6u;13ro:r03;13rp:rk3;13rz:11lc;13s2:14m3;13s9:1axl;13sj:1kg3;13ut:1nd3',
+  '19131':
+    '12wq:8ij;12xi:z9l;12xj:112l,13qu;12xo:19xc;12xp:14tl,17cu,1a3l;12xu:1fdl;12y0:14yl,1ail,1ht3,1ojl;12y4:1lqc',
+  '19133':
+    '13cy:8wa;13dm:11xu;13ds:19m3,1p3l;13e3:1grl;13ec:1pq3;13ef:1tr3;13r7:5cs;13s6:15ju;13sk:1kxl',
+  '19135': '12p2:104u;14j7:pa;14k9:13bu;14kb:15nl',
+  '19137': '138f:ox3;138w:ox3,1qhl;13rg:j83;13se:bhc,1f13;13sl:1lvc',
+  '19139':
+    '14og:2m1;14om:5gj,15g3;14oz:c2l;14p7:hqc;14p9:mlc;14pj:15g3;14pk:15xl;14pl:kic,mlc,vfh,15g3,16iu;14pq:17ql;14pt:1m7u;14q0:1t23;14q2:1ueu',
+  '19141': '13cx:7sa;13dy:1brl;13ea:1n0l;13i9:1juu;13j3:1ya;13jh:1dvu;13jk:1ibu;13ma:qsl',
+  '19143': '13j4:2jj;13jl:1kb3;13m9:qq3;13me:13ec;13mi:195u',
+  '19145':
+    '13td:1jyl;13u6:5bj,bnl;13u7:64a;13u8:ah3,rlc,1jh3;13uc:bju;13ud:bnl;13ue:jx3;13un:180l;13ur:1jh3;13uw:1vgc',
+  '19147': '12z7:361;12zj:dt3;12zk:dvl;12zs:jqu;130i:11hl;131h:1gqc,1sgu;13m6:ojc;13mm:1hhu',
+  '19149':
+    '13cp:lj;13cw:6uj;13dc:s5c;13dg:vxl;13dj:d2u,y9c,1awc,1mll;13dq:13n3;13dx:1awc;13e2:1f8l;13ee:1svu;13fo:1kl3',
+  '19151':
+    '12zw:lsl,1q53;12zx:nvl;1302:r3u,1d9c;130a:xql;130r:1b3u;130t:1d9c;130u:1dd3;1311:1d9c,1gvc;131d:1q53',
+  '19153':
+    '12l3:ws;12l5:19a,5pa,g7c;12lh:1s1,1is3;12lj:1s1,1is3;12lv:5pa;12m7:8b1,g7c;12ml:1squ;12mx:j33;12nx:otc,uol;12nz:pic,uol,1pou;12oj:uol,1pou;12pl:14uu;12r6:1s1,1dec;12rh:1hfc;12rn:1jtl;12s9:1squ;12sa:1squ;12th:g7c;12ti:g7c;12tj:g7c;12tk:g7c;12tl:g7c,1is3;12tm:g7c;12tn:g7c;12to:g7c;12tp:g7c;12ts:g7c;12tt:g7c;12tu:g7c,uol,1pou;12tv:1pou;12tw:1uju;12tx:b7c;12tz:1d0l',
+  '19155':
+    '13ql:d0c;13qn:d0c;13qu:8nj;13r5:32a;13r9:8ma;13ra:d93;13rk:q8l;13rw:10xl;13rx:1103;13s1:14ku;13s3:103l;13s7:4j2,16vc;13s8:18tc;13si:1jsc;13sn:1otl;13so:4j2,1pcc,1t73;13sp:1rbl',
+  '19157':
+    '12ln:3ij;12o0:pjl;12p9:11gc;12pn:3ij,159u;12rm:1j23;14ab:6pj,sac;14al:pol;14am:f1j;14aw:qtu;14e3:1qcl',
+  '19159':
+    '12my:3xj,jal,1myn;12ol:v4u;1383:4k1;1384:11k3;1388:asc;138d:geu;138m:161c;138s:faa,1exc;138t:1jic;138v:1oc3',
+  '19161': '12zr:i43;130h:10tu;130n:16u3;1313:1hql;13e5:1iul;13op:2sa;13p6:wxu;13pe:1973;13pm:1rac',
+  '19163':
+    '14oi:4wj,1bcl,1fyu;14om:5gj,74j;14oo:74j;14p5:51j,gmc;14p6:grc;14p7:hqc;14p8:izc,1bml;14pd:221,y0l,1dyc;14pg:ztl,10wc,1bml;14pi:10wc;14pp:17fc;14ps:1dyc;14px:1333,1cuc,1r1l;14qp:ens;14qq:74j,ens;14qr:4wj,ens;14qs:74j,ens;14qu:ens;14qv:ens',
+  '19165':
+    '13p2:u3c;13p3:w1c;13rb:f41;13re:i1l;13rf:j4c;13rl:clc,qmc,u8c,1nqu,1t8c;13sa:1ba3;13sd:1djc;13si:1jsc;13sq:1t8c',
+  '19167':
+    '13cr:181;13cz:9zl;13da:p23;13db:r7l;13df:tyc;13do:12wu;13dt:19w3;13i9:1juu;13j6:61s;13ja:sru;13jb:sy3;13jg:12vl;13jj:1gml;13jm:1kju',
+  '19169':
+    '12l6:1fj;12l8:1fj;12l9:1fj;12la:1fj;12m6:7w1,t9c;12mf:bq3;12mg:brc;12nt:nmu;12oc:t9c;12om:v63;12p6:10v3;12pd:12zc;12qh:1fj,16z3;12rg:1gu3;12rn:1jtl;12ro:1kq3;12rs:1me3;12sm:1vk3',
+  '19171':
+    '12pp:15eu;132g:n6l;132j:ny3;1330:yx3;133n:1or3;14af:a0u,1qlc;14ah:bb3;14ao:hvc;14ap:it3;14dv:1ni3;14dy:1oku;14e4:1qlc',
+  '19173': '1381:451,cbc;1384:2na,5e1;1388:asc;138g:p3c;138j:ybu;138u:1jm3;13um:17hu',
+  '19175': '12p1:zw3;12ry:1nul;1375:dbl;137y:gj,25s;137z:25s;138a:dhu;138j:veu;138t:1jic',
+  '19177':
+    '14jb:541;14ji:82a;14jr:h03,xwu;14k5:vl3;14ka:14ic;14kd:168u;14lo:5o1;14lu:kr3;14mj:1m6l',
+  '19179': '14id:1anl;14j6:hs;14jc:5aa;14jo:a73;14jt:ihu;14ju:iuc;14k6:w2l',
+  '19181':
+    '12kx:6j,1igu;12m7:8b1,g7c;12ml:dru,18i3,1squ;12o6:qrc;12od:tjc,1lml;12or:wml;12pc:12hu;12pi:14h3;12qq:17o3;12qr:g7c,18i3;12r9:50a;12rl:1i33;12s9:1squ;12ts:g7c',
+  '19183': '14a1:ka;14bb:uzu;14dj:1g1c;14e9:1rj3;14ec:1s9c;14ef:1sn3;14jg:6ja;14lp:d7u;14mm:cgc',
+  '19185': '12l4:za;12mc:b63;12mk:cu3;12ob:t0l;12oz:z23;12ph:14c3;14kn:1e23;14ku:1jdc',
+  '19187':
+    '12rt:1mhu;12yt:bg3,m03;12z8:38j;12za:3l1;12zf:7oj;12zg:ael;12zm:ess;12zo:hk3;12zz:ogu;1300:qju;130d:y5l;130m:15l3;130p:1adl;131e:1qk3',
+  '19189': '12wo:75s,1eh3;12x0:lwc,y83;12xe:wu3;12xh:y83;12xt:1eh3;12y1:1itc;12y6:1nzl',
+  '19191':
+    '1479:7fs,ez1;1484:7r1,1ldu;1485:8v1;148g:lxl,u73;148x:1a9u;1491:1fq3;1494:1ldu;1497:u73',
+  '19193':
+    '13cs:1ta;13cv:6oa;13d3:b3l;13d4:crl;13d6:duc;13d7:e6u;13de:spc;13di:xvl;13dr:16du;13dw:1ahc;13e0:1cfc;13e4:1i9c;13e6:1j9l,1kl3;13e7:1ksl;13e8:1ktu;13fh:1kl3;13fj:1kl3;13fk:1kl3;13fl:1kl3;13fm:1kl3;13fo:1kl3;13fp:1kl3;13fr:1kl3',
+  '19195': '12wy:l4u;12x4:olu;12x8:l4u,qdl;12xa:ur3;12xc:5lj,vdl;12xk:11qc;12xn:18gu',
+  '19197': '12mv:h7l;12np:msu;12wl:4ds;12xy:1h93;12zh:aic;12zp:hxu;12zy:obu;131j:1v53',
+  '20001': '1fho:g3v;1fhy:k1j;1fi4:pt6;1fi5:3fm,k1j,qgs;1fi7:t3x;1fib:zvo,114t;1fis:1crk',
+  '20003': '1exr:bja;1ey8:k05,nca;1ey9:lvi;1eyf:sgb,wqh;1ezv:110n,1myx;1ezx:1nlu',
+  '20005': '1exe:28k;1exz:fg9;1eyh:pwn,tkl;1eyy:1225',
+  '20007': '1fqp:n5c;1fqt:o1a;1fqx:qnq;1fr2:sn9;1fr3:t83;1fs0:z3w;1fsy:1dmt;1ft3:1hgb',
+  '20009':
+    '1g3b:mx;1g3p:3ti,acx,149b;1g3q:frd;1g3u:lu4;1g48:3ti,p46,1hn9;1g4s:jbu,14pa;1g4t:jbu;1g4v:16cb',
+  '20011': '1fgt:dt8,iio;1fh8:6jf;1fhu:j8d;1fhx:jzg;1fia:ydi;1fip:19b9;1fiz:1jyl',
+  '20013':
+    '1f94:gzt;1f95:hax;1f9e:mx0,ofv,19ka,1p9k;1f9j:pm8,scf,scg,scj,scl,sco;1fbn:119o;1fbz:sck,1892;1fc4:1ajp;1fc6:1bux',
+  '20015':
+    '1fkq:8fh;1fp6:1e0;1fpe:2jo;1fpg:3st;1fpl:4rj;1fq7:e74;1fq9:fgy;1fqa:fhn;1fr4:tx3;1fr6:ufu;1fsj:187o;1fss:1b58;1fst:1b9e;1ft4:1ivp;1fte:1o82;1fvi:1e0',
+  '20017': '1fkr:8td;1fkt:c9o;1fky:fyb;1fla:yu6;1flh:1gyy',
+  '20019': '1fps:8u2;1fye:9s3;1fyz:135q;1fz4:16ud;1fz5:fj1,1d6u',
+  '20021':
+    '1fh5:3kh,x7u;1fhh:bmr,msu;1fhv:clh,jd8;1fiq:1ag8;1fit:1ba3,1cv1,1nj2;1fj1:1mwu;1fj2:1nj2',
+  '20023': '1g9f:59l;1ga4:1bz3',
+  '20025': '1gc7:22b;1gcg:gh2;1gd5:10dq',
+  '20027': '1fnd:ayg,1l26;1g14:aih,q04,13w4;1g1j:lxl;1g1u:wun;1g24:117l;1g2n:1li5',
+  '20029': '1fmd:1bx,bq8;1fne:b63;1fno:qzj;1g0p:2n5;1g1h:kcn;1g22:1086',
+  '20031': '1fkn:794,12xe;1fl0:m9e;1fl4:u6t;1fl5:ule;1flj:1moi',
+  '20033': '1fpx:bcc;1fsn:18my;1ftf:1pdq',
+  '20035':
+    '1fp9:1rw,163k,1eku;1fpc:2cq;1fpn:74y;1fpr:7t9;1fq6:dtx;1fqj:k7s;1fsr:1als;1ft6:1jim;1ftg:12wp,1pou',
+  '20037':
+    '1fh3:1of;1fh4:1tz;1fhg:9w9;1fhq:hsa;1fhr:irp;1fhz:kak,1a9z;1fi2:o7j;1fi9:xql;1fic:cpn,11tt;1fig:14u5;1fii:a3w,j6a,1789,1905,1q8a;1fij:j6a;1fj0:1lty',
+  '20039': '1g6l:ajv;1g6r:eco;1g6z:ran;1g79:13al;1g9x:144g',
+  '20041':
+    '1g0i:3h,dsj,y4h;1g13:9om;1g1d:gj5;1g1k:88j;1g1l:o88;1g1n:pir,127p;1g2g:1f4z;1g2i:1hyd;1g2s:1pzy',
+  '20043': '1exk:4lz;1ext:dp2;1ey0:g5y;1eyb:okq;1ezr:1deh,1j87;1ezu:g5y,1mn4;1ezy:1o2i;1fc4:ugj',
+  '20045': '1exi:30c;1ey1:gq3;1eyk:u0k;1eyl:u0k;1eym:u0k;1eyn:u0k;1eyp:u0k;1eyq:u7i',
+  '20047': '1g3j:4ht;1g4b:slv;1g4g:unh;1g4r:14a0',
+  '20049': '1fyp:fnw;1fyq:m80;1fyt:pnm;1fyw:wwq;1fyx:10q8',
+  '20051': '1g5t:8i9,nzw,11yo;1g6j:8i9;1g6t:fs2;1g7n:1cxt;1g7r:1kxb',
+  '20053': '1g1b:ftg;1g1m:pci;1g1q:rqm;1g1v:x0w;1g2q:1ph7',
+  '20055': '1gcm:jjh,171b;1gcr:p4v;1gd8:171b',
+  '20057': '1gbd:e2y,ifm,1pft;1gca:6y0;1gci:ib1;1gcj:ifm;1gdg:1fsl;1gdm:1q44',
+  '20059': '1eyi:tmo;1ez7:9lu,15bi;1ezg:17zc;1ezi:18jh;1ezj:195p;1ezk:1a1n;1ezw:1n4h;1ezz:1p6s',
+  '20061': '1f9l:l5t,rl2;1f9m:ihz;1fbm:zwd',
+  '20063': '1g9k:kxh;1g9l:kzk;1g9m:mas;1g9w:13zl;1g9z:15z4;1ga0:18y2',
+  '20065': '1g6h:61d,1306;1g6y:otr;1g76:118z',
+  '20067': '1gdk:1jjb',
+  '20069': '1gcb:a8r;1gcd:bxv;1gch:gig;1gct:qep;1gd7:10xv',
+  '20071': '1gaa:lx8;1gdj:lx8,pku,1j4q',
+  '20073': '1fl1:mwb;1fl8:xzm;1flb:128e;1fli:1l5n;1fqd:gtk;1fqf:hkn;1fsi:170m;1fsx:b0j,1df6',
+  '20075': '1gcc:bvs;1gdi:1hwa',
+  '20077': '1fp7:1iv;1fpd:2e4;1fpm:5zz;1fq4:d48;1fqq:na7;1fta:1lkx',
+  '20079': '1fpo:7dz;1fqo:mu8;1fqu:ods;1fsa:12y3;1fsd:13ix;1fsv:1d88;1ftb:1m0w',
+  '20081': '1gda:1cq6;1gdh:1h2f',
+  '20083': '1gcp:n39;1gcu:rcq',
+  '20085': '1f8w:abj;1f8y:dit;1f8z:dll;1f9g:pbt;1f9k:pr3;1fbh:ywy;1fbo:12ji;1fcc:1f27;1fco:1o9g',
+  '20087':
+    '1eyu:xvg;1ez0:13r9;1ez6:156n;1eza:15lx;1ezd:16sa,1p8v;1ezs:1kk4;1f01:1pko;1f99:lrc;1fbk:zge,15lx',
+  '20089': '1fnc:7cl;1fnh:go0;1fni:idt;1fnp:qi6,rdf;1fnw:y6k;1fo3:193m;1foa:1mu2',
+  '20091':
+    '1exp:15hr;1exu:dru;1exx:fap;1ey6:fap,jm9;1ez1:14kf;1ez2:14kf,15hr;1ezn:15hr,1g6h;1ezp:15hr;1f2y:zhs,10ft,15hr,18fb,1axl;1f2z:zhs,15hr,1dro;1f30:zhs,15hr,18fb;1f31:hik,10ft,10ld,1axl,1nss,1nth;1f32:u5f,15hr,18fb;1f33:15hr,18fb;1f34:10ft,10ja,15hr,18fb;1f35:u5f,15hr;1f36:ud2,15hr;1f37:u5f,15hr;1f38:15hr;1f39:15hr;1f3a:ud2,15hr,1dro;1f3b:ud2,14kf,15hr;1f3c:ud2,1dro;1f3d:tav,ud2,1dro;1f3e:1dro;1f3f:ud2;1f3g:ud2;1f3h:15hr;1f3j:15hr;1f3k:u5f,15hr;1f3m:1dro;1f3n:ud2,1dro;1f4b:15hr',
+  '20093': '1gce:dah;1gd0:tgf',
+  '20095': '1fq3:cxz,16m1;1fr0:sie;1fs7:1202;1fs8:1248;1fse:13tc;1ft2:1fw2;1ftj:1qfx',
+  '20097': '1fqm:m4j;1fqr:ns9;1fs5:11v7',
+  '20099': '1fya:172;1fyc:3cu;1fyg:9zq;1fyl:dmz;1fym:fcs;1fyy:11o9;1fz0:su7,158q;1fz1:166r',
+  '20101': '1gcf:dxe;1gcq:o2o',
+  '20103': '1exj:3e8;1exo:65j;1exw:f4g;1ey3:u3c;1eyj:ttm;1eyo:ttm,u3c;1eys:w03;1ezq:1imo',
+  '20105': '1g0q:39d;1g0v:50k;1g1r:vv8;1g2h:1hu7',
+  '20107': '1exm:5v4;1exq:9id;1eyg:szr,vzt;1eyw:11m6;1ezc:161w;1ezf:17k2;1fin:18he',
+  '20109': '1g9v:1121;1g9w:13zl;1gac:1bqr,1psb',
+  '20111': '1fjl:gez;1fke:91;1fkh:zf,7gr;1fkj:1aj;1fl2:nij;1flc:12hf;1fld:14qo;1flg:197s',
+  '20113':
+    '1fs3:11nk;1g10:82z;1g1f:jg0;1g1k:1bhq;1g1s:vxb;1g1w:g6n,xwu;1g20:ynx;1g2c:1bhq;1g2r:1pm2;1g4a:qg3',
+  '20115':
+    '1fko:7ai;1fkz:i7k;1fl6:vvx;1fl7:x1l;1fl9:f78,yj2,1743;1fle:16ik;1fql:kn2;1fqv:owj;1fr5:u9l;1g1a:ep6;1g2b:191j;1g2j:1i0g',
+  '20117':
+    '1f8j:2s0;1f8m:3s4;1f8r:5wi;1f8s:6ek;1f97:iqb;1f9i:pd7;1fbg:o8x,yre;1fbq:14j1;1fcd:1h7a;1fcg:1kqd;1fck:1mlq',
+  '20119': '1gck:inj;1gd4:yz1;1gd9:17ac',
+  '20121': '1exp:6ze;1ey2:i8y;1eyt:x2z;1ez4:152h;1ezb:ox8,152h,15uy,1faj;1ezn:1g6h',
+  '20123': '1g0s:208,4gf,1d42;1g12:8mf;1g1i:kg4;1g1o:pv9;1g2e:1enm;1g2l:1ij7',
+  '20125':
+    '1fxh:q4z,1hst,1mrz;1fyd:807;1fyf:9z1;1fyh:b9k,d8e;1fyk:d8e;1fyo:fmi;1fyr:nos;1fyv:b9k,v22;1fz7:1hst;1fz8:1jhx',
+  '20127': '1fkm:76c;1fku:cad,eme,163z;1fkx:er9;1flk:163z,1o1t;1fll:1pgi;1g1l:txs',
+  '20129': '1gfi:fpa;1gfl:19og;1gfm:1azo',
+  '20131':
+    '1f8k:2u3;1f8o:4ub;1f8v:9l5;1f8x:c4t;1f98:knr;1fbu:14tg;1fc6:1bux;1fca:s2f,14tg,1bwb,1dce;1fcm:1nu6',
+  '20133': '1fhc:9n8,evf,1k0o;1fhp:gl8;1fhw:jem;1fir:1c84;1fiv:1ghl;1fiw:1i8s;1fz1:1fjk',
+  '20135': '1g3g:3on;1g3l:6oz;1g4o:12it;1g50:1950;1g5c:1k22',
+  '20137': '1g6e:13l;1g6l:ajv;1g71:fc3,ueg;1g7a:13qk',
+  '20139':
+    '1f8t:77q;1f8u:86g;1f9v:xg6;1fbi:z9g;1fbv:151s;1fbw:15gd;1fc0:18tw;1fc9:1d4r;1fcf:1koa;1fl4:14nw',
+  '20141': '1g19:e9w;1g29:1559;1g2a:1824;1g6f:18g;1g77:124x',
+  '20143': '1g0u:4or;1g18:dkw;1g23:69,10bn,1n2e;1g2g:131k;1g2k:cvw,1i7e',
+  '20145': '1g3n:75n;1g3t:jva;1g4e:tv0;1g52:1bj4',
+  '20147': '1g6d:fa;1g6v:kb9;1g70:srf;1g72:whg;1g73:wvc;1g7h:16yj,1ftz,1h1q,1q1c;1g7k:18dx,1h1q',
+  '20149':
+    '1f8n:4kl;1f92:ga4;1f9c:nqv;1fbs:14rd;1fbt:14sr,1nyc;1fc7:1bzs;1fc8:1c5c;1fcj:x4d,1m4d;1fcl:1nkg',
+  '20151': '1fpp:7k8;1fpw:b7h;1fqy:qpt;1fsk:cv7,qpt,18gp;1fsu:1ctn;1g5b:18i3',
+  '20153': '1g9e:2fi;1g9n:oab;1g9s:xbb;1g9t:xra',
+  '20155':
+    '1g31:py1,1qb2;1g32:py1,1iad,1pa9;1g35:1fi6;1g3a:2s;1g3e:1sl;1g3m:73k;1g47:nph,1qb2;1g4p:12zh;1g4u:167g;1g4w:17rp;1g4y:18is;1g59:1huw;1g5b:tpg,1jeg',
+  '20157':
+    '1fn6:d7;1fnb:4bk;1fnf:cd5;1fng:ctt;1fnz:11xa;1fo0:122u;1fo1:13ry;1fo4:19iw;1fo6:13ry,1cvq',
+  '20159': '1g0z:7hg;1g1g:ixy,k4b;1g1t:w2v;1g3c:qe;1g3o:9re;1g4i:xl1;1g51:196e;1g57:1gmg',
+  '20161':
+    '1f9m:ihz;1f9t:uh8;1fba:y56,1qej;1fbb:rxk,y56;1fbe:y56;1fbp:14c3;1fc3:2xk,1a77;1fcq:194b',
+  '20163': '1g6o:d3j;1g77:b8v;1g7d:15rh;1g7j:b8v,17bq,1qip;1g7p:1gqm;1g7v:1q2q',
+  '20165': '1g3d:t6;1g3k:5d2;1g4c:sxo;1g4h:v68;1g4k:xpw;1g4t:15at;1g53:1bnz,1iht',
+  '20167': '1g6i:749;1g6q:e51;1g6w:ku0;1g74:xam;1g75:xde;1g7e:15x1;1g7l:1bpd;1g7t:1ljj',
+  '20169':
+    '1g09:3j3,spc,zeb,1cdo;1g0o:276,6iq,zeb;1g0x:6m7;1g1e:ho4;1g1k:mki;1g1s:1f04;1g26:12t8,1cdo;1g2g:1f4z',
+  '20171': '1gdb:1d2o,1djc',
+  '20173':
+    '1fp5:1db;1fpk:4q5;1fpt:9uv;1fpu:aqt;1fpy:bng,1c4n;1fq5:dqg,1oyg;1fqi:jkv;1fqk:kmd,1oyg;1fqn:m58;1fqs:o0l;1fqz:449,ry9;1frx:y3s,1oyg;1fs4:11qc;1fs6:11vw;1fsg:16kn;1fsv:1d88;1ft7:j9r,ry9,160i,1kiq;1ft9:1l49;1fuq:1oyg;1fur:1oyg;1fus:160i,1kiq,1oyg;1fut:y3s,1oyg;1fuu:ew4,1oyg;1fuv:ew4,1oyg;1fuw:ew4,1oyg;1fux:1oyg;1fuy:xp7,1oyg;1fuz:1oyg;1fv0:1oyg;1fv1:1oyg;1fv2:1oyg;1fv3:1oyg;1fv4:13z6,1oyg;1fv5:o0l,1oyg;1fv6:1oyg;1fv7:ry9,160i,1oyg;1fv8:449,1oyg;1fv9:xp7;1fvb:y3s,1oyg;1fve:449,1oyg;1fvg:1oyg;1fvi:1oyg;1fvn:1oyg;1fwc:1oyg',
+  '20175': '1gcz:sst;1ge5:uq9',
+  '20177':
+    '1f8i:2ia;1fc5:1bdk;1fcb:1em8;1fce:1i2j;1fci:1lfd;1fe3:1is8;1fe4:1is8;1fe5:1is8;1fe6:1is8;1fe7:1i2j,1is8;1fe8:1is8;1fe9:1is8;1fea:1is8;1feb:1is8;1fec:1is8;1fee:1is8;1fef:1is8,1p5e;1feg:1i2j,1is8;1feh:1is8;1fei:1is8;1fel:1is8;1fem:1is8',
+  '20179': '1g9o:pqe;1ga5:1dab',
+  '20181': '1g9h:fdh;1g9j:kqj;1g9p:rrb',
+  '20183': '1fn8:2c1;1fnr:s7a;1fns:u64;1fo7:1ev9;1g6k:8ql;1g6u:k28',
+  '20185': '1g49:prs;1g4e:18zg;1g4l:xu2;1g54:1c1v,1dgk;1g56:1gan',
+  '20187': '1gcv:52n,rgw;1gd2:y8n',
+  '20189': '1gfj:psh;1gfk:11i0',
+  '20191':
+    '1fp8:1qi;1fph:48s;1fpq:7n0;1fpz:btp;1fqj:k7s;1frz:yxn,1n0b;1fs1:zua;1fs2:107h;1fs6:11vw;1fsf:15ju;1fsg:11vw,16kn;1ft0:puk,1ffe;1ftc:1n0b',
+  '20193': '1g8l:bay;1g9g:6i1;1g9i:k3m;1g9r:ums;1g9w:13zl;1ga1:zau,19md',
+  '20195': '1g6n:bhw;1g7c:14ap;1g7s:1lg2',
+  '20197':
+    '1f8h:11i;1f93:gpe;1f9b:nlb;1fb9:xrz;1fbf:yc4;1fby:12ru,16ee;1fcj:1l9t,1m4d;1fef:1p5e;1fki:17r',
+  '20199': '1ga6:1do7;1ga9:1loe;1gaa:1n5v',
+  '20201':
+    '1fn9:3a2;1fnd:ayg,1l26;1fnj:m35;1fnk:moo;1fnl:n1v;1fnm:p6y;1fnt:vyp;1fnv:y2e;1fny:11du;1fo2:15tk;1fo8:1mi9',
+  '20203': '1gd1:uim;1gd3:yew',
+  '20205': '1fh2:195;1fh6:4mo;1fh9:726;1fhs:cgm,iyn,t2j,12p2;1fid:12b6',
+  '20207': '1fie:12g1;1fih:177k;1fix:1itm;1fj3:1q9o',
+  '20209':
+    '1exo:65j,rs0;1f05:rs0;1f06:rs0;1f07:rs0;1f08:rs0;1f09:rs0;1f0a:rs0,tav;1f0d:rs0;1f0f:65j,ffk,rs0;1f0g:rs0;1f0m:rs0;1f1s:rs0;1f3c:rs0',
+  '21001': 'wyw:cxa',
+  '21003': 'wj8:1hbu',
+  '21005': 'v4m:y2a',
+  '21007': 'wfa:2ms;wfc:2va;wg5:2ms,wms,113c;wg8:2ms,xfs;wgc:113c;wh3:5pa,1s3c',
+  '21009': 'wi7:aes,sqa;wil:o0a,sqa;wj4:19pc',
+  '21011': 'v54:19au;v5f:1glc;v5i:1hwc',
+  '21013': 'vk6:1is;vlx:142c;vm9:1b9c',
+  '21015':
+    'vn1:46s,8ma,rfa,1d8c;vnq:1pbc;vo2:8ma,lla,1806,1ohc;vo8:maa,rfa;vp4:1ajc;vpf:lla,1d8c,1ohc;vpg:1pbc,1q3u;vpi:1q3u',
+  '21017': 'v3r:14cu;v4s:14cu;v51:17uc;v55:17uc,19oc',
+  '21019': 'vpp:1ts,acs,1rdu;vpq:1ts,9qa,ujs,1rdu;vqh:1ts,acs',
+  '21021': 'v6u:fca,vwa;v7c:vwa;v84:1ahu',
+  '21023': 'vmy:22a;vn0:7ps;vo4:npa',
+  '21025': 'vwb:uts',
+  '21027': 'uy7:c9s;uz3:qns;uz6:uls',
+  '21029': 'uwf:15uc;uy5:7os,sja;uza:y8a;uzp:7os,m7l,rfd,sja,1bcc,1i2u;v1h:7os,sja,tu6,1bcc',
+  '21031': 'wlx:159u,1t5c;wm9:1ewu',
+  '21033': 'wq3:mfs;wr1:1cpu',
+  '21035': 'wf8:gga;wfo:gga;wg1:ras;wgn:165u',
+  '21037':
+    'vmx:ma,bpa;vn3:95s,13sc;voj:13ou,1iic;vov:m2a,174c,1jjc,1s6c,1t7u;vox:47a;voy:fpa,m2a;voz:m2a,174c;vp0:ma,cms,e7s,m2a,s8s,1iic,1s6c;vp9:1iic',
+  '21039': 'wf9:1ks;wfb:2ts,eua;wfn:eua',
+  '21041': 'vn4:a1s,1cku;vo5:nrs;vp7:1gqu;vpm:1tic',
+  '21043': 'vqv:p4s;vrg:18ou',
+  '21045': 'wtn:zjs',
+  '21047': 'wkp:eea;wks:k7a;wkv:lza,181u;wl4:ops;wlc:t9a;wlq:xis;wly:t9a,181u;wm2:k7a,1a8u',
+  '21049': 'v5z:1skc',
+  '21051': 'vlu:12bc,18su;vm4:18su',
+  '21053': 'wve:ja',
+  '21055': 'wgg:e1a,12lu,1nic;wq3:e1a',
+  '21057': 'wyl:8ka,12oc;wzr:12oc',
+  '21059':
+    'wn1:evs,15eu,198c,19mc,1gcu,1jdc,1kfu,1r6c;wn3:198c,1asu,1n4c;woj:11tu,1trc;wok:1gcu;wou:x7a,12zc,1asu;wp4:12zc,19mc,1blc,1oqc;wp6:1rwu',
+  '21061': 'wki:7ys',
+  '21063': 'vrn:1gwc',
+  '21065': 'v4g:ula;v88:1dgc',
+  '21069': 'vnz:iqs,jwa;vo1:lhs',
+  '21071':
+    'vsw:1ckc;w3l:qa;w3m:24s;w3p:4ss;w3q:1rhc;w3r:1ckc;w45:hts,1ckc;w4j:4ss;w4t:13du;w4v:11ru;w4x:12su,1ckc;w4z:11ru;w51:1ckc;w5e:1qic;w5h:1rhc',
+  '21073': 'vbt:mas',
+  '21075': 'wft:ahs,mta;wg2:ahs,s0a',
+  '21077': 'vo6:o2s;vp7:1juc;vpa:1juc;vpj:1q9u',
+  '21079': 'v7g:xts',
+  '21081': 'vn6:dga;vnq:ebs;vnv:ebs,hfa,1scu;vpl:1scu',
+  '21083':
+    'wfn:117u;wfr:kes;wfs:kja;wg3:s0s,117u;wgd:117u;wgi:kja,s0s,139u,1cxu,1hfu;wgl:117u;wgv:1hfu;wgy:1m2u;wh1:1qdc;wh4:1spc',
+  '21085': 'wyg:50s;wyp:9oa;wyu:bos;wzm:bos,yha',
+  '21087': 'wzb:pfs,1lkc',
+  '21089': 'vpp:45a,1g1u;vqr:lga,1d9u,1g1u;vqw:pgs,1d9u,1tlc;vrl:lga,1d9u,1g1u;vrr:1jpu;vrz:1thc',
+  '21091': 'woc:r5s;wof:yts',
+  '21093':
+    'uyh:m0s;uzk:1dbc,1piu;uzm:1egc;uzz:1dbc,1piu;v01:1r7u;wy5:iqa,1dbc;wys:ais,iqa;x08:1jcc;x0g:1opc',
+  '21095':
+    'vhi:qss;vhj:4da;vhr:aha;vhv:cma;vhz:4da,eqs;vi4:ea,jra,whs;vi7:ea,dua,qss;vin:whs;viu:119c;viv:4da,11gc;vj3:19vu;vjd:cma,1jr3,1pyu',
+  '21097': 'vmz:4ls;vnr:ezs',
+  '21099': 'wyh:6js;wze:qqs;wzh:tbs;wzx:163u',
+  '21101': 'wpy:dna,1bzu;wqc:1bs,roa;wr8:1etu;wre:1jzu',
+  '21103': 'uvf:9da;uvn:j7s;uwi:16wc;uwp:1boc;uwq:16wc;ux0:1j2c',
+  '21105': 'wfj:c5a;wfk:cxs',
+  '21107':
+    'wq0:fls,1g8u;wq2:hxa;wq5:qja;wqn:123c;wqs:12du;wqw:15dc;wqx:16ic;wqy:17wu,1g8u,1rtu;wr9:1g8u;wrk:1rtu',
+  '21109': 'v6a:19s;v7j:19s,11wc;v8m:19s',
+  '21111':
+    'uvi:111i;uvr:111i;uvt:o6s,111i;uw9:111c,1gfc;uwf:111i;uwr:111i,1ctc;uy5:111i;uye:t1a,111i;v01:111i;v0q:111c;v0r:111c;v0s:111c;v0t:wva,111c,111i,1gfc,1hjc,1l5c,1l5u,1qsc;v0u:111c;v0v:3ws,47s,7va,hca,ubs,111c,111i,12wc,14ru,17mu,1ebc,1equ,1fau,1gfc,1snc,1t9c;v0w:111c;v0x:111c;v0y:111c,111i;v0z:111c,111i;v10:111c;v11:21s,111c,111i,11jc,1c4i,1qfl;v12:111c,111i;v13:111c,1i8c;v14:111c,111i,1i8c;v15:111c,19ru;v16:111c,111i,1qfl,1qzc;v17:111i;v18:9b6,lva,tga,tya,v1a,zws,111c,111i,13ku,1ggu;v19:111c;v1a:2ls,3ws,45s,eha,o6s,o8a,o8s,p3f,ty6,111c,111i,11gu,17ru,17xc,1gfc,1mxo;v1b:15s,45s,62a,h4s,v1a,111i,11gu,13i1,143u,155c,1m0m,1s7c;v1g:szs,111i,1k5e;v1h:ruu,111i;v1t:2qs,7lj,7ua,e3i,l1a,pga,s2e,sg1,xvg,111i,12fc,13ju,166c,18hm,1ctc,1fbc,1k5y,1mm3;v1u:2ls,2qs,7cs,ola,xvg,111i,11gu,13ju,155c,166c,18hm,1bhu,1fbc,1rec;v1v:h4s,111i,143u,1t6u;v1x:cnf,111i,143u,1ti3;v2a:111i;v2o:111i;v2w:111c;v37:v1a,111i;v3f:h4s,lva,v1a,111i,143u',
+  '21113': 'v4j:w6s;v50:17bc,1sgu;v5y:s4s,1sgu',
+  '21115': 'vsw:19hu;vt2:19hu,1p3u,1rbc;vtk:19hu,1rbc;vu0:19hu;vu9:1p3u;vuc:1rbc',
+  '21117':
+    'vn7:drs,m1a,m2s,19pz;vna:drs;vnb:drs,k8s,m2s,u7a,wha,1g5u,1mfu;vnc:7ls,drs,11bu;vnd:7ls,drs,e5s,e8a,igs,jis,m1a,m2s,xna,1mfu,1phu;vne:igs,j4a,jis,u7a;vo2:j4a,u7a;vob:drs,jis,u7a;vpi:1q3u',
+  '21119': 'w7z:1peu;w9q:sms;wac:1bcu',
+  '21121': 'vel:dea,17qu;vk7:1os;vka:1os,2ra;vl3:lea;vlh:2ra',
+  '21123': 'wyk:8ba;wzg:8ba,sus,126c;wzp:126c;x0g:1opc',
+  '21125': 'vel:17qu;vfd:hys;vfp:10ms;vfs:10ms',
+  '21127': 'vqc:5ls;vta:10xa',
+  '21129': 'vvj:3ia',
+  '21131': 'w7p:u0s',
+  '21133':
+    'w19:v3s;w1t:v3s,19zc;w98:5es;w9j:1rvc;wa3:lhi,120u;wa5:13bc;wa6:14hc;wa8:lhi;waq:13bc,1rvc',
+  '21135': 'vqt:nbs;vrv:d1a,nbs,1p0c',
+  '21137': 'v6r:dus;v6u:vwa;v79:tys,11wu;v7k:11wu;v8k:tys,11wu,1keu;wuf:jps',
+  '21139': 'wfg:8ms;wfx:ous;wga:yaa;wgu:1gic;wgx:a2s,1j2u',
+  '21141': 'wka:8a;wke:21a;wls:hra,yrs;wmc:1g3c',
+  '21143': 'wfq:ids;wg7:xds',
+  '21145': 'wep:130c,19ec;wer:kgw,rpa,130c,19ec,1dvc',
+  '21147': 'wwb:1b5u;wwe:1klu;wwn:1b5u,1klu;wwp:1b5u,1klu;wwt:1klu,1rzu',
+  '21149': 'wnm:3ua;wnr:3ua,95a;woe:ums;wog:10ba;wp0:1g6u',
+  '21151': 'v6b:4ia,1ebu;v6c:4ia;v8b:1ebu',
+  '21153': 'vzt:1gnc',
+  '21155': 'uvd:70s;uw1:y7s,1gdu;uw5:10ta;uws:1dhu',
+  '21157': 'wfd:4hs;wfh:99s,nts;wfw:99s,nts;wg0:qna',
+  '21159': 'vt4:ufa;vub:1q7c',
+  '21161': 'vnu:h5a,npa;vo4:npa;vof:13cu,1gyu;vog:13dc',
+  '21163': 'uy4:74a,gus;uyd:ila;uyh:m0s;uzf:161c',
+  '21165': 'v42:mks',
+  '21167': 'v3q:8is;v4a:8is,qza;v5g:1gmu',
+  '21169': 'wi9:ihs;wja:1lju',
+  '21171': 'wid:m4a;wik:n1s;wjb:1njc',
+  '21173': 'v4h:v1s;v4x:9as,v1s,15qc',
+  '21175': 'vyp:jys;w00:1r5u',
+  '21177':
+    'wnl:3va;wnn:3va;wnp:79a;wnu:asa,bya,pha,1ccc,1jeu;wnw:bya;wo1:bya,h8s;wo3:hra;wo9:pha,1ccc;wov:1ccc;wp2:1jeu',
+  '21179': 'uv8:2ss;uvc:5ss,b0a;uvg:b0a;uvh:k2s;uvo:k2s;uwj:170u;uwk:171u;uy3:6qa',
+  '21181': 'v3r:9ya,14cu',
+  '21183':
+    'wnk:3la,11vu,1f3c;wns:apa;wo7:lta;wob:r0s;wod:1fku;woi:11vu;wox:1f3c;woy:1fku;wp4:1blc;wp6:1blc',
+  '21185': 'uve:87s;uvi:87s,e9s,18wo,1aoc;uvu:ons;uvz:87s,xjs;uwo:1aoc;uwr:1ctc,1el3;ux9:1r8c',
+  '21187': 'v53:p0s,14yc,19ac;vpa:1juc',
+  '21189': 'vvm:6na',
+  '21191': 'vn2:8wa;vo0:kea',
+  '21193': 'w6d:cza,gha,raa;w6x:86s;w75:cza;w7r:v0s;w7z:1peu;w8d:1peu;w8e:v0s',
+  '21195': 'w0t:cfi,1ayc;w0v:1jrc;w16:42a,1jrc;w1e:ita;w1k:mha;w20:11nu;w29:1arc;w2s:1pmc',
+  '21197': 'v3s:bra;v5o:1kgc',
+  '21199': 'wsl:8pa,kua,1jbc;wsn:8pa,1jbc;wt2:8pa;wt3:8pa;wth:kua,1jbc;wts:8pa;wu1:1h7c;wuf:jps',
+  '21201': 'voo:15nc,1gyu',
+  '21203': 'v6h:7la;v7h:10ca;v7s:15su',
+  '21205': 'v4v:khs,xp0,157u',
+  '21207': 'ww5:uya,1g2u;wwi:1g2u',
+  '21209': 'v44:nos;v5e:1g7c;v5n:1kcu',
+  '21211': 'uwp:1boc;uwx:1i1u;uwz:1ilc',
+  '21213': 'wie:mba',
+  '21215': 'uvr:irs;ux3:irs,1mhu',
+  '21217': 'wym:9ds',
+  '21219': 'wkc:rs;wks:its,k7a;wl6:pwa;wm2:k7a;wmm:1nvc',
+  '21221': 'wkj:90s;wkn:aus',
+  '21223': 'uva:3ps;uwd:14ku',
+  '21225': 'wqt:78j,159c;wrf:1lcc;wrh:1okc;wri:1qgu',
+  '21227': 'whh:6va,1bqc;whj:6va;whk:6va,1bhc,1t4u;wj3:183c;wje:1t4u;wjf:1j4u',
+  '21229': 'uw8:11yu;uwt:1k2c;ux1:11yu,1k2c;uxa:1sdc',
+  '21231': 'ww9:14zu',
+  '21233': 'wpw:bqa,1rfc;wpy:1bzu;wq1:gqa;wr0:1bzu;wr6:1cwc;wrb:18uc,1bzu,1heu;wrc:1ivu;wrj:1rfc',
+  '21235': 'vel:dea;vg7:1f1u;vgh:j8a,1bmu,1sau',
+  '21237': 'vv9:9ja;vw4:rba',
+  '21239': 'v4r:148c;v5r:1pbu',
+  '22001':
+    '1ies:74j;1if1:bxl;1if2:ee2;1if5:h67;1if7:hrl;1ifa:ivg;1ifb:iyd;1ifj:sv6;1ifw:12ha;1ifz:12ha,12tx,14dc;1igi:1d3x',
+  '22003': '1ii6:hxf;1iig:uob,18bu;1iin:18bu;1iiq:1dgk;1j53:17mk',
+  '22005': '1ia2:ge0,xdj;1ikl:f1e;1ikx:n16,1c4x;1ilt:1c4x;1ily:1iyh;1im2:1iyh',
+  '22007':
+    '1i8t:v6s;1i9v:1acr;1i9x:41z,4tw;1ia2:4tw;1ias:v6s,1la3;1ib0:45e;1iba:156i,19bt,1la3;1ibb:19bt',
+  '22009':
+    '1j16:8g6,j47;1j17:aov;1j1b:dso,1b21;1j1h:j47;1j1p:q8v;1j1y:q8v,11cg,11m6;1j1z:jpl,11m6;1j23:6qx,143m;1j2a:1b21;1j2h:1if1',
+  '22011': '1ii2:fwi;1iik:z4q;1iil:12l6;1iis:18va,1iix;1iiu:1krm',
+  '22013': '1is9:21r;1isg:5k5,89d,zs2;1iso:a8c,zs2;1it0:89d,m8z,14p0;1ith:t9r;1iu4:1e2x;1iu6:1gdk',
+  '22015':
+    '1ise:5cd;1it9:hg2,psc,1d9r;1iu0:1ata;1iu3:hg2;1iv4:1i0g;1iv5:1i0g;1iv7:1i0g;1iva:6vs;1ivb:6vs;1ivc:6vs',
+  '22017':
+    '1isc:4l5;1ish:5yq;1it1:mdu;1it5:ogp;1itf:rw6;1itg:sgl;1itw:13zq;1itx:18fq;1iu5:1epa;1iui:1ove;1iv1:1i0g;1iv3:1i0g;1iv4:1i0g;1iv5:1i0g;1iv6:1i0g;1iv7:5yq,w4t,1i0g;1iv8:1i0g;1iv9:1i0g;1ivf:1i0g;1ivi:1i0g;1ivj:ogp,1i0g;1ivt:ogp,1i0g',
+  '22019':
+    '1ih5:vr7;1ih9:vr7,1cc7;1ihb:vr7;1ihd:vr7;1ihf:met,14g9;1ihj:vr7;1ihx:vr7;1ihy:pua;1ii1:fvj;1iie:pua;1iif:sw5;1iit:1kb3;1iiv:1ktk;1iix:9wo,1ktk;1ij0:1otg;1ij1:1qcv',
+  '22021': '1j3r:c6c;1j3u:39i,czi,o42;1j4b:c6c,o42',
+  '22023': '1ihz:99c;1iid:p05',
+  '22025': '1j1o:pmi;1j1r:pmi,tx3,1p72;1j2g:1i79',
+  '22027': '1isb:2k8;1ita:pv9;1itc:roe,y4r;1itk:y4r;1jd1:u2x',
+  '22029': '1j1a:c8a;1j1i:c8a,jmo,1dz1,1jsm;1j22:13sx;1j2l:13ce,1ojq',
+  '22031':
+    '1isz:l90,1kmr;1it2:moj;1it4:noi,1k68;1iti:u5p,z2s;1itl:yr4,z2s,1k68;1ito:11bh,1jf0,1k68;1iue:1kmr',
+  '22033':
+    '1ika:32p,ars;1ikz:ars;1ilu:ars;1im1:1sct;1imf:ars,1sct;1imp:3uw;1imq:3uw;1imr:3uw;1imt:3uw;1imu:3uw;1imv:3uw;1imw:3uw;1imx:3uw,sra,1qfs;1imy:3uw,ltf,17vb,1opk;1imz:32p,3uw,7tt,12j8;1in0:3uw,12j8;1in1:3uw;1in2:3uw,12j8,13ul;1in3:3uw;1in4:3uw,sra,1hex;1in5:18ix,1hex;1in6:ars;1in7:3uw;1in8:3uw,ltf;1ino:3uw',
+  '22035': '1iza:vy0',
+  '22037': '1iki:cc6;1il8:t6u;1ill:17fr;1im1:1ilu;1imd:1rfr',
+  '22039': '1ier:3j8;1if0:b5e;1ifu:113p,1daq;1igg:1aof;1igk:1daq;1igp:1n65;1igq:b5e,1aof,1n65,1oqj',
+  '22041': '1iyb:3k7;1j0f:3k7,1rnj;1j1k:mbw;1j2q:1rph',
+  '22043': '1j3j:1bik;1j3t:cmv,1ekf;1j3z:e47,gsl,1cel;1j48:m44;1j4u:13tw;1j57:1bik',
+  '22045': '1if4:fjv;1ifk:tdn,102r;1ifs:z8m;1ig0:102r,15oz;1ig3:z8m,15oz',
+  '22047':
+    '1ikh:1fw2;1il0:opg;1ilh:11ia,1ez0;1ilo:e5b,1az4;1ilw:1ez0;1im0:1fw2;1im4:1fw2;1imc:44m,gi4,1qsf',
+  '22049': '1iyi:b6d;1iyu:ion;1iz3:hc1,r30,1752;1iz7:tu6;1izo:1752,1cpc',
+  '22051':
+    '1i0h:12o3;1i0i:12o3;1i0j:ugj,12o3;1i0l:12o3;1i0m:12o3;1i1g:3bg;1i1x:omj,pnh;1i20:omj,1m0c,1mfw;1i22:pnh,11n5,1s1m;1i26:ugj,12o3,1e9q;1i29:ugj,12o3;1i2b:te4,vig;1i2g:iti,pnh,11n5;1i32:2xu,7bc,1p18,1qml;1i3t:i6n,tfl;1i3v:i6n,peq,1e9q;1iae:nse',
+  '22053': '1if8:i84;1ifm:tlf;1ifp:voa;1igl:1edm;1igv:jjr,1q26;1ii8:jjr;1iif:vbn;1iig:jjr;1iii:vbn',
+  '22055':
+    '1ied:vfj;1ief:vfj;1iei:vfj,1gu3;1iej:9rt,vfj,1914,1gu3;1iek:7rv,vfj,137j;1ieu:7rv,vfj,1sav;1iew:9rt,1914;1if5:h67,1gu3;1ify:137j;1ign:vfj,1914,1gu3;1igw:7rv,vfj,137j,1sav',
+  '22057':
+    '1i1a:fyg;1i8t:3zr,424,avo,bou,v0y,vji,1m75;1i92:1m75;1ia1:elu,lnl,wif;1iaa:lnl;1iad:mvc;1iaf:3zr;1iak:3zr;1iat:wif;1iau:wif,yn8,yp6,11xu;1iav:11xu;1ibe:yp6,11xu,1cqb',
+  '22059': '1j1q:n52,tjh,12vv;1j2j:1n0b;1j55:18oh;1j5j:1n47;1j5k:1nsi',
+  '22061':
+    '1iyj:bsq;1iyq:gju;1iyr:gtk,1olo;1iz1:njn;1izq:bsq,njn,1ffj,1ihy,1olo;1izs:1ffj;1izv:1ihy',
+  '22063':
+    '1ibn:n7;1ida:umd,1jvj;1ik2:1pqi;1ik7:n7;1ikm:frn,1bx5;1ikt:l63;1ile:ygf;1im9:1p54;1ima:1pqi',
+  '22065': '1iyp:foq;1j02:14k5,1du6,1lmq',
+  '22067': '1iyc:3m5,cun;1iyf:6l3;1iyl:cun;1izh:12i9;1izk:1851',
+  '22069':
+    '1isa:2fd;1it3:my9;1iu2:1c11;1iu6:2fd;1j3n:9h4;1j3q:c5d;1j4q:11q2;1j4w:15ae;1j4x:c5d,15ae,15bd,1bfl,1c11,1olt;1j58:1cfm;1j59:11q2,15bd,1cfm,1eel;1j61:15bd',
+  '22073':
+    '1ixt:13o2;1ixu:13o2,1dw4;1ixv:vzy,13o2,1ld0;1iy1:13o2;1iy4:13o2;1iyh:94h;1j00:1kiv;1j0b:c1h,1qgr;1j0c:3xt,7w1,1qgr',
+  '22075':
+    '1i1h:4q0,16hu;1i1i:6py;1i1l:6py,8h5,ib1,1mzc,1o73;1i1u:ib1;1i2q:1beo;1i2r:ib1,1bw6;1i2z:1o73',
+  '22077': '1iks:ka0;1ilf:yhe;1ilh:yhe;1ilj:146j;1ilk:16ip;1im7:1o82',
+  '22079':
+    '1j0l:r3;1j0m:r3,hgw;1j0n:r3;1j19:bb8;1j1c:g4a;1j1e:hgw;1j1u:x0w;1j1z:hgw;1j27:1ape;1j28:1ape;1j3h:34n,1ape;1j3l:r3,72l;1j46:kdw,x0w;1j49:mjo,10ib;1j5p:1s51',
+  '22081': '1isr:dxj,hmq,p6y,11r1;1it6:p6y',
+  '22083': '1iyo:fku;1izf:118k;1izk:1kc2;1izp:1d4w,1kc2;1izz:1kc2',
+  '22085':
+    '1iu1:1b3z;1j3i:57i;1j3v:da7;1j42:jrj;1j45:jyc;1j4p:jrj,kkp,11ee;1j4q:57i;1j52:16rg,1skl;1j59:kkp;1j5q:57i,1skl',
+  '22087': '1i1c:1yu;1i1k:1c20;1i1n:awn;1i2j:12fc;1i2t:fgy,1c20;1i30:12fc,1c20,1ouf',
+  '22089':
+    '1i1a:43n,fyg,19go;1i1b:1dg;1i1j:71m;1i1r:g2c,16jo,16ud,1g9o;1i21:p32,unc,zyv,1liu;1i2c:13yr;1i2e:71m,zyv;1i2n:16ud;1i2o:71m,19go;1i2v:1g9o',
+  '22091': '1ic6:13vu;1icp:oct',
+  '22093':
+    '1i1w:nkm;1i2f:101s;1i2u:xdj,13yw,1fyz,1q08;1i2y:17ca,1jmk;1ikj:d98,1et6,1nfv;1il3:qat;1iln:nuc,qat,19tb',
+  '22095': '1i1t:hlr,1p63;1i1v:lvd;1i2c:wfi,1dme;1i2k:lvd;1i2s:lvd,1dme;1i2y:1b6w,1p63',
+  '22097':
+    '1ieo:2ee,nqg,xhf;1ifb:iyd;1ifh:nqg;1ifq:wt4;1ifr:xhf;1iga:nqg,wt4,xhf,18sd;1igh:1bpd;1igo:9l0,nqg,1l58;1igt:1pmm;1ila:v2w;1j16:14be;1j21:12de;1j24:14be;1j26:19cs',
+  '22099': '1ieo:2ee,ah3;1iet:77g,ah3,q4z;1ieu:7rv,8xo;1iev:8xo;1ig0:8xo;1igm:8xo,aaa,19nh,1g5s',
+  '22101':
+    '1i9w:1ef;1i9y:5h8;1ib0:1ef,49h,145k,1ij7;1ibc:19sc;1ieq:33o,b1i;1iey:aqt;1iez:b1i;1ife:33o,aqt,b1i,kyb,mhq;1ifk:b1i,1ixi',
+  '22103':
+    '1ic4:6o;1icb:1l2b;1ich:dzh;1icj:dzh;1icl:k64;1ict:vdl;1icv:10p4;1icw:xo8,117l;1id0:19v9;1id6:hj6,1imt;1id8:1imt;1id9:1imt;1idb:1l2b;1idj:117l',
+  '22105':
+    '1ibl:p9v,159f;1ibm:p9v;1ibn:p9v,1bjj;1ic6:1gd;1icr:skh;1ics:uih;1icz:159f;1id2:p9v,1bjj;1id4:1f1x;1idd:1loo;1ide:159f,1mdy',
+  '22107': '1j25:15m2;1j2e:1g2v;1j2n:1pok',
+  '22109':
+    '1i8t:1gp8;1i9z:70n,1c8e;1ia0:b7c;1ia9:gxg;1iaf:3zr,o24;1iag:40q,o24,rz3;1iaj:gxg,rz3,1c8e;1iak:3zr,40q,o24,rz3;1iax:13ry;1ibf:1gp8',
+  '22111': '1iye:5fa;1iyq:gju;1iyx:jew;1izc:u2x,xw0;1izg:11j9;1izx:1joq;1jd1:u2x',
+  '22113': '1iem:2s,1a4z;1if4:fjv;1if9:fjv,ino;1ifi:oqf;1ifo:u4v;1ifv:11zs;1igf:1a4z',
+  '22115':
+    '1ii2:fwi,1f2w;1iio:kn9,1arc;1iir:1f2w;1j3f:1hc;1j4f:rt9;1j4m:kmy,x6q,15sv,1igz;1j4z:kmy,kn9;1j51:15sv;1j5e:1igz',
+  '22117': '1ica:1o5,1o46;1icb:6ae,1e4v;1icm:kza',
+  '22119':
+    '1isq:dtn;1ist:ehy;1isv:gnq;1isw:guj;1itb:q13;1itr:gb3,139h;1iu7:1gkd;1iu8:1hlb;1iu9:1i5b;1iub:ehy,1jxh',
+  '22121': '1ik6:bj;1ikf:86g;1ikp:ipm;1ilr:ipm,1boe',
+  '22123': '1iyt:imp;1iyy:kby;1iz9:ule;1izj:kby,ule,17uc;1izm:kby,1aqd',
+  '22125': '1ilz:1fv3',
+  '22127': '1j3g:2m6;1j3m:97e;1j3y:gc2;1j4u:1g6r;1j4x:1g6r;1j5d:1ib5;1j5n:97e,tz1,u00,1rmk',
+  '23001': '38y:1l8;39o:mjo;39s:tw4;3a2:uv4;3a4:uy1;3a6:vfj;3a8:yfg;3aw:1dsn;3ay:1o05',
+  '23003':
+    '3ne:q6x;3ng:1aj;3ni:44m;3nk:85h;3nn:eyh;3nq:jqk;3nr:jug;3nu:m17;3nv:r12;3ny:uap;3o4:ws5;3o5:xck;3o6:xp7;3ob:15xq;3oh:1axl;3ox:1olj;3oy:1px6',
+  '23005':
+    '33d:5i7;33f:6h7;33j:8k2;33n:1apt;33p:byk;340:kfu;346:lrh,v4u;347:m8z;34n:112q;34p:5i7;34u:15f9,1k90;356:emt,161m;35g:1ktf;35h:1l35;35o:1rcp;35s:bf4,v86,1vr6;35x:1apt;35y:1apt;35z:1apt;361:iw0,ixe;362:1jjq;363:1jjq;364:1apt;365:1apt',
+  '23007': '39r:9uq;3ba:1u7r;3t6:j38;3tf:sji;3u2:1bot;3uo:j38',
+  '23009': '3eo:6rw;3et:8ny;3jx:hwg;3k1:26m;3k6:4dd;3li:13fb;3lz:1k72;3md:1uu4',
+  '23011':
+    '3ca:1mc;3co:j0b;3cp:kwd;3cq:1bmv;3cr:nkm;3d3:kwd;3d8:1v2v;3s5:1qas,1uq8;3sv:ad7;3tv:162l',
+  '23013': '3qh:1d2e;3qj:7h6;3r1:1mwa',
+  '23015': '3i2:4p1;3i7:ci0;3ih:11ia;3j0:1pcr;3j6:1v5s',
+  '23017': '345:kqj;350:sgl;395:3p2;39c:dnt;3a9:ywy;3ak:15n1;3am:17e8;3as:1dkv;3ax:1jdw',
+  '23019':
+    '3e9:25n,1otb;3ej:54l;3ek:5cd;3f2:g95;3fg:nqg;3fk:qep;3ft:ufk;3fv:y4r;3fx:z7n;3fy:zdh;3g4:16m1;3g5:16vr;3g9:16vr;3gp:16m1;3od:182j;3sw:b0j;3sy:dhz;3tl:11vw',
+  '23021': '3em:6g8;3en:6g8;3ey:e2e;3fd:mrg;3ff:n70;3fz:zhd',
+  '23023': '33c:4vu;35i:1nct;3d1:1cb6;3hu:2l7',
+  '23025': '3sf:11s;3so:3tx;3t5:iql;3tb:ogp;3ti:ww1;3tp:12fc;3tq:12k7;3tz:19i2;3u8:1h57',
+  '23027': '3gw:1ux1;3sj:31q;3u6:1fe0;3uk:1ocs',
+  '23029': '3ew:cmv;3gr:1oog;3kb:7e9;3kn:grm;3l5:rrb;3l8:w2v;3la:wcl;3le:z5p;3me:1vbm',
+  '23031':
+    '30d:3m5;30e:7yo;30f:1iis;30g:sqb;30h:su7;30i:12sy;30k:1i0b;30l:7yo,1w0w;30m:7yo;30n:1w0w;336:jb;339:3r0;33a:3r0;33o:b5e;34b:s5w,1saq;34e:sbq;34f:sgl;34g:t5v;34t:t5v;34v:16j4;34w:16j4;354:1dwj;355:1epp;35f:1epp',
+  '24001':
+    'gla:49h,5md,6tu,6u6,fev,fu5,ggd,zjv,1bx0,1cxt,1lda;glt:3kh,15fo;glw:fev;gm1:k05;gm2:lxl;gm4:a7d,dhf,j5l,nuc,otr,qk9,yct,14hn,14j1,16fs,18x3,1j50,1psb,1ukj,1vcb;gmb:hm1,otr,10xv,1766;gmc:11mv;gme:14hn;gmf:14j1;gmh:3hp,15x1;gmr:19cn;gmt:5md,gq3,gx1,1225,1e9q;gmw:1lda;gmy:n84,1225,1rum;gsm:10h7',
+  '24003':
+    'fz1:wty;fzo:13er;fzx:h0i,1j4q;g00:nne;g0f:h0i;g0j:moo;g0m:nne;g0s:1j4q;g0t:o4r;g16:o4r,1j4q;g17:h0i,nne;g1m:wty,1iwe;g7o:1r7,9yo,1ixs;g88:1k9,g3v,g9f,tc9;g8b:1f8g;g8d:19f,jbu,13sn,1ajp,1f8g;g8u:g3v,o6u,18zg;g90:p6y,1anv,1fky;g91:lnv,p6y,10d1,1iwe;g9g:1iwe;g9h:1iwe;g9u:10d1;gac:o6u,p6y,18zg,1ixs;gah:18zg,1iwe;gai:g3v;gaq:p6y,ypb,1anv,1fky,1ixs;gb8:1f8g;gbc:o6u,18zg,1iwe;gbe:1r7,1ixs;gdl:82z;gdm:1anv,1fky;gih:18g,19f,g9f,1ajp;gii:18g,16h6;gij:18g,19f,tpg;gip:1r7,9yo',
+  '24005':
+    'g86:e2y;g87:e2y;g8j:awd;g8s:j92;g8x:aa5;g9r:y7y,1b1r;g9x:e2y,s68,11pn,13sz,1bdk,1o82,1oih;gal:oeh,19up,1e46,1em8;gaw:v0o,1b1r,1t32;gaz:e2y;gb1:14k2,19up,1e46;gb4:19up,1em8;gbl:1bdk;gbo:y7y;gbu:v0o,14cs,1t32;gbv:1e46;gd0:1oih;gd2:19rx,1gs0;gd3:10m2,1uq3;gd4:oeh,10m2,14k2,19up,1bdk,1e46;gd5:1bdk,1oih;gd6:1oih;gd8:1oih;gdb:10m2,1bdk;gdf:ihz,j92;gdg:6sg,14cs,1h0c;gdh:kiw,14cs;gdi:ihz,j92;gdk:ihz;gdn:1iv,34i,awd,z82;gdo:1iv,awd,1uq3;gdp:1iv,awd,1uq3;gdu:aa5,s68,19rx,1aib,1b1r;gdw:aa5,19rx,1b1r,1h0c,1t32;gdx:14cs,1b1r,1gs0,1h0c,1t32;gdz:1aib,1oih;ge4:14k2,1e46,1uq3;gea:awd;gec:1oih;gf9:1oih;gfa:s68,1aib,1oih',
+  '24009':
+    'fwn:87u;fx1:1kkt;fxb:vnl,1dce;fxt:cdu,iac,11nk;fyc:1hrf;fye:1dce;fyl:9ho,1121,1hrf;fyo:1kkt;fze:17fw;fzw:cad;g00:19tb;g0i:ik2',
+  '24011':
+    'got:hj9,1rr5,1tpz;gow:lj0;gp0:q72;gp3:r5s;gp4:t9h;gp5:u87;gpd:t9h,13dd,1nkg;gpj:d48,1d8x;gpo:1exc',
+  '24013':
+    'g8o:jqf;g9e:s5w;ga6:12ji;ga8:jqf;gbp:1s4c;gbq:1s4c;gsr:15kj;gsw:175h;gt4:jqf,1n2e;gt7:1n79;gtb:1p86;gth:jqf',
+  '24015':
+    'gwd:bvs,17k2;gwf:1b6m;gwg:1b6m,1co3;gwn:1f4z;gwo:b1x;gwp:b1x;gwq:bvs;gwr:cb2;gwx:jwo,17k2',
+  '24017':
+    'fw9:8g6,vek,1qmv;fwa:1qmv;fwb:552,1qmv;fwk:51y;fwo:8fh;fwp:8g6;fwx:e1k;fx9:vek;fxc:8fh,w0s,1cwf;fxi:552,8fh,zau,1qmv;fy0:e1k,1g30;fyb:552,1ccz,1qmv;fyd:1cs9;fyv:552,1qmv',
+  '24019':
+    'fet:o42;god:js,9kg;gom:d5m,lu4;gov:iv6;goy:lu4;gp7:vqd;gpc:12ck;gpn:85r,jr4,o42;gps:1ipg;gpx:1nct;gq5:12ck;gvh:k2x,1q6w',
+  '24021':
+    'g3r:rbo;gqt:ned,1040,10ao,1lj4;gqu:70s,ned;gqv:2xk,70s,ned;gqw:2xk,3l6,ned,1png;gqx:ned;gr2:9q,8iy;gr6:70s;gr8:8es,1gxk;gr9:8iy;gra:8so;grb:1he8;grj:k7s;gsa:3l6,rbo,10ao,1png;gsb:70s,8so,woe;gse:8es,1gxk;gsi:1040;gsp:14g9;gsq:rbo,14z0;gsr:rbo,15kj;gst:16cb;gsu:10ao,16xu;gsx:1ca7;gt0:1he8;gt8:qi6,zzu,1o1t;gtb:1040;gtd:1qpn;gti:1uxq',
+  '24023':
+    'gls:69;glv:67m;gm3:nsy;gm4:ltf;gm8:qn1,wr6;gma:yaq;gmm:ftg,h6r,qcm,vrr,10o5,15ig,18he;gmx:1mzm',
+  '24025':
+    'g7d:3h,1b4j,1fii;g7h:4v;g7l:5k,4la,jem;g7m:jem;g7p:ldg;g7q:4a6,4ht,4la;g7r:4ht,4la;g7t:1fii;g8a:gtk;g8g:jem;g8n:ldg,wnp,1bz3;g8q:4ht,ldg,wnp;g9i:3h,t0g;g9m:1bz3;g9o:wnp;g9p:jem,x2z,1bz3;g9r:1bz3;gay:1b4j;gb0:1do7;gbm:1do7;gbs:1do7',
+  '24027':
+    'fzn:nxt,17rp,1if1;g0n:nxt,tor;g0r:1idn;g15:tor;g1m:wty,1idn;g85:er9,nxt;g8i:k28;g8j:er9,k28,w03;g8k:er9;g8l:er9,k28;g8m:er9;g9f:er9,jva,w03;g9g:jva;ga8:k28;gbv:k28;gth:10gi',
+  '24029':
+    'goa:5k0;gok:cd5,cip,l31,olf,1oa0;goz:o3d;gp9:xjn;gpf:14rd;gpp:j8d,1g08;gpv:1lzi;gq6:96k,1v4o',
+  '24031':
+    'fz5:9j2;fz7:92e;g15:24q;g24:9bf,pdw;g26:5hx,ctt,17gx,1ksg;g27:5hx,cto,ctt,cwg,cwq,cyb,nrk,13bp,17io,1jwi,1kli;g28:5hx,83o;g29:5hx,9bf,17gx,1cuc;g2a:9bf;g2o:19g4;g2p:24q,7w1,19g4;g2t:1chu;g2u:3gb;g2x:ddy,opl,1nm6;g36:17vv,1g7v,1ooq;g37:26h,17gx,1g7v;g38:17gx,1g7v;g39:26h,19g4,1g7v,1sn3;g3a:gu9,1cuc,1g7v,1ooq;g3b:hkn,1ee8,1g7v;g3g:24q,19g4;g3h:24q,e06;g3i:24q;g3m:92e,l0y;g3o:92e,e06,1l4y;g3r:ddy,1nm6;g3s:gkj;g3u:gu9,opl;g3w:ddy,opl;g3x:m00,o1z,1559,1ee8,1r0r;g3y:gu9,o1z,17vv,1ooq;g3z:m00,o1z,opl,1559,1ee8;g40:1r0r;g42:gkj,zoq;g46:1559;g49:5hx;g4c:5hx;g4f:cxz,xkc,17gx,17rc,1ksg,1sn3;g4g:obp,17gx;g4j:o1z;g4l:8wu,mzi,xc0,1jwi,1n56,1t3r;g4m:m3k,pnm,xc0,17rc,1sn3;g4n:8wu,tz6,1jwi,1n56;g4o:9j2,e06,e97,l0y,1t3r;g4p:24q,92e,e06,l0y,1l4y;g4q:26h,e06,pnm,zly,zs7,19g4,1sn3;g4u:m3k,1jwi,1ksg,1n56;g4w:1jwi,1n56',
+  '24033':
+    'fw9:6y,771;fwf:6y;fwg:1hh,io8;fwl:6y,1hh,2p8,771,bf4,g59;fwv:1gp8;fz5:4xs,9j2,yi3,1ktu;fz6:j0q,p2s,prs,z5a,16qw,1ilz,1lbe;fz7:9j2,yi3,zf0,1ktu,1s29;fz8:6rr,zf0,1ktu;fza:622;fzc:7bw,d0r,15vn;fzf:6rr,la4,prs;fzg:6rr,1drj;fzk:6rr,la4,prs,z5a,14vj;fzl:6rr,ykx,14vj,1lbe,1uwm;fzm:7bw,ejm,fgy,17hz;fzz:6y,14a,dt8;g01:j0q,qtz,1fez,1urh;g04:4xs,5cd,egu;g06:egu;g07:a14,b86,fap,l54,13g5,1b12,1io2,1mhu,1qoy,1s9m;g08:9q0,dt8,ms5,nlb,16ga,19ws,1nho;g09:m5x,oym,u2n,16ga,19ws;g0a:9q0,mdk,15dl,1jtq,1mfh;g0b:9q0,hrl,mdk,1mfh,1qoy;g0c:9q0,dt8,u2n,135q,19ws,1nho;g0q:14a;g0x:prs;g0y:qtz,1ilz;g10:2p8,7ty,8a9,g59,133s,133x,136f,142s,1dtk,1gp8,1pmr,1s9m;g12:7ty,8a9,p2s,xvg,ykx,zcx,133s,1drj,1lbe,1s9m;g19:ejm,j0q,jm9,vtu,1fez;g1a:b4,d0r,vtu,1ph7;g1b:b4,4xs,d0r,tz6,vtu,z4l;g1c:crq,j0q,yz1,z14,16qw,1urh;g1d:crq,p2s,yz1,1mhu;g4n:b4,z4l;g4o:4xs,9j2;g4w:d0r,z4l',
+  '24035':
+    'go7:3a2;goh:bja;goj:cfx,xql;gok:y79;gon:d70;gos:gbi;gp2:qnq,xql;gpd:1nkg;gpf:14rd;gpl:1dro;gpm:qnq,1dug;gpu:cfx,1go9,1lw1;gpw:1mde',
+  '24037':
+    'fwr:9di,1tf4;fws:9e7;fwu:bxv;fx6:9di,9e7;fxm:9e7,zuz;fxp:9di,101x;fxv:bxv,q4a,13yw;fya:1bqr,1hkh;fyq:1bqr,1n5v;fys:1n5v',
+  '24039':
+    'gu1:g13;gu5:bmr,gmm,h1w;gu6:j6a;gu8:1k8n;guz:1sax;gv1:15yf,1dds;gve:1k8n;gvf:l4f;gvj:l4f,nl3,1sax',
+  '24041': 'go1:ivv;gop:fcs;gpi:19ve;gpl:1dro;gpr:1hvl;gpt:1o48;gpz:1o48;gq1:1omn',
+  '24043':
+    'gr3:5ov,khi,w6c,1aw2;gr5:2rb,41u,6nl,794,l5t,12vb,15rh,1i8s,1o4l;gr7:8c0;grb:mq2,tnp;gre:5pk,byk,dkw,l7w,1tw3;grp:l5t,1hny,1o4l;grq:nzw;grw:2pm,41u,b18,l7w,nzw,ru3,rvh,xe8,13oh,15h2,1fp4,1hny,1tw3;gry:mxc,ru3,x52,zsw,14ap,15h2,1a4r,1eku,1f1i,1fp4;gs6:s8o;gsc:ipm,x98,15lx,1gfi,1oq9;gse:8c0,od3,1i5b,1v8u;gsn:13oh;gsz:o88,1gfi;gt1:1hny;gt2:1cm,gs6,142x,1j8w;gt3:az5,cyo,jag,r6h,1cfr,1f1i,1k90;gtf:i4s,rvh,xe8,1blw,1tnw,1tw3',
+  '24045':
+    'gtl:1hyd;gto:nvq,1hyd;gtu:m8;gty:5x7,wun;gu6:nvq;gua:nvq;gue:t83,1dqz;gul:12zh;guo:wun,16dp,16du,1r7p;gux:1amh;guy:1bux,1d65;gv4:1dqz,1p4p,1szl;gv9:1jaa;gvd:5x7,1p4p;gvm:1tjq;gvn:hfs',
+  '24047':
+    'gtv:58w,16ot,18yr,1s7t;gtx:5vt;gud:ovu;gup:16ot;guq:18xd,1s7t;guz:1c7f;gvb:1kdv;gvc:1m0w;gvk:1sma',
+  '25001':
+    '1yc:5ic,7q7,wxa;1ye:10tu,160i;1yg:en8,1hed;1yh:2ui,fq4;1yk:hsu,1mm0,1qot;1yn:1qot;1yx:wxa;1z0:10tu,1mm0;1z3:wxa,160i;1z5:19hx;1z6:19hx;1z7:fq4,iny,1a2c;209:2ui;212:2ui;213:64p;214:2ui;215:a00,1m9d;217:2ui;219:2ui;21a:cx0,ejc;21b:cyy,12ck,1mi4;21d:ejc;21e:10py;21g:iny;21h:eyw,mf3,mg2,12ck;21i:mf3,mg2,12ck;21j:2ui;21k:2ui;21l:u7k,wdk,z3w,16hq,16ia,1aop,1as3;21p:13nx;21r:2ui;21t:16un;21w:cx0,cyy,ejc,1d47,1mi4;220:1eyb;224:2ui;226:1mi4;227:cyy,12ck;228:2ui;229:2ui,1eyb,1osr;22b:2ui,1rqb',
+  '25003': 'xd:15mw;xw:ge;y1:a9q;y6:knw,o5b;yc:o5b;ye:qpo;yg:qyf,r1c;yi:r1c;yn:zo1;z7:1pou',
+  '25005':
+    '1kw:thy;233:22q;23h:hqw;23i:1hde;23k:hqw;23l:hqw;23n:hqw;23o:hqw;23p:1c75;23q:1c75;244:yq0;247:eq,yq0;248:yq0;249:yq0;24a:yq0;24b:4re,hqw,yq0,1c2k;24c:4re,yq0;24o:zye;24r:zye;24s:1hde;24u:12l1;24v:17a7,1hde;24z:11yo;255:139c;258:1hde;25i:hqw,12cu;27h:22q',
+  '25007': '1yj:gaj;1z1:12wp;1zc:12wp,1jj6',
+  '25009':
+    '1ea:13q;1eq:veu;1eu:mot;1ew:mot;1ez:mot;1f4:qnq;1f5:qnq,veu;1f7:qnq;1f8:qnq,veu;1f9:13q;1gt:sxe;1gu:sxe,1gzs;1gw:sxe;1gx:sxe;1gy:1ac2;1gz:sxe,19lt,1gzs;1h0:xnj;1h5:z0;1h7:4bf;1hd:5p5;1hf:ckd;1hl:gtz;1hm:k6e;1ht:ckd;1hu:owj;1hw:t0b,14i2;1i1:tnn,19lt;1i6:ywt;1i8:19oq;1ig:14i2;1il:4bf;1im:18mt;1ip:191e;1iq:19lt;1j3:1i3n',
+  '25011': '105:kvo;11a:cu3;11c:vya;11h:vya;11s:10vs;11w:13j2;122:1b85;125:1d38;128:1in3',
+  '25013':
+    'rt:nc;s0:4o2;s1:148g;s3:adm;s5:ajg;sc:ajg,1fp4;se:ajg;sk:1fp4;sm:nc;sw:nso;td:wjo;tp:148g;tr:1987;tx:1mny;tz:148g;u0:148g;u2:148g;u5:1mny;u9:1o3m;uf:148g,1pi1;un:1fp4;uo:1fp4;up:1fp4;uq:s1b,1fp4;ur:1fp4;us:1fp4;ut:1fp4;v2:1fp4;v3:1fp4;vc:1fp4;vd:1fp4;vz:1fp4;169:nmu',
+  '25015':
+    'ru:122;rv:122;rz:3p2;sj:ey2,zqy;sp:kg4;su:mjy;t6:ohy;t9:zqy;tg:zqy;ti:zqy;tj:zqy;u2:1k7h',
+  '25017':
+    '13s:2cg,czs;13u:2cg,czs;14a:l6d;14k:rsk;14n:fo6,14pu;14o:czs,1bhv;14t:1i9h;1b9:j9c;1ba:j9c;1c2:7mb;1c3:lxl,r76;1ce:1me8;1ck:nyi;1cl:od3;1co:tvf;1cq:ulo;1d9:1k0o;1db:ulo;1de:b8q;1e1:17c5,1qiz;1e3:7mb;1el:15f4;1fe:sjs;1ff:sjs;1fg:sjs;1fi:sjs;1fv:17c5,1jqy;1g8:1jqy;1gf:1pvn;1gi:1q5d;1ne:3xt,8hk,1c93;1nf:8hk;1ng:8hk,1c93;1nh:8hk;1ni:8hk;1nj:1c93;1nk:1c93;1nl:uqj,1c93;1no:t83,uqj;1np:gyu;1nv:uqj,1c93;1og:uyb;1ok:1g8k;1v8:7mb,r76;1v9:r76;1w3:1k0o;1w4:1k0o;1w5:1k0o;1wa:z5k;1wb:z5k;1wc:z5k;1wd:z5k;1we:z5k;1wg:z5k;1wh:z5k;1wi:z5k;1wj:z5k;1wk:z5k;1wo:z5k,1k0o,1ko0;1wq:19k;1ws:19k;1wu:3xt',
+  '25019': '1yy:t47,xrf;1z8:1bsk',
+  '25021':
+    '1k3:3tx;1ka:cr6;1ke:dei;1kj:j6f;1km:jf8;1l0:unm;1l2:w1o;1la:12st;1lf:1axg;1lt:1jws;1o9:w71,170h;1oa:w71,170h;1ob:w71,170h;1oo:5z0;1oq:w71,170h;1os:1oxo;1ot:1oxo;1ou:1oxo;1ov:1oxo;1pj:73u;1t3:nh0;1ts:nh0,177k;1vx:73u;1vy:73u;1w9:1l9e;1wj:73u;1wx:1l9e;1wy:1l9e;1x8:y24;1xa:y24',
+  '25023':
+    '1kr:na7;1kt:og0;1ky:97t,kxm,tyc,u28,138u;1le:11xp,1aiv;1rx:6y0;1ry:6y0;1sk:69u;1sl:69u;1ss:ds4,kxm,1d56;1t1:lyk;1t6:vjp;1t7:117g;1tb:3r,6y0;1tj:11l2;1tk:11n0,15vn,1hox;1to:plt;1yi:13h4,1p9a;1z2:13h4;1zf:13h4,1kcc,1oi2,1oua;1zk:1oi2;242:trj;243:ugt',
+  '25025':
+    '1mk:5eg;1ml:5eg;1mm:5eg;1mn:5eg;1mp:5eg;1mq:5eg;1mr:5eg;1ms:5eg;1mu:5eg;1mv:5eg;1mw:5eg;1mx:5eg;1my:5eg;1n0:5eg;1n1:5eg;1n2:5eg;1n3:5eg;1n4:5eg;1n5:5eg;1n6:5eg;1n7:5eg;1n8:5eg;1n9:5eg;1na:5eg;1nb:5eg;1nc:5eg;1nq:a6t;1nr:a6t,17nt;1ns:1qi5;1o3:5eg;1p3:5eg;1p9:5eg;1pe:5eg;1pj:5eg;1vx:5eg;1vy:5eg;1wj:5eg',
+  '25027':
+    'rx:2ux;u3:1kdb;uc:1oj1;10z:1xv;11y:14yl;13g:if7,r2b;13q:1cfw;13u:czs;13w:2l7;140:jnx;14d:r2b;14m:if7,suh;14s:2l7;14z:1q0i;15u:6zy;15y:b4u;163:ecj;164:ekb;166:ie8;16b:1dqk;16k:103l;16m:1pc7;16n:10cc;16s:13ym;16v:19d2;172:1cvl;17d:1dqk;17e:1eza;17i:ie8,1gk8;17k:1j4l;17m:1l1m;17x:1lwq;181:1m5h;184:1pc7;18i:1r9s;18j:1r9s;18k:1r9s;18l:1r9s;18m:1r9s;18n:1r9s;18o:1r9s;18p:1r9s;18q:1r9s;1cj:nwk;1ct:vsg;1d8:bu4',
+  '26001': '11lw:sfw;11ly:10p4,125m;11mi:uky;12dv:uky',
+  '26003': '12fs:bj0;12gf:psw;12h2:17d4',
+  '26005':
+    '11te:z0;11v2:143w;11va:1bjo;11vc:1dyc;11vm:1lus;1223:hhg;1228:u8c;122s:1ths;124e:hjo;124g:hjo,lek;124v:ttc;125p:1jbo',
+  '26007': '12cr:1cc;12du:tm4;12ee:1bgc',
+  '26009':
+    '12a3:p0;12a4:tg;12a7:5dw;12ae:b40,ir0;12aj:ir0;12al:jjc;12bf:yu0,1324;12dd:jm4;12de:p0,yu0',
+  '26011': '11jm:1mqg;11jn:1mys;11kv:36g;11m5:1at0;11ml:1qd0;11mm:1qik',
+  '26013': '12h1:1phc;12ic:43s;12in:ec4;12je:z50,1wuw;12jq:1cts;12ju:1l6w;12k2:ec4',
+  '26015': '11q9:1w84;11ue:gmw;11ui:ho4;11uq:ho4,sn4;11us:tag;11v5:17qg;1225:nlg;122d:15hc',
+  '26017': '11ib:35c;11j6:15hw;11je:1di8;11ky:4n8;11l0:4n8;11lo:kdw',
+  '26019':
+    '12a8:5uk,690;12a9:690;12ak:jfg;12ar:erj,nck,1dgk;12aw:u5k;12az:5kk;12b6:s89,yb0,13bu;12c3:et7,17y8,1pf4',
+  '26021':
+    '11tq:5sw,5tg,kyg,yl0,15op;11u6:dd4,yl0,15op,1cmk;11vh:5sw,1ir4,1ku4;11vu:1cmk,1t78;11vx:48s;11vz:62c;11w2:85w;11w3:8so;11w7:iys;11w9:o5g;11wb:1kw2;11wd:pnw,15a4,185g;11wf:18ho;11wg:18kg;11wl:18ho,1kw2;11wn:1n10;11wo:18ho,1kw2,1pig',
+  '26023': '11tw:8do;11u4:d4s;11ve:1ff4;11vl:1kng;11vq:1qs0',
+  '26025':
+    '11tf:2zs;11tg:10fy;11ti:4kg,8n4;11tj:4kg,1mes;11tl:4kg,10fy;11tx:93s;11u2:4kg;11u5:4kg,10fy,1mes;11v0:142s;11vo:1p2w;11vq:1qs0;11zc:r8;11zx:u14',
+  '26027': '11tz:aq4;11uf:hnk;11uz:13pg;11vr:1r0w;11w8:jbk',
+  '26029': '12cw:dc,7ks,ucs;12cx:7lc;12d4:4ro,bek,ucs,vo0,19rs;12db:ij8;12eu:1ipg;12f8:1s5g',
+  '26031': '12cl:12ts;12cq:v8g;12d5:bko;12dx:v8g;12ed:1pvs;12fb:1w34',
+  '26033': '12cz:88o;12d9:gt0;12ev:1jcs;12f0:xbg',
+  '26035': '11ih:ca8;11im:l7w;11ip:se8',
+  '26037':
+    '11ns:4jc,im0;11o4:h2g,1rso;11o6:i6g,1rso;11o7:im0;11of:jw4,kg4;11oj:n6g,13i8;11ol:1rso;11ot:ulo;11ow:yva;11p1:13i8;11pe:1bqc;11pr:kg4,13i8,1iqk;11q6:1ug8;11qi:zhs,1rso',
+  '26039': '12dm:qq8',
+  '26041': '12g5:kc8;12gb:o7o;12gd:ox8;12hi:1ftk;12hk:1hac',
+  '26043': '12fd:vls;12fe:xes;12ha:19p0;12hg:1fhc;12hw:19p0',
+  '26045':
+    '11nx:bfo;11o5:h9o;11ob:ixo;11ol:psc;11p9:17bg;11po:1f04;11q2:1nqk;11qn:zhs;11qt:zhs,1tfk;11tp:5g4;11v8:1aqs;11vs:1r8o',
+  '26047':
+    '12cl:12ts;12cq:nw,8s4,dt8,1afo,1eh8;12d0:8s4;12d2:aeg;12d6:dt8;12do:ekg,s7k;12e3:aeg,10g8;12ec:1afo;12eh:1cuc;12ei:4ro,4tw,dt8,1d8s',
+  '26049':
+    '11d0:cto;11d3:fc8;11da:2mg,lf4,yco;11dd:mj4;11dg:o2o;11di:pg4;11dj:9b0,pog;11dm:yco;11dt:1068;11dv:2mg,10wc;11e1:16nk;11e2:59g,176g;11e7:1bj4;11e8:1bnk;11eh:1nyc;11fa:mdk;11fb:mdk;11fc:59g,mdk;11fd:59g,mdk;11fe:mdk;11ff:mdk;11fh:9b0;11fr:9b0;11g1:9b0,mdk;11g4:mdk',
+  '26051': '11ic:550;11io:oxs',
+  '26053': '12if:654;12j6:vok;12jf:13ro;12jr:1fok;12k0:1rvg;12k1:1t3c',
+  '26055': '12ap:lls;12at:qpo,vhc;12az:vhc;12b5:xfw;12c4:1pzo;12c5:c4j,qpo;12c6:1pzo',
+  '26057': '11if:7u8;11nl:16s;11nq:2vw;11ov:vwc;11pj:1d4c;11pp:jqk,1h0w;11ps:1is8',
+  '26059':
+    '11zf:104;11zk:9ug;11zu:9s8,toc;1201:yj4;1202:toc,wcg;1204:110s;1207:16lw;120e:18ow;120n:1dug;120q:1g30;1214:1ry8',
+  '26061':
+    '12i9:320,1bxk,1q3k;12ih:9pg,um8,zrs;12ik:bhw;12il:dy8;12ip:hd0;12iq:hdk;12iy:hdk,s0c;12iz:hd0,udc,uzk;12j2:um8;12jd:um8,yjw;12jn:1bxk;12jv:1m1g',
+  '26063':
+    '11ct:3no;11dl:s4s;11dp:xck;11eb:1eog;11ec:1ers;11ej:1qnk;11lc:4q0;11lh:am8;11ln:jkg;11ma:1bs0;11mb:1dfg;11mf:1jp0',
+  '26065':
+    '11o3:f9g;11o7:im0,smk,zhs,1ak4;11o8:im0;11o9:im0;11oo:smk;11oq:tx8,zhs;11p2:tx8,149g;11pc:smk,zhs,1ak4;11q4:1tnc;11q7:smk,1ak4,1vgc;11qi:zhs;11qm:im0,zhs;11qn:tx8,zhs;11qo:zhs;11qr:zhs;11qt:j74,zhs;11r9:zhs;1203:10ek;1211:1n2o',
+  '26067':
+    '11nt:5bo;11nz:cgc;11oi:1c1g;11ot:ulo;11ou:vj0;11ox:ymo;11oz:12i4;11p8:179s;11pi:1c1g;11pl:1db0;11pn:1etg;11pt:1jak',
+  '26069': '11lm:iuc;11m4:1j1o;11m6:3aw,1bbc;11mj:1j1o,1oak;11mq:1v8k',
+  '26071': '12i6:1e0;12i7:1ig;12ij:ap0;12io:1ig,ero;12iv:o1k;12j3:ap0,vmc',
+  '26073':
+    '11ih:ca8,1248;11p6:4wo,1784,1vu8;11p7:1784;11pq:1hqg;11pv:1kao;11q5:4wo,yi3,1tp0;11q8:1vu8',
+  '26075':
+    '11yp:vyk,15cc,17os,1r2k;11yq:vyk;11yr:vyk,15cc,1r2k;11zi:8hk,1rne;11zl:b04;11zp:dos;11zs:qls;11zt:s2k;1206:15cc;120d:17os;120l:1ces;120z:1mck;1210:1mj8',
+  '26077':
+    '11t5:wj4;11t6:wj4,1el4;11t8:dne,wj4,1c3o;11ta:wj4,1ung;11tb:wj4;11tc:wj4;11td:wj4;11tg:37k,1lun;11ts:wj4,1el4;11u2:coo;11ug:dne,iwk,wj4;11ul:o4c;11us:1lun;11v6:wj4;11vf:1gnk,1lun;11vj:1el4,1jg4;11vk:1jlo;11vt:1ri4',
+  '26079': '12b2:4ym,wlw,135v;12bw:1ft0;12c0:1lo4',
+  '26081':
+    '121h:a3w,mto;121v:9h4,f1o,1wmk;121w:9mo;121y:anw;121z:ayg;1221:dno,1s0g;122a:x0c;122b:mto,1284;122l:a3w,1haw;122n:1j28;122p:1m70;124q:qcw,1wmk;1273:q8g;1274:q8g,1s0g;1275:q8g;1276:ii4,q8g;1277:q8g,1wmk;1278:f1o,q8g,x1g,1wmk;1279:q8g,1wmk;127c:x1g;127j:1wmk;127p:mto,q8g,19hd;127y:q8g,1s0g;1288:1s0g;128a:mto,q8g,x1g;128c:f1o,q8g,x1g,1wmk',
+  '26083': '12i5:h8;12im:dys;12ji:i7k,ibg,o0g,16as',
+  '26085': '121k:3t8;12bc:12do',
+  '26087':
+    '111f:1a4;11cs:33o;11cw:8mk;11d1:47u,dh0,15ro;11d8:hus;11do:v40;11dq:ziw;11dz:155o;11e5:47u,18tc;11e8:1bnk;11lj:co4',
+  '26089':
+    '12ad:atg,r8k;12am:k1o;12as:oyw;12b9:yjc;12ba:1040;12bk:13ag;12bq:19bo,1asg;12bu:1asg;12c2:1nvk;12c4:r8k,1pzo',
+  '26091':
+    '11z8:ak,137y;11z9:c8;11zg:6y0;11zh:8aw;11zl:b04;11zn:ck8;11zo:cps;11zq:gcc;11zz:unc;1200:w1w;1205:137y;1208:16to;120h:1ay0;1212:1p1s',
+  '26093': '114k:870;1161:1dho;116a:1v6c;116l:1v6c;11b5:skc;11da:skc;11ok:n70;11or:uic;11p3:uic',
+  '26095': '12h8:1838',
+  '26097': '12e5:12so;12ea:17so;12et:1ins',
+  '26099':
+    '111h:2ps;111r:b1s;111x:iqq,1ilk;1122:nh0;112b:1ilk;112c:172k;112h:14v4;112j:172k;112l:1ilk;112n:1824;112o:189w;1132:1grg;1135:1hjs;1136:iqq,1huw;113k:1ilk;113l:1ilk;113m:1ilk;113s:1stc;113t:1stc;113v:1stc;113w:1stc;113x:1stc;117w:1ilk,1rmd;119y:1mzw;11a0:1mzw;11a1:1mzw;11a2:1mzw;11a3:1qx0;11a5:1qx0',
+  '26101':
+    '12a5:2jo;12a6:4zg;12ab:7y4;12ah:dx4;12ai:ikc;12aq:lng;12b1:wlc;12bg:ikc,134w,1a3g,1c84,1n9w;12bv:1av8;12c9:1ttg',
+  '26103':
+    '12fk:6b8;12fq:15ao;12gh:rlc,xly;12gp:vt0,17vg,1u4k;12gv:6b8,sm0,141o,1q8k;12h1:15ao;12h6:vt0,17vg;12hb:1bz8;12hj:1ggc',
+  '26105': '124d:ezg;124i:n3o;124j:nm0;1253:12aw;125q:1jm8',
+  '26107': '121l:4b0;121n:6ek;122c:a1e,14pk;122g:16us;122i:1c5c;122q:a1e,1mts',
+  '26109': '12fo:ac8;12fx:f3c;12gn:t4w;12gy:14ws;12he:1f18;12hr:1mxo',
+  '26111': '11ii:d70;11in:15hw;11j4:15hw;11j6:15hw;11jl:1j7s',
+  '26113': '12ao:l2w;12b7:w6w,ybk;12bd:12kc',
+  '26115':
+    '114l:a78;114z:i1g;1158:v1s;115c:z1o;115p:12ck;115r:14go;115s:15ls;115t:16gc,1lz8,1uea;115u:h08,14go,16gc,1w9s;115y:kf0,1n74;116b:1m34;116e:z1o,1p54;120m:1d88',
+  '26117':
+    '11nv:ahs;11o2:epg;11od:jag,12kw;11om:r30;11oy:ywo;11p0:12kw;11pw:1kek;11q0:1mt8;1229:uh8;122j:1dec;122r:1qa8',
+  '26119': '12ct:30w,a0k;12du:tm4;12e4:10gs',
+  '26121':
+    '121y:anw;124n:nx4;1259:16ik;125c:17gg;125d:17gg,19ms,1hn4;125e:17gg,1w2k;125f:17gg;125g:17gg,17hk,19ms;125h:17gg,198w;125n:1fww;125s:19ms;125t:yzg,1qj4;125x:1uyk',
+  '26123': '1227:qig;122h:181k;122t:1uvs;124k:nos;124t:t7o',
+  '26125':
+    '111l:6o0;111t:cgw;1121:6ao,6j0,l68,nes;1126:svg;1129:1lsk;112a:6j0,1lsk;1137:1i1k;1139:1e2s;113a:uv4;113b:130g;113c:5ws;113d:cgw,1i1k;113f:1lsk;113g:zqo,1lsk;113n:1q9o;113o:1q9o;113p:1q9o;1142:1q9o;115z:l68,19ic,19v4;116a:1ly4;117g:lig;117x:1a8g;119q:1ehs;119s:730;119u:1h98,1h9n;119v:1h98,1h9n;119x:361,1h9n;11a8:wrg,1b30,1o2s;11aa:l68;11ab:1b30;11ac:1b30,1o2s;11ae:361,yag;11ah:yag;11aj:l68;11am:l68,1lsk;11an:l4k,l68;11ao:l4k,l68;11as:1ehs;11at:1ehs,1o2s;11au:1ehs;11ay:1rma;11bb:361;11be:yoc;11bj:107w;11bn:1bus;11bq:19v4;11br:19v4;11bt:19v4;11bx:15mw;11c6:1s38,1w3o;11c9:1w0c;11da:lf4;11dm:tv0;11e6:1b8k',
+  '26127':
+    '124s:shk;124t:t7o;1258:14og;1259:1hx4;125i:1874,1hx4;125l:1d10;125o:1hx4;125r:1k7c;125v:1s24',
+  '26129': '11ia:1l94;11iz:12d4;11ji:1hrk;11jp:1u18;11mc:1f5o,1l94',
+  '26131':
+    '12ie:5vo,yfg;12ig:8qg;12it:kp0;12ix:qzo;12jf:5vo,yfg;12jg:14c8;12jl:qzo,1ayk;12js:1hc0;12k3:1v3k',
+  '26133': '12an:kk0;12av:t6k;12bb:10cc;12bl:13v0;12bx:1gbw;12c8:1qgw',
+  '26135': '11jb:166c',
+  '26137': '12dj:oh4;12f7:1r1g',
+  '26139':
+    '1249:118;124c:dwk,z28;124h:lko;124p:pq4;124v:ttc;124w:5b4;124y:upk,w5s;1250:w5s;1252:z28;1257:z28;125k:19xc;125s:lko,pq4,1mi4;1260:1wvg',
+  '26141': '12e7:15rc;12ed:1atk;12eo:1exc;12ep:1f6v;12er:1hfw',
+  '26143': '11it:ueg,1f8g;11iu:ueg;11jf:ueg,1f8g;11jh:1hno;11jk:1imo',
+  '26145':
+    '11cv:6l8;11cx:99c;11e1:99c;11i1:820,8wz,1h8e,1iew;11i2:1iew;11i3:nkc,1iew;11i4:1iew,1wx4;11i7:1iew;11i9:1krc;11ig:bok;11in:nkc;11iq:t0g;11j1:1518;11j2:1iew;11jd:1a6s;11jj:1ii8;11le:820;11lq:naw;11md:1ge4',
+  '26147':
+    '111d:ws,1crk;111q:a50;111y:k0k;112f:13tc;112g:146o;112h:14v4;112p:1i4w;112z:yq0;1130:1esc;1134:1grg;113e:146o;113j:1ijc;1141:1wo8',
+  '26149': '11ty:974;11u0:b5o;11u8:de8;11ua:drk;11v4:14vo;11vn:1nds;11vp:1pjk;11vv:1v2g',
+  '26151':
+    '11ch:2gw;11cw:8mk;11cz:aic;11d2:elk;11d7:ga4;11de:mvw;11du:10hc;11dx:13zg;11dy:14u0;11e0:163k;11ea:1ct8;11ed:1euk;11ef:1j78;11eg:1le4',
+  '26153': '12gu:1360',
+  '26155':
+    '11cu:3x4;11cy:9gk;11d9:i4s,1rac;11dt:1068;11e4:18ds;11ek:1rac;11o1:e4c,15gi;11op:t10;11ow:y3s;11p5:16vc;11pf:e4c,t10,15gi,1bsk;11pk:1d5g,1k3g',
+  '26157':
+    '11df:n34;11kt:jg;11lf:acs;11li:apk;11lp:kw8;11lr:o24;11lx:xh0;11m0:14jg;11m2:15u4;11md:1ge4;11mn:1qto;11mo:1r5c',
+  '26159':
+    '11th:3ys;11tu:744;11tv:7us;11ud:g8g;11un:p6o;11uo:7us;11up:sio;11uw:zu0;11ux:zvo;11v3:14f0;11vb:1clg;11vm:1lus',
+  '26161':
+    '1147:2bc;1148:2bc;1149:2bc,4d8;114c:2bc;114d:2bc;114m:bl8;114y:h3k;115q:1338;115s:15ls;1168:1iw4;116l:1v6c;116t:1ws4;116u:1ws4',
+  '26163':
+    '1145:12c,14uk;114f:5f0;114o:g7c;114q:14uk;114s:g7c;114t:g7w;114u:g7c;114v:g7w;114w:g7c;1152:lvs,1w70;1153:o8s;1159:ve0;115e:10vs;115i:11t4;115k:11t4;115m:11t4;115z:19ic;1160:19ic;1162:1e78;1165:lvs,opg,1hdo;1166:1hkc;116c:1oyg;116f:1q1w,1w70;116g:1tjg;116h:1ucw;116i:1ucw;116o:1wlg;116p:1h5c;116r:1lu8;116x:gz4;116y:gz4;116z:gz4,tgk;1170:gz4;1171:gz4;1172:gz4;1173:gz4;1174:gz4;1175:gz4;1176:gz4;1177:gz4,rzs;1178:gz4,rzs;1179:gz4;117a:gz4;117b:gz4;117c:gz4;117d:gz4;117e:j38,1h20;117f:gz4;117h:gz4;117j:gz4;117k:gz4;117l:gz4,sbg;117m:gz4;117n:gz4;117o:gz4;117p:j38;117q:rdk,reo,rf8;117t:gz4;117u:gz4;117v:gz4;117w:gz4,reo,rgc,sbg,1rmd;117y:gz4;117z:gz4;1180:gz4',
+  '26165': '129t:9he,9i8,s8e,1to6;12aa:7dk;12ac:8uw;12au:sc0;12bj:139c;12bo:1554',
+  '27001': '170k:mg8;170w:u3q;171n:1di4;17ha:u38;17jj:cs;17kl:126y',
+  '27003':
+    '16fx:4aa,dhq,10sq,17xy;16g3:dhq,10sq;16g6:4xa,8va,9ta,sf8,ssq;16gh:9ta,ssq;16gu:87s,9ta,ssq;16gw:17xy;16hq:10og,10sq,17xy;16hz:vhq;16ic:9ta,dhq;16iu:ssq;16ja:ssq;16o7:1bs,10og,10sq,14wy,17xy;16o8:15a,a4a,kmq,10sq;16oy:10og,14wy,17xy;16rh:9ss,hlq,mkq;16rs:hlq,1bu4;16rt:a4a;16ru:4xa;16s8:a4a;16s9:4xa,sf8',
+  '27005':
+    '17kg:1j1m;17lh:c7s;17lr:23s;17m1:75s;17mo:hc8;17my:qu8;17nd:114y,1i0m;17ne:11mg;17nj:13j6;17nx:e88;17nz:1i0m',
+  '27007':
+    '17o9:3ws,1erm,1ik4;17p2:4ts,hq8;17pj:1dq4;17pm:p5q;17q2:141g;17q6:156y;17q7:t20,156y,158y;17qe:1b5m;17qj:1dq4',
+  '27009': '17g0:17wg,19a4;17gp:gm8,id8,16py;17hr:15ny;17hx:17cg;17i1:1984;17i3:1984,19a4',
+  '27011': '17de:2va;17df:38s;17dt:98s;17dv:abs;17e4:op8;17e8:j3q;17f8:112y;17fa:11ky',
+  '27013':
+    '177l:urq,10bg,17ug,1avm;177n:urq;177u:10s;1788:deq;178i:ht8;178l:iwq;178w:17ug;178y:urq;1793:qdq;179b:uc8;179d:v3q;179g:xby;179q:12qg;179s:17ug;17a2:1fmm',
+  '27015': '1783:9us;178e:f8q;178p:ku8;179l:f8q,ziy,19m4;179x:9ka,fc8,1ay4;179z:1bp4;17ey:fc8',
+  '27017':
+    '16zf:2ss,ufq;16zq:7qa,ufq;16zs:4fk,9ds,19h4;16zy:ams;1705:7qa,f7q;170t:pfq;1713:pfq,xwy;171x:1je4;171y:1jf4',
+  '27019':
+    '16oj:7ts;16ol:8fa;16om:7ts,8fa,8gs,1fq4;16oq:7ts,9rs;16oz:8fa,1ab4,1fq4;16p7:kkq;16ps:vqq;16pz:z5g;16q0:10o0;16q7:aue;16qi:1fq4;16qj:1fq4,1g14;16qk:1gw4;16qt:10o0',
+  '27021':
+    '17ip:dlq;17jl:1gb4;17jn:2es;17k4:kcq;17ki:y9y;17kk:qy8;17kp:139y;17kq:8ps,13kg;17l0:1gb4,1hx4;17oy:3xs;17p5:7ws;17pd:g1q;17pr:teq;17q8:5ja,15hy',
+  '27023': '17dq:8ws;17e9:ji8;17es:vsq;17eu:wiq;17ex:xqg;17fr:1gz4',
+  '27025':
+    '16g4:85s;16g5:8ra,1jkm;16gh:8ra,1jkm;16go:l1q,103y;16h1:ss8;16hc:103y;16hp:l1q,17ey;16ht:8ra;16hu:19rm,1dmm;16hz:8ra,1c34,1jkm;16i4:1dmm;16ic:1jkm',
+  '27027':
+    '17lu:2ra;17m5:9xa;17m9:cbs;17mg:g2q;17mq:i4q;17mr:inq,xug;17mt:leq;17mw:moq;17n4:xug;17n6:xug;17n7:xug;17no:2ha,17my;17nt:1f14',
+  '27029': '17n1:17dg;17ot:2gs,dsq,15pk,1bbw;17p6:92a;17pg:is8;17po:s5q;17qc:1a4m',
+  '27031': '16wk:ja8;16ws:tqq',
+  '27033': '1783:9us;17ad:1imm;17au:4js;17bl:oj8;17bz:ydy;17ce:1cmm;17cn:1hfm',
+  '27035':
+    '17ip:34a,5ms;17jd:34a;17jt:aqs,asa,b4s,o4q,1ejm;17ju:5ss,asa,g88,upq;17jw:b4s,bua;17jz:evq;17k0:evq,g88;17k1:gx8;17k2:hw8;17k7:o4q,168g;17kh:w98;17kk:w98,zrg,12wg;17ko:5ss,ok8,12wg;17kq:ok8',
+  '27037':
+    '16g1:wh8;16gg:fwq,r58;16gn:kq8,zig;16gp:l8q,wh8,1fjm;16h0:r58;16hd:107g;16hl:14yy;16ho:1gs,9js,r58,16zy;16hv:nz8,1bg4;16hw:nz8,1bg4;16hx:dc8,nz8,1d14;16i5:1fjm;16j2:sk8,w5q,w68,1d14,1hs4;16j4:w68;16j5:dc8;16j6:dc8;16j7:dc8,nz8;16j8:1gs;16jy:w5q;16oa:6sa;16p5:6sa',
+  '27039': '175g:8xa;175j:cca;175w:li8;1760:p2q;176b:uuq;1775:1hh4',
+  '27041':
+    '17g4:ps,go8,ysy;17gb:5ns,wlq;17gf:7os;17gm:fcq;17gs:hu8;17h3:pa8;17he:wpq;17hf:ysy;17hk:11ng',
+  '27043':
+    '177x:55s;177y:5xa;1787:bxs;1789:doq;178b:enq;178h:hp8;178z:pi8;179g:xby;17a9:1ge4,1hbm;17aa:1iq4',
+  '27045':
+    '175e:7ka;175f:8hs;175r:h1q;175v:kz8;1765:rcq,1hv4;176a:u08;176h:11ty;176i:131g,17fy;176l:14gy;176r:17fg,17fy;176v:1bx4;177a:1jim',
+  '27047':
+    '177r:ja,un8;177t:na,9zs;1780:90a;1784:9zs;178d:ex8;178g:hdq;178j:i0q;178k:ik8,ymy;178q:l58;178r:lk8;178t:mv8;17a1:1ev4',
+  '27049':
+    '16g1:7ia;16ga:c4a;16gi:ho8;16gj:3pa,itq;16gx:ho8,qd8;16hm:ho8,15dg;16i9:15dg;1762:pc8;176j:13gg;1773:1gg4;177c:1jt4',
+  '27051': '17eg:m3q;17f6:zvg;17g5:1va;17g7:2ua;17gz:mqq;17mb:e8q;17ny:1hcm',
+  '27053':
+    '16o9:n98,xdg;16of:a5s,uzq,16ky;16ok:8da;16ov:bla,16ky;16ow:nsq;16oz:bos,fhq,jzy,xey,11hg,1ab4,1ea4;16p8:a5s,w08;16p9:ktq;16pb:e18,n98,xdg;16pc:dz8;16pd:xdg;16pe:dz8;16pf:dz8;16po:tbq,w08,11hg;16pp:a5s,jrq,nsq,thq,w08;16pr:jrq,nsq,v28,w08,xey,11hg;16pw:xey,ybg,11hg,1ab4;16q1:bla,uzq,11tg,16ky;16q5:jrq,nsq,16fy;16q6:a5s,bla,16ky;16q7:xey,17sy;16qg:1bum;16qj:xey;16qk:xey;16qn:bos,tbq,w08,xdg,xdy,11hg,1h3m,1j64;16qx:x6g;16qy:x6g;16qz:x6g;16r0:x6g;16r1:x6g;16r2:x6g;16r3:x6g;16r4:x6g;16r5:x6g;16r6:e18,x6g;16r7:ir8,x6g;16r8:x6g;16r9:x6g;16ra:x6g;16rb:x6g;16rc:e18,ir8,x6g,185g;16rd:x6g;16re:x6g,17qg;16rf:x6g;16rg:53s;16rh:x6g,17qg;16ri:64s,axa,ir8,16ag;16rj:e18,x6g,15ty;16rk:e18,185g;16rl:53s;16rm:ir8,185g;16rn:axa,ir8,z7g;16ro:65a,axa,z7g;16rp:64s,65a,axa;16rq:64s,65a,x6g;16rr:53s;16rv:53s,e18;16rw:e18,185g;16rx:53s;16ry:53s;16rz:53s,e18;16s1:vzq,13wy;16s2:13wy;16s3:65a;16s4:64s,65a;16s5:65a;16s6:13wy;16s7:13wy;16sa:x6g;16se:x6g;16sf:x6g',
+  '27055': '175b:6ca;175d:74a;175n:e68;175x:mrq;175z:nbq;1763:q4q;176u:1bq4',
+  '27057': '17jl:ds;17ka:qiq;17kd:rh8;17kj:yzg;17km:ne8,qiq,12eg',
+  '27059': '16fy:5ma;16g0:78a;16gw:o68;16i0:1c44',
+  '27061':
+    '16zh:5fs,9na,v6q,1df4;16zo:76s;16zt:9ks;16zu:9na;170e:iuq;170g:9ks,9na,jdq,ri8;170i:p4q,ypg;170p:p4q;1710:v6q;1715:ypg;171m:1df4;171t:1gj4;17p0:4ea;17p8:2ls,bta,nvq,1jp4;17pb:e38;17qh:1c24',
+  '27063': '17ad:gcs,1i7m;17an:wa;17bd:m58;17bj:ocq;17bq:qh8;17c1:116g',
+  '27065': '16fy:jm8;16fz:14pg;16gm:jm8;16h7:xzg,14pg;17hi:115y',
+  '27067':
+    '17d5:1ic4;17dd:22s;17dk:50a;17ej:oz8;17el:qr8;17f5:z8y;17fb:12ug;17fd:14jy;17fe:154g;17fk:1blm;17fl:1cym;17g8:15fy',
+  '27069': '17rk:cda;17rs:ki8;17rt:kj8;17rv:nhq;17rw:p18;17rx:p98;17ry:qc8;17rz:raq;17sj:18v4',
+  '27071': '1718:yxr;17oz:4ds;17pl:ny8,14zy;17pp:t08;17pw:xlg;17px:xlg,10cy;17q4:14zy',
+  '27073': '17dg:3ts;17dm:5ia;17e0:bjs;17eo:tiq,uaq;17ep:v9q,yqg',
+  '27075': '16wh:3fs;16wj:ga8;16wp:pwq;16wu:1ahm;16ww:pwq,1ew4',
+  '27077': '17ov:33s;17q9:16ry;17qm:1ibm;17rb:17a',
+  '27079':
+    '1781:95s;178c:es8;178y:p1q;1790:pjq;1795:rvq;1796:scq;179h:xqy;179j:lrq,zcg;179u:p1q;17a8:1gx4',
+  '27081': '17ap:1is;17bc:lxq;17bi:obq;17bp:qb8;17ci:1eym',
+  '27083':
+    '17ar:2ia;17b8:hx8;17bx:tv8;17c9:17jg;17ca:giq;17cf:1ee4;17dx:ags;17e7:i98;17eq:ve8;17ew:x9y;17fn:1dl4',
+  '27085': '16og:6da;16p4:4ps,ih8;16pi:nn8;16pm:sc8;16q2:13pg;16qd:1al4;16qh:1cg4;16qr:1ium',
+  '27087': '17lw:3ls;17n1:3cs,ue8,wey,164k,17dg,1dsz,1hru;17na:yrg,1evb;17nx:1evb,1gzm;17pn:13dg',
+  '27089':
+    '17ra:ys;17rd:1na;17rr:k88;17s1:wc8;17s2:n1q,z4g;17s8:11sg;17sl:1cdm;17sm:1cp4;17so:1frm;17sq:1glm',
+  '27091':
+    '178f:foq,10fg;178n:j78;179n:10fg;17a0:1eo4;17ax:8bs;17b3:d98;17c2:11gy;17cb:1a04;17cg:1eim;17cl:1ham',
+  '27093': '16os:bga;16ot:bha,pq8;16ox:dzq;16pi:82s;16pl:pq8;16pn:sw8;16ql:1gy4;17dw:acs;17eb:k5q',
+  '27095':
+    '16q3:14iy;17g9:59a;17gq:gu8;17h2:oa8;17hd:whq,12mg;17hj:119y,1fu4;17hn:12mg;17ia:oa8,1g4m;17k2:1fu4',
+  '27097':
+    '17ga:5ga,ek8;17ge:1f6m;17go:geq;17gy:mhq;17h0:1f6m;17h5:geq,sz8,1b2m;17ho:6hs,i38,kwq,rk8,136g;17hx:17cg;17i6:geq,1d7m,1f6m;17i8:1f6m;17ki:y9y;17kr:14yg',
+  '27099':
+    '1751:5a;1754:28s,rfq,v4q;175a:6as;175i:c9a;175p:eg8;175s:jaq;1766:rfq;1767:s98;1769:ttq;176n:14sy;176q:16wg;176t:1974;176x:1djm;1772:1gem',
+  '27101':
+    '17aq:2cs;17ay:8es;17az:b1s,1dsv;17b1:cks;17b7:hpq;17b8:1dsv;17bh:nzq;17br:keq,r5q;17cc:1ax4,1dsv;17cf:1dsv',
+  '27103': '177n:10bg;1785:aha;1792:q68;179m:zly;179u:18s4',
+  '27105':
+    '17am:7a;17at:4cs;17av:5ws;17b4:s78;17b5:ej8;17b7:d88,pn8;17bt:s78;17bv:sv8;17c7:179y;17c8:17gy;17cp:1igm;17cr:1jcm',
+  '27107': '17lq:4s;17lz:5fa;17mp:hxq;17ms:kjq;17mu:lz8;17ni:12yy;17np:19ym;17ns:1evm',
+  '27109':
+    '174t:16cg;174u:16cg;174v:16cg;174w:vbq,16cg;174y:16cg;175c:72a;175f:8hs;175l:cjs;175q:fiq;176g:11hy;176j:13gg;176s:cjs;176w:m9q,1cgm',
+  '27111':
+    '17gk:baa;17hl:12dg,1f84;17ky:58a,1g34;17lv:32a;17ly:58a;17m4:9bs;17m7:bps;17m8:c4s;17md:ebq;17me:f38;17mh:g4q;17mv:m08;17nb:zjg;17nf:11yy;17ng:12pg;17nh:12xy;17nk:15xg;17nn:177y;17nu:1f24;17nv:1fim;17nw:1f84,1fv4',
+  '27113': '17r1:1dtm;17rp:ivq;17si:17zy',
+  '27115':
+    '16fz:65s;16gs:m1q;16gt:mlq;16hj:13eg,16dy;16hp:16dy;16hs:1924;16zc:1ys;16zk:6ea,pe8;1707:gaq;170s:pe8;171j:c3a,1cs4;171v:c3a,17ly,1ie4',
+  '27117': '17b4:e08,l9q;17bf:muq;17bg:nrq;17bk:oi8,1ekm;17c4:l9q,13ng,1ekm;17ca:17ky;17cq:1jb4',
+  '27119':
+    '17lx:3va;17m3:98a;17mf:f78;17mk:g6q;17mm:gyq;17n0:u4q;17nc:zoy;17o0:1iom;17pi:k9q;17pn:s38;17qk:1ef4;17rg:apa;17rl:dl8;17rn:gbq;17s0:w6q',
+  '27121': '17gj:b5a;17gn:fyq;17gu:ikq,taq,19o4;17h9:tlq;17i5:1c84;17i9:1ft4,1hq4',
+  '27123':
+    '16il:18r4;16im:18r4;16in:18r4;16io:18r4;16ip:18r4;16iq:18r4;16ir:18r4;16is:fr8,rkq,18r4;16it:sxq,v5q,10fp,18r4,1fa4;16iu:hzq,1fa4,1hzm;16iw:1ka,ycy,z1y,173g;16ix:fr8,rkq,sxq,v5q,173g,18r4;16iy:18r4;16j0:18r4;16j1:sxq,v5q,18r4,1fa4;16j2:18r4;16j3:v5q,18r4;16ja:sxq,10cg,173g,1aam,1fa4;16jb:sxq,10cg,1fa4,1hzm;16je:18r4;16k3:18r4;16re:173g;16rh:17qg;16rs:1bu4',
+  '27125': '17rf:67a;17s6:116y;17sc:13wg;17se:159g',
+  '27127':
+    '179v:18zm;17bs:r88;17c6:15lg;17ck:1gcm;17di:3wa;17ds:94s;17en:tn8;17ev:woq;17ey:y1g;17ff:bzs,15eg;17fj:19lm;17fo:19lm,1fom;17fp:19lm,1g04;17fq:1gh4',
+  '27129':
+    '16oe:4os;16oi:6js;16p0:flq;16p1:h98;16pa:lp8;17dy:bcs;17f2:y8g;17f9:118g;17fg:15ky;17fh:17ng',
+  '27131': '16ga:c4a;16gb:d7q;16gd:fuq,1go4;16h2:tfq;16h8:y6g,1go4;16h9:yvg;16hd:107g;16i7:1go4',
+  '27133': '17as:3gs;17ba:kx8;17be:mj8;17bk:oi8;17bn:p9q;17bw:tr8;17by:ucq;17cd:1ccm',
+  '27135': '17q9:16ry;17re:2fs;17rq:jr8;17sf:16uy;17sn:1cpm;17sr:1gn4',
+  '27137':
+    '16zd:27s,4qs;16ze:2ea;16zg:4qs;16zi:ydg;16zj:67s;16zl:6ks;16zr:8sa;16zs:uea;16zv:a1a;1703:erq,1iw4;1704:2ea;1706:fdq,iaq,s6q,ydg;1708:ggq;170d:iaq,u78;170i:m7q;170m:ndq;170n:o3q,ydg;170u:ps8;1711:vx8;1714:ydg;1717:yxr,11iy;1718:yxr;171i:1b84;171q:1ed4;171s:ydg,1fx4;171w:1iw4;1722:d48;1723:d48,15po;1724:d48;1725:d48;1726:d48;1727:d48;1728:d48;172a:d48,m4q,14ly;172b:d48,m4q;172c:d48;172e:m4q',
+  '27139':
+    '16gc:eee;16ha:eee;16pk:otq,14ky;16q4:14ky,19bm,19sm;16qa:19bm;16qb:14ky,19sm;177v:3qa;179j:zcg',
+  '27141': '16oc:3ka;16od:4fs;16on:92s;16oy:eeq;16q3:14iy;16qu:1jqm;17g0:17wg',
+  '27143': '16ob:1ns;16p2:hz8;16p3:i9q;16p4:z0g;16p6:jsq;16py:z0g;16qs:1ivm;178s:lwq',
+  '27145':
+    '16oo:93s,17ro;16ox:dzq;16pl:pl8,16hy,17ro;16qe:fn8,17ro;17fx:16hy,17ro,17wg,182y,1g64;17fz:17wg,1984;17g3:ha,17qy;17g6:2da;17g8:3oa;17gc:68s;17gg:9ms,16hy;17gh:181y;17gl:eq8;17gr:hh8,18t4;17gv:jyq;17h0:mtq;17hc:w1q,w2q,zbg,18t4,1br4;17hg:zbg;17hm:qlq,12jy,16ty,185y;17hs:15vg;17ht:16hy;17hv:16ty;17hy:181y,182y;17hz:18tm;17i0:185y;17i1:1984;17i2:1994;17ib:1g64',
+  '27147': '16h5:vyq;16hg:121g;1759:52s;178a:egq',
+  '27149': '17db:is;17dp:8ts;17e3:ces;17ec:ks8;17ez:y4y',
+  '27151': '17dc:1fs;17dj:40s,9cs;17du:9cs;17dz:bda;17eh:mw8;17ek:pd8;17f3:bwa,yky',
+  '27153':
+    '17ge:6va;17gw:k28;17h7:td8;17hk:11ng;17i6:1d7m;17id:1ht4;17jp:48a;17jq:69a;17js:8ya;17jy:ddq;17k5:m6q;17kv:1c6m',
+  '27155': '17dn:6bs;17e4:d6q;17fs:1hw4;17nr:1e44',
+  '27157':
+    '16gj:3pa;16gx:qd8;1752:x7g;175o:eaq;1761:p6q;176c:vuq;176d:wmq;176k:13og;1771:1fzm;177b:kp8,1jsm',
+  '27159': '17jm:os;17kg:w58;17kt:zpy,19n4;17kv:1c6m;17kx:1flm;17ky:1g34',
+  '27161': '178c:es8;178w:ogq;179k:zdy;17a3:1ga4;17a5:1gp4',
+  '27163':
+    '16ft:8s;16fv:36a;16g8:ads;16gh:gsq,19g4;16gp:ads,l8q;16gu:gsq,jjq,ng8;16gy:qf8;16gz:qpq,qqq,qwh,187g;16h3:vaq,19g4;16hb:zby;16hr:18rm;16ht:gsq,19g4;16i2:jjq,qf8,10yy,1ch4;16ia:1iam;16iu:4oa,c1s,jjq,ng8,uf8,1hzm;16iz:4oa,c1s,jjq,uf8,13lg,1iam;16j9:1j44;16jc:rbq,10sg,13lg,1j44;16jd:1j44',
+  '27165': '1786:bea;1794:rjq;1798:seq;179a:u9q;179t:180g;17aw:6xs,bea;17c0:113y;17c2:11gy',
+  '27167': '17m0:5ra;17m2:7bs,cgs;17mn:h4q;17mx:paq;17n9:yog;17nn:177y;17o2:1j34',
+  '27169':
+    '1752:ya,e6q,x7g;175h:b7a;1763:cna,q4q;1768:se8;176f:ix8,xag;176p:ya,16ng;176s:17tg;176z:1f94;1777:ix8,n5q,135g,1cj4,1it4',
+  '27171':
+    '16o5:ka,11wy,188y;16o6:1as;16oh:6is,ktq,16fy,188y;16oo:93s;16op:9la;16ow:bxa;16oy:11wy;16p9:ktq;16ph:nd8;16pq:v18,1ajm;16pu:xry,11wy;16pv:xsy;16q5:16fy;16q6:bla,11wy;16q8:ktq,11wy,188y;16qe:1bdm;16qm:1h24',
+  '27173': '17do:7es;17dr:8zs;17e5:dt8;17e9:ji8,lm8;17ed:kt8;17ew:184y;17fc:148g;17ft:1j4m',
+  '28001': 'u6o:b7w,11ps,12x4',
+  '28003': 'tyq:4pg,c44,iuc,l90,tlk;tz2:l90;tzl:4pg,r9o,1c9s',
+  '28005': 'ukv:9tw;ukx:cto;ul2:lgs;ul9:vcw',
+  '28007': 'u57:hx0;u5u:tkg;u6c:xhk;u7s:1e00',
+  '28009': 'tsb:1ng,1h7k;tt5:opg;tte:u3c',
+  '28011':
+    'tvk:q4;tvp:410,5r8;tvq:4ho;tvu:6b8,1gmg;tvw:b04,1br6;tvx:b04;tw4:fq4;twa:n2k;twn:101s;twq:101s,1220,1qcg;tws:16dk;twx:1d60,1jm8;tx0:1f40;tx1:1fp4;tx2:1fq8;tx9:1qcg',
+  '28013': 'tyv:em4;tzy:1mw0;u0y:4oc;u0z:730;u10:85w,em4,1gps;u1z:1914',
+  '28015': 'u11:8xo,14fk;u1v:14fk;u88:1mjs',
+  '28017': 'tz6:13oc;tz7:q5o,1mts;tzg:15f4;uow:1qi0',
+  '28019': 'unr:8c;uo1:k2s;uo8:za0;uos:1ol4',
+  '28021': 'u5q:oho;u60:iw;u7c:16vc;u7i:19yg',
+  '28023': 'uci:hf8;ucz:16eo;ud7:en8,1auo;udc:en8,1g3k;udf:1ilk',
+  '28025': 'uob:17x4;uot:1p1s',
+  '28027':
+    'tsm:5kk,anw,flo,ivg,x5c;tsp:b90,se8,wvc;tt3:k3w;ttb:se8;ttg:wvc;tth:se8,x5c;tvk:1bps;u2b:flo',
+  '28029': 'u4z:d5w;u5i:ktg;u5n:o38;u8n:3i4,1oog',
+  '28031': 'u6n:127k;uf8:bok;ugn:1f8g',
+  '28033':
+    'tt4:i0c,ois;tt9:q04;ttd:i0c,1nq0;ttn:6of,ois,1hgg;ttq:15p4,197s,1hgg;tu7:1hgg;tu8:1hgg;tug:u0u,x20,1hgg,1nq0',
+  '28035': 'ueh:lb8,nxo;uei:nxo,1b4o;uem:nxo;ug9:g04,17ts',
+  '28037': 'uku:7as;ulh:7as,znc;ulp:1dg0',
+  '28039': 'ufw:cs,3zw,wqw',
+  '28041': 'ude:1i9c;ufv:uqo;ug0:upk,xts',
+  '28043': 'u0l:gxg,mqc;u19:gxg;u1o:pbo',
+  '28045': 'uhs:32k,1oc8;uhx:eqk;uis:t0g;uj8:175c;ujc:1oc8',
+  '28047':
+    'uh9:mx0;uhb:mx0,x0w;uhf:mx0;ui2:4ss;ui3:4ss;ui4:4ss,ess;ui6:4ss;uic:4ss,ess;uiw:w5s,16qw;uj7:e7o,oc4,16qw;uja:1epk',
+  '28049':
+    'u4h:5tg,b4k;u4w:b4k;u4y:b4k;u56:gng;u7m:b4k,urs,1b6w;u82:7to,1k2w;u86:rs0;u87:1mgg;u8x:rs0;u8y:rs0;u8z:rs0;u90:rs0;u92:rs0;u95:b4k,rs0;u96:rs0;u97:rs0;u98:7to,rs0;u99:rs0;u9c:rs0;u9d:rs0;uaw:7to,rs0',
+  '28051': 'u18:d3o;u53:ftg;u5j:lrw;u5z:vbs;u7e:184w;u81:1jw8;u8o:1opk',
+  '28053': 'twi:r6c;u4e:3ys;u61:wlc;u7y:1geo',
+  '28055': 'tw9:lzo;u6h:zhs;u7r:lzo,1mo8;u89:1mo8',
+  '28057': 'tyg:t74;tyz:kak;tzb:yns;tzc:t74;tzw:1leo',
+  '28059':
+    'ui4:uhs,1dwo;uip:kq4;uiy:4ro,ho4,o9w,qhw,1nh4;uiz:11zs,16ps;uj0:kq4,mus,mvw,15ao;uj1:kq4,uhs,1mso;uj3:11zs,16ps;ujh:16ps;ujv:16ps',
+  '28061': 'ucq:wk8,11j4;uf2:34s,wk8;ufj:o8s',
+  '28063': 'u59:iwk',
+  '28065': 'uf1:2rg;ugi:1a8g',
+  '28067':
+    'ufh:gzo;ufj:1e3c;ufk:ul4;ufn:ul4,1e3c,1fko,1hd4;ug3:g04,11xk;ug8:166w;ug9:g04;ugl:1e3c;ugo:1hd4',
+  '28069': 'ucg:e5g;ud2:5nm;ud4:19xc;ud6:5nm;uda:1f1s',
+  '28071': 'ts9:2s;ttr:16bc,1ju0,1lnk;tu9:1ju0;tud:16bc,1m9s;u0x:16nk;u1x:16nk;u2d:16nk',
+  '28073': 'ueh:nxo;uei:1l8,nxo,14yg,1ove;ufz:31g,wwg;ugj:14yg,1ao0;ugq:1j7s',
+  '28075':
+    'ubp:zzk;ubt:yug,zzk,100o,134w;ubv:zzk,134w;ubx:100o;ucd:bpo;ucn:uk0;ucu:yug;udg:yug,1l08',
+  '28077': 'u78:13mo;uli:11gw;ulr:1gfs',
+  '28079': 'u4r:938,1bdk,1i3s;u5y:v54;u8l:1i3s,1ntc',
+  '28081':
+    'txt:1lqw,1n2o;txw:193c,1fuo,1lqw;tyg:230;tyi:1lqw;tz5:230,n3o;tzd:11lc;tze:139c;tzi:193c;tzm:1e14,1lqw;tzo:1fhc;tzz:1n2o',
+  '28083': 'u1e:mn0;u1p:r7g,114o;u1u:11nk;u20:1ezk;u22:1gcg',
+  '28085': 'u8n:1oog;uk1:6t0;ukt:5ne,6t0',
+  '28087': 'umt:1mc,bv8;umu:bv8,13ns;umx:bv8,bwc;uns:1mc;unw:82k;unz:co4',
+  '28089': 'u4m:8kc,lj0;u5b:j8s,sp2;u6e:8kc,lj0,yco,1c8o;u7p:1c8o;u86:rs0;u99:rs0',
+  '28091': 'uf9:bu4;ugr:jv0;ul7:tg0',
+  '28093': 'tsj:7rg,1n88;tt7:pjg,12aw,1b94,1o3c;ttv:4gk,1a2w;ttx:12aw,1b94,1n88;tul:1o3c',
+  '28095': 'tyd:z0,nwk;tz0:knw;tz4:knw;tze:139c;tzq:1h0w;unm:50;unw:knw;uo2:nbg,13jc',
+  '28097': 'u19:fms;u2f:1qbc;uo3:szc;uon:1ii8',
+  '28099': 'ud2:5nm,175m,17y8,1lmb;udh:1m5c',
+  '28101': 'u4x:bzo;u5w:ts8;ucb:ah8;ucf:e10;uck:ooc;uco:ts8;ucx:13wo;udh:1m5c',
+  '28103': 'uct:y4w;udd:1g6w;unv:6xg',
+  '28105': 'uo6:x5w;uof:wdk,1126,1i74;uoi:1126,1i74;uop:1j14',
+  '28107': 'tse:2sk;tsr:byk;tss:2sk,cbw;tst:cp8;tsu:d2k;ttu:19pk;tu2:1el4',
+  '28109': 'uf6:ory,183s;ufz:wwg;uga:1400,183s;uge:19w8',
+  '28111': 'uf3:3h0;ug6:13ds;ug9:1dkg;ugk:1c7k',
+  '28113': 'ukz:j38;ulc:j38,xe8,yh4,1j5k;ulg:yh4;ull:165s;ulu:xe8,1j5k',
+  '28115': 'tyk:1fuo;tyx:ggs;tzj:ms,ggs,19nc,1az4,1k54,1kww;tzk:1az4;tzp:1fuo;tzr:1k54,1kww',
+  '28117': 'tyg:230,ytc;tyl:604,skw,1p68;tzc:ytc;tzf:13vk;tzl:skw',
+  '28119': 'tst:cp8;tsu:d2k;tsv:dno;ttf:d2k,u5k;tti:ywo;tu6:dno,ino,1gs0',
+  '28121':
+    'u4i:6ek,jd8,1ako,1cj8;u4n:jd8;u5d:aws,j9w,1c5c;u6i:1ako;u7d:17d4;u94:jd8,rs0,170w;u9e:j9w,1c5c;u9s:jd8',
+  '28123': 'u5e:jjw,nr0,p1o;u5w:ts8;u6l:11vc;u8l:1f54;udb:1f54;udh:1f54',
+  '28125': 'tvl:15o,143c;twt:16k8;u4u:94c;u51:e9w;u7r:e9w,1d1k',
+  '28127': 'u4k:6j0;u52:ex8;u6f:yew;u6i:yew,zyg',
+  '28129': 'u6k:1180;u6l:19hs;u7l:1ay0,1jl4;u80:1jv4;uf2:1jl4',
+  '28131': 'ujd:5vo,1puo',
+  '28133': 'tw0:ezg;tw1:fg4;twf:qt0;twh:r0s;twp:11mg;twz:1djc;tx1:1fp4;tx6:1j8w',
+  '28135': 'u15:9yc;u1c:lcc;u25:1j6o;u2b:1lwg;u2e:1ok0',
+  '28137': 'tsq:1hw,bhw,qrw;tu1:1itc;tu4:1f9k',
+  '28139': 'tsi:5g4;tsx:fp0;tt1:ios;ttz:fp0,ios,1caw;tuj:9v0,1ns8',
+  '28141': 'tyj:3xo;typ:7ks;tyu:3xo,efg;tz3:3xo,lk4;tz8:r8k;tzt:16fs,1kvs',
+  '28143': 'tsy:fr8;tu0:1lqc;tuc:1u4,14nc,1loo,1pfo',
+  '28145': 'ttm:12so;tto:13co;tyk:5h8,1fuo',
+  '28147': 'ulv:1lzs',
+  '28149': 'u7o:1beo;u8c:3mp,63g,1n74;u8f:63g,fwi,1n74',
+  '28151': 'tv1:mik;tv3:mik,1068,1qdk;tvm:1ek;tw8:la4;twc:pdw;twk:gv8,v2w,1ikg;two:1068;tx4:1ikg',
+  '28153': 'uca:78k;ucc:akk;ude:1i9c;udj:akk,1ogo',
+  '28155': 'uo0:i2k;uo6:x5w;uo7:yow;uo8:za0;uor:1nwo',
+  '28157': 'ukv:9tw;ukx:cto;ulx:1qlc',
+  '28159': 'ucr:wmg;ucy:14sw',
+  '28161': 'u16:bdg;u1w:151s;u29:1ko0;u2d:1o6o',
+  '28163': 'u4f:44c;u4g:45g;u7u:1eog;u8q:gj0,1qwg',
+  '29001': '1czx:u42,1152;1d0t:66a;1d10:krs;1d16:mpa;1d1j:cga,15b2',
+  '29003': '1dph:sa;1dpn:5ca;1dpw:css;1dq9:ins;1dr4:1ay2;1dr7:1crk;1dr9:1eyk;1drt:cyq;1dru:cyq',
+  '29005': '1dq6:hya;1dr6:1cdk;1drf:1jtg;1drk:1o2g;1drm:4tj,1ony',
+  '29007': '1cvl:i9a;1cvs:uk2;1cwm:1meg;1ec0:3qa;1ecw:zuk;1ecx:10rk,1mey;1edc:1d1k',
+  '29009':
+    '1e22:1p1y;1emv:7ts;1emx:7ts,96a;1end:a1j,fxs;1enj:hua;1enu:1ki,h62,lca;1ep8:11yk;1epy:7ts,1afk,1p1y;1eq9:1fc2;1eqb:1fvk;1er0:1nkg',
+  '29011': '1dyk:lcs;1dyv:qds,rdq,v5k,v72,1142;1dyy:wc2;1dz5:7ka,11h2',
+  '29013':
+    '1dxs:6s;1dxu:ts;1dxv:ua,10ok;1dy2:7ra,17kk;1dye:fja;1dyh:jks;1dyo:q0s;1dzf:jks,1be2;1dzg:1cg2',
+  '29015': '1eel:bws;1eev:r8q;1eey:wvk;1eff:3r4,1niy,1p6g',
+  '29017': '1d6v:l1s;1d78:zdk;1d7p:1fak;1d7v:1qty',
+  '29019':
+    '1e5u:1qa;1e6n:npa;1eb5:1qa,c3a,18dk;1eb6:c3a;1eb7:c3a,q4s,yjk,18dk;1ebj:c3a;1ebk:c3a;1ec8:9ya;1ecb:aus;1ecn:n5a;1eco:nis;1edb:1c82;1edg:1iyg',
+  '29021':
+    '1dox:8a;1dq0:ema;1dq3:g8a;1dq8:ids;1dqe:lms;1dr8:wa2,1d2k;1drp:1dt2;1drr:1dt2;1drs:1dt2;1drt:1dt2;1dru:1dt2;1drv:8a,1dt2',
+  '29023': '1db1:nss,19lk;1dbw:6ss;1dc4:irs;1dc9:hxs,nss;1dch:hxs;1dci:nss,13p2;1dcp:1amk',
+  '29025': '1dv4:67a;1dv5:69s;1dvh:d3s;1dvo:n6a;1dvt:tq2;1dvu:tz2;1dwf:19gk',
+  '29027': '1e6r:paa,sjs;1e77:11v2;1e7b:13vk;1e7s:1jzy;1e8d:sjs;1ebz:21a;1ecj:k7a;1ecu:txk',
+  '29029':
+    '1e64:8ca,k28;1e6l:vkk;1e6x:uw2,1mrh;1e70:xe2;1e7d:16mk;1e7r:1jcg;1eek:bia;1el0:1bi2;1elb:1isg;1elz:12b2;1ere:yw2',
+  '29031':
+    '1d5h:8oa,fva,ljs;1d5j:8oa;1d6c:14ek;1d6j:7js;1d6k:ks,eps;1d6o:eps;1d6p:fva;1d6z:8oa,ri8,11b2,15i2,198k,1fsk;1d7a:11b2;1d7d:15i2;1d7e:15tk;1d7o:8oa;1d7t:1pfg',
+  '29033': '1dv2:59s;1dv3:5qa;1dvd:8xa;1dvj:eya;1dvn:n2s;1dwc:14pk;1dwq:1kky',
+  '29035': '1dc1:gws;1dc5:k0s;1dc7:lqs,q2a;1dct:1mbg',
+  '29037':
+    '1de4:3ds,xjg,1avk,1c02;1deq:mra,v4k;1dfy:17sk;1dg0:2es,1922,1avk,1iuy;1dg2:v4k,vwk;1dg3:vwk,1avk;1dga:1iuy;1dhv:tbk;1dx9:g6s,nma;1dxx:1ba;1dy6:bea,1oty;1dyb:d8s;1dye:fja;1dyf:g6s;1dyi:jza,uqt;1dyj:kea,mys',
+  '29039': '1dyg:gla;1dys:spq;1erd:1ing,1lgp',
+  '29041':
+    '1dw2:ze2;1dw4:10hk;1dwk:1csk;1dwp:1j9g;1ec4:6za;1ece:dza;1ecm:kzs;1ect:tok;1edd:1a2k,1ei2;1edi:1kzy',
+  '29043':
+    '1emi:4ca,bes;1en2:1d9t;1en3:bes;1eo5:oqs;1epe:k11,14lk,1i0g;1epl:oqs,1712;1eq2:1b92;1eqh:1hh2;1eqi:1hn2',
+  '29045': '1cxy:gs,1dkk,1o4g;1cyd:t5q,10dk,1o4g;1cyl:yck;1cyx:1bak,1dkk;1cz4:1o4g;1cz6:1qly',
+  '29047':
+    '1deg:hta,12pk,1a5k;1df4:p9s;1dfg:tdk;1dfi:ht1,vmk;1dfo:b8a,l1a,tdk,wfk,11sk,12pk,195k;1dfs:11sk;1dg9:17b2,1gsk;1dh0:kza,tbk,14z2;1dh1:25s,tbk;1dh2:kza,tbk,15ik,15k2,15l2,15mk;1dh3:b8a,kza,tbk;1dhz:tbk;1di3:tbk;1di4:tbk;1di5:tbk;1di6:tbk;1di9:4hs,tbk,1ar2;1did:tbk;1die:tbk;1dif:tbk',
+  '29049': '1df4:p9s;1dpp:8cs;1dqe:lms;1dqp:ur0,vi2;1dqy:16pk;1dr1:18y2;1drg:maa,1kzg;1drh:1l8g',
+  '29051': '1e67:9rs,1e62;1e6g:hla;1e71:xok;1e7m:1d5k;1e7o:1ea2;1e8d:sjs,1jsg,1ney;1e8l:sjs,1e62',
+  '29053': '1e7g:1a32;1ec1:5na,1q0s;1ec5:7ga;1ed8:18g2;1edj:1qig;1eei:4qs;1ef8:16t2',
+  '29055': '1co8:1dik,1j4g,1oyg;1eht:5ta,1dik,1oyg;1ei5:dms,r58;1ekf:vq2;1el9:1igg',
+  '29057': '1emb:1bs;1en7:dvs;1eni:hqs;1enx:mja;1eoi:xk2;1eqg:1h5k',
+  '29059': '1ekg:3hp;1emu:7ca;1eol:y2k;1eqv:1m3y',
+  '29061': '1dv0:pa,v3k;1dvg:bsa;1dvk:kas,v3k;1dvr:s0q;1dvs:s18,xjk;1dvy:xjk;1dwe:17n2;1dwx:1q5g',
+  '29063': '1dpi:ta;1dpp:8cs;1dpq:axa;1dqt:1082;1dqy:16pk;1dre:1iky;1dri:1lyy;1drl:1o7g',
+  '29065': '1d3h:7ha;1el4:1ec2',
+  '29067': '1emg:22a',
+  '29069':
+    '1d8t:19a,p8a;1d91:8ra;1d99:ays;1d9o:k2s,p3s,1pbg;1d9r:pis,1c0k;1d9t:tk2;1d9z:z72;1dac:1ff2;1dag:1pbg;1dbx:8ds',
+  '29071':
+    '1cme:3rs;1cn1:kqa;1cn3:mba;1cnj:mba;1cnk:w62;1cnw:1422;1cnx:mba,1752;1co5:uw7,17g2,1dhk;1co7:aby,1i9y;1co8:11ps,15ea,1i9y,1j4g;1coc:1lky;1coh:mba,1msg;1coi:1nqg',
+  '29073': '1coj:1cp2;1e5y:4ts;1e6p:oia;1e79:kia,12mk;1e7e:16xk',
+  '29075': '1doy:ea;1dpy:e4s;1dqd:kns;1dqn:tx2;1drd:1i7y;1dw1:yqk',
+  '29077':
+    '1emc:1os;1emr:2rs,1b92;1enk:i0a;1epl:1i0g;1eq2:1b92;1eq6:1cj2;1eql:1ity;1eqy:1nag;1er9:1pmy;1ert:1i0g;1eru:1b92,1i0g;1erv:1i0g,1pmy;1erw:1i0g;1ery:1i0g;1erz:1i0g;1es1:1i0g;1es2:1i0g;1euh:1i0g',
+  '29079': '1dvl:kca;1dvm:6ja;1dvw:vfk;1dwn:1hlk;1dwr:ggs,vyh,1klg,1kyg',
+  '29081': '1dpk:3ws;1dpm:57a;1dq2:fya;1dqv:140k;1dr5:12zk,1brk;1dvc:7za;1dvm:kvs',
+  '29083': '1dxy:4ta;1dy7:bka,ul2,1kig;1dyc:6va,ega;1dz6:12bk;1dzo:nqs,1m4y;1eej:82a;1efk:1pzy',
+  '29085': '1en6:dis;1eo4:ois;1epw:1a72;1er2:1o8g;1er7:1p0y',
+  '29087': '1dpx:47s,48n,cpa,d5s,jgs;1dqb:jca;1dqq:z6k;1dqu:12tk;1dqx:16bk',
+  '29089': '1eby:1ia;1ecg:iea;1eci:jrs;1ecm:kzs;1ed6:13zk',
+  '29091': '1eks:12x2;1eoo:64s;1er3:64s,1h22,1owg;1erh:19h2;1erl:1psy',
+  '29093': '1d38:za;1d39:19s;1d3o:eta;1d42:rd8,18hk;1d4f:18hk;1ela:1mng',
+  '29095':
+    '1de6:54s;1de7:54s,r08,v0k,vwk;1de8:79s,r08,1g92;1del:54s,loa;1dem:lus;1deq:mra,uuk,1922;1df6:r08,1j2g;1df8:r08;1df9:r08,tbk,1j2g;1dfa:r08,1j2g;1dfb:r08,tbk;1dfc:r08;1dfd:54s,r08;1dfe:r08,1bvs,1j2g;1dfj:vwk;1dfk:54s,r08,tbk,vwk;1dfl:1m0y;1dfm:w82;1dfq:xrk;1dfv:15dk,1jvg;1dg1:vwk;1dg2:tbk,vwk;1dg6:uuk,vwk,xrk,1m0y;1dg8:w82,1g92;1dgl:tbk;1dgm:tbk;1dgp:tbk;1dgq:tbk;1dgs:tbk;1dgt:tbk;1dgu:tbk;1dgv:tbk;1dgw:tbk;1dgx:tbk;1dgy:tbk;1dh4:tbk;1dh7:tbk;1dh8:tbk;1dh9:tbk;1dha:55a,tbk;1dhb:tbk;1dhc:tbk;1dhd:tbk,1awk;1dhe:tbk;1dhf:tbk;1dhg:tbk;1dhh:r08,tbk,1awk;1dhi:tbk;1dhk:tbk;1dhl:lus,tbk;1dhm:tbk,1awk;1dhn:tbk,1m0y;1dht:tbk;1dhu:tbk;1dhv:tbk;1dhx:lus,tbk,vwk',
+  '29097':
+    '1dyr:s68,13mk,1aek;1e01:bs,8rs,foa,fts,t08,1o9y;1e04:fts,t08;1e0u:ds;1e0w:1ma,1mzg;1e0x:24a;1e0y:bs,8rs;1e0z:8za;1e10:6rs,8zs,91s,foa,im0;1e14:im0;1e15:foa;1e1c:vh2;1e1d:13mk;1e1j:16dk;1e1l:1aek;1e1n:1b52;1e1q:1ex2;1e1y:bs,t08,16dk,1o9y',
+  '29099':
+    '1cma:1is,qia;1cmc:2ma,qia,1872;1cmf:uhb;1cmg:9ja,9js,uhb;1cmj:dls,ogs;1cmk:6ee,eus,ovs,1672,1j6c;1cmp:7wg,hma,uhb;1cmq:1382;1cms:dls,ila,ogs;1cnc:ogs;1cnd:7wg,oss,1382,17du,17os;1cne:ovs,1apc;1cnf:7wg,uhb,1f6p;1cng:qia,tuk;1cnh:tuk;1cnx:uhb,v12;1cny:ogs,phs,1872',
+  '29101':
+    '1deb:9sa;1dew:p4s;1dfh:u12;1dgd:1nhg;1dy5:aja;1dyj:vjk;1dyx:vy2;1ee1:1pag;1eew:u8k,1pag',
+  '29103': '1cye:ub2;1cyq:13v2;1cys:15ak,1972;1cz1:1972;1d0r:2ka;1d0x:gga;1d17:q5s',
+  '29105': '1ekg:3hp,hpj,vrk;1el0:1bi2;1elb:1isg;1en4:chs,189k;1eny:hpj;1epm:189k',
+  '29107':
+    '1ddt:ma,4la;1de3:2qs;1dec:cfa;1ded:cns;1dee:fda;1det:1ya,ons;1dfn:wb2;1dfr:108k;1dfu:13gk;1dfv:15dk;1dfw:uts,15p2;1dgg:1o2y;1dgh:13gk,1ogg;1een:h7s',
+  '29109':
+    '1emd:1ys;1enq:jzs;1eo0:n5s;1ep5:zmk;1ep7:1182;1ep8:jzs,11yk;1epc:aha,p0a,133k;1epn:18d2;1eqk:1iry;1eqx:1ys,1mjy',
+  '29111': '1cy3:8la;1cy8:hrs;1cyf:uhk;1cyg:uok;1cyk:wak;1cyp:129k;1cz5:1pqg',
+  '29113':
+    '1cvj:h2a;1cvn:j7a;1cvp:nxs;1cw2:jlv,12qk,1l1y;1cw9:a1a,15zk;1cwh:1gbk;1cwj:1l1y;1cwl:1l3y;1cwr:1pdy;1cwt:1q1y',
+  '29115': '1dv8:6oa,1df2;1dva:6us;1dvb:78s;1dvv:uj2;1dvx:xek;1dw2:ze2;1dw3:10ak;1dwi:1af2',
+  '29117': '1duh:22s,aka;1dvf:aos;1dvi:e9s;1dvn:22s;1dw0:y92;1dw8:12f2;1dwu:1m5g;1dww:1p3g',
+  '29119':
+    '1e0v:xa,vbk,18m2;1e17:lia;1e1b:vbk;1e1i:kws,s3q,vbk,14p2,18m2;1e1k:s3q,18m2;1e1p:1ch2;1e1r:1hf2',
+  '29121': '1d0q:1va;1d0s:42a;1d0u:83a;1d0y:gys;1d0z:hhs;1d19:ve2,1h4k;1d1c:yz2;1d1i:13x2;1ecf:hsa',
+  '29123': '1d3x:aea,bqs,jvs,t48,11i2;1d47:zok',
+  '29125': '1e5l:1es;1e5x:37a;1elq:1mpy',
+  '29127': '1cx5:nba;1cyo:1242;1cyt:178k;1cyv:1892',
+  '29129': '1dw5:10n2,1h72;1dwh:1a92,1ask',
+  '29131':
+    '1e61:6xa;1e6a:1zs,2aa,gks;1e6v:16mk;1e6x:uw2;1e7c:163k;1e7d:16mk;1e7n:1dj2;1e7u:1l8y;1ej2:qes',
+  '29133': '1d8s:zs;1d8v:3us;1d96:aba;1d9h:g8s,18p2,1phg;1dai:1pxg,1qmy',
+  '29135': '1e62:82s;1e69:aws;1e6i:jis;1e6u:s28,yc2;1e6y:vhk;1e7t:jis,1kng',
+  '29137': '1cyo:1242;1ecq:p6a;1ecv:z32,10x2;1ed7:17bk;1edf:j3s,1isy',
+  '29139':
+    '1cv9:3ca;1cvq:oos;1cvr:szq;1cvz:10yk;1cw1:7bs,e1a,1292;1cw3:4bs,13y2;1cwo:1ohy;1e6p:4bs,yvk;1e7h:1bbk',
+  '29141': '1e5v:2ls;1e6l:m8s,vkk;1e7q:1itg;1e7r:1jcg;1e7w:1mky;1efe:1jmy',
+  '29143':
+    '1d89:12i2,1gb2;1d90:8ia;1d95:9as;1d9k:kta,1jpg;1d9y:wtk,1502;1da2:zt2;1da3:1022;1da4:12i2;1da5:pqs,146k;1da6:17h2;1da9:zt2,19o2;1daa:1bu2;1dae:1jpg',
+  '29145':
+    '1e04:bfa,eqa,lqi,t08,vqk,xp4,1b22,1db2,1g6k,1g6o;1e14:ezs;1e16:i5a;1e18:los,1bv2;1e1e:13sk;1e1t:xp4,1fg2;1e1u:14ck,1iby;1e1v:1iig;1e21:1oig',
+  '29147':
+    '1dpj:2ks;1dpo:7la;1dpr:bba;1dps:boa;1dpt:c9a;1dpu:caa;1dq5:gzs;1dqf:lns;1dqh:mws;1dql:pgs;1dqs:1fs,zzk;1dqz:17hk;1dr0:18ak;1dr3:1auk;1drb:1am2,1gkk',
+  '29149': '1ehq:1kby;1eme:qs;1eos:ufk;1erj:ufk,1k6y',
+  '29151': '1e5l:1es;1e5x:37a;1e5y:4ts;1e68:a2s;1e6j:jxa;1e6z:xd2;1e76:10q2;1e7x:1ovy',
+  '29153': '1emh:2cs;1emy:2cs;1enr:k8a;1ept:19kk;1eqp:1j9o,1k8y;1er1:1o0y',
+  '29155':
+    '1d8z:62s;1d92:90s;1d9b:cls;1d9c:eja;1d9n:o0s,o1s,17jk;1d9p:p5a;1da9:o2a;1dad:ers,1ify;1daf:pbs,1ndy',
+  '29157': '1d4p:6ds;1d6c:ps,k4s;1d6s:k4s;1d7j:43s,6ds,xg2,xwk,182k,1fnb',
+  '29159': '1edx:1f9k;1ees:mms;1eet:pns;1eeu:pys;1eex:v9k;1efa:1grk;1efk:1pzy',
+  '29161': '1egp:fas,1cjk;1egx:1cjk;1eie:gda;1eku:fas,13wk;1el3:1dpk',
+  '29163':
+    '1cv6:ys;1cva:1qs,5ws,1di2,1jug;1cvc:aya,17ok;1cvf:dta;1cvk:hca,17ok;1cvt:y32;1cy1:1ns;1cy9:jps',
+  '29165':
+    '1dea:8bs;1dek:iaa;1dfz:tbk,18w2,1kuy;1dgi:qea,1oug;1dh2:tbk;1dhy:1512,1byk;1dhz:pos,tbk,v42,1512,17fk,18wk;1di0:tbk,17fk,1o7y;1di1:tbk,17fk;1di2:tbk;1di3:tbk;1dib:ika,tbk;1dic:tbk;1dpz:eea,1482;1dq4:gea,1br2',
+  '29167': '1em9:fs;1eml:5ds;1enl:i2s;1enm:iys;1enz:n4a;1eoa:q0a;1epa:12n2;1epp:193k',
+  '29169': '1ei4:dds;1eib:f5a;1eip:jhs;1el0:1bi2;1elr:1e9k,1o6g;1els:1e9k',
+  '29171': '1d1b:xj2;1d1p:1lzy;1d1r:1qky;1dvz:y8k;1dwg:19uk',
+  '29173': '1cx5:nba,1b7k,1ez2;1cy4:9ps;1cyo:1242;1cyr:1462,1ez2;1cyu:181k;1cyz:1ez2',
+  '29175': '1ec7:7zs;1ecb:aus,1b72;1ecc:bhs;1ecp:oms;1ecr:q5a;1ecs:ry8;1ed2:11u2,1b72;1eda:1b72',
+  '29177':
+    '1de9:8aa,iya;1deg:dmk,hta,pba,1qbj;1der:nea;1des:ofa;1dfi:gza,ht1,vmk,1mmy;1dfx:iya,16e2;1dg4:1axk,1mmy;1dg5:ofa,1bl2',
+  '29179': '1d3h:7ha;1d3l:9ta;1d3q:gus',
+  '29181': '1dbz:f9s;1dc3:hxs;1dc9:hxs;1dch:hxs,13l2;1dcj:16z2',
+  '29183':
+    '1cud:1dg2,1e92;1cuf:1dg2,1e92;1cug:cva,15q2,1e92,1ofe,1ofy;1cv8:1xs;1cvh:ela,148k;1cvo:j1s,jds,1oiy;1cw5:148k;1cw6:e31,t38,15q2,1e8k,1e92,1oiy;1cw7:e31,uwb,15q2,1oiy;1cw8:cva,e31,15q2;1cwd:19n2;1cwg:cva,15q2,1dg2,1e92;1cwp:j1s,t38,148k,15q2,1oiy;1cwq:1oky',
+  '29185': '1dxw:16a;1dya:c0a;1dyz:y62;1dzc:kra,16qk,1co2,1mxy;1dzh:1co2',
+  '29186': '1cn0:ljo;1d3f:4za;1d4m:m9o,174k,1dis,1ocy;1d4p:174k,1e6i',
+  '29187':
+    '1cn0:ljo;1d2p:ets,f6s,jos,vnk,vp2,17f4,1qkg;1d3c:4ja,rcq;1d3g:5ha,ets,v1a,1k5g;1d3p:f6s;1d3s:ets,ibs,u82,vnk,17f4;1d42:rcq;1d45:vp2',
+  '29189':
+    '1cm5:ahs,axs,1pl8;1cmb:2fs,ahs,gwa,z8k,1pl8;1cmh:2fs,ahs,axs,zy2,1ksy;1cml:2fs,eva,gwa,z8k,1lbg,1m8g,1pl8,1pyy;1cmp:hma,1pl8;1cmq:iha;1cmv:j4a,o4s,15xs;1cmx:4ms,j4a,15xs;1cmy:15xs;1cn2:gwa,1pl8;1cn4:1pl8;1cn6:3sa,o4s;1cn7:6ha,a3a,zy2;1cn8:6ha,zy2;1cnd:1m8g;1cnx:hma,1752,1pl8;1co2:6as,6ha,16v2,1dck;1cog:z8k,1lbg,1m8g;1cox:b8s,1m1g;1cp6:3da,3sa,6as,aaa,nas,16v2,1dr2,1jky,1mty,1qgy;1cp9:b8s,ulk,zd2,1bm2;1cpb:znk,1cck,1g8k,1oay;1cpc:18lk;1cpd:3a0,3cs,3da,3sa,41s,cis,iia,l4a,mhs,owa,14qk,157k,1592,17ik,17j2,18lk,1dr2,1m1y,1mhg,1mhy;1cpe:eva,l3a,u4k,15h2,1cck,1jcy,1m8g,1njy,1oay;1cpf:7s,cda,daa,m3a,mmk,uxk,vz2,znk,1do2,1pjg;1cpg:b8s,ulk,1662,1bm2,1cck,1m1g;1cph:36a,vz2,10ek;1cpi:daa,1ew2,1jcy,1oay;1cpj:daa,1jcy;1cpk:cda,1ew2,1jcy;1cpl:10ek,15kk;1cpm:b8s,176k,1m1g,1mty,1ogy;1cpn:d0s,dma,eva,k5a,q4a,1ksy,1ozy;1cpo:dbs,1662,16v2,1m1g;1cpp:3cs,mhs,nas,owa,14qk,176k,1m1g,1mty,1ogy;1cpq:3da,3sa,ghs,iia,u2k,1qgy;1cpr:86s,eoa,iia,o4s,14qk;1cps:39a,96s,cza,eoa,iia,j2a,soq,11vk,18lk;1cpt:39a,l0a,11vk,1bzk;1cpu:1hg2;1cpw:u2k;1cpx:ahs,dbs,ulk,1ksy;1cpz:zd2,1bm2;1cq0:6cs,1bm2,1cck;1cq2:ahs,dbs,zy2',
+  '29195':
+    '1eeg:1ks;1eeh:4la;1een:h7s;1eeq:kus;1eez:lra,z7k,12z2;1ef0:zqk;1ef4:10sk;1ef7:13qk;1ef9:1gmk;1efb:1jgy',
+  '29197': '1d0w:ffa;1d11:l8a;1d16:mpa;1d18:vc2;1d1l:1akk',
+  '29199': '1cy0:17s,lvs;1d13:1h52;1d1f:10h2;1d1n:1d7k',
+  '29201':
+    '1d6g:3pa,v7k,1402;1d6k:a0s,1402;1d6m:c5s;1d72:thk;1d7b:12kk;1d7f:o2s,12kk,1692;1d7i:180k;1d7o:thk,1f7k;1d7s:1mfg;1d89:4wa,11jk,1gb2;1d8w:4wa;1d96:f1a',
+  '29203': '1ehq:4fa,12a2;1eii:h6s;1elf:1j6g;1elw:1q4g',
+  '29205': '1cy2:3xs;1cy5:asa;1cyb:q1s;1cyj:w22;1cz0:1fu2;1cz1:1fuk',
+  '29207':
+    '1d6a:7a;1d6f:36s;1d8u:3ts;1d8x:4xa;1d9d:eys;1d9i:2ca,hfs,m9s,17wk;1d9m:m9s;1dc0:fns;1dco:1aik',
+  '29209':
+    '1emj:51a;1emo:r5e;1en5:d6a,q6a;1ens:k9a,yl9;1eob:q6a;1eom:tsk;1ep5:q6a;1eq1:65x,cfn,r5e,tsk,1b5k;1eqb:1fvk',
+  '29211':
+    '1d14:mgs;1d15:mha;1d1g:1132;1d1k:19g2;1d1q:1q2g;1dva:6us;1dvl:16rk;1dvp:nia;1dvq:q1a;1dwb:14dk',
+  '29213':
+    '1emo:65a,7fu,p7a,u3k;1en2:1d9t;1enp:jfs,u5k;1eo8:p7a;1eof:u3k;1eog:u5k;1eq4:10o0,1ca2;1eqn:u5k,1jqg',
+  '29215': '1eiz:pna,1av2;1ekm:wrk;1ekw:18tk;1ekz:1av2;1elf:1j6g;1eop:7xs;1epb:12w2',
+  '29217':
+    '1dy0:6na;1dyd:eia;1dym:nta;1dyo:1iqy;1dz1:10qk;1dz3:11ek;1dz7:12u2;1dz8:13uk;1dze:1bck;1dzj:1f12;1dzk:1fv2;1dzq:1n5g',
+  '29219': '1cvo:jds;1cvx:ztk,1kfb;1cwk:1l2y,1nig;1cwn:r6w,17w2,1nig;1cwu:r6w,1nig,1qlg',
+  '29221': '1d3g:1k5g;1d3j:81s;1d40:rb8;1d4c:11l2,19s2;1d4g:19s2',
+  '29223': '1dc8:mqs;1dcg:11c2;1dcl:18b2;1dcv:1pqy',
+  '29225': '1eno:jas;1ep6:zsk;1epd:14g2;1eq6:1cj2;1eqa:f1s,1fjk',
+  '29227': '1dpg:js;1dq1:esa;1dqg:js,m2a,r98;1dra:1fz2;1drn:1qjy',
+  '29229': '1eny:mvs;1eo3:nqa;1ep4:zak;1epb:12w2;1eph:158u',
+  '30001':
+    '1a30:fgy;1a31:1ta,g1s,oym;1a33:fzp;1a38:o7j;1a3c:u41;1a3f:whg,xl1;1a3m:11hl;1a41:1qoy;1a42:1qr1',
+  '30003':
+    '19jc:8n4;19ji:e2y;19ju:qep;19jv:m3u;19k3:14d7;19ka:m5x,y5v;19kq:1a9a;19kz:1enm;19ld:1rbv;19lp:1a9a',
+  '30005': '19xf:b8v;19xg:y7y;19xi:lhm,qiv,1670;19xj:r7v;19xl:shp;19xy:1m2a,1m2i;19y3:1rum',
+  '30007': '1a0j:1hxo;1a0r:1anv,1lhg;1a0s:1kww,1ljj;1a0v:1hxo,1qmv;1a3s:1phr',
+  '30009':
+    '19j3:3bg;19j4:3s4;19j9:6sg;19ja:7b7;19jm:i4s;19jp:mtj;19k1:ums,13pv,1d5g,1gia;19ks:zly,1bh1;19ku:mey,1cx4;19kv:1dm4',
+  '30011': '19rj:104;19rw:i8y',
+  '30013':
+    '19u1:pb4;19u4:pb4,1juk,1mgv,1n5v;19u5:nmp,pb4,10h7;19uc:42j,18zq,1c11;19ue:5im;19ul:9uv,9v3,qgs;19v7:m2g;19vr:13ba;19vt:151s;19w0:4yw,abj,1evy,1llm;19w5:1gwv;19w8:abj,1j1y;19wb:m2g,1jx7;19wd:1mgv;19wf:1n5v',
+  '30015': '19uk:9qp,1mbq;19v4:kup;19v6:lls;19va:ngg,1ih4;19ve:ryy;19vo:ykg;19xc:4tm;19xd:6aq,1dbs',
+  '30017': '19r9:127p;19s8:u1y',
+  '30019': '19p2:kog;19px:17ts;19q7:1fn1;19qk:1ptp',
+  '30021': '19q3:1c1v;19rn:5x7;19s2:o9m,1p0u;19sb:xra',
+  '30025': '19rl:2oj;19sg:193m',
+  '30027':
+    '19js:2gs,l40,p4v;19uo:ccg;19uu:frd;19vf:s11;19vl:7ty,eu1,fa0,vf2,xgv,xhk,1i0g,1oan;19vs:13ry;19vz:1dwj;19wh:1qip',
+  '30029':
+    '1a6d:15gd;1a7x:39i,jcj,laj,rhi,ux7,1c0m,1hlv;1a87:4j7;1a88:ct4;1a89:di4,1144;1a8c:j24,18kv,1hi9;1a8f:tf1;1a8g:vdv,10xv;1a8i:wda;1a8l:xti,10xv;1a8m:1144;1a8n:16sa;1a8o:199v;1a8s:wda,1hlv;1a8w:1p0j;1a8x:1pld',
+  '30031':
+    '19la:1fr7;1a2q:3u7,1fr7,1iav;1a2r:6wm,7bw;1a2s:4vp;1a2u:6wm,m9q,n1v,ve5;1a36:4vp,n1v;1a3h:16d,bh7,n25,yc4,10pj;1a3s:19eg,1l2v,1qcg;1a3y:rcb,1pd1;1a40:1qcg',
+  '30033': '19s9:ut1',
+  '30035': '19ub:2ia;19uh:5ms,807,1626,1ehd,1hrk,1ind;19ur:ehj,nv1,o8q,rtj,t3i,xtn,1f4a;19uy:hqh',
+  '30037': '19k6:x2a;19ky:oon,1e4v',
+  '30039': '1a60:guy;1a65:py1,11ip;1a6q:11ip,1847',
+  '30041':
+    '19wt:3j3,hpb,r1m,r3p,rpk,s19,wrv,1e7d,1p16;19xd:2h8,6qd,17pm,1db0,1dbs,1ekh,1f38;19xh:nos,now;19xk:s34;19xm:tvp;19xo:w71;19xw:1e2s',
+  '30043':
+    '1a0f:37a;1a0g:6m7,iex;1a0i:bng,13hj,1hst;1a0j:13hj;1a0m:bng,ueg;1a2x:9kg;1a3z:1an6,1png',
+  '30045': '19vb:nkm;19vg:sbg,1f65,1mp7;19vq:130v;19vx:1bas;19w7:1ij7,1k2c,1qgm',
+  '30047':
+    '1a5p:1vd;1a5s:aq4,vb8;1a6n:17ha;1a6s:4h4,k8i,ukr,v4z,vf9,xq6,17ha,19by,1dc4,1m3b;1a6v:1b4j;1a6w:vb8,17ha,1dhy;1a6x:1ed7;1a86:4h4,xq6;1a87:3ei,1k7m,1r1g;1a8a:f2d;1a8b:ilg;1a8p:wc6;1a8r:1dfv',
+  '30049':
+    '19ua:2c1,nq6;19zl:rgw,ri0,1cca,1mkh;19zm:rgw,rho,rhr,rhu,rhx,ri0,1rod;1a09:rgw;1a0h:9a1;1a0j:hud,rhu;1a0k:ri0;1a0n:xp7;1a0o:118a;1a0w:dwp,129s,1qt4',
+  '30051': '19v8:hhb;19xe:ayg,1cte,1ea0;19xn:uov;19y1:1pxv',
+  '30053':
+    '1a8d:j6a,lpy,tow;1a8e:lpy,1lnp;1a8j:qbi,xiy,18pq,1pof;1a8q:1bzs,1p1d;1a8t:1j87;1a8u:1lnp;1a8v:8fr,1kgd,1lw1,1rde',
+  '30055': '19ou:7rv;19ov:bja;19qi:1ne7',
+  '30057':
+    '1a2m:nm;1a2s:4vp;1a2x:10mc;1a35:ivv,ucd;1a3b:qn1;1a3g:zo1;1a3l:1617;1a3n:19g4;1a3p:nm,794,1g5s;1a3r:1gus;1a3u:1m8j;1a3v:1nid',
+  '30059': '19kd:1167;1a0t:1prm',
+  '30061': '1a5o:jg,ejm;1a5y:f6j,qvd;1a6a:qvd;1a6y:1elj;1a6z:1etv;1a74:1cn6,1k1d',
+  '30063':
+    '1a55:12qg;1a56:6j2,hwg,12qg,18cj,1m07;1a57:12qg;1a58:yga,12qg,16yj;1a5c:jag,mna,12qg,1r98;1a5g:12qg;1a5p:jag;1a5r:6j2,19sm,1mam;1a5t:bxv,1m07;1a5u:d5m;1a61:9lf;1a62:mna;1a6e:tj7;1a6f:yga;1a6j:6j2;1a70:1fta',
+  '30065': '19ke:11t4;19kj:14l4;19kw:997,kml,voa,1dsd',
+  '30067':
+    '19je:bzy;19jg:ddy;19jn:irp,1hsh;19jq:dqg,n3y,u87;19k7:xxj,18em,1a31,1qhb;19kp:irp,1a31,1hsh;19l5:1gsp;19l6:1i4m;19la:1qej',
+  '30069': '19lb:1qks',
+  '30071': '19q5:1e6y,1h89;19xg:g81;19xt:yuz;19xu:hvk,10ld;19y0:1pvs;19y2:wnp,1rsj',
+  '30073': '19ug:74y;19up:dbv,124q,159g;19uw:hbm;19vc:r9y;19we:59b,vf4,19ea,1mtd',
+  '30075': '19rm:4cy;19rp:7hg',
+  '30077': '1a2p:2g7;1a2y:fap,1als;1a34:iha;1a37:na7;1a39:ok1;1a6b:rkd;1a6m:17b1',
+  '30079': '19ry:jkv;19sl:jkv,1kuj',
+  '30081':
+    '1a5v:d9s;1a5w:dod;1a5x:d9s,ew4;1a61:ksm;1a68:as7,q27;1a69:18is;1a72:1ixs;1a73:1jeg;1a77:1nc4',
+  '30083': '19ox:dys;19p1:jis;19pn:mfz;19q6:dys,1fcm;19qe:1ge4',
+  '30085': '19oh:1qv7;19os:2mg;19ot:7ps;19oy:e97;19p6:mrg;19pz:19i7',
+  '30087': '19iz:25s;19k3:5cd,wlm;19rv:cr1;19rz:ldg;19sj:1do7',
+  '30089':
+    '1a5z:g5y,16n0;1a6c:roj;1a6d:93s,t6p,yom,15gd;1a6g:yom;1a6l:16dp;1a6o:17jd;1a6r:18va,1os7;1a75:3wa,1kyp;1a76:1lty',
+  '30091': '19or:1ky;19pm:swa;19pr:11mv;19pw:178y;19py:191j;19q1:1bl7;19q2:1bxp;19qj:1owd',
+  '30093': '1a2d:8sl,1nwy;1a2n:8sl;1a33:8sl;1a3j:8sl;1a3o:8sl;1a3q:8sl;1a3z:8sl',
+  '30095': '19ix:4v;19jf:czd;19jo:ki7,16hv;19kn:17nj;19kr:1aya;19kt:1brg',
+  '30097': '19j7:4zv;19jt:pnm',
+  '30099': '19uj:8vg;19um:bay,12dy,15a4;19ux:hfs;19v0:jgp;19vv:17vv;19vw:19ws',
+  '30101': '19vi:v9p;19vk:99b;19w2:1g1m;19wa:1ch5,1jov;19wc:1kdv',
+  '30103': '19jy:tla',
+  '30105': '19p3:lya;19p5:ml7;19pa:nz7,1ego;19pb:1ego;19pl:s57;19ps:lya,14tg;19pu:16ud',
+  '30107': '19jw:h2q,qky,1ici;19kd:116m;19l2:1fvd;19l9:1mes;19vh:uv4',
+  '30109': '19sp:1pzy',
+  '30111':
+    '19iy:b4;19j2:2sp,15ig,1r7p;19jb:7jj,149l;19jk:efg;19jx:th4,y3s;19k4:wy4;19ko:19e1;19l3:1g3p;19lc:15ig,1r7p;19lp:51y,y3s;19lq:51y;19lt:51y;19lu:51y',
+  '31001': '1h5f:v72;1h5x:giv;1h6l:27l;1h7a:hlr;1h7f:giv,j92;1h7g:jew;1h7x:woj',
+  '31003': '1gyk:bd6;1h0w:5be;1h12:7ad;1h1w:q27;1h21:rax;1h24:spm;1h2d:wsf;1h2l:11rb',
+  '31005': '1hc1:1p4',
+  '31007': '1hi9:g86',
+  '31009': '1h3p:4tw;1h41:ars;1hcm:fyg',
+  '31011': '1gy4:ff,mhv;1gyb:6cc;1gz0:u37,v9z;1gz3:v54;1gz8:x7z',
+  '31013': '1hh1:p5,3i9;1hic:h0d',
+  '31015': '1h0v:4xs,fnr;1h0y:14p,5rx;1h1m:mye,p46;1h1v:pve;1h2h:zpf',
+  '31017': '1hei:bj;1hem:j38;1hep:mey',
+  '31019':
+    '1h3g:zu;1h44:buo;1h48:ed3;1h4d:es8,jbz,rlm;1h4f:es8,jbz;1h4h:jbz;1h4q:osi;1h4t:rlm;1h4y:ufu;1h51:uqj,veu;1h52:w17;1h58:yho',
+  '31021': '1ghf:8k2;1ghg:9nx;1ghy:n1b;1gi5:rdu;1gil:11fn',
+  '31023':
+    '1ggx:5p;1gha:5af;1ghw:lsl;1gy8:33o;1gya:4q0;1gyg:9i3,e4c,rjo;1gyj:aup;1gz6:w08;1gzf:10x6;1gzh:125w',
+  '31025':
+    '1ghc:6bd;1ghx:mks;1gi8:ucx;1gii:z8w;1gpc:vy;1gpf:25n;1gqj:avo;1gql:bwm;1gr2:fku;1gs3:ngv;1gs7:ppk;1gs9:psh;1gsd:q18;1gtj:12ar;1gtr:ngv,144v',
+  '31027':
+    '1h0t:2wv;1h13:7m1;1h16:1ww;1h1c:d7a;1h1f:4m4,gez;1h1l:kby;1h1p:ndy;1h1x:rfs;1h2b:vdv;1h2e:x8y;1h2w:15ld',
+  '31029': '1h9b:6qx,k73;1h9f:c99;1h9l:ia2;1h9x:13w4',
+  '31031': '1hda:55k;1he9:12ji;1hej:7j4;1hek:8ur;1heo:jlp;1heq:ojr;1her:q81;1het:15bn',
+  '31033': '1hcb:9ba;1hcl:frn;1hct:lxg,10u9;1hd0:uri;1hd6:mgw,yy7',
+  '31035':
+    '1gtg:sno;1h6t:78f;1h6u:9zl;1h6v:b5e;1h6y:cot;1h71:epq;1h74:ggx;1h7e:iit;1h7z:xrf;1h83:1103;1h84:1211',
+  '31037': '1gxl:vxb;1gyd:73k;1gyp:i0c;1gyr:khs;1gz7:wip;1gz9:xz7',
+  '31039': '1gh0:2bh;1h0s:2sz;1h2s:14kf;1h2v:158q',
+  '31041':
+    '1h3h:15o;1h3i:16n,3l6,14dm;1h3q:53m;1h3t:5ws;1h3w:7us;1h4n:o0b;1h4o:ois;1h4s:rip;1h56:xph;1h5d:14dm;1hc0:1m7',
+  '31043': '1ghq:hoo;1h17:99c,zim;1h19:c4e;1h1h:i1b;1h1j:isj;1h2g:zim',
+  '31045': '1hi1:6n1;1hi3:8mz;1hiv:14u5',
+  '31047': '1h42:b3g;1h4i:kri;1h4v:t56;1h5a:10sb;1h9h:cwl;1hca:8i4;1hci:eyh;1hdf:151x',
+  '31049': '1hc2:3rz;1hc9:6ut',
+  '31051': '1h0m:o6;1h14:7wq;1h18:a7d;1h19:c4e;1h1r:nyd;1h1x:qay;1h2a:nvg,umn;1h2o:13em;1h2p:13u6',
+  '31053':
+    '1ghl:dmu,ihu;1ghr:hrl;1gi4:qgs;1gih:y60;1gin:124x;1giw:157r;1gy5:xw;1gyh:a9b;1gyx:qsg;1gzc:z6y',
+  '31055':
+    '1gh3:3ed,sjs;1gh6:4n3;1ghi:sjs;1gio:jom,12lg;1git:12s9,13v5;1gjq:sjs;1gjs:sjs;1gjt:sjs;1gju:sjs;1gjv:sjs;1gjw:sjs;1gjy:sjs;1gjz:sjs;1gk0:sjs;1gk2:sjs;1gk4:sjs;1gk5:sjs;1gk6:sjs;1gka:sjs;1gkc:sjs;1gkf:sjs,vbx;1gki:sjs;1gkj:sjs;1gkk:sjs;1gkm:sjs;1gkn:sjs;1gkp:sjs;1gkw:sjs;1gkz:sjs;1gl4:sjs;1gl6:sjs;1gl9:sjs;1glg:sjs;1glu:sjs;1gly:sjs',
+  '31057': '1h99:39i;1h9i:fuk;1h9p:o1a;1h9t:tlp',
+  '31059': '1gqn:clw;1gqq:crq;1gqx:e79;1gr1:f0f;1gs6:oug;1gsg:rsf;1gt0:ysd;1gt8:10jk',
+  '31061': '1h6p:48i;1h6s:62m;1h6z:diy;1h77:hb2;1h7k:pwd;1h7w:w80;1h85:12hk',
+  '31063': '1h9d:94h;1h9g:ch1;1h9q:o65;1h9r:pa0,10hm',
+  '31065': '1h6i:1dg;1h6m:2p3;1h6w:b7c;1h76:h2b;1h78:hfx;1h7r:t92;1h9a:5yq;1h9y:152w',
+  '31067':
+    '1gp9:6o;1gph:2df;1gpi:2m6,hks;1gpq:4ce;1gq0:75i;1gq3:87f;1gqt:czi;1grh:ktg;1gsf:rkn;1gsm:u55;1gtm:136u;1gtu:15jf',
+  '31069': '1hcr:kol;1hcs:luj;1hcy:szc',
+  '31071': '1h3r:5o1',
+  '31073': '1h6x:c0i;1h80:z5z',
+  '31075': '1hie:i93',
+  '31077': '1gzd:zlj;1h4a:fgy;1h57:y06;1h5e:15ao',
+  '31079': '1h35:f4b;1h37:f4b;1h3e:hd,f4b;1h3s:5vt;1h40:ab9;1h5f:15ek',
+  '31081': '1h3m:22q,10fo;1h49:eix;1h4b:g1d;1h4e:hwg;1h4m:npm,t47;1h4x:u46',
+  '31083': '1h6g:r3;1h79:vay;1h7q:svg;1h7r:t92;1h7v:i66,vqi;1h81:1013',
+  '31085': '1h9k:gpo;1h9s:g0e,tf6',
+  '31087': '1h9c:8yn;1h9s:tf6;1h9v:10kj;1h9w:11x5',
+  '31089': '1h0p:1yu;1h11:6oz;1h1a:c7b;1h1b:cjy;1h1i:ikr;1h23:smp;1h26:tdx;1h2k:10ng',
+  '31093': '1h3o:hye;1h3z:9d8;1h43:8ac,b8b;1h46:cxk;1h54:xaw;1h55:95g,xdt',
+  '31095': '1gqa:9lz;1gqe:a3h;1gqm:ca8;1gqo:cnu,vtf;1grd:g68,ixe;1gso:ujq;1gst:vtf;1gt4:109u',
+  '31097': '1gq1:80m;1gq4:8j3;1gqk:bjz;1gt7:10dq;1gte:11eo',
+  '31099': '1h6k:26m;1h75:guj;1h7j:oyc,qqi;1h86:14w3',
+  '31101': '1hc7:58h;1hco:jjr;1hcq:kir,nuh;1hcr:34n;1hcx:rrg,wml;1hcz:tsi,xoi',
+  '31103': '1h2i:5n2,zz5',
+  '31105': '1hc8:5pz;1hcd:a6e;1hcp:jnn',
+  '31107':
+    '1h0u:47j,lpo;1h10:6g8;1h15:2l7,8ny;1h16:8ts;1h20:qiq,xjn,12u7;1h2n:12v6;1h2q:13x3;1h2t:155t',
+  '31109':
+    '1gpp:3bg;1gq5:jug;1gq8:9h4;1gqb:9uq;1gqu:d2f;1gr4:fwi;1gr8:h85;1gs2:nex;1gs4:nsj,v63;1gsj:tht;1gss:ak,vgs;1gsu:lls,w9y;1gt2:zsc;1gtp:13kg;1gtq:13y2;1guu:lls,15ok;1guv:lls;1guw:lls;1gux:lls;1guy:lls;1guz:lls;1gv0:lls;1gv2:lls;1gv4:lls;1gv6:lls;1gv8:lls;1gv9:lls;1gvc:lls,13kg;1gvd:lls;1gve:lls,15ok;1gvf:lls,15ok;1gvg:lls;1gvi:6xq,lls;1gvj:lls,v27;1gvk:c3f,lls;1gx8:lls',
+  '31111': '1hbh:r08;1hc3:4p1;1hcn:h76;1hcv:o38;1hd9:10z4;1hdd:13hj;1hde:146t',
+  '31113': '1hd7:dum,105y',
+  '31115': '1h5b:11dp',
+  '31117': '1hdb:1220',
+  '31119': '1h0d:qpj;1h0r:2ia;1h1o:nc0;1h1s:oa1;1h1y:qeu;1h2l:11rb',
+  '31121': '1gyc:72l;1gzb:z14;1h3k:1hc;1h3u:6l3;1h3v:6rw;1h4w:tg0',
+  '31123': '1hc5:4zq;1hhy:2j9;1hi0:4uv',
+  '31125': '1gy7:2xu;1gym:dqq;1gyo:e97',
+  '31127': '1gpd:21r;1gps:50p;1gpt:57i;1gre:j1a;1grf:j83;1gse:q72;1gsl:u28',
+  '31129': '1h73:g77;1h7h:kdw;1h7l:q54,qnl;1h7o:r71;1h7y:x16;1h82:10w7',
+  '31131':
+    '1gpw:5k5;1gqg:af5;1gqi:aov;1gqj:15c7;1gri:mif;1gsa:q09;1gsh:t1a;1gsi:tgu;1gta:117v;1gtc:119t;1gti:127u',
+  '31133': '1gpv:5g9;1gqh:aly;1grg:kqj;1gsk:trj;1gt5:10bs;1gtb:118u',
+  '31135': '1hce:byk;1hck:fd2;1hcu:ncz;1hdc:12ra',
+  '31137': '1h6j:20s;1h6n:3k7;1h70:dso;1h79:hgw;1h7i:mfx',
+  '31139': '1h0d:fsm;1h1n:n75;1h25:dd4,t0b;1h27:u64;1h29:u82',
+  '31141': '1gxl:7su,k6e;1gyf:8pw;1gyi:apu;1gyq:86g,i48,11cq;1gys:lop;1gyv:p55;1gz1:uby;1h1y:qeu',
+  '31143': '1gyz:syd;1gz2:ulo;1gza:yer;1gze:10mh',
+  '31145': '1h8p:n39;1h98:2gc;1h9e:9c9;1h9m:idy;1h9o:kev',
+  '31147': '1gq9:9l0;1gqr:2cg,cun,v45;1grc:i39;1gsv:wxa;1gsx:xgq;1gt1:yw9;1gt6:10cr;1gtl:12z2',
+  '31149': '1h0q:2hb;1h1z:qft',
+  '31151': '1gq5:8ru;1gqd:a1j;1gqf:ad7;1gqv:dpr;1gt9:1130;1gth:11t9;1gts:14cn;1gtt:14v4',
+  '31153':
+    '1gh1:31q;1gho:2lt,fms,lqd,odx;1gi6:tjr,vwc;1gij:tjr,vwc,zw8;1gk1:roj;1gkb:31q,kaz,roj;1gkg:kcx,tjr;1gkl:31q,tjr;1gkq:6o0,kcx,tjr;1gkz:31q;1gl9:31q',
+  '31155':
+    '1ggz:1s1,13me;1ghb:6ae;1ghd:6m2;1ghe:7px;1ght:iql;1gi0:nfw;1gi1:o83;1gi2:oew;1gia:uuf;1gio:kjq;1gip:12od;1giq:13bp;1giu:14jg;1gix:15r7;1gyw:pcx',
+  '31157':
+    '1hhy:n66;1hi5:ec4,11hl;1hig:mxf;1hih:n66;1hij:ocy;1hik:oxd;1hil:p0a;1him:h3a,pby;1hip:y51',
+  '31159':
+    '1gpl:2q2;1gpm:2s0;1gq2:83j;1gqv:83j;1gqw:e2e;1gr0:eul;1gs5:oqk;1gsn:udw;1gsy:y9w,11as;1gt3:104z;1gtk:11as,12ij',
+  '31161': '1hi7:7g7,exi;1hib:grm;1hio:x07;1hit:14s7',
+  '31163': '1h3l:1tz;1h4c:gsl;1h4k:lvi;1h4l:mqm;1h53:wgr',
+  '31165': '1hia:ge0',
+  '31167': '1h0d:15cc;1h28:u73;1h2j:1040',
+  '31169':
+    '1gpb:ka;1gpn:37k;1gpu:59g;1gpx:5tv;1gpy:65j;1gpz:70n;1gq7:9g5;1gqc:9wo;1gqy:eg0;1gr6:gwh;1grb:i2a',
+  '31171': '1hcm:fyg;1hd5:y8x;1hda:11mg',
+  '31173': '1ghz:na2;1gi7:twe;1gif:wlm;1gim:11qc;1gir:13jh;1giv:153v;1h19:c4e',
+  '31175': '1h3j:1fe;1h45:c1h;1h4r:qvd;1h4u:srk',
+  '31177': '1ggy:1ja;1gh4:44m;1ghj:d89;1ghp:h49;1ghu:jgu;1gi4:d5c;1gis:13t7',
+  '31179': '1h0z:66i;1h1g:hxf;1h2b:yva;1h2o:13em;1h2r:1400;1h2u:156s',
+  '31181': '1h6o:3ys;1h6q:4ag,8h5;1h72:fpp;1h7c:ib1;1h7u:vko',
+  '31183': '1gy6:2fd;1gyl:cd5',
+  '31185': '1gpo:38j;1gpr:4o2;1gr3:flt;1gr7:h1c,mvh;1gs1:n48;1gto:11ki,139r;1gtv:15p9',
+  '32001': '1wzi:ilg,iwk',
+  '32003':
+    '1woa:om4;1woc:4ec;1wod:50k;1wof:690,zhs;1woj:om4,1sns;1wok:om4;1wom:om4;1won:om4;1woq:r8k;1wor:mrg,1dug;1wot:10y0;1wox:10ww;1woz:zhs;1wp1:vmw;1wp2:uv4,13yw;1wp3:13yw;1wp4:13yw;1wp6:zhs;1wpb:6mw;1wpc:10y0;1wpg:ica,om4;1wpi:131k,1em8;1wpo:ica,om4;1wqa:om4,164o;1wqh:13yw;1wqk:13yw;1wql:13yw;1wqm:13yw;1wr1:uv4,13yw,1j3c;1wr2:uv4,164o,1gx5,1ta0;1wr3:164o,1gx5;1wr4:uv4,1j3c,1ta0;1wr6:uv4;1wr7:uv4;1wr8:uv4;1wr9:uv4,164o,1ta0;1wra:uv4,1j3c;1wrd:ica,1gx5;1wrf:12w0,13yw,1j3c;1wrh:uv4,1gx5;1wri:ica,164o,1gx5;1wrj:ica,164o;1wrk:om4,164o;1wrl:164o,1j3c,1ta0;1wrm:om4,164o,1j3c,1sns;1wrn:ica,om4,164o;1wro:121q;1wrs:uv4;1wrt:uv4;1wru:uv4,13yw;1wrv:uv4;1wry:uv4;1wrz:uv4,1ipg;1ws2:uv4;1ws3:ica;1ws5:ica;1ws6:1j3c;1ws7:uv4;1ws8:uv4;1ws9:uv4;1wsa:uv4,1gx5;1wsb:1gx5,1ipg;1wsc:ica,1gx5;1wsd:uv4;1wsk:1j3c;1wsm:164o;1wsp:4ec;1wsu:uv4;1wsx:164o,1ta0;1wt6:ica,1gx5;1wt7:ica;1wtb:ica,om4,164o;1wtj:12w0',
+  '32005':
+    '1wzm:7vc,ery,gls,jag,kak,kg4,1cyi,1l94;1wzn:kws,tbk;1wzp:lj0,u64,woe;1wzz:gls,kws,r7v,sp2,109k;1x0k:1leo;1x0o:1byy,1g5s,1uig;1x0p:tbk,1he8;1x10:kg4;1x7t:r7v',
+  '32007':
+    '1xah:hd0,151s;1xav:1gw6;1xb2:6v8;1xb5:s5w;1xb8:ubo,1gw6;1xba:11cg;1xbb:11yo;1xbc:15cw;1xbf:14a0,1s1k;1xcr:1slu',
+  '32009': '1woi:fz0;1wol:mas;1wpj:1fp4',
+  '32011': '1wx0:ifw;1xb1:cks',
+  '32013': '1wzg:e9w;1wzq:lzo;1wzx:jo2,xy8;1x01:14w8;1x02:16qw;1x0e:1oc8;1x0l:1tfk',
+  '32015': '1wwu:2us,tec;1xb0:3s4',
+  '32017': '1wo9:dw,19dw;1wog:3yd,42j,6k4;1wop:dw,pdw;1wpe:15tk;1wpf:fa0,124x,18ag,1nkg',
+  '32019': '1wzf:di4;1wzi:j7o;1wzk:j7o;1x04:di4,1fjk;1x05:1fuo,1h34;1x06:1gia;1x0k:1gia;1x0n:1tw8',
+  '32021': '1wzr:o5g,1qks;1wzy:1040;1x03:1ego',
+  '32023': '1wob:3xo;1wos:rs;1wpk:15ig;1wpl:1ksg;1wpw:15ig;1wpx:15ig;1wzl:jzg',
+  '32027': '1wzu:qrw,1my8;1wzv:qb8,x6g;1x0l:nbg',
+  '32029': '1x0g:1pq8',
+  '32031':
+    '1wze:cvw;1wzh:iac;1wzo:l2c;1x00:13i8,1jeg;1x07:1gs0;1x09:1gs0,1j8w;1x0a:1gs0;1x0c:1gqm,1gs0,1j8w;1x0f:1arc,1p9k;1x0h:1gqm;1x0i:1qi0;1x0q:r30;1x0r:cvw,r30;1x25:1arc;1x26:1arc;1x27:1arc;1x2a:m9o,w94,1arc;1x2c:ave,1arc;1x2d:1arc;1x2e:1gqm,1jeg;1x2f:1arc;1x2g:1arc;1x2n:1arc;1x2p:1arc;1x2r:111c,1arc,1p9k;1x3p:1arc;1x7s:1rgq',
+  '32033': '1wwl:i4s;1wwv:35w;1wx1:xhk,18r4;1wx2:y3s;1wx3:1d88',
+  '33001': '2hg:3lg;2i6:v04;2id:10b8;2ig:13pg;2j0:1nho;2xt:r8;2xu:r8',
+  '33003':
+    '2hn:8es;2ie:1lp8;2xw:2sk;2xx:b90,15k4;2xy:8ck;2y2:b90;2yv:15k4;2yy:1090;2z1:1090;2z8:b90,15k4;2zk:1g1w;2zz:1o0k;306:1umc',
+  '33005': '2nb:ubo;2nq:1sl0;2nv:s84;2nw:tn8;2nz:z0k;2o9:1nn8;2oe:1txw;2s8:1og4;2s9:17j8',
+  '33007': '2r6:3ys;2rc:akk;2rh:nac;2ri:ow4;2rk:v4k;2rx:1sis;2ry:1t2s',
+  '33009':
+    '2hd:1hw;2hi:5vo;2ib:w8k;2im:185g;2io:1cac;2qx:wsk;2ra:45g;2rl:wd0;2vw:129s;2vx:6v8;2w4:ipw;2wb:q2c;2wm:vv8;2wu:168k;2x4:vv8;2x5:129s,1v8k',
+  '33011':
+    '2c7:xw;2cj:kvo;2cl:mz8,1b8k;2co:ol0;2cr:t7o;2cu:gt0;2cv:10zo,1tp0;2d0:12s4;2d2:12s4;2d3:12s4;2d4:12s4;2da:uyg,1338;2dq:1tp0;2e5:ytw;2e6:ytw,1b8k;2e7:ytw;2e8:ytw;2ed:ytw;2i4:rsk;2nk:190;2nm:3pw;2nt:pxw;2o2:1aok',
+  '33013':
+    '2e8:1iyc;2ea:spw,1iyc;2hh:5bo;2hk:ayg;2hp:b2c;2hv:l4k;2i2:rd0;2if:4n8;2ih:1450;2in:1bqc;2iz:1lz8;2j0:1nho;2j2:1okk;2jp:ayg;2jr:ayg;2jv:xes',
+  '33015':
+    '2cc:ds4;2ce:ds4,xac;2ci:iys;2ct:xac;2dh:1dc4;2xl:1cj8;2yh:jis;2yq:pg4,pkk;2z4:13l0;2z5:14bo;2zm:1gqc',
+  '33017':
+    '2y4:eis,1hys;2y7:eis;2y8:f50;2yj:k0k;2yn:1e9g;2yz:11hg;2z0:11lw;2zf:1e9g;2zg:1e9g;2zq:1hys',
+  '33019': '2s3:8pw;2vz:9yc;2wt:14ic;2x1:1c1g',
+  '34001':
+    '679:gj0,ih0,mpi,12l6,1jgo;68u:aza,ih0,1446;6bt:2s,1a0o;6bv:1ls,60y;6bx:2s,4g,upu,165i,1abi,1gm6;6c7:b2m,fpa,gj0,k2i,1abi;6c9:gj0;6cd:v9u;6ch:14uu;6co:1a0o;6cq:294,gmc;6cw:1irs;6cx:1arc;6d0:1gsu;6dq:bp4,gvi;6eu:6p4,1cg6;6f1:dx4,gvi;6f3:gvi;6fa:6p4;6fe:b2m,gvi,wqc,yl0,101i,1090,1446;6fo:101i;6fp:6p4;6fs:6p4;6fu:1446;6fy:1cg6;6g8:6p4,f6y,101i;6hd:1ls,1mck;6he:xv6;6hf:vx6;6hi:1ls,xv6,1mck',
+  '34003':
+    '5eq:agy,1cji;5f0:fg4;5f2:heo;5f4:iuc;5f6:jvu;5fb:14dc;5g1:1n0q;5ge:1edc;5gg:834;5gh:f1y;5gi:10t0;5gj:1rpm;5pl:jg;5pr:gfo;5pu:hc6;5q1:ja6,15ju;5q7:oxi;5qe:1bk0;5qg:zku;5qk:15ju;5qu:jg,1blc;5qy:zku,1cm0;5r0:kk0;5r6:1ego,1lz8;5rb:1my8;5rt:ja6;5v5:m4o;5v7:50a;5v8:nh0;5v9:iuc,uvo;5vb:ymo;5vc:nh0,1jxc;5vo:ua;5vp:3zm;5vs:anm;5vu:c7g;5vv:diy;5vw:e74;5vy:gju;5vz:gko;5w0:gli;5w8:n9i;5w9:nkc;5wa:omo;5wb:ve0;5wc:vpo;5wd:10qi;5we:13v0;5wf:1586,1dii;5wg:15d6;5wh:16fi;5wi:1716;5wk:1766;5wo:17b6;5wp:1cji;5ws:1ckc;5wt:1cw0;5x2:1jvo;5x7:16c6,1pxq;5x9:1ri4',
+  '34005':
+    '66i:4fg;66n:6iv,brm,1ay0;66o:6vs;66u:rvc,s0c;67d:rvc;67e:s0c;67p:y10;67q:1bki;67r:yvu;67t:10yf;681:1720;684:18co,18ec;68d:1d4c;68n:13p6;68o:urx,1mo8;6cg:13p6;6k9:55a,hxu;6kf:bk4;6kj:ce4;6km:ido,1dni;6lm:1dni;6lu:bk4,wpi,1s0g;6o0:ir0;6o1:wpi',
+  '34007':
+    '66a:9k1,gao,kra;66b:1ja,lln,uf0,1hxo;66c:1k4;66f:2ia,1ea0;66h:1k4,474,19ci;66k:4ns,kgo,lwc;66t:acs,u96,v7c,19ci,19go;66y:k46;671:kgo,1ea0;672:6ay,kp0;673:3ny;675:2ia,m76,m80,1jqo,1pcw;676:1ja,280,9k1,gao,lln,sio;677:2ia,m80;67f:fcs;67h:uf0;67l:ww6,1gqc;67v:kp0,11m6;68e:1ea0;68h:1g26;68j:ov0,1gqc;68k:1iyc;68p:9om;68r:1oi2;692:7ps;693:7ps;694:7ps;695:7ps;696:1p4,1py;697:b04,15ko,1pcw,1rma;698:b04,1pcw;699:7ps,z46;69a:7ps',
+  '34009':
+    '6bu:1sg;6bw:7xa,gpo,14mi,1cr0,1mne,1ole;6c2:6uy,7y4,kuu,1h4i,1hm0,1qdk;6c4:7yy;6cf:3i4,y60,16zi;6ci:15y0;6cm:164o,16zi,1fcc,1hm0;6cy:1cr0,1qdk;6cz:1f86;6d1:1h4i;6d2:1hm0;6d3:1isi;6d4:1iz6;6d7:1mne;6dg:dqv,159u,1pw2,1qmq,1qnk;6dq:3lg,dkm,y7t,1l8k,1r6q',
+  '34011':
+    '6em:1ep,5v4,82a,d34,edk,hdu,kvo,tjs,u4l,xyi,1d8i,1dyc,1f5o,1fef,1foa,1g5b,1j9o,1pky;6ev:8sy,92y;6ey:dfm;6f0:dwa;6f2:d34;6f5:iso;6f7:lpo,16oo,1foa;6f8:nru;6fb:dwa,uri;6fd:ygu;6fg:92y,ck6,u6o,ygu,100o,1ahc,1mp2;6fo:101i;6fs:1mp2;6ft:jqu,109q,13xi;6fw:1ahc;6fx:dsy,ygu,1aou;6g0:1dyc;6g1:1fpo;6g8:1mp2;6g9:1mp2',
+  '34013':
+    '5ej:ww,69a,1g5i,1nzq;5em:74y,14lo;5ex:eym;5ey:eym;5f1:guo;5f8:kj6;5fk:1mbq;5fl:1fy0;5fn:10o4,1lvw;5fw:vmm,19tl;5gc:1du6;5gm:1fy0;5ha:13co;5hb:13co;5hc:13co;5hd:13co;5he:13co;5hf:eym,13co,1g5i;5hg:13co;5hh:1g5i;5hk:13co;5hm:13co',
+  '34015':
+    '66k:lwc,1lb2;66m:5ua;66s:zbo,11yo;66z:k50;670:ab4,kbo;674:lwc,1lb2;67b:ncu;67s:zbo;67x:11yo;67y:ncu,125c,1ch0;67z:12c0;682:183i;687:kbo,19ku,1ch0;68a:1ch0;68g:lwc,1ch0,1fi6,1lb2;68l:3e8,ncu,1jfu;68m:1k6i;68q:15po,1o9q;68t:1ptk;68u:ab4,1mkw,1qsk;68w:1rd4,1res;68x:1rd4,1res;6ew:ab4;6f6:ab4,jbu,x20;6fc:x20;6fs:x20,13ni',
+  '34017':
+    '5ei:2rg;5f9:exs,nb6;5fa:ovu,rs0;5fc:s66;5gv:rs0,1ll2;5h1:m3u,1pfe;5h2:1fd6;5mu:rs0;5mw:rs0;5mx:rs0;5my:rs0;5mz:rs0;5n2:rs0;5n3:rs0',
+  '34019':
+    '61i:75s;65n:1avi;6ky:tsi;6lj:1cpc;6lr:1cpc,1iro;6sh:154;6sk:4wy;6sp:154,al4;6t2:iac,1k86;6t5:jk6;6t6:khi;6t7:mqc;6t9:o60;6td:uku,16d0,1qa8;6ts:zp0;6tx:12no;6u2:16d0;6uv:1k86;6ux:16d0,1qa8',
+  '34021':
+    '6ko:oec,1lcq;6kt:pku;6l2:18g0;6l8:1azo,1b1c;6la:1azo;6lc:1azo;6li:1b1c;6ls:1kd6,1no2;6lt:1qz8;6n4:1l3k;6n5:1l3k;6n6:1l3k,1q7q,1s6a;6n7:1l3k;6ne:1k04,1l3k;6nf:z3c;6ng:m30,1s6a;6no:1l3k;6np:1l3k;6ny:1k04,1l3k;6o8:uj6,1l3k;6pe:mnu,z3c,1q7q;6pf:m30,mnu,1d9u,1s6a',
+  '34023':
+    '5eh:1ta;5eo:8am,1apo;5g4:1hji;5g8:1apo;5gb:b3g;5gl:1fhc;5go:1hji;5h3:1r8e;5yh:udc;5yv:udc;5z7:6jw;6kg:bz4,1b1r;6kw:shu;6l4:19qt,1b1r;6l8:npu,sac,shu;6sq:cty;6ss:e9m;6t0:1hji;6t4:npu,sac;6t8:nso;6ta:qli;6tb:ac3,bdy,gkh,iql,qx6,10k4,1cah,1cb1,1e1t,1hv6,1irv,1k46,1qj6;6tc:s7u;6th:iji,z2i;6tk:z2i,z96;6tq:zf0;6tu:zz0;6tw:cwg,npu,sac,10eu;6ty:1ech,1ecs;6u1:6jw,wto,1676,1eri;6u3:wto,1eri;6u5:pj6,18wo;6u7:iji;6ug:1eri;6un:udc,wto,1eri,1gw6;6uq:1hkc;6us:1hv6;6v9:13ii;6va:cwg;6vc:oa6',
+  '34025':
+    '5xx:hjo,1c66,1kcc;5xy:1fyu;5xz:fb4,163u;5y0:hbc,vgi;5y7:ka,vn6;5y8:1ig,qe0,1kcc,1n6k;5yc:1mm,12do;5yd:1vs;5ye:3js,1ako;5yf:ly,3sy,szc,1oge;5yg:5dm;5yi:1kcc;5yj:cus;5yk:fb4,1kcc;5ym:gn6,1db0,1s8d;5yn:hpi,1kcc;5yo:ery,jg0,1p18;5yq:1lik;5yr:1bml;5ys:ob0;5yu:s5c;5yv:aim,sei,1lik;5yx:uuu;5yy:v40;5yz:vgi;5z0:vvi;5z6:1db0;5z7:yco,1j00;5z8:s5c,151x,1ako;5za:10d6;5zb:1126,1db0;5zd:12io,1fko,1kcc;5zf:15i6;5zg:5dm,161c;5zh:vvi,163u;5zi:3js,1ako;5zk:12do,1e96,1f40;5zm:1i3i,1i4c;5zo:1p72;6k5:l4;6ki:c4y;6ln:1dp6;6q8:ly;6qc:ly;6qi:5za;6qo:x7u;6r2:1f6i',
+  '34027':
+    '5el:53m,t2o,17ji;5fe:t2o;5ff:smu,v36;5fp:1996,1kgi;5fq:11eo;5fy:17ji,1bi0,1l7q;5g2:1996;5gq:v36,1kgi;5pp:6z4,smu;5qj:15li;5qm:15li;5qs:1ae0;5r5:1cuc;60p:dxy,11r6,1mk2,1q12;61g:6ng;61m:1216,1bi0;61o:6ng,i8o,uo6,1j2i;61s:i8o;61u:o1u;61z:sc0,1j2i;621:t3i;622:tv0,11ki,1ali;624:uo6;625:vy0;628:11ki;629:12oi;62i:o1u,tni,11r6,1df6,1qb2;62s:1j2i;62u:1216;631:t3i,w6c,11r6,1q12;640:1450;646:6dg;647:8pm;648:9c4,lmc;64a:9pg;64c:ig6;64d:k8c,1iq0;64f:lmc,1450;64k:ig6,wsu;64p:6dg,yz6;64q:zuu,1iq0;64u:8pm,1176,1216;654:6dg,ig6,lmc,119o,1450;655:ig6;65k:lmc,1450;65o:zuu,1iq0;65p:1q58',
+  '34029':
+    '66d:2cg,15wr;66e:2ey;66g:31g,ng6,14fu,1fs6,1ja0;67m:36g,x4i,15wr;68n:128o,1l9e;6ki:13mo;6kv:1mq3;6l1:13mo;6pp:tro,usc,usm;6qa:384;6qj:ino;6qk:qn6;6ql:t56;6qn:e04,ue6;6qq:xh0;6qs:160i;6qt:197i;6qu:2ps,1a7c,1a86;6r3:e07,1f9u;6r4:1fao;6r5:qn6,1keu;6r7:1keu;6r9:p0f,p0i,p0o,19e6,1g7l,1hmu;6ra:1n9w;6rb:8lg,8lv,c9y,urv,uss,19e6,19es',
+  '34031':
+    '5ep:l4u;5er:aka;5es:aka;5et:aka,1rlj;5eu:aka,17mu;5fn:aka;5fz:17mu;5hi:aka;5pn:4w4;5q4:4w4,1n7e;5q5:o06,1lte;5q8:l4u,10o4,1gai,1rlj;5qj:13oc,15li;5qk:1ad6;5qm:15li;5qq:1ad6;5r4:1cq6;5rd:4w4,1n7e;5ri:14xc,16x0,19f0,1ax6,1kfo,1qs5;5rs:o06,wr6;5sd:17zc;5se:17zc;5sf:17zc;5sg:17zc;5sh:17zc;5si:nl6;5sk:mfi,14xc,17zc,1b76;5so:1kfo;5sp:17zc;5sq:17zc;5sy:17zc;5t0:17zc',
+  '34033':
+    '669:nm;66v:86g,18mo;67a:ms0;683:1oa,189c;685:86g,18k6;686:86g,18mo;688:1beo;68f:nm,ms0,1beo,1ej6;68l:1oa;68y:nm,1oa,1rts;6em:nm;6f2:ge0,16eo',
+  '34035':
+    '5g4:1540;5g6:1540;5g7:1540;5gd:1nvk;640:2ks,4ba,uz0,wjo,ya6,1a36,1k1n;641:3es,tu6,1a36,1k1n;644:4ba;64b:2ks,3es,4ba,hnu,uz0,187o,1avi;64e:187o;64j:wjo;65l:187o;65n:1avi;6k6:3km,n3o;6kw:shu;6l8:f1e,lyu,shu,1jw3;6ll:1dmo;6lq:4ry,1gd0;6sl:58m,ya6;6sn:5eg,5yo,hzi,lhc,ya6;6t1:i7u;6t3:jb0,19ws,1gbw,1jw3;6tf:xno;6tg:ya6;6to:3km,4nd,i7u,olk,zy6,12m0;6tx:12no;6ud:1bto;6uh:4nd,asm,ere,ewy,j9h,jb0,ze6,19ws,1gbw,1gr6,1mu2,1pib,1s9m;6uk:12no,1gto;6uo:j9h,1h16;6uy:1s9m',
+  '34037':
+    '5q0:j8i;5q2:1mg6;5q3:mjo;5q5:1lte;5q6:o8i;5qn:166c;5r9:1jau,1mg6;5ra:o8i,1mg1;619:10y,pe6,tco;61a:1e1o;61e:5ms,uk0;61v:pe6;621:pe6;623:uk0;62c:10y,c1m,142i;62n:pe6,tco;62q:72q,pe6,1ib0',
+  '34039':
+    '5ew:c2e;5f3:hn0;5f7:jwo;5fd:sb6;5fg:v4u;5g4:19o6;5g6:19o6;5g7:19o6;5g9:1bh6;5ga:1ozk;5gp:1i0y,1j46;5gr:bfj,s5g,1lgu,1mbq;5gw:1mbq;5gy:1ozk;5h0:11fi;5k1:g7c;5k2:g7c;5k3:1dv0;5k4:1dvu;5k5:s5g;5k6:g7c;5k8:g7c;63h:13z6,1j46;642:13z6;65i:13z6;6ss:19o6',
+  '34041':
+    '618:hs;619:rw6;61b:3um,5ws,6a4,70s,11du;61d:4qa,phi,rw6,xxo,11oo,1g76;61k:b9a,d9s,mbc;61l:d9s;61q:hs,l40,174n;61s:hs,3a4,m5i,174n,1mlq;61w:phi;61y:rw6;62c:rw6;62f:70s,16to;62h:104,1agi,1an6;62w:1mlq;62y:104,5og,66s,145u,1agi,1nme;6si:1gs;6u9:sm,5hs,dbg,i0c,n70,pzu,190u,1lyo;6uu:lsq,w0n,145u,1imo,1lzd',
+  '35001':
+    '1v4w:a6o,1f6i,1fo0,1o3c;1v53:4ss,1036;1v5a:qpo;1v5z:h9o,166r,1f6i,1fm2,1fo0;1v60:1cys;1v6b:4ss,a6o,adm,bhc,19m8,1jbo,1o3c;1v7h:1jk;1v7i:1jk,1li0;1v7k:1jk;1v7l:1jk,qpo,1li0;1v7m:1jk;1v7n:1jk,xwa,14pa;1v7o:1jk;1v7p:1jk;1v7q:1jk;1v7r:1jk;1v7s:1jk;1v7t:1jk,h9y,14pa;1v7u:1jk,h9y,xwa,14pa,16na;1v7w:1jk,s0c;1v80:1jk;1v81:1jk,16e4,1li0;1v82:1jk,1fil;1v83:1jk,9la;1v84:1jk',
+  '35003':
+    '1vrg:33y,3fm;1vrh:3fm,fdc,pka;1vrk:yz6;1vrn:17xy;1vrp:je7,1auy;1vrq:33y,eo2,yer,11d5,1bl7,1cbg,1d4c;1vxj:1z4,mzi,11y4,192s',
+  '35005': '1w21:1e3m;1w23:11eo,1e3m;1w2u:fws,11eo;1w2w:o6a;1w3h:t74',
+  '35006':
+    '1v4t:6bi;1v4v:etw,16p8,1j4g;1v52:5ih,etw,12lg,1j6e;1v58:6bi,73m,n6b,niy,wdd,11ik,131z,1hg6,1hwz;1v59:73m,niy,11ik;1v5e:slq,116w;1v5m:l9,32a,z96,14cs,1ko0,1l1h;1v5q:ixo,slq;1v5s:167q;1v5x:1m89;1v61:1g3k;1v63:1hwz;1vdf:k2i;1vdl:868,i4p,12z4,184m,1o4q;1vdn:upc;1vel:184m',
+  '35007': '1voe:2mg;1voi:bww;1vom:gzo;1vow:10bs;1vp8:1bvw;1vpf:1lps;1vph:1qui',
+  '35009': '1vz9:8am,co4;1vzb:8am;1vzs:nb6;1vzw:10pe;1w07:1nlu',
+  '35011': '1vzr:l3g,t83',
+  '35013':
+    '1po2:1md4;1vuo:m4e;1vup:ojw,18qu,1dq0;1vus:1cj8;1vut:1esw;1vwh:udw,1p4a,1qiu;1vwi:1tgt;1vwj:1qiu;1vwl:jqu,udw,1130,1hql;1vwn:gae,jqu,udw,17sc,1b2q,1isn;1vwo:1ijw,1md4;1vwr:7p8,udw;1vws:udw;1vx1:2y4,59q,au0,v18,1ijw,1md4;1vx4:59q;1vx7:au0;1vxo:tug,1hk2;1vxq:1130;1vxs:59q,118u,1qye;1vxw:15zy;1vy7:1md4;1vyg:1qye;1vyp:azu',
+  '35015':
+    '1w2a:410,46u,12qb;1w2k:9di,og0,svg,vyk,1tjq;1w3e:poq;1w3j:wdu;1w3k:y9w;1w3r:zsc;1w3w:1tjq',
+  '35017':
+    '1vx2:3lg,1i7y;1vx3:4u6,cq2;1vx5:7fi;1vx6:1i7y;1vx8:c8k,mi0;1vxe:jym;1vxi:mi0;1vxk:o2e;1vxl:9wh,oc4,11oe,1h6g;1vxn:q4a,14jg;1vxt:9wh,mjy,t7o,t7q,11oe,1phc;1vxx:18di;1vxz:1c1q;1vy5:3lg,vwc,1e2s,1kj0,1tkf;1vy9:1qd0',
+  '35019': '1vof:302,w44;1w69:1rpm;1w81:1400;1w8j:16v2,1afe,1ij2',
+  '35021': '1vp1:12t8;1vpb:1e7i',
+  '35023': '1vwp:18wy;1vx0:2w6,e4m,1tyl;1vxp:msk,wjo,1s74;1vy0:1do2',
+  '35025':
+    '1w2v:jmy;1w34:p3c,134w,14ic;1w36:p3c,14ic;1w38:p3c;1w3g:r1c;1w3o:ybu;1w3t:12ji;1w3v:1n4c',
+  '35027': '1w4t:9n8;1w54:1ebe;1w58:93s;1w5a:dn4;1w5x:149q;1w61:1ebe;1w62:1edc;1w6b:1ebe',
+  '35028': '1vjs:wnk;1vjv:1tdw',
+  '35029': '1vx9:c08,d5m;1vxa:fn2,rgr,sv3,12z7,15qp,16wl,1agd,1mf2,1rw0',
+  '35031':
+    '1ur7:5s4,1pn1;1v51:15dg,1aao;1v5x:6jx,omt,pk2,19xw,1c2f;1vd1:9ws,ehe,lyk,m0i,1tri;1vd5:9ws,1847;1vda:6yz;1vdb:buy,lyk,qvi,183s,1mc5,1t7d;1vdc:dde,1ntm;1vdd:4w4,em4;1vdg:l5e,qvi;1vdh:m0i;1vdj:ehe,1004,1ajr,1tri;1vdk:138s;1vdl:1b8k,1o4q;1vdm:lyk,1mc5;1vdn:6b8,6jx,1ntm;1vdp:1oiw;1vdq:1em3,1rlq;1vdr:5x2,1utf;1vds:eq0,13oc;1veb:r26;1vf3:1dk6,1q58,1u90',
+  '35033': '1voj:12ne;1vp0:12ne;1vpk:1sb0;1vpl:1som',
+  '35035':
+    '1vyp:azu;1w52:1dg,6ig,tkq;1w53:6ig;1w56:57s;1w59:ck8,otc,1q3a;1w5h:otc;1w5m:pf0;1w5t:tkq;1w5v:10dq,1q3a;1w5w:10z4;1w5y:161w;1w60:18bk;1w63:1el4,1ssi;1w66:1o5a;1w68:1ppo;1w6a:1ssi',
+  '35037': '1vzt:q0e;1w7l:1pnq;1w8a:wfs,13gk;1w8e:13gk;1w8i:1gl2',
+  '35039':
+    '1v50:eec;1v55:lqs;1v56:z05;1v5h:vqi;1v5p:z05;1v6g:eec,1uiq;1viu:8m,10jk;1viv:1li,v54,xes;1viz:86q;1vj0:8q6;1vj4:as2;1vj5:15gi;1vj6:bja,1cp2;1vj7:dl6;1vjb:g2m,15gi;1vjc:gi6,yx8;1vje:im0;1vjf:g2m;1vjg:jf6,tyc,1gsu,1iba;1vjl:8m,bfe,hh6,oro,1gsu;1vjn:tom;1vjw:10jk;1vjx:15cm;1vjz:6u4,xkm;1vke:axw,jf6,150e,1a3q;1vkn:j9c,1nxi;1vkq:1phw;1vku:8w0,z14,1rti',
+  '35041': '1vzl:9wy;1vzn:gcc;1vzo:hqw;1vzq:ki2;1w02:gcc,ki2,19q4;1w04:9wy',
+  '35043':
+    '1v4p:1pe,1g1m;1v4s:5dm,1a9a,1i7e;1v51:ery,1p0e;1v5c:8b6,r76,19ic;1v5d:r94,sgg;1v5f:sxe;1v5t:172u;1v5v:18t2,1i7e;1v5w:19ic;1v5y:1c3o;1v5z:tqk;1v60:duw;1v64:1imy;1v65:1hac,1iss,1uok;1v6o:cs0;1v6z:csp;1v84:1cys,1d0q;1v8o:1cys,1d0q',
+  '35045':
+    '1qlt:11df;1v5p:136u;1vdp:13kg;1vds:eq0;1ves:13kg,1k0o;1vft:el5,jwo,rye,u46,v9p,13dn,1p5s,1qmx;1vfu:jwo,kc8;1vg2:4gk,62w,aak,ag4,el5,kc8,14k0,1lb7,1llw;1vg4:60y,13qa,1ptk;1vg5:2u8,60y,62w,v9p,1syw;1vg7:kc8,1llw;1vg8:lf4,13wj,159p,1qmx,1smo;1vg9:lf4,rye;1vga:u46;1vgb:s7r,13qa;1vgc:4yh,1k5e;1vgd:1smo;1vhb:13y2;1vhh:1hpw;1vij:t92',
+  '35047':
+    '1vjm:14nc;1vk0:h5i,16x0;1vk8:1a68,1cfc,1je6,1s56;1vka:1e5k;1vkd:1gus,1kuo;1vkv:1s56;1vo5:utg,1n88;1vof:1na6;1w80:dbg',
+  '35049':
+    '1v4y:wvc,zkk;1v53:4ss,a8m,h9o,1nwj;1v5z:n5c,1hvl;1v68:a8m,1lvm;1vil:q68,1iec,1ng0;1vip:82u,8oo,1iec,1ieh;1viq:bt0,f5k,f5p,ie8,iv9,qxg,qy5,uck,ux6,13aq,16wb,198m,1cqo,1gh6,1iec,1mrp,1ng0,1nho,1pcc;1vir:xw,s7f,sc0,1iec,1pcc;1vis:3uy,8oo,dcf,hgh,1iec,1jnw,1mde,1rj0;1vj6:bja,f1o,1cp2;1vjg:bja,isb,jf6,u82,1id8,1l0i;1vjj:n1g,shu,1r3j;1vjo:hgh,lky,u0a;1vkf:equ,jf6,u82,1id8',
+  '35051':
+    '1vtp:1pls,1ttg;1vui:3ra;1vuj:7r6,14wi;1vun:hj4,pyg;1vuu:uhs,1ttg;1vuv:1u54;1vxm:ozg,rui',
+  '35053':
+    '1v4u:6o;1v5g:t38;1v6e:ufu,1rrk;1vqx:jd8,vay,yva,1f0o,1kqs;1vrj:vay;1vrl:1bi,zqe;1vro:ayg,19ge;1vrr:19k,1euu;1vrs:1f0o,1f8g',
+  '35055':
+    '1vix:3v6;1viy:3z2;1vj5:avy;1vj8:e2o;1vj9:1n0g;1vjd:3z2;1vjx:15cm;1vk1:174s,17u2,1csy;1vk4:1ayu;1vk5:1bm6,1mqq;1vk6:1bzs;1vkc:1fcc;1vkj:1bm6,1mso,1myi;1vkr:1qwg',
+  '35057':
+    '1v53:1036;1v54:jl0,zim,1mos,1p2c;1v5k:zim;1v5n:qke,zim,12pc;1v5o:ffz,1022,12v6,1aja;1v6d:1022,1mos,1p2c;1v6f:1tpk;1w5a:gtu;1w5d:izm',
+  '35059': '1w7y:99m;1w7z:c4o;1w82:99m,fsw;1w83:knw;1w88:nqq',
+  '35061':
+    '1v4q:500,9v6,r3a,wz8,zmi,1a5o,1cq1,1iw9;1v5b:r3a;1v5e:ot0;1v5j:q4,500,hf8,hfa,ufa,wz8,xgq,10fo,127f,1ooq,1r48;1v5u:6mc,17ck;1v6c:1ooq;1v6k:6mc,bbi',
+  '36001':
+    '99l:165;9an:cx9;9bo:1q1z;9ce:vxz,xm6;9db:1atf;9dq:1atf;9dr:rs,1q1z;9ef:njt;9ei:1nxw;9el:vxz,1ope;9ey:rs;9ez:rs,1q1z;9f0:rs,xm6,zwo;9f1:rs,ddg,xm6,1cw3;9f2:rs;9f3:rs;9f4:rs;9f5:rs;9f6:rs;9f7:rs,xm6,1cw3,1fzb;9fi:rs;9fm:rs;9m4:1a5z;9md:1a5z',
+  '36003':
+    'bcl:1og;bcn:4ai;bcr:5jq,1bei;bd3:exo;bdb:jv7;bdf:lda;bdk:rln;bee:1bei;beh:1di3;bf6:xa;bf7:xa;bf8:140;bfa:1nj;bfh:4hj;bfq:9e9;bgb:140;bhc:1eqp;bhr:1ikd,1p10',
+  '36007':
+    'am2:fp6;am8:iwz,ixa;amp:mf6;an2:53j,twc;an9:wwi;aoq:54k;ap2:mf6,1r53;ap5:1roc;aq5:53j,bo1,19pp;aq6:54k;aq7:53j;aq8:53j;aq9:53j',
+  '36009':
+    'at5:1suk;atq:1suk;au2:fir,wo9,1suk;auu:mv2;avp:wo9,y4i;awh:187b;awq:1h5n;axn:1qlu;axp:1suk;bci:zq,1dt3;bcv:a1s;bd7:ij8;bdd:l37;bdt:wp6;bdv:x1p;be0:167w,1dt3,1q7s;bea:19wq,1q7s;bec:hmj,1aqo;bei:1dt3;bej:1dyl;bes:1q7s',
+  '36011':
+    'a1p:2di,zvr;a1s:2di;a1u:2gk;a21:9zy,zzq;a22:a30,1mrf;a49:zzq;a4e:119k;a50:19os;a5g:ja4;a5k:1mrf;a5q:1oyv',
+  '36013':
+    'au8:ga9;aum:kk9;aun:ga9,l5n;av5:1jqu;awo:1g0j,1jqu;bcd:8ts,a94,tiw,tj7;bco:4ig;bcs:6js;bcu:9u5;bcw:a94;bcy:aui;bcz:bpv;bd9:jf0;bde:lco;bdn:ua3;bdq:vot;bdx:aui,zof;be7:17dz;be9:6js;bef:1bqq;bel:1fnp;bem:1g2o;ber:1poj',
+  '36015':
+    'bfi:4zk;bfk:66c;bg6:66c,j01;bgd:4zk,rji,rjy,18wd;bgw:10lf,18wd;bh3:1hpi;bh4:18wd;bhl:1nbl;bhq:1p0p;bhx:ip1,1hpi;bhz:4zk,ipn,rji,1pk9;bi0:ip1,1hpi;bi1:ip1,1pk9',
+  '36017':
+    'aac:glv;acj:12je;adw:1flv;ae0:1gjn;ale:9i;alh:341;amq:ngr,1gjc;ams:o0x;and:1gjc;anr:15nf;ao6:1764;aoh:1gjc',
+  '36019':
+    '9yd:ez4,11ga,17fn,1972,197t;9yf:17fn,1972;9ym:17o;9yo:2ie;9yu:8yo,f5m;9yv:aln;9yx:avq;9z5:f5m;9zk:u5t;9zs:xwv;9zv:xwv;9zy:1181;a02:11ga;a0c:189g;a0i:1az8;a0j:1dd7;a0l:1az8;a0w:1pdj',
+  '36021':
+    '9ad:asz,m9o;9bf:m9o;9ca:uiy;9cy:13kx;9e4:1jc6;9eg:13kx,1n49;9nl:cdu;9no:dyj,dzg,1kdd;9np:dz5;9nt:dzg;9ny:m6x;9o1:dzg;9o6:cdu,rr5,xkn,18h3,1jc6;9p1:18h3',
+  '36023': 'a2d:5cp,e6s,e8b,r7w,11zu,1nv5;a39:r7w;a3x:y3l;alm:5cp;anf:z0w',
+  '36025':
+    '9dz:1ihm;9la:k81;9lz:z5h;alf:1mx;aln:5f5;aly:f9a;alz:f9a;am1:fj2;am2:fp6;am3:g38;am5:f9a;amn:l05;amu:g38;amv:on8;an0:qzn;anw:f9a;aoe:1fye;aow:1o7o',
+  '36027':
+    '9n9:1aq;9nc:3dw;9nf:3jx;9ng:3xo;9nu:g2x;9nw:6fi,k1b,102m,1237;9o3:1fuv;9o5:6fi,bmc,rg5;9oa:jdh,pag,spa;9oc:l6k;9oh:10h5;9oi:10jl;9p0:17u6;9p3:18v5;9p5:l6k,19a4;9p7:3dw,1azj,1my5;9p8:1bc2,1bco;9pa:1bco;9pe:1e2k;9pg:1ifs;9pj:1l47;9pq:qur,1237,12s9,12sk,1obc;9ps:1ojw;9pu:1rpv;9q1:20o,eu5,jdh,pag,z8b,1a0p,1i1f;9q3:20o,l6k,y15,1a0p,1b1z,1i1f,1l41,1neh;9q4:1neh',
+  '36029':
+    'asx:c9;at0:u8,1lyp;at2:1p2,1po,v8m;atr:c7a,c7w,ozr;ats:c7w;au3:bko,fo9,vqn;au7:qn4;auc:52m,gnp;auh:i24;auj:52m,iml;aul:jmc;auu:mv2;auw:n2e;auz:oez,13sv,1oa4;av4:r3b;av5:jmc;av9:1oa4;ava:fo9,vqn,1lyp;avz:13yo;awf:16n6;awt:1icq;ax2:1l86,1lvx;ayh:8hk;ayi:8hk;ayj:8hk;ayk:8hk;aym:8hk,bko,1g86,1qff;ayn:8hk,1lvx;ayo:8hk;ayp:8hk;ayq:8hk,1qff;ayr:8hk,bko;ays:8hk,1g86;ayt:8hk;ayu:8hk;ayv:8hk,bko;ayw:8hk;ayx:u9s,1lvx;ayy:8hk,v0d,1qff;ayz:5a9,v0d;az0:8hk,1qff;az1:ozr,1rc4;az2:8hk;az3:8hk,u9s,1lvx;az4:bko,1qff;az5:8hk,bko,fo9;az6:bko,iad;az7:bko;az8:1muw;b04:1muw;b05:1muw',
+  '36031':
+    '9xi:1enc;9xv:1l08;9z8:idq;9zk:u5t;9zm:vg9;9zw:10t2;a0e:19s5;a0n:1ec1;a0x:1qbg;a10:1rh0,1rhm;a11:1ri8;a12:10t2,1rs0',
+  '36033':
+    '9yq:cp,kme;9ys:7xq;9yt:8lu;9yw:asd;9zd:kme;9zt:yhy;a0a:17sy;a0k:1dxo;a0n:1ec1;a0q:1mdz;ajb:cp',
+  '36035': '9a1:6hy;9a8:9pk;9bi:9pk,mpv,zni;9bz:tx9;9cl:zni;9d2:15hm;aa9:fzv',
+  '36037': 'at1:w2;at7:2bd;atg:3mz;atw:e1l;aui:ibl;awd:15sb;b4g:4ny;b6a:wfe;b7h:17t9',
+  '36039':
+    '99r:28m,1g6w;9ar:efy;9bn:nm9;9br:12is;9cs:12is;9eo:efy,12is;9kt:8za,gwv;9ku:a16,a9f,to3,w8o;9l3:gwv;9lg:o71;9lm:rwn;9lv:w8o;9m7:17b8;9mc:1a3g;9me:8za;9mh:1dcw;9mq:1h1d;9mt:1kfr;9n0:1pz8;9n4:1rmt',
+  '36041': '9cc:1i3v;9dw:1i3v;9em:1ozs;9wv:xhl',
+  '36043':
+    'aa4:cz3;aa9:fzv,1e1c;aab:ghw;aak:kz8;aau:h5q,qbt;ab1:gzx,srf,1hg1;ab9:wz9;ace:10ck;acf:10wf;aco:10ck,130t;acs:165r;ad3:19h5;adq:1e1c;ae8:1kpj;aer:1qq4',
+  '36045':
+    'aht:mmi,17dg,1onk;ahu:knb;ahv:58q,knb;ahx:5j,4dv,18l2;ahy:6g,1cv6;ahz:wz;ai0:1ri,175t;ai3:4dv;ai4:58q,jqb;ai7:7w7;ai8:907;aia:9j5;aib:9sb,ffe,n94,qek,1pcb;aie:atw,fny,1kw9;aig:cex,fny,k0e;aik:ffe;aio:fny;aiq:ftg;ais:ikr;ait:907,j5j;aiu:jqb;aiw:k0e,1kvy;aix:k0e;aiz:n94;aj6:q9o;ajc:fny,v1l,19bn;ajf:xl9;ajh:ikr,ys1,18l2;ajl:129x;ajt:18en;aju:18l2;ajv:19bn;ajz:1b2w;ak2:1cv6;ak5:1dp4;akb:175t,19bn,1kq5;akc:1kvy;akd:1kw9',
+  '36049': 'aa5:dsq;aa7:epq;abb:xqg;abc:xye;ad5:19vi;ae9:1mea;aic:9xt;aii:dzr',
+  '36051':
+    'b4e:2l5,go0,1his;b4n:914,kxp;b4z:dl3,dli;b51:8wu,ez7,f68,nxq,uzz,1s3b;b5i:dli,m2y;b5q:nxq;b5u:pk8;b68:dli,vnw;b69:f1y,wb4;b6d:wnn;b6e:wvl;b6f:dli,vnw,x52,x5o,1his;b72:11rl,1mfi;b79:8wu,15q6;b7h:wvl;b7p:nrr,18lo,1b90,1o0n,1stn;b7v:1b90;b81:1eva;b8g:1idc,1oxy;b9c:1stn;bg4:f43;bge:rwc',
+  '36053':
+    'a1y:6ab;a20:9ek,16b9,1o9t;a23:a55;a25:c09;a2k:fqe;a3e:6ab;a5n:16b9,1o9t;aac:glv;aaq:ogt;aca:ya0;acg:11ht;ach:11z8,16b9;act:16b9;aer:6ax',
+  '36055':
+    'b4k:6j6,cay;b4s:c2e;b59:hn5;b5e:jck;b5s:oiy;b5w:cay,oiy,qvz;b60:rac;b7q:190y;b82:1ew7;b8f:1i5p;b90:1oxc;b9o:1cm0;b9p:1cm0;b9q:lyd,145k,1cm0;b9r:1cm0;b9s:1cm0;b9t:6dd,t49,1cm0;b9u:6dd,1cm0;b9v:1cm0;b9w:1cm0;b9x:1cm0;b9y:1cm0;b9z:1cm0;ba0:1cm0;ba1:t49,1cm0;ba2:6dd,12cz,1cm0,1dum;ba3:1cm0;ba4:6dd,1cm0;ba5:t49,1cm0;ba6:t49,1cm0;ba7:6dd,1cm0,1cme;ba8:lyd;ba9:6dd;baa:nd3,145k,1cm0;bab:1cm0;baq:1cm0',
+  '36057':
+    '99m:1le,kqo,o57;9b8:kf2,1m4t;9ba:kqo;9bc:lhv;9bq:o57;9e9:1m4t;a9x:1c9,9cf;aaj:krw,12dw;aci:12dw;ad0:12dw,17am;ado:1dvj',
+  '36059':
+    '8hl:4cn,4d9,iq9,k9k,l2l,153v,1h9b,1izn;8hn:iq9,l2l,15h0;8hu:l2l,lrc,1izn;8i4:vl5,yn5,1mv3;8i5:na1,nan,nay,nb9,ubx,yn5,1dk8,1dpq,1dq1,1ksl,1mv3;8i7:na1,nay,ori,ubx,umm,1dpq,1dq1;8i8:na1,umm;8ie:kc0,yn5,11zj,14wu,194b,194m,194x;8io:lqq,lr1,qdy,yng,12vx,14wu,153v;8iq:vl5;8iy:3pf,kc0,ysy,194x,19xc,19xn,1e6j;8k8:szz;8vh:lqq,10r8,1rd1;8vn:s3,14wu,1d8m,1f06;8vp:2ag,gne;8vq:373,1609,1hdw;8vu:9kz,10r8,1pas;8vw:a7l,szz,1rzy;8vy:3rv,hng;8w0:l7h,100c,1d02;8wa:l2l,lqq,lrc,1izn,1mpl;8wm:mgp,mkd,vyw,1eyn;8wp:7tg,mkd,mp9,122a,163m,1d8b,1mwb;8wr:mp9;8ws:7tg,h6c,mp9,nly,163m,1d8b;8wt:1mpl;8wu:pkj,1hdw,1mpl;8ww:lrc,vmz,yk8,1pwh;8wx:pkj,1mpl;8wy:hd2;8x0:1mpl;8x1:hng,qge,qgp,qh0,1n6p,1rzy;8x2:3ie,ort,t7b;8x3:szz,w29,1rzy;8x4:mgp,vyw,xbs,zkr,10kt;8x5:gne,wmf,xfr;8x7:hng,qge,xuq,yk3,152n,1ctc,1n6p;8x9:xuq,yk3,yk8;8xa:100c,13r1,153k;8xc:167l;8xd:19ep;8xe:373,vmz,1609,1ctc,1hdw;8xg:1609;8xj:373,1d02;8xk:h6c,kc0,14wu,1d7e,1d80,1d8b,1f06;8xl:s3,h6c,14wu,1d7e,1d80,1d8m,1f06;8xn:1eyn;8xo:l2l,xuq,yk3,15h0,1n6p;8xp:1hxg,1n6p,1rzy;8xy:9kz,qiu,tqj,12mr,167l,1e16,1mpl,1pas;8y4:hwx,qdy,10r8,1rd1;8y6:qge,qhb,1rzy,1s16;919:3vu;91a:4fe,13r1,153k,1oaq;91e:4xf,wgx,192h,193e;91w:hgf,122a,177c,1mwb;91z:4xf,jl4,163b,192h,1h8p;92h:tqj,122a,167l;92k:qiu,wgx;92m:hcg,zhe,1539,1h8p;92q:hcg,zhp,1539;92t:10kt;92z:aia,ecl,hgf,w0f,zkr,10kt,122a,177c,177v,1mwb;93b:wgx,1539,15i8,192h,1eyy;93j:qiu,w0f,122a,177v,193e,1jze,1rug;93l:wgx,13r1,15i8,1eyy,1oaq;93p:193e,1rug;93t:4xf,qiu,tqj;93v:4xf,163b,193e,1jze;93w:163b',
+  '36063':
+    'at8:3fc;ato:12r1,1630;aur:lxr;avg:wir;avi:x8q,1arl,1hje;avt:109i;avw:12r1;avx:13f4;aw8:15f6;awe:1630;awj:1ara;awk:1e4e;axo:1rjr;axq:1sxb;b19:13e7;b1a:13e7;b1b:13e7;b1c:13e7;b1d:13e7',
+  '36065':
+    'a2m:gdm;a4j:13q4;a5h:1jyh;a9j:v8b;a9k:3hs;a9o:13q4,1cxm,1jyh;a9p:5ob;a9t:6ax;a9w:953;a9y:6ax;a9z:aji;aa1:c9q;aa2:cfj;aa3:c9q,co3,ohu;aai:170m,1qzw;aay:r48;ab7:v8b;acb:z4k;acl:aji,12t6,1n24,1oja;acp:13cz;act:gdm,16bk;acw:16px;acx:16q8;ad7:1a7f;ada:1b5n;adc:v8b,1cxm;add:1cxm;ads:cfj;adx:1fox;ae5:1j2p;aec:1ni0;aee:1cxm,1njj;aeg:1op3;aem:1pnb;aeq:1q4q;aes:c9q,1r1q;aeu:1qzw;aev:13cz,1sw3;af1:1n24;af2:1n24,1sw3',
+  '36067':
+    'a1v:38m,1anb,1f7i,1nt5;a1x:67v;a1y:6ab;a1z:96m,jbn,1qlj;a2p:hsc,10ul;a2s:ict;a2v:j6r;a2y:jp3;a3a:fsj;a3c:tyh;a3e:6ab;a3k:lmr,x38;a3m:x38;a40:yqi;a44:z3c;a4c:10ul;a4g:12da;a5c:1g3a;a5j:1mcr;a6q:1kbs;a6r:1kbs;a6s:1gou,1kbs;a6t:12da,1kbs;a6u:xv1,1kbs;a6v:1kbs;a6w:xv1,1kbs;a6x:jbn,vbz,1f7i,1gou;a6y:1kbs;a6z:zlz;a70:15ek;a72:fsj,1kbs;a73:1kbs;a77:jbn,1gou,1kbs,1qlj;a7c:fsj,1kbs;a7w:1kbs',
+  '36069':
+    'b4o:9dc,ewc;b4w:cmv,19ru;b5k:m3k,obx;b5r:obx;b5x:5cx;b5z:ra1;b6w:ylx;b74:1251;b75:19ru;b7e:19ru;b7o:18dq;b7t:19ru;b80:ewc,1djb;b84:ylx,1fw9;b8h:ms0;b8k:1npc',
+  '36071':
+    '8f8:zma;8f9:1rum;8fa:bsx,1o8f;8fd:kb3;8fe:kra;8fg:msm;8fh:nq8;8fi:oxx,1rum;8fk:kra,qm7,1qaz;8fm:1rum;8fw:zrh,10aq,1oid;8fx:1eu2;8g6:nq8,ur1,1110,11m6,1gxu,1o8f,1rum;8gj:16yh;8h7:1mhn;8h8:1msy;8ha:1ogj;8hc:1ojl;8hg:1qaz;9nq:jy9;9ns:e59,jy9;9of:zma;9ol:115a;9om:3b2,lue,12lu,16l1;9op:404,jy9,1385,1n3c;9p2:18qk;9pb:16l1;9pd:404,1e1n,1ojl;9pm:16l1,1o2h;9pp:16l1;9ur:19to,1i2y;9v0:1i2y',
+  '36073': 'avm:xvy;avr:ztb;b4b:sp;b5y:r4j',
+  '36075':
+    'a1w:dt1;a24:67v,ahd;a2a:cho;a2c:dt1;a31:lgn,10sg;a36:opd;a3f:v0o,1e7g;a4a:104b;a4b:10sg;a4m:10sg,16vq,1jt3;a4r:17h1;a4s:1e68;a4v:18hp;a52:1a9k;a55:1e7g;a5r:dt1;a9i:172',
+  '36077':
+    '9b4:hyr;9ck:19v7;9dh:hyr;9dn:1ejz,1pp5;9et:1pp5,1s4u;a9v:8no,lw8;aa0:bre;aa6:dxb,p5h,1i9d;aaf:i7m;aah:kdu;aam:lw8;aas:p4y,1eq3;acj:1h76;adb:1bg1,1eq3,1i9d;adt:1eq3;ae4:1i9d;aeo:1pp5;aer:1mnr;amo:mcf;an8:w1c;anj:p5h,10fx;ank:11er;anm:11x3;anw:16ch,1pkk;ao1:16wy,1p0e;aoa:19v7;aop:1mn5;aoz:1p0e',
+  '36079': '83x:686,68h,68s,17vp,1adj;840:9nq,v66;844:d2g,12et;84t:yd2;84u:yd2;9oz:1adj',
+  '36083':
+    '99u:2k8,hel,19d6,1qe7;9a0:hel;9a9:9xi,h22;9b1:h22;9b2:hel;9bu:rde;9cr:hel,1276,128j;9d8:19d6;9dc:h22,omm,1b6k;9dl:2k8;9dm:1eir;9ec:19d6,1m8s,1sb9;9ee:1m8s;9eh:1n5s;9es:1qe7;9eu:1qe7,1sb9',
+  '36087':
+    '8et:bc,113u,19io,1jh2,1nuu,1p3a;8f5:5ak,16kf;8fc:dor,12no,1n5h;8ff:11pr,1krz,1pvv;8fj:p9u;8fn:qqs;8g8:bc,bvs,u1i,111m,12up,1ic4,1nuu,1p3a;8ga:3e4,bvs,124f,12no,17wm;8gc:3e4,12no,12up;8gg:5ak,n1s,15qs,16kf,18k5,1hkx,1mxu,1n5h;8gi:5ak,16kf,17wm,1kg2;8gk:1kg2;8gl:bvs,124f,17wm;8go:18k5;8gq:11pr,12up,19io;8gu:1g8s;8gw:16kf,18k5,1i2c;8gx:bvs,qrp,111m,12up,134h,1ic4,1p3a;8h0:19io,1jan;8h3:1i2c,1kg2;8h4:1krz;8h9:dor,1n5h;8hd:1pvv;8he:3e4,124f,12no,17wm,1n5h,1q6v',
+  '36089':
+    '9yq:cp;9z3:eip;ai5:cp,654,1rqs;ai9:9ij;aih:dfa,op2;aim:fgx;air:i8j;aiy:mu5,o6q,1bjp;aj1:o6q;aj2:ok6;aj3:op2;aj5:cp;aj8:qd1;aja:qfs;ajg:ybj;aji:cp,zib;ajk:11h7;ajn:13lj;ajo:13lj,15oc;ajp:161h;ajs:17hn;ajw:op2,17hn,19yk;ak0:1b6v;ak1:1bjp;ak3:cp;aka:1io1;ake:1nz4;akh:1rqs;akj:19yk',
+  '36091':
+    '99v:eb2;99w:3a5,10os,13pn,1ecn;9b5:ckq,cle,eb2;9be:lol;9cm:zrs,1dcl;9dj:1dcl;9e2:1j16;9ek:1ol4;9vn:1hau;9w6:e1w;9wh:1ecn;9wj:o4a;9xe:1ecn;9xj:1eqe,1nqv;9xw:1nqv',
+  '36093':
+    '99k:h1g;9a3:h1g;9at:fhu,g77,z5x;9aw:g71,g77;9d5:z5x;9hq:h1g,1eud;9hr:1dbo,1ejo;9hs:13jy,1dbo,1ejo;9ht:1ejo;9hu:z5x,1dbo,1ejo;9hv:1ejo;9hw:13jy,1ejo;9hx:13jy,1ejo',
+  '36095': '9ab:afu;9aj:ctw;9b6:j2h;9bw:afu;9bx:tnh;9cq:105u;9cz:13s9;9dh:1bis;9dp:1elt;adv:1ffr',
+  '36097': 'bfm:8l8;bgx:116t;bh1:160k;bhn:1oq0',
+  '36099': 'a58:1f6a;a5p:1om1;b7d:172g;b7x:1cxx;bgf:syg;bgs:xce',
+  '36101':
+    'b8s:1oua;bf5:7o;bf8:140;bfb:1zr;bfd:2kj;bfe:3o7;bfp:97j;bfr:9ge;bfu:cwn;bfv:dx0;bfy:e34,1bvx,1h4f;bg8:oks;bgb:140,riw,14xr;bh2:dx0,lpt,17a0,1bvx;bh5:1a2k;bhb:1efe',
+  '36103':
+    '4xi:k03;911:1ks,e02,13no,151q;912:2mo,9ki,jxr,mda,13ow,15r3,1p5a;913:fes,13ow;914:2mo,13ow,1p5a,1s9q;915:3sh;916:3t3,3vz,66y,jxr,t7x,13qf,1e29,1p6t,1pym;91d:4gb,6y0,hjh,13rc;91f:3sh,5gd;91g:5it,1egx;91h:66y,13qf;91i:6f7;91j:6y0,13rc,1sde;91k:abk,vie,1f38;91l:ade,nkf,ryh;91m:agg,t7x;91o:d32,ryh,x6l;91p:diy;91q:e02,13no,151q;91r:e0d,mrp;91t:3vz,fes,fyn,1s9q;91u:h7v,nbv;91v:diy,fyn,hg4,itx;91x:hpw,1655,19n9,19td,1fa9,1j94,1j9g;91z:gyp;922:abk,e0d,jm1,r7a,zt0;923:nbv;924:hg4,itx,nkf,ryh;925:r1s,r7a,vie,1cz5;926:jm1,r7a;927:ade,d32,fyn,itx,nkf,o9h,ryh,ske,sl0,x6l,1hfq,1pxe;92a:fes,fyn,sl0,zw2,1hfq,1qtn;92b:fyn,zw2,1hfq,1pxe;92d:t74;92f:t7x;92g:agg,tc6,146m;92i:ksi,um0,1gcr;92j:abk,v9u,vie,1du0;92l:e02,wu2,151q,1p5a;92m:1ks;92r:e0d,mrp,r7a,zt0,108w,13rc,1sde;92s:10i2,1cuv,1gra;92u:e0d,10i2,11uy,19td;92v:vie,12g1,1cz5;92w:241,ade,hg4,hzo,ksi,1578;92x:nbv,15s0,1egx,1qet;92y:jxr,15zy;930:3sh,5gd,hjh,jxr,r7a,zt0,13rc,1553,17pw;934:abk,e0d,hpw,11uy,19td,1f38,1klk;935:4dk,hpw,11uy,19sr,19td;936:1cuv,1fuf;937:abk,jm1,r1s,r7a,vie,1cz5;938:pfn,12g1,13km,1du0,1gcr,1j94;93a:3sh,jxr,1egx;93c:abk,e0d,jm1,1f38;93e:hqc,1bkx,1cuv,1fuf;93f:diy,p98,12g1,1du0,1gcr,1ntb;93g:66y,p98;93h:1cuv,1gra;93i:hpw,pfn,1fa9,1j94,1j9g;93k:hqc,1bkx,1o0c;93m:1j9g;93n:1pym;93o:1egx,1qet;93q:fyn,gyp,1p5a,1qtn,1s9q;96l:1ty,34n,939,k5l,til,13oa,15hr,1bth,1bw2;97e:18a,h4o,124w;97f:1ty;97g:6a0;97h:34n,939,ytv,1o0c;97i:acs,hea,11du;97j:f0q,zlo;97l:18a,h47,h4o,15jw,1ib7,1o19;97n:hbj;97o:hea;97p:hlm,1b6e;97q:hm8,1ame;97s:nlc,nlh,1hl8;97u:k5l,om0,1fqg;97v:til;97w:til,vzt;97x:939,ytv,zju,1fr2;97y:zju,zk5,1fr2;97z:zk5,1fr2;980:f0q,vzt,zlo;981:e0d,mrp,108w,10i2,1sde;982:112u;983:acs,11du;984:1353;985:16op;986:17yg,1hl8;987:1ame,1puy;988:1b6e;989:hqc,1bkx,1cuv;98a:6a0,1dqc;98b:6a0,149o,15jw,15pk,1dr9,1fky,1o19;98c:fq3,1fkc,1fky;98d:1fkc,1fky;98f:zk5,1fr2;98g:15bt,1fqg,1gtq,1mb8,1omn;98i:til;98j:nlh,17yg,1hl8;98k:1b6e;98n:h47,1o19;98o:6a0,15bt,1omn;98p:1b6e,1puy;98q:1am0,1ame,1puy,1pv9,1pve;98s:1sde',
+  '36105':
+    '9st:6am,ugt,110p,1167;9tb:3k8;9td:5db;9tf:92c,oo5,rkq;9ti:vag;9to:idf;9tp:jgu,1h7s;9tu:1cpo;9tw:mx7;9tx:oo5;9u1:rkq;9u3:so2,x7i;9u4:tpm;9u5:u2x;9u7:ugt;9u8:vag;9ua:wkw;9ue:x4g;9uf:x7i;9ui:110p,1g9e;9uj:11ls;9uk:1269;9uv:1cpo;9uw:1d27;9uy:1g9e;9uz:1h7s;9v3:1jv4;9v6:u2x,1g9e,1r07;9v8:1ru5;9v9:11ls,1s09;9va:1s94,1s9f',
+  '36107': 'alg:1s4,1l3a;alr:9f6;am8:enl;ann:12i6;ano:13fq;ao3:174a;bhf:1i53;bho:1ot2',
+  '36109':
+    'a2d:y86;a2l:g5z;a30:l8p,y86;a35:nw1;a3y:y86;bfl:7rx,1g6n;bgi:a3b,f4p,h86,kht,tdp,vt3,1423,15jx,1he7,1ne1;bgl:tdp;bgm:thd;bgz:12rn;bhd:1g6n;bhe:1hi6;bhf:f4p,1pht;bhi:thd,1m9e',
+  '36111':
+    '9kh:h9e,qua,sng,unj,ws8,19rj,1d65,1dfc,1pyb,1syj;9kk:4b;9kp:1s2p;9kq:18sp;9kx:19rj;9l0:eh6,ihp;9l8:ihp;9lc:mdy;9ld:1pyb;9lk:qkz,1j8t;9ll:18sp;9ln:sng;9lq:ihp,ued;9lt:vbd,1dfc;9lx:yh1;9m2:124q;9m8:18he;9m9:18sp;9ma:19rj;9mf:1bol;9mg:1d65,1l0u;9mj:1dfc;9ml:mdy,vbd,yh1,1dfc,1edk,1ee6,1s2p;9mp:1frd;9ms:1j8t;9mu:1d65,1l0u;9mv:19rj,1bol;9mx:124q;9mz:1pyb;9n6:1pyb,1s2p,1syj;9nn:cp0;9nx:lsk;9o0:cp0,qlw,1965;9oe:z9g,10oy;9oj:10oy;9ox:1307,1bol,1l0u;9p2:eh6,1o58;9pp:1965,1o6r,1ok7',
+  '36113':
+    '9vl:mmt,mmy,1psi;9vo:mmy,1psi;9vy:5l9;9w1:bur;9wt:v98,1oep;9wu:vd7;9x1:1407,1a03;9x8:1a03;9xx:1oep',
+  '36115': '9vt:1yu;9w0:94h;9wb:kls;9wc:knm;9wg:n62,146b;9wi:no3;9wn:rrg;9xd:1dz7;9xz:146b,1qza',
+  '36117':
+    'a53:1axp;a56:1ees;b4x:csd;b6h:xx6;b6u:lpm,y2d;b6x:z7m;b75:12hv;b78:1592;b7b:16fu;b7e:y2d,17cr;b87:1gmp;b8b:1gnm;b8o:lpm,1o97;b99:1aah,1ral;b9a:1rsm',
+  '36119':
+    '82u:1stc;83q:1xm;83r:t63;83s:21l;83u:43h;83v:44e;83x:17vp;83y:693,16ui;83z:7z9,1nkr;842:anh;848:etp,evu,1174;84a:fyy,p8m;84b:iqv;84e:mqs;84g:p02,ylb,1dmd;84i:nn6,p3f;84k:pca,1kvn;84l:t63,1kgo;84n:tpg;84o:mqs,u1u;84q:vw5,ylb,1321;84t:wrb;84v:ylb,1ehj;84y:10my;84z:eqc,ve9,1fwv;850:1174;851:43h,11q2;852:11wh;854:11wh;855:11wh;85c:17vp;85e:16ui;85i:17yr;85j:eqc,17yr;85m:19bc,1kvn;85p:19p3,1dmd,1dmt;85s:1evw;85t:p02;85w:p02,ylb,19p3,1dmd;85z:gtt,nn6,p3f,1321,1ehj,1stc;864:tpg,ve9,1fwv;865:qbq,wrb;867:1g6u,1kgo;86a:1kvn;86b:1n4v;86c:1nkr;86e:eqc,tpg,1flk,1svs;86h:1r0t;86j:jds,1r0t;86k:p02,1dmt,1r0t;86l:1r0t;86m:1r0t;86n:jds,1r0t;899:p8m,1stc;89b:1stc;89c:1stc;89d:1stc;89e:p8m;89f:gtt,1mbj,1stc;89g:6l0,gtt,11wh,1mbj,1stc;89h:gtt,1mbj;89i:1stc;8c1:1321;8c3:1321,17zd,17zz;8c4:1321;8c5:1321',
+  '36121':
+    'at5:1uv;at7:2bd;atk:5bs,18lz;auq:lkx,18lz;awi:18lz;awx:1jex;b4r:9ur;b7m:1863;b86:1g22;b8p:1ofx;b9b:1sbv',
+  '36123': 'b55:g4g;b66:ug7;b7j:g4g,ug7,1849;b80:1djb;bg5:g8q',
+  '37001':
+    'kzl:hs;kzm:vo;kzz:hs,6zo,g9z;l01:6zo,kf0,li6,nck;l0s:vo,6zo,g9z,k1o,kf0,129s;l0x:k1o;l11:6zo,l1s,nck,19z0,1fa4;l16:l1s,nck,1fa4;l2e:nck,wlc,1m5r;l3g:19z0',
+  '37003': 'm2h:49m;m3g:o4c;m4m:1ecs;m4p:49m,1fo0',
+  '37005': 'm4j:1d4w',
+  '37007': 'llz:13g;lob:th4;lom:v1s;lp3:yds;lph:137o;lpj:1504,1ib0;lqi:13g,1ib0',
+  '37009': 'm3k:qko;m3n:sio;m52:1jz0',
+  '37011': 'm2k:2p8,3ha,1aop,1eka;m2w:c0s;m32:fz0;m3q:l30,tn8,1eka;m41:tn8,102c',
+  '37013': 'lge:20s;lgg:2yo,348;lgi:3kw;lgp:9pg,ces,1iyc;lhw:12n4;li1:148w;lip:17u7,1iyc,1iyw',
+  '37015': 'lgd:1zo;lhj:ra8;lhl:tce;li8:18w4;ljo:ago;lkv:15f4;llb:1sg,1lmg',
+  '37017': 'luo:4tc,78k;lv0:dx4;lv5:fw8,1kk4;lwo:1fhw;lwv:1kko;lxt:9v0;ly8:rcg;lyg:ew4',
+  '37019':
+    'lxi:59g,11ax;lyb:3ti,t2o,zjg,10xg,19le;lyg:10xg;lyl:2fi,57s,11ax,198m,1cx4;lym:ons,1aww,1hur;lyp:8gg,11ax;lyr:7d0,852,1euk;lys:7d0,1euk;lyt:11ks,1euk;lyu:1aww;lz3:57s,t2o',
+  '37021':
+    'm59:1m34;m5c:1ng,24o,18yc;m5h:2vc;m5j:4qk,1f54;m5n:1ng;m62:hbc;m64:1ng;m6t:y10;m7e:1f54;m7n:1j7s;m81:1ng;m83:1ng,4jc,18yc;m84:1ng,1j7s,1m34;m85:1ng;m86:1ng,3w9,gek,1m34',
+  '37023':
+    'm2h:nys,ob0,ub4,17e8;m2i:ppk,ub4;m2s:b0o,ob0,ppk,17e8,193c,1hn4;m2z:ds4;m38:k7s;m3h:ob0;m3z:ds4,k7s,y9c,19bo,1hn4;m4a:ppk;m4b:17e8;m4f:193c,1hn4;m4y:193c,1hn4',
+  '37025':
+    'lmh:avo,mzs,r5s,wzs,ytw;lmj:avo,mzs,r5s;lms:r5s;lnv:mzs;lny:avo;lo1:r5s;lo3:avo,r5s;loh:tzg;lor:tzg,wzs;lp8:tzg,ytw;lrp:mzs;lrr:mzs;lt2:avo;lt9:avo',
+  '37027':
+    'm2h:nys,10sv;m2l:50k;m3a:7cq,l5o,17e8,19xw;m3i:7cq,pg4,t4w,19xw;m3p:50k,7cq,8rc,jl0,t4w;m4b:17e8',
+  '37029': 'lj9:fvo;ljl:7jo;ll4:1cvg',
+  '37031':
+    'lzz:1ww;m00:1xg,ptg,144g;m04:3ac,y74;m0c:cps;m0g:kl4;m0j:mt4;m15:w3k;m19:5us,y74;m1m:578,67c,y74,105o;m1r:ptg;m20:578,7x0,8r0,13ds;m2a:gbs',
+  '37033': 'kzw:1mn4;l2h:xes,1mn4;l4j:1mn4',
+  '37035':
+    'lmt:s66;m2h:b2c,nys,ub4,19be;m2i:6a4,nys,ub4,yjm;m2p:8h0,s66;m2q:9tc,b2c;m2t:9tc,b2c,nys,109k,19be;m3u:vdg;m42:b2c,nys,vdg,109k;m4h:s66;m4q:s66',
+  '37037':
+    'kzs:3vg;l10:krs,m2g;l14:m2g;l2o:5z8,hqe,14ms;l36:m2g;l3k:1bqc;l8c:5z8;l8d:84k,kz0,kz2;l8f:8ac;l8j:8ac;l9j:xuw',
+  '37039': 'mat:12c;max:vt0;may:z8c',
+  '37041': 'ljw:1is,7x4,9pq,fiw',
+  '37043': 'maw:nd4',
+  '37045':
+    'lm9:58w;lmc:8aw;lmd:1i9c;lmy:hj4;lnt:ero,lww,134c;lo6:roo;lo9:skw;loa:3ts,hj4,sr0,150o;loy:y2o;lpk:150o;lpy:hj4,roy,skw,tga,150o,1b80,1i9c;lq0:58w,ero,tga,y2o,134c,1b80;lqg:3ts;lqh:1i9c',
+  '37047':
+    'lxj:5ak;lxk:6hw;lxq:8ys;lxr:8zc;lxw:cy4;lxy:550,h1c,h5s;lxz:h5s;ly2:mdk;lya:s9s;lyg:17o8,19mn;lyn:1fbs;lyw:6hw,1ku4',
+  '37049':
+    'm07:62c;m0b:bl8;m0e:dmk;m0k:9ei,n8o;m0l:n8o;m1c:62c,h7l,qfo,zpk,zr8;m1e:5zp,qfo,zr8,17ra,1gqc;m1p:5zp;m22:1hrk',
+  '37051':
+    'lu5:hoo;lu7:hoo;lu8:hoo,p6o;lu9:hoo;lua:hoo,p6o;lub:hoo,1dis;luc:1dis;lue:hoo,1dis;luf:hoo;lug:f8c,hoo,1ht8;lui:hoo;luz:hgc;lva:hgc;lvc:hgc,kms;lvg:hoo,p6o;lvo:tlk;lw3:p6o;lwm:hoo,1dis;lwn:1e14;lwr:f8c,1i9w',
+  '37053': 'ljh:af0;ljn:af0;lk3:l54;lkm:z2s;lkt:l54',
+  '37055':
+    'ljf:258;ljk:794;lk0:jb0;lk7:n84;lkc:rk8;lkd:dxo,rto,1cpm;lkh:vmc;lki:vok;lkn:zeg;lkw:18fg;ll0:19h8,1j4g;ll9:1iq0;lla:1j4g',
+  '37057':
+    'kwz:x2k,1il0;kxj:x2k;l0n:d3o;l1a:o88,1g0s;l1d:o88,1il0;l1w:1il0;l24:td8,1cw0;l27:td8,x2k,1h98,1jdc,1mjs;l2b:1h98;l3r:1cw0;l40:o88,1g0s;l4e:1jdc',
+  '37059': 'ku6:c8,3yn;kue:b5o;kus:b5o,hlc,xqg',
+  '37061':
+    'lut:7j4;lv9:heo;lvh:rd0;lvx:7j4,yss;lwu:5nw,1iwo;lyd:vcw;lyi:lfo,18n8;lyo:1fp4,1ikg;lyq:1ikg;m06:4d8,9ns;m09:9ns;m1o:15cc',
+  '37063':
+    'l8d:93s,ens;l9k:ens,yco,16fs;l9w:18s8;lb1:16fs;lb5:16fs;ldh:ens;ldj:ens,16fs;ldk:ens,kxc;ldl:ens;ldn:93s,ens;ldo:ens;lds:ens;ldt:ens',
+  '37065':
+    'lg9:18d8,1b44;lgb:1b44;lgh:18d8;lgr:ayg;lho:uu0;li0:148c;lie:1b44;lih:1d60;lim:ayg,t1k,15jk,1d60,1fgs;lir:1kg8',
+  '37067':
+    'kuc:a00,tco;kuj:jyw;kul:rlc;kun:tco,1lvc;kv4:44c,tco,1g94,1lvc;kv9:rlc,1914,1g94,1lvc;kve:rlc,1g94;kvf:1iis;kwt:1iis,1lvc;kwv:a00,1lvc;kww:1lvc;kwx:1iis,1lvc;kwy:44c,1lvc;kwz:1lvc;kx1:1lvc;kx2:1lvc;kxj:1lvc;l1d:o88;l1w:o88,rgw,1iis,1lvc',
+  '37069': 'l84:6u4;l8l:j2o;l99:8x4,s69,udc;lab:1ifg;lak:1mso;lii:s69',
+  '37071':
+    'lly:og;lm4:3qg,brw,urs,yow;lm8:410,jqk;lmd:9is,cz8;lmo:brw;lmp:9is;lmq:og,chg,jqk,o9c;ln8:jqk;lna:jqk,ugo,16n0,1df6;lnc:brw,jqk,ugo,urs,16n0;lnx:o9c;lo0:og;lo6:jqk,roo;loc:o9c;loi:jqk,ugo,urs;lol:urs;lp4:yow,1dro;lqc:1dro',
+  '37073': 'lk2:jtc;ll7:1ep0',
+  '37075': 'm65:ii4;m77:s6a,17zw',
+  '37077': 'l85:780;l8i:780,btk;l9p:12fc,1eeg;la5:1e3w;la6:1eeg',
+  '37079': 'lio:1ioc;m0q:p3w;m16:weo;m1w:weo,1cfc',
+  '37081':
+    'kzy:lls;kzz:6zo,k1o;l0j:lls,o88;l0x:k1o,v7w,1afo,1kww;l18:o88,qgs;l1a:o88;l1b:1bs,o88;l1d:o88;l1g:o88;l1u:lls,o88,qgs;l1w:rgw,11eo,1e6o;l2d:lls,v7w;l2m:lls,11eo,1e6o;l2p:14pk;l3i:1afo;l3x:1e6o;l3y:lls,11eo,1elo;l4h:6zo,k1o,1kww;l55:lls;l57:lls;l59:lls,v7w;l5a:io6,lls,14pk;l5b:lls;l5c:lls;l5d:lls,o88;l5e:lls,1elo;l5f:lls;l5g:lls;l6n:lls,1elo',
+  '37083': 'lgv:ghc;lhb:mbc;lhf:ol0;lhg:oro;lhm:tug;li6:17wk,1cz2;lia:1a4k;liq:17wk,1d1k,1jdw',
+  '37085':
+    'l38:1dds;l7x:12w;l81:1dds;l82:6rc;l8h:ab4;l8m:12w;l96:118,6rc,tho,vj0;lur:118,6uo,tho;luu:1dds;lv2:e4w,grw;lv7:e4w,grw;lwm:118',
+  '37087': 'm5o:7wg,1jo6;m5t:a8w,s5c,1jo6;m6h:s5c;m6n:vbs;m7l:s5c,vbs,1j64;m7m:s5c,vbs,1j64',
+  '37089':
+    'm5c:ic0;m5y:ezg;m61:gvs;m63:cik,ezg,i7k;m64:ic0,p50;m67:jzg;m6b:gvs,i7k,npc,p9g,so8,1hqg;m6e:gvs,p9g,xdo;m6u:yho;m6v:gvs,p9g,xdo;m79:19go;m7q:ezg;m7r:2hg,ic0,npc,p9g,so8,yho;m7s:2hg,2t4,cik,ezg,fnc,i7k,jew,npc,yho',
+  '37091': 'lgq:auk;lhr:z7s;lja:dw;ljm:adw;lk6:mxk;lle:1lxk',
+  '37093': 'lua:184w;luj:1q8;lvp:e4c;lw8:5pk,i5c,1644,184w,1bs0;lwi:e4c',
+  '37095': 'lgw:ghw;lgy:h6w;lil:1f6s;lko:11lw',
+  '37097': 'loz:cnk,y4c;lp1:s67,y4c;lqe:1gus;m35:uf0,1dyc;m3e:mvc;m4l:1dyc,1gus;m4m:1ecs',
+  '37099':
+    'm5p:8c0;m5r:9d8;m5v:c94,ine;m5x:d98;m68:kgo;m6d:o74;m7f:c94,d98,1fb8,1j8w;m7o:1j8w;m7p:9d8,1kxg',
+  '37101':
+    'l80:3w0;l8g:9x8,1ljo;l8k:ix4;l8n:1cw,9x8,1ljo;l92:rf8;l9f:wvw;l9s:1450;l9t:1450,15j0;la0:1450,1ajk;la1:1c8o,1ljo;laf:1cw;lah:1ljo',
+  '37103': 'm17:whg;m1p:151s;m21:1gps',
+  '37105': 'l36:19qo;l38:19qo;l81:68g',
+  '37107': 'lzp:l2c,rps;lzs:q9i,rps;m0d:cwg;m0i:l2c,lrc;m13:s34;m1o:14fk',
+  '37109': 'lmp:c2g;lmt:d48,uhs,1k4z;lo0:q3g;loc:c2g,tkg;lqc:uhs',
+  '37111': 'm6o:khs,vyk,1k0o;m6x:zkk;m6y:11qw',
+  '37113': 'm66:j0g;m6d:o74',
+  '37115': 'm6f:pc8;m6p:w30;m6q:w44',
+  '37117': 'lgx:h08;lhc:mgw;lhd:n6g;lhi:qhc;lht:1130;lhx:12zw;li7:12zw,1824;lis:384,h08,1l9o',
+  '37119':
+    'lmj:pk0;lmn:bcc,pk0;lms:cnk;lny:99c,bcc,pk0;loo:99c,wdk,1dpg;lop:99c,wdk,xjs,1jb4;lpi:99c,14ak;lre:99c;lrf:99c;lrg:99c;lrh:99c;lri:99c;lrj:99c;lrk:99c;lrl:99c;lrm:99c,14ak;lrn:99c;lro:99c;lrp:99c;lrq:99c;lrr:99c;lrs:99c;lrt:99c;lrz:99c;ls2:99c,14ak;ls3:99c,xjs;lt2:99c;lt9:99c;lta:99c,wdk;ltd:99c;lte:99c;lth:99c;lti:99c;ltk:99c',
+  '37121': 'm5d:2e4;m7d:1dl0',
+  '37123': 'kzt:4mo;l0d:7t4;l2i:yn8;l3w:1dtw;l4b:1gvc',
+  '37125':
+    'l1t:iyi,qcw;l31:17zc;l4g:iyi,142s,1aoz,1fok;luj:4g,iyi,142s;luu:7k8,88o;luv:88o,1cpc,1kfo;lw5:1400;lw6:142s,1cpc,1fok;lwj:4g,142s,1cpc;lwq:1hw0',
+  '37127':
+    'l9h:wy4;lgb:18d8,1b44;lgc:dio,16xk,18d8;lgf:2bw;lgh:dio,16xk,18d8;lgo:8do;lhs:xuc,zhs,16xk;lie:1b44;lii:1di8;lir:1kg8',
+  '37129':
+    'lwx:oaq,1lfs,1mh0;lwz:1lfs,1mi4;lx1:50u,roe,za0,10n1,11na,1lfs,1mh0;lx5:zdc,1aao,1lfs;lx7:33j,roe,za0,11na,159f,1lfs;lx8:zdc,1aao,1bsu,1lfs;lxo:83o,ry4;lxp:50u,8e8,1bzi,1mh0;ly9:ry4;lz4:1mi4',
+  '37131': 'lgs:b40,xfc;lh3:jpg;lh4:jq0;lhh:q8g,sjs;lhy:1aq8;li5:17js;lic:1aa4;lid:1aq8;lix:1m4s',
+  '37133':
+    'ly5:otw,1eyg;lyk:10x1,1cd4;m0r:1f7c;m0s:mas,qe0;m0u:qe0;m0v:qe0;m0w:qe0,14bo;m0y:mas,qe0,14bo,15sg;m0z:qe0;m1q:17hk;m20:1f7c',
+  '37135':
+    'l0r:fr8,wlc;l1q:oec;l2e:wlc;l86:870;l8a:93s;l8c:870,93s;l8d:93s;lan:93s;ldl:ens;ldn:93s',
+  '37137':
+    'lzx:rs;lzy:19k,xio;m03:rs,320,ws0,1e8w;m0h:rs,19k,l8g;m0p:olk;m18:1e8w;m1n:123o;m23:1hso',
+  '37141': 'lxh:1wc;lxl:6ww,18ec,198c;ly3:mik,1eyg;ly5:1eyg,1gi0;lyh:mik,u50,18ec;lz2:1j14',
+  '37143': 'lk8:nuc,1lnk;lld:1lnk',
+  '37145': 'l9w:18s8;l9x:18vk;l9y:18vk;la7:18s8',
+  '37147':
+    'lgk:47o;lgz:hgw;lh0:3m0,hlw;lh1:hgw,iuw;lh6:3m0,3tn,lo0;lh9:lsg;lhu:lo0,1bvc;lif:1bvc;lik:1e64;m01:26w,lrc;m0i:lrc;m26:lo0,1lx0',
+  '37149': 'm5u:asc;m79:19go;m7i:1gx0',
+  '37151':
+    'kzn:1ls;kzp:1ls;l0w:j38;l18:o88;l1a:o88;l1b:1bs,o88,1gs0;l2a:tec;l2s:j38,16gw;l2t:1ls,16i0;l3h:1acw;l3v:1doc;l40:1g0s,1gs0;l4a:1bs,1gs0',
+  '37153': 'luy:b9k;lv6:g2w;lvd:dd9,mi0;lvf:omo;lvz:10gs;lwb:b9k,fa0,180f,186k',
+  '37155':
+    'lv8:h94,uz0,vxg;lvp:um8;lvq:2tt,ums;lvr:ums;lvs:ums;lvu:vxg;lvw:wf8,15mm,164o,1igk;lw1:125w;lw3:12uc;lw4:13ew,15mm;lw7:15l8;lw9:16y4,1igk;lwa:17ac;lwf:gao,16p8,18v0;lwg:17ac,19b4;lwi:175w,1b0s',
+  '37157': 'kup:vao,wgc;kur:wgc;kvc:1e8c;l20:fhs;l2n:190k;l2w:174s,1jh8;l32:190k',
+  '37159':
+    'kud:a14;lmf:9mo,gl8,sfw;lmv:fbo;lmx:hfs;lnr:kog;lns:l68;lo1:gl8,r5s,sfw;lo3:r5s,sfw;lo8:sfw;lpm:188s;lps:fbo,19f0,1d74;lpu:fbo,hfs,l68,19f0;lpv:19f0;lq7:1d74',
+  '37161':
+    'lma:5kk;lmb:82k;lmg:a3w;lmw:82k,g18;lmz:5kk,ikw,1dag;lnw:nrk;loy:82k,a3w,nrk;lpn:192s,193w,1dag;lq8:1dag;m5j:9m4;m5s:9m4,s5w;m6i:9m4,s5w',
+  '37163':
+    'lum:230;luw:5dw,a7s,pyg,r9o,1htn;lv2:14nh,1dbk;lvy:10a4,1dbk,1htn;lwe:18lk;lwh:19eg;lwp:1h1g;ly1:jn8,pyg;ly4:mwg;ly7:q6s;lyd:d0c;lyi:d0c',
+  '37165': 'lvb:k0k;lvj:sn4,11rg;lvk:f50,sn4,spw,1a45;lvw:wf8;lws:cwq,1ids',
+  '37167':
+    'llt:iw,xc0;lm1:2a8;lnr:xmk;loh:tzg,16sk;lot:xmk;lpb:2a8,xc0,104k,17h0;lpc:17c,110s;lpd:112g,16sk;lpl:xmk,17h0;lqb:tzg,112g,1dqk',
+  '37169': 'kug:cj4;kuj:jyw;kul:rlc;kv7:14ic;kv9:rlc;kvg:1im4',
+  '37171': 'kuh:ddo;kuo:uic;kuu:i8o,ykg,1g8k,1kok;kv5:13zg;m31:fws',
+  '37173': 'm5l:6jk;m5r:9d8',
+  '37175': 'm5k:5yg,18ro;m74:5yg;m78:18ro',
+  '37177': 'ljp:ar8',
+  '37179':
+    'lnz:hd0,nmk,pw8,s68,xw0,1dpg,1hfw,1jic;lon:w4o;loo:pw8,1dpg,1jb4,1jic;lop:pw8,1dpg;lor:hd0;los:xgg;lou:hd0,pw8,xw0,1hfw,1jic;low:xgg,xw0;lql:q89,w6w,xgg,1j50,1jb4,1jic;lqm:1loo;ls3:xjs',
+  '37181': 'l8w:nno,1cso;l8x:nno,1cso;l94:rsk;l9g:wwg',
+  '37183':
+    'l7x:12w;l7y:168;l87:8ac;l89:8ac,yco;l8e:8ac,16fs;l8f:168,8ac,yco;l8j:168,8ac;l8m:12w,jis;l8p:jns,16fs;l8z:168,8ac,jis,ow4;l90:jis,ow4;l95:ru8,16fs;l9k:8ac,yco;l9m:168;l9v:18h4;lab:16fs,18h4,1ifg;laf:1jg4;lag:jis;lal:1mt8;lap:16fs;lar:jis,jns,16fs;las:ru8,16fs;lat:16fs;lau:8ac,16fs;lav:8ac,16fs;law:16fs;lax:16fs;lay:jns,16fs;lb0:16fs;lb1:16fs;lb2:16fs;lb3:16fs;lb4:16fs;lb5:ens,16fs;ldb:16fs;ldj:ens',
+  '37185': 'l9b:va4;l9n:10g8;lad:1iv0',
+  '37187': 'ljs:bwc;lkq:14xc;lky:18jw',
+  '37189': 'm2k:3ha,it8,1aop,1hpc;m2l:50k;m2n:5go,it8;m4n:bls,1hpc;m50:bls;m56:bls',
+  '37191':
+    'l8q:kqo,w1w;l8r:kqo;l8t:kqo;l8u:gay,kqo,zzu,1in8;lh2:gy0,j7o;lhz:13yc;lv1:69a,dy8,kqo,w1w;lvx:yss;m13:zzu;m1u:1apo',
+  '37193':
+    'm31:fws,14u0;m3f:nes;m3v:xaw;m3y:y60;m43:bww,h9o,nes,z5k,10y0;m4e:14u0,18is;m55:bww,xaw,y60,10y0,1l44',
+  '37195':
+    'l92:rf8;lgl:4ow;lgu:g6s,1lik;lhn:uk0;li9:19sc;lie:1b44;lig:1bvw,1lik;lij:19sc,1dtc;lit:4ow,1lik;liw:1lik',
+  '37197': 'kub:5ic;kui:ewo,1cac;kvj:1mm0;m3m:qvs',
+  '37199': 'm5m:71w',
+  '38001': '198v:7y4,s70,t38;1995:1euk',
+  '38003':
+    '18rz:kcs;18sh:w0s;18su:184c;18sv:1a18;18sx:1c98;18t4:1qn0;1931:e5g,1k6s;193x:10dg;194f:z2s,1g6c;194g:1ib0;194s:1uu4',
+  '38005':
+    '190c:j4c;190f:ldg;190n:xdo;190q:z64;190s:12ac;190v:7as,152c;1911:19jg;191p:1sho;191u:1vsk',
+  '38007': '1991:141o',
+  '38009':
+    '18zy:6j0;191s:1al8,1ung;19av:21w;19bw:mik,xkc;19by:yn8;19c8:13oc;19ca:1784;19cv:yho,1l44;19d5:1tlo',
+  '38011': '198f:6po;1997:1f5o;1999:msk,1j64',
+  '38013': '19b5:6k4;19bb:bxg,yw4;19bl:klo;19c0:zws;19ck:1d6k;19cl:1dho',
+  '38015':
+    '194d:1ews;194u:1uyk;1951:5k0;1953:5k0;1954:5k0,zzk;1955:5k0;195w:ftg;196m:26c,149g;1977:1ut0',
+  '38017':
+    '18r8:1hw;18r9:2bw;18ra:2jo;18rb:33o;18rf:81g;18rg:9ss;18rp:e10;18rv:ipw;18rx:izw;18rz:13g;18s4:mjo;18s6:ox8;18sa:7l2,rqc;18sf:jtw,u0k,1ao0;18sg:ug4;18sj:x0c;18sk:zh8;18sr:1310;18sw:1aok;18t3:1p7w;18ta:1tf0;18tb:ij8,1tq4;18ty:jtw,18ug,1eyg;18tz:jtw;18u0:76w,jtw,m5s,1dmo;18u1:jtw',
+  '38019':
+    '18xr:r1w;18y1:yjw;18yc:14ws;18yl:1adg;18yx:1rzw;18zr:1cc,10rw;1903:910;190i:1cc;190w:1cc,8xo,16gc;190z:170c;191g:1im4',
+  '38021': '1938:hx0,15j0;193b:ktg;193d:m7g;194a:11e4,19bo',
+  '38023': '19be:d2k;19cd:185g;19e9:1fo;19ek:lgs',
+  '38025': '198h:fak;198i:g5o;198s:qhw;198w:wy4;198y:12r0',
+  '38027': '1910:17os;191i:1k04',
+  '38029': '195o:6v8;1966:qdg;1968:sbg;196g:1090;1971:1n10',
+  '38031': '192t:9is;193f:nno;193h:oho;1940:120c',
+  '38033': '198d:46k;198o:o8s;199a:1jdw',
+  '38035':
+    '18wp:oqk;18wq:oqk;18wr:oqk;18ws:oss;18wt:oss;18xg:ikc;18xn:nac;18xw:uuk;18y3:yqk;18y8:12wk;18yi:17t8;18yj:18zg;18yr:1f4k;18yu:1op0',
+  '38037': '195t:9m4,zdw;195x:hrg,sj8;196q:17j8;196s:1e8c',
+  '38039': '192o:5f0;192x:c9o;193k:r0s;193o:vfo;194k:1nm4',
+  '38041': '1992:1658;1993:17ck;1996:1exw',
+  '38043': '1930:e38;194b:1bvw;194e:1fu4;194i:1mh0;194n:1o64;194o:1pu4',
+  '38045': '192n:4v0;1933:f3w;1935:h30;193q:vrw;193s:xmk;193u:yd8;1942:136k;194q:1r70',
+  '38047': '193c:lwc;193e:m9o;193w:zak;196p:16rg',
+  '38049':
+    '19au:1po;19aw:3fw;19ax:3no;19b7:wx0;19bf:ed8;19bk:fnw;19bp:p78;19bs:vxg;19d0:1pa4;19d1:1qe4;19d2:1qz8;19d4:4ro,1rkc',
+  '38051': '192l:2qc,1r1g;193w:zak;194v:1v58;1979:1w1g',
+  '38053': '19c5:12kc;19cb:lke;19e7:ws;19eb:2hg;19eu:1spg;19p1:gng',
+  '38055':
+    '195v:bok;1964:mqc,1u3g;196n:14dw;196t:1fok;1973:1pok;1974:1q8k;1975:1sl0;1977:1ut0;19b0:4m4;19b7:8mk;19c7:13n8;19cn:1u3g;19cq:1hck',
+  '38057': '195n:550;1965:o24;1969:sdo,1c1g;196z:1m70;1978:1w0c',
+  '38059': '195k:1b8;195z:kkk;196i:re4,12i4;196r:17r0;198n:nt8;198u:sfw',
+  '38061': '19cb:17s4;19ch:1arw;19ci:1b0s;19cj:1clg;19co:1gvw;19cw:1m5w;19d6:1u04',
+  '38063': '18x0:1u4;18xc:dlg;18y6:1298;18yb:14p0;18yo:1bqc;190o:y6k;1915:1bf8;191o:1p3g',
+  '38065': '195u:a64',
+  '38067':
+    '18x4:424;18x8:9zg;18xa:d5w;18xd:fp0;18xq:qpo;18xt:9b0;18ye:168k;18yh:16x0;18yn:1bik;18ys:1i7o;18yy:1s10',
+  '38069': '18zt:3j8;190l:1jbo;191c:3j8,1a5o,1h4s;191s:410;191t:1v9o',
+  '38071': '18zh:ezg;1901:7hg;1905:aws;1907:csk;190a:h8k;190i:qwc;190p:yyc;191l:1mbg',
+  '38073': '18rv:ipw;18s1:it8,la4;18sm:i0c,10cc;18sp:1284;18t0:1jp0',
+  '38075': '19bo:nlg;19by:p50;19c9:111w,15hw;19cu:1jz0;19cz:1p2c',
+  '38077':
+    '18r5:2s;18rc:3t8;18rj:avo;18rm:bpo;18ry:jis;18s9:qxg;18sl:zuk;18sq:12vg;18st:15u4;18t7:gdg,pdw,1rs4;18t8:1rs4;18t9:1rvg;18td:1vp8',
+  '38079': '18zw:4fg,pi2,1jqy;1909:g7w,gls;190x:16lw;191a:1gas;191b:1gbw;191d:1hzw',
+  '38081': '18rh:a1o;18rl:bng;18s0:l18;18s8:q90;18sb:rvw;18ss:eis,14uk;18sz:1hi4',
+  '38083': '1932:epg;193g:ob0;193z:11to;19c6:13ec',
+  '38085': '195s:99w;1962:99w,lhw;196w:1d5g,1jak;196y:99w,1kyk',
+  '38087': '198c:1l8;198z:138s',
+  '38089': '197t:f50;198e:4ho;198m:ni4;1998:1fb8;199b:1l8p;199c:1obo',
+  '38091': '18se:tzg;18so:11hg;18xi:kdw;18yt:1jic',
+  '38093':
+    '1929:vb8,1lo4;192d:vb8;192s:7rg;192w:bb8;192y:cn0;193r:wjo;1943:140k;1948:15ng;194c:1cbg;194h:1llw;194j:1n4c;194w:1vks;194x:1vx0',
+  '38095': '18zx:5jg;1904:95g;190b:he4;190j:r44;1917:1bo4;1919:1g30',
+  '38097':
+    '18rd:5vo;18rk:bdg;18s3:md0;18sd:tec;18x6:8r0;18x7:8vg;18xs:rus;18y9:13qk;18yq:1db0;18yr:1f4k',
+  '38099':
+    '18wy:9g;18xf:h6c;18xh:jfg;18xj:kvo;18xl:c7g,kws;18xp:2vw,ojw,16to;18xv:tx8;18y2:ym4;18yd:27g,15b8;18ym:1azo;18yp:1cfw',
+  '38101':
+    '19al:10ok,156s;19an:156s,1hh0;19ao:157w;19ap:157w;19ar:156s;19b2:4zg,ll8;19b6:8fw;19b9:9gk;19bh:ew4;19bi:fcs;19bj:fg4;19bu:wf8;19c4:12fw;19cr:1hlg;19ct:1iro;19cx:1njw',
+  '38103': '190l:ql8,rp8,skc;192q:6mc;192u:9w4;193a:k78;193n:ujg;194m:1nx8',
+  '38105':
+    '19c3:11z8;19d7:1udg;19dd:5r4,1pb8,1uj0;19e6:q4;19ej:ixo,10vo,1lp8;19el:puk;19ep:1elo;19es:1ows;19et:1pb8',
+  '39001': 'ysx:4do;yu0:4do,109w;z76:aoa;z8c:1be4;z8v:1ixy;z90:1gmc;z99:4do,1t1i;z9d:aoa,1u9g',
+  '39003':
+    'zc9:xlu;zcc:lk8,xlu,1sre;zcd:lk8,xlu;zce:lk8,1sre;zcf:j54,nry,xlu;zcg:3o0;zch:nry;zcp:5qa;zcs:8ec;zd2:3o0;zd5:go2;zdm:qbq,1sre;zdq:vq6;zen:1l4i',
+  '39005':
+    'y67:bkw;ykl:1zc,2qy,qq4,12lw,15b4,1igg;yli:qq4;ylk:u50;ylm:yru;ym8:1bzi;yma:1ddo;ymi:1igg;ymo:1m52',
+  '39007':
+    'xyb:1ky;xyc:21a,ixq,v5y,17r0,1iin;xyi:2fa;xz2:e5q,17r0;xzd:mui,mvo;xzj:tpg;xzk:e5q,v5y;y04:17r0;y0c:19ew;y0k:1g5s,1gcm;y0l:1g5s',
+  '39009':
+    'z9h:240,16hi,1n2w;z9q:sy;z9r:1dk;z9w:7l6,15ku;z9z:amq;za3:ecc,rn6;zac:no2,tk0,1nq6;zaj:rn6;zak:tk0;zb5:amq,12xk;zb8:7l6,15ku;zba:16hi;zbm:1lku;zbo:1n2w;zbq:1nq6',
+  '39011':
+    'zce:eyw;zcr:7p2;ze1:13ae,15te;ze5:15te;ze6:165g;ze7:16ba;zek:1hp8;zel:1hrk;zeo:1ou8;zev:165g,1hp8,1qbi;zew:1rkm',
+  '39013':
+    'xq9:312;xqc:1u8a;xqe:43k,nf4,y62;xqf:4qi,14e2;xrj:14e2;xvm:3wy,15i4;xvp:57m;xvs:57m,6ls,76s,was,1ukq;xw8:nf4;xwd:nf4;xwe:was;xwf:1148;xwk:15i4;xwm:1dsu;xwr:1ja0;xwu:2x6,nf4,y62,1hna;xwv:vs4;xxf:1v9m;xxg:2x6;xxl:l9c,rpw,vs4;xxt:rpw',
+  '39015':
+    'yst:3y;ysy:14tm;yta:koc,vyj,1hr6;ytd:mz6;ytm:pg8;ytn:r4w;yty:1hr6;yua:14tm;yun:1fwo;yuo:1hhg;yur:w55,1ifa;yuw:14tm',
+  '39017':
+    'yq3:cvw;yqb:k1e,ph0,16io,1j4k,1tuo,1uom;yqd:ph0,12zw,16io,1gxm;yqe:k1e,ph0,1gxm;yqf:ph0;yr6:tgw,12gg;yr8:lne,12gg,13la;yre:13la;yrk:fn0,19pe;yrq:1j4k;yrs:1kbq;yrv:tgw,1nnu,1uom;yrx:3qg,lne,18v9,1t80;ywp:1jh0',
+  '39019': 'yfb:9h4;yfg:gmw;yfz:wt2;yg3:1058;yg4:vz7,109i;ygh:1382,1bew;ygz:1jqq;yhj:wt2',
+  '39021':
+    'x7o:11ky,159k;x84:17sy;x8e:1gwu;x8g:b14,1hsc;x8m:159k,1p0g;x8s:1uq6;xfa:1gwu;yyt:1gwu;z0t:b14',
+  '39023':
+    'x6q:9ow;yys:ce0;yyv:h74;yyz:jn0,oun;yz0:roc;yzh:f4c,11og,1a8g;yzk:f4c,h74,15xa,1a8g;yzp:17nw;z08:1kf8;z09:1kxw;z0c:1nng;z0r:ce0;z3y:wki,17nw,17xm,1l6u;z3z:17xm,1l6u;z40:wki,1l6u;z41:1l6u;z42:1l6u',
+  '39025':
+    'ysu:1ce;ysv:37a,19p0,1tt4;ysy:4ok;yt4:az6;yta:10mc;ytc:az6,kqo,15ms;yte:nx0;ytw:yt0,1274;yu3:1274;yu6:fpq,12ps,14x4,153q;yu9:14g0,15ms;yuc:15ms;yud:16qg;yug:19p0;yuw:10mc,1tt4;yws:14lg,1m7e;ywt:14lg,1m7e,1ujy;yx3:1ujy',
+  '39027': 'ysz:5bw;yt5:bvy;yu2:114m;yu4:12i0;yuf:170k;yuk:1dns;yup:1hjs;yux:1u74',
+  '39029':
+    'xw0:8fi,ib6,njs,vpe;xwp:1i38,1mba;xx6:1mba;xxc:1ruc;y9k:d58;y9p:ih0;y9z:p7s,pp6;ya3:1mba;ya7:wu8,1r2c;ya8:p7s,xz2;yah:w3h,15ii;yal:171q;yav:1gj8;yb0:fge,1hvu,1i1o;ybu:1r2c;yff:fge;yfl:ijc;yfu:rww;ygh:1382',
+  '39031': 'xss:2w0;xsz:e3e;xt0:8qe,ek4,1cn8;xtc:maa;xto:1cn8;xtw:15iw,1qiw;xtx:1sig',
+  '39033':
+    'yky:ake;yl0:7qm,18no,1m68;yl5:ake;yl7:ewy,17z6;yld:ewy,mi2;ylt:18no;yly:171c;ym0:17z6;ymp:1m68;ymv:1nd0',
+  '39035':
+    'xyp:4e2,12b0;xyu:4a6,ab2,shi,145w,197w,1k9s;xzc:mre,shi,11ec;y06:17w2;y11:ccg;y12:ccg;y13:ccg;y14:ccg;y15:ccg,fa6,mpg,15uy;y16:ccg,ccu,i1g;y17:ccg,w5c;y18:6fk,ccg,i1g;y19:75m,ccg;y1a:6fk,ccg;y1b:ccg,xvy;y1c:ccg,ccu,i1g;y1d:ccg;y1e:ccg;y1f:ccg;y1g:kem,w5c,1gig;y1h:ccg,ju0;y1i:ccu,i1g,1jb6,1kj4,1owk;y1j:ccg,ju0;y1k:ccg,1jb6;y1l:ccg,ccu,1kj4,1owk;y1m:3h0,ccg,r7b,z5g,197w,1bli,1jb6,1kj4,1owk,1qhq,1unu;y1n:ju0;y1o:z5g,11ec,11eq,1bli,1kj4;y1p:ccg,fa6,mpg,1p5w;y1q:kem;y1r:ccg;y1s:3so,ccg,mpg,r7b,10i2,17x8,1qhq;y1t:1b2g;y1u:ccg,12b0,1b2g,1b38;y1v:75m,sqg,1b2g,1j3s;y1w:ju0;y1x:6zs,17zk,1b2g;y1y:ccg,1b2g,1j3s;y1z:ccg,xvy;y20:1ly2;y21:mpg,10i2;y22:192u;y23:4a6,nmw,1k9s;y24:3eo;y25:6gc,6zs,sqg;y26:760,ccg;y27:ju0,r78,11ec,11eq,1fm6,1kj4;y28:74u,ccg;y29:1siu;y2a:3ri,3so,18k6,1qaq,1qhq;y2b:6zs;y2d:1ly2',
+  '39037':
+    'yyf:1mw;yyg:1sq,9nc,nuo,t0k,1ciy;yyk:68k;yym:7y0;yz4:n4m;yz7:oyc,1rjg;yz8:rp4;yzm:16f6;yzo:172i;yzq:1814;yzr:19gg;yzs:19zi;yzy:1ciy;z02:1814,1gzk;z0k:1pns;z0s:19gg,1v98;z0u:1oo0',
+  '39039': 'xko:7g4,gfw;xl2:r2y;xlp:1742;xlw:1jr4',
+  '39041':
+    'x6j:1zq;x6v:gje,uyk;x6x:hie;x71:mho,1mc2;x7c:uyk;x7f:dw0,gje;x85:19h8;x89:1dra,1jjc;x8a:1edu;x8i:mho,1mc2;x8q:dw0,1sb2;xcz:dw0;xd4:dw0',
+  '39043':
+    'xim:ulq;xjc:1thu;y0p:4sg,1pic;ykr:418;yku:4jw;yl4:9mk;ylj:sk8,13by;ylq:12om;yme:3ea,5lm,f4v,1ib0;ymx:50m',
+  '39045':
+    'x7q:7mq,12w0;x8c:dw0,1f86;x8k:k5a;x9a:19a;x9d:2we,1n8c;x9f:6h4,r3q;x9i:8qs,dw0,y0m,1c82;x9k:9gc;xa2:peo,w6w;xa8:y0m;xaj:dw0,1c82;xak:1d5w;xam:1hec,1sye;xaq:1lt0;xar:r3q,1m2c;xat:1n8c',
+  '39047': 'x9e:5jo;xa0:u14,18ou;xae:12to;xah:1686;xaw:nsc,12to,18ou,1a30,1r1y;ytf:nsc',
+  '39049':
+    'x6i:dw0;x6k:dw0,mgi,1f86;x6w:dw0,hie,rdg;x6x:dw0,hie;x76:dw0,rdg;x7y:dw0,mgi,15n6;x89:dw0,hie;x8c:dw0,1f86;x8p:dw0,s9c,1sb2;x8t:dw0,1g1c,1uto;x9h:6l0,dw0;x9i:6l0,8qs,dw0,p5q,y0m,1c82;x9r:dw0,vwz;x9v:dw0,fl2,p5c,1p18;x9x:8qs,dw0,p5q,18na;x9y:q18;xa9:dw0,y6u,18na;xaj:dw0,1c82;xc1:dw0;xc2:dw0;xc3:dw0;xc4:dw0,1p6a;xc5:dw0;xc6:dw0;xc7:dw0,18na;xc9:4ue,dw0;xca:dw0;xcb:dw0;xcc:dw0,o5k,10mq,1oyi;xcd:dw0,1f86,1tdy;xce:dw0;xcf:dw0,o5k;xch:dw0;xcj:dw0;xck:dw0,1oyi;xcl:dw0,rdg,1oyi;xcm:dw0;xcn:dw0;xco:dw0;xcr:dw0,1tdy;xcs:dw0,xsg;xct:dw0,1uto;xcu:dw0,mgi,15n6;xcv:dw0,138u;xcw:55a,6l0,dw0,1f86;xcz:dw0',
+  '39051': 'xke:1t4,1c3s;xkr:gog;xkx:knk;xl9:z7e;xlg:11zq;xlt:1c3s;xly:f1,1mk8;xm7:1c3s,1mx2,1r7s',
+  '39053': 'z72:4vk,1fwa;z78:ar0;z7b:f36;z7j:mj8,uj0;z8q:1fwa;z91:a5t,1fwa;z92:4vk,1pv6',
+  '39055':
+    'xyt:81w,1a8u;xyu:shi,1kus;xyv:2rl;xyw:1r6,36w,agi;xyy:avo;xzy:12ck,1a8u;y0g:1a8u;y3u:2rl;ybv:1a8u',
+  '39057':
+    'yyd:3n4;yyh:3xq;yyj:64a;yyq:9v4;yys:ce0;yz0:3n4,jzu;yzb:tly,1jjj;z0a:1l9k;z0o:1tno;z0p:3n4,1tno,1uyc;z0r:ce0,1v30;z1y:3n4;z1z:3n4;z20:3n4;z21:1uv8;z22:3n4;z23:jzu;z28:3n4,3xq,a6e,uw8;z2r:3xq',
+  '39059':
+    'xqi:7tc;xqj:89o;xql:8hg;xqs:f72;xqw:kbw;xr9:v2g;xrf:yoq;xrs:18xe;xrw:1cy4;xrx:kbw,1e8s;xs2:1i2g;xs4:7tc,yoq,1j28',
+  '39061':
+    'yq1:c4;yq2:5ox,cd8,gry,o4e,ryg,124s,125y,1msl;yqu:q3y,15qa,1670;yqx:ryg;yr5:125y;yrg:j6a,zk8,124s,17cm,1jiu;yt3:8lq;ytw:yt0,yte,13wk,1f2c;yu6:12ps,1n3a;yuu:12ps,1mz0;yvm:bko;yvn:bko;yvo:bko;yvp:bko;yvq:bko;yvr:bko;yvs:bko;yvt:bko,18a2;yvv:6my,awg,bko,13ik;yvw:bko,18a2;yvx:1ag,bko,1fso,1jyi;yvy:bko;yvz:1vg,bko,jwq,kww,xqi,y8e,1epw,1un2,1ux6;yw0:bko,jfm,kww;yw1:bko,1hlq;yw2:ota;yw3:bko;yw4:bko;yw7:bko;yw8:bko,kww,17gi;yw9:bko;ywa:bko;ywb:bko,k0m,zqg,1028,10q8,1co0,1jyi;ywd:bko,1hlq;ywe:bko,lfk,mcm,1i1u,1jr6,1o28;ywf:bko,kww,14pc,14q4,15vc,17fc,17gi,17mx,1d18,1d2s,1d36,1k20,1ux6;ywg:bko;ywh:6my,bko,eo0,zk8;ywk:1ag,5ms,e2s,geq,gzc,usq,zqg,1epw,1h0q,1jyi;ywl:1ag,bko,nr6,1epw;ywm:6my,bko,eo0,glq,goa;ywn:bko,p3s,13ik,17gi,1k20,1tfw;ywo:ldm,15vc,1d36,1l6g,1un2;ywp:5ms,jwq,1jh0;ywq:5ms,6gq,e2s,usq,13wk,1f2c,1h0q,1n3a;ywr:e2s,usq,zqg,12ps,1co0,1jyi,1n3a;yws:aoo,hhu,16ym,1jr6,1o28;ywu:ldm,nfw,1jh0,1l6g,1un2;ywv:gry,hhg,p3s,13ik,1msl,1tfw;yww:6my,bko,gry,zk8,124s,13ik;ywx:6gq,r96,yt0,13wk,1k18,1n3a;ywz:hps,p3s,17fc,17mx,1d2s;yx0:hhg,hps;yx3:aoo,cqx,lfk',
+  '39063':
+    'ykk:1sc;yla:lm6;zcm:1uo;zco:4da;zcp:5qa;zdc:4da,kvc;zdd:u1w;zdu:zcg;ze3:14l2;ze4:14n0;zeh:1en6;zep:1p9e;zeq:1pda',
+  '39065': 'xfi:ury;xfw:1508;xg1:1fse;zci:5i;zck:xm,zj2;zd7:h6c;zd8:hpe;zdf:lbo,1b7i;zdv:zj2',
+  '39067':
+    'xvh:cw,qay;xvn:cw,8c0,qay,15pw;xxh:m7y;xxi:qay;xxk:rz8;xxp:15pw;xxu:u84;xxw:1in2;yhh:gfi;yhj:63w;yhn:1nbu',
+  '39069':
+    'xke:1fs0;xks:gtw;xl0:pjc;xl3:rny;xl8:xhy;xla:zc2;xlb:107y;xll:l8y,15bi,1fs0;xlo:15r2;xlv:1fs0',
+  '39071':
+    'ytf:orc;yto:r62;ytp:r7c,rfs,1gh0,1k02;ytr:r62,wrw;yty:z52;yua:7u4;yub:151e;yur:7u4;yus:1k02',
+  '39073': 'x9f:r3q;x9j:9aw;x9z:qoy;xa7:wh0;xaa:qoy,r3q,yfs,1sn4;xag:157m;xal:1gbg;xar:r3q;zb8:7l6',
+  '39075':
+    'xss:2w0;yf6:4hk;yf7:15du;yfk:1uew;yfo:nje;yft:rru;yfx:v04;yge:4hk,vwl,12v8,14ra,1q78;ygk:14ra;ygl:15du;yh5:1q78;yhb:1q78;yhe:1uew;ylm:yru',
+  '39077':
+    'ykr:418;yl6:cy8;ylh:oz4;ylq:12om;ylr:13tu;ylu:167e;ylv:16d8;ylz:17j8;ym1:12om,187q;ym9:167e,1d88;ymx:1q2y;ymy:9x2,roa,167e,1trk',
+  '39079': 'z79:coi;z7s:t76;z88:18fw;z98:coi,1rtk',
+  '39081':
+    'xvh:cw;xvj:1hu;xvo:4eu,iki;xvq:5k2,iki;xvt:6ss;xvx:gzq,14vk;xw5:iki;xw6:jko,1lvc;xwc:svi;xwi:13a0,15oc;xwj:14vk;xwn:e7o,1eny,1n9i;xwo:1fk8,1ui0;xww:1dqw,1lkg;xwx:1lkg,1ui0;xx5:1lvc;xx7:1n9i;xx8:jko,1ni0;xxf:1v9m',
+  '39083':
+    'x6l:578;x6m:mlk;x6r:a24;x6u:fiq;x6z:m42;x72:mke,113u;x78:1qy,s68;x7h:113u;x7u:14z2,1kqi;x8o:113u,1p1m',
+  '39085':
+    'xzh:o3m;xzt:zv4,17u4,17wu;xzw:vdq,11uo,11vu;y0d:kaq,o3m,19ug;y0h:17wu,1bqy;y0s:1tm4,1tzc,1u2u;y0u:vcy,11uo,1q1e,1tyk,1tzc;y0v:i82,vxy,1naa,1u2u',
+  '39087': 'z77:aq8;z7b:12ug;z7q:cmy,pm2,swo;z8l:23m,1dz2;z8w:7zk,1kue',
+  '39089':
+    'x6h:w2,o96;x6o:7mq;x6t:qe2;x6y:jt8;x73:o8a,o96,qt8,15p4;x75:7mq,pqq,que,tj8,vb0;x7a:tj8;x7b:ucs,15n6;x7d:vb0;x7q:vb0;x7y:15n6;x7z:o8a,pos,qt8,10zy,15p4;x80:o9u,qt8,tj8,15p4;x86:3v9,jt8,u5s,1b5k,1f86;x8c:1b5k,1f86;x8f:1hqs;x8k:pqq,tj8;x8o:1p1m;xqh:7ek;xqz:7ek;xr0:o9u;xrk:7ek',
+  '39091':
+    'xf2:3y4;xf3:3yi;xfa:ghu;xfb:iae;xfg:sjg;xfn:b0o,w3s,1hh2;xfp:x5i;xfz:1eb4;xg1:1fse;xg3:1hdk;xg4:1hh2;xgd:1sly;xge:1soa;xgg:iae,1p4q,1vye',
+  '39093':
+    'xy9:1dy,ym0,1kcw;xyj:2l4;xyk:2o8;xz7:jhk,1jlo;xzb:17ye;xzg:ipy,o1a;xzl:va8;xzm:vta,1c5g;xzo:ym0;xzp:ym0;xzq:1jlo,1jmg;xzr:ym0;y0a:va8,18mi,1kcw;y0p:1pic;y0q:1gaa,1rrm',
+  '39095':
+    'xhw:f88,1f4o;xii:pr4;xkg:4f8;xky:15g6;xl4:roq;xl8:15g6;xld:11au,1new;xln:15g6;xly:1mk8;xm0:1mnq;xm6:1r5u;xmb:1teq;xn8:1new;xn9:19be,1new;xna:19j6,1new;xnb:1new;xnc:1new;xnd:1new;xne:1new;xnf:1new;xng:1new;xnh:1new;xni:1new;xnj:19j6,1new;xnk:f88,19be;xno:1new;xnr:1mnq,1new',
+  '39097': 'x88:1cmu;x9r:1sho;xac:b0w,vqy,ygy,1d72;xaf:14xi;xan:12l4;xap:1kx4;xay:1sho',
+  '39099':
+    'y9h:8je;y9i:2gg,8rk;y9k:d58;ya5:eqq,vz4;yac:8je,yuy,1lyu,1vwg;yag:136i;yai:16j2;yaj:16uc;yas:17tq,1urq;yau:1c2m;yb0:fge,1hvu;ybb:1lyu;ybu:1r2c;yc6:1vwg;yc7:1vwg;yc8:1vwg;yc9:1vwg;yca:1vwg;ycb:1vwg;ycd:2gg,1vwg;yce:1vwg;ycf:2gg,1vwg;ycg:1vwg;yci:17tq,1dci,1urq,1vwg;ycj:2gg,136i;ydn:1vwg;yex:13g,hxy,10jm,1iyc;yf5:46a,1iyc;yff:fge;ygw:10jm,1iyc',
+  '39101': 'xeu:10ui,15s8;xf6:8ga;xfe:ong;xfo:wby;xft:14c4;xfx:15s8;xfy:1dzg,1q44;xgc:1q44',
+  '39103':
+    'y44:7gw;y47:azy,nno;y49:exc;y57:1sek;y5a:yf0;y5c:11na,1jfg;y5q:1fz0;y5t:1j5q,1sek;y5u:1jfg;y5v:1l3c;y60:1p3k;y61:1jfg,1pyo',
+  '39105': 'za3:1o1g;zb4:12e4,1deg,1him;zbd:1deg;zbf:1eco,1moi;zbg:1o1g;zbj:1him;zbn:1moi;zbr:1o1g',
+  '39107':
+    'yym:7y0;zcu:9xg;zcy:ax8;zd0:cr8;zdi:lj2;zdw:10pu;zdy:11ua;ze1:10pu;ze2:13ve;zei:1gde;zej:1hno',
+  '39109':
+    'yyk:68k;yyo:9m6;yyu:ep6;yyy:1ojq;yz2:l5g;yzd:wfg;yzf:z0e,1sqm;yzk:6es;yzw:1chs;yzz:1d0u;z01:1dpq;z0b:6es,s8y,1nbg,1ojq;z0d:1nbg,1nv8;z0n:1sqm',
+  '39111':
+    'xqc:3i6,1u8a;xr7:u6y;xre:x5w,1lbw;xsa:1lbw;xsh:1no,134y,1up0;xvv:bqi,pmu;xwb:pmu;xwq:pmu,1ifo;zae:oc6',
+  '39113':
+    'yq5:9e0;yru:1l5o;yyl:77y,c2k,1nsw;yyr:c2k,jlg,1nsw;yyy:c2k,jlg,1ojq;yz1:kkg;yz3:n3g;yzi:9e0,n3g,1256,144q,1s42;yzk:s8y;yzl:16bo,1nsw;yzu:1c5q;z0b:1ojq,1pc4;z0h:g7c,1ojq,1pc4;z0i:1pne;z16:g7c;z17:g7c;z18:g7c,1g24;z19:g7c,lhi,1jrw;z1a:g7c,lhi,1jrw,1nsw;z1d:g7c,uw8,144q,18kk;z1e:g7c;z1i:g7c,s8y,1pc4;z1j:c2k,jlg,1jrw,1nsw;z1k:g7c,lhi,1nsw;z1l:g7c,hgg,144q,1nsw;z1n:g7c,uw8,18kk;z1o:g7c,uw8,1g24;z1r:g7c;z1s:g7c,s8y,1g24;z1u:g7c,1nsw;z1w:g7c;z1x:a6e,uw8;z1z:g7c,1g24;z20:g7c,uw8,1g24;z27:uw8,144q;z28:a6e,uw8;z2h:1256,1s42;z2q:a6e;z2r:a6e;z31:g7c',
+  '39115': 'xqo:ava;xqr:1gtc;xrg:zcu;xri:108q;xsb:1loc',
+  '39117': 'xf7:9bo;xf9:aw2;xfc:iza;xfd:mey;xfh:snq;xfq:10p2;xfu:8qu,aw2,r3x,14oy;xg6:1l26;yld:snq',
+  '39119':
+    'xpx:185e,1cza,1l0m,1vys;xqu:hlw;xqv:i5q;xqy:mfc;xr0:o9u;xrk:mfc;xrm:160e;xrr:189o;xrv:1c6i;xs1:i5q,mfc,1gwg;xsq:ak;xt9:hg2,1nqy;xta:m1q;xti:15d2;xtu:1nqy',
+  '39121': 'xqd:3za;xqk:3za,8fw,1iew;xrx:38g;xs3:1iew;xsc:1m6m;za7:gwm',
+  '39123':
+    'xhs:c10;xhw:f88;xi0:jeg;xie:c10,mxm;xio:w28,10ni;xix:18fi;xj0:1dhy;xj4:1e6g;xj6:1gi2;xjg:1txe',
+  '39125':
+    'zcl:1p8;zct:9ss;zdl:p64;zdn:qns;zdr:wea;zdx:11t4;ze9:11t4,18lc;zef:78q,1b9g;zeg:1bbe;zem:1iug',
+  '39127':
+    'x8k:1n5m,1n60;xqq:ehe,qx4,1f3i;xqr:f0g,1gtc;xqz:nhg;xr8:uhg;xro:16c2;xrq:16v4;xs1:f0g,1gwg;xs6:1jiy;xs7:1kb5',
+  '39129':
+    'x9b:22g,dxy,1kdo;x9l:bmm,yfw,1mr8;x9o:dxy;x9p:gt4;xa9:dxy;xah:1686;xai:dxy,flg,gt4,19dc;xas:1mr8;xb0:flg,1twm',
+  '39131': 'z70:fbc;z71:3mg,1lny;z7c:fbc;z8d:1cdw;z96:1cdw,1r7z',
+  '39133':
+    'y3t:274;y3u:2dq;y4n:mpu;y4q:rii;y4s:1lvq;y4w:6aw,6t6,urk,1m0s,1mq2;y4x:1lvq;y4z:urk;y5b:10ek,1lvq;y5g:6t6,13ea,1m0e;y5m:6aw,1em0,1lvq;y5y:1mq2;y68:1ube',
+  '39135':
+    'yq3:cvw;yrs:1s7k;yry:1s7k;yyn:8i8;yyw:ip6,oa8,vx9;yyx:j3y;yz6:oa8;yze:x4q,1pne;yzn:16l0;z0i:1pne;z0l:1ry8;z0m:1snw',
+  '39137':
+    'zcn:45w;zcz:cju,hq6;zd2:dwe,1peu;zd3:ea0,hq6;zdg:lgq,ui8,19kc;zdk:nd6;zdp:ui8;zds:45w,wve,1sl6;ze0:12uu;zeb:n8i,nd6,19ie;zec:19kc;zed:1a3e;zet:1peu',
+  '39139':
+    'ykt:42s;yl2:87c;yl7:ewy;yln:yxo;ym9:1d88;ymj:1jmu;ymm:1jsa;yna:10de;ynb:10de,195k;ync:x6a,10de;ynd:xro,10de;yne:10de,195k,1gui;ynf:10de',
+  '39141': 'x99:ci;x9n:bu0;z6p:1k6,ay0,117q;z70:2s4;z75:634;z7g:lqu;z7w:v5k;z8p:1fls;z8x:634,1kv6',
+  '39143':
+    'xhr:7xm;xhu:cl0;xi4:2v8,m8q,1lqo,1tnh;xif:n7c,r10;xij:qwc;xiq:r10,xvk;xjc:1ppq,1thu;xjh:1uqk;ykr:418;ylg:ow0',
+  '39145':
+    'z7h:m0k;z7i:mao;z7q:m0k;z80:bwq,yyg;z84:zf6;z85:bwq,1398;z89:19kq;z8c:1ejo;z8e:15sm,1dm8,1gw2,1ips,1t9o;z8f:mao,1sx8;z8n:1ejo;z8y:1kyo;z90:mao;z9a:1t9o',
+  '39147':
+    'ykn:26c;ykp:35q;ykr:l3w;ykv:4s2;yky:5me;yl8:l3w;yla:35q,lm6;ylg:ow0;yll:uje;ylo:zes;ylx:16qu;ym5:18vg;ymb:1f68;ymr:35q,lju,11sc,18vg,1n8q',
+  '39149':
+    'yye:1m4,61k,uwm;yyi:61k;yza:tho;yzc:uwm;yzw:y80;z00:1dl2;z03:1hi8;z05:1dl2,1jvs;zdh:lh4,16oi',
+  '39151':
+    'yex:13g,5vc,10z6;yf4:3fu,1u7i;yf9:6k8;yfa:8q0;yfm:ik4,17pu;yfq:ox6;yfs:qhk;yg0:xn0;yg1:99c,q20,ysm,10z6;yg3:ik4,1058;yg6:1184,1bxy,1fmy;yg7:1184;ygc:129g;ygh:1382;ygm:6k8,1184,15fe,1fmy;ygq:17sk;ygt:1g7k;ygu:1g7k;yh9:ox6,1or4;yhc:1rk8;yhd:1u7i;yhq:99c;yhr:99c;yhs:99c;yht:99c;yhu:99c,17pu,1fmy;yhv:99c,17pu;yhw:99c,rf0,121a,1bxy,1exo;yhx:99c,17fq;yhy:99c,1bxy,1exo;yi2:99c;yi6:99c;yi8:ox6,17fq,1or4;yi9:99c,129g;yii:99c,hzw,1g7k',
+  '39153':
+    'xzs:zh4;y03:zh4,17k0;y0n:1f1k,1o82,1o8u;y3u:1f1k;y3v:2yc,163m,186k;y48:chi,ol0,163m;y4d:f9e,1lts;y4f:rs,f9e;y4g:f9e,sa3,1jxq,1lts;y4m:186k;y4o:ol0;y4s:60e,sa3;y4w:1lts;y56:vzi;y5g:13ea;y5i:154w;y5k:60e,f9e,sa3,1bie;y5y:rs,154w,1mq2;y61:186k;y66:1fc2;y6l:rs;y6m:rs;y6n:rs;y6o:rs;y6p:rs;y6q:rs;y6r:rs;y6s:rs;y6u:rs,1mq2;y6v:rs;y6w:rs,ol0,vzi,1ihm;y6x:rs,f9e,k6u;y6y:rs;y73:rs,ol0,163m,1dhk;y74:rs,186k;y75:13zc,186k,1caa;y79:rs;y7h:rs,f9e,k6u,13zc;yfa:chi,163m;yg5:chi;yh9:ol0;yi8:ol0',
+  '39155':
+    'y9f:73k,118w,1v0o;y9g:199u;y9m:eik;y9w:b1w,nau,zls;ya1:s86,10lx,118w;ya4:v97;ya6:wn8,1qf0;yad:rh9,zfy;yae:73k,118w,1sgl;yag:ynk,136i,1758;yak:16xu,1kf2;yam:rh9,zls,136i,1758;ybd:1ps2;ybl:aek,ynk,1qf0;ybn:aek,149e,1qf0;ybo:5un,s7h,1758,1qf0;ybp:wn8,1qf0;ybv:1sc8;yc9:b1w',
+  '39157':
+    'xss:2w0;xtk:1600;xtp:1dne;xts:1lpw;yf8:5uy,1trg,1w14;yfh:gr6,12jy;yfi:hbs,1b40;yfk:hmo;yfm:1idc;yfp:nou,1o4k;ygd:12jy;ygg:1364;ygn:31g,12jy,16ls,1h1i,1o4k;ygv:1idc;yh4:1lu6;yh5:1m16;yh6:1o4k;yh7:gr6,1obk;yhl:1w14',
+  '39159':
+    'x6w:hie;x6x:hie;x7g:104u;x7k:115s,12qy,1eoc;x7p:12qy;x88:15ww,1cmu;x8b:1eoc;x8l:1otu;xg0:1fnc',
+  '39161':
+    'zd4:eb6;zd5:go2;zda:j4q;zdz:12dc;zea:18r6;zem:1iug;zer:1pe2;zeu:j4q,1pg0;zey:1u5k;zez:1uug',
+  '39163': 'z7m:pfg;z83:z9c;z92:1tqe;z9b:1tqe;z9e:1vx8',
+  '39165':
+    'yq5:9e0,lz0,see,12gg;yqw:qj4;yqy:v4s;yr0:wos,116k,13la,1ko6;yr3:w7v,yte,1060,116k,1ko6;yr4:v4s,w7v,116k;yr6:12gg;yr8:12gg,13la;yre:13la;yrt:1ko6;yru:l2f,1l5o;yrw:ejc,qj4,1rle;ytw:yt0,yte,1060;yu8:1060,14eu,1g58,1ko6;yui:88i,1d20;yzi:1l5o',
+  '39167':
+    'z9u:46o;z9v:4su;zam:y1s;zao:gvg,yuk;zap:yw4;zaq:zm6;zau:gvg,10r0,1f4a;zbb:119a;zbc:16pa;zbs:1pue;zbu:1r34',
+  '39169':
+    'y3v:186k;y46:7wu;y49:exc;y4m:hew;y5q:1fz0;y5w:1lja;y67:e4k,1sys;yf2:1q0,uxs,14ne;yfe:feu,uxs,14ne;yfn:m2w;yg5:112o;ygj:14ne;ygr:uxs,19e4;yh0:1jv0;yh1:1k5w;yhf:16mk,1us4',
+  '39171':
+    'xkd:184,vma;xkh:596;xki:7k0,1e2y;xkt:iw6;xku:596,j0g;xl7:vma;xlj:ro8,w0s,13y4,15lm;xlu:ro8,w0s,1che;xlx:1lz8;xma:1t1w',
+  '39173':
+    'xhm:65g,qjw,1ngu;xhn:65g;xhq:69c;xhx:fak,u5e;xil:u5e;xir:yz8;xiv:12s4;xiy:1bgg;xiz:1dgs;xj5:1fxu;xj8:1gzy;xja:1h6y;xjb:1lr2;xjd:184m,1q3q;xje:1rj2;xjf:1sq8;xkn:f8m;xky:o2u;xl1:qjw;xl5:s7s;xlh:134k;xlr:1byc,1gzy,1lr2;xm5:1ngu;xm9:1ssk;xn9:184m;xnn:184m;ykx:2ta,5g6;yla:lm6;ze8:2ta,17bu',
+  '39175': 'xf8:9cg;xff:pyw;xfm:vam;xg7:1114,1ozo;xgf:1t9a;ylo:zes;ylt:15me;ymq:1mmk',
+  '40001':
+    '1ld7:aoq;1lg9:1avi;1ltf:7n0,9ym,o1p,1d60;1ltw:i9n;1lu8:3xe,amn,b2m,i6v,j6z,roj,yjr,zvc,12g1,18nn,19lo,1d60,1ia6,1l26,1p2m,1pwm,1s51;1luc:aeb,aoq,1p18;1lud:3cu,aeb,b2m,16np,18nn,1avi,1p18,1q2q',
+  '40003': '1kvo:11i;1kvr:1jk;1kvu:7r6,87u;1kvy:99c;1kw0:aly,vv8;1kwb:n2k;1kwd:pt6;1kwl:tbk,13bz',
+  '40005': '1li5:2jo,47e,vy0,1io2,1m2a;1lid:8wu;1liz:vy0;1ljd:1io2;1ljk:1oge',
+  '40007': '1kz8:m80,uxw;1l1o:3ny;1l1u:kr8;1l26:xi9,1m0w',
+  '40009': '1kt7:9ho;1kto:i4s;1ktp:io8;1ku6:1ep0;1kua:1jh8;1kuc:1kfy',
+  '40011': '1kcw:mas;1kcz:o42;1kd4:sbg;1kvw:8y8,h7g;1kwg:qw2;1kwr:xwu;1kwz:rmg,15s6;1kx8:1ox2',
+  '40013':
+    '1ko9:10gi,1eci;1ln1:5bo,h0i,1g4e;1lnk:2s;1lnl:qe;1lnn:460;1lnq:qe,5bo,5o6,1mwu;1lnt:24e,8c0,u8w;1lnu:8g6,h0i,19ws;1lnv:9om,19ws;1lnx:9om,cdu;1lo5:pxc,u4q;1lob:u4q;1loc:u8w;1loh:19ws',
+  '40015':
+    '1kbx:1ky,1ori;1kby:1rw;1kc1:4s8;1kc7:9aq;1kc9:a14;1kcl:ens;1kcp:ha8;1kcu:kws;1kcy:nm0;1kd3:6r2,qta;1kd4:sbg;1kd9:xy8',
+  '40017':
+    '1kc6:8iy,iac,mas;1kce:iac;1kcs:iac,16fs,1mlq,1s06;1kcw:mas;1kd3:9zd;1kdk:12no,16fs,1mlq;1kdy:16fs,19ak;1kea:1mlq;1kej:16fs,1s06;1kfb:16fs;1kfc:16fs;1kgr:16fs;1kwy:iac,15pe,19ak',
+  '40019':
+    '1kmx:208,fz0,mc6,xra,1hmk;1knv:l9a;1knw:mc6;1kny:pqe;1ko3:xra;1koi:1hmk;1kon:xra,1qvw;1kp5:1brg;1kpb:1jxw',
+  '40021':
+    '1ldc:18pq;1ldo:1d5v,1k68;1lff:d2u,gsb;1lfm:kzk,14sb,1r7c;1lft:mlw,s34,y0b,14sb,18pq,1fbi;1lg3:d2u,gsb,ukp,187o,1928;1lg4:18pq;1lg9:1b5l;1lgg:6rr,hz8,mlw,nur,th5,ukp,y5v,11vw,14sb,187o,1b5l,1d5v,1fbi,1h7b,1i1h,1jms,1k68,1pm2,1r7c,1s2e;1lgn:38o,8x6,8xj,iwk,1k5j,1pm2;1ltf:38o,gsb,1k5j;1lu8:hz8,1pm2',
+  '40023': '1lnr:5za;1lnz:l54;1lo2:nx4;1lo7:s0c,1enm;1lok:1enm;1lon:1gus;1lop:1jim',
+  '40025': '1l1p:5ms;1l1t:jy2;1l22:ueg;1l23:uk0',
+  '40027':
+    '1kcb:14ic;1kcc:16fs;1kci:14ic,16fs;1kd7:wy4,1gfi;1kdo:ivg,148m,14ic,1gfi;1kdp:14ic;1kdq:14ic;1kdr:11yo,14ic,16fs;1kds:148m,14ic;1kfj:16fs;1kfn:16fs;1kfx:16fs;1kfy:16fs;1kg7:16fs;1kg8:11yo,16fs;1kgd:11yo,16fs;1kgh:16fs;1kgi:11yo,16fs;1kgl:16fs;1lr7:16fs;1lrd:14ic,16fs',
+  '40029': '1lia:726;1lie:a3w;1lif:bdq;1lii:bdq,c6w,dgq,1950;1lj0:wk8;1ljg:1lwq',
+  '40031':
+    '1kby:hto,vjf;1kpp:wai;1kpr:wai;1kpt:wai;1kpv:wai,wao,10ja;1kqf:898;1kqg:ahs;1kqq:i3e,voa;1kqs:jsi;1kqt:kby;1kqv:mgc;1kr4:sfm;1kr9:10ja;1krj:1i4m',
+  '40033': '1kqj:fs2;1kre:1bq2;1krk:1k4u;1kro:1oau',
+  '40035': '1lbx:uim,1nu6,1qdu;1lcr:uim;1lcs:4jw;1lct:5d2;1ld9:uim;1ldt:1pja',
+  '40037':
+    '1l3u:6v8,1ggw;1l4c:fnw,1ggw,1is8;1l4e:gs6,16pi,1fe0;1l4n:u3c,1ego;1l4p:uo6,128e;1l4s:w80,znc;1l4u:11du;1l4v:128e;1l4y:155y,1ego;1l50:15o0;1l5b:znc,1ego;1l5e:128e,1ego;1l5g:1fe0;1l5j:1ggw;1l5r:11du;1l77:155y,1ego;1l78:155y,1ego',
+  '40039': '1keg:1pay;1ksh:bvs;1kt0:1xg;1kt5:82a;1ktj:eme;1ktu:ovu;1kud:1koa',
+  '40041':
+    '1lcr:4a6,brm,d7a,uim;1lcy:7mn,c21,cf8,gq0,1jm3,1pzy;1ld2:gq4,ufu,13kb,16nf;1ld4:9yr,d7a,g7w,ods;1ld6:7f0,82k,c21,f69,fic,si9,t1u,13kb,154l,1jj1,1qfk,1s2y;1ld7:c21,kdr,ts8,15bi,1mc0;1ldj:15bi;1ldo:ufu,wbw,1d5v,1mc0;1ldp:7mn,ufu;1lds:1mc0;1luc:1pzy',
+  '40043': '1ktq:jtw;1kty:wg2;1ku2:15cw;1ku3:1b9e;1ku7:1f4a;1kub:1jtq;1kyz:8lq;1kzn:1nn8',
+  '40045': '1kyw:25s;1kz4:jmy;1kz7:lsq;1kzm:1fi6',
+  '40047':
+    '1kv9:6mw,iha,14l4;1kvb:iha;1kvd:iha;1kvs:4we;1kvz:9ew;1kw2:dno;1kw5:gea;1kw7:gqs;1kw8:j92;1kwa:lzo;1kwf:qqi;1kwp:v68;1kwq:vek;1kx9:1p40;1llc:s8o',
+  '40049':
+    '1kcm:pyq;1kd8:ir0,xam;1kdd:10dq;1kdu:1824;1kdv:18em;1kei:tv0,1rkw;1knt:i7k,l7w,pyq,tv0;1knu:l7w;1ko4:pyq;1lrs:1imo',
+  '40051':
+    '1kbu:yq;1kbw:1gs,1a2c;1kc2:564,6qd,1144;1kc3:yq,6ek;1kca:ari,1478,14gy;1kdf:11m6;1kdn:yq,1478;1kdz:1a2c;1ke2:1dm4;1ke9:6qd,1m7u;1kec:1new',
+  '40053': '1kwu:zhs;1kwv:t4m,10hw,1cj8;1kwx:12t8;1kx2:1a9a;1kx7:1o5a;1ll8:f5u;1llf:vwm',
+  '40055': '1kqz:nvq;1kr6:zj6;1kuh:1qqc',
+  '40057': '1kqw:ngg;1kr2:re4',
+  '40059': '1kyy:7lm,1f5o;1kzc:w6c;1kzf:109k;1kzj:1df6',
+  '40061': '1lge:ik2,1i7e,1jv4;1lgo:rxk,1qcg;1liw:utq;1lj5:ik2;1ltp:uh8;1ltr:wvc;1lts:wvc,yom',
+  '40063':
+    '1lib:8kc,mhq;1lje:1itm;1lqh:12w,mhq;1lqj:2l2;1lqv:h4o;1lr4:rbc,rui,1h8o,1rru;1lr6:vtu;1ls3:1q44',
+  '40065': '1kq9:1b8,lj0;1kqb:1b8;1kqe:54q;1kqk:hee;1kqp:i0m;1kqr:i66;1kr1:pp0;1kr8:1018;1krc:16sa',
+  '40067': '1kog:ddy,1cvq;1kq8:ci;1kr0:pgo;1krh:1dug;1krl:1k90;1krp:1iz6,1p5e',
+  '40069':
+    '1kmx:zq4;1kns:cje;1ko7:hbm,zq4;1koa:iei,11cg;1kof:1bu8;1kok:1bx0,1l0s;1kol:1of0;1lia:726;1loc:3ti;1lqs:cvw,1aao;1lrc:11f8;1lrr:1aao',
+  '40071':
+    '1lk9:1a6i,1qb2;1lkc:upk,1a6i;1ll3:53c;1ll4:6iq;1lld:txs;1lli:12ru;1llj:txs,13l0,18oc;1llp:1l7q,1l7z',
+  '40073': '1kc8:9re;1kw6:gh2;1kwe:q04;1kwm:uqy;1kws:y6k;1kwy:15pe,19ak',
+  '40075': '1kcx:nf2;1kdi:12b6;1krb:129s;1krg:d5m,1db0;1kri:1gs0;1ktv:r08;1ktz:xu2',
+  '40077': '1lj7:jlk,17xy,1c9i;1ljm:nj8,17xy,1qi0;1lue:jlk',
+  '40079':
+    '1ljf:1jqy;1ljl:1qf8;1lsl:21m;1lsm:1a3q;1lte:5qy;1ltg:8pw,1a3q,1d2o;1ltj:jlk;1ltl:prs,r4e;1ltn:r4e;1lto:rw6,11ui,1ake;1ltp:dru;1ltq:wiu;1ltv:11ui;1ltx:1qf8;1ltz:17wk;1lu1:11ui,1ake;1lu4:1fcm;1lu7:ky6,17wk,1hie;1lue:jlk,1ake,1r2u',
+  '40081':
+    '1l4a:exi;1l5r:u7i,1is8;1lqg:jg;1lqo:9c4;1lqq:af0,1ooq;1lrb:10m2;1lrk:1aok;1lrp:1h7a;1lrv:1liu;1ls1:jhe,1ooq,1png',
+  '40083':
+    '1kc8:9re;1kch:ogk;1kcj:dum,w26;1kck:b6s,e2y,e3n,y3s,1mbb;1kd0:a00,ogk,w26,1fb8;1kd6:w26;1kdc:zzu;1kde:10vs;1kdj:12i4;1kdt:178y',
+  '40085': '1knq:7ty;1ko1:wr6;1ko8:o7j,zvo,1khc;1koj:1khc',
+  '40087':
+    '1kbu:fxm;1kc2:564,ci0,fxm;1kcn:fxm;1kd8:fxm;1kdd:10dq;1kdl:564,13gu;1kds:n16,13gu;1ke0:fxm,n16,1b6m;1ked:ci0,n16,1b6m,1oq4;1kef:1b6m,1p6s;1lqn:852,1dds',
+  '40089':
+    '1lns:70s,mzs,r12,scu;1lny:h8u;1lo0:m58,11i0;1lo1:mzs;1lo4:pku;1lo9:m58,scu;1loe:11i0;1los:11i0,1n56;1lou:1rfc;1lu5:1gnu',
+  '40091': '1lfe:aj6,gsg,1ckm,1fbs,1kae;1lfk:j0q,1i60,1kae;1lfq:qxg;1lgb:1ckm;1lr1:oym',
+  '40093': '1kvq:1i6;1kw1:bt0;1kw9:jd8;1kwj:sti;1kww:10ue;1kx4:1cyi;1kz2:anc',
+  '40095': '1knz:usc,yn8,13xi;1ko0:wda;1ko6:egu,xhk,zau,157c',
+  '40097':
+    '1lbx:w0s,18si,1hjk;1lcq:6y;1lcx:b18,10f4,19nr;1ld0:g4k;1ld9:nuc,uim;1lda:w0s;1ldc:357,9z6,srf,xiq,xkc,12ji,1dce,1e7a,1goj;1ldl:1b2g,1hjs;1ldo:ufu,xiq,1dce;1ldp:ufu,xiq,1b30,1dce,1e46,1qhb;1ldq:ufu,1ha2;1ldr:1ha2,1ila',
+  '40099': '1kcm:f0a,gcw;1kco:gcw;1ke6:1j1y;1lrl:qcm',
+  '40101':
+    '1lep:12ma,1j4q;1ler:tz6,12ma;1lfa:6ae;1lfb:6hc,1d0x,1ec8;1lfg:dji;1lfm:kzk,12ma,14sb;1lfn:1gvt;1lfo:pdw;1lg2:tz6,16lc;1lg7:6po,1ahm,1g6h;1lgf:1jle;1lgk:1o3w;1lgl:tz6,1ohs;1lgm:tz6,1g6h,1pgi',
+  '40103': '1kdh:125m;1kdx:18y2,1j64;1kwt:y7y;1ll2:4pg;1llg:zx2;1lln:1cca',
+  '40105': '1l40:13e2;1l4b:fbe;1l4q:wn0;1l4w:14tg,1oyg;1l5k:1gxk;1l5v:1odm',
+  '40107':
+    '1l3u:1pq8;1lql:5sc,sv6;1lqp:9u6,sv6,1pq8;1lrf:3mk,9u6,15tk,16jy;1lrg:17ts;1ls0:bm2,1pko',
+  '40109':
+    '1kbv:hwg;1kbz:1yu,hwg;1kc0:4ec,16fs,1okk,1r9s;1kc4:hwg,16fs;1kc5:hwg,16fs;1kcc:ayg,p9q,tla,11b2,140a,16fs;1kch:hwg;1kcq:hwg;1kd1:p9q;1kd5:hwg,p9q,tla,16fs;1kda:hwg,yc4,16fs;1kdm:140a;1ke4:140a,16fs,1he8;1keh:16fs;1kem:16fs;1ken:16fs;1keo:16fs;1kep:16fs;1keq:16fs;1ker:16fs;1kes:16fs;1ket:16fs;1keu:fcs,11b2,16fs;1kev:16fs;1kew:16fs;1key:16fs;1kez:fcs,16fs,1gmg;1kf0:13yw,16fs;1kf1:fcs,16fs;1kf2:16fs;1kf3:16fs;1kf4:13yw,16fs,1kiq;1kf5:kpu,vhc,16fs;1kf6:4ec,16fs,1okk;1kfb:4ec,16fs;1kfc:16fs;1kfd:16fs;1kfe:11b2,140a,16fs;1kff:16fs;1kfg:16fs,1okk;1kfi:16fs;1kfj:fcs,16fs;1kfn:16fs;1kfp:11b2,140a,16fs,1he8;1kfq:16fs;1kft:16fs;1kfx:16fs,1n10;1kfy:16fs;1kfz:16fs;1kg7:16fs;1kga:16fs;1kgh:16fs;1kgr:16fs;1lrd:p9q,16fs',
+  '40111':
+    '1l4v:3uw,x2k,128e;1lf9:3uw,1qxz;1lfj:ftg,q1i;1lfp:o1a,q1i,r8k,1euk;1lfx:1248;1lfz:1248,16jy,1asq;1lg8:1asq;1lgc:1euk;1ls0:7hg',
+  '40113':
+    '1l3l:2p8;1l3m:2p8,3a2,18zg;1l3n:3fm;1l4j:rnu,17bq;1l52:17bq;1l54:668,1374,18g0,1q8z;1l58:1aya;1l5b:1edw;1l5i:2p8,1edw,1gcq;1l5l:1gcq,1hh0;1l5w:1rma;1l6i:1lvc;1l72:1edw,1lvc;1l73:1edw,1lvc;1lkc:ynx;1ll5:7oe;1ll9:j6a;1llo:kn2,nq6,1fuo,1pf4',
+  '40115': '1lcr:go;1lcz:cqc;1ld3:j7o;1lde:gbi,111c,12qg,14nw;1ldi:14nw;1ldn:18tw,1bdk;1ldu:1rgq',
+  '40117':
+    '1l44:bue,1522,1px6;1l4i:oqa;1l4m:t7e;1l4s:znc,1px6;1l4t:zsw;1l56:4z6,18he,1gbc;1l5t:znc,1k7m,1px6;1l5x:1bey;1llm:1bki',
+  '40119':
+    '1kdt:178y;1l47:ejm;1l4e:gs6;1l4g:moo,sjs;1l57:18va;1l5a:1czw;1l5m:sjs,10ou,1i8s;1l5n:1i8s;1l5p:1i8s;1l5q:1i8s;1l5x:1bey,1rno',
+  '40121':
+    '1lfd:8u2,xxj;1lfi:eba;1lfk:992,xxj;1lfu:sie;1lge:xxj;1lhh:vy,28k,2w6,57i,7mb,8wa,eba,pnm,v3g,ykg,1em8,1evy;1li2:vy;1li8:57i;1liq:om4;1lir:9q,om4,pci;1lix:uv4,19sm;1liy:v3g;1lj4:19sm;1lj5:xxj,1bhq;1lj9:1em8;1lje:2cq',
+  '40123':
+    '1lqc:5k,86g,lc2,w5s,1996,1naq;1lqh:12w;1lqy:5k,k7s;1lqz:k96;1lr0:lc2;1lrl:k96,1d6u;1lrr:5k,1iec',
+  '40125':
+    '1lpt:4h4,hd0,1fjk,1k22;1lpw:hd0,th4,yzq,1fjk;1lqi:2bc,1e1e;1lqw:hd0;1lr7:4h4,ery,yzq,16fs,19n2;1lr8:z3w,19n2,1leo;1lra:106s;1lrd:yzq,19n2;1lrk:1aok;1lrm:1e1e;1lrt:4h4,794,19n2,1fjk,1k22;1lry:1leo,1oc8',
+  '40127': '1li1:t6;1li3:1qi,1bsu;1lig:bhw;1lin:k28;1lj1:12dy;1lj2:12um;1lj6:1bsu;1lji:1m3o',
+  '40129': '1kt8:aq4,1iqu;1ktm:h1w;1ktu:ovu;1ku4:1cos;1kua:1jh8',
+  '40131':
+    '1l3z:9yc,jag,17pm,1lvc;1l40:80w,akk;1l41:80w,bcc,lao,1f9u;1l43:bcc,tor,x81,17pm,1ksg,1n3s,1nga;1l45:cm6,17pm;1l4k:o8x,smk,1ksg;1l51:170m;1l53:x81,17pm,1lvc;1l5s:1jpk;1l6s:9yc',
+  '40133':
+    '1lqm:64u;1lqt:e8i;1lr5:v0o;1lra:106s;1lrf:e8i;1lrn:1ejg;1lro:64u,1f72;1ls4:g7c,x6g,1q5i',
+  '40135':
+    '1lfn:98n,ndo,14se,183i,1c1v;1ltf:kgt;1ltk:6oa,lvi;1ltt:zua;1ltu:11t4;1ltw:3wu,x2a,xvg,11t4,12gq,141o,1cij,1g08;1lu2:1cij,1d88;1lu3:p0,2xz,6oa,7g2,p00,1e5k,1ieo;1lua:50k,67m,98n,h6r,j3u,19md,1c1v,1nlu',
+  '40137':
+    '1kdb:6li,a4v,gwc,zyg;1ko2:xiy;1kpf:1nc4;1kqh:coy,gwc,ifw,1jaa;1kql:6li,a4v,gwc,ifw;1krp:coy',
+  '40139': '1l0t:8c;1l1v:naw;1l1y:ohy,rv7;1l20:p46;1l21:rs0,173e;1l25:1kek;1l26:30c;1l27:1mg6',
+  '40141': '1kqi:eyw;1kqu:lg8;1kqy:nsy;1kr3:rfi;1kr5:y2e;1kr7:zly;1krm:1kze',
+  '40143':
+    '1l3s:4xs,mu8,t60,wsk,1lvc;1l3v:4xs,6ze;1l3w:6ze,1lvc;1l3y:6ze;1l3z:1lvc;1l45:cm6,17pm,1lvc;1l4h:mu8;1l4l:mu8,t60;1l4v:4xs,mu8,x2k;1l4y:155y;1l53:17pm,1lvc;1l5b:y10,znc,1edw;1l5i:1gcq,1lvc;1l5l:1hh0,1lvc,1lzi;1l6f:1lvc;1l6g:1lvc;1l6h:1lvc;1l6i:1lvc;1l6j:155y,1edw,1ego,1lvc;1l6k:1lvc;1l6m:1lvc;1l6o:1lvc;1l6q:1lvc;1l6r:1lvc;1l6s:1lvc;1l6t:1lvc;1l6v:1lvc;1l6w:1lvc;1l72:1lvc,1lzi;1l73:1edw,1lvc;1l74:1lvc;1l75:1lvc;1l76:1lvc,1lzi;1l78:t60,155y,1lvc;1l79:4xs,1lvc;1l7a:6ze,1lvc;1l7b:1lvc;1l7c:1lvc;1l7d:1lvc;1l7l:1lvc;1l7m:1lvc;1l8b:1lvc',
+  '40145':
+    '1l3s:4xs;1l3y:6ze,dqg,jag;1l3z:9yc,jag,1lvc;1l6k:9yc,1lvc;1lfh:dqg;1lfm:zfu;1lfy:15qs;1lg6:bf4,1aeu,1llm;1lga:1bzs;1lgj:15qs,1d6a,1k0y,1l8k,1o2i,1qct;1lgt:1qct',
+  '40147':
+    '1l3n:3fm;1l3q:3fm,fuu;1l45:1ndi;1l46:d70;1l4d:fuu;1l4z:15fo;1l59:1blw,1ndi;1l5i:1ndi;1l5s:1ndi;1l5u:1ndi',
+  '40149':
+    '1kcd:cnk;1kcg:dck;1ksh:bvs;1kt2:4cy;1kt4:7wq;1kt6:8zm;1ktc:13jm;1ktl:g36;1ktr:l6i;1ku5:1d5g;1ku8:1f8g',
+  '40151': '1kvp:1e0,2qm,92e;1kw3:ep6;1kwi:rte;1kz6:lhm;1kzo:1p86',
+  '40153': '1ky1:1rdy;1kz5:l3q;1kzg:1202,1bgc;1kzh:12p2;1kzl:1ffe',
+  '41001': '23h2:2te;23hl:ods;23hm:of6;23im:1blw;23it:nyi,1is8;23j0:1mu2;23jn:rjo',
+  '41003':
+    '233d:rs;233g:1e0;233i:5d2,1iom;233m:7n,c6w;233n:c6w;233p:c6w;234h:ud2;234q:ud2,18bu;2374:1b8,4ec,129s',
+  '41005':
+    '22ui:334;22uk:41u;22up:5tq;22ur:12rg;22ut:334,8am,12xe;22uv:mdk,oqa,15x1;22v3:id4;22v7:mdk,suw,15x1;22v8:nca;22ve:vae,15l8,19iw,1huw,1pue;22vf:vae,1c16;22vi:125m;22vm:12xe;22vp:41u,12xe,16lc;22vt:12rg,1bhq;22vz:12rg,1eci;22w6:1huw,1lty;22wb:12rg;22wc:vae,1huw,1pue;22we:1rw0;22wu:oqa,19iw;22wx:5tq,dqg,oqa;2302:11je,19iw;2306:11je,19iw;230j:vae;230m:11je,15l8,15x1,19iw;231v:mdk,suw,t1u,15l8,15x1',
+  '41007':
+    '22uw:1q1c;22xb:2fi,spe,uqy,1c2c,1jeg;22xi:8de;22xt:1ovo;22ya:lya,1evy;22yh:8de;22yi:1ovo',
+  '41009': '22uw:aly;22uy:bdq;22vs:1a3q,1aya;22vv:1dug;22vx:1osw;22vy:e8i;22w0:1ejg,1osw;22w8:1nlu',
+  '41011': '235v:2xk;2364:3e8,7eo,brm;2367:bue;236x:vd6;2376:13e2;2377:brm,mgc,14w8,1ei2;237e:19zk',
+  '41013': '23fe:tdn,162n,1a6i,1a8c',
+  '41015': '235z:6oa,oro;236s:n2k,1432,18si,1pcc;236y:vli;237d:19pu',
+  '41017':
+    '23dx:4h4,1acm;23dy:4h4,eoc,1f81,1k6s;23dz:4h4,1k6s,1lwq;23e3:1iz6,1ki1;23ez:voa;23fg:gju,1b80;23fj:54q,1gfi;23fk:d3j,1k68',
+  '41019':
+    '2361:8hk,e06;236d:e06;236g:f4g;236j:ftg;236k:hlc;236p:lhm;236q:mna;236r:mye;236v:mye;2375:f4g,13ba,1llm;237a:ilg,15o0,1jaa;237f:1bas,1s2y;237h:1bq2;237i:mye,1d42,1d4c;237j:nq6,xoi,10ja,1d42;237r:ilg,1jaa;2387:1d4c;2388:f4g,1sco;238b:1ta0',
+  '41021': '23h0:25s;23hb:bko,xhk',
+  '41023':
+    '23h8:8g6;23hd:e4c;23hx:8g6,sz2;23i8:xlq;23ig:12dy;23ih:12ru;23il:1a0y;23ip:1f2w;23it:nj8',
+  '41025': '23eg:7k8,coy;23es:coy;23ey:qfe',
+  '41027': '22uu:8y8;22vb:qxg,163a;22vl:12qg,17lg',
+  '41029':
+    '238d:109k;238e:9kg,109k;238f:1qui;238g:109k;238w:2cq;238y:7r6;2390:gmm;2391:k6t,n3y,1cyi;2392:1cyi;2393:1cyi;2396:sjs,1dhy;239b:18d8;239c:1adg;239d:1cyi,1rxe;239f:1fcm,1leo;239g:1jxw;239h:1leo',
+  '41031': '23eq:852;23eu:dck;23f1:ywy,10ue;23fk:d3j;23fl:1onc',
+  '41033':
+    '238z:956,1jv4;2392:nkm,10rm;2393:nkm,14c3,1b9e;2397:u0k;2398:10rm;239a:15xq;239e:1f1i;239k:1rma',
+  '41035':
+    '23b5:twe,ums,1csy,1dlm;23b7:1fe,ise,twe,ums;23bp:3z2;23bq:5im;23br:5ms;23bs:a2i,16n8,1hjs;23bu:keq;23bv:twe;23c0:z14;23c1:10t0;23c7:1hjs;23er:438,9u6;23et:cxa,cyo;23ex:m80',
+  '41037': '23by:vek;23c3:14fk;23c4:17ei;23c5:196e;23c6:1g5s',
+  '41039':
+    '235l:iei;235m:iei,1ego;235n:iei,1hpc;235o:iei,1c2k,1ego;235p:iei;235s:b40,iei;2363:a14;2368:cb2;236a:d2u;236f:euq,1liu;236l:hqw;236m:sny;236n:gbi,k3m,pku;236w:a14,tbk,1ego;2370:xzm;2371:zau;2372:zdm;2373:sny;237b:15qs;237p:1hpc;237q:sny,zdm,1hpc;237z:1nga;2384:1pou;2385:gbi',
+  '41041':
+    '233x:ejm,wty;234k:wvc,141o;234l:14gy;234m:14gy;234n:wty,wvc;234o:141o,1d88;2350:1g30;2358:wty;235b:1l3k;235e:3qq,1o6o;238a:1edw,1syw',
+  '41043':
+    '233d:rs,119o;233e:rs;233j:6ze,cui;233l:910;233r:cm6;233s:cui;2341:910,1jim;2342:lrc;2344:ohy,187o;2346:rmg;234b:cm6,uza,w4y,1gw6,1h57,1ozu;234e:y6k;234g:115i;234u:cm6,1enm,1qb2;234x:187o,1fmc;2356:cui,qqi,1jim;2359:rs,1k0o;236u:p46',
+  '41045': '23jh:dw;23jj:6mw;23jm:p00;23jq:t7e;23jr:tfq;23jt:15h2;23ju:1p4,16d0;23jy:1n3s',
+  '41047':
+    '22ui:2jo,7sk;22v0:fic;22v6:m3u;22vc:rcq;22wf:1sme;22y9:1e1e;232t:kn2,1e2s;232u:1e2s;232v:tpg,1e2s;232x:6r2,kn2,pci,uwi,1e2s;232y:1e2s;2332:1e2s;2339:2ia,kn2,1e2s;233h:2ia;233y:eqk;2342:lrc;2346:rmg;2348:sqq;234g:115i;234i:12p2;234v:1ers;2351:1g76;2353:10hw,1i60;2354:10hw;2355:1ijw;235c:zf0,1lzi',
+  '41049': '23h6:5k0;23ho:pvy;23hr:wk8;23hv:s34;23hw:s5w',
+  '41051':
+    '22v4:ipm,o42;22va:o42;22ve:gdb,19iw;22vf:vae,19iw;22w4:1lr6,1sry;22wo:o42,16to,19iw;2301:19iw;2302:19iw;2303:19iw;2304:19iw;2305:19iw;2306:19iw;2308:19iw;2309:19iw;230a:19iw;230b:19iw;230c:19iw;230d:19iw;230e:19iw;230f:19iw;230g:19iw;230h:19iw;230i:19iw;230j:gdb,19iw;230k:1022,19iw;230l:19iw,1pqx;230m:19iw;230r:19iw;230t:9di,19iw;230u:o42,19iw;230v:19iw;230w:19iw;230x:o42,19iw;2310:o42,19iw;2313:19iw;231u:19iw',
+  '41053':
+    '232w:i66,1e2s;233u:dno;2340:ixy;2343:kdc,ndo;2347:rw6;234h:128e;234r:1boo;235g:kdc,1rji',
+  '41055': '22v9:nne;22vj:12kw;22vu:1djc;22w9:4xs,1ox2',
+  '41057':
+    '22xf:3pc,lls;22xg:40g;22xk:40g,ayg,pjg,17bq;22xq:lls;22xu:pjg;22y2:3st,z9g,13p6;22y3:36l,3st,13p6,13w4;22y6:160i;22y7:17bq;22y8:1cj8;22yd:3pc,8iy,ir0,rnu,145u,160i,1950,1kv8;22yj:1qqc;22yl:144g',
+  '41059':
+    '23gp:96k,n9x,o0b,uj2,11t4,183i,1c5o,1m0h;23gy:9q;23h1:2gw;23he:h4o;23hn:pnm;23hq:q04,1mde;23ib:1040;23ie:11i0,1mc0;23ik:yfl,18he;23ir:1hxo;23iw:1mam;23iy:1mde;23j2:1pzy',
+  '41061': '23hc:cje;23hf:hee;23ht:rte;23i2:scu,v4u;23ij:154k;23is:1io2;23iz:1miy',
+  '41063': '23hg:i4s;23hy:t8s,1ob4;23i9:xvg;23j1:1oau',
+  '41065':
+    '22uh:1qi;22v1:g4k;22vh:zvo,18my;22vk:12ma;22w1:1fgs;22w2:9vk,1dce,1kae;22w7:18nn,1hjf,1m98,1of0',
+  '41067':
+    '22uj:19u,44m,qb8;22ul:44m,9aq,zkk,1qf8;22um:19u,44m,qb8,zkk,15no;22un:19u,44m,1ktu;22uo:44m,lgx;22vf:vae,1c16,1lty;22w6:1lty;22we:1rw0;22wm:19u;22xe:2yy;22xl:bzy;22xo:f5u,k7s;22xr:9wy,lok;22xv:19u,bzy,qb8;22xw:bzy,qb8;22y5:150e;22yc:7cv,1frw,1ktu,1rw0;230a:1pqx;230j:19iw;230l:19iw,1qf8;230n:44m,7cv,lgx,10vs,19iw,1azo,1ktu;230o:7cv,gea,u7i,1ktu,1lty;230p:44m,9aq,19iw,1azo,1pqx,1qf8;230t:44m,4la,9di,zkk,15no,19iw,1cma,1pqx;230v:4la',
+  '41069': '23fa:11xa;23hi:kka;23iq:1hl6',
+  '41071':
+    '22x9:1jk;22xj:8lq;22xm:e2y;22xn:g8q;22xr:lok;22xz:v3g;22y0:yq0;22y4:1478;22yk:1t0a;2343:kdc,ndo;234y:1fqi;235g:1rji',
+  '42001':
+    'dcl:38;dcn:29c;dco:2k0,49s;dcq:49s;dcr:29c,4uw,8xk,zqg,1mm8;dd0:g1k,oxs,vmk;dd4:8uo,iy8;dd8:lzc,sbs;dd9:5u0,mcg,py8,s1s,vmd;ddf:11zc;ddo:5u0,xwo;ddr:zqg;dds:zs8,11zc;ddy:oxs,15ls;de1:8xk,182o;dek:py8,1v8g',
+  '42003':
+    'bkr:40w,wpk;bku:2y0;bkv:2zc;bl2:65k;bl3:680;bl5:6nk;blc:ac0,phc,1fkg;bld:ako,tab,1bbk;ble:b14;blm:fbk;bln:gjo;blp:hqo,xhs;blw:1l4,2y0,2zc,meo;blx:mpk;blz:o0g;bm1:phc;bm8:wpk;bm9:zjs,163s,1lts;bmk:1bhc;bmn:iaw,sdc,163s,1734,1diw;bms:1fkg;bmy:1lts;bn0:65k,drc,1mq0;bn1:12zk,1nmg;bn4:tab,1rxc;bn6:680,l9c;bnh:1l4,mzs;bni:4og;bnk:660,16ao,1cxc;bnm:8qw,o48,px4,1b2g,1diw,1f68;bno:8r8,cgg,iaw;bnq:frk;bns:9n4,gr4,16ao;bnw:1l4,mzs;bo0:rc0,14dc,1b2g,1s74,1t5k;bo2:1bbk,1sfs,1t5k;bo3:1sfs;bo6:b14,iaw,sdc;bo9:4og;bob:zow,1tcw;boc:zow,1c34,1prc,1tcw;bod:x88,xhs,1c34;bof:5xk,o0g,xhs;bog:zp4;boh:1tcw;boj:17a0,1bhc;bok:12zk,1aug;bon:40w,hf4,l9c,mu0,mxw,ppc,1hj4,1hjs,1hk8;boo:1kao;bop:ai0,12zk,1o48;boq:12zk,1nmg;bor:1bhc,1pr4;bos:12zk,1q6w,1tyw;bq9:1b2g;bqa:2s8,43k,48w,49c,i80;bqb:1b2g;bqc:sjs,1b2g;bqd:d00,o48,sjs,19n4,1b2g,1n2o;bqe:1b2g;bqf:1b2g,1sfs;bqg:1b2g;bqh:12io;bqi:314,13xc,1b2g;bqj:1b2g;bqk:1b2g;bql:1b2g;bqm:1b2g;bqn:2k8,kxc,1hu8;bqo:f3s,1b2g;bqp:1b2g;bqq:hdk,1b2g,1mi0,1tqc;bqr:1b2g;bqs:o48,1b2g;bqt:66g,ai0,hdk,kio,1b2g,1mi0,1tqc;bqu:1b2g;bqv:in4,mzs;bqw:1b2g;bqy:f3s,1b2g;bqz:314,6hs,1b2g,1t7k;br0:4og,f3s;br1:1sxc;br4:1b2g;br5:1b2g;br6:4og,90g,1b2g,1t7k;br7:ai0,1b2g,1bhc,1tqc;br8:314,4og,6hs,90g,tab,1b2g,1bbk,1sfs,1t7k;br9:1l4,l9c,mzs,1sxc;bra:5eg,kxc;brb:1bhc;brd:4og;brw:1b2g;bsi:1b2g;btw:tab;c2i:1tcw;c38:1bhc',
+  '42005':
+    'c1p:23k,1688,17y8;c2w:wmg;c3d:1688;c3u:uu0,16t4,1beg;c50:2oo;c54:hm8;c66:hm8;cdt:18qg;ci1:24g,uw8,1s6c,1s8g;cim:e74,1fhc;ciq:kgg,wxc;cis:kgo;cit:lfs;cj2:10bc;cj6:1jjc;cjd:2oo,1fhc;cjn:1mwg;cjq:1usg',
+  '42007':
+    'bkp:ms,1iaw,1jq0;bkr:1rk,h6g;bkt:2vs,h6g;bkx:3m8,6ns,si8,17jk;bky:3p4,4tc,gy8,jeo,rds,17jk,191s,1seo;bl9:l2o;blf:c8w,h6g;blu:h6g,lds;blv:m8o;bm2:l2o,rg8,1iaw;bm4:si8,17jk,1iaw;bmb:mog,11y8,17jk;bmd:12ts;bmi:6ns,jeo,1548;bmq:gs8,lds,1egg;bmt:1iaw;bmx:1jq0;bon:h6g;cfn:4tc,e1c,17jk;cfp:hzc,lls,pqs;cg8:4tc,v68;cgd:4tc,15co;cgt:4tc,rds',
+  '42009':
+    'bz5:1bg8;bz6:3tc,1cuo;bzl:fz4,ir4;bzt:s9s;bzy:1080;c02:15m0;c07:1gl4;cu1:ecw;cui:ri8;cuz:1fw8;cva:1giw,1ldk;cvb:b94,ecw;cvr:1ugg',
+  '42011':
+    'd63:lpc,13lk;d6n:1ljc;dxk:q8o;f1p:a4;f1r:32o;f1s:32o,q8o;f1t:3s0,1520;f1u:4ig,15ps,1hvc;f1v:4mo,1gns;f1w:3go,50o,mdk,ygw;f1y:5e0;f1z:60o;f20:654,1520;f24:9c8;f26:1t9,f6o;f2a:1n4,5e0,fi8,ka0,15gg,1qco;f2e:h8w,os8,1hvc,1pzk,1s4w;f2h:u9k;f2i:60o,vdc,vdm,1pzk;f2l:e34,wog;f2m:wxs;f2o:zaw;f2q:114o;f2r:60o,fi8,114o,11o8;f2s:po,12sg,19rc;f2t:9c8,e34,12so;f2v:13d4,15lo;f2w:13lk;f2x:1520;f2z:17q0;f32:1dfc;f33:1eew;f36:1hvc;f37:1idc;f3b:1lo8;f3c:1n4,1jyg,1mw0;f3e:1nhs;f3g:1pzk;f3h:1ri0;f3j:1ljc,1ueg;f4h:ny6,1d3c;f4i:1d3c;f4k:1d3c;f4l:5e0,kxm,s80,w88,14ag,1d3c,1eaw;f4m:t00,ygw,13xs,19ns,1d3c,1dfs,1fxk,1lg0;f4n:kd9,ocw,uag,135o,19rc,1d3c,1i7c;f4o:nao,1iow,1kk0,1t14,1th4;f4p:xk8,1kk0,1s9c,1t14,1th4,1v1c;f4q:buw,19on,1d3c,1kkm,1th4,1v1c;f4r:1d3c,1src',
+  '42013':
+    'cay:5m0;ct5:1oo,8k0,dlk,g0g,hko,hmw,tt4,12go,155c,1alc,1d88,1ihc,1irs;ct6:1oo,o7c,vmo;ctl:45k,1dg0;ctt:aso,cog,ll4,ux4,1is4;ctz:dq0;cu3:5m0,73g,8v8,deg,fmg,kfs,wig,19hi,1clk,1m3k;cu4:1uq8;cu5:gc8,zog,1j0i;cu9:1o1c;cug:73g,8lc,kns,lag,m54,r6g,vmo,xnw,yfs,zog,138s,1dds,1dkw,1mlc,1pu0;cuu:3q8,dq0,lbt,q5c,re4,tpu,10xs,10y0,12co,1kbg;cux:15oo;cv5:fli,gts,17zs,1eco;cve:aso,1kog;cvg:1nbk;cvi:30g,9uo,ktc,nms,now,snk,14r4,16w0,17sp,1dg0,1exg,1irs,1nbk,1obc,1obu,1pc8;cvp:3q8,8lc,alc,csu,k38,l8d,lvs,w30,180g,1br4,1eeo,1fd4,1fv8,1i10,1i1c,1tso,1v4u',
+  '42015':
+    'd1q:fw;d2r:fw,1mlk,1nv4;doc:fw,8m0;eii:2m8,o2w;eim:7wg;ej1:x1k;ej3:o2w;ej4:12ww;ej5:150g;ej9:1evs;ejc:1gjk,1k0g;ejk:1njk;ejp:1uv4;ejq:1evs',
+  '42017':
+    'dx6:1e1k;dy5:1e1k;el1:f9k,154g;el2:1bjs;ele:6sz,9nc,154g;elh:fig;elz:125c;em2:15g0;em4:15t4,15vg;em8:19tk,1il4;emb:1bjs;emf:125c,1cnc,1k5c,1nyg;emi:aj4,1dqo;emj:1du0;emo:19tk,1hfk;emq:1il4;emu:aj4,1dqo,1pwl;emx:1mvk;emy:1nyg;en2:ss8,1qgy;enz:6rc,dgo,1nzk;eoc:ck0,h6w,rxc;eod:dgo;eom:j2g,x4g;ep3:j2g,rxc,vxs,vyg,19h4,1ug0;ep9:jo8,1nrk;epa:j2g,x4g,1nzk;epb:x4g,1nzk;epc:x4g;epd:x4g,1nzk;epn:13go,1umo,1v2g',
+  '42019':
+    'cch:82o,rac,11ao,11lk,176p,1hsj,1onk;cci:82o,11ao,163c,176p;cd2:7co;cd4:8c0;cd5:adc;cd7:c74;cd9:g4o;cda:h2o;cdd:8c0,c74,ipk;cdh:p80;cdi:pds;cdl:tww;cdp:rac,11ao;cdq:10s8,1hh9;cdt:7co,a5c;cdu:7co,j5s,1a1k;cdv:vlg,1c0g;cdw:1cf4;cdx:c74,11lk,163c,176p;ce0:1gig;ce1:1ixc,1iy2,1sc0;ce3:1pcg;ce5:1sv4;ce7:p80,1vc8;cmt:a5c',
+  '42021':
+    'c4i:16fs;c4q:8u8;c67:16fs;c9p:tjk;c9q:dvc,dw0,tjk,ygo,177g;c9s:460,m5s,177g,1oq4;c9t:hq8,jtc,tjk,1e80,1jtk,1shs,1t00;c9u:794,tjk,1shs,1t00;c9x:g74,l40,14d4,1pxk;ca9:3og;cad:8yo;caf:bw8;cai:fow;caj:h34,1dls;caq:xdc;cas:yhs;cau:14d4,1pxk;cav:14d4,14lk;cay:1bvk,1ki0;cb0:1dls;cb3:1fyw,1ii8;cb4:1g60;cb7:3og,1g60,1ii8;cb8:hiw,1joo;cba:1lz4,1tzs;cbd:1py8;cbe:1tzs;cbf:fow,1g60,1gjs,1oq4;cth:2jk;ctn:5ds;cts:abs;cty:d80,1geo;cu9:luw,1o1c;cue:piw;cv0:1934',
+  '42023': 'c7s:few;c7u:i7k,1cg0',
+  '42025':
+    'dwu:62w;dxz:62w,18io,18zk;e1l:1nqo;e1u:i4,r50,sh4,1njf;e20:3ps;e2d:th4;e2g:vzs,1m28;e2j:th4,wrs,1rc0,1rc8;e2o:14yo;e2s:18zk;e2y:1m28;e32:1nqo;e33:1r5s;eed:gu0',
+  '42027':
+    'cv9:1gdc;cyp:5oo,row,ww8,1aog,1ky8;cyq:1ky8;cyr:18s4,1ky8,1nfc;cz8:2s,12eg;cza:5dc,1360;czb:420,c8k,rts,123c,12ns,139b,19z0,1b8w,1fgg,1v2w,1vdk;cze:5dc,fy0;czf:5oo;czg:9js;czh:amg;czk:be0;czn:1ons;czt:5dc,fy0,r9k,rqw,rts,syw,13s0,162g,1jaw;czw:fwc,tq8,1ons;czx:1amo;d03:ww8;d04:zvs;d05:123c;d06:12eg;d08:12ns;d0b:13jc;d0c:8wo;d0g:183s;d0h:2xc,1aog,1cvp;d0i:16o8,1aaw,1jvk;d0k:1aog;d0m:1c20,1lio;d0o:1d54;d0q:amg,1j8w;d0r:1c4w,1kjs;d0y:1uow',
+  '42029':
+    'eq7:a74;ew5:4k0,18m0;ewe:2m0;ewf:2tk,1niw;ewg:4k0,eow;ewl:9lk,owo;ewn:acq;ewo:8cg,bco,pps,12rc,1btc,1fs0,1jm0,1t08;ewy:bfc;ex1:4k0,eow;ex3:8cg,f8o,fw8,fxy,1n3c;ex9:fxy,iuw,xr4;exb:mx4;exc:rew;exg:owo,ud4,1niw,1oo0;exk:xlk;exn:lb4,103s,18m0;exq:12rc;exu:16zc;exv:16zc,18co;exx:18s0,1btc,1fs0;exz:1btc;ey1:1fs0;ey4:1n3c;ey6:1niw;ey7:1oo0;eyc:10ts,1rtc;eye:eu8,10ts,1rtc;eyf:1rtc;eym:1s4g;ezl:fw8;f02:ulc;f0k:ulc,1ae0;f0p:uaw,1cig,1jw0;f0z:1cig,1k9k;f28:i34',
+  '42031':
+    'cd8:g2w;cdg:kx4;cdt:8bs;cdy:1fzs;cid:8bs;cie:anc;cik:dgg;ciu:pmo;ciw:v2o;cix:dgg,wns,1oa0;cj6:1534;cjc:1e2w;cji:10ks,1iao;cjj:1ix4;cjm:1lns;cjo:1q0w;cmh:1oa0;cmt:i6o',
+  '42033':
+    'c4p:7xk;c5l:155k;c5p:zxk,155k,15xk;c6x:fjc,17l4,1gaw,1no7;c80:je8;c8q:1nuo;cto:6qw;ctv:bb4;cud:mv4;cuj:6qw,rq0;cuo:sp4;cuy:185s;cv3:1cw0;cvo:1sm0;cz9:1lk;czd:4ug;czi:auo,s7s,1bm0;czl:drk;czq:nd4;czr:nk0;czs:pls;czv:s7s;czz:ve0;d0a:1lk,nk0,ve0,13g0;d0i:a7s,pls,1rvs;d0s:1q80;d0u:1q80,1rvs;d0x:4ug',
+  '42035':
+    'cza:3ug;czt:vps;d00:vps;do9:2sw;dos:1czs,1uq0;dox:8zk,fr4,kag,y1s,zkw,1uq0;doz:y9c,1oao;dp0:zkw;dp3:b34,vps,y1s,12e8,1f80,1g6g;dpc:169s;dpg:jkw,169s,1djc,1jwg;dpv:1uq0',
+  '42037':
+    'dqu:4ds,t40,1q8g;dqv:1m0,5i0,7k0,il4,jv4,tfs,xco,xfc,101s,1fgo;dr0:920,171s,1its;drq:iv4,skg,12jc;ds3:tmg,xco,17ww,1ets;dsm:1l8o;dsw:9i0,1tn8,1tna;dts:2ag;dtt:9i0;duh:y4g;ecr:4jk,6jc,ktk;edj:121s;edn:121s;ee7:tmg',
+  '42039':
+    'cfi:ac;cfj:2nk;cg3:pg0;cg6:1cm9,1cmd;cl6:bf4;cl8:c5c,c5n,m74;clj:5hs,okg;clk:s94;clr:5hs,lc0,uhc,11bc;cma:s94,1nc8;cmg:1nlc;cnn:8f4;cno:9eg,xls,1dq0;cnq:c5s;co6:p74;co8:xoo,1cm9,1cmb;coh:5hs,1fsg,1uhc;coi:1k3k;coj:1k88;com:8jk,xls;coo:1pns,1uhc',
+  '42041':
+    'd4f:5rk;d4j:8hk,wwo,yl4,1ib4,1urk;d4l:8p4,8pc,1gm4;d4x:ibk,1rzc;d4z:11pg;d5f:wwo,yl4,1594,1urk;d5m:11bs,15h4;d5r:11bs,11pg;d61:13t4;d66:yl4,1594;d6h:1b4o;d6t:ibk;daw:155s;dax:15ww;dbd:1ia8,1iai',
+  '42043':
+    'd4d:4io;d4q:e3k;d4v:4io,hrk;d52:nm0;d54:ops;d55:qcg,18hc,1ojs;d56:qqw;d58:qcg,ryg,1flc;d5k:nm0,z6g,1tk8;d5t:11wo,1fcw;d5x:wy8,12c0;d6e:qcg;d6g:1ai0;d6x:1tk8;d6y:1tu0;d71:pb4;d72:pb4;d73:pb4,19aw,1ceo;d74:pb4;d79:bts,19aw,1ceo;d7a:pb4;d7b:bts,pb4,wd4,1954,1flc;d7c:bts,xp4,195s,1it4;d7d:6i8,iag,17ew,1l0g;d7k:pb4',
+  '42045':
+    'env:28g,pky;eo0:74w;eo2:7i8,1f1c,1px4;eo5:a6w,1oqg;eo6:a7k,1pwa;eo7:708,a6w,18w0,1oqg;eo9:a7k;eoa:is,b08;eoe:h7c,1e0w,1ukw;eof:br4,bwo,e08,1v3s;eoi:fdc;eoo:kdk;eop:ke8,1ukw;eos:br4,mxk;eox:7i8,pky;ep6:e08,gi0,vz4,1v3s;epg:a7k;eph:5vk,xqg,10j4,1nmw;epj:a7k,xe0,11eo,1f2o,1pwa;epq:13hk,1fn4;epu:16y8;epw:1cg8,1e0w;epy:ke8,1e0w,1ukw;epz:1htk;eq1:ke8,1mdc,1ukw;eq2:1274;eq3:28g;eq5:1fwg,1px4;eq6:a6w,1f2o;eq7:1fwg,1r2w;eqe:1ukw;ewl:9lk;ewn:acq;exa:a7k;eye:eu8',
+  '42047': 'c7n:86g;c81:kg8;c85:tig;c86:uhk;c8d:1dzk;c8h:1fyo;c8s:86g,kg8,1r8o;c8u:1tnk;cwu:t20',
+  '42049':
+    'cnl:hg,d34;cnr:cko,hps;cnu:d34,1b74;cnw:hg0;cnz:2u4,j6g;co1:j6g,mk0,1b74;co7:vls;coa:zns;cob:12j4;coc:16eg;com:1oj4;cop:12j4,1quo;coq:1r00;cos:hg0;cqd:iio;cqe:iio;cqf:iio;cqg:iio;cqh:iio;cqj:iio;cqk:iio;cql:iio;cqm:iio,weg,16vo,19os,1rjc;cqn:iio,weg,16vo;crm:iio;cs3:19os',
+  '42051':
+    'bl0:2e0,42w,j14,zac;bvt:gy0,ixk,rkg,wv8,17r4,1jzc,1olc;bw5:1ko;bw9:1ko,7a0,qu8,1dk0;bwd:ebs;bwh:c68,1jm8;bwk:e60;bwn:flk;bws:ixk;bwt:9nk,ji8;bwu:2e0,j14,jn4,14m0,15a8;bwy:odk,1dk0,1fag;bx0:qu8;bx1:gy0,rkg,wwg;bxc:gy0,wwg;bxe:h8o;bxf:10p4;bxh:111c;bxm:15a8;bxo:7sg,15p4;bxq:9nk,ebs,17iw;bxs:17r4;bxt:19xc,1kvs;bxu:1bqg;bxv:1dk0;bxw:1ewo;bxy:ixk,1j14;by0:1fag,1j4w;by2:1kvs;by6:1pjs;c1m:3k8;c1y:1hi0;c27:is0;c36:3k8',
+  '42053': 'cj3:10l4;cm9:1nao',
+  '42055':
+    'd9t:9o8;d9u:9o8,jnc,oh0,10mg,1grc;da6:5n4;dae:jnc;dag:kp4;dah:nu8,1kzc;dar:10mg;das:kp4,11kw;dat:1300;db0:182g;db6:1f9s;dba:1grc;dbd:1ia8;dbj:1kzc;dbo:19co,1f9s,1kzc,1r4g,1r4w',
+  '42057': 'bzh:1pgc;dap:zhs;dau:14so',
+  '42059':
+    'btf:5p4;btg:6ew;btk:8qo,ixs;btm:aq0;btp:diw;bu1:1u4w;bu2:o2g,10gw;bu8:fhs,t88;bua:1134;bud:13wo;buf:14vc;bug:15c8;bul:diw,fhs,1dps;bun:1et4;bus:1et4;buy:13gw,1et4,1r54,1sy8;bv8:1u4w',
+  '42061':
+    'ctf:l0;ctp:6v4;ctr:8z4;cu2:fjs;cuk:s28,zi8;cup:10oo;cv1:1a00;cva:bao;cvi:528;d5o:10gg;d5w:128g;d62:r8,1440;daz:17xc;db5:1ejc;db9:1g6o;dbb:1hlc;dbg:1ibs;dbk:1g6o,1n4o',
+  '42063':
+    'c3l:1g74;c45:ac8,seo;c49:seo;c4e:1pk;c4i:1pk;c4k:57c;c4l:57c,5bs;c4s:a4g;c4v:sz4;c4w:b7c,exc;c4x:bxk;c4z:cg8;c50:d4w;c52:exc;c57:ijs;c5a:mrs;c5d:pzc;c5f:1bk0;c5g:cg8,nbk,rbk,sz4,yyo;c5i:57c;c5k:sz4;c5m:yyo;c5o:sz4;c5r:10mo;c5z:1f5s;c64:1f5s;c66:sz4,1i1k;c69:bxk;ca8:2c8;cb1:1efk;cja:1bk0;cjk:1izc',
+  '42065':
+    'c4j:4w8;c5z:1cjs,1n7s;c62:1n7s;c6a:1n7s;c6g:1uso;c7j:d5c;c7k:6ww,d5c;c7l:748;c7p:ckw;c80:je8;c8b:1do8;c8o:1m00;c8p:1mk0;cj4:1n7s',
+  '42067': 'd4t:gzs;d5l:zdk;d5s:11qg;d5u:120o;d5v:gtc,11qg,121k;d6i:1c2o;d6m:1drc;d6u:gtc,1n20',
+  '42069':
+    'e77:26o,tg0;e7b:8o0,1ins;e7f:aeg,ap4,apk,mrc,1h8o;e7i:dyg,mrc;e7p:1pkg;e7s:4t8,fx6;e81:26o,te8,1168;e82:tg0,17tk;e84:13rk;e8c:fpc,13ig;e8f:26o,5cg,es8,17tk,1n54;e8k:5cg;e93:1r0g;e9z:1h8o;ea0:1h8o,1ms8;ea1:fpc,1h8o;ea3:139c;ea4:es8,1h8o;ea5:fpc,1h8o;ea6:fpc,1h8o;ea8:fpc,17tk,1n54;ead:1ms8;eae:17nk;eaf:es8,1h8o;edt:139c',
+  '42071':
+    'd4u:hrc,jf4,1doo;di5:f0;di6:2xk,jf4;di9:50g,x08,1j68,1uc0;dia:5k8;dib:63c;dic:79k;did:afc,m8s;dig:bvc,10lc,1qs0;dik:c0w;dil:a4,63c,eko,k8o,1d4g,1dgw,1gmg,1mds;din:5k8,aio,g94,k8o,n80,1my8;dio:gqg;diq:79k,ark,ie0,jhc,1d4g,1l4o;div:lw8;dix:n94,sk8,18mo,1jfs;dj2:sk8;dj3:lw8;dj4:utk;dj6:vvc,1g7c;dj8:79k,x08;djb:6k8,ark,rhs,xt4,19sg,1f88;djd:gqg,106g,19sg;djf:10lc,117k;dji:117k;djj:12dc;djk:13uw,1doo,1g7c;djm:144w;djn:63c,aio;djp:5k8,15fk,1my8;djs:1deo;dju:m8s,18mo;djv:1q3k;djx:c0w;djy:m8s,xtg,1cns;dk0:1deo;dk1:a4,1dgw,1mds;dk2:1doo;dk4:50g,n94,sk8,18mo,1eww,1jfs;dk8:1j68;dka:rhs,1d4g,1gmg,1l4o;dkb:1lnc;dkd:1my8;dke:1qs0;dkg:1deo,1ty0;dkx:vsw,x08,1uc0;dky:vs8,vsw,1j68,1ty0,1uc0;dkz:vsw,12dc;exu:xtg;f1p:a4;f2s:a4,63c;f2v:13d4',
+  '42073':
+    'cf9:156g,177k,17e0;cfa:156g,1jug;cfd:156g,1574;cfk:4kw;cfp:hyo,hzc,lls;cfs:ic8,1j9g;cgc:151k;cgd:151c;cge:15xs;cgf:lm6,151k;cgs:1q0g;cgt:acg,151c,1qeo;cgv:151k;cgw:1sp4;ch8:15xs',
+  '42075':
+    'd4b:20g,kos;d4i:8gg;d4o:cjk;d4y:lc8;d50:kos;d5a:kos,tmo;d5e:2tc,axc,cjk,puo,wjc,wk0,1bb4,1cqg,1n78;d5i:2tc,axc,wjc,1g9s;d60:13sg,13so,1n78;d63:14i0,1gkw;d69:15k0,1gkw;d6e:8gg,18jc;d6n:1dtc;d6o:1gkw;djd:cjk',
+  '42077':
+    'dwb:ic;dwf:ku8;dwh:4p4;dwi:4p4;dwv:6h4,1nsg;dww:91k;dwy:enq;dx0:ce0;dx1:cg0;dxd:i74;dxg:98o,cg0,hig,lps,r3k,1l80;dxn:wbc;dxq:1v4,zso,1rio;dxu:15w0;dy6:1gm8;dy7:1iug;dy8:wbc,1iug,1iw8;dyf:1nsg;dyt:1jk;dyu:1jk;dyv:1jk,f40,1rio;dyw:1jk,9l4,f40,1rio;dyy:1nsg,1rio;dz1:1jk',
+  '42079':
+    'dsm:158o;e1l:ps0;e1m:p5k,ps0,w6c,18og,1s5c;e23:c9c;e26:3vo;e28:leo,t5s;e29:p5k;e2i:p5k,w6c;e2p:1728;e2x:c9c,1slk;e34:1slk;ecq:3jr;ecr:g1s;ed0:dxc,pgo,12pc,1agw;ed3:1oyw;ed5:mwg;ed6:pgo;ed9:mwg,1agw,1ik0;edm:14ko,1hz4,1qf4,1sjs;edn:14vs;eds:7bs,fts,rw8,sk0,vio,1b3s,1v3c;edt:2t4,frc,fts;edu:fts;edv:itk,1oyw,1spc;edw:1t0w,1v0o;ee3:w3s,1bkg,1sjs;ee7:12qo,158o,1i6o;eed:qh0,19ke,1t8o;efh:1tpc;efi:m8w,qu0,sk0,vio,1b5k,1tpc,1v3c;efk:cs8,hhs,kqo,up4,w3s,1ce0,1mig;efl:qu0,ruo,1b5k,1tpc;efm:2iw,wag,1lxc,1qk8;efn:13nc,170o;efo:9xc,1hvs,1nx4;efp:z5s,1ce0',
+  '42081':
+    'dnp:jm8,lyg,ub4,1tts;dnq:fjk,1k20;dop:rwg,1aeg;dos:tf4,189s,1czs,1g68;dp4:132g;dp6:ub4,134w;dp8:14bs;dpe:1aeg',
+  '42083':
+    'cvx:67c,ksw,x60,1dm0,1oq2;cwr:hns;cwv:tuo,13u8;cwy:x60;cx0:13u8;cx3:1bwo;cx4:1dm0;cx9:1dm0,1iz4',
+  '42085':
+    'cfl:ao8;cft:jkg,qa8;cfw:ld4;cfx:o68,1do0;cfz:ofc;cg2:1hyo;cg5:sxk;cg6:t34;cg9:vme,11ko;cgh:15hk,1gco;cgi:jkg,qa8,1hso;cgk:qa8;cgm:ao8,1huw;cgn:1hyo;cgp:1lbk;cgq:1do0;cgv:qa8,1sfc;cgx:jkg,1t3s',
+  '42087':
+    'd4a:rw;d4c:3co,43c;d4h:7ww,qow;d51:nig;d5g:l8,7ww,nig,qow,ttc,x6g,ycw,1020,1lr4;d5n:2n4,zsw,113c,1lr4;d5q:113c;d5z:aho,12kw,1c3o,1iiw;d62:94s,uvk,15sg;d6b:15sg;d6k:3co,aho,z2k,1dd4;d6z:1v40;drl:l8,1q28',
+  '42089':
+    'dxm:6y0;e1u:sh4;e4d:2bk,gvk,19hg;e4y:6y0;e4z:13m8;e50:1ghw;e51:13m8;e52:13m8;e53:egg;e56:hi0,sh4,1iik,1m7c;e5a:i5w;e5i:13m8;e5k:1420;e5m:1420,1bns;e5n:1bns;e5q:1bns;e5t:6y0,hi0,1gjc,1iik;e60:2bk,egg,1iik,1ls8;e7s:naw;ecy:sh4,1iik',
+  '42091':
+    'dx5:gcw;dxi:nzk;dy1:19m8;dy2:1kkg;dy4:1d8g;elf:133k;em0:133k;ems:1jg0;emx:1mvk;ent:1f4g,1twg;enu:1qw,kqg,10ds,1kj4;env:28g;enw:307;eny:7hc,1twg;eo1:7hc;eo2:7i8,1f1c,1px4;eo4:a0d;eoh:kqg;eoj:hug,zpk;eon:kco;eoq:kqg;eou:26i,kco,n00,1800,1uxk,1uyg;eow:pj4,rmg;eox:7i8,pky;ep0:rmg,10ds;ep2:n00,tbk,zpk,1elc;epm:307,11mo,14mw;eps:11mo,14mw;epv:1800;eq3:19rk;eq5:1px4;eqa:1f4g,1twg;eqf:hug,n00,1uxk;eqg:28g,14mw,19rk;eyx:1668;eyz:2qg,fy8,1ntc;ez1:6m0;ez2:6m0,uns,1mf4;ezi:5ko,1blk;ezm:2qg,bq0,fy8,ipc,1isg,1nnc;ezo:c88,1blk,1ru8;ezy:p60,vc0,1isg,1usw;f00:pjs;f06:vc0,vyw,133k;f0d:130g;f0e:133k,16u0;f0k:2qg,130g;f0m:1blk;f0o:opk,1c58,1c5s,1g8w,1llw;f0s:1fdc;f0x:1gq0,1isg,1kkg;f0y:1isg;f11:1kj4;f20:mg8;f2d:mg8',
+  '42093': 'dr1:dzs;dss:1qts',
+  '42095':
+    'dwd:6s,340,g14,10yg,1f20;dwe:3f4,9rk;dwf:4p4;dwh:4p4,lf4;dwi:4p4;dwk:4p4,11x4;dww:16c8;dwz:a5s;dx4:3z4,aag,10yg,1la0;dx6:aag,gpc,mtc,13cw,1czk,1rww,1u1k;dx9:17ow,18i8,1mr4;dxj:q1c;dxr:10yg;dxs:3z4,gig,14qw;dxv:a5s,167c;dy0:6s,19ag;dyb:1la0;dyd:1mr4;dyg:a5s,1qcg;dyj:1u3k;e5r:1c1k',
+  '42097':
+    'd4p:dy8;doi:ep4;dp1:zl4;dpo:1o20;dpt:ep4,zl4,1qz4;dqh:1jbc,1m3s;dr1:1e8o,1jbc;dr4:i40;dra:qao;drc:10mw;dre:vbc;drr:12lc,1308;dru:1308;drv:2o8,13qg,1lrk;ds1:tw8,16sg;dsa:hds,j90,10u0,1cxk,1mz4;dsc:1e8o;dsg:10u0,1hpc,1nrc;dsp:1nrc',
+  '42099': 'd4e:59k;d4s:fm8;d5c:vug;d5h:xxc;d5p:110g;d5y:12d4;d64:5fk;d65:1554;d6a:15n4',
+  '42103':
+    'e50:1apv,1bng,1bnx,1ghw;e54:50a,q24,1bnx;e5c:112o;e5d:bxz,n5p,1248,1boc,1m5x;e7w:jm4,q24;e83:1128',
+  '42105': 'cwg:2rc;cx6:1f8o;cx8:1i8w;d1v:cow,1874,1mfk;d22:ltk;d2s:1odc',
+  '42107':
+    'dt9:7mw,kls,pvc,11ds,13q8,18k8,1c68,1fvc,1hfs;dtt:2io,4rf,kuo,wc0;dtu:2ow,vpn;dtv:6c0;du1:d8g;du2:dn4;du3:1nk,ia0,l0g,mg0;du5:lk0;du6:mg0;du7:mkw;du8:n8w;dua:pwo,1phc;dud:uyw;duf:wc0;duh:y4g;duk:zy8,13ak,153s;dul:mg0;dun:10q8;dup:11ug;duq:12nc;dut:14ao;duv:15mg;duw:zo8,15og;dux:ec0,184g;duz:1anc,1d0w;dv1:18k8,1bxs;dv3:6cw,1e5k;dv6:1fvc;dv8:d8g,lk0,vpn,vu8,1dj0,1gpk,1m2w;dva:1hfs;dvc:1i20,1i28;dvf:1m2w;dvg:14ao,184o,1dgo,1nk0;dvh:ezs,15vc,1nps;dvi:1o5s;dvj:1phc;dvl:1728;e1y:oc0,18q8;e22:b9k;e24:eeg;e2f:u4w;e2l:zcw;e2p:1728;e2q:17u8;e2w:17u8,1i40;e2y:1mo0;e30:rco,1mo0;f31:1by0',
+  '42109':
+    'd6m:1drc;dqs:3q0,1nuw;dqt:3qo,1nuw;dr7:ldc;drl:zhk;drm:v80,11s0,1960,19nc;drx:141s;ds5:1960;ds6:19nc;ds8:1c2w;dse:ryo,v74,v80,1heo;dsk:1hps;dsx:v74',
+  '42111':
+    'bw3:b0;bwg:c3k,1pa8;byl:hfs,1jds;bze:4gg,150w;bzf:5y8,tcw;bzp:ljs;bzq:m08;bzt:1rdc;bzv:tcw;c00:8c8,11qo;c05:8yw,157s,1eq0;c06:1g5c;c08:1hrk;c0b:sgo,tcw,1hrk,1lm8;c0c:1rdc;c1y:1hi0;c9t:e4o;cac:89s;cae:9hk,sgo;cag:e4o;can:4cw,e4o,teg;cao:rh4;cap:teg;cbf:18eg,1u2o',
+  '42113': 'doj:fxk;ed2:fu8;ed4:knc;ede:w14',
+  '42115':
+    'e7p:khs;e8x:1n0w;e92:1ojc;ei9:135c;eiq:lkw;eit:npk;eiu:or4;eiw:rhk;ej2:xw8;ej6:15ko;ejj:vw8,177s,1mb4',
+  '42117':
+    'd1h:1re8;d1r:2e8;d1s:2e8,5iw;d20:hv4;d28:v54;d29:wf4;d2a:xa0;d2d:10bs,1f3s;d2g:12dk;d2q:1n9k;d2u:1s0o',
+  '42119':
+    'dqq:1k0;dr9:pew;drf:wao;drh:x5s,xq0,1pu8;dro:1214,1pu8;drp:pew,wao;drz:151s;ds0:1588,1sg0;dsu:1sg0;dsx:1u74',
+  '42121':
+    'cdi:36w,b3c;cfz:36w;ckt:pio,17k8,1lvc,1uj4;cl6:ozk;cl9:ceo;clf:l6o,ozk,1bsg,1lvc;clx:1bgo;cly:1bsg;clz:1lvc;cm0:1f9k;cm2:1hg8,1uj4;cmi:ozk,1pbk;cms:b3c;cmt:i6o;cmu:b3c,uco',
+  '42123':
+    'cl5:amo;cm1:1fjs;cm3:1i00;cm6:1lw0;cm7:1n6g;cml:16u8,1kvc,1qi0;cmr:1vaw;cnm:3k0;cnp:bvs;cnr:bvs',
+  '42125':
+    'bks:2og;bl0:1k4g;bl7:7tc,ti8;bl9:2og,7w0,dd4,ti8,vxc,18p4;bla:9sw,ycg,16co,1k4g,1o6w,1tj7;bll:f2o;blq:i1s;bm5:ti8;bm6:vxc;bm7:wds;bm9:93w,qfk,zjs,11zs,1k00;bmc:11zs;bmf:2wo,12w8,1pmo,1tj7;bmj:12w8,15a0;bmu:1iyo;bt1:gzk,hjk,nze,zm8,11a8,1qr4,1ucw;btc:2sg,1mtk,1sfk;btd:3iw;bte:4dk,hz4;bth:8ls,93w,q40,wds,zrc,14go,1n2g;btl:93w;btm:e9s;btn:asw,1mtk;bto:bhs;btu:hjk,1uwo;btv:hz4;btw:k0o,m2g;btx:2w,3iw,9fk,e9s,lco,12hk;bu4:qfk,1s94;bu6:rp4,zm8;bu9:e9s,10ko;bub:11a8;buc:12hk;bue:14go;bum:9fk;buo:3iw,bhs,e9s;bup:1k00;but:1mtk;buu:1pmo;buv:zrc;buw:2w,9fk;bv4:1rk8;bv6:1s94;bv7:1sfk;bw4:rg;bw9:8b4,9fk,1rqw;bwb:8b4;bwf:rg,8b4,b8o,hlc,ycg;bwj:8b4,9fk;bwl:9fk;bwo:foo;bwq:hlc;bxx:rg,1exs;by3:1l9s',
+  '42127':
+    'e7s:4t8,naw,1bny;e7w:pm8,1tco;e7z:4m0,reo,1cew,1tco;e84:1mzc,1q8c;e8d:1bny;e8o:1cew;e8u:1kxk;e94:1r1s;e95:1tco',
+  '42129':
+    'bl0:brk,jq8,zac,169k,1r80;bme:12ug;bmk:2ds,ym8,14gg,15go;bmo:zac;bmz:1mbk;bn1:x40,1nmg;bn3:1r80;bn5:brk,1skg,1uvk;boq:14gg;bxz:1j40;c1d:8cw,o2o,1jpc,1k14,1vb4;c1n:98;c1p:17lc;c1t:2eo;c1u:2ug;c1w:66w,yvc;c20:cz4;c22:ehc,14gg;c23:emo,12js;c24:f0w;c25:gyg;c28:iuo,14gg,1iwo;c2a:njk;c2c:pcw,109k;c2d:q9s;c2e:rog;c2f:s00,15qw;c2h:s8g;c2i:spk,109k,16jk;c2k:t5k,14gg;c2q:rog,w5s,wfk,yvc,1g0o;c2v:wa2;c2w:1sao;c2y:xcw;c31:yvc;c33:zvc;c35:109k;c36:8cw,1040,1414,16ww;c38:14gg;c3a:150o;c3c:2eo,15qw;c3e:16ww;c3f:19fc;c3j:1uvk;c3n:1gsw;c3o:1iwo;c3t:8cw;c3u:17lc,1pk0;c3z:1uvk;c40:1vag;c41:1vb4;c42:1uvk,1vbc;cab:5rs;caw:15bc;cb6:1hiw',
+  '42131': 'e7i:vp4;e7n:iw8,vp4;e8e:15z4;ed3:vp4,1s08;edb:vfs;edd:vp4;edi:11p4;edo:1700;ee9:1o0o',
+  '42133':
+    'd4r:etk,la0;d66:15kg;dcm:1mba;dcv:ta0;dcx:dy0,1kqg,1v5s;dcy:ei8,1mba;dcz:f74,1ra0;dd1:grk;dd2:i6g;dd3:n5s,1pg8;dd5:jm0;dd6:dfs,jqo,1u9c;dd7:la0;ddb:myo;ddf:p1c,18xs,19r4;ddn:x5k;ddq:y9s;ddt:105s,1460;ddv:105s,1460;ddx:15c0,1cu0;de3:1cu0;de4:1d9c,1u9c,1v5s;de8:t1k,y9s,1hio;de9:1ig8;dea:ta0,1kh4;deb:dfs,1l6g;ded:1rfc;dee:1u5c;deg:grk,1uuo;dei:1v6w;dej:15pk;dfd:nhf,16wo,1v60;dfe:h20,1kqg,1lf4,1v74;dff:nhf,t1k,y9s,1cp8,1kqg,1o9v,1phe,1v60;dfg:16wo,1t1c,1v60;dfi:i6g,oqg,1bgw,1lf4,1v6g;dfj:t1k;dfk:15pk,1i7k,1ra0',
+  '44003': '26a:1lbw;26j:o3s;286:1lbw;288:1lbw;289:1lbw',
+  '44005': '26w:12js,12os;26x:12js;26y:yqa,12js,12os;27r:yqa;27y:1ijw',
+  '44007':
+    '266:bgs,phs;267:cas;26f:ess;26h:cas,lbs;26k:ods;26l:phs;26m:prs,160s;26n:ess;27d:phs;27f:bgs,160s;27g:aws,hps,165s,19iw;27h:165s;27j:aws,165s;27k:fms,1jxw;28f:1qbw;28n:19iw;28o:19iw;28p:ess,19iw;28q:19iw;28r:ess,19iw;28s:19iw;28t:ess,19iw;28u:ess,19iw;28v:19iw;28w:19iw;28y:hps;28z:hps;290:hps;291:ods;292:19iw;293:19iw;294:ess;295:ess',
+  '44009':
+    '25w:2ps,r5s;260:66s;264:9is;265:9is,b1s,1ahw;26o:qqs,r5s,1qgw;26p:r5s;27z:b1s,u2s,11ks,1kfg;281:u2s;282:11ks;28b:66s,zhs,1m0w,1mkw,1n9w;28i:qqs,1qgw',
+  '45001': 'mus:2s,1ea,uhk;mv0:89s;mva:fby;mvb:g8g;mvq:quy;mvr:1ea,uhk,x1g;mvv:x1g',
+  '45003':
+    'mgh:10ig;mhd:176g,1cp7;mi4:176g,1l4y;mzt:fa;mzv:fa,12cp;n01:12cp;n08:7xa;n0k:moy,v5y;n0l:7xa,ncp;n0n:3sj,rxp;n0q:v5y;n0x:46a,7xa,bgs,1347;n0y:3sj,bgs,1347;n17:7xa,moy,ncp,v5y,1lnp;n1c:1oby;n1g:1347',
+  '45005': 'n02:qj;n0j:isy,1ipg;n15:1k8g',
+  '45007':
+    'muj:18vu;mut:11s,13ho;muw:11s,qsg;mux:11s,a05,uap,13ho,1d47;muy:qsg;muz:451;mv3:bja;mve:gyp,18vu;mvf:j2y;mvq:quy;mvr:rwg;mw5:16sp,1mwp,1o37;mw6:uap,16xp,1d47;mw9:17hp,18vu;mwk:1h57;mwx:1o37',
+  '45009': 'mdn:2xa;meq:eqp;mft:hwg;n0z:n3y,14kp',
+  '45011': 'n04:34s,q3g,u1y,1fw7;n09:50a,q3g;n0i:i07;n19:i07,1o5p',
+  '45013':
+    'n2m:3ma,7zs,18ry,1eog;n2o:3ma;n2p:18ry;n2q:3ma,7zs,v9p,18ry,1dwy,1eog;n2r:3ma;n2t:5ka,ovp;n2u:5ka;n2z:ecy;n34:l9p,oto;n3a:q9p;n3b:5ka;n3c:q9p;n3j:3ma,18ry;n3o:e5g,wip,1dwy,1ely;n3t:1pay',
+  '45015':
+    'mou:oqp;moy:oqp;mpj:5t1,5tb;mpx:n07;mq5:s57;mq8:u9g,1d4h;mqd:10h7,17mp,1847;mql:1847;mqv:1c2p,1cf7;mqz:1i7y;mr2:n07,u9g,1d4h,1i7y;mr8:aaa',
+  '45017': 'mee:8es;mhb:1cbg',
+  '45019':
+    'mop:aaa;mor:aaa;mos:1397;mot:aaa,1397;mou:1397;mov:aaa;mox:aaa;moy:1397;mp0:aaa,k37,s3y;mp2:aaa,1397;mp6:1397;mp8:1397;mpc:aaa;mpe:aa;mph:2m1,11g7;mpr:k37;mq1:aa,qm7,zby,19jg;mq3:rv7;mq7:aaa,qm7,tg2,1dxk;mq8:u9g,1397,1i7y;mqa:xmp;mqg:11g7;mqi:11g7;mqm:qm7,19jg;mqy:1i2y;mr1:u9g,w7g,1i7y;mr3:1bg7',
+  '45021': 'mmj:aua;mn0:h17,lng;mn1:h17,lng;mx2:4xs,alj',
+  '45023': 'mf3:niy;mx6:avj,ij8,m8p,x2p;mxe:kpp;mxt:1a8g',
+  '45025': 'mgd:xk7;ms0:9f1,ahs;mts:16dp;mx9:aws;mxi:s8y;mxr:11b7;mxs:15op;my5:1bwg',
+  '45027': 'mdl:lj;mge:kfp,y7y,16hg,1p7x;mh1:16hg;mho:13mv,1i6p,1p7x;mi2:1k4p',
+  '45029': 'mfu:wmg;mpn:d3y;mpq:hrg;mq4:ryy;mqq:ryy;mqx:1ftp;mr4:1lb7;mr9:1o0p;n3d:rty',
+  '45031': 'mfh:upp,xa7;mfr:xa7;msc:ebp;msk:fpp;msu:p4g,xa7,13gp,17wp;mu1:1g17',
+  '45033': 'msg:ezg,k0p,ofg,wg7,12lg;msr:ofg;mt7:un7;mt9:k0p,v8g;mtb:wg7',
+  '45035':
+    'mp2:1i7y;mp6:1397;mp8:1397;mq0:oy7;mq8:1397,1i7y;mqn:19tg;mqo:1aky;mqt:o2y,1c8y;mqz:1i7y;mr1:w7g,1397,1i7y',
+  '45037': 'n0g:hl7;n0o:sny;n13:1jyg;n1g:11qc,1347',
+  '45039': 'me0:5lj;mfd:sa7;mh6:5lj,1am7;mik:1ojg,1okp',
+  '45041':
+    'mgq:14jg;mi1:1jjg;mrh:jwy;mrl:e97,jwy;mrm:jwy,19d7;msa:da7;msl:e97,jwy;msz:smp;mt4:uby;mtr:15xg;mtz:da7,1dug',
+  '45043': 'mps:eii,gay,m9y;mrq:14a;mtk:11sp;mtt:w9y,16g7',
+  '45045':
+    'mu9:b5j,gfy,nsy,swp,162v,1d5g;mud:chg,gfy,lw7,nsy,yt7;muf:nsy,yt7,1kzy;muh:nsy,1d5g,1j37,1jvy,1kzy;muj:4ga,b5j,gfy,nsy,swp,162v,1ma7;mul:1jvy;mum:nsy;mun:nsy,1j37,1kzy;mup:4ga,162v,1d5g,1jvy;mv7:861;mvg:kvy;mvm:nwp,1j37;mvn:jpg,nwp;mvx:1fmt;mvy:yt7;mw5:1ll7;mw9:lw7,mv7,17hp;mwg:1fdg;mwh:jpg,kvy,yt7,1fdg;mwj:1fmt;mwn:nwp,1j37,1jgy,1kzy;mwq:1jai,1jgy,1jvy',
+  '45047': 'mvi:nu7,1987;mvl:d2p,nu7;mvp:c21,qep;mw2:12sy;mws:1lmg;n0b:6aj,1987;n14:1k27',
+  '45049':
+    'n2v:7m1;n30:1pay;n32:idy,lh7,1dqp;n35:lh7;n37:mdp;n38:olp;n3g:x8y;n3n:1dqp;n3s:olp,1ksg;n3t:1pay',
+  '45051':
+    'mrr:2na;ms6:cnp,qtp,19o6;ms7:7ps,cnp;mso:2na;msp:nqg;mta:wey,13kg;mtc:13kg;mtd:jlp,whb,wyy;mtg:6ta,11v7,13kg;mtj:lyf,1igp;mtk:lyf;mtl:11v7,1fzy;mtn:94p,kck,11v7,19o6;mtp:tem;mtq:2h1,13kg;mtw:kck,11v7,19o6,1fzy',
+  '45053': 'n2t:ovp;n2w:cv7;n3b:ovp;n3k:cv7,mhg,ovp,1aig',
+  '45055': 'mdt:4ns;me4:8dj,h0i;met:hxp,x6g;mff:4l;mfq:x6g;mh4:69a',
+  '45057': 'mf6:pfp;mff:te7;mxk:7tj,hyy,rrg,us7,1grg,1js7,1kig,1kr7',
+  '45059': 'mml:bsv;mms:dsy;mnb:sdy;mnk:vc7,1m1g;mnu:11jy;mo8:1lv7;mvg:kvy;mvh:nf7;mvq:1937',
+  '45061': 'mdu:2ej,4va,7jq,i2p,y97,1c7p,1oog;meu:i2p;mfs:i2p,xgg;mgg:1c7p;mht:2ej',
+  '45063':
+    'mdq:3bg;meh:9rj,1miy;mek:a5a;mf1:m7g,17xy;mf2:mey;mfb:roy;mfi:3bg,j6p,1i97;mfk:vw7;mfl:hty,vw7,13wo,19ly,1miy,1ng2;mgz:16rg;mi0:1ij7;mi9:9rj,13wo,1gsp,1miy;mia:9rj,13wo,1g8p,1gsp,1miy;mic:17xy,1g8p;mje:ccg,1ebb;mjg:ccg,roy,1ebb',
+  '45065': 'n0d:b9a;n0r:xqg,1o4g;n0u:10ay;n0w:119y,1o4g;n10:167g;n11:167g,18hy;n2j:xqg',
+  '45067': 'mrz:9z1;msq:efm;mtf:9z1,ye7,19gy;mti:ye7,11np,19gy,1pig;mtp:12ny;mtx:19gy;mu0:1e5p',
+  '45069': 'mrs:4ds;mrw:5aa;ms5:bta;mte:xny;mu2:1j0p;mu4:1l7g',
+  '45071': 'mfn:wdp,16jy;mgk:pjg,128y;mgy:16jy;mh2:18my;mh3:19ap;mhl:1f8g;mii:1npg',
+  '45073':
+    'mvf:aza,j2y,1gmq;mvu:wrg;mw1:12k7;mw8:1e87;mwc:td6,1clg,1iwy;mwe:1e87,1kky;mwm:1iwy;mwr:1l67,1mz7;mwt:aza,wrg,1gmq,1mrp;mww:1l67,1mz7',
+  '45075':
+    'me2:61s;mem:cwg;men:d07;mev:i3y;mew:ilg;mf7:qig;mgj:whg,123y;mgo:130g,1ovy;mgp:13ry;mgr:7cn,hqt,14yg,1nxk;mgt:14yg;mgu:14yg;mh9:1bv7;mhi:1d7y;mhm:1gty;mi3:1kpy;mpk:6d1',
+  '45077':
+    'mv2:9ns,a1j,bja,12z7,1fig;mv3:bja,bls;mv6:bls;mvc:1vs,e2y,gyp;mve:gyp;mvt:vxg,12z7;mw3:12z7;mw7:1vs,17bg;mwi:1fig',
+  '45079':
+    'me0:5lj;mek:ugj;mes:h9y;met:ccg;mf0:lky;mf9:ccg,lky,qzy;mfb:ccg,roy,ugj;mih:ugj;mj5:221,9rj,ccg,14tg;mj7:ccg,evp;mj8:ccg,kap;mj9:ccg;mja:1n1,ccg,evp,kap,1otg;mjb:ccg;mjc:ccg;mjd:8ys,9rj,ccg;mje:ccg,1c57;mjg:ccg,roy,1c57;mjr:1n1,ccg,evp,kap,1otg;mjt:ccg;mjx:ccg',
+  '45081': 'mdq:3bg;mfi:3bg;mgh:10ig;mh5:1ajp;mhe:1csy;mi6:1ljy',
+  '45083':
+    'mlx:1ls,iwp,1dkg,1goy,1mbg;mly:4a1,8ij,mmg,1goy;mlz:fvy,q7t,1g9y,1goy,1kop,1nqp;mm2:1ya,1bmg,1goy;mm3:bqs,cmg,fvy,1goy;mmc:5o1,1kop;mmg:1ls;mmi:8l1,nbg;mmj:aua,z1y;mmk:bqs;mmp:cmg;mmq:dbg,z1y;mmr:drp;mmt:fvy,1goy;mmu:gep,nwp,xf7,19up,1h6g;mmv:drp,i7p;mmy:jkg;mn6:ml7;mn9:jkg,nbg,rl7,rmg,xf7,1mbg;mng:8l1,ux7;mnp:gep,nwp,xf7,1mbg;mns:z1y;mnt:19up,1bmg;mnw:a2s,15jp;mnx:15jp;mny:mmg,16ey;mnz:19up;mo0:1ya,1bmg;mo1:1h6g,1mbg;mo2:1dkg;mo9:xf7,1h6g,1mbg;moc:19up,1p0y;mvm:nwp;mvn:gep,nwp,xf7',
+  '45085':
+    'meo:e7y,141b,1h8y,1ibp;mfs:1evy;mgg:yy7;mh1:181p;mh4:19vy;mhq:uos,196y,1glt,1ibp;mhs:1ibp;mht:e7y,heb,11lt,159p,1ibp;mhu:8ra,ate,141b,196y,1h8y,1ibp;mi2:1evy;mi8:1m7p',
+  '45087': 'mef:92j;mmh:7sa;mnd:ssy;mno:wjy;mo3:10f4,1kep',
+  '45089': 'mf4:nk7;mrq:14a;msy:pkp,1i1p;mt0:try;mt8:v0y;mty:v0y',
+  '45091':
+    'mx4:9la,vop;mx8:3hs,kqy,1b5k,1j3t;mxa:buj,up5;mxf:kqy;mxh:pyg;mxq:xp7;mxu:9la,vop,1bdp;mxw:rhv,12hp,1bdp;mxx:1bdp;my6:1egy;my7:1fuy;my9:up5,12hp,1pfy',
+  '46003': '189b:1bsk;189k:12lg;189r:27g,1blw;189z:1ix8',
+  '46005':
+    '188a:18zq;188c:870;1890:mrg;1892:5q4,nys,o10,xs4,16lw;1895:opg,11o4;189v:1g30;189x:1i4c;18a0:1jz0;18a2:1kcc',
+  '46007': '18en:vpo;18j6:p0',
+  '46009': '180z:18pg;1812:17uc,1at0;1813:4v0,1ch0;1816:1e1o;1883:28k',
+  '46011':
+    '17ze:258;17zi:5uk;17zj:5uk;1802:efg,ykg;1811:19g4;181b:1g8k;1858:1ok,rdk;185g:5z0;185u:rdk;1870:6t0,z0u,16ys,1iqk',
+  '46013':
+    '18ah:2s,13ws;18b7:30c,320;18bc:9c4;18bd:acs;18be:1ffo;18bj:ghw;18bl:hn0;18bp:kbo;18bq:ll8;18c4:vb8;18ci:o2k,1bus;18cn:1h1g;18cp:1ifg',
+  '46015': '188d:8no,1018;1897:jv3,q7w;189l:4b0;189m:14ak',
+  '46017': '188r:h8k;188t:i2l',
+  '46019': '18j9:3do,hus;18kg:ym4;18ki:yv0;18l8:1euk',
+  '46021': '18bh:1t0;18gw:lv8;18ha:xys;18hc:13jw',
+  '46023':
+    '188h:bwc;188i:9ng;188u:ii4;1898:r30,152c;189d:vrw;189j:125w;189l:12s4,12ti;189w:vrw,1ghg',
+  '46025': '185d:550,bb8;185l:9ec,19f8;185w:i3o,mgs;186i:153g;186v:yfg,1fv8;1872:w24,1jic;1895:a6c',
+  '46027': '17zm:6k4;180d:on8;1819:w6c,1fgs;181d:1gjo',
+  '46029': '184x:qhw,1hh0,1hkc;185v:gu4;185y:qhw;1863:lpo;1865:qhw;186n:1a90;186w:1gsk',
+  '46031': '18gl:6j0;18h3:t8s;18h5:utg;18h6:pvo,uvo;18h9:xuc;18hm:1gks',
+  '46033': '18je:6fo;18jm:bok;18ju:fp0;18k0:lu4;18kt:142s',
+  '46035': '187p:u3w,x98;188m:fh8;189f:y10',
+  '46037': '185f:5ms,6u4;185z:k8c;186l:17i4;186x:f38,1hi4;186y:k8c,1huc;18b2:15o;18cc:1284',
+  '46039': '1859:1zo;185e:5cs;185m:vo,9oc;185x:ies;185y:j5g;186s:1d6k',
+  '46041': '18bm:1ce4;18gp:dlg,jzg,z58;18gx:oss;18h0:rp8;18hg:rqc;18hk:1d38;18hp:1iw4',
+  '46043': '1881:1qs;188g:asc,yoc;188i:ce4,k6e;188w:l2c;189g:yoc',
+  '46045': '18b8:51o;18bs:n98;18bv:c66,ol0,wy4,11tw;18c0:12kc;18cf:172k',
+  '46047': '18jr:1j0,da7,e4c,148c;18k3:17c,nbg,vxy;18kj:zvo;18km:10j0;18l2:1a04',
+  '46049': '18bf:b90;18bi:5gc,flc,gek,1cyk;18c9:8vg;18ca:1090;18cb:10mc;18ce:16us;18ch:18w4',
+  '46051': '185c:49w;1866:qng;186b:vt0;186c:wlw;186j:h8,15u4;186o:1bn0;186p:1bto;186t:1dx8',
+  '46053': '1885:4ss;188n:fq4;18dv:6po;18e1:bt0;18e5:k78;18ea:lxg;18f7:1810',
+  '46055': '18eo:wik;18f3:121g',
+  '46057': '1858:rdk;185h:67w;185j:83o,9dg,rdk,13is;185u:ff0,rdk;1861:lgs;1862:lk4;1868:rd0,rdk',
+  '46059': '189e:wrg,wur;189n:15mc;189p:184c;189x:1i4c',
+  '46061': '187p:wqw;187z:ms,g90,zsk,16x0;188k:ezg;188s:hx0',
+  '46063': '18jc:6a4;18jg:758',
+  '46065': '18d9:zog,129s;18du:4ro;18e8:l5o',
+  '46067':
+    '1805:hrg;180l:we4;180s:106s,1dl0;180z:vyk;188j:cto;188m:yn8;1896:pr8;189i:wvw,1036,11e4;189s:1dec',
+  '46069': '188x:md0;188y:1bik',
+  '46071': '18dt:3kc;18ef:plo;18f3:az0;18fd:1gx0;18k6:oec;18kv:az0',
+  '46073': '1880:sc;189a:rlw;189y:1i6k;18a1:rlw',
+  '46075': '18e3:d4s;18ev:y5g;18ey:zz0',
+  '46077': '180r:103g;1858:1ok,lyk,1b1a;185a:2d0;185r:cjo;185t:fbo;1869:re4;1895:2n0,opg',
+  '46079': '17zs:5fk,5fo,8zw;180i:rc6,v18,17yc;180q:zjg;180u:14sc;181f:rc6,1i10;181g:jb0,1jms',
+  '46081':
+    '18jo:c44,ry4;18ka:8lg,c44,ry4;18kz:186k;18l3:xz4,z9v,1ab8;18l5:4yw,c44;18ld:bbs,1j8c;18lj:1ab8',
+  '46083':
+    '17zg:3uc;17zp:7bw;1803:g18;1808:l18,197i;180a:npw;180f:s2k;1814:1cos;181h:1k6s;182a:19jg;182c:197i,19jg',
+  '46085': '189h:zms;18eg:pws;18ek:u8c,1i8c;18f4:13zg;18f5:15ok;18fc:1g6c',
+  '46087': '17zo:76c;180o:xkc,10pw;180y:j3s,188s;1887:5jg;189q:1acc',
+  '46089': '18bh:fkk,mn0;18c0:s4s;18c1:tzg;18cp:jv1,u0k,1il0;193b:1apo',
+  '46091': '185s:e10;1867:9r4,r6c;186m:9r4;186u:1fcc;18ba:5p0,q5o,1c6a,1iie;18bc:yqo;18by:rn0',
+  '46093':
+    '18gq:g6s;18iu:4gk,1byj;18iy:53w;18ja:4gk,1270,1byj,1k0e;18jb:53w;18kp:1270,1byj;18l5:4q0,6fe,1bx0',
+  '46095': '18dt:aog;18ew:aog,z1o;18ff:n6w,1j1o;18fl:1k18',
+  '46097': '181g:190c;1889:79o;188b:7vw;188p:ggs;1891:a1e,ni4,17j8,1fyk',
+  '46099':
+    '17zf:2lw;17zh:5a0,17no;17zu:abo;17zw:bdg;17zy:cbw;1806:ido,1978;1809:l90;180b:nuc;180h:unw;180v:15s1;1818:1f4k;1827:19jg;1828:w5s,15s1,19jg;1829:19jg;182a:19jg;182b:19jg;182c:19jg;182e:14a,12aw,19jg;182l:19jg;184t:19jg',
+  '46101': '17zt:a78;1800:e8s;1802:1gz8;1804:gmc,13cc;1815:1dc4',
+  '46102': '18j8:2z8;18k8:ql8;18kc:vae;18kk:zws;18kq:zws,12bg;18ks:13m4;18le:1k90',
+  '46103':
+    '18it:1ya,14vo;18iu:aaz,pbo,14vo;18iv:53w,7jo,k37,14vo,14wf;18iy:53w;18jb:1ya,53w;18jh:7jo;18k1:mgc;18k7:q3g;18kh:yro;18kv:14ic;18la:1grg;18lb:1hck',
+  '46105': '18gk:4c4;18h2:s1g;18hd:13v0',
+  '46107': '18bm:ipw;18bu:ndo;18bz:rz8;18cj:1d5g',
+  '46109':
+    '185k:99w;185n:ar8;186f:yl0;186g:10rw;186h:11rg,11ro;186k:17h0,1j2s;186m:eg,two,19q4;186q:1c0c;186x:10rw;1873:1jjg',
+  '46111': '1882:1u4,h1w,1en0;189b:s98;18a1:1k3g',
+  '46115':
+    '186i:9is;18b4:1yk;18b9:5g4;18be:akk;18bg:cz8,mlw;18bk:75q,hf8,ixo,1afo;18c4:vb8;18c5:was;18c9:zak;18cd:1590;18ck:1dm4;18cl:1dss',
+  '46117': '18e4:h6c',
+  '46119': '18d9:b1s;18ds:cs;18f0:10ek',
+  '46121':
+    '18er:1cc,x4s,1004,1a2c,1iwe;18ez:1004;18f2:11f8;18f6:175w,1e14;18f8:1838,1aok;18fg:1004;1he9:19a0',
+  '46123': '18e0:a9g;18e6:kkk;18ed:o38;18fg:1jp0;18fk:yss',
+  '46125':
+    '17zq:8j8;17zr:8s4;17zx:bzo;180c:nwk;180d:on8;180j:vj0;180n:xh0;180t:11bw;181a:73o,1fpo;1887:d0c',
+  '46127': '17zd:jg;17zg:3uc;1801:ed8,168u;180e:p8c;180p:brs,z9g',
+  '46129': '18b0:f0;18bw:p1o;18cg:uak,18v0;18g1:xbg;18gv:izw',
+  '46135': '1807:ifw;180d:on8;180g:s70;180m:x5w;1817:ozo,1er8;181c:1gas;181i:1kdg',
+  '46137': '18gm:8wk;18gn:dfw;18gp:dlg;18k4:5ic',
+  '47001': 't3d:xw,15cw;t3i:6hc;t3o:c0s,15cw;t55:6hc,1dwc;t6s:15cw;t6u:16j4;t74:1720',
+  '47003': 'skc:3fw;skq:1ms4;so8:1ga8,1ms4;sos:1ms4;sov:1oa0;sts:15cc',
+  '47005': 'thp:4is;tkg:85c;tkt:j0g;tl1:r6c',
+  '47007': 'stz:18ug',
+  '47009':
+    't39:f0,zsc;t49:lng,zsc;t5d:f0,xt8;t61:f0,xt8,zsc;t63:zsc;t64:f0,h8k,zsc,1di8,1qas;t7h:f0,1di8;t7t:1fuo;t8a:1lrg;t8e:1nyc;t9c:f0,1fuo',
+  '47011': 'sse:a1o;ssf:bvs,hd0,1ht8;ssg:bvs,roo;ssr:bvs,1ht8,1qbc;stl:yho,1ht8',
+  '47013': 't3m:8rk,1dwc;t4t:8rk,t0g,v04;t4y:tc4;t52:k5k,v04;t7b:tc4',
+  '47015': 'sk8:1uo;sp2:1qxk',
+  '47017':
+    'th5:yoc;tho:1u4;ti3:yq0;tiq:yq0,1ly4;tkd:6ww;tl2:r80;tl4:bok,s84,yq0;tl8:vtk;tme:bok,1rm0',
+  '47019':
+    't0h:9m4,i4s,tkg,18xs;t0k:tkg;t1k:7s0;t1n:4n8,i4s,s5w,1n5g;t22:oq0;t2q:i4s;t2v:1d9c;t32:tkg,1odc',
+  '47021': 'sk7:1ok,19yg;skr:19yg;sm2:ulo;snr:18co;snu:19yg',
+  '47023': 'tks:ipc,11qw;tl0:pnw,t10,1gwg;tl7:t10;tlj:11qw',
+  '47025': 't3w:ekg;t4o:p6o;t6p:1504;t87:1504,1kf4',
+  '47027': 'tqv:9c4',
+  '47029': 't3u:dck;t6l:14w8;t77:180g',
+  '47031': 'ska:vfg;ski:vfg;sta:qrw;stn:vfg,z3w,152w;sts:1m48;suk:1m48',
+  '47033': 'tbl:c8,zws;tbq:3n4;tci:lko,zws;tcy:zws;tkx:lwc;tl3:lwc',
+  '47035':
+    't3v:drk,j9w;tqz:drk,eb0;tr2:j9w;trf:5vo,eb0,j9w,100o,19pk;trg:eb0,vao,19pk;tri:100o;trm:19pk;trr:19pk',
+  '47037':
+    'sk5:144m;sk7:144m;skj:kuk,144m,169o;slk:144m;sls:n34,144m,1cpw;slw:144m;sm0:144m;sm6:144m;smz:n34,144m;sn6:144m;snj:144m;snm:144m;snr:144m;sp1:144m;spd:144m;spf:144m;spg:3ys,144m,169o;sph:3kc,144m;spi:144m;spj:144m;spk:144m;spl:144m;spm:144m;spn:3ys,144m;spo:144m;spp:144m;spq:144m;spr:3kc,kuk,144m,169o;sps:144m;spt:144m;spu:144m;spv:144m;spw:kuk,144m,169o;spx:144m;sq4:144m;sqe:144m',
+  '47039': 'tkp:fcs,1fls;tln:181k;tly:1fls',
+  '47041': 'sk4:h8;slf:gj0;smf:gj0,wfs;soe:1hhk',
+  '47043': 'skl:7mg,fws;sks:a3c;sl7:1haw;slb:7mg,fws;sod:1haw;sot:1nb0;soz:1ppo',
+  '47045': 'tbr:5hs;tc8:h4o,k78,lbs,w8k;tce:k78;tcv:w8k;td7:14fk;tds:5hs,124s;tir:1lzs',
+  '47047':
+    'tbm:m1c;tc1:19eg;tcc:16dk;tck:m1c;tcn:nd4,v0o;tcu:v0o;tcx:61s,m1c;td5:v0o,12t8;td8:16dk;tde:19eg,1ec8;tdg:16dk,1hpw,1qik;tdo:1qik',
+  '47049': 'tqx:bo0;tr0:ic,o8s,t5g;tr9:o8s',
+  '47051':
+    'ssa:3so;ssm:dno;sss:fdc,1qk8;ssy:iuw;std:s8o;su7:12do,1ft0;su8:1geo;suf:1ft0;suk:1m48;suu:dno,fdc,iuw,1qk8',
+  '47053':
+    'td7:1rjs;ti1:u78;tkc:62c;tkq:h44,1rjs;tky:me4;tl3:me4,s4s;tlf:109k;tli:11jo;tlt:1eqo;tm6:1lvc;tmd:1rjs',
+  '47055': 'to1:19k,i98;to7:i98;tob:ldg;toc:1234;too:y9w;top:1234;tot:19k,i98,1aww;tou:ldg,1b3k',
+  '47057': 't3g:2wg;t3h:4w4;t5f:4w4;t6b:2wg;t7p:1esc',
+  '47059': 't0w:nwk,1maw;t20:jpg;t3j:12ts;t4f:nwk,12ts;t4h:258,nwk,1maw;t69:12ts;t6i:12ts',
+  '47061':
+    'ss5:q4;ss9:q4,39s;ssh:ca8,oaq;st7:oaq;sto:12do;stx:oaq,17n4;sty:12do,18d8;suj:ca8,12do,1ls0',
+  '47063': 't6d:12so;t6e:12so;t7o:12so,1eq4;t85:12so;t8j:1eq4',
+  '47065':
+    'npx:hj4;ss6:154,cks;ssf:154;ssj:cks;st9:asw,p5k;stb:asw,jq0,va4,11bc,1bt4,1ho8;sti:xo8;stj:asw;stl:154,cks;stv:154,asw,cks,p5k,174s;su5:1f3g;su9:asw,jco,1gvw,1ntw;sub:kfu,va4,13nu,1f3g,1ho8;suy:asw;suz:asw;sv0:asw,hj4;sv1:asw,1bt4;sv2:asw;sv3:asw;sv4:asw;sv5:asw;sv6:asw;sv7:asw,hj4,1co8;sv8:asw,hj4;svb:asw,jq0,1bt4;svc:asw,p5k;svf:asw;svh:asw',
+  '47067': 't7x:1hlg',
+  '47069':
+    'tbs:5jg,ru8;tcn:nd4;tcq:q68;tcs:ru8;td0:11as;td9:its,1a0o;tdf:1fg8;tdn:1q58;tl0:1gwg;tm5:1llc',
+  '47071':
+    'tk6:6o,ed8;tkm:ba4,dio;tkn:ed8;tlh:ba4;tlj:11qw;tll:12qg;tlu:1f6s;tlv:1f6s;tlw:157c,172k,1fhc,1o00;tm0:1gi0',
+  '47073': 't1m:bk4,1310;t1p:1310;t24:uiw;t3j:7dk;t6b:2wg,12j8;t7l:uiw,1e0k,1juk;t81:bk4,1juk',
+  '47075': 'tbw:6vs;tdh:exs,1in8',
+  '47077':
+    'tk9:y3s;tko:f1o;tl5:sbg;tlb:az0,f1o,we4,1qa8;tlu:1ffo;tlv:1ffo,1fls;tly:1fls;tmc:we4,17vq,1qa8;tme:17vq',
+  '47079': 'th5:yoc;thq:73k;ths:ddo;thz:prs;tia:17rk,1q6c;tij:1b6w',
+  '47081': 'skp:9l0;smi:5m8,y88,1rd4;snl:9l0',
+  '47083': 'slh:irk,1kok;son:1kok;soq:1kok',
+  '47085': 'sml:ylk;sni:14r8;sox:1om8',
+  '47087': 'tph:g5e;tr6:g5e,lxg',
+  '47089': 't3x:eyc;t4w:eyc,tag;t6d:12so;t6k:tag,14uk;t7z:1j64;t85:tag,12so;t8i:2di,1q08',
+  '47091': 't1k:7s0;t2r:12w0',
+  '47093':
+    't66:zsw;t7d:uv4,1ao0;t8u:uv4;t91:uv4;t94:uv4;t96:uv4;t97:uv4;t98:uv4;t99:uv4;t9a:ojm,uv4;t9b:uv4;t9c:uv4;t9d:uv4;t9e:jvk,uv4;t9f:uv4;t9g:tjw,uv4,zsw;t9n:txs;t9o:jvk;t9q:jvk;t9u:ojm',
+  '47095': 'tdp:1rfc;tdr:1lik,1rfc;tds:1cno,1rfc',
+  '47097': 'tcl:m6c;tco:ojw;tcp:pqo;tdb:pqo,1cvg',
+  '47099': 'to8:ivg,vwc;tof:sts,1f1s;tog:vwc;tok:vwc,w94;tol:xpw,1f1s;tox:1f1s;toz:1jl4;tp2:1pcc',
+  '47101': 'toe:r4o',
+  '47103': 'sns:18jw;ssw:kic;st2:k00,17ts;st3:kic;to1:19k;to5:fiw;tp4:4yw,1k5o',
+  '47105': 't4e:nts;t57:w80;t58:w80;t5a:xs4,1kja;t7a:18oc;t8d:1bk3',
+  '47107': 'ss7:1sg;ssd:820;sst:fhs;ssx:ijs;ssz:fhs,iw0;su2:1cac;t6q:156s;t82:1jz0',
+  '47109':
+    'tk6:6o;tkb:45g;tks:ipc;tku:k6o;tkz:og0;tlh:116c;tlj:11qw;tll:6o;tlr:b7c,hoo,og0,1bgw;tlz:hoo,1fng;tm3:1ins',
+  '47111': 'sm3:uzk;sny:1bu8',
+  '47113': 'tjx:t1k;tk1:t1k;tk9:334;tl3:s4s,t1k,1l6c;tlg:10a4;tlq:19cs;tmg:114o',
+  '47115':
+    'stf:t6k,ueg;sto:12do;su6:1fo0;suc:ueg,14q4,178o,1i24;sus:1q44;sut:o88,1aok,1q7g;svf:1q44',
+  '47117': 'skq:9xs;sl3:d98;smb:d98,was;sns:18jw',
+  '47119': 'som:1igk;tmp:crg,13ew,1igk;toq:13ew',
+  '47121': 'ssq:fc8',
+  '47123': 'stm:yyw;suh:ce4,1kj0;t61:1ns8;t82:1jz0;t8d:twt,1bk3,1ns8',
+  '47125': 'skw:bp4;sky:bp4;skz:bp4;wkv:bp4',
+  '47129': 't3r:c94;t4k:c94,15vs;t6t:15vs;t74:c94,1720,18l0;t79:18l0;t80:1jnw;t8f:1o9g',
+  '47131': 'ti0:rs0,1f7c;ti1:u78;ti8:16mg;til:1d88;tip:1hxo;tir:1lzs;tis:1m20;tit:1mlg,1r1g',
+  '47133': 'trc:qok;tre:qok,xac',
+  '47135': 'smg:wyo;smh:xaw',
+  '47137': 'tqt:7us',
+  '47139': 'ssb:3w0;ssk:cx0;ssl:d48,grw;sst:fhs;ssu:grw;st1:jv0;stt:16nk;stu:cx0',
+  '47141': 'tph:d20;tpl:d20;tpm:hs,d20;tqo:2u8;tri:12e8',
+  '47143': 'ssp:f78,nqg;st6:nqg;sud:1ibk',
+  '47145': 't4k:p3c,11e4,1dq0;t4z:ukk,11e4,16j4;t6u:16j4;t74:1720;t7i:1dq0',
+  '47147':
+    'sk2:5k;sko:5k,98s,d3o;sl4:e7o;sl5:e7o,1784;sls:11sk,1cpw;slt:d3o,nw0,11sk,1cpw;snp:1784;snu:d3o;snw:1784,1aig;sok:d3o,1iec;sp0:e7o,11sk,1pvs',
+  '47149':
+    'skt:bgs;sl2:h94;slg:h94;sm5:1o64;sm6:vsg;snb:bgs,13s8;snc:bgs,13s8;snd:13s8,1hkc,1o64;sne:13s8,1o64;sng:13s8;snj:vsg;so1:13s8,1dow;sof:1hkc',
+  '47151': 't44:i34;t4r:pk0,s9s;t4s:s9s;t75:173o,1qps;t7g:i34,1dbk;t8k:1qps',
+  '47153': 'ssv:gz4;su9:xi4',
+  '47155': 't4a:m80,19h8;t50:1fsg;t7q:18tc,1fsg;t7r:18tc;t7t:1fuo;t84:ja6,18tc,19h8,1fsg;t9c:1fuo',
+  '47157':
+    'tbm:1cc,2nk,v4u,111c;tc0:111c;tc1:co4;tc2:111c;tcc:1cc,111c;tcd:2nk;td1:11us;td2:11us;tef:111c;teg:111c;teh:111c;tei:111c;tej:111c;tek:111c;tel:111c;ten:111c;teo:111c;tep:111c;teq:111c;ter:111c;tes:111c;tet:111c;teu:111c;tev:111c;tew:111c;tey:111c;tf1:co4,mcg,111c;tf2:111c;tf3:111c;tf4:111c;tf7:111c;tf8:111c;tf9:2nk,111c;tfa:2nk,111c;tfb:2nk,111c;tfe:mcg,111c;tff:co4,mcg;tfh:111c;tfs:111c',
+  '47159': 'skm:8pc,1hrk;tqr:n8o,1hrk;tr7:n8o;trb:n8o,pzk',
+  '47161': 'skf:4i8;sl6:eis;sle:gig',
+  '47163':
+    't0x:578,6l8,uiw;t0y:5dc,6l8;t10:6l8,1o3w;t23:uiw;t24:54g,uiw,1jeg;t27:cqc,uiw,1ijc;t28:cqc,uiw,1770;t29:uiw;t2u:5dc,tkg',
+  '47165':
+    'ske:48s,68g,165s;skn:8ts;sl4:dfw,14iw,1o1o,1pvs;slm:dfw,m0s,nbg,pog;sls:n34,11sk,1fvi;slv:m0s,pog,1fvi;snw:nbg,125w,14iw,165s,1aig;soy:68g,j9c,1pa4;sp0:1pvs',
+  '47167':
+    'tbo:1t0,13ro;tbv:6k4,mi0;tbz:7lw,mi0,1bi0;tc3:dn4,m4o;tc7:1bi0;tcx:ztg;td1:1t0,13ro;td6:13ro',
+  '47171': 't0h:1mi4;t1u:2eo,iso;t30:1mi4',
+  '47173': 't3t:19jg;t5f:y6k,19jg;t67:1018',
+  '47175': 'trt:1i74',
+  '47177': 'smu:9jw,yss;stp:12r0,1nq0;suq:1nq0',
+  '47179':
+    't0h:tkg;t0k:tkg;t0u:tkg;t0v:nos,tkg,167g,1ijc;t1u:ifc;t20:jpg;t23:ifc,tkg,tqk;t27:1ijc;t2u:tkg;t2y:1khw;t32:tkg',
+  '47181': 'tnd:by0;to2:cps;tp1:by0,1onc',
+  '47183': 'th5:yoc;tht:gmc;thu:gv8;thx:mlw;thy:nx4;ti5:gv8,zog;ti9:17no;tin:1g44',
+  '47185': 'tr3:gl8;trr:5l4,gl8,1i5g',
+  '47187': 'skj:6e0,lek,1590;sli:jmo;slk:lek,1l0s;sln:lek;slp:lek;snj:1590;som:1igk;sor:1igk,1l0s',
+  '47189':
+    'slw:136k,1ene;sm7:w1c,1m3o;sma:mks,w1c,15ao,1m3o;sn2:o38;sn6:mks,nzw,w1c,136k,1ene;snm:nzw,136k;sow:o38,15ao,1ipg,1ofk',
+  '48001': '1mgj:l2c;1mgz:1300;1mhl:167o;1mhn:1300,167o;1min:hus',
+  '48005': '1mkd:ys0,1b5w;1mkf:ys0;1mkg:r6k,ys0,1b5w;1mlh:8s4,fo4;1mlp:rdw;1mmk:1qag',
+  '48007': '1og0:2s0,1cgk;1ogm:lio;1oha:lio,qlq,vpg,1cgk',
+  '48009': '1mvo:vg4;1mvq:qn8;1mwv:2uo;1mxa:qn8;1mxe:10mc;1mxn:1f58;1mxx:1phs',
+  '48011': '1oyz:bq4,1n44',
+  '48013': '1o6z:b44;1o70:bgs;1o7e:tes;1o82:wls;1o84:yy0;1o8g:tes,wls,18yw;1o8h:19l8',
+  '48015': '1nqi:5qg;1ns1:1efw;1ns2:7sa,1efw,1fa8,1h82;1nsd:1mts;1oww:rrk;1ox2:13nc',
+  '48017': '1p83:12k0',
+  '48019': '1o6r:49k,vdu;1o8f:vb4',
+  '48021':
+    '1one:4iw,9im,bka,1pzy;1ono:ad4,1pzy;1onx:hs4;1ooq:z5o;1ooz:bka,165c;1op2:1ba8,1cqk;1ox5:1cqk;1ox9:1cqk,1gtk',
+  '48023': '1mxo:1fo8',
+  '48025':
+    '1o9i:5js,6ta;1o9k:140c;1o9z:17ek,1l0w;1oam:140c;1oap:17ek;1oaq:182k,1l0w;1ob6:1kzk;1ohh:1gkk,1l88;1ohj:1l88',
+  '48027':
+    '1n11:17pw,1jow,1kwk;1n12:1jow;1n14:1jow;1n1b:4f8;1n1d:5s4,oxk,1240,13wc,1jow;1n1y:qmk;1n25:kmo,u7g;1n26:u7g;1n27:u7g;1n28:kmo,u7g;1n2c:oxk;1n2d:u7g;1n2i:x8a;1n2l:17pw;1n2n:13wc;1n2x:1cjw;1n2z:u7g,1dl8;1n37:17pw,1jow,1kwk',
+  '48029':
+    '1o6q:z60;1o6u:1ezt;1o73:jf4,1e5k;1o7b:nzw,pkq,1e5k;1o84:yy0;1o8l:1h0k;1o8p:1e5k,1h0k,1mgk;1o9h:1dik;1o9o:1f0w;1o9p:cpg,1e5k;1o9s:hyg,1e5k,1ef4;1oas:x94,1ark,1lew;1oau:1ark;1oaw:1dik;1oay:x94,1e5k,1f0w,1fgw;1oc9:45k,1e5k;1oca:1e5k;1ocb:1e5k;1occ:1e5k;1ocd:1e5k;1ocf:1e5k;1ocg:1e5k;1och:18g,1e5k,1js8;1oci:1e5k;1ocj:1e5k;1ock:15no,1e5k;1ocl:45k,a8s,1e5k;1ocm:1e5k;1ocn:1e5k;1oco:a8s,1e5k;1ocp:1e5k;1ocq:1e5k,1ph4;1ocr:ufs,1e5k;1ocs:1e5k;1oct:1e5k;1ocu:1e5k;1ocv:1e5k;1ocw:1e5k;1ocx:1e5k;1ocy:1e5k;1ocz:1e5k;1od0:wpg,1e5k;1od1:1e5k;1od2:1e5k,1fwk;1od3:1e5k,1fwk;1od4:q7k,qpw,1e5k;1od5:x94,1e5k;1od6:1e5k;1od7:1e5k;1od8:uw4,1e5k;1od9:1e5k;1oda:wpg,1e5k;1odb:1e5k,1ph4;1odc:wpg,1e5k;1ode:1e5k;1odg:1e5k;1odh:1e5k;1odj:1e5k;1odk:1e5k;1odl:1e5k,1fwk;1odm:1e5k;1odn:1e5k;1odo:z60,1e5k;1odp:1e5k;1odq:pkq,1e5k;1odr:dqr,1e5k,1ezt;1ods:dqr,1e5k;1odt:1e5k;1odu:1e5k,1kdd;1odv:1e5k;1odw:1e5k,1kdd;1odz:bcs,1e5k;1oe0:1e5k;1oe2:1e5k',
+  '48031': '1oni:6l4;1ooc:t5g,1cz8;1op3:1cz8',
+  '48033': '1piy:ll0',
+  '48035':
+    '1n4q:bxs,v3s;1n4t:dj8;1n55:rvw;1n58:up4;1n5l:10uo,1mws;1n5r:1230;1n69:127c,1lnw;1n6a:1mws',
+  '48037':
+    '1m99:wfg,12uo,1bbw,1ju8,1mps;1m9b:wfg,1b78,1ju8;1mav:f5s;1max:qsw,wfg;1mb3:10c0,1bbw;1mb5:12uo;1mb6:137c;1mb9:1bbw',
+  '48039':
+    '1nqm:7rs,1p3s;1nqu:eqs;1ns8:1j5w;1nse:gz4,1nqg,1p3s;1nt2:1r4;1nt3:1r4,q7w,x9s,zvo,17h8;1nt7:2io,42w,qme,vbg,1brk;1ntn:c2s,1brk;1ntq:er4;1ntx:l5o,tb4,162o,1af8,1j2w;1nu1:17h8;1nu2:17h8;1num:c2s,vbg,1brk;1nux:x9s;1nuy:1r4,zvo,17h8;1nv1:87s,17h8;1nv3:1r4,78s,ruk,zvo,17h8,1cv8,1ef5;1nv4:1r4,zvo,17h8',
+  '48041':
+    '1o15:8f4;1o16:8f4;1o17:8f4;1o1b:8f4,v7y;1o1c:8f4,utg,1pnz;1o28:cbs;1o2b:cbs;1o2d:8f4,cbs',
+  '48043': '1pli:1mg;1plk:1mg;1plu:zxo;1pm4:1ijk,1jqw',
+  '48045': '1p5j:1afk;1p5l:1ge8',
+  '48047': '1ogh:ipo;1ogj:162,9na,jko,k8c',
+  '48049': '1mz4:6ms;1n9d:8bg,v7s;1n9e:8bg,gwg;1n9z:4a8;1nax:10ec,1k92;1nbu:1qas',
+  '48051': '1o24:5fm,91p,94s,f1g,yxo,1l1k;1o2k:f1g;1o2v:yxo;1o3a:1gww;1o3b:br4,yxo,1gww,1h0w',
+  '48053': '1onh:62g;1onk:7xg;1onn:8ug;1oou:nlk,q2q,zy0,10iq;1oox:da0,qwe',
+  '48055': '1onm:12qg;1ons:12qg;1oog:12qg,13qc,1l9k;1ook:xd4,12qg;1ooo:yso;1oov:105c;1op6:1em8',
+  '48057': '1o62:196w;1o63:18a,zk0,19gk;1o66:19hk;1o67:1f8w',
+  '48059': '1mzf:dqw;1n05:1aa8;1pcg:448;1pcm:c3g',
+  '48061':
+    '1ol4:8b4,1ems;1ol5:8b4,1bfe,1he2,1mce;1ola:8b4,9al;1olj:ci4;1oly:ci4,oz8,w1y,1bz8;1om0:ci4,oz8,tg8,w30,16a6,19xw;1om7:6hm,6vg,rl6,v0s,v0y,1atq,1eq8,1gzq;1ome:4qk,8b4,bhc,f7m,rpq,w74,y1g,15t6;1omf:y1s;1omh:1q9a;1omn:8b4,15n0,1aps;1omq:8b4,v3g,v4g,19fw;1omv:380,w58,1bz8;1omy:37y,380,6vg,8b4,hmy,iov,nu2,oz8,v0s,v2a,vyg,y1s,y7s,168s,1ask,1bnq,1e6k,1maq;1on4:rl6,1eq8;1on5:1atq,1eqw,1kac,1q9a;1on9:1hck',
+  '48063': '1mee:18ok,1cie',
+  '48065': '1ozj:o58;1p0c:16eo;1p0o:1gk8;1p15:1ofg',
+  '48067':
+    '1man:3hg;1mar:6hg,zco;1mas:6r4;1maw:gag;1maz:x24;1mb1:zco;1mb2:100c;1mb8:g34,1acw;1mcu:3x8;1mdk:r8k',
+  '48069': '1oz7:fsg;1ozn:p4w;1p07:12yo;1p0t:1iqk',
+  '48071':
+    '1nt6:2fc,14wc;1ntc:4q8;1ntd:4q8;1ntf:4q8,4s8,ddk,11v0,15j4;1ntr:11v0,15j4;1nv0:11v0;1nx9:1iew;1nxd:1iew,1pkg',
+  '48073':
+    '1mgd:8ng,e08,1fpe;1mgf:e08;1mgk:lm0;1mgm:lm0,sps,13m0;1mh0:13m0;1mh4:1bgk;1mh5:lm0,1d9k;1mh9:1kvw;1ml1:1os;1mmg:1njs',
+  '48075': '1p41:bbg',
+  '48077': '1mtg:5pg;1mvl:f0g,t9g;1mvq:t9g;1mx1:8zg;1mx9:pok;1mxl:180k;1mxx:1phs',
+  '48079': '1p76:6o4;1p82:1260;1p8z:1ofs',
+  '48081': '1nd1:84g;1ndd:1c9w;1pci:6js',
+  '48083': '1naa:ca4;1nbi:1eo8;1nbm:1llw;1nbo:1llw;1pde:14n0',
+  '48085':
+    '1lve:1hg,jgo,yqc,16k0,18rk,1fge;1lvj:a1s;1lvl:ak4,1nzg;1lvp:1hg;1lvz:18rk;1lw0:18rk;1lw1:18rk;1lw9:ld0;1lwa:ld0;1lwb:ld0;1lwk:mdk;1lwo:12no,1dfk;1lx9:jgo,y6s,yqc,zao;1lxa:zao;1lxb:ak4,ld0,zao,13do;1lxc:ld0,zao;1lxe:18rk;1lxf:18rk;1lxi:ak4,1a28;1lxk:1bok;1lxm:1bok;1lxx:18rk;1lxy:12no,16k0,18rk,1dfk;1ly2:ens,yqc,16k0,1djw,1fge,1q04;1lzw:tdg;1lzy:w94;1m05:tdg,1360,1q04;1m0l:tdg,1d4k;1m28:ens;1m2c:ens;1m3b:ens;1m6n:y6s,19yw,1q04;1m6p:2jo,10nc,1nxs;1m74:2jo,6ug;1m7m:jo0;1m7y:zao,10nc',
+  '48087': '1p0n:1dq8;1p13:1nj4;1p4u:fzg;1p5f:1ab8',
+  '48089': '1nqy:gus;1nr6:mg8,12sc;1nro:12sc;1nry:1cek;1ns3:1g28;1owm:ch4,n2w;1owv:n2w;1oxe:1nfg',
+  '48091':
+    '1o73:jf4;1o8m:8ns,9pg,1hpk;1o9o:1f0w;1oaa:137o;1oac:9pg,137o,1f0w;1oad:9pg;1oay:1f0w,1fgw;1ob7:8ns;1oe2:lso;1onz:9pg;1op6:9pg',
+  '48093': '1mze:chs;1mzg:f6g;1mzi:19zw;1mzr:oek,vrs',
+  '48095': '1nad:heg;1nb6:165o',
+  '48097':
+    '1mts:98g,llc,vcg,x2s,150i;1mtt:llc;1mu2:x2s;1mu4:12j0,12r0;1mu5:12r0;1muo:1c7q,1lok;1mup:98g',
+  '48099':
+    '1n1m:cts;1n1p:j6o;1n1s:k2c,mi8,1290,1hc0;1n28:kmo;1n2d:cts;1n2p:15ao;1n3o:mi8;1n3p:mi8;1n3q:mi8;1n3r:mi8',
+  '48101': '1p5c:164o',
+  '48103': '1pir:dik',
+  '48105': '1ndb:163c',
+  '48107': '1p7e:dpk;1p7z:xz4;1p8d:1akk',
+  '48109': '1pm7:1lw8',
+  '48111': '1oz2:eak;1p0v:1jx8',
+  '48113':
+    '1lvd:yg,jn0;1lvi:a1s;1lvj:a1s;1lvv:ctg,ens;1lwe:sjs;1lwf:sjs;1lwg:mdk;1lwh:mdk;1lwi:mdk;1lwj:ens,mdk;1lwk:mdk,1bok;1lwo:mdk,1dfk;1lwq:ni8;1lwr:ens,ni8;1lws:ni8;1lwu:ni8;1lx0:ni8,sjs;1lx1:sjs;1lx2:sjs;1lx3:sjs;1lx7:wss;1lxk:1bok;1lxl:1bok;1lxm:1bok;1lxs:1d1w;1lxt:ens,1d1w;1ly2:mdk,1d1w,1dfk,1q04;1ly8:aes,ni8,160c;1lyj:fi4,gos;1lyk:gos;1lz2:ens,vss;1lz5:aes,gos;1lz9:rh8,1peg;1lze:4tg,jvc,vss,1peg;1lzh:10yc,1iwk;1lzi:ens,10yc;1lzm:aes,n0w,160c;1lzr:cig,1f98;1m04:rh8,1peg;1m0c:458;1m0d:458,10yc;1m0e:1iwk;1m0x:ens;1m0y:ens;1m0z:ens;1m10:ens;1m11:ens,q3k,1lh8;1m12:ens;1m13:ens;1m14:ens;1m15:ens,q3k;1m16:ens;1m17:c6s,ens;1m18:ens;1m1a:ens;1m1b:ens;1m1c:ens;1m1d:458,ens;1m1e:ens;1m1f:ens,q3k;1m1g:ens;1m1j:ens;1m1k:ens;1m1l:ens,1lh8;1m1m:ens;1m1n:ens;1m1o:ens,10yc;1m1p:ens,jn0;1m1q:ens;1m1r:ens;1m1s:ens,fi4;1m1t:ens;1m1u:a1s,ens,jn0;1m1v:ens;1m1w:ens,gos;1m1x:ens;1m1y:ens;1m20:ens;1m21:ens,rh8,vss;1m23:ens;1m24:ens,jn0;1m26:ens;1m27:ens;1m28:ens;1m29:ens;1m2b:ens;1m2c:ens;1m2d:458,ens,10yc,1f98;1m2e:yg,ens,jn0;1m3b:ens;1mox:aes,160c',
+  '48115': '1p7n:vrg,y2y;1p87:158c;1p8x:1nh4;1pi9:us',
+  '48117': '1ozp:ppk',
+  '48119': '1m7c:cs4;1m8d:17kk',
+  '48121':
+    '1lvj:a1s,ens;1lvl:ak4;1lvm:a1s,ph8,wss;1lvv:ctg;1lvy:4g8,g84,k8o;1lw0:18rk;1lw4:g84,k8o;1lw9:ld0,x6s;1lwa:ld0;1lwc:ld0,ogz,x6s,1jyq;1lww:a1s,ph8,wss,1jyq;1lwx:wss;1lx5:ptw,v9g,1frw;1lx7:wss;1lx8:ld0,voa,x6s,14zu,16c8;1lxh:cu4,g84,k8o,q48,wss;1lxi:ak4,1a28;1lxx:ph8,18rk;1m3b:ens;1mok:ku0;1mpo:1h9k;1ms1:ku0;1msp:fes;1msr:fes;1mst:fes;1msv:fes;1msw:cvs,fes,1frw;1msx:fes;1msy:cvs,fes;1mte:2wo,4g8,cu4,fes,gfy,k8o,q48,vy4,14ac;1mtf:3js,ak4,drw,fes,uss,x6s,14zu,16c4,1a28,1a3o,1exc;1mtz:fuk,ku0,tks,13ag,14ac;1mu1:fes,ut4;1mua:3js,18ck;1mub:fes,199k;1mue:k8o,ku0,14ac,1c88,1kvi,1nw4;1mui:fes,1egw',
+  '48123': '1o5e:dyk;1o6j:1q5s;1oal:13yo;1ob8:1q6g',
+  '48125': '1p4t:fos;1p8q:1hw8',
+  '48127': '1otn:3bg;1otq:6dg;1otu:8dg,a0m,a0s;1otw:aa4',
+  '48129': '1p4q:bns,r28,wlg;1p51:phw;1p54:wlg',
+  '48131': '1og5:5t4;1ogd:cks;1ogl:l60;1oh4:1b0k;1ohc:1eak',
+  '48133': '1mz7:9ts;1mz9:bks;1mzk:h2s;1mzq:ndw;1n06:1as8;1n07:1c18',
+  '48135':
+    '1pj1:n6k;1pji:lrc;1pjl:1570;1pjm:1570;1pjn:1570,1nz4;1pjo:1570,1nz4;1pjp:1570;1pjq:1570',
+  '48137': '1oto:4cw;1ott:4cw;1ov4:1cgw',
+  '48139':
+    '1ly5:4bw;1ly8:aes;1lyn:1ks,7z4,isc,mek;1lyt:jvc,1b7w;1lzk:mek,168o,1b7w;1lzm:n0w,14zf,160c,17l1,1b7w;1lzx:isc,17l1,1b7w,1n9s;1lzz:10h0,1n9s;1mov:zuc;1mow:10h0;1mox:aes,ni8,zuc,1140,160c,1n9s;1mpg:zuc,1140,1m1w;1n57:sls;1n5q:11co',
+  '48141':
+    '1pl9:2nc,1mdw;1pln:9ng,iio,1mdw,1o74;1plo:bzs,124j,1gyk;1plq:jbc;1pm1:1efk,1gyk;1pm5:1km8;1pnh:iio;1pni:iio;1pnj:iio;1pnk:iio;1pnl:iio;1pnm:iio,kko;1pnn:iio;1pno:iio,kko;1pnr:iio;1pns:iio;1pnv:iio;1pnw:iio,kko;1pny:kko;1po0:iio;1po2:iio;1po4:iio;1po5:iio;1po7:iio,1efk,1gyk;1po8:12m,iio,qvk,1gyk,1hko;1poa:iio;1poc:9ng,iio,19oq;1poe:iio;1pof:iio;1pog:iio;1poi:8yy,iio,kko,qr3,qr5',
+  '48143': '1my9:r5w,x34,1i68;1mya:1i68;1mz5:6w4;1mzi:gks,x34',
+  '48145': '1n2y:1cr8;1n4o:bc4,n7w;1n5b:n7w;1n5c:y34;1n5h:102c',
+  '48147':
+    '1m6t:428;1m6y:774;1m73:wog;1m7i:fyg;1m7j:hdg;1m7q:qrw;1m7t:v04,17kk;1m7w:428,wog;1m8d:17kk;1m8k:1avk;1m8n:1exk;1m8y:1ks8;1m8z:1oo4;1m90:1phg;1m94:428',
+  '48149': '1owk:9ys;1ows:jsc;1owt:k30;1owx:v2s,1938;1ox6:1d0k;1ox8:1f2k;1oxf:1938',
+  '48151': '1pda:z2c;1pdj:1cb8;1pdm:1cyw;1pe0:1j9w',
+  '48153': '1p4z:k9o;1p55:xdg',
+  '48155': '1p4r:duk',
+  '48157':
+    '1nfr:1hxw;1ngd:r08;1nh7:kwu,r08,11ms;1nh9:r08;1nhn:r08,10ix;1nq6:lic,r08,17ky,1br8;1nq7:r08,11ms;1nqh:4u8,tz4,1ctw;1nr5:lic,1nzm;1nre:bip,r08;1nrf:tz4;1nrn:11no,1gab;1nrp:jcc,132c,18tk;1nrs:15tc;1nrx:jcc,18tk,1br8,1ctw,1imw,1k4k;1nrz:dzq,18tk,1ctw;1ns4:1gfw;1ns5:jwj,10ix,11no,1hxw,1imw;1ns6:1hxw,1imw;1ns7:1imw;1ns9:1k4k;1nsd:1gfw;1nsh:r08,11no,1hxw;1nsl:tos;1nsm:bip,r08,tos;1nsq:kwu,r08,1imw;1nu1:2v0,l90,r08,11no;1nv3:2v0,l90,1gab;1nv4:17h8',
+  '48159': '1m81:12h0;1m92:1pl4',
+  '48161': '1mio:jdc;1miw:uhs;1mj3:152o;1mj7:uhs,1ih8;1mj8:1jkk;1n6d:uhs,1pyg',
+  '48163': '1o6t:6as;1o74:6as;1o75:frg,qc2;1o89:6as,11zc;1o8d:14cu,17i8',
+  '48165': '1p7y:xws;1p8f:1f9k;1p8g:1fik',
+  '48167':
+    '1nt2:qek,vq4,1epq;1nt3:we4,1epq;1nt9:1epq;1nta:3zw,tx4,1juw;1ntv:3zw,fp4,we4,1el8,1epq,1juw;1nu2:lc0,we4;1nu6:lno;1nu7:lno;1nua:lno,qek,sqs,1kbh;1nub:lno;1nuj:4oc,qek,vq4;1nul:bts,tx4,we4;1nuo:vq4,1juw;1nut:we4;1nva:1juw;1nvb:1juw;1nw1:74y;1nw7:74y;1nwy:74y',
+  '48169': '1p8c:19j8',
+  '48171': '1oo0:l3o,1id8;1oo7:p1k;1opb:1id8',
+  '48173': '1piz:lqo',
+  '48175': '1o5n:n7k',
+  '48177': '1oak:13t0;1ob3:1gp8;1oo5:n8k;1oo8:p7w;1oxb:1mns',
+  '48179': '1oyi:18s;1ozy:wis;1p01:zbo;1p09:16dc',
+  '48181':
+    '1lvw:fcs;1lvx:fcs;1lwy:oe8;1lxg:19mk,19uk;1lxu:1g2w;1lxw:g5g,r2k,um8,1dg8,1g2w,1hbk;1m6u:5q4;1m83:g5g,oe8,r2k,1g2w,1hbk;1m8x:1kkw;1m8z:1kkw,1oo4;1m93:1lt8;1mtl:cdg;1mtx:1g4i;1mug:1dg8;1muk:1hbk;1mun:1kew;1mup:1dg8,1hbk,1olg',
+  '48183':
+    '1mc1:xv4;1mc2:xv4;1mc3:h4g,v84,veg,xv4;1mc4:bpg,xv4,1ois;1mc5:xv4;1md5:h4g;1mdb:bpg,mvw,wvs,1n34;1mdq:u6s,wvs;1mel:bpg,1ois',
+  '48185':
+    '1noz:18d2,18s8,1ki0;1o1y:2go;1o1z:5ig,1g7k;1o2t:rtw;1o30:12y0,18s8;1o35:1bo8,1g7k;1o38:1g7k',
+  '48187':
+    '1o9o:big,1f0w;1oa1:1370;1oa3:zgc;1oa4:big,1010,1370,137o,1eoq,1f0w,1qdg;1oaa:v9m,zgc,137o;1oac:1f0w;1oay:1f0w,1fgw;1oaz:big,mo8,zgc,1370,1ff8,1qdg;1ooe:ubg,1i1w;1ooo:yso;1oov:1i1w;1op6:1bc8;1opa:1i1w',
+  '48189': '1ozc:his;1ozl:ojw;1p0g:18qk,1fkw;1p5e:17z8;1p73:4g',
+  '48191': '1p4x:j0c;1p53:vjs;1p59:10qo;1p5p:1l2k',
+  '48193': '1mz8:9yg;1mzt:pvw;1n1p:j6o;1n1v:onk',
+  '48195': '1ozk:o8k;1p06:125c;1p0p:1hlw',
+  '48197': '1p4p:bbs;1p5g:1abw',
+  '48199': '1nw9:urg,ytc,1p44;1nx4:1gc8;1nx5:ytc,1ctk;1nx7:18k8,1h3w;1nxb:1p44',
+  '48201':
+    '1ney:r08;1nez:r08;1nf0:r08;1nf1:r08,1hg8,1o5g;1nf2:r08;1nf3:r08;1nf4:r08;1nf5:r08;1nf6:r08;1nf7:r08;1nf8:r08;1nf9:r08;1nfa:r08;1nfb:azg,c24,llo,r08;1nfc:r08;1nfd:r08;1nfe:r08;1nff:r08;1nfg:r08;1nfh:r08;1nfi:r08;1nfj:r08;1nfk:8pw,pik,r08,rdk,18lk,1hvq;1nfl:r08,1hg8,1o5g;1nfm:r08;1nfn:r08;1nfo:r08;1nfp:r08,so4;1nfq:r08;1nfr:r08;1nfs:1b4,r08;1nft:r08;1nfu:r08;1nfv:r08;1nfw:r08;1nfx:1b4,r08;1nfy:r08;1nfz:1b4,r08;1ng0:r08,t0s;1ng1:r08;1ng2:r08;1ng3:r08;1ng4:3fy,r08;1ng5:r08;1ng6:r08;1ng7:r08,17h8;1ng8:r08;1ng9:azg,r08,1fzk;1nga:r08;1ngb:r08;1ngd:r08;1nge:r08;1ngf:qck,r08,1hvq;1ngg:r08;1ngh:r08;1ngi:r08,12vc,177k,1ndg;1ngj:r08,177k;1ngk:1b4,r08;1ngl:r08;1ngm:r08;1ngn:r08,rdk,18lk;1ngo:r08,t0s;1ngp:r08,t0s;1ngq:r08;1ngr:r08;1ngs:r08;1ngt:r08;1ngu:r08;1ngv:r08,11no;1ngw:r08;1ngx:r08;1ngy:r08;1ngz:r08;1nh0:r08;1nh1:r08;1nh2:r08;1nh3:r08;1nh4:r08;1nh5:r08;1nh6:r08;1nh7:r08,11ms;1nh8:r08;1nh9:r08;1nha:r08;1nhb:r08;1nhc:r08;1nhd:r08,17h8;1nhe:r08;1nhf:r08;1nhg:r08;1nhh:r08;1nhi:r08;1nhj:r08;1nhk:r08;1nhm:r08;1nhn:r08;1nkk:r08;1no8:r08;1noa:3fy,r08,r9w;1nob:r08;1noh:r08;1noi:3fy,r08;1np1:r08;1np9:r08,1hp8;1npb:r08,1k28,1kkk;1npd:r08,1kkk;1npf:r08;1npo:r08;1npp:r08,1k28;1npw:3fy,r08,r9w;1nq1:5ms;1nqt:r08;1nqx:r08;1nrb:r08;1nrd:r08;1nre:bip,r08;1ns5:r08,1hxw;1nsc:1mtg;1nsh:r08,11no;1nsl:r08,tos;1nsm:bip,r08;1nsu:177k;1nsv:f54,177k;1nsw:r08,177k;1nsx:f54,177k;1nsy:177k;1nsz:177k;1ntc:4q8;1ntd:4q8;1ntf:4q8;1ntm:azg,r08;1nto:4e8,dp8,r08;1nts:f54,177k;1nu2:lc0,r08,we4;1nu3:llo;1nui:4e8,q3w;1nur:f54,vz4,123o,1g88;1nv1:17h8;1nv6:hvg,177k,1f88,1jiw;1nv7:r08,1h98;1nvi:lc0,r08,we4,1ndg',
+  '48203': '1mc1:xv4;1mc2:xv4;1mc5:xv4;1mde:om8;1mdp:1la8;1mdy:103c,1350;1me0:103c,1f6k;1mek:1n4s',
+  '48205': '1oyy:b04;1oz2:eak;1ozo:p5w',
+  '48207': '1mxw:1ng4;1pcx:p88,1hzw;1pdf:154o;1pdk:1cbw;1pdn:1d6w;1pdt:1hzw',
+  '48209':
+    '1onm:3uw,8js,pe2,uts,129s;1onv:gis,gj4;1onw:gj4;1oog:dl8,uts,13qc,1l9k;1oow:1em8;1op6:uts,1em8,1pfs;1opg:1pfs,1pru;1or5:4te,5ry,gj4;1or7:3uw',
+  '48211': '1oyu:9ks,mxw',
+  '48213':
+    '1lys:j5o,odk,17f8;1lzb:1fmk,1klk;1lzf:yz0;1lzg:9mg,xga,zo0,1i2k;1lzo:ip0,odk,yz0,17f8;1lzv:1ktw;1mg7:3h4;1mg8:3h4;1mgc:8as;1mge:az4,1iys;1mgj:624,c7g,l2c,19o8;1mgq:c7g,120o,19o8;1mgy:12n0;1mh2:19o8',
+  '48215':
+    '1okl:z0o;1okn:z0o;1oko:z0o;1ol0:17s,141o,1h4e;1oll:g44,118w,1194,1f48;1olm:hds,v40,11vc;1oln:hhg,z0o;1olp:hhg,x44,z0o;1olq:aty,g5a,hhg,uus,uy0,x44,xxg,12mi,12ng,1e6w;1olr:ijo,uus;1olx:ovq,ox8;1om5:pw8,z0o;1om6:uus;1om8:paw,v5s;1oma:v40,w8s;1omb:x44;1omd:dyw,y14,1iok;1omi:pj8,rpn,v40,10t0,11a8,1bh8;1omk:tg,nm8,11mo,16ac,16ai,17qw,17tw;1oml:1pg,z0o,11mo,169o,1o2y;1omm:1pg,blg,fzy,v4m,11mo,16ac;1omo:v5s,17qw,1dmb;1omp:xxg,184w;1omr:1a0k;1on1:xxg,141o,1ejw;1on7:1iok;1on8:xam,10t0,1194,1a0k,1a0q,1mcq,1nmg;1onb:118w,11a8,15m6,1nmg',
+  '48217':
+    '1mon:sm4;1n4d:2s;1n4e:2ro;1n4j:6y4;1n4n:8zs;1n4s:dek;1n51:9y7,qaw;1n54:r58;1n5g:zp0;1n5m:10wc;1n5q:9y7;1n5t:12cc;1n5w:17q8;1n6c:1op4',
+  '48219': '1p75:2qc;1p7s:wr4,15q3,1itw;1p8e:1cpw;1p8n:1guw;1p8s:1itw;1p90:1oog',
+  '48221': '1mo3:dm8;1mog:9oy,ngw,1524,1ibq;1moh:f3m,ngw,17le,1ibq;1mzy:x4s;1n0c:1kj8',
+  '48223': '1m7b:cjg;1m7d:dzk;1m8q:1ipk,1kf8',
+  '48225': '1mij:dow,w4s;1mis:nmw;1miv:u04;1mix:w4s;1miz:y5g',
+  '48227': '1pcn:c44;1pig:6cs,c44,1ec8;1pih:6cs;1pit:kk0',
+  '48229': '1plp:f7g;1plr:u4,kmc;1pm3:1gak',
+  '48231':
+    '1lz3:91g,tdg;1m0l:tdg,1d4k,1ldw;1m6h:nuw,13p0;1m6i:91g,nuw;1m72:9cg;1m73:ajs;1m78:cj4;1m7x:xo4;1m8i:pbe,1aek,1ldw,1o3s;1m94:1pos',
+  '48233': '1oyn:7dg;1ozg:ldc,vdw;1p0m:1eg8;1p0r:1i9w',
+  '48235': '1nd9:10wo',
+  '48237': '1myz:8gg;1mzu:sog;1n0m:17vk',
+  '48239': '1o5h:hj4;1o5m:lo0;1o5t:1luw;1o5u:wag;1o5v:xig;1o6f:1luw',
+  '48241': '1ml7:89g,1dqk;1mlr:svg;1mlw:ug4;1nvw:8o4,j60;1nvz:j60',
+  '48243': '1piu:klc;1pm6:1llk',
+  '48245':
+    '1nvx:bcg,13wo;1nw3:o68,19dw;1nw6:op8;1nwb:5eg,5fg,as4,1310;1nwd:13wo;1nwo:19dw;1nwq:19dw;1nwz:19h8;1nx3:19dw;1nxd:op8;1nyd:5eg;1nye:5eg;1nyf:5eg;1nyh:5eg,5fg,as4,jlo,19dw,1jj2;1nyi:5eg;1nyj:5eg;1nyk:5eg;1nyp:5eg,69s,bcg',
+  '48247': '1ogo:oak;1ogp:pgw,w2p,1h7q,1k52',
+  '48249':
+    '1ofw:1eg,1fg,1fm,1rm,5tg,dg2,xja,1625,1ap2;1og6:5tg;1oh0:tpy,15so,1hao,1nqm;1oh3:19tk;1ohb:1ea8;1ohc:1eak',
+  '48251':
+    '1mnd:1qs,8tg,dg5,tqs,1k05;1mnw:7vs,8tg,dtp;1mnz:8tg,bus,dg5,tqs;1mo1:bus;1mo3:dm8;1mo4:duw;1moc:bus,n4k;1moh:17le;1moi:njk;1moq:8tg,bus,tds;1mor:tqs;1mov:zuc;1mpg:zuc,1m1w;1mpp:1c0w',
+  '48253': '1pcd:2lo;1pcw:onw;1pd1:pc8;1pd9:yrc;1pdt:1hzw;1pf5:rs',
+  '48255': '1o9t:jlc;1o9y:to4;1o9z:tzg;1oav:1d7w',
+  '48257':
+    '1lyi:di8;1lyu:ens,kj0,pg2,pg8,10yc,1jd8,1kre;1lza:tp4,14ti,150o,19kq;1lzb:txg,yz0,1fmk;1lzf:yz0;1lzp:1cx8;1lzq:d9s,nq8,1cx8,1f7k;1lzr:cig,1f98;1lzs:150o,1jd8,1jrw;1lzt:i0s,150o,1jrw',
+  '48259': '1o6u:72g;1o71:cis;1o73:72g,jf4',
+  '48261': '1ohd:1etw',
+  '48263': '1pcu:muk;1pd4:sws',
+  '48265': '1o6y:ao4;1o7d:rsw,u4g;1o7g:rsw,u4g',
+  '48267': '1nap:tig',
+  '48269': '1p50:oew',
+  '48273': '1ogr:ud4,1bmk;1oh7:1c78',
+  '48275': '1mx7:ndk;1mxf:12m0;1pch:5w4;1pd5:ums',
+  '48277':
+    '1m6w:6ss;1m71:884,1kh8;1m7f:fg4;1m84:16i0;1m86:16i0,1biw,1j24;1m8e:182w;1m8h:19n8;1m8l:1d28',
+  '48279': '1ozb:gx4;1p08:15oc;1p0q:1htw;1p74:2do;1p7v:x74;1p8p:1hj8;1p8r:1ilw',
+  '48281': '1n1m:cts,txs;1n23:txs;1n2e:vs4;1nat:xks',
+  '48283': '1o72:da8;1o77:ipc;1o79:ky0',
+  '48285': '1o5o:ol8;1o5z:128o;1o68:1g6w;1o6j:1q5s',
+  '48287': '1o2l:fs4;1owu:mpk;1owz:wtg',
+  '48289': '1mif:8ks;1mih:aq4;1miu:t1s;1miy:wo4;1mj3:152o;1o2x:102o;1o33:qc8,wo4,1400',
+  '48291':
+    '1nnz:bws,1440,193k;1no0:bws,1440;1np5:6cw;1np8:193k;1ntp:e98;1ntr:ezs,ezv,tzs,wug,11v0,15j4;1ntu:fjg;1nuh:ovk;1nuk:r98;1nuv:2dc,ovk,wug;1nv2:fjg',
+  '48293': '1n4r:crs;1n4y:o4w;1n59:uqs;1n5k:104o;1n5n:10z0;1n66:1jm8;1n67:1k5w',
+  '48295': '1oyl:7ag;1oz4:evs;1oze:kbc;1ozq:pxk;1p00:x54',
+  '48297': '1o7a:mn8;1o8n:1k88',
+  '48299': '1onj:8h4;1onl:8h4;1onn:8h4;1oof:ubs;1ooj:xag,1iyk;1oox:qwe;1opc:8ha,1knk',
+  '48303':
+    '1p73:4g;1p7l:rkk;1p86:13ac;1p8j:1fsw;1p8k:1glw;1p8m:1atc;1p92:yq0,1ppg;1p9l:yq0;1p9n:yq0,13ac;1p9o:8lv,yq0;1p9q:yq0;1p9r:yq0;1p9u:yq0;1p9v:yq0;1p9w:yq0;1p9x:yq0;1p9y:yq0;1p9z:yq0,13ac;1pa0:yq0;1pa7:yq0;1pa8:yq0',
+  '48305': '1p87:158c;1p8t:1jbw;1p91:13d0,1pfg;1p93:13d0',
+  '48307': '1na1:7ng;1nay:10pc;1nbc:1cbk',
+  '48309':
+    '1n1o:8cs;1n2l:11yo;1n4g:olk;1n4m:8cs,xys;1n4p:bdg,1mn4;1n4u:djw;1n4w:uzs,1cwk;1n4z:psk;1n5a:wps;1n5b:n7w,xys,1cak,1mn4;1n5d:djw,z8o,1mn4;1n5k:olk,104o;1n62:olk,1bx8;1n69:1lnw;1n6b:mow,wps,1cwk,1no4;1n6l:1mn4;1n6o:1mn4;1n6p:5ps,mow,olk,uzs,1mn4;1n6q:1cak,1mn4;1n6r:1mn4;1n6s:bdg,1mn4;1n6u:1mn4;1n6v:694,1mn4;1n6w:1mn4,1pb4,1pwg;1n9a:1mn4',
+  '48311': '1o8o:1kbk',
+  '48313': '1mj0:116c;1o2w:zho;1o33:1400',
+  '48315': '1mdl:syg,18f2',
+  '48317': '1pi1:113c;1pi9:us;1pk6:1i1k',
+  '48319': '1naw:108o',
+  '48321':
+    '1nqe:4m8,1etk,1mng;1nqj:6os;1nrk:101o;1nrl:10a0;1nrm:112o;1nrt:1670;1nsa:1lx8;1nsb:1mng',
+  '48323': '1ouc:bhd,gw4,hlm,hxy,jbi,w33,1aie,1cvq,1fc8,1gan;1ouk:ht4;1ov1:13zo,1ad8',
+  '48325':
+    '1o6r:vdu;1o6x:a9s;1o74:fjs;1o7r:uy4;1o84:yy0;1o88:1e5k;1o8b:12w0;1oua:fmg;1oul:fmg,qr8;1ova:1q24',
+  '48327': '1naz:10r0',
+  '48329': '1phx:113c;1phz:113c;1pi1:113c;1pi2:113c;1pi3:113c;1pjp:1570',
+  '48331': '1n1i:8i4;1n1j:5ss,8ts;1n1k:9ag;1n2k:11ao;1n2v:19ow,1ccw;1n35:1k5k;1o2p:mjk',
+  '48333': '1mze:19xk;1nak:n6w;1nb4:12ko',
+  '48335': '1pco:cfs,v8b;1pd8:xy4;1pe5:1npg',
+  '48337': '1mti:7fs;1mu3:11u0;1mu7:13uo,13uu;1mud:1bxw;1muh:1diw;1mum:1izk',
+  '48339':
+    '1nn9:cog;1nna:cog,nkw;1nnb:cog,e38;1nnc:cog,16g0;1nne:e38,f5c,nkw;1nno:cog,11wo;1nnq:cog,16g0,1p9s;1no0:bws;1nob:r08;1noq:zjc,18fw,1k28;1nor:zjc,18fw,1hyk;1nos:cog,11wo;1not:17bw,1cn8,1prg;1noy:18fw;1np1:r08,19eq;1np8:17bw,1cn8,1hnw;1npe:cog,1p9s;1npg:r08,1g08,1k28;1nph:1g08,1k28;1npi:1k28;1npk:cog,1g08,1k28;1npl:cog,151i,1g08,1k28,1pu8;1npm:r08,151i',
+  '48341': '1oyt:90s;1oz9:90s,gms;1ozg:ldc;1p0u:1ix8',
+  '48343': '1mb4:12to;1mb7:15oo;1md2:e8w;1mdk:r8k;1mdw:xpg',
+  '48345': '1p58:109o;1p5k:1c8w',
+  '48347': '1mgg:e28;1mld:beg;1mlm:2r0,mf8;1mm1:12s0;1mm2:12s0;1mm4:12s0,1b3k;1mm5:2r0,12s0,1b3k',
+  '48349':
+    '1ly6:4ek;1lyd:2jc,d5w,j5c,11bo,12xc;1lye:2jc,d5w,inc,1529,1bjk;1lzc:nak,u34,19nk;1lzl:19nk;1lzn:1bmw;1n4i:6s4;1n4v:ezg;1n4x:lfc;1n61:1bp8',
+  '48351': '1ml8:1hhq;1mm6:13n0;1nvy:flg;1nwg:flg',
+  '48353': '1pci:6js;1pdl:1cqw;1pdw:1j78',
+  '48355':
+    '1ofu:12s;1og0:2s0;1og3:4aw;1og7:6h4;1ogf:gjg;1oh1:2s0,d48,19dk;1oh8:4aw,d48,gjg,vym,14fo,180w,1apd,1caw,1ef2,1hsc,1kag,1kai;1ohb:1ef2;1oht:d48;1ohu:d48;1ohw:d48;1ohx:d48;1ohy:d48;1ohz:d48;1oi0:d48;1oi1:d48;1oi2:d48;1oi3:d48;1oi4:d48;1oi5:d48;1oi6:d48;1oi7:d48,1kag;1oi8:d48;1oi9:d48;1oia:d48;1oib:d48',
+  '48357': '1oyl:7ag;1ozd:joo;1p0e:17ww;1p11:1mog',
+  '48359': '1oyh:10s;1oyq:7k4;1p10:1m0k;1p16:1p3g',
+  '48361': '1nvv:7ws;1nwe:7ws,15ro,18g8,19dw,1nzs;1nwg:kgk,x6g,10cc,15ro;1nxa:18dw,1crk,1m8k',
+  '48363': '1moz:11kc;1mzl:nfw;1mzp:ncw;1mzz:ncw,11lc;1n08:7s4,1er8;1n0b:1igk;1n0k:16cc',
+  '48365': '1mcv:5hg;1mcx:a44;1md7:mgk;1mej:1jhw',
+  '48367':
+    '1mnc:1cg,2ko,2ks,2ku,ku0,1pc4;1mno:3zk,7v4,1bj8,1e7e;1mnr:7v4;1mo3:dm8;1moy:crg,11h0;1moz:11kc;1mpe:a37,1bj8,1huw;1mph:a37,1nb4;1mpi:1nb4;1mpj:2ks,qwh,r7a,1nb4,1nsi,1pc4;1mpk:crg,mdw,11kc,1nb4;1mzb:fdg;1mzy:fdg',
+  '48369': '1oyp:7fg;1ozf:lcc;1p7h:jpo',
+  '48371': '1piq:dfk;1piv:koo;1pj3:rn8;1pj4:rvk;1pk5:1fyk',
+  '48373': '1mlf:d58,18xk;1no7:nbk;1non:6cw,agy,nbk,rqq,xa4,1flw,1nxa;1now:15pc',
+  '48375':
+    '1p19:2bc;1p1a:2bc;1p1b:2bc;1p1c:2bc;1p1e:2bc;1p1f:2bc;1p1g:2bc;1p1h:2bc;1p1j:2bc;1p1q:2bc;1p1t:2bc;1p1w:2bc,6ha,8xg',
+  '48377': '1plv:zz0;1plx:19tw;1ply:1b4k',
+  '48379': '1m7k:ioo;1m7x:h6s;1m8g:h6s,195w',
+  '48381':
+    '1oyv:9o4,vhg,1che,1l9w;1oyw:9o4;1ozm:ot8;1p0z:1l9w;1p1b:2bc;1p1e:2bc;1p1h:2bc;1p1i:2bc;1p1q:2bc,vhg,1686,1che,1kcm;1p1r:2bc,8xg;1p1t:2bc',
+  '48383': '1nd0:6c4',
+  '48385': '1ott:9k4;1oux:wes',
+  '48387': '1m6x:72s;1m76:bp4;1m7f:fg4;1m7g:fj4;1mam:2lc;1maq:3ww',
+  '48389': '1pie:47w;1pjw:x2y,17lw;1pk9:1kpk',
+  '48391': '1o5a:3vw;1o6e:1kfw;1og4:4pk;1oh5:1bek;1ohl:1pv4',
+  '48393': '1p03:1110',
+  '48395': '1n4l:7ts;1o25:994;1o2o:l20;1o2r:pfw',
+  '48397':
+    '1lw8:jqc,pg8,zcc,1ch8;1lxr:jqc,11p6,1ch8,1d1w;1lxs:1d1w;1lxt:1d1w;1ly2:ens,mdk,1q04;1lyu:pg8;1lz0:jqc;1m0l:jqc,1ch8,1d4k',
+  '48399': '1n9x:47k;1nb1:11cc;1nbf:1d1k;1pe6:1pjg;1pe7:1pms',
+  '48401':
+    '1mc3:v84;1md5:h4g;1mdg:pmk,v84;1mdi:pmk;1mdq:u6s;1me9:12dc;1mea:13hc;1mec:13hc,1600;1mej:v84,1jhw;1mh4:1bgk',
+  '48403': '1mlo:plw,11ac;1mlz:11ac;1mm8:18h8',
+  '48405': '1ml5:80g;1mmc:80g,1e68',
+  '48407': '1no3:9q0,c9g;1nov:14w0;1np0:196k;1np7:1g0w',
+  '48409':
+    '1og0:2s0,das,jlh,rs8;1ogg:hkg;1ogn:nyw;1ogq:rs8,rsk;1ogw:hfl,v88,vey,vfm,10ao,166i,1emk;1ogy:hkg,156o;1oh2:rs8,19g8;1ohf:fa8,vyk,xj8,1233,1api,1dkk,1ghw;1ohi:19g8,1jb8,1jbk,1kqe',
+  '48411': '1nbb:1bqw;1nbh:1enk',
+  '48413': '1nd4:hps',
+  '48415': '1pct:ka0;1pd2:pqk;1pdp:1gy8',
+  '48417': '1mz2:19s;1n00:1220',
+  '48419': '1mlb:alg,1fz8;1mlu:t2s;1mmd:rhw,1fz8;1mme:1jp8;1mmf:1kdw',
+  '48421': '1l2g:1jww;1p0s:1ifk;1p0u:1jww',
+  '48423':
+    '1mec:1600;1met:1l7k;1meu:1l7k;1mev:13xo,1l7k;1mew:1l7k;1mey:x1g,1l7k;1mez:1398,1l7k;1mf0:1l7k;1mf1:1l7k;1mf3:1l7k;1mg6:37g,1600;1mgd:8ng,in2;1mgi:13xo,1l7k;1mgr:pwq,x1g;1mh9:1kvw;1mhb:1l7k,1ohg;1mhc:1plg',
+  '48425': '1mob:n1w;1mp9:n1w',
+  '48427':
+    '1olk:f84,1ehk;1olt:b0y,jju,jk0,jkc,rr2,v2e,1dmk;1olv:lq0,1am0,1m7c;1olw:v34;1omu:15o,1oy,1ri,2eu,49c,4e2,5wa,8ke,99m,9fm,a4o,b0a,gxy,hmt,hnw,ho2,hoo,hsm,hym,i1y,ij1,ij3,ij6,ik7,iy0,j36,jv4,k5u,mgq,of2,qc5,uuy,uv4,uvm,v0a,v0c,vyo,vzm,w0v,w2m,w8m,xjb,xjd,xta,xzg,y0c,y1a,zvg,zvi,105i,11a3,11a6,11m6,12tu,135i,13s0,15mi,15n6,163i,16bi,1ade,1aiq,1any,1aq2,1byw,1c32,1dq2,1eg2,1ep8,1er2,1er5,1kae,1lm3,1lm6,1mch,1no8,1qac;1omw:a5a,iy0,j7i,leo,les,lpc,o9e,pe6,rr2,sum,t29,v2e,vpa,vrm,xjm,y0b,10yi,121g,146c,17pg,1ame,1bf2,1cmk,1dmq,1ebe,1ekc,1izu;1on0:1ehk;1on3:f84,1eoe',
+  '48429': '1myw:7tg',
+  '48433': '1pce:3eg',
+  '48435': '1ndi:1h1w',
+  '48437': '1ozm:ot8;1ozw:usg;1p0w:1kzw',
+  '48439':
+    '1lvy:k8o,nn8;1lw4:k8o;1lwq:ni8;1lwr:ni8;1lws:ni8;1lwu:ni8;1m2l:nn8;1mn5:334;1mn6:334;1mn9:334;1mna:334,ku0,ni8;1mnc:ku0;1mne:334,ni8;1mnf:334,ni8;1mng:334;1mnh:334,eq4,16gc;1mni:334;1mnj:334,eq4,16gc;1mnk:334,eq4;1mnl:334,u0g;1mnm:334;1mno:3zk,7v4,ku0,17pc,1bj8;1mnp:5i4,cc4;1mnq:5i4;1mnw:8tg,ku0,1bi8;1mo2:cc4;1mo4:duw,ku0;1mo7:j40;1mo8:334,j40,ku0,rg8;1moj:nn8;1mok:ku0,p8w;1mol:j40,ku0,rg8,14ec;1mom:rg8;1mos:334,ku0,u0g,zuc;1mov:zuc,1bi8;1mpo:cc4,nn8,1h9k;1mpy:ku0;1mpz:ku0;1mq0:ku0;1mq1:ku0;1mq2:ku0,1dgw,1enw;1mq3:ku0,1o0s;1mq4:ku0,vfs,1ols;1mq5:5ts,ku0;1mq6:ku0;1mq7:ku0,omw;1mq8:ku0;1mqa:ku0,vog,1c4w,1enw,1o8s;1mqb:ku0;1mqc:5ts,ku0;1mqd:ku0,omw,14ec;1mqe:ku0,omw,1bpw;1mqf:khc,ku0;1mqg:ku0;1mqj:ku0;1mqm:5ts,ku0;1mqn:ku0;1mqp:ku0;1mqr:6u4,ku0,1dgw;1mqs:5ts,ku0;1mqt:ku0;1mqu:hfg,ku0;1mqv:ku0,vfs,vog;1mqx:ku0,omw,1n5s;1mr0:j80,khc,ku0,u0g,1bi8;1mr8:omw,14ec,1n5s;1mrf:ku0;1mro:ku0;1ms1:ku0,p8w;1ms3:ku0,17ke,1dgw;1ms4:omw,rg8,14ec,1bpw;1ms6:14ec;1mtw:ku0,tt4;1mu0:tt4,1h9k;1mue:ku0,tt4,1kvi,1nw4',
+  '48441':
+    '1pck:8l4;1pd6:wb4;1pdc:10vo,1l78;1pe1:1krw;1pe2:1l4w;1pe3:1l78;1pf5:rs;1pf6:rs,19lw;1pf7:rs,rmw,1l78;1pf9:rs;1pfa:rs;1pfb:rs;1phv:rs',
+  '48443': '1pm0:1e7w',
+  '48445': '1p78:89s;1p81:10ic;1p8y:1njg',
+  '48447': '1mxg:hmg;1n0j:1k8w;1n0r:1pvg',
+  '48449': '1m7z:12fc,1pig;1m8v:1jck;1m91:11em,1pig',
+  '48451': '1nc5:9y4,nmt,1dqw;1nc7:1dqw;1nc8:1dqw;1nc9:1dqw;1ncc:1dqw;1ncd:1dqw;1nd2:9y4;1nd3:bh4',
+  '48453':
+    '1onm:dl8,12qg;1ono:luo;1onp:agg;1ont:3uw,luo;1onx:hs4,zu0,1ncs;1ooh:3uw,agg,tc4,wf4,1mg8;1ool:tc4,v2g,197e;1oos:3uw,zqc,1ekw;1oot:3uw,zu0,1848,1ncs;1op0:3uw,1848;1op4:1848,1czw;1op9:7v9,vmg;1oq5:3uw;1oq6:3uw;1oq7:3uw;1oq8:3uw;1oq9:3uw;1oqg:3uw;1oqn:3uw;1oqp:3uw;1oqq:3uw;1oqr:3uw;1oqs:3uw,qw8;1oqt:3uw,qw8;1oqu:3uw,agg;1oqv:3uw;1oqw:3uw,1czw,1nkc;1oqx:3uw;1oqy:3uw;1oqz:3uw;1or0:3uw,1i4q;1or1:3uw;1or2:3uw,r79,vmg;1or3:3uw,4fq,5is,1j18;1or4:3uw;1or5:3uw;1or6:5is,vmg,1k02;1or7:3uw,1fre;1or9:3uw;1ora:3uw;1orc:3uw;1ord:3uw,1j18;1ore:3uw,y2q,1cm8,1nwg;1orf:3uw,dl8,12qg;1org:3uw,zqc,1ekw,1fre;1orh:3uw;1ori:3uw;1orj:3uw;1ork:3uw;1orl:3uw;1orm:3uw;1oro:3uw;1orp:3uw;1orq:3uw;1orr:3uw',
+  '48455': '1mit:o6k;1mja:1ku8,1o7s',
+  '48457': '1mlc:b94;1mle:cds;1mmj:smw,1pw4;1nxb:1p44;1nxc:1n2s',
+  '48459': '1mc4:h3s;1md8:mt8;1md9:h3s,mt8;1mdb:h3s,mvw,1lc8,1n34;1meb:15u0;1mgb:6cg',
+  '48461': '1pjc:z20;1pk2:1at8',
+  '48463': '1osx:1ljw,1lk2;1ouu:uls;1ov5:1ddw;1ov8:1ljk',
+  '48465': '1ou0:2e0,7g8,bin,f9s,vly,w6g,1lsf;1ou3:w6g',
+  '48467':
+    '1ly7:9n4;1lyl:hg4;1lyv:lgc;1lz8:nik;1m01:12rc,1pe4;1mga:5y4,97o,hjs;1mgc:hjs;1mgy:97o;1mha:1lsw',
+  '48469': '1o3x:1m78;1o40:1m78;1o41:6sg,1abe,1m78;1o5b:6sg;1o5s:rrw;1o61:18p8',
+  '48471': '1nns:rew,1c5k;1noc:rew,13no;1noe:rew;1nou:13no;1np3:1c5k',
+  '48473':
+    '1nqn:87g,tos,17ak;1nr9:pm8,18gf,19s8,1mtg;1nra:19s8;1nru:17ak;1nsc:19s8,1mtg;1nsl:tos;1nsm:tos',
+  '48475': '1pif:4ew;1pj2:nhk;1pjg:11rc,1hih,1k68;1pk1:1aak;1pkc:1ozg',
+  '48477': '1o21:7u4;1o23:8wg',
+  '48479':
+    '1o7s:vzs;1o7t:vzs;1o7v:cfi,qbd,uxw,vzs,w01,w03,w2l,w32,xza,y08,y0d,y1k,y2a,1a52,1ao0,1e6x,1e6y,1jf0,1jf4;1o7w:cfi,w32,1a4y,1ao2;1o7x:76m,7em,kxg,vrw,vzs,y0f,y1n,y29,y2w,1apn,1j09;1o7y:ho9,vzd,vzs,1by2;1og8:8e4;1ogx:13g,11mc;1ogz:15bo',
+  '48481': '1nqk:74g,rj8;1nqz:gys;1nr1:hn4;1nrc:rbw;1nrj:y44;1nsg:rbw,1oag',
+  '48483': '1oyj:1kg;1p05:11p0;1p0n:1ftk;1p14:1ocg',
+  '48485':
+    '1mvh:1oyg;1mvi:1oyg;1mvl:a6m,1928,1oyg;1mvm:1oyg;1mvo:1oyg;1mvp:1oyg;1mvq:1oyg;1mvr:1oyg;1mwy:8rs;1mx4:hqg;1mxb:ruw,1928,1oyg',
+  '48487': '1mx8:p48;1mxh:15dc;1mxs:xcg,1m3w',
+  '48489':
+    '1om9:w24;1omh:ywc,1eqk,1qaa;1oms:w24,xzy,1ane,1axw,1en8;1on2:1en8;1on6:1fbk,1qaa;1ona:19gw',
+  '48491':
+    '1n1b:4f8;1n1r:k60;1n1u:nkk;1n21:sus,1h22;1n32:dcw,1jik;1n36:1k5k,1k6w;1onp:3uw,8ep,agg;1onr:dcw;1oo2:mmw,sus,1ngg;1oo4:mmw,wf4,wx4,1fjq;1oo9:mmw,sus;1ooa:rhk,1jik;1ooh:agg,wf4,wx4;1ooi:wx4,1eqq;1op4:1848,1czw;1op5:1czw;1ope:1ngg;1opl:8ep,1czw;1oql:3uw,8ep;1oqv:3uw;1oqw:3uw,1czw;1oqx:3uw;1ori:3uw,agg;1orr:3uw',
+  '48493': '1o9u:k6o;1oa1:w84;1oar:19lk;1ob4:1iaw;1ocv:hyg',
+  '48495': '1pj5:u3g;1pkd:1pjs',
+  '48497':
+    '1mno:7v4;1mnr:7is,7v4;1mok:1blw;1mp3:136c,17ke;1mp5:16hc;1mpa:3ls,13ag,17ke,1blw;1mtd:1rg;1mtm:7is,f2g;1mtz:13ag;1myy:7x4,v7m,1d7q;1mz3:ba4',
+  '48499': '1m6q:19g;1m92:1pl4;1m95:1q2g;1mgl:pbk,qoq;1mgt:11jc;1mh3:1afw',
+  '48501': '1p7f:ff4;1p8b:18q8',
+  '48503': '1mxg:1390;1mxi:15o0;1mzm:ng8;1mzw:y64',
+  '48505': '1o8j:1al8,1erk;1o8s:jk4,jk8,w2z,10ku,121u,1gaq,1qa4;1olt:13ak;1omc:xx4,y26',
+  '48507': '1otp:4kk;1otz:2bk,bhe,dwk,xj6;1ouw:vzg',
+  '49001': '1td5:34s;1te7:12m0;1te8:131a',
+  '49003':
+    '1t1p:31q;1t1q:6j0,f6o,s02,19tq;1t1v:c7q;1t1x:f6o;1t1z:jii,1dk6;1t20:lpy,1dk6;1t22:s02;1t24:s98;1t2c:10ww;1t2i:1b9o;1t2j:1biu;1t2m:1dk6;1t2o:1hzm;1t2p:hk8,lpy,1mhk,1ni8;1t2s:1izb,1td2',
+  '49005':
+    '1t1s:7i5;1t1t:a6e;1t1w:cas;1t26:sum;1t27:sxo;1t28:cq2,yjc;1t29:3wa,sxo,zdw,12v6,166c,1c48,1dh4;1t2d:11xk,19yb;1t2e:12v6;1t2f:163a;1t2g:2a8,18my;1t2k:1c48;1t2l:cq2,1d4w;1t2n:ua,3wa,1hqg;1t2q:1nla;1t2r:3wa,zdw,1rr0;1t2t:zdw,16fi',
+  '49007':
+    '1t79:820,1bv2,1rny,1slu;1t7s:g4a;1t7y:820,alo,qn6,1ggm,1jlo;1t81:vng;1t8b:g4a;1t8e:1rny',
+  '49009': '1stz:g18,jzq;1sum:10qs',
+  '49011':
+    '1stm:5xm,16lm,1rx4,1tve;1stq:98s;1str:aoq,b0y,1lgw,1sce;1su1:98s,j38;1sud:l7m,v54,xos;1sug:xos;1suh:xos;1suu:5xm,16lm;1suw:aoq,1lgw;1svf:1lq2;1svr:1rx4,1tve;1t23:1sce;1t4l:1ix8',
+  '49013': '1std:l4;1stj:532;1stx:fp0;1sus:155o;1sut:15r2;1sv6:1dwe;1svc:1lt4',
+  '49015': '1t7l:884,17vg;1t7o:a9g;1t7q:auu;1t7t:he4;1t7u:hna;1t7v:jfg;1t7x:ofq;1t80:sie;1t89:17vg',
+  '49017': '1td4:1fo;1td8:5ri;1tda:7yy;1tdi:ibq;1tdr:q1s;1tds:qta;1tef:18jw;1tek:6s3;1tew:1nug',
+  '49019': '1t84:8hk,134c;1t8c:1ms4',
+  '49021':
+    '1td6:45g;1tdb:66s;1tdc:8qg,8tn;1tdd:8qg,hwg;1tdy:uvy;1te9:137e;1tec:15x6;1teg:18q0,195a;1teh:195a;1tes:1l4o',
+  '49023': '1tas:ikw;1tb3:yga;1tb9:13gk,1du6,1gai;1tbc:15u4',
+  '49025': '1td2:o6;1tdl:mnk;1tdx:49q,usw;1teb:181k;1tee:181k',
+  '49027':
+    '1tao:ela,eoc,rks,170w,1ljy;1tav:jom;1taz:rks;1tb0:rqw;1tb1:v22;1tb2:xuw;1tb4:102c;1tb8:11oe;1tbd:16rq;1tbk:1gdk',
+  '49029': '1suq:hzi,141y,14h8',
+  '49031': '1tdf:a0a,vwm;1tdw:ujq;1tdz:ujq,vwm;1te6:11ia',
+  '49033': '1su4:lj2,lju;1sue:lj2,wu8;1sv4:1cmk;1svq:1tsc',
+  '49035':
+    '1sti:c4o;1stl:1io2;1stw:fiw;1suk:10hm,1sem;1sun:cjy,12cu,152m,1g1c;1sv5:596,qze,1dn8;1sva:12cu,1g1c;1svl:1s06,1sem;1svo:1m5c,1s06;1svs:1s06;1svw:i2,cjy,nuc,1g1c;1svx:cjy,1g1c;1svy:1g1c,1suq;1svz:1dn8,1io2;1sw0:qze,1dn8;1sw5:1fp4;1sw6:1fp4;1sw7:1fp4;1sw8:1fp4;1sw9:1fp4;1swa:12p2,1fp4,1iu6;1swb:12p2,152m,1iu6;1swc:hnf,1fp4;1swd:12p2,1fp4;1swf:1fp4;1swg:1fp4;1swh:1fp4;1swj:1fp4,1iu6;1swk:1fp4;1swl:rty,12p2,152m;1swm:v86,1m5c,1sem;1swn:1fp4,1iu6,1m5c,1sem;1swo:v86,1sem;1swp:6m2,cjy,rty,152m;1swr:12p2,152m,1m5c,1s06,1sem;1sws:rty,12p2;1sww:1fp4,1sem;1swx:v86,1m5c,1s06,1sem',
+  '49037':
+    '1t7j:4wy,1svz;1t7k:564,1ny9;1t82:x9i;1t83:pgq,123o;1t84:1j4v;1t85:phf;1t86:16i,13pq;1t87:13ss;1t88:pgq,17js;1ue4:15ky',
+  '49039':
+    '1tam:95q;1tar:i5m;1tat:j06;1tau:jce;1taw:km8;1tay:p78;1tb6:10tu;1tb7:11lc;1tba:1482;1tbb:14wi;1tbq:1jci;1tbt:10tu,1ka4;1tbv:1qe4',
+  '49041':
+    '1tak:244;1tbg:1cso;1tbi:1eu0;1tbl:1gyy;1tct:1d1u;1td3:1cm;1tdg:hh6;1tdm:mto;1tdv:udm;1te0:w5s;1tea:9gk,13mo',
+  '49043':
+    '1stt:bg8,sca,1qna;1su0:gvs;1su9:qq8;1suc:ksc,upu,1162,16xu,1g08,1tm8;1suv:16xu;1sv0:18t2;1sv1:16xu,19qo;1sw2:g36,1hgg,1i5q,1l67',
+  '49045': '1sty:fs2;1su5:i8o,o0g;1sv9:1ec8;1svb:17se,1kd6;1sve:i8o,1k40,1n60;1svk:1pvs;1svn:1ru2',
+  '49047': '1su2:kj6;1sub:u4g;1suf:x3e;1sv3:1cji;1sv6:2kx;1svi:10ek,15bs,1psq;1svp:1sxs',
+  '49049':
+    '1stf:10e,r5i;1stg:f0;1sth:g22;1stp:8ti,g22,iu2;1stw:fiw;1sui:ysi;1suj:y74,1gc1;1sul:1gc1;1sux:ysi,187o;1suy:187o,1q1w;1suz:187o,1q1w;1sv2:10e,8ts,1b0i;1sw1:187o;1ta1:1c7a;1ta2:1c7a;1ta4:187o,1c7a,1las;1ta6:1c7a,1jrs;1taq:h4y;1tax:n8y;1tbf:h9e,19be,1eqy,1gai,1joq,1s8k;1tbh:1eqy,1tmi;1tbj:m8a,1gai,1s8k;1tbo:3n4,wl2,18gu,1eqy,1j0a;1tbr:rn3,1j0a,1jrs;1tbs:10zy',
+  '49051': '1su8:9l0,dzw,qe0,r3k,t2y,1muw;1suc:r3k;1sup:t9g,12fw;1sv0:18t2;1svm:1qh6',
+  '49053':
+    '1tdc:1nc4;1tde:9ew;1tdh:i2k;1tdt:1gx,soi,1q4y;1tdu:tva;1te1:xio;1te2:y10;1ted:1608;1tej:1dtc;1tel:tva,1g7g;1ten:1jfk;1teq:1eeq;1teu:xio,1nc4;1tez:1q4y;1tf0:1eeq,1r8o;1tf1:1ai6;1tf2:1pyu;1tf3:dyi;1tf4:r8k;1tfa:1eeq',
+  '49055': '1td7:48i;1tdq:pjg;1te3:l1i,z4q;1te5:zt6;1tet:1m8e;1tev:1nf6',
+  '49057':
+    '1sv7:1e8m,1rzm;1t1y:gyu,yme,16ik,1tjq;1t23:s34,1e8m;1t25:slg;1t4h:1770,1rzm;1t4j:1770,1ir4,1o3m;1t4k:j6a,pvo,119o,16ik,1770,1aue,1b6m;1t4l:1770,1de2,1ir4,1o3m,1rbq;1t4o:1770;1t4u:pvo,16ik,1b6m',
+  '50001': '477:6wm,uv4,1fta;480:11gm;48j:1llm;4ft:gqs,y5v',
+  '50003':
+    '3z7:1ind;40h:3ny,14zp,1gmg;41u:127;41v:dma;41w:127;41x:fpa;41y:wy4;41z:wy4,x4d;421:11v7;424:13lp;425:13lp,17xy,1824;426:1gmg;44c:1ind;44m:195p;44o:1hs4',
+  '50005':
+    '3w6:nij;4hn:1bxp;4hp:25s;4hw:d5m;4i0:f4g;4ib:ohy;4ii:w94;4ij:w4y,w94,wda;4iu:15x1;4iy:1dds;4iz:1j64;4j3:1p2m',
+  '50007':
+    '461:88j,1f27;463:88j,1f27;464:1tpa;465:88j;468:88j,1f27;479:fev,1p7r;47a:1tpa;47g:its;47p:prs;47q:ods,qn1,qr7;47t:s9d,1l71;47w:yuv;485:564,qn1,19og;48a:1dk1,1f27;48h:1l4y,1l71;48m:1pxv;48n:1bvi;4do:4zv',
+  '50009': '4hs:bpj;4ie:rkd;4jy:37a,91p;4jz:91p;4k0:ljp;4k2:ljp,vwm',
+  '50011': '475:1vd;47c:1vd;47e:ijd;47i:j6a;47n:plj;484:19ka;486:1bl7;48g:ppp,1jaa',
+  '50013': '474:nm;48e:1fn1',
+  '50015': '478:8td;47s:8td,s57;4d0:1351;4d3:qzj,1351;4d4:sjs,1351;4d9:104p;4dk:1icy;4ds:1ttg',
+  '50017': '3vt:5kp;3vy:adm;3w5:jr4;3wb:1144;3wk:18r4;3x5:1o7d;4dr:1sw4',
+  '50019':
+    '4ho:b4;4hq:2oj;4ht:cej;4hx:dg1;4hy:di4;4i7:lls;4i9:n84;4ia:ned;4id:re4;4if:v7m;4in:11oy;4ip:11t4;4ir:146j,1koa;4is:15c7;4j0:1koa',
+  '50021':
+    '4ed:125m,1b8p;4f8:9b2;4f9:5x7;4fb:95v,9b2;4fd:b0j;4ff:cxa;4fj:3yd,jmy;4fk:16ud,1866;4fr:t4m;4fx:yid;4fz:125m;4g1:15sv;4g3:16ud;4g4:h7g,17ts;4g5:1866;4gd:1miy;4ge:1o37;4gf:1rdy;4gh:1rk7',
+  '50023':
+    '4bm:zhs;4cp:2g7,epv,1ey1,1o14;4cv:8iy;4cx:epv;4cz:guy;4d2:mpd,1ey1;4d6:xl1;4db:12qg;4df:170m;4di:1ey1;4dl:1m2a;4do:1nc4;4dp:1nga;4dq:1o14;4du:1uea',
+  '50025':
+    '3xp:39d,14ev,1ckm;3yy:m8p;3z0:uza;3z6:1ckm;3z7:1fvd,1ind;3za:14ev,1qr1;439:sr,65j,1oua,1pja;44e:rsp;44f:rus,1ind;44h:11ad;44i:18gp,1qr1;44p:oqa,1ki1;44r:1mra;44x:1spv;44z:ap0,1tap',
+  '50027':
+    '3ux:oul,18kv,1shj,1su1;3vq:1cm;3vs:4f1;3w8:oym,12ys;3wc:12ys;3wf:14rd;3wj:18kv;3ws:1gia;3wv:1hfm;3xc:1su1;3xd:1cm,1tl4;3xf:1hfm,1s51,1ua4;3yu:9e7,18ag;3yv:ahs;3z1:vsg;3z2:142d;3z3:16bm;3z5:18ag;3z8:1cm,142d,1hlv;3zd:1r7p;4g7:1abd',
+  '51001':
+    'hz9:50,p68,1b08,1nww;hzb:2q0;hze:4k8;hzg:69k,ng0,122g,14fs,16s8;i08:cqo;i09:1shc;i0s:9yr,p4g;i0t:40g,bkj,p68;i0v:qdc,122g,1ia8;i1p:r6w;i1v:tpk;i21:w54;i27:122g,16s8;i2a:6f4,zug,13c8,19tk;i2e:16s8;i2f:16wo,1shc;i2g:18w8;i2h:40g,gsw,19s8,19tk,1if4,1ijc,1l80;i2i:19tk;i2k:6oz,air,w54,1220,1aiw,1e4w,1iew;i2l:ng0,yoo,13mq,1atk,1b08,1u20;i2m:1e4w;i2n:1edc;i2q:1ia8;i2r:1igg;i34:1ntc;i35:1nww;i36:2q0,11mw,1ia8,1o2o;i48:zug,1rio',
+  '51003':
+    'ho5:fv4,n0w,v20,1fx4;ho7:fv4,v20,1put;ho8:1put;hof:tcg,1aow,1ceq;hoo:dg;hp0:fv4;hp4:iq8,tcg;hp5:k1c;hp8:n0w;hpf:wko,1fyb;hpr:189k;iz2:1imo',
+  '51005': 'iue:dg0,dgg,uvs;iui:9d4,10jc,11p4;iv4:uvs;ivd:10jc;ivu:1iu8',
+  '51007': 'hqy:19k',
+  '51009': 'ix5:1ag;iyk:11fs',
+  '51011': 'ihi:1ao8;ix6:1lk;ixm:ekg;iz5:ekg',
+  '51015':
+    'hp7:lkw;hpk:10tk,1jhc;hpq:1v4w;hqc:fm8,hq8,lkw,10tk,16zs,1muo;itt:lkw,vqw,13oo,16zs,1muo,1qe8;iu3:2s8;iud:cww;ium:2s8,fcw;iun:fm8,16zs;iuo:gvk;iut:16zs;iuw:pf4,13oo;iux:pu8,ri0,16zs;ivf:13oo;ivn:15rc;ivp:16zs;ivx:10tk,1jhc,1muo;iw2:1qe8;iw6:1tq8',
+  '51017': 'iv1:tt4;ivg:1408;iw4:1s40',
+  '51019': 'ikg:14vc;ilb:1m9c;im1:14jc;im2:14vc;inn:1m9c;iwm:m4w;iwn:m4w;ix7:4a0;ixa:5pk;ixz:m4w',
+  '51021': 'ire:3s8;irf:65k,1388;isu:1gu8',
+  '51023': 'ij0:6bs;ij7:dn4,t88;ikg:6bs;iki:8ag;ikt:dn4;ikz:gbk;il1:iog,ob4;il6:lgw;inj:yfg,1pbk',
+  '51025': 'idp:k4;ied:j5c;iep:nio;if0:yco;ifj:nio;ifl:1s34;igg:7rs',
+  '51027': 'izf:5qw;izj:794;izq:pyo,1q74;j07:1q74;j0w:1q74',
+  '51029': 'igh:8dk,1w0h;igw:heo',
+  '51031': 'iwl:1ops;iwm:1ops;iwo:ekg;ix1:16g;ixc:7y0;ixm:ekg;ixy:1ops;ixz:1ops;iz0:1hnk',
+  '51033': 'haz:6uw;hdz:1dbs;hea:xgf,xi4',
+  '51035': 'irh:9q0;irs:l28;iru:suc;is7:st4,1vg0;it9:1vg0',
+  '51036': 'hrq:bi0',
+  '51037': 'igj:bjc,1brc;igx:i1c;ih7:wm0;ihj:1brc',
+  '51041':
+    'hu0:74w,1vf8;hu1:13s8;hu2:13s8;hx5:6jc,11t0;hxe:56w,130o;hxf:6jc,11t0,1gty;hxg:11t0,1gty;hxh:4so,56w,cf4,130o;id7:k5s,12oo;idz:cf4;ie2:cf4,k5s;ie4:jyt',
+  '51043': 'fjb:1jf5;hg3:5dk;hgc:6xk;hgm:1jeq',
+  '51045': 'im7:16w8',
+  '51047': 'hil:g0g;hiy:77s',
+  '51049': 'hs0:g0w;ifx:l68',
+  '51051': 'ios:rs8;ioy:di8;ip0:djk;ips:rs8;iq8:gg0;iqj:gg0;izj:794',
+  '51053': 'ie9:hf4;if4:11aw',
+  '51057': 'heo:1nuo',
+  '51059':
+    'fiw:8ns,b54;fix:8ns,b54;fj0:b54,deo,1pr1;fjr:b54,bdk,1n1g;fka:i1s,sa0,uaj,1fg0;fkb:hc8,m0g,mv0,11du,16lk,1n1g;fku:1fg0;fkv:hc8,1fg0;fky:p2q,1fg0;gz7:1h4,xg8,zbs,1rk3,1vdx;gzj:8ug,8um,wxk,1l6w;gzv:ii8;gzy:700,kio,klp,kqj,nmi,wxk,1948,1pr1;gzz:102w,11x4,13i0,1948,1qk0,1rk3,1vdx;h00:8ug,kio,nmi,wxk,102w,1rk3;h01:bdk,hc8,klp,kqj,mv0,p5c,16lk;h03:kqj;h07:8um,fro,kio,1l6w,1pr1;h09:1h4,35k,xg8,zbs,1iy8;h0a:1h4,ufs,xg8,13i0,1t3k;h0b:ufs,11bs,1c1k;h0c:xg8,1iy8,1t3k;h0e:ufs,11bs,1t3k;h0s:mds,10bc;h0y:p2o,11bs;h1b:fro,msw,ya6,10bc,12ku,170o,170u;h1x:11bs;h1y:p2o,11bs,1pou;h2k:hc8,kqj,1948,1fg0;h3a:170o,1lk0;h3b:wx4,18ew,1er4,1lk0;h3c:8ug,1tkg;h3d:8ug,170o,170u,1l6w,1tkg;h44:ii8,13i0,1948,1qk0,1vbc;h45:hc8,1948,1qk0,1vbc;h46:hc8,ii8,11bs,1fg0,1pou,1vbc;h4r:1iy8;h4v:11bs;h7i:35k;h7j:4ko,u54,1h5c;h7k:zbs;h7m:4ko,mhc,pww,ubs,1h5c;h7n:4ko,mhc,pww,ubs;h7o:mhc,ubs;h7p:15s0,1vg2;h7q:msw,u54,wze,1h5c;h7r:35k;h7s:1h4,zbs,1lk0;h7v:msw,rpk,wze,170o,1h5c',
+  '51061':
+    'fir:12bc,1ey8;fiv:9go,aig,16ug;fj6:1apk;fjd:16ug;fjk:1ey8;fko:1pwg;fkq:19ug,1s5c;fkr:16ug,19ug;fl2:12bc,1oc0;hiw:448,19ug;hjc:9go,13rs;hji:1fbk',
+  '51063': 'il7:m0w',
+  '51065': 'hpv:xi8,1alk;hry:edc;iz2:1imo',
+  '51067':
+    'ikh:6mg;il4:lds;ilh:1taw;im1:18e3,1taw;imh:1bfc,1pq8;imv:s4d,1guo;ink:1pq8;ins:18e3,1taw',
+  '51069': 'hfu:1j9l;hgg:85k;hgh:xhc;hgt:onk;hh1:13qw;hhb:1m4w',
+  '51071': 'il2:je8;il9:o7k;im4:16d4;ime:1b88;img:je8,1bbs;imr:1fm8;imu:1fxk',
+  '51073': 'hsl:oe0;hsm:oe8;hsw:oe8',
+  '51075': 'hsn:ojk',
+  '51077': 'iru:n34,suc,1m7k;irx:420;isc:ui0;it6:1pb4',
+  '51079': 'hq0:1hio,1pjs;hq5:1lvk',
+  '51081': 'iez:va0',
+  '51083': 'ihm:dls;ix4:dps;ixi:dls;iy6:qa8,15cg;iyp:16fs;iz1:1ilc;iz4:dps,15cg,1fyw,1kvk;iza:1qqo',
+  '51085': 'hr1:2lk;hst:r4o;htz:138o;hu4:138o',
+  '51087':
+    'hsj:o2o,1jrk,1vvc;hsk:o2o,usw,y60,1jrk;hsz:sko;hv2:sko,1i7k;hx2:iwg;hx3:iwg,sko,14tk;hx6:1pe0;hx7:b80,o2o,xjc;hx8:ibk,o2o,xjc,y60;hx9:1pe0;hxa:ibk;hxb:14tk,1i7k;hxd:usw,1jrk,1pe0;hxi:1pe0;hz2:y60',
+  '51089':
+    'ik6:bm0,1i8o;ik7:3rc,e5s,18zs,1lwg;iku:e5s;il5:leo;ili:18zs;ils:bm0,e5s,tqw,ybg,1qm8;ims:tqw,1fuw,1i8o;in9:tqw;inc:1lwg',
+  '51091': 'ive:116g;ivl:14nc',
+  '51093': 'hzm:56g,a5k;hzn:a6g;i2u:56g,1hls,1khc;i4f:1uyo;iej:9pq,a6g',
+  '51097': 'ht9:wtk',
+  '51099': 'hbk:g7s;hcl:g7k,kv4,wug,1azc',
+  '51101': 'hr5:b1k;hta:b1k,x0o;hvt:x0o;hvx:1tk0',
+  '51103': 'hcg:uxk;hci:wqg;hd3:xq0;hf4:1sq8;hf6:1u1s',
+  '51105': 'ipf:i74;ipg:1ma8;ipk:kcw;ipz:vug;iq1:whk;iqd:i74,1bi0;iqh:1h5h;iqi:1huo',
+  '51107':
+    'fih:lg,1meu;fit:13p4;fj8:srs,1e5s;fjh:1hdc;fjn:2k8,4ub,7og,omg,xzk,19t0,1ptk;fjo:738,7og,omg,10dc,14x2;fjs:1l6c,1meu;fjy:qf4,1e5s;fk4:acb,10hs,1m5s,1n00;fk5:acb,f3c,10hs;fk6:1qg,2k8,ib8,wsl,10dc,18u0,1m5s;fkf:ypk;fkg:xzk,ypk;fkk:10fc;fl1:1sds;h0y:10hs',
+  '51109': 'hth:6dk,10dk;hu5:147s',
+  '51111': 'ih4:wa0;ih7:10nc;ihc:10nc;ihy:10nc,1qio',
+  '51113': 'hiz:7iw;hjb:11ew;hjj:7iw',
+  '51115': 'hsq:q3k;htx:12ns',
+  '51117':
+    'igb:3qw;igd:6yg;igf:6zs;igg:7rs;igk:bk8,ksg,1olg;ign:d40;iha:6zs,xbc,1l0w;ihu:1l0w,1pqo',
+  '51119': 'hs3:h0w;hv1:1i3k;hvr:1pxs',
+  '51121':
+    'ikc:608,13ig,1ds0;ikd:608;ikp:50w,ctc,13ig,1cra;il3:jo0,xco,1j9s;iml:50w;imt:1fw8;in6:1j9s',
+  '51125': 'hoo:dg;hoq:2h4;hph:10fs;hpq:16qw,1v4w;hpz:1v4w;hq1:1ik0;hq3:1jm8',
+  '51127': 'huc:1720',
+  '51131': 'hzi:9vs,bns,j3k;hzo:bns;i0j:j3k;i0m:4k8,kds,1um8;i0q:mxc;i2d:16fc;i4e:1um8',
+  '51133': 'hc9:ry0;hci:wqg',
+  '51135': 'ids:61k;igi:8x4;igq:fk0,18ni;ihf:18ni',
+  '51137': 'hd8:xie;hor:3e0;hpa:3e0,on4;hps:19wo',
+  '51139': 'hmb:10o8;hmp:1jds;hmr:1lw0',
+  '51141': 'im0:1348;imd:1b20;inf:1b20,1mu8',
+  '51143': 'ixb:64o;ixf:bko;ixo:64o,15mg;iy5:pn4,159k;iyb:u9k,159k',
+  '51145': 'hur:1dog',
+  '51147': 'ifx:l68,qgw;ig5:l68;ih3:qgw;ihi:1ao8',
+  '51149': 'id5:mhs;id9:1o4l;iea:hgw;if7:1dtc',
+  '51153':
+    'fil:8ny,uss,zgl,zqw,1myo;fim:8bc,zqw;fin:8bc,zqw,1w1c;fio:8bc,g9s,uig;fjc:zgl;fjv:na8,rrc,zgl;fk9:8od,na8,rrc;fkl:zgl,17kg;gzt:14mq;gzu:bpk,ic0;h2l:19ag;h2u:1e8w,1e94;h3w:ic0,1p8g;h4f:bpk,yq8,1vdc;h4g:f3n,g9s,xig,19ag,1di0;h4h:f3n,g9s,uig,14mq,1di0',
+  '51155': 'ika:4yg;il0:i8w;im9:178w;imc:1ay0;iml:kmo,178w;ir1:1e28;iro:i28;isb:yw,syw,1km8',
+  '51157': 'hgf:cj4;hgj:lzk;hgw:cj4,lzk;hjo:1le8;hjv:1s8g',
+  '51159': 'hf0:1s68',
+  '51161': 'ij0:t88;ij3:al4;ij6:al4;ij7:t88;ij8:t88;imx:oao;inn:1qps',
+  '51163': 'iur:kkg;iuv:oo0;iv6:ixs;iy3:o0w',
+  '51165':
+    'hld:4w0,gpc,12lg;hle:zgo;hlo:7g8;hlr:7qw,1or4;hlx:gpc;hm3:jls,12lq;hm8:w48;hma:zgo,1k4g;hmg:117s,12lq;hmh:15k8;hmm:12lg;hmq:1k4g;hmt:1or4;iux:pu8,1daw;ivr:1daw',
+  '51167': 'iow:afc;iox:dcg;ip9:gg0;ipw:tjc;iq2:yhk;iqj:1hyo;j0f:1eq8;j0p:1eq8',
+  '51169': 'ipg:dj4,i9s;iph:ihc;ipn:nj4,svs;ipu:svs;iq7:17g0;iqq:1so0',
+  '51171':
+    'hh0:12qg;hhd:1mn4;hhg:1oz4;hhk:1vog;hlm:3so;hm0:3so,jao;hmi:3so,15jc,15ns;hmk:173c;hmn:15jc,15ns',
+  '51173': 'irb:2pk;irj:d0,cps;isi:d0,2pk,11dp,1260,1izk;isw:2pk;isy:yg,1i34;it3:1mzk',
+  '51175': 'idv:6yw;idw:73s;idx:9yg;ie5:f4g;iej:1kt4;iey:v1k;if6:17a8;ifa:1itc',
+  '51177': 'hef:xn4,1lgm;heh:1lgm',
+  '51179': 'h2u:9mg,1e94;had:l1c;hae:1kww;hei:1mo,6pw,1lt0',
+  '51181': 'ie7:h3k;iee:1nbk;ifd:d0w;iff:1ikb,1nbk;ifv:d0w',
+  '51183': 'iez:va0;ife:1mio,1ncg;ifg:1ncg;ifk:1rkg;ifm:1ncg,1si8',
+  '51185':
+    'izd:1co;izh:32,6ag,6go;izi:6go;izl:amw,d7k,1eq8,1fn4;izo:hr4,1eq8,1fn4;izp:l0g;izy:vnc;j06:1lr4,1o0w;j0b:1cu0;j0d:d7k,1dls;j0f:1eq8;j0h:amw,hr4,1fn4;j0r:oxs,1o0w',
+  '51187': 'hgm:cj4,n4g,1jeq,1jf6;hgy:1lc,1jeq,1k9z',
+  '51191': 'ioi:44;ioj:44;ip8:gcg;ipu:13fc;iq6:13fc;irr:jwg;is4:jwg,nyo;isp:jwg,1360;isy:1i34',
+  '51193': 'hbf:e74;hdk:14uw',
+  '51195':
+    'ioo:1ko,icg,1a3s,1me8;ior:5rs,5rw,j2o;ip2:duo,1g8o,1nq8;ipi:j2o;iqf:1dlc;iqj:1hyo;iqt:1oe0,1v6o',
+  '51197': 'irc:2tk;ise:v14;iso:meo,12tk;isw:1hlc;ita:meo,12tk,1vwg',
+  '51199': 'i9d:5iw;ia2:1w34',
+  '53001': '24ip:19b9;24nh:uhi;24nk:n70,14af;24ob:1mzc',
+  '53003': '24p5:1k9;24p6:2df;24p7:2df,9qu,9s8,1nn5',
+  '53005': '24mw:4ag;24nc:r7v;24nd:iex,r7v;24ne:r7v,18xn;24nq:17k2;24ns:18xn;24nt:1nxd;24nu:18xn',
+  '53007': '248h:1f2h,1h2p,1nht;248v:83j;248w:8yn;248x:90l;2492:gze;2496:tz1;249b:x1v',
+  '53009':
+    '23va:9nx;23vf:j56;23w5:119j;23wa:16px,16qw;23wb:16px;23wt:1cst;23wu:41p,5af,7rv,q5e,19cp,1cwp',
+  '53011':
+    '242x:1fe;2430:3gb,99r,e1i,ehj,u98,yfg,1ljt;2432:3gb,6j5,obu,13yr,1ljt;2433:7bc,ia2,1l58;243p:sbq;2442:e1i,ehj,sbq,10r2,192i;244k:1l58;244l:zl9,1l58;244m:38j,6j5,inw,13yr,1l58;244n:ndt,1l58;244o:1l58;244p:inw,ndt,t6u,1b2g,1l58;244v:ia2,1myd;244y:1pft;244z:1fe,1ppj;2456:6j5,7bc,obu,13yr,1l58;2457:1l58;2458:1l58;2459:i66,t6u,1b2g;245a:38j,inw,10r2,1b2g',
+  '53013': '24n4:d3e;24nz:1g2q',
+  '53015':
+    '242d:1aqs;2437:85h;243c:bky;243l:qqd;243m:3q1,r21,u9q,v1x;243s:3q1,r21,v1x,v2m;244y:1pft',
+  '53017': '248i:fjv;248t:62m;249a:x0w;249u:19nw;24a2:1n1a;24h8:bnv',
+  '53019':
+    '24ha:ch1;24hd:csp;24hu:pjl,1kdl;24hw:qz4;24hx:3cr,3de,5rx;24i2:tv5;24i6:wna;24ig:13zq;24im:ch6,15z9,18my,1jjv',
+  '53021': '24md:15bd,1nvw;24n2:b6d;24nb:qof;24nj:3ed,yv0',
+  '53023': '24nn:15ek,16j4',
+  '53025':
+    '2493:h1c;2494:kev;249c:s2z;249h:82f,10gd,10hc,1o82;249s:c1f,kev,182j,1gwd;249v:t9i,1ef5;24a1:1mrk;24a4:1p27;24h7:36l,bmw;24hf:g86;24hp:g86,lhr;24hr:n34;24mx:4ga,1bs5;24nk:xls;24np:dld,y2t;24nx:1ah2',
+  '53027':
+    '240o:2s,3r,8mz,xo8,133n;240u:1dg;2413:bb8;2414:bb8;2415:bh2;2419:gju,wo9,16us,1bc6;241f:lvd;241i:oc4,ox8,p6y,14ey;241k:p6y;241p:vt5;241r:wo9;241u:zt1,14j6;241v:5uu,106n;241y:11ai;2420:12wu;2421:12ys,130q;2423:zt1,14j6;242f:1bc6;242j:1806,1b8z,1i5b;242r:ahn,lvd,1nwe',
+  '53029': '23ss:a5f;23sv:bpt;23t5:jom;23tg:tlf;23tx:12uw,1oaz;23ty:1oaz;23u2:785',
+  '53031': '23v4:68g;23v9:16x0;23vf:17wp;23vn:16x0;23w6:xrm;23wd:16xp;23wg:16x0,173j;23wo:17yn',
+  '53033':
+    '23m9:zu,2gc,i57,svg,svq,zic,14i7;23ma:2gc,14i7;23mb:i57,svq,zic;23mc:3rz,40q,ab9,p9v,1pue;23md:40q;23me:40q;23mf:40q,18e7;23mg:40q;23mi:4vu,szj;23mj:5p0;23mm:1hc,7vr,syq,1kkb;23mr:bj0,eor,1kkb;23mu:h0d;23mv:dlv,i57;23mw:hwg;23mz:40q,fbl,oav,q31,znr;23n0:r4y;23n1:q31,1b5n;23n2:2gc,rbr;23n3:rbr,18k1;23n4:i57,rbr,svg;23n5:rqc,18e7;23n6:5p0,rqc;23na:fbl,oav,xam,znr,1d15;23nb:yid;23nc:yq5;23ne:bsq,rbr,szj,1d15;23nh:126l,19bq,19cg,1osc;23nj:14i7;23nn:oav,18ab;23no:bj0,18e7,1kkb;23np:1hc,1kkb;23nr:18k1;23ns:11j9,18k1;23nt:6lk,18k1;23nu:fbl,hvc,x86,18k1,1d15;23nv:fbl,11j9,18k1;23o1:1eb9;23o6:1lc1;23o8:5p0,bj0,1peu;23oa:1b5n;23ob:1b5n;23od:bj0,1kkb;23os:2gc,rbr,std,szj;23p1:1cm0;23p2:1cm0;23p3:1cm0;23p4:1cm0;23p5:1cm0;23p6:1cm0,1ocx;23p7:1cm0;23p8:5ph,1cm0,1ocx;23p9:1cm0;23pc:1cm0;23pf:1cm0;23pg:1cm0;23ph:1cm0;23pi:1cm0;23pj:1cm0;23pl:1cm0;23pm:1cm0;23pp:1cm0;23pq:1cm0,1ocx;23px:1cm0,1dco;23py:1cm0;23q0:1cm0;23q8:1cm0;23qa:6tu,1cm0,1ocx;23qc:6tu,dlv,124n,1c28;23qj:sra,1cm0,1dco;23qs:1cm0;23qu:6tu,124n;23qw:5ph,6tu,1c28,1k1d,1ocx;23r5:1cm0,1dco;23r6:6lk,18k1,1cm0,1k1d;23rg:1c28,1k1d;23rn:1cm0;23rq:dlv,124n,1c28;23rr:1cm0;23sg:3bg;23u8:1e1j;23w2:zic;23xy:i57',
+  '53035':
+    '23pa:2vs;23uu:5xr,gtk,1jpp;23uv:1dnx,1jpp;23uw:5xr,9e7,h2b,lcw,rsa,117l,19tq,1dnx;23uy:5xr;23uz:35w;23vd:6ut;23vl:5xr;23vo:mpi;23vq:pog;23vt:rhl;23vu:mpi,pog,roe,16ws;23w7:6ut;23we:f96,wr6,158g,171l,1f3g;23wf:4fb,5xr,6ut,lcw,171l,1f3g;23wi:pog,ut6,177f,1dnx,1hde;23ws:1bxk;23wv:9e7,1dnx;23x4:1hde',
+  '53037':
+    '23o4:1ed7;24bu:9zl,1eqt;24bx:f78;24by:ge0,rt9;24c6:rt9;24cc:1a0j;24cd:1ac7;24cf:1eqt;24ci:1iyh;24cm:1l94',
+  '53039':
+    '2431:4p1;2439:8k2;243d:crq;243f:l09;243g:l63,xv1;243o:rv7;243v:crq,rv7,vfj;244a:1jwi;244w:1ofu;244x:1pbx;24my:4m4;24nw:1a2h',
+  '53041':
+    '23w3:zka;23w4:10ef;23w9:14l4;240z:8m0,iyd;2410:8ur,110s,13o2;241w:10ib;241x:110s;2422:13o2;2424:15m2;242n:1je1;242p:1kxg;242s:1kxg,1p63',
+  '53043': '24et:18c9;24ew:1ftz;24gv:15o;24h9:c4e;24he:cyj;24hq:my9;24if:135l;24j5:1opk',
+  '53045': '240s:13q,lpj;240w:3ys;241e:lpj;241g:osd;242g:1d6f,1dzb;242o:1kiv',
+  '53047':
+    '248s:61n;248z:b1i;2497:v4u;2499:wp8;249e:yzv;249k:wp8,13ag;249l:dso,12l3,13m4,19d7;249o:143m;249q:15g8;249t:19d7;249z:1jgy;24a0:1ke0;24a6:1p90;24h8:bnv,gkt;24hg:gkt;24ib:11gc,11gm',
+  '53049':
+    '240v:3k7;2429:u00,18ba,1emx,1oyb;242i:1emx;242m:1jb4;243a:9i3;243k:pgo;243r:ux2;243y:111r;2440:12zr',
+  '53051': '24hb:clw;24hv:pw8;24i8:yxx;24i9:yyw;24ic:11o4',
+  '53053':
+    '23mu:m53;23nj:14i7;23os:2gc,1gsz;23un:1l8;23uo:2bh;23v5:5j6,6m2,t9c,17bq,17ca;23v7:7oy;23vb:emt;23vc:t1,9w4,fms,g4a,shk;23vd:rfn,1g17,1lfx,1n47;23vg:7ki,kmn,xdj,17pw,1a7c;23vh:jkq;23vj:28u,kmn,1838,1a7c,1pdv;23vm:9w4,gd1,lft,qx6,1es2,1ev6;23vx:noi,ooh,rfn,uy1;23vz:uy1;23w2:icz,zic;23w8:c6c,lft,qx6,w8p,144l,17ca,1ev6,1ifj;23wj:fxh,17qv,1gr1,1mkh;23wk:vy,fxh,12o3,17qv,1gsz;23wl:a73,17qv,1ev6,1gr1,1gsa;23wm:vy,lft,w8p,17qv,1ev6;23wn:a73,jnn,1ev6,1gsa;23wx:17ca,1eyl;23wz:gd1,jnn,lft,155j,1es2,1ev6,1f4f;23x0:rcq,1gai;23x2:vy,12o3,1gsz;23x3:vy,2gc,5j6,t9c,17bq,17ca,1ifj;23x6:rfn,1lfx;23x8:1owd;23xe:1aou,1i0g;23xf:1i0g;23xg:z3r,1i0g,1mkh;23xh:1i0g;23xi:1i0g;23xj:1aou,1i0g;23xk:1i0g;23xl:tcm,1i0g;23xs:1i0g;23xu:1i0g;23xx:1i0g;23xy:6f9,cxk,idy,zic,1i0g;23y0:icz,idy,zic,1i0g;23y9:emt,j83,12ed;23ye:vr7;23yf:tcm,vr7;23yj:1mkh;23yk:z3r,155j,1f4f,1i0g;23yl:a73,jnn,z3r,155j,1f4f,1gr1,1i0g;23ym:a73,jnn,1gr1,1mkh;23yn:155j;23z5:1i0g;23z6:ihu,1i0g,1kop;23z7:1i0g,1kop;2402:tcm;2403:tcm;241q:w4t;242c:w4t,1af4,1es2',
+  '53055': '23t6:jrj,19kz',
+  '53057':
+    '23sd:1ja;23sl:yv;23so:yv,5qy,fyg;23sp:yv,6vs;23sr:9wo;23st:b3g;23su:b7c;23tb:mkn;23td:sdo;23tj:vgi;23tn:xfh;23tt:3p2,9wo,b7c,10p4;23tu:4o2,smp,sye,10p4;23u3:xfh,19pu;23u4:yv,9wo,mkn,vgi,1cru',
+  '53059': '2436:7yo;243z:128j;2448:1gdf',
+  '53061':
+    '23mk:5p0,5pa,5pf,9xn,xt3,ze1,ze6,1doc;23ms:g0e,h67,1pln;23mt:5p0,5pa,5pf,wq7;23my:g0e,h67,vig,yeh,12j8,15tx;23n8:wx,5pf,64k,vig,xt3,10n6;23n9:tn8,vig,xt3,yeh,12j8;23nf:g0e,10n6;23o8:9xn,wq7;23od:wq7;23on:t99,tn8,vig,xt3,12j8,15tx;23rt:hgw,n66;23rv:hgw;23rw:hgw,t99;23rz:hgw;23s0:f5a,hgw,xt3,1doc;23sf:1zt,20s,6k4,7ks,smk,srr,xwz,147i,1duq,1gu8,1hgg;23sx:cvm;23t7:l45,y5g;23t8:7ks,lln,slx,ur8,1loo;23tc:plj;23te:6rm,87p,smk,t8s,ur8,vzy,1duq;23tq:smk,xwz;23tr:srr,xwz,1duq;23ts:8ql,nq6,100t,1pld;23tv:hgw,10tz,15tx;23ua:6rm,8ql,iuh,slx,t2g,ur8,vzy,100t,101x,1eaa,1j1e,1pld;23uc:qxv,srr,svb,12qb,1dj2,1g1r,1gu8,1msj;23ue:12pz,1g5n,1go4;23ug:86g,9xn,f5a,hgw,nq6,wq7,1doc',
+  '53063':
+    '24e1:p5;24e4:94h,jis;24e5:m26;24e6:dd4;24eb:hpn;24ec:hqm;24ee:jis;24eg:ucn,1ftr;24ei:tpb;24ej:ucn;24el:m26,ybk;24em:yhe;24ep:14bv;24eq:1fp4;24er:14bv,1ftr;24eu:19mx;24ev:1f5e;24f1:1ftr;24f3:1n74;24jl:1fp4;24jm:1fp4,1ftr;24jn:1fp4;24jo:1fp4;24jp:1fp4,1joq;24jq:zhd,1ftr;24jr:1fp4;24js:bou,hvh,ybk,1fp4,1joq;24jw:zhd,1fp4,1ftr;24k0:1ftr;24k1:ybk,1fp4;24k2:bou,hvh,1fp4,1joq;24k7:1fp4;24k8:p5,1fp4;24kz:bou;24l6:1fp4',
+  '53065':
+    '24e6:1gto;24eq:1gto;24gt:ak;24h1:9d8;24h2:9tr;24h6:axm;24hx:rdp,xhf;24i4:v5t;24i7:xhf;24id:12m5;24it:1fuy;24j1:1l0d',
+  '53067':
+    '2405:13l0,1k95;2406:13l0;2407:scp,1i88;240a:13l0;240g:13l0,1k95;240h:scp,11yh;240k:scp,13l0,1i88;240y:6n1;240z:6n1,liq;2428:185g;242b:liq,19ly;242l:1ihy;242t:12qq,1pwc',
+  '53069': '2438:87f,evu,vay,17mz,1dyr,1krw;243h:lya;243y:da7;2443:1ch,1a6d;2447:1dyr',
+  '53071':
+    '24mz:6rw;24n0:aov,k91;24n5:dxj;24no:17e8;24o0:1jku;24o1:dxj,1mb1;24o2:aov,k91,1mgv,1mhu;24o3:1mmp',
+  '53073':
+    '23sc:7n;23sh:42o,xk3;23si:42o,xk3;23sl:42o,kdw,1gmg;23sm:4ry,50p;23sw:cmv;23t0:dhz,kqj,r3z,x6q;23t3:dhz,hjt,vhh,120r;23t4:4ry,cmv,i84;23tk:vhh;23tm:r3z,x6q,15ig;23tw:120r;23u1:16g7;23uf:1gq2',
+  '53075':
+    '24eh:thj;24ex:1ig0;24gu:s2;24h3:amx,1gbh;24h5:apu;24hh:grm;24hk:i0c;24hm:k64;24hz:sfm;24i5:wmb;24ie:12tx;24ih:14uu;24ij:s2,17ox;24iq:1a4f;24ir:1ayk;24iu:1gbh;24iz:1kls',
+  '53077':
+    '24b9:10s1,1imt,1pqi;24ba:1pqi;24bb:m8,1i79,1kju,1pqi;24bg:m8,h3a,ksh,1gsh,1pqi;24bt:6o0;24bv:btp;24c2:ljp;24c4:lko;24c5:mxa;24c7:vmc;24c8:10s1;24c9:a1j,ksh,10vx,11ty;24ca:14cd;24cb:153l;24ce:1cts;24cg:1h1q;24cj:btp,1j3c;24ck:1jiw;24cn:e3d,1mql;24co:1ogt;24cp:6o0,1q44',
+  '54001': 'k8u:ays;k96:4gs;k9v:wlg;kbv:my4;kbx:my4;kds:1cu4',
+  '54003': 'jll:1464;jln:1464;jlo:1464;jlx:v0s;jm3:km4;jm4:v0s;jmb:ry4;jmc:v0s',
+  '54005':
+    'jbt:des;jbx:flg,pws,12zg;jdm:pws;je2:12zg;jf1:1fas;jft:1oxg;jg4:1qvg;jg6:1rxg;jg9:1v04;jp5:flg',
+  '54007': 'kbj:91g;kdo:91g;kix:li4,1oms;kjh:li4;kjk:nbg',
+  '54009': 'k32:47g;k34:5a4;k37:d84,lrg,1tpg;k39:lrg,tos;k3y:1tpg;k46:5a4,tos,1tu4;k4b:1vtg',
+  '54011':
+    'jog:3as,1c7s;jom:f24,161g;jpd:ztg;jph:161g;jpz:1j5g;jtx:ug4;jty:3as,ug4,ztg;jtz:ug4;ju0:ug4;ju1:3as,ug4,1c7s;jvf:ug4',
+  '54013': 'k6b:pdg',
+  '54015': 'jbn:c3g',
+  '54017': 'kew:1ug4',
+  '54019':
+    'jai:kos;jbb:70s,17dg;jbg:1lo4;jbk:bae,kos;jc1:g0s;jc3:gos;jct:nfg;jcy:nfg,ohg;jdq:xtg,1edg;jdr:xu4,1bks;je8:16ss;jeb:xtg,17dg;jeo:1bks;jex:1edg;jf9:3ws;jfm:1lo4;jx0:1jg;jxs:f44,kus,n9g,ne4,1abg;jxy:olg;jy6:sks;jy7:sw4;jyv:1abg;jyw:17is;jzh:olg,sw4,1abg;jzk:1c44;jzn:1eo4;jzx:1abg,1js4;k0g:1py4;k0i:sks;k1k:14q4',
+  '54021': 'kbz:oq4,1j9g;ke6:1j9g',
+  '54023': 'klv:3ss;kpr:1cks',
+  '54025': 'j7p:ke4,zzg;j7y:lg;j9i:klg;j9m:ke4,1i4s;ja2:1uzg;k16:1ffg;k1g:1f8s;k1p:1f8s;k1s:1ing',
+  '54027': 'klz:a44;kma:pss;kn9:1i2s;knf:1mpg',
+  '54029': 'k36:bms;k3j:191g;k3m:192s;k3y:1tpg',
+  '54031': 'kpg:16w4;kpv:1t9g',
+  '54033':
+    'kal:1gs,7us,c24,gg4,i5g,1a64,1gg4,1nk4;kb7:1gs;kbe:1gs,7us,c24;kc9:qdg;kch:s9g;kcx:11m4;kcy:1204;kdk:11m4;kdy:1gg4;ke2:1j2s,1w44;ke7:jos,qdg,1ktg;kee:1mhg;keo:1sy4;ker:1uas;ki0:jos;kin:jos',
+  '54035': 'jh3:dzg;jhz:1gxg;k6s:1fs4',
+  '54037': 'jly:b9u,1fos;jm9:6w4,r84,1kis;jme:15fg,1fos;jmm:1fos;jmq:1ko4;jmr:1kos',
+  '54039':
+    'jaj:12s;jav:4i4,hm4,1l04;jbf:bfg;jbj:aqs;jbp:ccs;jc8:hes,uzg,1m3g,1u2s;jcb:htg;jcf:j3g,1d7g;jcj:jus;jcu:aqs,o64;jda:qtg;jdb:qw4,te4;jdi:1lo4;jdk:uzg;jdy:16ss;je8:16ss;jef:eqs,19ks;jes:1d7g;jey:1efg;jfd:vn6,1iy4,1m3g,1qbg;jg2:1qbg;jit:b9k;jiu:5k4,b9k;jiv:b9k,1m3g;jiw:b9k;jix:b9k;jiy:ctg,1384,1fm4;jj1:b9k,1m3g;jj3:b9k,ctg;jj4:b9k,1ldg;jj5:eqs,hes,19ks;jj6:b9k,1m3g;jj7:blg,13ws;jjc:1ldg;jl7:b9k',
+  '54041': 'kcq:vi4;kes:1uc4',
+  '54043': 'jaj:12s;jg2:12s;joi:1u7g;joz:qms;jp0:rgs;jqb:1u7g',
+  '54045':
+    'joh:5ks;jok:b7g;jr5:wng,115g,16cs,16jg,17h2,1idg,1nes,1ua4;jra:5g,1a4;jrb:1a4,1hbg;jrf:8e4;jrg:bcs;jrl:138s,13as;jrs:s5g;jrt:ta4,17h2;jrw:y3g,13as;js0:hrg,18os;js2:138s;js3:pxg,13as;js5:17h2;js6:1as4;js7:epg,1c64;jsc:1jk4;jse:12dg,1nes;jsf:bcs,1oss;jsh:17h2,1sas',
+  '54047':
+    'j4x:1trg;j54:1dg;j59:3ng;j5b:57g;j5c:5ss;j5d:7hg;j5m:f1g;j5o:ftg;j5q:nas;j5w:nas;j64:5ss,ulg;j6d:xs4,1sms,1trg;j6l:14ks;j6s:ews,xks,19us;j6v:1dg,nas,1blg;j72:ftg,1trg;j73:1fvg;j75:5ss,1hw4;j7c:nas;j7g:3ng,1t6s;j7i:57g,1t6s;j7j:nas',
+  '54049':
+    'khm:3k4,kes,16ng,1dk4,1uu4;khr:3k4;khs:3s4;khv:ae4;ki2:kgs;ki3:ks4,um4;ki6:pe4;ki8:um4;kie:13fg;kij:1fa4;kik:pe4,1h64;kin:ae4,1wg4',
+  '54051': 'k2b:1upg;k33:4w4;k35:9ms;k3a:oas;k3c:4w4,12s4;k3d:1784',
+  '54053': 'jde:s44;jdv:zq4;jhb:re4;jhh:re4,196s;jho:cg4,149g;jht:196s;joe:1os;jor:mxg;jpq:1dxg',
+  '54055':
+    'j25:6ks,6rg,7k4,8g4,16q4;j2g:2jg;j2j:7k4;j2s:7k4;j34:14g4;j35:6rg,16q4;j37:1ag4,1eos;j38:1eos;j3f:yy4,16q4',
+  '54057': 'kly:8ys;km5:iw4;km7:ly4;kme:xk4;kn2:1d2s;kn5:afp,1go4,1vdg;knj:1vdg',
+  '54059':
+    'j66:nqx;j6b:wms;jrc:nqx;jrp:nqs,nqx;jst:bc4,1vis;jsz:bc4;jt2:g6s;jt6:xes;jta:14dg;jtk:14dg,1g04;jto:1g04',
+  '54061':
+    'kg5:724,am4,pes,170s,1ucs;kg9:170s,1n1g;kga:170s;kgc:81g,bef,170s;kgp:68s;kh2:pes;kh9:am4,1n1g;khb:1b7g;khc:1cg4',
+  '54063': 'j7y:lg;j9f:1cng;j9z:1r84',
+  '54065': 'jlv:3rg;jm6:pjg;jmi:1c3g',
+  '54067': 'jc3:gos;k7u:kzg;k7x:ecs;k9h:kzg,1gk4;kj6:5zg;kkb:1o64;kkg:4o4;kl5:18w4;klf:1q3g',
+  '54069': 'k2b:5cs,ca4,1u9g,1upg;k3v:1qg4,1ru4;k3w:1ru4;k4a:1u9g',
+  '54071': 'koi:7m4;kon:mes',
+  '54073': 'k5y:4ms;k6y:4ms,1j24',
+  '54075': 'j83:1qs,pk4;j88:3os,hms,mc4;j8f:ak4;j8w:pk4;j8y:su4;j96:ues,13vg;k9k:hms',
+  '54077':
+    'kdm:18zg;ke1:1igs;kek:1qpg;kgn:ks;kgo:28s;kgt:7lg,8dg;kh5:xzg;kha:14as;khf:28s,1g6s;klt:2o4;kng:1pi4',
+  '54079':
+    'jar:38s;jbd:8pg;jce:iqs;jdh:tis;jef:19ks,1ds4;jev:1ds4,1fus;jf4:tis;jfd:1pdl;jgd:1vw4;jom:f24,ui4;jp2:f24,ui4,1pdl;jq0:1pdl',
+  '54081':
+    'jbs:d3g,gy4;jc4:gy4;jwp:444,ea4,126s,128s,1ddg,1ess,1fi4,1mjg,1mzg;jx1:424,cqs,fk4;jx5:6ws;jx6:7gs;jxb:cqs;jxd:1kes;jxf:ea4,1m04;jxk:424,fk4,1kes;jxo:i8s;jxr:6ws;jxv:npg;jy1:oqs;jy5:s04;jyh:zus;jyn:126s;jyp:128s;jyw:7gs,1ess;jzp:1ess;jzr:1fi4;jzv:1ggs;jzy:1kes;k01:cqs,1m04',
+  '54083':
+    'k8g:s1g;k8m:1czg;k8x:iys;k99:5e4,fe4,hus;k9d:1a1g,1w5g;k9f:fe4;k9q:r2s;k9t:uks;ka0:15qs;ka3:iys,16us;ka5:1a1g;kad:1rpg;kae:1rus;kag:1v2s',
+  '54085': 'kb9:2lg;kbl:9cs;kbu:j64;kca:rc4,1ew4;kdr:1cfg;kdx:1ew4',
+  '54087': 'jhy:1g7g;ji4:1mi4',
+  '54089': 'k0v:t1g',
+  '54091': 'kbv:lk4;kc2:p8s',
+  '54093': 'k9g:frg;k9p:qm4,s4s;k9r:s4s;ka7:1c24,1j04;kac:1pqs',
+  '54095': 'k6a:mos;k6d:15c4;k6n:1bk4;k73:1le4',
+  '54097': 'k7t:cs,8ms,t0s;k82:cs;k8a:1hfg;k8q:1hfg;kbr:1hfg',
+  '54099': 'joj:b1g,xbg;joq:m04;jp6:b1g,xbg;jpb:z64;jpv:1em4;jqa:1tjg;jt1:ew4;jtx:ug4;ju0:b1g,ug4',
+  '54101': 'k7y:e7g;k80:9lg;ka8:a4,1bvg;kai:4ys',
+  '54103': 'k6j:19a4,1bk4;k6n:1bk4;k6v:1fw4;kcp:vcs;kdv:1das;ked:1lpg;ki7:ucs;kid:10vg',
+  '54105': 'k67:iss,18y4',
+  '54107':
+    'k51:6es,11xg,1by4;k54:19vm,1by4;k55:1by4,1sfg;k66:wpg;k6e:1644,1by4;k79:6es,11xg,1tdg;k7c:1tis;k7f:6tg,1tis,1vk4',
+  '54109':
+    'j2k:8ng;j2n:e6s;j2u:8ng;j5e:7os;j67:v7g;j69:14es;j6e:ydg;j6h:1aks;j6k:14es;j6r:19c4;j6u:1aks;j6y:1dc4;jwy:drg;jxe:drg;jxx:oi4;jyy:183g',
+  '55001': '15li:7n,gyf;15m6:7n,f4g,lke;15m8:gyf,n84;15n1:1w0m;160p:vrc,vsq,w8c;1651:23p,f4g',
+  '55003':
+    '162a:8w5;162d:bgi;162n:mwb;1636:134c;163j:5t8;16ae:2hl,45n,fk7,l5g,17zk,19ve;16br:tp3,11xz;16bx:17zk',
+  '55005':
+    '1688:b1x;168d:ebz;1691:17ha;1696:1e9q;16ad:10t;16ak:3rf;16al:3st;16au:9ga;16b1:dwp;16bd:pmx;16c4:pmx,1fyu;16cp:1qk3',
+  '55007':
+    '16ae:2hl;16am:44m;16at:8zm;16az:d8e;16b4:g3v;16bb:n9i;16bg:q7r;16bj:son;16bs:12i4;16c1:1dro;16cr:1sg5',
+  '55009':
+    '15r7:2n5,4we,f9b,r4e;15ri:o7j;15sb:nx4,r4e;15si:1eob;15st:1o5z;15t0:1wse;15ts:f78;15u1:ghr;15ud:ghr,nx4;15wd:vy,nx4;15we:4we,nx4;15wf:nx4,rqm;15wg:2n5,nx4;15wj:vy;15wn:4we,nx4;15wp:2n5,nx4,r4e,rqm,1o5z',
+  '55011': '164y:y1;165a:8ja,cd5,1t1o;165h:kpu;168z:mj4,15cw;1690:1766',
+  '55013': '16b2:ee2;16bc:nhu;16c8:1l8f;16ct:1tlt',
+  '55015':
+    '14wm:7yt,b63,1nq0;14xe:uhx;14xx:17ts;14yo:1nq0;15r2:7i5,ki7;15rf:ki7;15rl:pau,qof,1nq0;15rm:pau;15sg:1dwj;15sp:pau,1kqd;16df:1tz,pau;16eg:pau,137t,1kqd',
+  '55017':
+    '167j:h7g,w1h;1684:6ch;1686:703;1687:92e;1689:b8v,h7g,w1h,wfd;168c:d70;168p:r6h;168s:tht;1691:17ha;169c:1n4h',
+  '55019':
+    '15z9:2s;15zo:b5e;15zp:2s,cgm;15zq:dzh;15zt:fs2;1604:nh5;1605:od3;160e:zjv;160o:1720;160s:1axl;161k:1r5m;161u:1axl,1w43;168q:s34;169f:1pft',
+  '55021':
+    '15bn:wf0,yzq;15bt:wf0;15ca:wf0;15l9:1dgk;15lj:25s;15lv:9ew;15lx:coy,g13;15m0:g13;15m4:jem;15m7:lls;15mq:1b58,1wwk;15mr:exx,wf0,1e2s;15ms:1f1i;15mw:g13,1gjo,1wwk;15n1:1w0m;15n5:1wwk',
+  '55023':
+    '15j1:1e6y;15j6:gwc,1tdh;165c:fbe;165e:gwc,100j,1jx7;165g:jul;165j:4sx,lya,16d0,1jx7;165x:16d0;1666:1jx7;1667:1liu;1669:1njr',
+  '55025':
+    '15ac:4v0;15aj:60o;15al:6jf;15ap:7rv;15ar:9fl,1h11;15av:d93;15aw:dpr;15ax:efg;15az:euq;15b0:exi,1vot;15b2:hf3;15bq:105e,111c;15br:1293;15bs:12r5;15bu:111c,13sn;15c3:1vot;15c4:1685;15c7:k0u,1ag8;15cl:1nxn;15cm:d93,111c,1onc,1vot;15cp:k0u,111c,1rqg;15ct:13sn,1t32;15cu:1vot;15fr:111c;15fs:111c,11m6;15ft:111c,1kwm;15fu:111c;15fz:k0u,111c;15g1:k0u,111c,15ez;15g2:111c,15ez;15g3:111c;15g4:111c,15ez;15g5:111c;15g6:105e,111c;15g7:k0u,111c;15ge:111c',
+  '55027':
+    '14wb:2g7;14we:82a;14wo:c9o;14x4:rl2,u0k;14x6:s9d;14x7:sny;14x8:2g7;14xb:tub;14xj:x75;14xk:z37;14xm:u0k,12qg;14xv:s9d,179n;14y2:2g7;14ye:pgo,1hz2;14yr:1p8v;14yy:x75,1ssn;15bp:zge;15cb:zge,1fmc;15lo:4jw;15lu:8oi;15m5:ku0;15ms:1f1i;15mz:1t55',
+  '55029': '15tm:3bg;15tt:hmq;15tu:i43;15tv:imu;15tx:kjl;15ui:imu,1l9t;15uj:yw9,1o37',
+  '55031': '16as:852;16ba:n2k;16bl:w71;16c0:1dd3;16c9:1ljj;16ca:1ooq;16cg:1a54,1ooq,1op0',
+  '55033':
+    '1685:6ze;168a:ck3,1oxw;168e:fyb;168j:hzx;168t:uuf;168v:fzp,13dd,1oxw;168z:1h34;1697:1gbc;169g:1usv',
+  '55035': '167h:172,h7g;167j:h7g,1k2m;1680:172,h7g;1682:2y9;168l:j5l;168m:jdx',
+  '55037': '15rd:k73;1632:z6o',
+  '55039':
+    '14wi:9id;14wr:hcb;14xl:1itm;14xt:1662;14y1:19g4;14yf:1iec;15lr:15o,76c;15m3:jcj;15mz:15o,1t55;16dz:k9v,1p18;16e1:k9v,18r4,1itm,1p18;16ez:1glr;16f2:1hn9;16f7:1rma',
+  '55041': '1627:208,17ei;162g:dg1,15a4;1631:wrv;163q:1s1k',
+  '55043':
+    '15am:6kt;15bm:yz1;15c1:15mm;15c5:16lc;15ih:3a2;15ik:6gn;15il:6tu,1wjd;15im:a2i;15in:dum,fkf,uim;15io:fkf;15ip:jr4;15iq:mrg;15ir:puk,1j8h;15is:uim;15it:wlm;15iw:166r;15ix:1be9;15iy:1csy;15j0:1dv5,1p5e;15j7:1wjd',
+  '55045': '15a6:ku;15ac:4v0;15ao:7np;15ap:7rv;15aq:82z;15bi:ts8;15by:15h2;15c2:15o0;15c6:17r0',
+  '55047': '15ly:edd,uo6;15mb:uo6;15mi:125m,1270;15mj:1270;16dn:5cd;16e5:o5g;16ew:1em8',
+  '55049':
+    '15a7:1yu;15aa:33t;15ab:3on;15ak:69p;15au:cbr;15b1:fpa,hik;15bb:qky;15bc:rbc;15bl:yfl;15bm:yz1;15bx:14z0;15c1:15mm;15c5:16lc;15cc:1frw;15ce:1gdf',
+  '55051': '162l:15q3;162u:s6l,15q3;162w:sn9;1637:13hj;163a:15q3,1boo;163j:1jfu',
+  '55053': '164z:104;1653:63g,1455,1566,1j6g;165n:r2b;165u:135q;165v:1455;166b:1p2m;168y:pku,13l0',
+  '55055':
+    '14x8:szr,vfy;14xa:tla;14yu:tla,1ssn;14yy:1ssn;1501:q3l,1hh0;150k:1b35;1516:1hh0,1obj;151i:1v2l;15ar:9fl,w85;15b2:w33;15b6:kkz,pzf,w33;15bh:t8s;15bj:w5n;15bv:w33;15cq:1sr9',
+  '55057':
+    '15m1:id4;15mg:zyg;15mk:12ll;15mm:17wk;15my:1r25;15n1:1w0m;15n4:1r25,1wac;1656:9j2,sar;165p:sar;165y:16z8',
+  '55059':
+    '14z4:7k8,u9l,1iwr;14z5:xz5,17zc,1e0p,1iwr;14zs:m4j,1e0p,1qoy;1504:u9l,1lkx;1506:7k8,u9l,1cuc;1507:u9l,1cuc;1508:7k8,u9l,1lkx;150m:u9l,1cuc;150w:1b1r,1iwr;150y:1iwr;1515:1lkx;1517:1iwr;1519:1iwr,1qoy;151k:1iwr;157f:1lkx',
+  '55061': '15tl:rs;15tp:9wy;15u0:ud2;15u1:ghr,zsw',
+  '55063':
+    '164p:vgn,1imo;164r:lib,vgn;1652:3ie;165o:rcq;165w:14xm;1662:7ax,rcq,vgn,1a8l;1665:1h5w;166l:1ukj',
+  '55065':
+    '15a8:21m;15ae:4yh;15ak:69p;15ay:ekb;15b9:nlb,1vx5;15ci:1kyp;15cj:1m2z,1vx5;15cv:1wf7;15ij:59l;15in:dum;15ir:puk',
+  '55067': '15zd:1qi;15zw:hrl,1dt2;161h:1oih;161n:1uxq',
+  '55069': '160k:13jm;161j:1ptp',
+  '55071':
+    '14wm:cm6;14wn:bvs;14xe:uhx;15tr:cm6;15ty:kxh;15tz:u3c;15u4:kxh,11f8;15ub:1202;15uc:1559;15ue:bil,cm6,u3c,1fln;15ug:1isx;15up:1559,1qr1;15ut:1rfc;15uv:kxh,u3c,1uyf',
+  '55073':
+    '15z5:117l,1fy0,1t6j;15z7:117l,1t6j,1udl;15z9:2s;15zf:2qm;15zi:5v4;15zl:117l;15zp:cgm;15zt:fs2;15zu:hee,jsi;15zv:hsz;1608:plj;160g:11vw;160h:12bv;160k:117l;160n:uyl,vae,161w;1613:1udl;1616:1hst;1618:1hst,1jo6,1t6j,1udl;161b:1m6g;161g:1nzq;161k:1r5m;161v:hsz',
+  '55075':
+    '15qu:19u;15r4:cje;15r6:dod;15rb:g6n;15rh:mye;15rz:121g;15s7:188d;15sc:1bna;15sd:1bz3;15sh:cje,1dym;15sx:1t7x',
+  '55077':
+    '15l9:7dz;15ls:7dz;15m2:ikr;15ml:pfa,15kj,1b12;15mo:1ayz;15mp:1b12;15n0:pfa,1u13;16eo:17b1',
+  '55078': '15rg:xc7;15rr:uaa,xc7;15s6:13tt,178y,1x9c',
+  '55079':
+    '14za:dvb;14zq:l2c;14zt:o0l,o1z;14zu:o0l,oqz;14zw:l2c,o0l;150i:19dc;1510:1lyt;151u:14w8;151v:14w8;151w:14w8;151x:14w8;151y:14w8;151z:14w8;1520:14w8,1tc3;1521:807,moo,14w8,1gpx;1522:14w8,1tc3;1523:14w8,1kvx,1uwc;1524:moo,14w8;1525:14w8,1tc3;1526:14w8,1ttg,1u9f;1527:14w8,1u9f;1528:14w8;1529:47e,807,kw3,moo,14w8,1gpx,1uwc;152a:14w8;152b:o1z,14w8,1ttg,1u9f;152c:o0l,o1z,14w8;152d:l2c,o1z,14w8;152e:14w8,1tc3;152f:807,14w8;152g:14w8;152h:14w8,1tc3;152i:14w8,1tc3;152j:o1z,14w8,1ttg;152k:o1z,oqz,14w8,1ttg;152p:14w8;152r:14w8,1iii;154f:14w8',
+  '55081':
+    '1657:9zq,1374;165q:u7i;1660:1973;1668:a5a,1m4d;166c:19eq,1psb,1qip,1wvv;166i:1se2;166m:1vj9',
+  '55083':
+    '15qt:46;15rg:mey;15ru:wg2;15rv:xfh;15s5:165d;15s9:19sm;15sa:19u0;15sr:1lhg;15su:1oqt;15sv:1pyk',
+  '55085': '161x:1fuo;162z:wb7;1638:151s,1wm5;163m:1ph7;163s:1wm5',
+  '55087':
+    '15qy:5yl,189r;15r5:cqc;15rm:cqc,txs,yom;15rs:ule;15rw:yom;15s8:189r;15sl:1k45;15sq:1kt5;15t0:1wse;16db:1tz,yom;16dd:1tz,yom;16de:1tz;16df:1tz,cqc,ule;16dm:4av;16dv:e9w;16e4:e9w;16e8:e9w,rnu;16ep:17x9',
+  '55089':
+    '14wc:4qu;14wk:abj;14wt:l9a,1sxi;14ww:n5c,1dqa,1jbo;14ya:1dqa,1jbo;14yg:1jbo,1sxi;14yq:17k2;14ys:13gu,1pbn;14yv:17k2;14yx:13gu;1529:47e',
+  '55091': '1681:230;168g:gdl;1693:1bs5;169d:1ns3',
+  '55093':
+    '15ob:i5h;15oe:fj1,oo7;15ol:1efz;15om:1goj;1683:43x;168k:iac;168u:1167;1695:1d2o;169b:1mvg',
+  '55095':
+    '15o1:1bx;15o4:bng;15o5:brm;15o9:g36;15ok:1an6;15oo:aoq,1ifq;16ai:3gb;16aw:aoq;16b9:l7w,xql;16bp:znc;16bu:146j;16cp:1qk3',
+  '55097':
+    '15za:1cm;15zb:1e0,177k;15zr:1dbp;160b:ttm;160q:177k;160z:1d0l;1615:1dbp,1hon;161d:1bbh,1nkg,1v3z;161e:1nkg;16d9:12w;16dl:3hp',
+  '55099': '160r:19ws;162b:a5z;162x:u87;163c:1b80;163f:1c6q;163g:1eel',
+  '55101':
+    '14z5:6nl,81l,8n4,1gw6;14z8:97y,1f72;14zq:97y,16cb,1f72,1x3i;1503:glx;150e:1vnf;150v:1gw6;1515:16cb,1o4l,1x3i;151a:1r3j,1x3i;151d:1gw6,1pj0,1soh,1vnf;157e:97y,18is,1exc,1vo4;157f:16cb,1exc;157g:97y,16cb,1exc;157h:97y,ib1,16cb,1exc;157i:97y,16cb,1exc',
+  '55103':
+    '15b8:n3y;15bo:n3y,z5z,1k22;15c5:6mw;15cd:6mw,1g6h,1k22;15cg:1k22;15lw:a9g;165m:1x5l;166g:1rys',
+  '55105':
+    '15af:50k,1kuj;15ao:7np;15at:c21,1kuj;15b2:hf3,ln6;15b4:ixy;15b5:kdc;15bd:t6p;15be:t6p;15bg:kdc,t6p;15bv:t6p,14a0;15c8:p46,1ahm',
+  '55107': '162m:mqr,shp;162q:pob;163n:1pwh;168b:cxz;169a:1kgn;16ar:83o;16bk:viq;16cv:1upe',
+  '55109':
+    '15o2:3e8;15o7:ewt;15od:ifw,mux;15of:oxx;15og:ryy,18si;15oh:1824;15om:1goj;15on:1gu3;15op:1lmb;15oq:1na1;15or:1vhv;15os:1wox;15qa:rp8;169b:1mvg',
+  '55111':
+    '15bt:wf0,13lp;15c9:1cph;15ca:1e8c;15cf:1jaa;15ck:1mnt;15ll:3kh,vv8,1tu5;15lw:a9g;15mc:vv8;15md:sq1,x1l,y4h;15me:y4h;15mf:z14;15mn:6ls,18rt;15mv:z14,1fjk;15mx:1h7z;15n1:vv8,1w0m',
+  '55113':
+    '16b0:b54,dah,180q,1fqi;16b7:j24;16bf:b54,pt6,yw4,180q,1fqi;16c3:1eyq;16cc:b54,1fqi,1nw9;16cw:1vvr',
+  '55115':
+    '15qz:6qd,16xu;15r3:aa5,1epp;15rg:1epp;15rj:oab;15rk:ofv,13tt,1png;15rt:v7m;15s6:13tt;15si:1i6,1eob;15sm:1k9p,1pf4;15zc:1ln;15zi:1ln,5v4;15zk:6yp,1png;15zv:hq7;160i:12kw;161i:9s3,1pld;161v:1b00,1w5h;16ds:9s3;16ec:xmf;16ee:1248,1bl7',
+  '55117':
+    '14w9:ci,42j;14wj:9w9;14wl:aeb;14ws:hyj;14wv:mna,nz7;14x3:r08;14xg:v2r,1kch;14y6:mbh,1adg;14y9:mna,1d5g;14yb:1f2w;14yh:v2r,1kb3;14yj:rsp,1kb3;14yl:mbh,r08,1kch;14yt:r08,1s4c',
+  '55119': '1601:mif;160f:zly;160j:axr,12wp,1v4o;1612:1fwr;161c:1nho;161m:axr,1twx;169a:tsx',
+  '55121':
+    '1650:1xg,se8;1654:68b;165d:fn7;165f:its;165i:lrc;166d:1q3f;168i:hvr;168r:se8;1692:1aqn,1ccz;1694:1ccz;169e:1o1t;169h:68b,1ccz,1ux1',
+  '55123':
+    '1659:ax2;165b:d1g;165c:fbe;165k:m35;165m:qvd;165r:vjf;1663:1acr;1664:1f9u;166a:1nu6;166g:1rys;166h:1rzh;166j:1tyb',
+  '55125': '1628:6vx;162h:gop;162y:vdv;163k:1jim',
+  '55127':
+    '14z5:w2g,1018;14ze:tv,eix;14zf:f0a,f1o,w4t,1qki;14zk:h1w,16h6,1dx8;14zl:hz8,x11;14zp:kby;14zs:6dl,m4j,w2g;150b:6dl,csf,vze,1mmf;150d:16h6;150l:6dl;1514:1mmf;151c:5n7,f1o,kby,1s8i;151i:w4t,1v2l;151j:1va8;15at:tv;15ch:1k8b',
+  '55129': '16a9:1mcp;16ap:5tq;16bv:1536;16c7:1khc;16cb:1mgv;16cc:1nw9;16co:1q21',
+  '55131':
+    '14wa:uk;14wp:ma3,1g2b;14wu:ma3,1g2b;14wz:pgo,1g2b;14x5:1g2b;14x9:ma3,t2j;14xc:ubo;14yc:ma3,1g2b;14ym:pgo,1leo;14yq:17k2,1tuu;14yv:17k2,1tuu',
+  '55133':
+    '14wd:7qh;14wf:8ur;14wq:eyw,16v2,1oh3;14x1:az5,eyw,pjg,13n3,18tw;14xh:7qh;14xi:wr6;14xn:13co;14xu:az5,eyw,16v2,1a0y;14y2:eyw,fuu,vfy,19pu,19r8,1a0y,1oh3;14y5:1a0y;14y8:7qh,1c0w,1c16,1ori,1t0a;14yp:13n3,1ori;14z3:5k0;14zi:fuu;14zj:gj5;14zm:7qh,i6v;150a:17hz;150d:16h6,1928;150e:16nf,17hz;150f:17hz;150h:1928;151b:1s6f;151e:1c0w,1t0a;151g:1c0w,1t0a;151h:5k0,1t0a;152h:13co;152j:17hz',
+  '55135':
+    '161i:5le;16dq:5le;16dt:c4t,iei;16dx:iei;16e4:lg8;16e9:skh;16ea:ums;16ed:11b2;16ee:1248;16ep:17x9,191j;16eq:19w3;16f5:1jjb;16f9:apk,ums,1t3r;16fb:1uo0',
+  '55137':
+    '16dn:5cd;16du:cmv;16e4:1qm6;16e7:p1e;16et:1clb;16eu:1cq6;16ev:1e46;16ey:z1t,1fep;16fa:1tap;16fc:1v6r',
+  '55139':
+    '16d1:1aok;16d2:1aok;16d4:8vg,1aok;16de:kti;16df:1tz,kti;16dr:8vg;16eb:1vm1;16eg:1tz,kti,137t;16ek:kti,170m;16er:ivv,1a77,1syw;16es:1syw;16f8:1syw;16fd:1aok;16fe:8vg,1vto',
+  '55141':
+    '15ze:2c1;15zg:2wv;15zh:37a;1609:qfe;160h:12bv;160m:140z;160p:ahf,1743;160y:1cos;1611:1din;1617:1i0g;161l:1rru;161q:5wi,wdz,1din,1w20;161r:1din,1w20',
+  '56001': '1rbb:adc;1rbj:1th0;1rbq:iw,moo,yre,1th0;1rbs:yre;1rc3:1frm',
+  '56003':
+    '1rl6:43s;1rl7:8kw;1rl8:910;1rlg:dm5;1rlh:f2i;1rlj:n0h;1rlm:q59,1hs4;1rlo:ueb;1rlr:10zy;1rls:12kc;1rm1:1hs4',
+  '56005': '1rto:okv;1rtq:okv,1j1y;1ru4:1tlj',
+  '56007':
+    '1rc3:2i5;1ri5:1db0;1rip:3no;1rir:fyq;1ris:ijd;1rit:j3i,1ezf;1riv:r9j;1rix:13sn;1riz:1g7q,1gzx;1rj2:1iwe',
+  '56009': '1rg0:10vx;1rg5:10vx;1rrd:gat,jfl,18tw;1rrh:p0z,1g1c',
+  '56011': '1rtk:500;1rts:u69;1rtt:15t5,1bje;1ru1:1l8z',
+  '56013':
+    '1rie:vaj;1rnp:2bc,vld,1f3g;1rny:2bc,jjm;1ro0:e29;1ro1:giv;1ro2:m49;1ro3:u28;1ro4:vld;1ro8:33j,76j,jjm,m49,vaj,yjc;1rob:1aea;1rrt:1iga',
+  '56015': '1rfo:ls6;1rft:rto;1rfu:uaa;1rfx:xr5;1rfz:103q;1rgg:uaa,1ntm;1rgj:1py5;1rgk:rto,1uvd',
+  '56017': '1rlq:wyy;1rm3:hj4,1180,19s4,1n1f',
+  '56019': '1rrj:vwp;1rwy:88t',
+  '56021':
+    '1r9t:aq4,1qzs;1r9x:1qzs;1r9z:aq4,mlw,1jeg;1ra1:aq4,1d88;1rb6:mx;1rb9:8ox;1rba:9x8;1rbg:sxy;1rc2:1bej',
+  '56023':
+    '1s4d:fim,lc2,wet,189r;1s4m:6t,jzq,q9a,19i2,1j4g;1s4n:37k;1s4o:4nx,q9a,1ohs;1s4q:c9t,1mb8;1s4s:fim,wet;1s4u:jnn,17m0;1s4v:jzq;1s4w:n8j;1s4y:q9a;1s4z:xj3;1s50:18lu;1s52:1j4g;1s53:1kgs,1mxe;1s54:1b3,1gg,1hs',
+  '56025':
+    '1rqh:27x,41p,a5a,a7a,rfk,tk3,1590;1rqk:4xz,a5a,a7a,1590,16lc,1dow,1q67;1rqp:a5a;1rr0:uz;1rrf:hv7;1rrg:7un,jvp,13kl;1rrn:14gt;1rro:1590;1rrs:1c2p',
+  '56027': '1rfy:yfb;1rg1:11g2;1rg3:12se;1rgi:1pi1',
+  '56029': '1rf2:12en;1rla:c5s;1rlj:n0h;1rlt:13wo;1rlv:nwp,1c6q,1cyx;1rm0:1cyx',
+  '56031': '1rfd:avl,ise,y58,1j0f,1s0n,1s2o,1s4c,1uxd;1rfm:axh;1rfp:owy;1rfq:qhc;1rfr:rhl',
+  '56033':
+    '1rw1:582,1c1p,1hw5;1rwv:2vh;1rww:1ksv;1rwx:582;1rwz:btp;1rx0:eyh;1rx2:1aa9;1rx3:1aa9,1d6z;1rx6:1ksv',
+  '56035': '1rze:6gd;1rzf:74j;1rzh:da2;1rzx:da2,1bik;1s4p:5g4,12wf;1s4r:eme',
+  '56037':
+    '1riq:3rp;1rj4:1qqc;1ryt:2tg,bvs,17r0,1cgs,1e78,1fvn;1rzl:107r;1rzo:hr6,k3r;1rzq:pd2;1rzr:q18,v2h;1rzu:1248,1r1j;1rzy:1byo;1rzz:1e78;1s01:1lp3',
+  '56039': '1s1l:ta1,uyg,1cos,1jij;1s1v:was;1s1y:15z6,1smt;1s29:1mlb;1sd2:1j5',
+  '56041': '1rzm:4c9,jro;1rzp:lk4;1rzs:10ju;1rzt:11k3,1p5y;1rzv:16pd;1s00:1ffj',
+  '56043': '1rkx:1tj1;1rm2:1mha',
+  '56045': '1rt9:t3z,17dj;1rtv:19a0;1ru2:1p1x',
+  '72001': 'gp:9y',
+  '72003': 'gq:h4,10xt',
+  '72005': 'gr:kp,7h5,1gxj;j6:1mc8',
+  '72007': 'jj:oa,1o1u',
+  '72009': 'jl:xu,1aht',
+  '72011': 'gy:22g,l1b,wgk,xpy',
+  '72013': 'h0:2c0,2lk;h4:3le;j4:urn,1kvo',
+  '72015': 'ju:313,70f,1919,1vzt;k3:1919',
+  '72017': 'h5:44i,7er,nfo,rqy,1rd9',
+  '72019': 'm2:4e2',
+  '72023': 'ha:65d,j96,1d5d;hb:5x0,7lx,15y6,1elx',
+  '72025': 'k5:3kc,7z2,vui,19ve,1ry3;k7:7z2,pls,x22,10iw,10la',
+  '72029': 'k9:5s8,8r5,91a,9wc,a2x,zz6,1985,1g7v,1mwj,1nxk,1tit,1uys,1uz0,1vci;kp:1985;ll:zz6',
+  '72035': 'kg:bye,nkg',
+  '72037': 'kf:rv,cac,1ofh',
+  '72039': 'hq:dpp,mwi,qf6,st4',
+  '72041': 'jj:1jjw;kg:qxu,19up;kj:55j,dy2,19uk,19up,1hm8,1jjw',
+  '72043': 'ld:efz,109x,13e7,18qi',
+  '72045': 'lq:f69,19hz,1btl',
+  '72047': 'lr:g1b,18sw',
+  '72051': 'hy:iiw,1j4d,1mem',
+  '72053': 'ki:lks,x81,10t1;kk:lks',
+  '72054': 'i2:m8o,18na',
+  '72055': 'hz:mxr,o2d;i5:ka7,o2d,135u',
+  '72057': 'ls:fpd,ov1,tu7,181f,1dow',
+  '72059': 'i8:oxf,rwx,11i4',
+  '72061': 'pq:p3e;py:p3e;qn:p3e;qq:p3e;qt:p3e;qu:p3e;qw:p3e;qx:p3e;qz:p3e',
+  '72063': 'lm:coo,pbr,19tm',
+  '72065': 'ib:bai,fsy,pow,1gv5,1gwc',
+  '72069': 'kl:1fb0;lf:var;lz:2gs,3ml,74y,9p4,9qd,rf0,var,197u',
+  '72071': 'ie:s5a,16ci',
+  '72075': 'jv:aqt;lo:u9;m3:u9,aqt,olh,u2k,10qn,1bhl,1dhb,1ik2',
+  '72079': 'ij:vli,w87,11pa,18va',
+  '72081': 'il:wsi',
+  '72083': 'im:xsc',
+  '72085': 'lf:68z,var,y92,1dro;ll:1dro',
+  '72087': 'lg:zs0,1q7z,1uc3',
+  '72091': 'iq:gi1,vv2,12p4,1rez',
+  '72093': 'gu:13k6',
+  '72095': 'jn:kg6,14e1,19mr',
+  '72097': 'iw:14gf;iy:14gf',
+  '72099': 'is:56,lvz,sdn,ycb,1040,108g,15in,1vme',
+  '72103': 'jy:hsm,itn,172s,1b0x,1icw',
+  '72107': 'k0:187e',
+  '72109': 'k3:vzu,1919,1ans',
+  '72113':
+    'hc:1fuo;jv:8lr,aqt;jw:1d8s;jx:1d8s;k8:1d8s;ka:1d8s;kb:g7a,jxn,yuq,13w4,1674,1d8s,1rbb,1tlt;lo:2g6,d5m,gd9,19um,1d8s',
+  '72115': 'iu:7r4,1gi0,1mh0',
+  '72121': 'hp:z0j,zpm,1kqw',
+  '72123': 'jk:cr2,fo6;kv:ekr,wk5,xyb,1czz,1lrx,1to7',
+  '72125': 'iz:1km4,1mrr',
+  '72127':
+    'p1:1n8i;p6:1n8i;p7:1n8i;p9:1n8i;pb:1n8i;pc:1n8i;pd:1n8i;pf:9vq,1n8i;ph:9vq,1n8i;pi:1n8i;pk:1n8i;pl:1n8i;pn:9vq,1n8i;po:1n8i;pp:1n8i;pq:1n8i;pr:1n8i;qu:1n8i;qx:1n8i;r4:1n8i',
+  '72129': 'ky:soe,1nfn',
+  '72131': 'j1:px9,uge,1nss',
+  '72133': 'l1:jvv,ti9,y0p,19v4,1d1s,1oap;ld:13e7',
+  '72135': 'qh:n05,rbf,16pn,18lq,1rnc',
+  '72137':
+    'qd:6qa,8xp,8y5,9ll,9ow,rzb,xem,12s4,12se,18gc,1l8t,1n63,1rqx,1rt0,1uju,1ur1,1ut4,1vbc,1vc8;qf:1rqx;qg:kca,12s4,1l8t;qh:9ll',
+  '72139': 'pq:1sie;r4:1sie',
+  '72141': 'ht:c1z,1t7h',
+  '72143': 'hy:1tql;j8:6po,cgb,1khc,1tql;j9:cgb,15nf,1khc',
+  '72145': 'iq:gi1;j9:cgb,gi1,15f2,15nf,1khc,1tu6',
+  '72151': 'lb:fb1,jth,13ux,1d0l,1jzf,1vsn',
+  '72153': 'je:19kd,1vxf',
+};
+
+export function isUsCountyZipPlaceCompatible(
+  countyFips: string,
+  zipOrZcta: string | number,
+  placeFips: string | number,
+  isZipCode: boolean
+): boolean {
+  const cf = countyFips.trim();
+  if (!/^\d{5}$/.test(cf)) {
+    return false;
+  }
+  if (
+    !isZipCompatibleWithCounty(zipOrZcta, cf, isZipCode) ||
+    !isPlaceCompatibleWithCounty(placeFips, cf)
+  ) {
+    return false;
+  }
+  const zip5 = parseFiveDigitZip(zipOrZcta);
+  if (zip5 === undefined) {
+    return false;
+  }
+  if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
+    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+  }
+  const stateFips = cf.slice(0, 2);
+  const plDigits = String(placeFips).trim().replace(/\D/g, '');
+  let pl5: number;
+  if (plDigits.length === 7 && plDigits.startsWith(stateFips)) {
+    pl5 = Number(plDigits.slice(2));
+  } else if (plDigits.length >= 1 && plDigits.length <= 5) {
+    pl5 = Number(plDigits);
+  } else {
+    return false;
+  }
+  if (!Number.isInteger(pl5) || pl5 <= 0) {
+    return false;
+  }
+  const encoded = US_COUNTY_ZCTA_PLACE_COMPAT[cf];
+  if (!encoded) {
+    return true;
+  }
+  const plTok = pl5.toString(36);
+  if (isZipCode && !isKnown2020Zcta(zip5)) {
+    const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
+    for (const part of encoded.split(';')) {
+      const colon = part.indexOf(':');
+      if (colon <= 0) {
+        continue;
+      }
+      const zNum = parseInt(part.slice(0, colon), 36);
+      if (String(zNum).padStart(5, '0').slice(0, 3) !== prefix3) {
+        continue;
+      }
+      if (
+        part
+          .slice(colon + 1)
+          .split(',')
+          .includes(plTok)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+  const zTok = zip5.toString(36);
+  for (const part of encoded.split(';')) {
+    const colon = part.indexOf(':');
+    if (colon <= 0) {
+      continue;
+    }
+    if (part.slice(0, colon) === zTok) {
+      return part
+        .slice(colon + 1)
+        .split(',')
+        .includes(plTok);
+    }
+  }
+  return false;
 }
