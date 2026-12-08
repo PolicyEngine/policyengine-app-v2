@@ -3968,6 +3968,26 @@ describe('Household', () => {
       expect(zipPlaceSdSldlHh?.school_district).toEqual({ '2026': '2723430' });
       expect(zipPlaceSdSldlHh?.sldl).toEqual({ '2026': '20B' });
       expect(zipPlaceSdSldlHh?.county_fips).toEqual({ '2026': '27079' });
+
+      // Round-90 #7: zip_code 56071 + sldl 20B + county_fips 27079 (no place_fips)
+      // preserves compatible sldl 20B, while incompatible sldl 19A is cleared.
+      const zipSldlKeep = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '56071')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '20B')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27079');
+      const zipSldlKeepHh = zipSldlKeep.toV1CreationPayload().data.households?.['your household'];
+      expect(zipSldlKeepHh?.zip_code).toEqual({ '2026': '56071' });
+      expect(zipSldlKeepHh?.sldl).toEqual({ '2026': '20B' });
+      expect(zipSldlKeepHh?.county_fips).toEqual({ '2026': '27079' });
+
+      const zipSldlClear = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '56071')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '19A')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27079');
+      const zipSldlClearHh = zipSldlClear.toV1CreationPayload().data.households?.['your household'];
+      expect(zipSldlClearHh?.zip_code).toEqual({ '2026': '56071' });
+      expect(zipSldlClearHh?.sldl).toBeUndefined();
+      expect(zipSldlClearHh?.county_fips).toEqual({ '2026': '27079' });
     });
   });
 });

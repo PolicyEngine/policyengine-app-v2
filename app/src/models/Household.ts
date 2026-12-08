@@ -18,6 +18,7 @@ import {
   isUkLaConstituencyBrmaJointlyCompatible,
   isUsCountyPlaceDistrictSetJointlyCompatible,
   isUsCountyPlaceSchoolDistrictCompatible,
+  isUsCountyZipDistrictSetJointlyCompatible,
   isUsCountyZipPlaceCompatible,
   isUsCountyZipPlaceSchoolDistrictCompatible,
   isUsCountyZipSchoolDistrictCompatible,
@@ -3795,6 +3796,59 @@ export class Household extends BaseModel<HouseholdModelData> {
                             zipPlaceDistEntries.push({ field: df, value: dv });
                             keepSet.add(df);
                           }
+                        }
+                      }
+                    } else {
+                      const zipDistEntries: Array<{
+                        field: string;
+                        value: string | number;
+                      }> = [];
+                      if (keepSet.has('school_district')) {
+                        const keptSd = readAtYear('school_district');
+                        if (typeof keptSd === 'string' || typeof keptSd === 'number') {
+                          zipDistEntries.push({ field: 'school_district', value: keptSd });
+                        }
+                      }
+                      const zipDistFields = [
+                        'congressional_district_geoid',
+                        'puma',
+                        'sldl',
+                        'sldu',
+                        'cbsa_code',
+                      ] as const;
+                      for (const df of zipDistFields) {
+                        if (!survivingSubCounty.includes(df)) {
+                          continue;
+                        }
+                        const dv = readAtYear(df);
+                        if (typeof dv !== 'string' && typeof dv !== 'number') {
+                          continue;
+                        }
+                        const cand = [...zipDistEntries, { field: df, value: dv }];
+                        const okWin = isUsCountyZipDistrictSetJointlyCompatible(
+                          nextCompleteCounty,
+                          winZip,
+                          cand,
+                          winner === 'zip_code'
+                        );
+                        const okZcta =
+                          !keepSet.has('zcta') ||
+                          winner === 'zcta' ||
+                          (() => {
+                            const rawZ = readAtYear('zcta');
+                            return (
+                              (typeof rawZ === 'string' || typeof rawZ === 'number') &&
+                              isUsCountyZipDistrictSetJointlyCompatible(
+                                nextCompleteCounty,
+                                rawZ,
+                                cand,
+                                false
+                              )
+                            );
+                          })();
+                        if (okWin && okZcta) {
+                          zipDistEntries.push({ field: df, value: dv });
+                          keepSet.add(df);
                         }
                       }
                     }
