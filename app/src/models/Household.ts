@@ -3795,6 +3795,8 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
 
     let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+    const isZeroStateFipsValue = (v: unknown): boolean =>
+      v === 0 || (typeof v === 'string' && /^\s*0+\s*$/.test(v));
     // Clear an orphaned state_fips=0 (Armed Forces sentinel) when replacing or clearing
     // the military postal ZIP/state context leaves no military context at this year.
     if (entityKey === 'households' && variableName !== 'state_fips') {
@@ -3805,7 +3807,7 @@ export class Household extends BaseModel<HouseholdModelData> {
         normalizedYear
       );
       if (
-        (sfAtYear === 0 || (typeof sfAtYear === 'string' && sfAtYear.trim() === '0')) &&
+        isZeroStateFipsValue(sfAtYear) &&
         !nextHousehold.hasUsMilitaryPostalContextAtYear(normalizedYear, groupKey)
       ) {
         clearVariableAtYear(groupData, 'state_fips', normalizedYear, defaultScalarYear);
@@ -3835,10 +3837,18 @@ export class Household extends BaseModel<HouseholdModelData> {
             groupKey
           );
           if (resolvedCountyDraft) {
+            const promotedStateFips = readUsStateFipsAtYear(
+              groupData,
+              normalizedYear,
+              defaultScalarYear
+            );
+            const promotedCountyValue =
+              normalizeStateQualifiedCountyFips(resolvedCountyDraft, promotedStateFips) ??
+              resolvedCountyDraft;
             draftsToPromote.push({
               draftKey,
               field: 'county_fips',
-              value: resolvedCountyDraft,
+              value: promotedCountyValue,
             });
             continue;
           }
@@ -3998,18 +4008,31 @@ export class Household extends BaseModel<HouseholdModelData> {
       if (entityGroupKey !== 'households' || variableName === 'state_fips') {
         return h;
       }
-      const yrKey = this.yearValue !== null ? String(this.yearValue) : undefined;
-      if (!yrKey) {
+      const isZeroSf = (v: unknown): boolean =>
+        v === 0 || (typeof v === 'string' && /^\s*0+\s*$/.test(v));
+      const hhDataCopy = cloneAppHouseholdInputData(h.appInputData);
+      const grp = hhDataCopy.households?.[entityKey];
+      const sfRaw = grp?.state_fips;
+      if (!grp || sfRaw === undefined) {
         return h;
       }
-      const sfAtYr = h.getGroupVariableAtYear('households', entityKey, 'state_fips', yrKey);
-      if (
-        (sfAtYr === 0 || (typeof sfAtYr === 'string' && sfAtYr.trim() === '0')) &&
-        !h.hasUsMilitaryPostalContextAtYear(yrKey, entityKey)
+      const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
+      let mutated = false;
+      if (isYearValueMap(sfRaw)) {
+        for (const yr of Object.keys(sfRaw)) {
+          if (isZeroSf(sfRaw[yr]) && !h.hasUsMilitaryPostalContextAtYear(yr, entityKey)) {
+            clearVariableAtYear(grp, 'state_fips', yr, defaultScalarYear);
+            mutated = true;
+          }
+        }
+      } else if (
+        isZeroSf(sfRaw) &&
+        !h.hasUsMilitaryPostalContextAtYear(defaultScalarYear ?? '', entityKey)
       ) {
-        return h.removeEntityVariable('households', entityKey, 'state_fips');
+        delete grp.state_fips;
+        mutated = true;
       }
-      return h;
+      return mutated ? h.withHouseholdData(hhDataCopy) : h;
     };
 
     if (

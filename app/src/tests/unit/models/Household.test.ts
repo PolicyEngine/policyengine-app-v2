@@ -3456,21 +3456,22 @@ describe('Household', () => {
         '2026': '20301',
       });
 
-      // Round-71 (P1 #8): Changing state DE -> NY promotes a pending county_fips="081" draft to Queens County instead of dropping it.
+      // Round-71 (P1 #8) & Round-72 (P1 #8): Changing state DE -> NY promotes a pending county_fips="081" draft to 5-digit "36081" (local SPM ready).
       const deToNyPromote = Household.starter('us', '2026')
-        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'DE')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 10)
         .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '10003')
         .withInvalidGeoDraft('your household:county_fips', '081')
-        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36);
       expect(deToNyPromote.hasInvalidGeoDraft()).toBe(false);
       expect(
         deToNyPromote.toV1CreationPayload().data.households?.['your household'].county_fips
-      ).toEqual({ '2026': '081' });
+      ).toEqual({ '2026': '36081' });
 
-      // Round-71 (P1 #9): Replacing military ZIP 09012 with civilian ZIP 10001 clears orphaned state_fips=0.
+      // Round-71 (P1 #9) & Round-72 (P1 #7): Replacing military ZIP 09012 with civilian ZIP 10001 clears orphaned state_fips=0 and "00".
       const replaceMilZip = Household.starter('us', '2026')
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
-        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0)
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', '00')
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10001');
       expect(
         replaceMilZip.toV1CreationPayload().data.households?.['your household'].state_fips
@@ -3478,6 +3479,24 @@ describe('Household', () => {
       expect(
         replaceMilZip.toV1CreationPayload().data.households?.['your household'].zip_code
       ).toEqual({ '2026': '10001' });
+
+      // Round-72 (P0 #5): Removing zip_code clears orphaned state_fips=0 per year without erasing other years' state_fips.
+      const multiYearZipRemove = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2025', 9)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0)
+        .removeEntityVariable('households', 'your household', 'zip_code');
+      expect(
+        multiYearZipRemove.toV1CreationPayload().data.households?.['your household'].state_fips
+      ).toEqual({ '2025': 9 });
+
+      const priorYearOnlyZeroRemove = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2025', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2025', '00')
+        .removeEntityVariable('households', 'your household', 'zip_code');
+      expect(
+        priorYearOnlyZeroRemove.toV1CreationPayload().data.households?.['your household'].state_fips
+      ).toBeUndefined();
     });
   });
 });
