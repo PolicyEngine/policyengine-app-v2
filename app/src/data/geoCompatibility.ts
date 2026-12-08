@@ -58351,6 +58351,37 @@ export function parseFiveDigitZip(zipCode: string | number): number | undefined 
   return undefined;
 }
 
+export function areUsZipAndZctaCompatible(
+  zipValue: string | number,
+  zctaValue: string | number,
+  scope?: { stateFips?: string; countyFips?: string }
+): boolean {
+  const z5 = parseFiveDigitZip(zipValue);
+  const zt5 = parseFiveDigitZip(zctaValue);
+  if (z5 === undefined || zt5 === undefined || !isKnown2020Zcta(zt5)) {
+    return false;
+  }
+  if (z5 === zt5) {
+    return true;
+  }
+  const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[z5];
+  if (specialCounties !== undefined) {
+    return specialCounties.some((cf) => {
+      if (scope?.countyFips && cf !== scope.countyFips) {
+        return false;
+      }
+      if (scope?.stateFips && !cf.startsWith(scope.stateFips)) {
+        return false;
+      }
+      return isZipCompatibleWithCounty(zt5, cf, false);
+    });
+  }
+  if (!isKnown2020Zcta(z5) && z5 <= MAX_USPS_ZIP_INT) {
+    return Math.floor(z5 / 100) === Math.floor(zt5 / 100);
+  }
+  return false;
+}
+
 export function parseCanonicalUsCd4(value: string | number): string {
   const raw =
     typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -58930,6 +58961,7 @@ export function isUsDistrictCompatibleWithState(
 const UK_REGION_ALIASES: Record<string, string> = {
   GREATER_LONDON: 'LONDON',
   YORKSHIRE_AND_THE_HUMBER: 'YORKSHIRE',
+  YORKSHIRE_THE_HUMBER: 'YORKSHIRE',
   YORKSHIRE_HUMBER: 'YORKSHIRE',
   EAST: 'EAST_OF_ENGLAND',
 };
@@ -66388,10 +66420,15 @@ export function isUsStateStraddlerSetJointlyCompatible(
     const zcta5Str = zcta5 !== undefined ? String(zcta5).padStart(5, '0') : '';
     const zip3Str =
       zip3Raw !== undefined ? String(zip3Raw).trim().replace(/\D/g, '').padStart(3, '0') : '';
-    if (zip5Str && zcta5Str && zip5Str !== zcta5Str) {
+    if (
+      zip5Str &&
+      zcta5Str &&
+      zip5Str !== zcta5Str &&
+      !areUsZipAndZctaCompatible(zipRaw!, zctaRaw!, { stateFips: fips })
+    ) {
       return false;
     }
-    const effZip5 = zip5Str || zcta5Str;
+    const effZip5 = zcta5Str || zip5Str;
     if (effZip5 && zip3Str && effZip5.slice(0, 3) !== zip3Str) {
       return false;
     }
@@ -66463,10 +66500,15 @@ export function isUsStateStraddlerSetJointlyCompatible(
     const zcta5Str = zcta5 !== undefined ? String(zcta5).padStart(5, '0') : '';
     const zip3Str =
       zip3Raw !== undefined ? String(zip3Raw).trim().replace(/\D/g, '').padStart(3, '0') : '';
-    if (zip5Str && zcta5Str && zip5Str !== zcta5Str) {
+    if (
+      zip5Str &&
+      zcta5Str &&
+      zip5Str !== zcta5Str &&
+      !areUsZipAndZctaCompatible(zipRaw!, zctaRaw!, { stateFips: fips })
+    ) {
       return false;
     }
-    const effZip5 = zip5Str || zcta5Str;
+    const effZip5 = zcta5Str || zip5Str;
     if (effZip5 && zip3Str && effZip5.slice(0, 3) !== zip3Str) {
       return false;
     }

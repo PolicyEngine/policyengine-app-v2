@@ -86,10 +86,19 @@ export default function VariableInput({
     resolvedVariable.name === 'state_name' ||
     resolvedVariable.name === 'block_geoid' ||
     resolvedVariable.name === 'oa_code';
-  const isUnsetNumericValue = currentValue === null;
-  const rawNumericValue =
+  const isGeoIntInput = isGeoInput && resolvedVariable.valueType === 'int';
+  const parsedCurrentNumericValue =
     typeof currentValue === 'number'
       ? currentValue
+      : typeof currentValue === 'string' && currentValue.trim() !== ''
+        ? parseNumericInput(currentValue)
+        : null;
+  const isUnsetNumericValue =
+    currentValue === null ||
+    (isGeoInput && typeof currentValue === 'string' && currentValue.trim() === '');
+  const rawNumericValue =
+    parsedCurrentNumericValue !== null
+      ? parsedCurrentNumericValue
       : typeof resolvedVariable.defaultValue === 'number'
         ? resolvedVariable.defaultValue
         : 0;
@@ -159,18 +168,16 @@ export default function VariableInput({
 
   const commitNumericInputValue = () => {
     const rawTrimmed = numericInputValue.trim();
-    const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
-    const isClearedNumericInput = cleanedNumericInput === '';
-    if (isClearedNumericInput && (isUnsetNumericValue || isGeoInput)) {
-      setIsEditingNumericValue(false);
-      setNumericInputError(null);
-      setNumericInputValue('');
-      if (currentValue !== null) {
-        handleChange(null);
+    if (isGeoIntInput) {
+      if (rawTrimmed === '') {
+        setIsEditingNumericValue(false);
+        setNumericInputError(null);
+        setNumericInputValue('');
+        if (currentValue !== null) {
+          handleChange(null);
+        }
+        return;
       }
-      return;
-    }
-    if (isGeoInput && resolvedVariable.valueType === 'int') {
       if (!/^\d+$/.test(rawTrimmed)) {
         setIsEditingNumericValue(false);
         setNumericInputError('Enter a valid whole-number geography identifier.');
@@ -185,10 +192,21 @@ export default function VariableInput({
       setNumericInputError(null);
       setIsEditingNumericValue(false);
       setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
-      if (!isUnsetNumericValue && parsedInt === rawNumericValue) {
+      if (typeof currentValue === 'number' && parsedInt === currentValue) {
         return;
       }
       handleChange(parsedInt);
+      return;
+    }
+    const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
+    const isClearedNumericInput = cleanedNumericInput === '';
+    if (isClearedNumericInput && (isUnsetNumericValue || isGeoInput)) {
+      setIsEditingNumericValue(false);
+      setNumericInputError(null);
+      setNumericInputValue('');
+      if (currentValue !== null) {
+        handleChange(null);
+      }
       return;
     }
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);

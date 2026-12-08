@@ -1,5 +1,6 @@
 import {
   areUsCountyCodesCompatible,
+  areUsZipAndZctaCompatible,
   decodeUkEnumValue,
   isBlockOrTractCompatibleWithCounty,
   isCtPlanningRegionFips,
@@ -30,7 +31,6 @@ import {
   namedCountyToFips,
   normalizeUnambiguous4DigitUsCountyFips,
   normalizeValidUsCountyFips,
-  parseFiveDigitZip,
   resolveUsShortCountyFromSiblings,
   stateAbbrToFips,
 } from '@/data/geoCompatibility';
@@ -2901,12 +2901,10 @@ export class Household extends BaseModel<HouseholdModelData> {
                 continue;
               }
               if (winner === 'zip_code' && dep === 'zcta') {
-                const zv =
-                  typeof winnerVal === 'string' || typeof winnerVal === 'number'
-                    ? parseFiveDigitZip(winnerVal)
-                    : undefined;
-                const ztv = parseFiveDigitZip(depVal);
-                if (zv !== undefined && ztv !== undefined && zv === ztv) {
+                if (
+                  (typeof winnerVal === 'string' || typeof winnerVal === 'number') &&
+                  areUsZipAndZctaCompatible(winnerVal, depVal, { stateFips: nextStateFips })
+                ) {
                   keepSet.add('zcta');
                   keptEntries.push({ field: dep, value: depVal });
                 }
@@ -3442,15 +3440,11 @@ export class Household extends BaseModel<HouseholdModelData> {
                 if (winner === 'zip_code' && survivingSubCounty.includes('zcta')) {
                   const rawZip = readAtYear('zip_code');
                   const rawZcta = readAtYear('zcta');
-                  const zv =
-                    typeof rawZip === 'string' || typeof rawZip === 'number'
-                      ? parseFiveDigitZip(rawZip)
-                      : undefined;
-                  const ztv =
-                    typeof rawZcta === 'string' || typeof rawZcta === 'number'
-                      ? parseFiveDigitZip(rawZcta)
-                      : undefined;
-                  if (zv !== undefined && ztv !== undefined && zv === ztv) {
+                  if (
+                    (typeof rawZip === 'string' || typeof rawZip === 'number') &&
+                    (typeof rawZcta === 'string' || typeof rawZcta === 'number') &&
+                    areUsZipAndZctaCompatible(rawZip, rawZcta, { countyFips: nextCompleteCounty })
+                  ) {
                     keepSet.add('zcta');
                   }
                 }

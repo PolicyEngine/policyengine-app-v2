@@ -3049,6 +3049,38 @@ describe('Household', () => {
       expect(zip4County.householdData.households?.['your household'].zcta).toEqual({
         '2026': '36855',
       });
+
+      // Round-60 (P1 #6): Selecting canonical YORKSHIRE from "Yorkshire The Humber" keeps YORK LA.
+      const yorkRegion = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'region',
+          '2026',
+          'Yorkshire The Humber'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'local_authority', '2026', 'YORK')
+        .setGroupVariableAtYear('households', 'your household', 'region', '2026', 'YORKSHIRE');
+      expect(yorkRegion.householdData.households?.['your household'].local_authority).toEqual({
+        '2026': 'YORK',
+      });
+
+      // Round-60 (P1 #7): Compatible non-ZCTA ZIP+4 "36831-1234" + ZCTA "36855" keeps ZCTA when adding state AL or county 01017.
+      const zip4FallbackState = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '36831-1234')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '36855')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AL');
+      expect(zip4FallbackState.householdData.households?.['your household'].zcta).toEqual({
+        '2026': '36855',
+      });
+
+      const zip4FallbackCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '36831-1234')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '36855')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01017');
+      expect(zip4FallbackCounty.householdData.households?.['your household'].zcta).toEqual({
+        '2026': '36855',
+      });
     });
   });
 });

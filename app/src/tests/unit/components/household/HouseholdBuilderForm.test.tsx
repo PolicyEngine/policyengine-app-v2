@@ -665,4 +665,58 @@ describe('rankVariablesBySearch', () => {
       updated.householdData.households?.['your household'].congressional_district_geoid
     ).toEqual({ [YEAR]: 628 });
   });
+
+  test('comma does not clear integer geo input and saved numeric string state_fips="36" displays 36 and allows editing to 06', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+      },
+    };
+    const hh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, '36');
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: hh,
+      basicNonPersonFields: ['state_fips'],
+      onChange,
+    });
+
+    // Round-60 (P1 #9): Saved numeric string "36" displays 36 (not default 6)
+    const stateInput = screen.getByLabelText('State FIPS code');
+    expect(stateInput).toHaveValue('36');
+
+    // Round-60 (P1 #8): Entering "," shows an alert and does NOT clear to null
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: ',' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/whole-number geography identifier/i);
+
+    // Round-60 (P1 #9): Editing to "06" emits state_fips=6 even though metadata default is 6
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '06' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updated: Household = onChange.mock.calls[0][0];
+    expect(updated.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: 6,
+    });
+  });
 });
