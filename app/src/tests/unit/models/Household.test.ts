@@ -4074,6 +4074,26 @@ describe('Household', () => {
       expect(bhamSpecialHh?.place_fips).toEqual({ '2026': '0107000' });
       expect(bhamSpecialHh?.sldu).toBeUndefined();
       expect(bhamSpecialHh?.county_fips).toEqual({ '2026': '01073' });
+
+      // Round-94 #6: Special ZIP 35249 + sldu 005 + county 01073 WITHOUT place_fips
+      // clears incompatible sldu 005, while compatible sldu 018 is preserved.
+      const bhamNoPlaceClear = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35249')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '005')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const bhamNoPlaceClearHh =
+        bhamNoPlaceClear.toV1CreationPayload().data.households?.['your household'];
+      expect(bhamNoPlaceClearHh?.zip_code).toEqual({ '2026': '35249' });
+      expect(bhamNoPlaceClearHh?.sldu).toBeUndefined();
+      expect(bhamNoPlaceClearHh?.county_fips).toEqual({ '2026': '01073' });
+
+      const bhamNoPlaceKeep = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35249')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '018')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const bhamNoPlaceKeepHh =
+        bhamNoPlaceKeep.toV1CreationPayload().data.households?.['your household'];
+      expect(bhamNoPlaceKeepHh?.sldu).toEqual({ '2026': '018' });
     });
   });
 });

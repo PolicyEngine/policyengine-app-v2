@@ -3974,6 +3974,56 @@ export class Household extends BaseModel<HouseholdModelData> {
                   clearVariableAtYear(groupData, jf, normalizedYear, defaultScalarYear);
                 }
               }
+            } else {
+              const remZipForDist = readAtYear('zip_code');
+              const remZctaForDist = readAtYear('zcta');
+              const hasRemZipD =
+                (typeof remZipForDist === 'string' || typeof remZipForDist === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zip_code', remZipForDist);
+              const hasRemZctaD =
+                (typeof remZctaForDist === 'string' || typeof remZctaForDist === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zcta', remZctaForDist);
+              if (hasRemZipD || hasRemZctaD) {
+                const zipJointFields = [
+                  'school_district',
+                  'congressional_district_geoid',
+                  'puma',
+                  'sldl',
+                  'sldu',
+                  'cbsa_code',
+                ] as const;
+                const keptZipJoint: Array<{ field: string; value: string | number }> = [];
+                for (const jf of zipJointFields) {
+                  const jv = readAtYear(jf);
+                  if (
+                    (typeof jv !== 'string' && typeof jv !== 'number') ||
+                    isUsGeoFieldSentinelOrBlank(jf, jv)
+                  ) {
+                    continue;
+                  }
+                  const cand = [...keptZipJoint, { field: jf, value: jv }];
+                  const jointOk =
+                    (!hasRemZipD ||
+                      isUsCountyZipDistrictSetJointlyCompatible(
+                        nextCompleteCounty,
+                        remZipForDist,
+                        cand,
+                        true
+                      )) &&
+                    (!hasRemZctaD ||
+                      isUsCountyZipDistrictSetJointlyCompatible(
+                        nextCompleteCounty,
+                        remZctaForDist,
+                        cand,
+                        false
+                      ));
+                  if (jointOk) {
+                    keptZipJoint.push({ field: jf, value: jv });
+                  } else {
+                    clearVariableAtYear(groupData, jf, normalizedYear, defaultScalarYear);
+                  }
+                }
+              }
             }
           }
           // Cross-check surviving US locality flags jointly against surviving
