@@ -1,4 +1,9 @@
 import {
+  US_MULTI_PLACE_EXACT_PUMAS,
+  US_MULTI_PLACE_EXACT_SLDL,
+  US_MULTI_PLACE_EXACT_SLDU,
+} from './usPlaceDistrictTables';
+import {
   US_BORDER_ZCTA_TUPLES,
   US_BORDER_ZIP3_TUPLES,
   US_DISJOINT_PUMA_SLDL_CBSA,
@@ -66097,7 +66102,8 @@ export function isUsStateStraddlerSetJointlyCompatible(
   // Only certify sets whose exact block intersection we can verify:
   // (a) any subset of {puma, sldu, sldl, cbsa_code}, OR
   // (b) a border zip_code/zcta/three_digit_zip_code combined with {puma, sldu, sldl, cbsa_code}, OR
-  // (c) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties).
+  // (c) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties), OR
+  // (d) a 2-field pair of {place_fips, puma|sldu|sldl} verified via exact place-district overrides.
   const EXACT_DISTRICT_STRADDLERS = new Set(['puma', 'sldu', 'sldl', 'cbsa_code']);
   const POSTAL_STRADDLERS = new Set(['zip_code', 'zcta', 'three_digit_zip_code']);
   const allExactDistrict = entries.every((e) => EXACT_DISTRICT_STRADDLERS.has(e.field));
@@ -66105,7 +66111,11 @@ export function isUsStateStraddlerSetJointlyCompatible(
     (e) => EXACT_DISTRICT_STRADDLERS.has(e.field) || POSTAL_STRADDLERS.has(e.field)
   );
   const isCbsaPair = entries.length === 2 && byField.has('cbsa_code');
-  if (!allExactDistrict && !allPostalOrDistrict && !isCbsaPair) {
+  const isPlaceDistrictPair =
+    entries.length === 2 &&
+    byField.has('place_fips') &&
+    (byField.has('puma') || byField.has('sldu') || byField.has('sldl'));
+  if (!allExactDistrict && !allPostalOrDistrict && !isCbsaPair && !isPlaceDistrictPair) {
     return false;
   }
 
@@ -66128,6 +66138,50 @@ export function isUsStateStraddlerSetJointlyCompatible(
     return false;
   }
   if (cbsaRaw !== undefined && cbsa5.length !== 5) {
+    return false;
+  }
+
+  if (isPlaceDistrictPair) {
+    const placeRaw = byField.get('place_fips')!;
+    const placeDigits = String(placeRaw).trim().replace(/\D/g, '');
+    let place5 = '';
+    if (placeDigits.length === 7 && placeDigits.startsWith(fips)) {
+      place5 = placeDigits.slice(2);
+    } else if (placeDigits.length >= 1 && placeDigits.length <= 5) {
+      place5 = placeDigits.padStart(5, '0');
+    } else {
+      return false;
+    }
+    const spKey = `${fips}:${place5}`;
+    if (pumaRaw !== undefined) {
+      const exact = US_MULTI_PLACE_EXACT_PUMAS[spKey];
+      if (exact !== undefined) {
+        return isTokenInEncodedRanges(exact, puma5);
+      }
+    } else if (slduRaw !== undefined) {
+      const exact = US_MULTI_PLACE_EXACT_SLDU[spKey];
+      if (exact !== undefined) {
+        return isTokenInEncodedRanges(exact, slduTok);
+      }
+    } else if (sldlRaw !== undefined) {
+      const exact = US_MULTI_PLACE_EXACT_SLDL[spKey];
+      if (exact !== undefined) {
+        return isTokenInEncodedRanges(exact, sldlTok);
+      }
+    }
+    const distField = pumaRaw !== undefined ? 'puma' : slduRaw !== undefined ? 'sldu' : 'sldl';
+    const distRaw = pumaRaw ?? slduRaw ?? sldlRaw!;
+    for (const cf of Object.keys(US_COUNTY_TO_PUMA_RANGES)) {
+      if (!cf.startsWith(fips)) {
+        continue;
+      }
+      if (
+        isPlaceCompatibleWithCounty(placeRaw, cf) &&
+        isUsDistrictCompatibleWithCounty(distField, distRaw, cf)
+      ) {
+        return true;
+      }
+    }
     return false;
   }
 

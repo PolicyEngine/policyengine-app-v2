@@ -2414,6 +2414,29 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '00820')
         .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '78010');
       expect(viCountyZcta.householdData.households?.['your household'].zcta).toBeUndefined();
+
+      // Round-46 (#13): Compatible place_fips="01000" (Albany, OR) + puma="04301" (Linn County)
+      // survives adding state_name="OR", while county-overlapping but block-disjoint
+      // place_fips="00460" + puma="01403" in AL clears the incompatible PUMA.
+      const orPlacePuma = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '01000')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '04301')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'OR');
+      expect(orPlacePuma.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '01000',
+      });
+      expect(orPlacePuma.householdData.households?.['your household'].puma).toEqual({
+        '2026': '04301',
+      });
+
+      const alDisjointPlacePuma = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '00460')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '01403')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'AL');
+      expect(alDisjointPlacePuma.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '00460',
+      });
+      expect(alDisjointPlacePuma.householdData.households?.['your household'].puma).toBeUndefined();
     });
   });
 });
