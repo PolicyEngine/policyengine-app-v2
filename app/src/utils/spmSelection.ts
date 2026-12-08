@@ -43,15 +43,20 @@ export function getSPMSelectionError(
     return 'Edit your household to choose national or local Supplemental Poverty Measure thresholds before calculating.';
   }
   if (household.spm.geography_kind === 'county') {
+    if (household.hasInvalidSpmCountyDraft()) {
+      return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';
+    }
     const groups = household.getGroups('households');
     if (
       !groups.length ||
-      groups.some(
-        ({ key }) =>
-          !normalizeValidUsCountyFips(
-            String(household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? '')
-          )
-      )
+      groups.some(({ key }) => {
+        const rawCounty = household.getGroupVariableAtYear('households', key, 'county_fips', year);
+        return (
+          typeof rawCounty !== 'string' ||
+          !/^\d{5}$/.test(rawCounty) ||
+          !normalizeValidUsCountyFips(rawCounty)
+        );
+      })
     ) {
       return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';
     }

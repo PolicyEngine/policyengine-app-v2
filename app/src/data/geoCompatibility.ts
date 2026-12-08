@@ -58147,19 +58147,34 @@ export function isUsPartialCountyFlag(field: string): boolean {
   return Boolean(US_GEO_FLAG_SPECS[field]?.isPartialCounty);
 }
 
+const US_SUPPORTED_TERRITORY_COUNTY_FIPS = new Set([
+  '66010',
+  '69085',
+  '69100',
+  '69110',
+  '69120',
+  '78010',
+  '78020',
+  '78030',
+]);
+
+function isKnownUsCountyFips(code: string): boolean {
+  return code in US_COUNTY_TO_ZIP_RANGES || US_SUPPORTED_TERRITORY_COUNTY_FIPS.has(code);
+}
+
 export function normalizeValidUsCountyFips(value: unknown): string | undefined {
   if (typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 99999) {
     const padded = String(value).padStart(5, '0');
-    return padded in US_COUNTY_TO_ZIP_RANGES ? padded : undefined;
+    return isKnownUsCountyFips(padded) ? padded : undefined;
   }
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (/^\d{5}$/.test(trimmed)) {
-      return trimmed in US_COUNTY_TO_ZIP_RANGES ? trimmed : undefined;
+      return isKnownUsCountyFips(trimmed) ? trimmed : undefined;
     }
     if (/^[1-9]\d{3}$/.test(trimmed)) {
       const padded = `0${trimmed}`;
-      return padded in US_COUNTY_TO_ZIP_RANGES ? padded : undefined;
+      return isKnownUsCountyFips(padded) ? padded : undefined;
     }
   }
   return undefined;

@@ -1172,15 +1172,23 @@ function readUsShortCountyWithSiblings(
   const rawPlace = readField('place_fips');
   const rawBlock = readField('block_geoid');
   const rawTract = readField('tract_geoid');
+  const normalizedBlock =
+    typeof rawBlock === 'number' && Number.isInteger(rawBlock) && rawBlock > 0
+      ? String(rawBlock).padStart(15, '0')
+      : typeof rawBlock === 'string' && isActiveGeoVal('block_geoid', rawBlock)
+        ? rawBlock.trim()
+        : undefined;
+  const normalizedTract =
+    typeof rawTract === 'number' && Number.isInteger(rawTract) && rawTract > 0
+      ? String(rawTract).padStart(11, '0')
+      : typeof rawTract === 'string' && isActiveGeoVal('tract_geoid', rawTract)
+        ? rawTract.trim()
+        : undefined;
   return resolveUsShortCountyFromSiblings(value, {
     ...(stateFipsAtYr ? { stateFips: stateFipsAtYr } : {}),
     ...(isActiveGeoVal('place_fips', rawPlace) ? { placeFips: rawPlace } : {}),
-    ...(typeof rawBlock === 'string' && isActiveGeoVal('block_geoid', rawBlock)
-      ? { blockGeoid: rawBlock.trim() }
-      : {}),
-    ...(typeof rawTract === 'string' && isActiveGeoVal('tract_geoid', rawTract)
-      ? { tractGeoid: rawTract.trim() }
-      : {}),
+    ...(normalizedBlock ? { blockGeoid: normalizedBlock } : {}),
+    ...(normalizedTract ? { tractGeoid: normalizedTract } : {}),
     ...(namedCountyFips.length > 0 ? { namedCountyFips } : {}),
     entries,
     flags,
@@ -1392,6 +1400,8 @@ export class Household extends BaseModel<HouseholdModelData> {
 
   private readonly lastCompleteCountyValue: Readonly<Record<string, string>>;
 
+  private readonly invalidSpmCountyDraftsValue: Readonly<Record<string, string>>;
+
   private constructor(args: {
     id: string;
     countryId: CountryId;
@@ -1400,6 +1410,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     appInputData: AppHouseholdInputData;
     spm?: SPMSelection;
     lastCompleteCounty?: Readonly<Record<string, string>>;
+    invalidSpmCountyDrafts?: Readonly<Record<string, string>>;
   }) {
     super();
 
@@ -1442,10 +1453,38 @@ export class Household extends BaseModel<HouseholdModelData> {
       }
     }
     this.lastCompleteCountyValue = seeded;
+    this.invalidSpmCountyDraftsValue = { ...(args.invalidSpmCountyDrafts ?? {}) };
   }
 
   get spm(): SPMSelection | undefined {
     return this.spmValue ? cloneValue(this.spmValue) : undefined;
+  }
+
+  hasInvalidSpmCountyDraft(): boolean {
+    return Object.keys(this.invalidSpmCountyDraftsValue).length > 0;
+  }
+
+  getInvalidSpmCountyDraft(groupKey: string): string | undefined {
+    return this.invalidSpmCountyDraftsValue[groupKey];
+  }
+
+  withInvalidSpmCountyDraft(groupKey: string, draft: string | null): Household {
+    const nextDrafts = { ...this.invalidSpmCountyDraftsValue };
+    if (draft === null) {
+      delete nextDrafts[groupKey];
+    } else {
+      nextDrafts[groupKey] = draft;
+    }
+    return new Household({
+      id: this.id,
+      countryId: this.countryId,
+      ...(this.spm ? { spm: this.spm } : {}),
+      label: this.label,
+      year: this.year,
+      appInputData: this.appInputData,
+      lastCompleteCounty: this.lastCompleteCountyValue,
+      invalidSpmCountyDrafts: nextDrafts,
+    });
   }
 
   withSPM(spm: SPMSelection | undefined): Household {
@@ -1501,6 +1540,25 @@ export class Household extends BaseModel<HouseholdModelData> {
           }
         }
       }
+    } else if (spm?.geography_kind === 'county' && nextData.households) {
+      for (const groupData of Object.values(nextData.households)) {
+        const cf = groupData.county_fips;
+        if (isYearValueMap(cf)) {
+          for (const [yr, val] of Object.entries(cf)) {
+            if (typeof val === 'number') {
+              const norm = normalizeValidUsCountyFips(val);
+              if (norm) {
+                cf[yr] = norm;
+              }
+            }
+          }
+        } else if (typeof cf === 'number') {
+          const norm = normalizeValidUsCountyFips(cf);
+          if (norm) {
+            groupData.county_fips = norm;
+          }
+        }
+      }
     }
     let nextHousehold = new Household({
       id: this.id,
@@ -1510,6 +1568,8 @@ export class Household extends BaseModel<HouseholdModelData> {
       year: this.year,
       appInputData: nextData,
       lastCompleteCounty: this.lastCompleteCountyValue,
+      invalidSpmCountyDrafts:
+        spm?.geography_kind === 'county' ? this.invalidSpmCountyDraftsValue : {},
     });
     for (const item of reconcile4DigitCountyYears) {
       // Short 1-3 digit county suffixes already resolved against sibling/state
@@ -2324,6 +2384,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       year: this.year,
       appInputData: this.appInputData,
       lastCompleteCounty: this.lastCompleteCountyValue,
+      invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
     });
   }
 
@@ -2336,6 +2397,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       year: this.year,
       appInputData: this.appInputData,
       lastCompleteCounty: this.lastCompleteCountyValue,
+      invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
     });
   }
 
@@ -3593,11 +3655,32 @@ export class Household extends BaseModel<HouseholdModelData> {
             const isZeroStateFipsReplace =
               variableName === 'state_fips' &&
               (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+            const survivingMilZipVal = isZeroStateFipsReplace ? readAtYear('zip_code') : undefined;
             const survivingMilZipState = isZeroStateFipsReplace
-              ? inferUsMilitaryStateFromZip(readAtYear('zip_code'))
+              ? inferUsMilitaryStateFromZip(survivingMilZipVal)
+              : undefined;
+            const survivingMilZipPrefix = (() => {
+              if (!survivingMilZipState) {
+                return undefined;
+              }
+              const t = String(survivingMilZipVal ?? '').trim();
+              const five = /^\d{5}-\d{4}$/.test(t)
+                ? t.slice(0, 5)
+                : /^\d{1,5}$/.test(t)
+                  ? t.padStart(5, '0')
+                  : undefined;
+              return five ? five.slice(0, 3) : undefined;
+            })();
+            const survivingMilZip3Val = isZeroStateFipsReplace
+              ? readAtYear('three_digit_zip_code')
               : undefined;
             const survivingMilZip3State = isZeroStateFipsReplace
-              ? inferUsMilitaryStateFromZip3(readAtYear('three_digit_zip_code'))
+              ? inferUsMilitaryStateFromZip3(survivingMilZip3Val)
+              : undefined;
+            const survivingMilZip3Padded = survivingMilZip3State
+              ? String(survivingMilZip3Val ?? '')
+                  .trim()
+                  .padStart(3, '0')
               : undefined;
             const targetMilState = survivingMilZipState ?? survivingMilZip3State;
             for (const dependent of dependents) {
@@ -3609,7 +3692,9 @@ export class Household extends BaseModel<HouseholdModelData> {
                 if (
                   dependent === 'three_digit_zip_code' &&
                   survivingMilZip3State !== undefined &&
-                  (!survivingMilZipState || survivingMilZip3State === survivingMilZipState)
+                  (!survivingMilZipState ||
+                    (survivingMilZip3State === survivingMilZipState &&
+                      (!survivingMilZipPrefix || survivingMilZip3Padded === survivingMilZipPrefix)))
                 ) {
                   continue;
                 }
@@ -3904,6 +3989,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       year: this.year,
       appInputData,
       lastCompleteCounty,
+      invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
     });
   }
 

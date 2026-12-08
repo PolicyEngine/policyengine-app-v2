@@ -111,12 +111,15 @@ describe('SPM geography choice', () => {
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
 
-  test('Round 63 P1 #15: local SPM county field rejects 99999, preserves in_yonkers=false, and blocks readiness', () => {
+  test('Round 63 P1 #15 & Round 64 P1 #1/#2: local SPM county field rejects 99999 and 6037, preserves in_yonkers=false, and blocks readiness', () => {
     const initial = Household.starter('us', SPM_TEST_YEAR)
       .withSPM({ geography_kind: 'county' })
       .setGroupVariableAtYear('households', 'your household', 'county_fips', SPM_TEST_YEAR, '36119')
       .setGroupVariableAtYear('households', 'your household', 'in_yonkers', SPM_TEST_YEAR, false);
-    const onChange = vi.fn();
+    let latest = initial;
+    const onChange = vi.fn((next: Household) => {
+      latest = next;
+    });
 
     render(
       <SPMGeographyChoice
@@ -129,12 +132,38 @@ describe('SPM geography choice', () => {
 
     const countyInput = screen.getByRole('textbox', { name: /County FIPS code/ });
     fireEvent.change(countyInput, { target: { value: '99999' } });
-    expect(onChange).not.toHaveBeenCalled();
     expect(countyInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid five-digit US county FIPS/i);
-    expect(initial.householdData.households?.['your household'].in_yonkers).toEqual({
+    expect(latest.householdData.households?.['your household'].county_fips).toEqual({
+      [SPM_TEST_YEAR]: '36119',
+    });
+    expect(latest.householdData.households?.['your household'].in_yonkers).toEqual({
       [SPM_TEST_YEAR]: false,
     });
+    expect(getSPMSelectionError(latest, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toMatch(
+      /valid five-digit county FIPS/i
+    );
+
+    fireEvent.change(countyInput, { target: { value: '6037' } });
+    fireEvent.blur(countyInput);
+    expect(countyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(latest.householdData.households?.['your household'].county_fips).toEqual({
+      [SPM_TEST_YEAR]: '36119',
+    });
+    expect(getSPMSelectionError(latest, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toMatch(
+      /valid five-digit county FIPS/i
+    );
+
+    const numericCountyDirect = initial.setGroupVariableAtYear(
+      'households',
+      'your household',
+      'county_fips',
+      SPM_TEST_YEAR,
+      6037
+    );
+    expect(
+      getSPMSelectionError(numericCountyDirect, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)
+    ).toMatch(/valid five-digit county FIPS/i);
 
     const invalidDirect = initial.setGroupVariableAtYear(
       'households',

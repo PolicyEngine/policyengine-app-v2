@@ -3191,6 +3191,67 @@ describe('Household', () => {
           .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '962abc')
           .hasUsMilitaryPostalContextAtYear('2026', 'your household')
       ).toBe(false);
+
+      // Round-64 (P1 #3): Replacing state_fips=6 with 0 clears ZIP3 091 that conflicts with ZIP 09012.
+      const replaceMilConflictZip3 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 6)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '091'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0);
+      expect(replaceMilConflictZip3.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '09012',
+      });
+      expect(
+        replaceMilConflictZip3.householdData.households?.['your household'].three_digit_zip_code
+      ).toBeUndefined();
+
+      // Round-64 (P1 #2): Switching national household with numeric county_fips=6037 to county SPM normalizes to "06037".
+      const numCountyToSpm = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'national' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', 6037)
+        .withSPM({ geography_kind: 'county' });
+      expect(numCountyToSpm.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '06037',
+      });
+
+      // Round-64 (P1 #4 & #5): Supported territory counties (66010, 69085, 78010) and numeric block/tract short county 081 validate.
+      for (const terrCounty of ['66010', '69085', '78010']) {
+        expect(
+          Household.starter('us', '2026').resolveUsCountyFipsAtYear(
+            terrCounty,
+            '2026',
+            'your household'
+          )
+        ).toBe(terrCounty);
+      }
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'block_geoid',
+            '2026',
+            360811551032000
+          )
+          .resolveUsCountyFipsAtYear('081', '2026', 'your household')
+      ).toBe('081');
+      expect(
+        Household.starter('us', '2026')
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'tract_geoid',
+            '2026',
+            36081155103
+          )
+          .resolveUsCountyFipsAtYear('081', '2026', 'your household')
+      ).toBe('081');
     });
   });
 });
