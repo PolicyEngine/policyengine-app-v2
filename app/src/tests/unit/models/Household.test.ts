@@ -2819,6 +2819,39 @@ describe('Household', () => {
       expect(ct4WayValid.householdData.households?.['your household'].sldu).toEqual({
         '2026': '028',
       });
+
+      // Round-55 (#5): Only populated CT blocks belong in usCtBlockTuples, so adding
+      // county="FAIRFIELD_COUNTY_CT" to county_fips="09190" + puma="20904" + cd=904
+      // drops incompatible puma="20904" instead of sending an unpopulated-only 4-way combo.
+      const ctUnpopPumaPruned = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '20904')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          904
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'FAIRFIELD_COUNTY_CT'
+        );
+      expect(ctUnpopPumaPruned.householdData.households?.['your household'].county).toEqual({
+        '2026': 'FAIRFIELD_COUNTY_CT',
+      });
+      expect(ctUnpopPumaPruned.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09190',
+      });
+      expect(
+        ctUnpopPumaPruned.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({
+        '2026': 904,
+      });
+      expect(ctUnpopPumaPruned.householdData.households?.['your household'].puma).toBeUndefined();
     });
   });
 });
