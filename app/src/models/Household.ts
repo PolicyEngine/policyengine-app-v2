@@ -2766,6 +2766,8 @@ export class Household extends BaseModel<HouseholdModelData> {
     if (entityKey === 'households') {
       const ukGroup = UK_PARENT_EQUIV_GROUPS.find((grp) => grp.includes(variableName));
       if (ukGroup) {
+        let matchedAny = false;
+        let hasConflictingAlias = false;
         for (const aliasVar of ukGroup) {
           const rawAlias = groupData[aliasVar];
           const aliasValAtYear = isYearValueMap(rawAlias)
@@ -2773,10 +2775,22 @@ export class Household extends BaseModel<HouseholdModelData> {
             : defaultScalarYear === undefined || defaultScalarYear === normalizedYear
               ? rawAlias
               : undefined;
-          if (isEquivalentUkParentValue(aliasVar, aliasValAtYear, variableName, value)) {
-            existingEquivalentUkParent = true;
-            break;
+          if (
+            aliasValAtYear === undefined ||
+            aliasValAtYear === null ||
+            (typeof aliasValAtYear === 'string' &&
+              (!aliasValAtYear.trim() || aliasValAtYear.trim().toUpperCase() === 'UNKNOWN'))
+          ) {
+            continue;
           }
+          if (isEquivalentUkParentValue(aliasVar, aliasValAtYear, variableName, value)) {
+            matchedAny = true;
+          } else {
+            hasConflictingAlias = true;
+          }
+        }
+        if (matchedAny && !hasConflictingAlias) {
+          existingEquivalentUkParent = true;
         }
       }
     }

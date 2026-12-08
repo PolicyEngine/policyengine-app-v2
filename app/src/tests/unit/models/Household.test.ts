@@ -3735,6 +3735,55 @@ describe('Household', () => {
       expect(
         ukLaIncompatSwap.toV1CreationPayload().data.households?.['your household'].oa_code
       ).toBeUndefined();
+
+      // Round-79 (P1 #5): Unpopulated ZCTA 35757 + school_district 0101800 in county 01083 drops school_district.
+      const unpopZctaSdCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '35757')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0101800'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01083');
+      const unpopZctaSdHh =
+        unpopZctaSdCounty.toV1CreationPayload().data.households?.['your household'];
+      expect(unpopZctaSdHh?.zcta).toEqual({ '2026': '35757' });
+      expect(unpopZctaSdHh?.school_district).toBeUndefined();
+
+      // Round-79 (P1 #6): Changing local_authority CARLISLE -> CUMBERLAND clears stale legacy
+      // local_authority_code E07000028 even when la_code_oa E06000063 already matches CUMBERLAND.
+      const ukAliasSwap = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CARLISLE'
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority_code',
+          '2026',
+          'E07000028'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'la_code_oa', '2026', 'E06000063')
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096975')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CUMBERLAND'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096409');
+      const ukAliasSwapHh = ukAliasSwap.toV1CreationPayload().data.households?.['your household'];
+      expect(ukAliasSwapHh?.local_authority).toEqual({ '2026': 'CUMBERLAND' });
+      expect(ukAliasSwapHh?.local_authority_code).toBeUndefined();
+      expect(ukAliasSwapHh?.la_code_oa).toEqual({ '2026': 'E06000063' });
+      expect(ukAliasSwapHh?.oa_code).toEqual({ '2026': 'E00096409' });
     });
   });
 });
