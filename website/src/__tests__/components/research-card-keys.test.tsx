@@ -6,9 +6,10 @@ import { BlogPostGrid } from "@/app/[countryId]/research/ResearchClient";
 import HomeBlogPreview from "@/components/home/HomeBlogPreview";
 import type { ResearchItem } from "@/data/posts/postTransformers";
 
-// Slugs repeat across countries in apps.json (the US and UK "marriage" apps),
-// so two research apps can share one. Both are tagged "global" here so that
-// the home preview keeps both.
+// Slugs may repeat across countries in apps.json (the US and UK "marriage"
+// tools do), so two research apps could share one. These fixtures are
+// synthetic research apps, both tagged "global" so that the home preview keeps
+// both.
 function marriageApp(countryId: "us" | "uk"): ResearchItem {
   return {
     title: `Marriage incentive calculator (${countryId.toUpperCase()})`,
