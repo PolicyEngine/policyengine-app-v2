@@ -3887,6 +3887,65 @@ describe('Household', () => {
       expect(placeSdCbsaHh?.school_district).toEqual({ '2026': '0100007' });
       expect(placeSdCbsaHh?.cbsa_code).toEqual({ '2026': '13820' });
       expect(placeSdCbsaHh?.county_fips).toEqual({ '2026': '01073' });
+
+      // Round-87 #1: numeric 5-digit county_fips serializes as string in V1 & Python payloads.
+      const numCountyHh = Household.fromAppInput({
+        countryId: 'us',
+        year: 2026,
+        spm: { geography_kind: 'county' },
+        householdData: {
+          people: { you: { age: { '2026': 35 } } },
+          households: {
+            'your household': { members: ['you'], county_fips: { '2026': 36119 } },
+          },
+        },
+      });
+      expect(
+        numCountyHh.toV1CreationPayload().data.households?.['your household']?.county_fips
+      ).toEqual({ '2026': '36119' });
+      expect(numCountyHh.toPythonPackage().households?.['your household']?.county_fips).toEqual({
+        '2026': '36119',
+      });
+
+      // Round-87 #2: place_fips + school_district + cbsa_code + compatible sldl 015 + county_fips 01073
+      // preserves sldl 015 via exact 6-way tuple lookup, while dropping disjoint sldl 045 with sd 0101920.
+      const placeSdCbsaSldl = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100007'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '13820')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '015')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const placeSdCbsaSldlHh =
+        placeSdCbsaSldl.toV1CreationPayload().data.households?.['your household'];
+      expect(placeSdCbsaSldlHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(placeSdCbsaSldlHh?.school_district).toEqual({ '2026': '0100007' });
+      expect(placeSdCbsaSldlHh?.cbsa_code).toEqual({ '2026': '13820' });
+      expect(placeSdCbsaSldlHh?.sldl).toEqual({ '2026': '015' });
+      expect(placeSdCbsaSldlHh?.county_fips).toEqual({ '2026': '01073' });
+
+      const placeSdSldlDisjoint = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0101920'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '045')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const placeSdSldlDisjointHh =
+        placeSdSldlDisjoint.toV1CreationPayload().data.households?.['your household'];
+      expect(placeSdSldlDisjointHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(placeSdSldlDisjointHh?.school_district).toEqual({ '2026': '0101920' });
+      expect(placeSdSldlDisjointHh?.sldl).toBeUndefined();
+      expect(placeSdSldlDisjointHh?.county_fips).toEqual({ '2026': '01073' });
     });
   });
 });

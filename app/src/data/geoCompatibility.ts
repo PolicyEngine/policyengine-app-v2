@@ -66407,6 +66407,7 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
     'sldl',
     'cbsa_code',
     'congressional_district_geoid',
+    'school_district',
   ]);
   const byField = new Map<string, string | number>();
   for (const e of entries) {
@@ -66420,6 +66421,7 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
   const sldlRaw = byField.get('sldl');
   const cbsaRaw = byField.get('cbsa_code');
   const cdRaw = byField.get('congressional_district_geoid');
+  const sdRaw = byField.get('school_district');
 
   const puma7 = pumaRaw !== undefined ? normalizePuma7(fips, pumaRaw) : '';
   const puma5 = puma7 ? puma7.slice(2) : '';
@@ -66428,6 +66430,20 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
   const cbsa5 =
     cbsaRaw !== undefined ? String(cbsaRaw).trim().replace(/\D/g, '').padStart(5, '0') : '';
   const cd4 = cdRaw !== undefined ? parseCanonicalUsCd4(cdRaw) : '';
+  let sd5 = '';
+  if (sdRaw !== undefined) {
+    const sdDigits = String(sdRaw).trim().replace(/\D/g, '');
+    if (sdDigits.length === 7 && sdDigits.startsWith(fips)) {
+      sd5 = sdDigits.slice(2);
+    } else if (sdDigits.length >= 1 && sdDigits.length <= 5) {
+      sd5 = sdDigits.padStart(5, '0');
+    } else {
+      return false;
+    }
+    if (!/^\d{5}$/.test(sd5) || Number(sd5) <= 0) {
+      return false;
+    }
+  }
 
   if (pumaRaw !== undefined && !puma7) {
     return false;
@@ -66439,7 +66455,7 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
     return false;
   }
   return packed.split(',').some((tok) => {
-    const [tp, tu, tl, tb, td] = tok.split('|');
+    const [tp, tu, tl, tb, td, ts] = tok.split('|');
     if (puma5 && tp !== puma5) {
       return false;
     }
@@ -66453,6 +66469,9 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
       return false;
     }
     if (cd4 && td !== cd4) {
+      return false;
+    }
+    if (sd5 && ts !== sd5) {
       return false;
     }
     return true;

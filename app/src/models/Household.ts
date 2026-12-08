@@ -24,7 +24,6 @@ import {
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsDistrictSetJointlyCompatibleInCounty,
-  isUsDistrictUniversalInCounty,
   isUsFlagCompatibleWithConstraints,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
@@ -3602,26 +3601,9 @@ export class Household extends BaseModel<HouseholdModelData> {
                   (typeof winVal === 'string' || typeof winVal === 'number')
                 ) {
                   const keptDistricts: Array<{ field: string; value: string | number }> = [];
-                  let keptSchoolDistrict = false;
                   for (const dep of ranked.slice(1)) {
                     const dv = readAtYear(dep);
                     if (typeof dv !== 'string' && typeof dv !== 'number') {
-                      continue;
-                    }
-                    if (dep === 'school_district') {
-                      if (
-                        keptDistricts.length === 0 &&
-                        isUsCountyPlaceSchoolDistrictCompatible(nextCompleteCounty, winVal, dv)
-                      ) {
-                        keepSet.add(dep);
-                        keptSchoolDistrict = true;
-                      }
-                      continue;
-                    }
-                    if (keptSchoolDistrict) {
-                      if (isUsDistrictUniversalInCounty(dep, dv, nextCompleteCounty)) {
-                        keepSet.add(dep);
-                      }
                       continue;
                     }
                     const cand = [...keptDistricts, { field: dep, value: dv }];
@@ -3813,6 +3795,38 @@ export class Household extends BaseModel<HouseholdModelData> {
                   normalizedYear,
                   defaultScalarYear
                 );
+              }
+            }
+            if (
+              (typeof remPlaceC === 'string' || typeof remPlaceC === 'number') &&
+              !isUsGeoFieldSentinelOrBlank('place_fips', remPlaceC) &&
+              isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, remPlaceC, [])
+            ) {
+              const placeJointFields = [
+                'school_district',
+                'congressional_district_geoid',
+                'puma',
+                'sldl',
+                'sldu',
+                'cbsa_code',
+              ] as const;
+              const keptPlaceJoint: Array<{ field: string; value: string | number }> = [];
+              for (const jf of placeJointFields) {
+                const jv = readAtYear(jf);
+                if (
+                  (typeof jv !== 'string' && typeof jv !== 'number') ||
+                  isUsGeoFieldSentinelOrBlank(jf, jv)
+                ) {
+                  continue;
+                }
+                const cand = [...keptPlaceJoint, { field: jf, value: jv }];
+                if (
+                  isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, remPlaceC, cand)
+                ) {
+                  keptPlaceJoint.push({ field: jf, value: jv });
+                } else {
+                  clearVariableAtYear(groupData, jf, normalizedYear, defaultScalarYear);
+                }
               }
             }
           }

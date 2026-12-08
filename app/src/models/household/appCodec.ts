@@ -134,6 +134,14 @@ function canonicalizeSerializedGeoMap(
   fieldKey: string,
   yearMap: Record<string, string | number | boolean | null>
 ): Record<string, string | number | boolean | null> {
+  if (fieldKey === 'county_fips') {
+    return Object.fromEntries(
+      Object.entries(yearMap).map(([yr, v]) => [
+        yr,
+        typeof v === 'number' && Number.isInteger(v) && v >= 10000 && v <= 99999 ? String(v) : v,
+      ])
+    );
+  }
   if (fieldKey !== 'block_geoid' && fieldKey !== 'tract_geoid') {
     return yearMap;
   }
