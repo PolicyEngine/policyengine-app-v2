@@ -129,7 +129,7 @@ exports[`users page entries > given the entries then they match the reviewed cop
       },
       {
         "name": "Starlight",
-        "sentence": "Starlight has used PolicyEngine's API to power benefits discovery.",
+        "sentence": "Starlight uses PolicyEngine's API in several features in its offerings in embedded proactive benefits navigation.",
         "sources": [
           "https://www.policyengine.org/us/2025-year-in-review",
         ],
