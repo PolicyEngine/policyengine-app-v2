@@ -26,12 +26,18 @@ export interface ReportCopyState {
   offered: boolean;
   /**
    * The reader's user-report association naming the same report and run;
-   * null when they have none, until their list is read, or when it can't
-   * be read.
+   * null when they have none, or until their list is read.
    */
   existingCopy: FlagshipReportRecord | null;
   /** True while the reader's user-report associations are read. */
   checking: boolean;
+  /**
+   * The reader's user-report associations could not be read, so a copy
+   * they may already have can't be looked for: nothing is saved then.
+   */
+  checkFailed: boolean;
+  /** Reads the reader's user-report associations again, after checkFailed. */
+  checkAgain: () => void;
   saving: boolean;
   /** The last save failed; another click tries again. */
   failed: boolean;
@@ -89,6 +95,10 @@ export function useReportCopy(
     offered,
     existingCopy,
     checking: offered && readerReports.isPending,
+    checkFailed: offered && readerReports.isError && !readerReports.data,
+    checkAgain: () => {
+      void readerReports.refetch();
+    },
     saving: saving.isPending,
     failed: saving.isError,
     save: () => {

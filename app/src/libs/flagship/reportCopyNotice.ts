@@ -1,9 +1,9 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 /**
  * The confirmation after "Save to my reports", which outlives the shared
  * report's page: saving moves the reader to their copy's link, whose page
- * shows it until they dismiss it or save another copy.
+ * shows it until they dismiss it or open another report.
  */
 export interface ReportCopyNotice {
   /** The ID of the reader's new user-report association, which its link holds. */
@@ -38,12 +38,22 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The confirmation for the copy a report link opens; null for any other link. */
+/**
+ * The confirmation for the copy a report link opens; null for any other
+ * link. A page that opens on another link drops it, so it shows on the
+ * page the save opened, not on later visits to the copy. (The shared
+ * report's page, open when the save announces it, keeps it.)
+ */
 export function useReportCopyNotice(link: string | undefined): ReportCopyNotice | null {
   const notice = useSyncExternalStore(
     subscribe,
     () => currentNotice,
     () => null
   );
-  return notice && link && notice.copyId === link ? notice : null;
+  useEffect(() => {
+    if (currentNotice && currentNotice.copyId !== link) {
+      dismissReportCopyNotice();
+    }
+  }, [link]);
+  return notice && notice.copyId === link ? notice : null;
 }
