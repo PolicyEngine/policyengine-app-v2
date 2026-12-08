@@ -58399,12 +58399,12 @@ export function parseCanonicalUsCd4(value: string | number): string {
   return String(cdNum).padStart(4, '0');
 }
 
-export function isValidUsStateFips(value: number): boolean {
+export function isValidUsStateFips(value: number, allowZeroForMilitary = false): boolean {
   if (!Number.isSafeInteger(value) || value < 0 || value > 99) {
     return false;
   }
   if (value === 0) {
-    return true;
+    return allowZeroForMilitary;
   }
   const fips = String(value).padStart(2, '0');
   if (fips === '60') {

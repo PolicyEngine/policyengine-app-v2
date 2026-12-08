@@ -1100,9 +1100,9 @@ function readUsShortCountyWithSiblings(
     if (!isUsGeoFlag(key) && !/^in_[a-z]{2}$/i.test(key)) {
       continue;
     }
-    const v = readField(key);
-    if (typeof v === 'boolean') {
-      flags.push({ field: key, value: v });
+    const bv = coerceGeoBoolean(readField(key));
+    if (bv !== undefined) {
+      flags.push({ field: key, value: bv });
     }
   }
   const namedCountyFips: string[] = [];
@@ -3363,7 +3363,8 @@ export class Household extends BaseModel<HouseholdModelData> {
                 );
               });
             const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
-              const dv = readAtYear(dep);
+              const rawDv = readAtYear(dep);
+              const dv = isUsGeoFlag(dep) ? coerceGeoBoolean(rawDv) : rawDv;
               return (
                 (typeof dv === 'string' || typeof dv === 'number' || typeof dv === 'boolean') &&
                 isSubCountyStrictlyInsideCounty(
@@ -3404,7 +3405,8 @@ export class Household extends BaseModel<HouseholdModelData> {
               } else {
                 const winner = ranked[0];
                 keepSet.add(winner);
-                const winVal = readAtYear(winner);
+                const rawWinVal = readAtYear(winner);
+                const winVal = isUsGeoFlag(winner) ? coerceGeoBoolean(rawWinVal) : rawWinVal;
                 const winnerStrictWithinState =
                   (typeof winVal === 'string' ||
                     typeof winVal === 'number' ||

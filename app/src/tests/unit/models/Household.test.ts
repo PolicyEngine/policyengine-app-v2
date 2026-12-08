@@ -3101,6 +3101,25 @@ describe('Household', () => {
       expect(textFlagNy.householdData.households?.['your household'].in_yonkers).toEqual({
         '2026': 'true',
       });
+
+      // Round-62 (P1 #11): Text-encoded in_nyc="true" keeps short county_fips="081" on National SPM switch
+      // and text-encoded in_yonkers="true" keeps compatible sldu="037" on county_fips="36119" edit.
+      const queensTextFlag = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', 'true')
+        .withSPM({ geography_kind: 'national' });
+      expect(queensTextFlag.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '081',
+      });
+
+      const yonkersTextSldu = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', 'true')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '037')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(yonkersTextSldu.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '037',
+      });
     });
   });
 });

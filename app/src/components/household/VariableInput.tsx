@@ -21,6 +21,7 @@ import {
   isValidUsCdGeoid,
   isValidUsStateFips,
   normalizeValidUsCountyFips,
+  stateAbbrToFips,
 } from '@/data/geoCompatibility';
 import { colors, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
@@ -113,6 +114,7 @@ export default function VariableInput({
   const [numericInputError, setNumericInputError] = useState<string | null>(null);
   const [isEditingTextValue, setIsEditingTextValue] = useState(false);
   const [textInputValue, setTextInputValue] = useState(textValue);
+  const [textInputError, setTextInputError] = useState<string | null>(null);
 
   const handleChange = (value: any) => {
     const newHousehold = setValue(household, variable.name, value, metadata, year, entityName);
@@ -140,6 +142,7 @@ export default function VariableInput({
 
   useEffect(() => {
     setNumericInputError(null);
+    setTextInputError(null);
   }, [currentValue, resolvedVariable.name, year]);
 
   useEffect(() => {
@@ -147,10 +150,10 @@ export default function VariableInput({
       return;
     }
 
-    if (!isEditingTextValue) {
+    if (!isEditingTextValue && !textInputError) {
       setTextInputValue(textValue);
     }
-  }, [isEditingTextValue, resolvedVariable.valueType, textValue]);
+  }, [isEditingTextValue, resolvedVariable.valueType, textInputError, textValue]);
 
   const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int' && !isGeoInput;
 
@@ -193,10 +196,41 @@ export default function VariableInput({
         setNumericInputError('Enter a valid whole-number geography identifier.');
         return;
       }
-      if (resolvedVariable.name === 'state_fips' && !isValidUsStateFips(parsedInt)) {
-        setIsEditingNumericValue(false);
-        setNumericInputError('Enter a valid US state or territory FIPS code.');
-        return;
+      if (resolvedVariable.name === 'state_fips') {
+        const hhGroups = household.householdData.households;
+        const hhObj = hhGroups ? Object.values(hhGroups)[0] : undefined;
+        const readHhAtYear = (field: string): unknown => {
+          const raw = hhObj?.[field];
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            return (raw as Record<string, unknown>)[year];
+          }
+          return raw;
+        };
+        const isMilState = (v: unknown) =>
+          typeof v === 'string' && ['AA', 'AE', 'AP'].includes(v.trim().toUpperCase());
+        const rawZip = readHhAtYear('zip_code');
+        const rawZip3 = readHhAtYear('three_digit_zip_code');
+        const zip3FromZip =
+          typeof rawZip === 'string' || typeof rawZip === 'number'
+            ? String(rawZip).trim().replace(/\D/g, '').slice(0, 3)
+            : '';
+        const z3 =
+          typeof rawZip3 === 'string' || typeof rawZip3 === 'number'
+            ? String(rawZip3).trim().padStart(3, '0')
+            : zip3FromZip;
+        const z3Num = /^\d{3}$/.test(z3) ? Number(z3) : -1;
+        const hasMilitaryPostalContext =
+          isMilState(readHhAtYear('state_code')) ||
+          isMilState(readHhAtYear('state_name')) ||
+          isMilState(readHhAtYear('state_code_str')) ||
+          (z3Num >= 90 && z3Num <= 98) ||
+          z3Num === 340 ||
+          (z3Num >= 962 && z3Num <= 966);
+        if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
+          setIsEditingNumericValue(false);
+          setNumericInputError('Enter a valid US state or territory FIPS code.');
+          return;
+        }
       }
       if (
         resolvedVariable.name === 'congressional_district_geoid' &&
@@ -255,12 +289,57 @@ export default function VariableInput({
   const commitTextInputValue = () => {
     setIsEditingTextValue(false);
 
-    const committedValue =
-      resolvedVariable.name === 'county_fips'
-        ? (normalizeValidUsCountyFips(textInputValue) ?? textInputValue)
-        : resolvedVariable.name === 'sldu' || resolvedVariable.name === 'sldl'
-          ? textInputValue.trim().toUpperCase()
-          : textInputValue;
+    let committedValue = textInputValue;
+    if (resolvedVariable.name === 'county_fips') {
+      const trimmedCounty = textInputValue.trim();
+      if (trimmedCounty === '' || trimmedCounty.toUpperCase() === 'UNKNOWN') {
+        setTextInputError(null);
+        committedValue = trimmedCounty;
+      } else {
+        let normalizedCounty = normalizeValidUsCountyFips(trimmedCounty);
+        if (!normalizedCounty && /^\d{1,3}$/.test(trimmedCounty) && Number(trimmedCounty) > 0) {
+          const hhGroups = household.householdData.households;
+          const hhObj = hhGroups ? Object.values(hhGroups)[0] : undefined;
+          const readHhAtYear = (field: string): unknown => {
+            const raw = hhObj?.[field];
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+              return (raw as Record<string, unknown>)[year];
+            }
+            return raw;
+          };
+          const rawSf = readHhAtYear('state_fips');
+          const rawSc =
+            readHhAtYear('state_code') ??
+            readHhAtYear('state_name') ??
+            readHhAtYear('state_code_str');
+          const stFips =
+            typeof rawSf === 'number' && rawSf > 0
+              ? String(rawSf).padStart(2, '0')
+              : typeof rawSf === 'string' && /^\d{1,2}$/.test(rawSf.trim()) && Number(rawSf) > 0
+                ? String(Number(rawSf)).padStart(2, '0')
+                : typeof rawSc === 'string'
+                  ? stateAbbrToFips(rawSc)
+                  : undefined;
+          if (stFips) {
+            const cand5 = `${stFips}${trimmedCounty.padStart(3, '0')}`;
+            if (normalizeValidUsCountyFips(cand5)) {
+              normalizedCounty = trimmedCounty;
+            }
+          }
+        }
+        if (!normalizedCounty) {
+          setTextInputError('Enter a valid US county FIPS code.');
+          return;
+        }
+        setTextInputError(null);
+        committedValue = normalizedCounty;
+      }
+    } else if (resolvedVariable.name === 'sldu' || resolvedVariable.name === 'sldl') {
+      setTextInputError(null);
+      committedValue = textInputValue.trim().toUpperCase();
+    } else {
+      setTextInputError(null);
+    }
 
     if (committedValue === textValue) {
       return;
@@ -457,11 +536,22 @@ export default function VariableInput({
                 e.currentTarget.blur();
               }
             }}
-            onChange={(e) => setTextInputValue(e.currentTarget.value)}
+            onChange={(e) => {
+              if (textInputError) {
+                setTextInputError(null);
+              }
+              setTextInputValue(e.currentTarget.value);
+            }}
             placeholder={`Enter ${resolvedVariable.label}`}
             aria-label={ariaLabel}
+            aria-invalid={textInputError ? true : undefined}
             disabled={disabled}
           />
+          {textInputError && (
+            <p role="alert" className="tw:mt-1 tw:text-xs tw:text-red-600">
+              {textInputError}
+            </p>
+          )}
         </div>
       );
   }

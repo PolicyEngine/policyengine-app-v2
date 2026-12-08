@@ -772,5 +772,61 @@ describe('rankVariablesBySearch', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(stateInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid US state or territory FIPS/i);
+
+    // Round-62 (P1 #9): state_fips=0 without military postal context also shows alert and does NOT clear in_yonkers
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '0' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stateInput).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('rejects unknown county_fips 99999 with an alert without erasing in_yonkers=false', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        county_fips: {
+          name: 'county_fips',
+          label: 'County FIPS',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+        in_yonkers: {
+          name: 'in_yonkers',
+          label: 'Is in Yonkers',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'bool',
+          defaultValue: false,
+        },
+      },
+    };
+    const hh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'county_fips', YEAR, '36119')
+      .setGroupVariableAtYear('households', 'your household', 'in_yonkers', YEAR, false);
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: hh,
+      basicNonPersonFields: ['county_fips', 'in_yonkers'],
+      onChange,
+    });
+
+    const countyInput = screen.getByLabelText('County FIPS');
+    fireEvent.focus(countyInput);
+    fireEvent.change(countyInput, { target: { value: '99999' } });
+    fireEvent.blur(countyInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(countyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid US county FIPS/i);
   });
 });
