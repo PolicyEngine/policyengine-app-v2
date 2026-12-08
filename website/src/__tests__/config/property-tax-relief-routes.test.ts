@@ -28,6 +28,22 @@ describe("rent and property tax report and calculator routes", () => {
     },
   );
 
+  test.each(
+    ["calculators", "calculator-x", "Calculator"].flatMap((suffix) => [
+      `${BASE}/${suffix}`,
+      `${BASE}/${suffix}/`,
+    ]),
+  )(
+    "given calculator near miss %s then preserve its path without adding a child slash",
+    async (path) => {
+      const canonicalPath = path.replace(/\/$/, "");
+      const resolved = await resolveRoute(path);
+      expect(resolved.upstream?.toString()).toBe(`${CHILD}${canonicalPath}`);
+      expect(resolved.pathname).toBe(canonicalPath);
+      expect(resolved.hops).toEqual(path.endsWith("/") ? [canonicalPath] : []);
+    },
+  );
+
   test("given report, methods and calculator pages then exact rules precede the broad file route", async () => {
     const rewrites = await nextConfig.rewrites!();
     if (Array.isArray(rewrites)) throw new Error("Expected phased rewrites");
@@ -113,6 +129,35 @@ describe("rent and property tax report and calculator routes", () => {
       { numRuns: 100, seed: 20261121 },
     );
   });
+
+  test.each([
+    "state=CA&state=NY",
+    "q=&state=CA",
+    "q=New%20York%20%26%20New%20Jersey%2B&state=NY",
+  ])(
+    "given calculator query %s then preserve its values through rewrite and redirect",
+    async (query) => {
+      const page = `${BASE}/calculator`;
+      const expectedParams = [...new URLSearchParams(query)];
+      const direct = await resolveRoute(`${page}?${query}`);
+      const redirected = await resolveRoute(`${page}/?${query}`);
+
+      expect(direct.hops).toEqual([]);
+      expect(redirected.hops).toHaveLength(1);
+      const hop = new URL(redirected.hops[0], "https://www.policyengine.org");
+      expect(hop.pathname).toBe(page);
+      expect([...hop.searchParams]).toEqual(expectedParams);
+
+      for (const resolved of [direct, redirected]) {
+        expect(resolved.pathname).toBe(page);
+        expect(resolved.upstream?.origin).toBe(CHILD);
+        expect(resolved.upstream?.pathname).toBe(`${page}/`);
+        expect(Array.from(resolved.upstream?.searchParams ?? [])).toEqual(
+          expectedParams,
+        );
+      }
+    },
+  );
 
   test("given any generated deep file then preserve its path without a page slash", async () => {
     await fc.assert(
