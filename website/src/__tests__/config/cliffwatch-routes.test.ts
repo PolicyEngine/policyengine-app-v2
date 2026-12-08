@@ -352,7 +352,8 @@ describe("US CliffWatch routes", () => {
   });
 });
 
-describe("CliffWatch research card image", () => {
+// CliffWatch is a tool, so it has no Research card; apps.json keeps its image.
+describe("CliffWatch apps.json image", () => {
   test("uses a current CliffWatch screenshot that exists on disk", () => {
     const cliffwatch = (appsData as { slug?: string; image?: string }[]).find(
       (app) => app.slug === "cliffwatch",

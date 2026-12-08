@@ -96,7 +96,7 @@ const nextConfig: NextConfig = {
           permanent: true,
         },
       ]),
-      // Tool slugs published as if they were research articles.
+      // OBBBA explorer slugs published under /research.
       {
         source: "/us/research/obbba-household-explorer",
         destination: "/us/obbba-households",
