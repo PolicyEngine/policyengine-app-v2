@@ -2,11 +2,13 @@ import {
   areUsCountyCodesCompatible,
   decodeUkEnumValue,
   isBlockOrTractCompatibleWithCounty,
+  isCtPlanningRegionFips,
   isEquivalentUkParentValue,
   isFieldStrictlyInsideState,
   isNamedCountyCompatibleWithState,
   isPlaceCompatibleWithCounty,
   isPlaceCompatibleWithState,
+  isSubCountyCompatibleWithCtPair,
   isSubCountyStrictlyInsideCounty,
   isUkFieldCompatibleWithParent,
   isUkFieldStrictlyInsideParent,
@@ -1493,6 +1495,30 @@ export class Household extends BaseModel<HouseholdModelData> {
           ) {
             clearVariableAtYear(grp, 'county_str', normYr, defaultScalarYear);
           }
+          const ctPairOtherS = [survivingCountyS, survivingCountyStrS].find(
+            (ncf): ncf is string =>
+              Boolean(ncf) && ncf !== item.padded && areUsCountyCodesCompatible(item.padded, ncf)
+          );
+          if (ctPairOtherS) {
+            for (const dep of US_COUNTY_DEPENDENT_GEOGRAPHY) {
+              if (
+                dep === 'county_fips' ||
+                dep === 'county' ||
+                dep === 'county_str' ||
+                isUsGeoFlag(dep)
+              ) {
+                continue;
+              }
+              const depVal = readGrpField(dep);
+              if (
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                !isUsGeoFieldSentinelOrBlank(dep, depVal) &&
+                !isSubCountyCompatibleWithCtPair(dep, depVal, item.padded, ctPairOtherS)
+              ) {
+                clearVariableAtYear(grp, dep, normYr, defaultScalarYear);
+              }
+            }
+          }
           const countyStateFips = item.padded.slice(0, 2);
           const survivingPlaceS = readGrpField('place_fips');
           const survivingBlockS = readGrpField('block_geoid');
@@ -2666,7 +2692,54 @@ export class Household extends BaseModel<HouseholdModelData> {
 
       if (dependents) {
         if (isFirstStateAdd) {
-          const nextCanonicalState = normalizeUsStateValue(value, variableName);
+          const isZeroStateFipsAdd =
+            variableName === 'state_fips' &&
+            (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+          let nextCanonicalState = normalizeUsStateValue(value, variableName);
+          if (nextCanonicalState === undefined && isZeroStateFipsAdd) {
+            const rawZipMil = readAtYear('zip_code');
+            const rawZip3Mil = readAtYear('three_digit_zip_code');
+            const inferMilFromZip = (v: unknown): 'AA' | 'AE' | 'AP' | undefined => {
+              const t = String(v ?? '').trim();
+              const five = /^\d{5}-\d{4}$/.test(t)
+                ? t.slice(0, 5)
+                : /^\d{1,5}$/.test(t)
+                  ? t
+                  : undefined;
+              if (!five) {
+                return undefined;
+              }
+              const n = Number(five);
+              if (n >= 34000 && n <= 34099) {
+                return 'AA';
+              }
+              if (n >= 9000 && n <= 9999) {
+                return 'AE';
+              }
+              if (n >= 96200 && n <= 96699) {
+                return 'AP';
+              }
+              return undefined;
+            };
+            const inferMilFromZip3 = (v: unknown): 'AA' | 'AE' | 'AP' | undefined => {
+              const t = String(v ?? '').trim();
+              if (!/^\d{1,3}$/.test(t)) {
+                return undefined;
+              }
+              const n = Number(t);
+              if (n === 340) {
+                return 'AA';
+              }
+              if (n >= 90 && n <= 99) {
+                return 'AE';
+              }
+              if (n >= 962 && n <= 966) {
+                return 'AP';
+              }
+              return undefined;
+            };
+            nextCanonicalState = inferMilFromZip(rawZipMil) ?? inferMilFromZip3(rawZip3Mil);
+          }
           const nextStateFips = nextCanonicalState
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
@@ -2915,6 +2988,32 @@ export class Household extends BaseModel<HouseholdModelData> {
                 !areUsCountyCodesCompatible(survivingCountySt, survivingCountyStrSt)
               ) {
                 clearVariableAtYear(groupData, 'county_str', normalizedYear, defaultScalarYear);
+              }
+              const ctPairOtherSt = [survivingCountySt, survivingCountyStrSt].find(
+                (ncf): ncf is string =>
+                  Boolean(ncf) &&
+                  ncf !== explicitCountyFips &&
+                  areUsCountyCodesCompatible(explicitCountyFips, ncf)
+              );
+              if (ctPairOtherSt) {
+                for (const dep of US_COUNTY_DEPENDENT_GEOGRAPHY) {
+                  if (
+                    dep === 'county_fips' ||
+                    dep === 'county' ||
+                    dep === 'county_str' ||
+                    isUsGeoFlag(dep)
+                  ) {
+                    continue;
+                  }
+                  const depVal = readAtYear(dep);
+                  if (
+                    (typeof depVal === 'string' || typeof depVal === 'number') &&
+                    !isUsGeoFieldSentinelOrBlank(dep, depVal) &&
+                    !isSubCountyCompatibleWithCtPair(dep, depVal, explicitCountyFips, ctPairOtherSt)
+                  ) {
+                    clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+                  }
+                }
               }
             }
 
@@ -3225,6 +3324,41 @@ export class Household extends BaseModel<HouseholdModelData> {
           ) {
             clearVariableAtYear(groupData, 'county_str', normalizedYear, defaultScalarYear);
           }
+          const survivingCfC = normalizeStateQualifiedCountyFips(
+            readAtYear('county_fips'),
+            existingUsStateFipsAtYear ?? nextCompleteCounty.slice(0, 2)
+          );
+          const ctPairOtherC = [survivingCountyC, survivingCountyStrC, survivingCfC].find(
+            (ncf): ncf is string =>
+              Boolean(ncf) &&
+              ncf !== nextCompleteCounty &&
+              areUsCountyCodesCompatible(nextCompleteCounty, ncf)
+          );
+          if (ctPairOtherC) {
+            for (const dependent of dependents) {
+              if (
+                dependent === 'county_fips' ||
+                dependent === 'county' ||
+                dependent === 'county_str' ||
+                isUsGeoFlag(dependent)
+              ) {
+                continue;
+              }
+              const depVal = readAtYear(dependent);
+              if (
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                !isUsGeoFieldSentinelOrBlank(dependent, depVal) &&
+                !isSubCountyCompatibleWithCtPair(
+                  dependent,
+                  depVal,
+                  nextCompleteCounty,
+                  ctPairOtherC
+                )
+              ) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+              }
+            }
+          }
           // Cross-check surviving US locality flags jointly against surviving
           // block, tract, place, and district constraints (e.g. sldl="090" +
           // in_yonkers=false + county_fips="36119" must clear in_yonkers=false).
@@ -3292,7 +3426,48 @@ export class Household extends BaseModel<HouseholdModelData> {
               prevCompleteCounty !== nextCompleteCounty;
           if (shouldClear) {
             for (const dependent of dependents) {
+              if (isCountyEdit && nextCompleteCounty !== undefined) {
+                const depVal = readAtYear(dependent);
+                if (
+                  dependent === 'county_fips' &&
+                  depVal !== undefined &&
+                  depVal !== null &&
+                  !isUsGeoFieldSentinelOrBlank(dependent, depVal)
+                ) {
+                  const depCf = normalizeStateQualifiedCountyFips(
+                    depVal,
+                    existingUsStateFipsAtYear ?? nextCompleteCounty.slice(0, 2)
+                  );
+                  if (
+                    isCtPlanningRegionFips(depCf) &&
+                    areUsCountyCodesCompatible(depCf, nextCompleteCounty)
+                  ) {
+                    continue;
+                  }
+                }
+                if (
+                  (dependent === 'county' || dependent === 'county_str') &&
+                  isCtPlanningRegionFips(nextCompleteCounty) &&
+                  depVal !== undefined &&
+                  depVal !== null &&
+                  !isUsGeoFieldSentinelOrBlank(dependent, depVal) &&
+                  areUsCountyCodesCompatible(namedCountyToFips(depVal), nextCompleteCounty)
+                ) {
+                  continue;
+                }
+              }
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            }
+            if (isCountyEdit && nextCompleteCounty !== undefined) {
+              const survivingCountyE = namedCountyToFips(readAtYear('county'));
+              const survivingCountyStrE = namedCountyToFips(readAtYear('county_str'));
+              if (
+                survivingCountyE &&
+                survivingCountyStrE &&
+                !areUsCountyCodesCompatible(survivingCountyE, survivingCountyStrE)
+              ) {
+                clearVariableAtYear(groupData, 'county_str', normalizedYear, defaultScalarYear);
+              }
             }
           }
         }

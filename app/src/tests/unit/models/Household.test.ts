@@ -2722,6 +2722,77 @@ describe('Household', () => {
       expect(ctLegacyPreservesPr.householdData.households?.['your household'].county_fips).toEqual({
         '2026': '09110',
       });
+
+      // Round-53 (#6): Entering state_fips=0 after military ZIP "09012-1234" preserves the ZIP.
+      const milZipThenZeroFips = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012-1234')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 0);
+      expect(milZipThenZeroFips.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '09012-1234',
+      });
+      expect(milZipThenZeroFips.householdData.households?.['your household'].state_fips).toEqual({
+        '2026': 0,
+      });
+
+      // Round-53 (#7): Adding CT planning region 09130 to NEW_LONDON_COUNTY_CT + ZIP 06415
+      // clears ZIP 06415 because no block lies in the 3-way intersection (09011, 09130, 06415),
+      // while preserving ZIP 06371 which does lie in (09011, 09130).
+      const ct3WayConflict = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'NEW_LONDON_COUNTY_CT'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '06415')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09130');
+      expect(ct3WayConflict.householdData.households?.['your household'].county).toEqual({
+        '2026': 'NEW_LONDON_COUNTY_CT',
+      });
+      expect(ct3WayConflict.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09130',
+      });
+      expect(ct3WayConflict.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      const ct3WayValid = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'NEW_LONDON_COUNTY_CT'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '06371')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09130');
+      expect(ct3WayValid.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '06371',
+      });
+
+      // Round-53 (#8): Changing CT legacy county from TOLLAND_COUNTY_CT to NEW_LONDON_COUNTY_CT
+      // preserves compatible CT planning region county_fips="09150".
+      const ctCountyEditKeepsPr = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09150')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'TOLLAND_COUNTY_CT'
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'NEW_LONDON_COUNTY_CT'
+        );
+      expect(ctCountyEditKeepsPr.householdData.households?.['your household'].county).toEqual({
+        '2026': 'NEW_LONDON_COUNTY_CT',
+      });
+      expect(ctCountyEditKeepsPr.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09150',
+      });
     });
   });
 });

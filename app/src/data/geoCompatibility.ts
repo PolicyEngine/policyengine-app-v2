@@ -66687,6 +66687,234 @@ const CT_PLANNING_REGION_OVERLAPPING_COUNTIES: Record<string, readonly string[]>
   '09190': ['09001', '09005'],
 };
 
+interface CtPairSpec {
+  z: string;
+  z3: string;
+  pl: string;
+  pu: string;
+  sd: string;
+  cd: string;
+  cb: string;
+  su: string;
+  sl: string;
+}
+
+const CT_PR_COUNTY_INTERSECTION: Record<string, CtPairSpec> = {
+  '09110:09003': {
+    z: '6001-6002,6010,6016,6019-6020,6022-6023,6026,6032-6033,6035,6037,6040,6042,6051-6053,6059-6060,6062,6067,6070,6073-6074,6078,6080-6082,6085,6088-6090,6092-6093,6095-6096,6103,6105-6112,6114,6117-6120,6444,6447,6451,6467,6479,6489',
+    z3: '60-61,64',
+    pl: '6050,8770,12370,16120,22700,31270,37000,37770,40150,44690,50370,52210,54660,60260,66455,68450,69010,71460,74655,75100,75200,75940,80770,82660,83990,84970,87140',
+    pu: '20201-20207',
+    sd: '120,210,330,690,1170,1260,1350,1470,1560,1620,1680,1920,2310,2370,2670,2880,3300,3840,4110,4170,4230,4470,4920,5070,5220,5250',
+    cd: '901-902,905',
+    cb: '25540',
+    su: '001,002,003,004,005,006,007,008,009,016,019,031',
+    sl: '001,003,004,005,006,007,009,010,011,012,013,014,015,016,017,018,019,020,021,022,024,025,026,027,028,029,030,031,055,057,058,059,060,061,062,080,081,083,103',
+  },
+  '09110:09013': {
+    z: '6029,6043,6066,6071-6072,6076,6084,6226,6231-6232,6237-6238,6248,6250,6268-6269,6279',
+    z3: '60,62',
+    pl: '17835,18220,45120,65230,69150,69990,72300,73980',
+    pu: '20203-20204,20301',
+    sd: '30,360,900,960,1440,2010,2340,4140,4290,4560,4680,5100',
+    cd: '902',
+    cb: '25540',
+    su: '003,004,007,019,029,035',
+    sl: '008,048,052,053,054,055,056,057',
+  },
+  '09120:09001': {
+    z: '6468,6604-6608,6610-6612,6614-6615,6824-6825,6880,6890',
+    z3: '64,66,68',
+    pl: '8000,18675,24520,26698,43580,44000,47990,49720,57880,60365,66086,71040,73280,74303,75116,77278',
+    pu: '20801-20802',
+    sd: '450,1410,1530,2550,4440,4620',
+    cd: '903-904',
+    cb: '14860',
+    su: '021,022,023,028',
+    sl: '112,120,121,122,123,124,126,127,128,129,130,132,133,134,135',
+  },
+  '09130:09007': {
+    z: '6409,6412-6417,6419-6420,6422-6424,6426,6438,6441-6442,6455-6457,6459,6469,6475,6480-6481,6498',
+    z3: '64',
+    pl: '14370,15420,19200,20740,22420,26370,27810,38050,41410,47290,49110,57390,61870,67050,81750',
+    pu: '20500',
+    sd: '780,810,990,1080,1200,1230,1500,2490,3180,3390,3535,3539,4980',
+    cd: '901-903',
+    cb: '25540',
+    su: '009,012,013,020,033,034',
+    sl: '023,032,033,034,035,036,082,086,100,101',
+  },
+  '09130:09011': {
+    z: '6371,6376,6439',
+    z3: '63-64',
+    pl: '',
+    pu: '20500',
+    sd: '3540',
+    cd: '902',
+    cb: '25540',
+    su: '020,033',
+    sl: '023',
+  },
+  '09140:09001': {
+    z: '6484',
+    z3: '64',
+    pl: '68100',
+    pu: '20703',
+    sd: '4050',
+    cd: '903-904',
+    cb: '47930',
+    su: '021',
+    sl: '113,122',
+  },
+  '09140:09003': {
+    z: '6010,6062',
+    z3: '60',
+    pl: '8420',
+    pu: '20702',
+    sd: '510',
+    cd: '901',
+    cb: '47930',
+    su: '031',
+    sl: '077,078,079',
+  },
+  '09140:09005': {
+    z: '6751,6779,6782,6786-6787,6795,6798',
+    z3: '67',
+    pl: '4945,56690,75240,75660,80420,87980',
+    pu: '20702',
+    sd: '3330,3536,4500,4890',
+    cd: '905',
+    cb: '47930',
+    su: '031,032',
+    sl: '066,068,076,078',
+  },
+  '09140:09009': {
+    z: '6401,6403,6410,6418,6478,6483,6488,6492,6702,6704-6706,6708,6710,6712,6716,6762,6770',
+    z3: '64,67',
+    pl: '1150,14200,19480,37930,49880,80000',
+    pu: '20701-20703',
+    sd: '60,750,1110,2640,3240,3537-3538,3990,4830,5280',
+    cd: '903-905',
+    cb: '47930',
+    su: '013,015,016,017,021,032',
+    sl: '069,070,071,072,073,074,075,080,089,090,103,104,105,114,131',
+  },
+  '09150:09011': {
+    z: '6351,6384',
+    z3: '63',
+    pl: '',
+    pu: '20301',
+    sd: '4710',
+    cd: '902',
+    cb: '39480',
+    su: '018',
+    sl: '045',
+  },
+  '09150:09013': {
+    z: '6076,6242',
+    z3: '60,62',
+    pl: '',
+    pu: '20301',
+    sd: '4650',
+    cd: '902',
+    cb: '39480',
+    su: '035',
+    sl: '050',
+  },
+  '09150:09015': {
+    z: '6234-6235,6239,6241-6243,6247,6250,6255-6256,6258-6260,6262-6264,6277-6278,6280-6282,6330-6332,6354,6373-6374,6377,6384,6387',
+    z3: '62-63',
+    pl: '9120,18780,18990,21160,41226,41238,46240,49180,54730,60090,62640,63165,63270,71530,80630,87455',
+    pu: '20301',
+    sd: '90,570,660,720,1380,1890,2070,3270,3360,3480,3960,4350,4530,5370',
+    cd: '902',
+    cb: '39480',
+    su: '018,029,035',
+    sl: '044,045,047,050,051,053',
+  },
+  '09160:09003': {
+    z: '6013,6027,6065,6091',
+    z3: '60',
+    pl: '',
+    pu: '20100',
+    sd: '1950,3520',
+    cd: '901,905',
+    cb: '45860',
+    su: '005,008',
+    sl: '062,076',
+  },
+  '09160:09005': {
+    z: '6018,6021,6024,6031,6039,6057-6058,6061,6063,6065,6068-6069,6079,6098,6750,6752-6754,6756-6759,6763,6776-6778,6783,6785,6787,6790-6791,6793-6794,6796',
+    z3: '60,67',
+    pl: '2690,10870,17170,17310,27390,41830,43300,51420,52770,53400,55725,60540,64880,67890,76500,82030,87350',
+    pu: '20100',
+    sd: '150,630,870,930,2040,2220,2760,2940,3000,3515,3520,3530,3930,4020,4590,5160',
+    cd: '901,905',
+    cb: '45860',
+    su: '008,030,031,032',
+    sl: '062,063,064,065,066,069,076',
+  },
+  '09170:09009': {
+    z: '6405,6437,6443,6450-6451,6460-6461,6471-6473,6477,6492,6510-6519,6524-6525',
+    z3: '64-65',
+    pl: '7345,22980,35020,44630,46450,47515,52000,54450,54940,57670,63313,78880,82800,88050',
+    pu: '20601-20604',
+    sd: '240,420,1290,1800,1860,2280,2400,2520,2790,2970,3030,3210,4740,4950,5310',
+    cd: '902-903,905',
+    cb: '35300',
+    su: '010,011,012,013,014,017,034',
+    sl: '082,083,084,085,086,087,088,089,090,091,092,093,094,095,096,097,098,099,101,102,103,114,115,116,117,118,119',
+  },
+  '09180:09011': {
+    z: '6249,6254,6320,6330-6331,6333-6336,6338-6340,6350-6351,6353,6355,6357,6359-6360,6365,6370,6375,6378-6380,6382,6385,6389,6415,6420',
+    z3: '62-64',
+    pl: '2550,15840,16960,30190,34180,34460,39940,43790,45995,49810,52280,53120,53260,56200,57180,58520,59140,61730,73700,80210',
+    pu: '20401-20402',
+    sd: '390,840,1320,1590,1740,1770,2130,2160,2190,2580,2820,3060,3120,3420,3900,4260,4380,4860',
+    cd: '902',
+    cb: '35980',
+    su: '018,019,020,033',
+    sl: '034,037,038,039,040,041,042,043,045,046,047,048,139',
+  },
+  '09180:09015': {
+    z: '6226,6256,6266,6280',
+    z3: '62',
+    pl: '71250,85810',
+    pu: '20402',
+    sd: '5190',
+    cd: '902',
+    cb: '35980',
+    su: '029',
+    sl: '048,049',
+  },
+  '09190:09001': {
+    z: '6470,6482,6784,6801,6804,6807,6810-6812,6820,6830-6831,6840,6850-6851,6853-6855,6870,6877-6878,6880,6883,6896-6897,6901-6903,6905-6907',
+    z3: '64,67-69',
+    pl: '2480,4790,4965,6155,6680,7100,8910,10660,11360,11430,11500,11640,11780,11990,16085,16525,17520,18430,18936,20250,30540,31520,33480,33690,37490,39695,39747,40077,40920,41585,41714,41736,44660,50576,52910,53540,53610,55990,56900,56935,59210,61555,63620,63830,63900,64530,65160,65685,66113,66700,66770,68240,71215,73000,73175,75065,76150,76400,83045,83360,83586,86380',
+    pu: '20901-20904',
+    sd: '270,540,1020,1050,1710,2700,2730,2910,3090,3510,3810,4080,4320,5010,5040,5130',
+    cd: '904-905',
+    cb: '14860',
+    su: '024,025,026,027,028,030,036',
+    sl: '002,106,107,108,109,110,111,112,125,135,136,137,138,140,141,142,143,144,145,146,147,148,149,150,151',
+  },
+  '09190:09005': {
+    z: '6752,6755,6776,6784,6794',
+    z3: '67',
+    pl: '8140,11500,14615,30470,52560',
+    pu: '20904',
+    sd: '2850,3530',
+    cd: '905',
+    cb: '14860',
+    su: '030,032',
+    sl: '067,069,108',
+  },
+};
+
+export function isCtPlanningRegionFips(cf: string | undefined): boolean {
+  return Boolean(cf && /^091[1-9]0$/.test(cf.trim()));
+}
+
 export function areUsCountyCodesCompatible(
   countyA: string | undefined,
   countyB: string | undefined
@@ -66708,6 +66936,119 @@ export function areUsCountyCodesCompatible(
     return true;
   }
   return false;
+}
+
+export function isSubCountyCompatibleWithCtPair(
+  field: string,
+  value: string | number,
+  countyA: string,
+  countyB: string
+): boolean {
+  const a = countyA.trim();
+  const b = countyB.trim();
+  const pr = isCtPlanningRegionFips(a) ? a : isCtPlanningRegionFips(b) ? b : undefined;
+  const legacy = pr === a ? b : pr === b ? a : undefined;
+  if (!pr || !legacy) {
+    return true;
+  }
+  const spec = CT_PR_COUNTY_INTERSECTION[`${pr}:${legacy}`];
+  if (!spec) {
+    return false;
+  }
+  if (field === 'block_geoid' || field === 'tract_geoid') {
+    return (
+      typeof value === 'string' &&
+      isBlockOrTractCompatibleWithCounty(value, pr) &&
+      isBlockOrTractCompatibleWithCounty(value, legacy)
+    );
+  }
+  if (field === 'zip_code' || field === 'zcta') {
+    const zipNum = parseFiveDigitZip(value);
+    if (zipNum === undefined) {
+      return false;
+    }
+    if (zipMatchesRanges(zipNum, spec.z)) {
+      return true;
+    }
+    const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[zipNum];
+    if (specialCounties !== undefined) {
+      return specialCounties.includes(pr) && specialCounties.includes(legacy);
+    }
+    if (field === 'zip_code' && !isKnown2020Zcta(zipNum) && zipNum <= MAX_USPS_ZIP_INT) {
+      return zipMatchesRanges(Math.floor(zipNum / 100), spec.z3);
+    }
+    return false;
+  }
+  const raw =
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.trim().toUpperCase()
+        : '';
+  if (!raw) {
+    return false;
+  }
+  if (field === 'three_digit_zip_code') {
+    return /^\d{1,3}$/.test(raw) && zipMatchesRanges(Number(raw), spec.z3);
+  }
+  if (field === 'place_fips') {
+    if (/^\d{7}$/.test(raw)) {
+      const pNum = Number(raw.slice(2));
+      return raw.slice(0, 2) === '09' && pNum > 0 && zipMatchesRanges(pNum, spec.pl);
+    }
+    if (/^\d{1,5}$/.test(raw)) {
+      const pNum = Number(raw);
+      return pNum > 0 && zipMatchesRanges(pNum, spec.pl);
+    }
+    return false;
+  }
+  if (field === 'puma') {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
+      const pNum = Number(padded.slice(2));
+      return padded.slice(0, 2) === '09' && pNum > 0 && zipMatchesRanges(pNum, spec.pu);
+    }
+    if (/^\d{1,5}$/.test(raw)) {
+      const pNum = Number(raw);
+      return pNum > 0 && zipMatchesRanges(pNum, spec.pu);
+    }
+    return false;
+  }
+  if (field === 'school_district') {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
+      return padded.slice(0, 2) === '09' && zipMatchesRanges(Number(padded.slice(2)), spec.sd);
+    }
+    if (/^\d{5}$/.test(raw)) {
+      return zipMatchesRanges(Number(raw), spec.sd);
+    }
+    return false;
+  }
+  if (field === 'congressional_district_geoid') {
+    if (!/^\d{3,4}$/.test(raw)) {
+      return false;
+    }
+    const padded = raw.padStart(4, '0');
+    return padded.slice(0, 2) === '09' && zipMatchesRanges(Number(padded), spec.cd);
+  }
+  if (field === 'cbsa_code') {
+    return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && zipMatchesRanges(Number(raw), spec.cb);
+  }
+  if (field === 'sldu' || field === 'sldl') {
+    const csv = field === 'sldu' ? spec.su : spec.sl;
+    if (!csv) {
+      return false;
+    }
+    const allowed = csv.split(',');
+    if (allowed.includes(raw)) {
+      return true;
+    }
+    if (raw.startsWith('09') && raw.length > 2) {
+      return allowed.includes(raw.slice(2));
+    }
+    return false;
+  }
+  return true;
 }
 
 export function resolveUsShortCountyFromSiblings(
@@ -66777,13 +67118,25 @@ export function resolveUsShortCountyFromSiblings(
     if (namedFips.length > 0 && !namedFips.every((ncf) => areUsCountyCodesCompatible(cf, ncf))) {
       continue;
     }
-    if (siblings.placeFips !== undefined && !isPlaceCompatibleWithCounty(siblings.placeFips, cf)) {
+    const ctPairOther = namedFips.find((ncf) => ncf !== cf && areUsCountyCodesCompatible(cf, ncf));
+    if (
+      siblings.placeFips !== undefined &&
+      (!isPlaceCompatibleWithCounty(siblings.placeFips, cf) ||
+        (ctPairOther &&
+          !isSubCountyCompatibleWithCtPair('place_fips', siblings.placeFips, cf, ctPairOther)))
+    ) {
       continue;
     }
     if (!siblings.flags.every((f) => matchesFlagForCounty(f.field, f.value, cf))) {
       continue;
     }
-    if (!siblings.entries.every((e) => isUsEntryCompatibleWithCounty(e.field, e.value, cf))) {
+    if (
+      !siblings.entries.every(
+        (e) =>
+          isUsEntryCompatibleWithCounty(e.field, e.value, cf) &&
+          (!ctPairOther || isSubCountyCompatibleWithCtPair(e.field, e.value, cf, ctPairOther))
+      )
+    ) {
       continue;
     }
     matches.push(cf);
