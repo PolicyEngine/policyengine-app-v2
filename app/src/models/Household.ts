@@ -3259,7 +3259,10 @@ export class Household extends BaseModel<HouseholdModelData> {
             }
             if (!keep) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
-            } else if (!isUsGeoFlag(dependent) || isUsPartialCountyFlag(dependent)) {
+            } else if (
+              !isUsGeoFlag(dependent) ||
+              (isUsPartialCountyFlag(dependent) && depVal === true)
+            ) {
               survivingSubCounty.push(dependent);
             }
           }
@@ -3319,11 +3322,18 @@ export class Household extends BaseModel<HouseholdModelData> {
             // shrink the existing valid block set, so preserve all compatible dependents.
             // Only when every surviving dependent straddles the county border (e.g. ZIP
             // 95941 + CD 601 across Yuba 06115) prune to the highest-specificity one.
+            const hasExistingMatchingStateForCounty =
+              existingUsStateFipsAtYear === nextCompleteCounty.slice(0, 2);
             const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
               const dv = readAtYear(dep);
               return (
                 (typeof dv === 'string' || typeof dv === 'number' || typeof dv === 'boolean') &&
-                isSubCountyStrictlyInsideCounty(dep, dv, nextCompleteCounty)
+                isSubCountyStrictlyInsideCounty(
+                  dep,
+                  dv,
+                  nextCompleteCounty,
+                  hasExistingMatchingStateForCounty
+                )
               );
             });
             if (!hasStrictlyContainedDependent && survivingSubCounty.length > 1) {

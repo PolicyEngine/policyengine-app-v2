@@ -2852,6 +2852,26 @@ describe('Household', () => {
         '2026': 904,
       });
       expect(ctUnpopPumaPruned.householdData.households?.['your household'].puma).toBeUndefined();
+
+      // Round-56 (#6): State-unqualified sldu="015" + sldl="026" (which match OH, not OR)
+      // must prune to a single district when adding county="WASHINGTON_COUNTY_OR" without an existing state.
+      const orDistrictPruned = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '015')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'WASHINGTON_COUNTY_OR'
+        );
+      expect(orDistrictPruned.householdData.households?.['your household'].county).toEqual({
+        '2026': 'WASHINGTON_COUNTY_OR',
+      });
+      expect(orDistrictPruned.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '026',
+      });
+      expect(orDistrictPruned.householdData.households?.['your household'].sldu).toBeUndefined();
     });
   });
 });

@@ -65963,7 +65963,8 @@ function isCtCrossVintageCountyPair(cfA: string, cfB: string): boolean {
 export function isSubCountyStrictlyInsideCounty(
   field: string,
   value: string | number | boolean,
-  countyFips: string
+  countyFips: string,
+  hasExistingMatchingState = false
 ): boolean {
   const cf = countyFips.trim();
   if (!/^\d{5}$/.test(cf)) {
@@ -66001,15 +66002,22 @@ export function isSubCountyStrictlyInsideCounty(
     }
     return true;
   }
+  const rawStr =
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.trim().toUpperCase()
+        : '';
+  const st = cf.slice(0, 2);
   if (field === 'place_fips') {
     if (!isPlaceCompatibleWithCounty(value, cf)) {
       return false;
     }
-    const st = cf.slice(0, 2);
+    const stateScoped = hasExistingMatchingState || /^\d{7}$/.test(rawStr);
     for (const otherCf of Object.keys(US_COUNTY_TO_PLACE_RANGES)) {
       if (
         otherCf !== cf &&
-        otherCf.startsWith(st) &&
+        (!stateScoped || otherCf.startsWith(st)) &&
         !isCtCrossVintageCountyPair(cf, otherCf) &&
         isPlaceCompatibleWithCounty(value, otherCf)
       ) {
@@ -66028,11 +66036,15 @@ export function isSubCountyStrictlyInsideCounty(
     if (!isUsDistrictCompatibleWithCounty(field, value, cf)) {
       return false;
     }
-    const st = cf.slice(0, 2);
+    const valueIsStatePrefixed =
+      field === 'congressional_district_geoid' ||
+      ((field === 'school_district' || field === 'puma') && /^\d{6,7}$/.test(rawStr)) ||
+      ((field === 'sldu' || field === 'sldl') && rawStr.startsWith(st) && rawStr.length > 3);
+    const stateScoped = hasExistingMatchingState || valueIsStatePrefixed;
     for (const otherCf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
       if (
         otherCf !== cf &&
-        otherCf.startsWith(st) &&
+        (!stateScoped || otherCf.startsWith(st)) &&
         !isCtCrossVintageCountyPair(cf, otherCf) &&
         isUsDistrictCompatibleWithCounty(field, value, otherCf)
       ) {
