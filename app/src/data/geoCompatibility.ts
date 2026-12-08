@@ -66683,7 +66683,7 @@ export function resolveUsShortCountyFromSiblings(
     tractGeoid?: string;
     placeFips?: string | number;
     entries: Array<{ field: string; value: string | number }>;
-    trueFlags: string[];
+    flags: Array<{ field: string; value: boolean }>;
   }
 ): string | undefined {
   const trimmed = String(shortCountyValue).trim();
@@ -66703,13 +66703,23 @@ export function resolveUsShortCountyFromSiblings(
     }
     return undefined;
   }
-  if (
-    siblings.placeFips === undefined &&
-    siblings.entries.length === 0 &&
-    siblings.trueFlags.length === 0
-  ) {
+  const hasTrueFlag = siblings.flags.some((f) => f.value);
+  if (siblings.placeFips === undefined && siblings.entries.length === 0 && !hasTrueFlag) {
     return undefined;
   }
+  const matchesFlagForCounty = (field: string, value: boolean, cf: string): boolean => {
+    if (isUsGeoFlag(field)) {
+      return isUsFlagCompatibleWithCounty(field, value, cf);
+    }
+    const m = /^in_([a-z]{2})$/.exec(field.trim().toLowerCase());
+    if (m) {
+      const flagStateFips = STATE_ABBR_TO_FIPS[m[1].toUpperCase()];
+      if (flagStateFips) {
+        return value ? cf.startsWith(flagStateFips) : !cf.startsWith(flagStateFips);
+      }
+    }
+    return true;
+  };
   const matches: string[] = [];
   for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
     if (!cf.endsWith(suf3)) {
@@ -66718,7 +66728,7 @@ export function resolveUsShortCountyFromSiblings(
     if (siblings.placeFips !== undefined && !isPlaceCompatibleWithCounty(siblings.placeFips, cf)) {
       continue;
     }
-    if (!siblings.trueFlags.every((f) => isUsFlagCompatibleWithCounty(f, true, cf))) {
+    if (!siblings.flags.every((f) => matchesFlagForCounty(f.field, f.value, cf))) {
       continue;
     }
     if (!siblings.entries.every((e) => isUsEntryCompatibleWithCounty(e.field, e.value, cf))) {
@@ -66727,6 +66737,27 @@ export function resolveUsShortCountyFromSiblings(
     matches.push(cf);
   }
   if (matches.length === 1) {
+    return matches[0];
+  }
+  if (matches.length > 1) {
+    const byField = new Map(siblings.entries.map((e) => [e.field, e.value]));
+    let hasExactZcta = byField.has('zcta');
+    let zipIsPrefixFallback = false;
+    const rawZip = byField.get('zip_code');
+    if (rawZip !== undefined) {
+      const zipNum = parseFiveDigitZip(rawZip);
+      if (zipNum !== undefined) {
+        if (isKnown2020Zcta(zipNum) || US_SPECIAL_ZIP_TO_COUNTIES[zipNum] !== undefined) {
+          hasExactZcta = true;
+        } else if (zipNum <= MAX_USPS_ZIP_INT) {
+          zipIsPrefixFallback = true;
+        }
+      }
+    }
+    const hasZip3 = byField.has('three_digit_zip_code');
+    if ((hasZip3 && !hasExactZcta) || (zipIsPrefixFallback && !hasExactZcta)) {
+      return undefined;
+    }
     return matches[0];
   }
   return undefined;

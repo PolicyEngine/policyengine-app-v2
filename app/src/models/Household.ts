@@ -1017,17 +1017,31 @@ function readUsShortCountyWithSiblings(
         ? raw
         : undefined;
   };
+  const isNonBlankGeoVal = (v: unknown): v is string | number => {
+    if (typeof v === 'number') {
+      return Number.isFinite(v);
+    }
+    if (typeof v === 'string') {
+      const t = v.trim();
+      return t.length > 0 && t.toUpperCase() !== 'UNKNOWN';
+    }
+    return false;
+  };
   const entries: Array<{ field: string; value: string | number }> = [];
   for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
     const v = readField(f);
-    if (typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0)) {
+    if (isNonBlankGeoVal(v)) {
       entries.push({ field: f, value: v });
     }
   }
-  const trueFlags: string[] = [];
-  for (const f of US_STATE_DEPENDENT_GEOGRAPHY) {
-    if (isUsGeoFlag(f) && readField(f) === true) {
-      trueFlags.push(f);
+  const flags: Array<{ field: string; value: boolean }> = [];
+  for (const key of Object.keys(groupData)) {
+    if (!isUsGeoFlag(key) && !/^in_[a-z]{2}$/i.test(key)) {
+      continue;
+    }
+    const v = readField(key);
+    if (typeof v === 'boolean') {
+      flags.push({ field: key, value: v });
     }
   }
   const rawPlace = readField('place_fips');
@@ -1035,13 +1049,15 @@ function readUsShortCountyWithSiblings(
   const rawTract = readField('tract_geoid');
   return resolveUsShortCountyFromSiblings(value, {
     ...(stateFipsAtYr ? { stateFips: stateFipsAtYr } : {}),
-    ...(typeof rawPlace === 'string' || typeof rawPlace === 'number'
-      ? { placeFips: rawPlace }
+    ...(isNonBlankGeoVal(rawPlace) ? { placeFips: rawPlace } : {}),
+    ...(typeof rawBlock === 'string' && isNonBlankGeoVal(rawBlock)
+      ? { blockGeoid: rawBlock.trim() }
       : {}),
-    ...(typeof rawBlock === 'string' && rawBlock.trim() ? { blockGeoid: rawBlock.trim() } : {}),
-    ...(typeof rawTract === 'string' && rawTract.trim() ? { tractGeoid: rawTract.trim() } : {}),
+    ...(typeof rawTract === 'string' && isNonBlankGeoVal(rawTract)
+      ? { tractGeoid: rawTract.trim() }
+      : {}),
     entries,
-    trueFlags,
+    flags,
   });
 }
 
@@ -1370,6 +1386,102 @@ export class Household extends BaseModel<HouseholdModelData> {
       lastCompleteCounty: this.lastCompleteCountyValue,
     });
     for (const item of reconcile4DigitCountyYears) {
+      // Short 1-3 digit county suffixes already resolved against sibling/state
+      // geography: clear only genuinely incompatible dependents without pruning
+      // compatible siblings needed to keep the suffix disambiguated (e.g. PUMA).
+      if (/^\d{1,3}$/.test(item.raw.trim())) {
+        const reconciledData = cloneAppHouseholdInputData(nextHousehold.appInputData);
+        const grp = reconciledData.households?.[item.groupKey];
+        if (grp) {
+          const normYr = normalizeYear(item.year);
+          const readGrpField = (field: string): unknown => {
+            const raw = grp[field];
+            return isYearValueMap(raw)
+              ? raw[normYr]
+              : defaultScalarYear === undefined || defaultScalarYear === normYr
+                ? raw
+                : undefined;
+          };
+          for (const dep of US_COUNTY_DEPENDENT_GEOGRAPHY) {
+            if (dep === 'county_fips' || isUsGeoFlag(dep)) {
+              continue;
+            }
+            const depVal = readGrpField(dep);
+            if (
+              depVal === undefined ||
+              depVal === null ||
+              (typeof depVal === 'string' &&
+                (!depVal.trim() || depVal.trim().toUpperCase() === 'UNKNOWN'))
+            ) {
+              continue;
+            }
+            let depOk = true;
+            if (dep === 'county' || dep === 'county_str') {
+              depOk = namedCountyToFips(depVal) === item.padded;
+            } else if (dep === 'zip_code' || dep === 'zcta') {
+              depOk =
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                isZipCompatibleWithCounty(depVal, item.padded, dep === 'zip_code');
+            } else if (dep === 'block_geoid' || dep === 'tract_geoid') {
+              depOk =
+                typeof depVal === 'string' &&
+                isBlockOrTractCompatibleWithCounty(depVal, item.padded);
+            } else if (dep === 'place_fips') {
+              depOk =
+                (typeof depVal === 'string' || typeof depVal === 'number') &&
+                isPlaceCompatibleWithCounty(depVal, item.padded);
+            } else if (typeof depVal === 'string' || typeof depVal === 'number') {
+              depOk = isUsDistrictCompatibleWithCounty(dep, depVal, item.padded);
+            }
+            if (!depOk) {
+              clearVariableAtYear(grp, dep, normYr, defaultScalarYear);
+            }
+          }
+          const countyStateFips = item.padded.slice(0, 2);
+          const survivingPlaceS = readGrpField('place_fips');
+          const survivingBlockS = readGrpField('block_geoid');
+          const survivingTractS = readGrpField('tract_geoid');
+          const survivingSubEntriesS: Array<{ field: string; value: string | number }> = [];
+          for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
+            const v = readGrpField(f);
+            if (
+              typeof v === 'number' ||
+              (typeof v === 'string' && v.trim().length > 0 && v.trim().toUpperCase() !== 'UNKNOWN')
+            ) {
+              survivingSubEntriesS.push({ field: f, value: v });
+            }
+          }
+          const flagConstraintsS = {
+            countyFips: item.padded,
+            ...(typeof survivingPlaceS === 'string' || typeof survivingPlaceS === 'number'
+              ? { placeFips: survivingPlaceS }
+              : {}),
+            ...(typeof survivingBlockS === 'string' && survivingBlockS.trim()
+              ? { blockGeoid: survivingBlockS.trim() }
+              : {}),
+            ...(typeof survivingTractS === 'string' && survivingTractS.trim()
+              ? { tractGeoid: survivingTractS.trim() }
+              : {}),
+            entries: survivingSubEntriesS,
+          };
+          for (const dep of US_COUNTY_DEPENDENT_GEOGRAPHY) {
+            if (!isUsGeoFlag(dep)) {
+              continue;
+            }
+            const flagVal = readGrpField(dep);
+            if (typeof flagVal !== 'boolean') {
+              continue;
+            }
+            if (
+              !isUsFlagCompatibleWithConstraints(dep, flagVal, countyStateFips, flagConstraintsS)
+            ) {
+              clearVariableAtYear(grp, dep, normYr, defaultScalarYear);
+            }
+          }
+          nextHousehold = nextHousehold.withHouseholdData(reconciledData);
+        }
+        continue;
+      }
       // Ensure any surviving 4-digit unpadded county FIPS (including prefix-ambiguous
       // ones like "2013" -> "02013") reconciles conflicting finer geography on SPM exit.
       const prepData = cloneAppHouseholdInputData(nextHousehold.appInputData);

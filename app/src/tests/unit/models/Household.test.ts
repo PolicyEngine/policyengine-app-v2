@@ -2615,6 +2615,46 @@ describe('Household', () => {
       expect(
         yonkersSldlCounty.householdData.households?.['your household'].in_yonkers
       ).toBeUndefined();
+
+      // Round-51 (#8a): zcta="UNKNOWN" sentinel does not prevent sibling ZIP 10470 from preserving county_fips="119" on SPM switch.
+      const spmUnknownZcta = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10470')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', 'UNKNOWN')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '119')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmUnknownZcta.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '119',
+      });
+
+      // Round-51 (#8b): Explicit false state flag in_mt=false disambiguates zip_code="57717" + county_fips="011" -> WY 56011 on SPM switch.
+      const spmFalseStateFlag = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '57717')
+        .setGroupVariableAtYear('households', 'your household', 'in_mt', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '011')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmFalseStateFlag.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '011',
+      });
+
+      // Round-51 (#9): Switching to national SPM with zip_code="57717" + county_fips="011" + puma="5600200"
+      // preserves BOTH the short county "011" AND the disambiguating compatible PUMA "5600200".
+      const spmKeepPuma = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '57717')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '5600200')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '011')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmKeepPuma.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '011',
+      });
+      expect(spmKeepPuma.householdData.households?.['your household'].puma).toEqual({
+        '2026': '5600200',
+      });
+      expect(spmKeepPuma.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '57717',
+      });
     });
   });
 });
