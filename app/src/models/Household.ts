@@ -24,6 +24,7 @@ import {
   namedCountyToFips,
   normalizeUnambiguous4DigitUsCountyFips,
   normalizeValidUsCountyFips,
+  resolveUsShortCountyFromSiblings,
   stateAbbrToFips,
 } from '@/data/geoCompatibility';
 import type { CountryId } from '@/libs/countries';
@@ -980,6 +981,70 @@ function normalizeStateQualifiedCountyFips(value: unknown, stateFips?: string): 
   return undefined;
 }
 
+const US_FLAG_CHECK_SUBSTATE_FIELDS = [
+  'zip_code',
+  'zcta',
+  'three_digit_zip_code',
+  'sldl',
+  'sldu',
+  'puma',
+  'cbsa_code',
+  'congressional_district_geoid',
+  'school_district',
+] as const;
+
+function readUsShortCountyWithSiblings(
+  value: unknown,
+  groupData: Record<string, HouseholdFieldValue | string[]>,
+  year: string | undefined,
+  defaultScalarYear: string | undefined
+): string | undefined {
+  const stateFipsAtYr = readUsStateFipsAtYear(groupData, year, defaultScalarYear);
+  const direct = normalizeStateQualifiedCountyFips(value, stateFipsAtYr);
+  if (direct) {
+    return direct;
+  }
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    return undefined;
+  }
+  const readField = (field: string): unknown => {
+    const raw = groupData[field];
+    return isYearValueMap(raw)
+      ? year !== undefined
+        ? raw[year]
+        : undefined
+      : year === undefined || defaultScalarYear === undefined || defaultScalarYear === year
+        ? raw
+        : undefined;
+  };
+  const entries: Array<{ field: string; value: string | number }> = [];
+  for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
+    const v = readField(f);
+    if (typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0)) {
+      entries.push({ field: f, value: v });
+    }
+  }
+  const trueFlags: string[] = [];
+  for (const f of US_STATE_DEPENDENT_GEOGRAPHY) {
+    if (isUsGeoFlag(f) && readField(f) === true) {
+      trueFlags.push(f);
+    }
+  }
+  const rawPlace = readField('place_fips');
+  const rawBlock = readField('block_geoid');
+  const rawTract = readField('tract_geoid');
+  return resolveUsShortCountyFromSiblings(value, {
+    ...(stateFipsAtYr ? { stateFips: stateFipsAtYr } : {}),
+    ...(typeof rawPlace === 'string' || typeof rawPlace === 'number'
+      ? { placeFips: rawPlace }
+      : {}),
+    ...(typeof rawBlock === 'string' && rawBlock.trim() ? { blockGeoid: rawBlock.trim() } : {}),
+    ...(typeof rawTract === 'string' && rawTract.trim() ? { tractGeoid: rawTract.trim() } : {}),
+    entries,
+    trueFlags,
+  });
+}
+
 function readUsStateFipsAtYear(
   groupData: Record<string, HouseholdFieldValue | string[]>,
   year: string | undefined,
@@ -1256,8 +1321,7 @@ export class Household extends BaseModel<HouseholdModelData> {
         if (isYearValueMap(cf)) {
           const cleaned: Record<string, HouseholdScalar> = {};
           for (const [yr, val] of Object.entries(cf)) {
-            const stateFipsAtYr = readUsStateFipsAtYear(groupData, yr, defaultScalarYear);
-            const resolvedCf = normalizeStateQualifiedCountyFips(val, stateFipsAtYr);
+            const resolvedCf = readUsShortCountyWithSiblings(val, groupData, yr, defaultScalarYear);
             if (typeof val === 'string' && val.trim() !== '' && resolvedCf === undefined) {
               continue;
             }
@@ -1277,12 +1341,12 @@ export class Household extends BaseModel<HouseholdModelData> {
             groupData.county_fips = cleaned;
           }
         } else if (typeof cf === 'string' && cf.trim() !== '') {
-          const stateFipsAtYr = readUsStateFipsAtYear(
+          const resolvedCf = readUsShortCountyWithSiblings(
+            cf,
             groupData,
             defaultScalarYear,
             defaultScalarYear
           );
-          const resolvedCf = normalizeStateQualifiedCountyFips(cf, stateFipsAtYr);
           if (resolvedCf === undefined) {
             delete groupData.county_fips;
           } else if (!/^\d{5}$/.test(cf.trim()) && defaultScalarYear) {
@@ -2956,6 +3020,52 @@ export class Household extends BaseModel<HouseholdModelData> {
               if (!keepSet.has(dep)) {
                 clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
               }
+            }
+          }
+          // Cross-check surviving US locality flags jointly against surviving
+          // block, tract, place, and district constraints (e.g. sldl="090" +
+          // in_yonkers=false + county_fips="36119" must clear in_yonkers=false).
+          const countyStateFips = nextCompleteCounty.slice(0, 2);
+          const survivingPlaceC = readAtYear('place_fips');
+          const survivingBlockC = readAtYear('block_geoid');
+          const survivingTractC = readAtYear('tract_geoid');
+          const survivingSubEntriesC: Array<{ field: string; value: string | number }> = [];
+          for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
+            const v = readAtYear(f);
+            if (typeof v === 'number' || (typeof v === 'string' && v.trim().length > 0)) {
+              survivingSubEntriesC.push({ field: f, value: v });
+            }
+          }
+          const countyFlagConstraints = {
+            countyFips: nextCompleteCounty,
+            ...(typeof survivingPlaceC === 'string' || typeof survivingPlaceC === 'number'
+              ? { placeFips: survivingPlaceC }
+              : {}),
+            ...(typeof survivingBlockC === 'string' && survivingBlockC.trim()
+              ? { blockGeoid: survivingBlockC.trim() }
+              : {}),
+            ...(typeof survivingTractC === 'string' && survivingTractC.trim()
+              ? { tractGeoid: survivingTractC.trim() }
+              : {}),
+            entries: survivingSubEntriesC,
+          };
+          for (const dependent of dependents) {
+            if (!isUsGeoFlag(dependent)) {
+              continue;
+            }
+            const flagVal = readAtYear(dependent);
+            if (typeof flagVal !== 'boolean') {
+              continue;
+            }
+            if (
+              !isUsFlagCompatibleWithConstraints(
+                dependent,
+                flagVal,
+                countyStateFips,
+                countyFlagConstraints
+              )
+            ) {
+              clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             }
           }
         } else if (

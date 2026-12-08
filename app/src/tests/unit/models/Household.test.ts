@@ -2585,6 +2585,36 @@ describe('Household', () => {
       expect(
         yonkersBlockFalse.householdData.households?.['your household'].in_yonkers
       ).toBeUndefined();
+
+      // Round-50 (#7): Switching to national SPM with zip_code="10470" + short county_fips="119"
+      // (no explicit state) preserves "119" (Westchester 36119) via sibling ZIP disambiguation.
+      const spmSiblingShortCf = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10470')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '119')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmSiblingShortCf.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '119',
+      });
+      expect(spmSiblingShortCf.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10470',
+      });
+
+      // Round-50 (#8): sldl="090" + in_yonkers=false + county_fips="36119" clears conflicting
+      // in_yonkers=false via joint flag compatibility check.
+      const yonkersSldlCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '090')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(yonkersSldlCounty.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '090',
+      });
+      expect(yonkersSldlCounty.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36119',
+      });
+      expect(
+        yonkersSldlCounty.householdData.households?.['your household'].in_yonkers
+      ).toBeUndefined();
     });
   });
 });

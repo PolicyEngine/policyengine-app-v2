@@ -66674,3 +66674,60 @@ export function isUsFlagCompatibleWithConstraints(
 
   return true;
 }
+
+export function resolveUsShortCountyFromSiblings(
+  shortCountyValue: string | number,
+  siblings: {
+    stateFips?: string;
+    blockGeoid?: string;
+    tractGeoid?: string;
+    placeFips?: string | number;
+    entries: Array<{ field: string; value: string | number }>;
+    trueFlags: string[];
+  }
+): string | undefined {
+  const trimmed = String(shortCountyValue).trim();
+  if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) <= 0) {
+    return undefined;
+  }
+  const suf3 = trimmed.padStart(3, '0');
+  if (siblings.stateFips) {
+    return normalizeValidUsCountyFips(`${siblings.stateFips}${suf3}`);
+  }
+  const rawGeoid = (siblings.blockGeoid ?? siblings.tractGeoid ?? '').trim();
+  if (/^\d{2}/.test(rawGeoid)) {
+    const sf = rawGeoid.slice(0, 2);
+    const cf = normalizeValidUsCountyFips(`${sf}${suf3}`);
+    if (cf && isBlockOrTractCompatibleWithCounty(rawGeoid, cf)) {
+      return cf;
+    }
+    return undefined;
+  }
+  if (
+    siblings.placeFips === undefined &&
+    siblings.entries.length === 0 &&
+    siblings.trueFlags.length === 0
+  ) {
+    return undefined;
+  }
+  const matches: string[] = [];
+  for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
+    if (!cf.endsWith(suf3)) {
+      continue;
+    }
+    if (siblings.placeFips !== undefined && !isPlaceCompatibleWithCounty(siblings.placeFips, cf)) {
+      continue;
+    }
+    if (!siblings.trueFlags.every((f) => isUsFlagCompatibleWithCounty(f, true, cf))) {
+      continue;
+    }
+    if (!siblings.entries.every((e) => isUsEntryCompatibleWithCounty(e.field, e.value, cf))) {
+      continue;
+    }
+    matches.push(cf);
+  }
+  if (matches.length === 1) {
+    return matches[0];
+  }
+  return undefined;
+}
