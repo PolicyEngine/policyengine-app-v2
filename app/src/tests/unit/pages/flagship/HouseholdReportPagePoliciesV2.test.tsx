@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { HouseholdCalculationResult } from '@/api/householdCalculation';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import type {
   FlagshipHouseholdRun,
   HouseholdCalculationProvenance,
@@ -91,8 +92,11 @@ const V2_RUN: FlagshipHouseholdRun = {
   report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
 };
 
-/** The page as Build opens it after the switch: current law against a `/v2/policies` reform. */
-async function calculateReport() {
+/**
+ * The page as Build opens it after the switch: current law, unless another
+ * baseline is given, against a `/v2/policies` reform.
+ */
+async function calculateReport(baselinePolicyId?: string) {
   const user = userEvent.setup();
   render(
     <QueryClientProvider client={testQueryClient()}>
@@ -100,6 +104,7 @@ async function calculateReport() {
         countryId="us"
         year={V2_CODEC_YEAR}
         household={US_SINGLE_PARENT}
+        baselinePolicyId={baselinePolicyId}
         reformPolicyId={HOUSEHOLD_REFORM_POLICY_ID}
         reformLabel="Standard deduction increase"
       />
@@ -134,6 +139,17 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     const policy = await screen.findByRole('region', { name: 'Policy' });
     expect(await within(policy).findByText('Policy information')).toBeVisible();
     expect(policy).not.toHaveTextContent('No policy changes for this report');
+  });
+
+  test("given current law named by API v2's own ID then the Policy section's baseline column is current law", async () => {
+    // When
+    await calculateReport(V2_CURRENT_LAW_POLICY_ID);
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(await within(policy).findByText('Policy information')).toBeVisible();
+    expect(policy).toHaveTextContent('(CURRENT LAW / BASELINE)');
+    expect(policy).not.toHaveTextContent('(BASELINE)');
   });
 
   test('given a reform saved as a /v2/policies record then its Python block reproduces it, and the baseline block does not', async () => {
