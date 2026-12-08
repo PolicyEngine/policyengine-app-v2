@@ -2464,6 +2464,53 @@ describe('Household', () => {
       expect(
         orDisjointPlacePumaCbsa.householdData.households?.['your household'].cbsa_code
       ).toBeUndefined();
+
+      // Round-48 (#7): Valid short 3-digit county_fips="061" survives adding state_name="NY",
+      // while invalid short county_fips="061" clears when adding state_name="WY".
+      const shortCfThenNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '061')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(shortCfThenNy.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '061',
+      });
+      const shortCfThenWy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '061')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'WY');
+      expect(
+        shortCfThenWy.householdData.households?.['your household'].county_fips
+      ).toBeUndefined();
+
+      // Round-48 (#8): Compatible place_fips="58400" + border three_digit_zip_code="717"
+      // survives adding state_name="AR" (resolves Ouachita County 05103).
+      const arPlaceZip3 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '58400')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '717'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'AR');
+      expect(arPlaceZip3.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '58400',
+      });
+      expect(arPlaceZip3.householdData.households?.['your household'].three_digit_zip_code).toEqual(
+        {
+          '2026': '717',
+        }
+      );
+
+      // Round-48 (#9): Conflicting locality flag in_nyc=false beside place_fips="51000"
+      // clears when adding state_name="NY" (avoiding GeographyConflictError).
+      const nycPlaceFalseFlag = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '51000')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(nycPlaceFalseFlag.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '51000',
+      });
+      expect(nycPlaceFalseFlag.householdData.households?.['your household'].in_nyc).toBeUndefined();
     });
   });
 });

@@ -13,6 +13,7 @@ import {
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsFlagCompatibleWithCounty,
+  isUsFlagCompatibleWithPlace,
   isUsFlagCompatibleWithState,
   isUsGeoFlag,
   isUsPartialCountyFlag,
@@ -2474,7 +2475,15 @@ export class Household extends BaseModel<HouseholdModelData> {
             } else if (dependent === 'county_fips' && nextStateFips) {
               const normCf =
                 normalizeCompleteCountyFips(depVal) ?? normalizeValidUsCountyFips(depVal);
-              keep = Boolean(normCf && normCf.startsWith(nextStateFips));
+              if (normCf) {
+                keep = normCf.startsWith(nextStateFips);
+              } else if (typeof depVal === 'string' || typeof depVal === 'number') {
+                const trimmedCf = String(depVal).trim();
+                if (/^\d{1,3}$/.test(trimmedCf) && Number(trimmedCf) > 0) {
+                  const expandedCf = `${nextStateFips}${trimmedCf.padStart(3, '0')}`;
+                  keep = normalizeValidUsCountyFips(expandedCf) !== undefined;
+                }
+              }
             } else if (
               (dependent === 'county' || dependent === 'county_str') &&
               (typeof depVal === 'string' ||
@@ -2560,6 +2569,86 @@ export class Household extends BaseModel<HouseholdModelData> {
             for (const dep of survivingStraddlers) {
               if (!keepSet.has(dep)) {
                 clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+              }
+            }
+          }
+          // Cross-check surviving US locality flags against surviving sub-state
+          // fields (e.g. place_fips="51000" + in_nyc=false + state_name="NY"
+          // becomes a conflict once NY qualifies place 51000 as New York City).
+          if (
+            nextStateFips &&
+            !(nextCanonicalState && ARMED_FORCES_STATES.has(nextCanonicalState))
+          ) {
+            const survivingPlace = readAtYear('place_fips');
+            const survivingCfRaw = readAtYear('county_fips');
+            const survivingCounty = readAtYear('county');
+            const survivingCountyStr = readAtYear('county_str');
+            const survivingBlock = readAtYear('block_geoid');
+            const survivingTract = readAtYear('tract_geoid');
+            let resolvedCf: string | undefined;
+            if (survivingCfRaw !== undefined) {
+              resolvedCf =
+                normalizeCompleteCountyFips(survivingCfRaw) ??
+                normalizeValidUsCountyFips(survivingCfRaw);
+              if (
+                !resolvedCf &&
+                (typeof survivingCfRaw === 'string' || typeof survivingCfRaw === 'number')
+              ) {
+                const tCf = String(survivingCfRaw).trim();
+                if (/^\d{1,3}$/.test(tCf) && Number(tCf) > 0) {
+                  resolvedCf = normalizeValidUsCountyFips(
+                    `${nextStateFips}${tCf.padStart(3, '0')}`
+                  );
+                }
+              }
+            }
+            if (
+              !resolvedCf &&
+              (typeof survivingCounty === 'string' || typeof survivingCounty === 'number')
+            ) {
+              resolvedCf = namedCountyToFips(survivingCounty);
+            }
+            if (!resolvedCf && typeof survivingCountyStr === 'string') {
+              resolvedCf = namedCountyToFips(survivingCountyStr);
+            }
+            if (
+              !resolvedCf &&
+              typeof survivingBlock === 'string' &&
+              /^\d{5}/.test(survivingBlock.trim())
+            ) {
+              resolvedCf = survivingBlock.trim().slice(0, 5);
+            }
+            if (
+              !resolvedCf &&
+              typeof survivingTract === 'string' &&
+              /^\d{5}/.test(survivingTract.trim())
+            ) {
+              resolvedCf = survivingTract.trim().slice(0, 5);
+            }
+            for (const dependent of dependents) {
+              if (!isUsGeoFlag(dependent)) {
+                continue;
+              }
+              const flagVal = readAtYear(dependent);
+              if (typeof flagVal !== 'boolean') {
+                continue;
+              }
+              let flagOk = true;
+              if (
+                (typeof survivingPlace === 'string' || typeof survivingPlace === 'number') &&
+                !isUsFlagCompatibleWithPlace(dependent, flagVal, survivingPlace, nextStateFips)
+              ) {
+                flagOk = false;
+              }
+              if (
+                flagOk &&
+                resolvedCf &&
+                !isUsFlagCompatibleWithCounty(dependent, flagVal, resolvedCf)
+              ) {
+                flagOk = false;
+              }
+              if (!flagOk) {
+                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
               }
             }
           }
