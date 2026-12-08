@@ -111,19 +111,19 @@ export default function VariableInput({
       : '');
   const geoDraftKey = `${effectiveEntityName}:${resolvedVariable.name}`;
   const persistedGeoDraft = isGeoInput ? household.getInvalidGeoDraft(geoDraftKey) : undefined;
-  const persistedNumericError =
+  const persistedNumericCheck =
     isGeoIntInput && persistedGeoDraft !== undefined
       ? validateGeoIntDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
-          .error
       : null;
-  const persistedTextError =
+  const persistedNumericError = persistedNumericCheck?.error ?? null;
+  const persistedTextCheck =
     isGeoInput &&
     resolvedVariable.valueType !== 'float' &&
     resolvedVariable.valueType !== 'int' &&
     persistedGeoDraft !== undefined
       ? validateGeoTextDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
-          .error
       : null;
+  const persistedTextError = persistedTextCheck?.error ?? null;
 
   const [isEditingNumericValue, setIsEditingNumericValue] = useState(false);
   const [numericInputValue, setNumericInputValue] = useState(
@@ -163,8 +163,24 @@ export default function VariableInput({
 
     if (!isEditingNumericValue) {
       if (persistedGeoDraft !== undefined) {
-        setNumericInputValue(persistedGeoDraft);
-        setNumericInputError(persistedNumericError);
+        if (persistedNumericCheck && persistedNumericCheck.error === null) {
+          setNumericInputError(null);
+          if (persistedNumericCheck.parsed !== null) {
+            setNumericInputValue(
+              formatNumericDisplay(persistedNumericCheck.parsed, displayFormatting)
+            );
+            if (typeof currentValue === 'number' && persistedNumericCheck.parsed === currentValue) {
+              onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+            } else {
+              handleChange(persistedNumericCheck.parsed);
+            }
+          } else {
+            onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+          }
+        } else {
+          setNumericInputValue(persistedGeoDraft);
+          setNumericInputError(persistedNumericError);
+        }
       } else if (householdChanged || !numericInputError) {
         setNumericInputError(null);
         setNumericInputValue(
@@ -191,8 +207,18 @@ export default function VariableInput({
 
     if (!isEditingTextValue) {
       if (persistedGeoDraft !== undefined) {
-        setTextInputValue(persistedGeoDraft);
-        setTextInputError(persistedTextError);
+        if (persistedTextCheck && persistedTextCheck.error === null) {
+          setTextInputError(null);
+          setTextInputValue(persistedTextCheck.normalized);
+          if (persistedTextCheck.normalized === textValue) {
+            onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+          } else {
+            handleChange(persistedTextCheck.normalized);
+          }
+        } else {
+          setTextInputValue(persistedGeoDraft);
+          setTextInputError(persistedTextError);
+        }
       } else if (householdChanged || !textInputError) {
         setTextInputError(null);
         setTextInputValue(textValue);
@@ -644,6 +670,9 @@ function validateGeoTextDraft(
     return { normalized: normalizedCounty, error: null };
   }
   if (variableName === 'zip_code' || variableName === 'zcta') {
+    if (trimmed.toUpperCase() === 'UNKNOWN') {
+      return { normalized: trimmed, error: null };
+    }
     const zip5 = /^\d{5}-\d{4}$/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
     if (!/^\d{1,5}$/.test(zip5) || Number(zip5) <= 0) {
       return { normalized: trimmed, error: 'Enter a valid US 5-digit ZIP or ZCTA code.' };
@@ -651,6 +680,9 @@ function validateGeoTextDraft(
     return { normalized: trimmed, error: null };
   }
   if (variableName === 'three_digit_zip_code') {
+    if (trimmed.toUpperCase() === 'UNKNOWN') {
+      return { normalized: trimmed, error: null };
+    }
     if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) <= 0) {
       return { normalized: trimmed, error: 'Enter a valid 3-digit ZIP code prefix.' };
     }

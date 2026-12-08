@@ -3442,6 +3442,19 @@ describe('Household', () => {
       expect(ctBoolFlag.toV1CreationPayload().data.households?.['your household'].in_nyc).toEqual({
         '2026': false,
       });
+
+      // Round-70 (P0 #5): CT county edit 09013 -> 09110 drops incompatible ZCTA 06242 but preserves compatible PUMA 20301.
+      const ctKeepPuma = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09013')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '06242')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '20301')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09110');
+      expect(
+        ctKeepPuma.toV1CreationPayload().data.households?.['your household'].zcta
+      ).toBeUndefined();
+      expect(ctKeepPuma.toV1CreationPayload().data.households?.['your household'].puma).toEqual({
+        '2026': '20301',
+      });
     });
   });
 });

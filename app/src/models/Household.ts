@@ -2847,26 +2847,6 @@ export class Household extends BaseModel<HouseholdModelData> {
         );
       };
 
-      const existingZipAtYear = readAtYear('zip_code');
-      const existingZctaAtYear = readAtYear('zcta');
-      const isNonEmptyZipOrZcta = (val: unknown): boolean =>
-        (typeof val === 'string' &&
-          val.trim().length > 0 &&
-          val.trim().toUpperCase() !== 'UNKNOWN') ||
-        typeof val === 'number';
-      const hasNonEmptyZip = isNonEmptyZipOrZcta(existingZipAtYear);
-      const hasNonEmptyZcta = isNonEmptyZipOrZcta(existingZctaAtYear);
-      const existingZipIncompatible =
-        isCountyEdit &&
-        nextCompleteCounty !== undefined &&
-        ((hasNonEmptyZip &&
-          !isZipCompatibleWithCounty(existingZipAtYear as string | number, nextCompleteCounty)) ||
-          (hasNonEmptyZcta &&
-            !isZipCompatibleWithCounty(
-              existingZctaAtYear as string | number,
-              nextCompleteCounty,
-              false
-            )));
       const isFirstStateAdd =
         isBlankGeoParent(previousValue) &&
         US_STATE_ALIAS_VARIABLES.includes(variableName) &&
@@ -3416,9 +3396,7 @@ export class Household extends BaseModel<HouseholdModelData> {
                 nextCompleteCounty
               );
             } else if (typeof depVal === 'string' || typeof depVal === 'number') {
-              keep =
-                !existingZipIncompatible &&
-                isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty);
+              keep = isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty);
             }
             if (!keep) {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);

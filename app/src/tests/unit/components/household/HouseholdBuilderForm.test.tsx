@@ -1031,4 +1031,106 @@ describe('rankVariablesBySearch', () => {
     expect(zctaInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid US 5-digit ZIP or ZCTA/i);
   });
+
+  test('Round 70 P1 #9 & #10: tabbing through UNKNOWN zip_code stays valid and state_fips=0 draft auto-commits when military ZIP 09012 is entered', () => {
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+        zip_code: {
+          name: 'zip_code',
+          label: 'ZIP code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+      },
+    };
+
+    // Round 70 P1 #9: Focusing and blurring saved zip_code="UNKNOWN" does NOT mark an invalid draft.
+    const unknownZipHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'zip_code', YEAR, 'UNKNOWN');
+    const onUnknownChange = vi.fn();
+    const { unmount } = renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: unknownZipHh,
+      basicNonPersonFields: ['zip_code'],
+      onChange: onUnknownChange,
+    });
+    const zipUnkInput = screen.getByLabelText('ZIP code');
+    fireEvent.focus(zipUnkInput);
+    fireEvent.blur(zipUnkInput);
+    expect(onUnknownChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    unmount();
+
+    // Round 70 P1 #10: state_fips=0 draft auto-commits and clears invalid draft once military ZIP 09012 is added.
+    let latestHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, 36);
+    const { rerender } = renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: latestHh,
+      basicNonPersonFields: ['state_fips', 'zip_code'],
+      onChange: (next) => {
+        latestHh = next;
+      },
+    });
+    const syncRerender = () =>
+      rerender(
+        <HouseholdBuilderForm
+          household={latestHh}
+          metadata={metadata}
+          year={YEAR}
+          onChange={(next) => {
+            latestHh = next;
+          }}
+          layout="columns"
+          labelInputs
+          maritalStatus="single"
+          numChildren={0}
+          onMaritalStatusChange={vi.fn()}
+          onNumChildrenChange={vi.fn()}
+          basicPersonFields={[]}
+          basicNonPersonFields={['state_fips', 'zip_code']}
+        />
+      );
+
+    const stateInput = screen.getByLabelText('State FIPS code');
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '0' } });
+    fireEvent.blur(stateInput);
+    syncRerender();
+    expect(latestHh.hasInvalidGeoDraft()).toBe(true);
+
+    const zipInput = screen.getByLabelText('ZIP code');
+    fireEvent.focus(zipInput);
+    fireEvent.change(zipInput, { target: { value: '09012' } });
+    fireEvent.blur(zipInput);
+    syncRerender();
+    syncRerender();
+    expect(latestHh.hasInvalidGeoDraft()).toBe(false);
+    expect(latestHh.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: 0,
+    });
+    expect(latestHh.householdData.households?.['your household'].zip_code).toEqual({
+      [YEAR]: '09012',
+    });
+  });
 });
