@@ -4008,6 +4008,39 @@ describe('Household', () => {
       expect(nonZctaKeepHh?.zip_code).toEqual({ '2026': '35011' });
       expect(nonZctaKeepHh?.sldu).toEqual({ '2026': '011' });
       expect(nonZctaKeepHh?.county_fips).toEqual({ '2026': '01115' });
+
+      // Round-92 #2: zip_code 56302 + school_district 2732520 + sldu 013 + county_fips 27009
+      // clears incompatible sldu 013 (2732520 only overlaps sldu 015 in Benton County 27009).
+      const bentonClear = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '56302')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '2732520'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '013')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27009');
+      const bentonClearHh = bentonClear.toV1CreationPayload().data.households?.['your household'];
+      expect(bentonClearHh?.zip_code).toEqual({ '2026': '56302' });
+      expect(bentonClearHh?.school_district).toEqual({ '2026': '2732520' });
+      expect(bentonClearHh?.sldu).toBeUndefined();
+      expect(bentonClearHh?.county_fips).toEqual({ '2026': '27009' });
+
+      const bentonKeep = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '56302')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '2732520'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '015')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27009');
+      const bentonKeepHh = bentonKeep.toV1CreationPayload().data.households?.['your household'];
+      expect(bentonKeepHh?.sldu).toEqual({ '2026': '015' });
     });
   });
 });

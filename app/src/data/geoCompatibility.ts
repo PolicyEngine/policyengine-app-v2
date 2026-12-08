@@ -1,5 +1,9 @@
 import { US_COUNTY_DISTRICT_TUPLES } from './usCountyDistrictTuples';
-import { US_COUNTY_ZIP3_DISTRICT_TUPLES, US_COUNTY_ZIP3_PLACE_TUPLES } from './usCountyZip3Tuples';
+import {
+  US_COUNTY_FULL_DISTRICT_TUPLES,
+  US_COUNTY_ZIP3_DISTRICT_TUPLES,
+  US_COUNTY_ZIP3_PLACE_TUPLES,
+} from './usCountyZip3Tuples';
 import {
   US_COUNTY_PLACE_SD_COMPAT,
   US_COUNTY_ZCTA_PLACE_SD_DISJOINT,
@@ -66561,7 +66565,9 @@ export function isUsCountyZipDistrictSetJointlyCompatible(
     return true;
   }
   if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
-    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+    if (!US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf)) {
+      return false;
+    }
   }
 
   const pumaRaw = byField.get('puma');
@@ -66626,14 +66632,21 @@ export function isUsCountyZipDistrictSetJointlyCompatible(
       return true;
     });
 
+  if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
+    const packed = US_COUNTY_FULL_DISTRICT_TUPLES[cf];
+    return packed ? matchesPacked(packed) : true;
+  }
+
   if (isZipCode && !isKnown2020Zcta(zip5)) {
     const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
-    const packed = US_COUNTY_ZIP3_DISTRICT_TUPLES[`${cf}:${prefix3}`];
+    const packed =
+      US_COUNTY_ZIP3_DISTRICT_TUPLES[`${cf}:${prefix3}`] ?? US_COUNTY_FULL_DISTRICT_TUPLES[cf];
     return packed ? matchesPacked(packed) : true;
   }
 
   const zStr = String(zip5).padStart(5, '0');
-  const packed = US_MULTI_COUNTY_ZCTA_DISTRICT_TUPLES[`${cf}:${zStr}`];
+  const packed =
+    US_MULTI_COUNTY_ZCTA_DISTRICT_TUPLES[`${cf}:${zStr}`] ?? US_COUNTY_FULL_DISTRICT_TUPLES[cf];
   return packed ? matchesPacked(packed) : true;
 }
 
@@ -71955,7 +71968,9 @@ export function isUsCountyZipSchoolDistrictCompatible(
     return false;
   }
   if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
-    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+    if (!US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf)) {
+      return false;
+    }
   }
   const stateFips = cf.slice(0, 2);
   const sdDigits = String(schoolDistrict).trim().replace(/\D/g, '');
@@ -76442,7 +76457,9 @@ export function isUsCountyZipPlaceCompatible(
     return false;
   }
   if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
-    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+    if (!US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf)) {
+      return false;
+    }
   }
   const stateFips = cf.slice(0, 2);
   const plDigits = String(placeFips).trim().replace(/\D/g, '');
@@ -76599,7 +76616,9 @@ export function isUsCountyZipPlaceSchoolDistrictCompatible(
     return false;
   }
   if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
-    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+    if (!US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf)) {
+      return false;
+    }
   }
   const stateFips = cf.slice(0, 2);
   const plDigits = String(placeFips).trim().replace(/\D/g, '');
