@@ -5,7 +5,7 @@
  * Uses VariableResolver for entity-aware value getting/setting.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import {
   Input,
@@ -17,12 +17,18 @@ import {
   Switch,
   Text,
 } from '@/components/ui';
+import { isValidUsCdGeoid, isValidUsStateFips } from '@/data/geoCompatibility';
 import { colors, typography } from '@/designTokens';
-import { Household as HouseholdModel } from '@/models/Household';
+import { coerceGeoBoolean, Household as HouseholdModel } from '@/models/Household';
 import { getInputFormattingProps } from '@/utils/householdValues';
 import { coerceByValueType } from '@/utils/valueCoercion';
 import { getNormalizedVariableMetadata } from '@/utils/variableMetadata';
-import { getValue, setValue, VariableInfo } from '@/utils/VariableResolver';
+import {
+  GEOGRAPHY_PICKER_INPUT_VARIABLES,
+  getValue,
+  setValue,
+  VariableInfo,
+} from '@/utils/VariableResolver';
 
 export interface VariableInputProps {
   variable: VariableInfo;
@@ -75,23 +81,80 @@ export default function VariableInput({
       ? { ...numericFormatting, decimalScale: undefined }
       : numericFormatting;
   const isPercentage = resolvedVariable.unit === '/1';
-  const rawNumericValue =
+  const isGeoInput =
+    GEOGRAPHY_PICKER_INPUT_VARIABLES.has(resolvedVariable.name) ||
+    resolvedVariable.name === 'state_name' ||
+    resolvedVariable.name === 'block_geoid' ||
+    resolvedVariable.name === 'oa_code';
+  const isGeoIntInput = isGeoInput && resolvedVariable.valueType === 'int';
+  const parsedCurrentNumericValue =
     typeof currentValue === 'number'
       ? currentValue
+      : typeof currentValue === 'string' && currentValue.trim() !== ''
+        ? parseNumericInput(currentValue)
+        : null;
+  const isUnsetNumericValue =
+    currentValue === null ||
+    (isGeoInput && typeof currentValue === 'string' && currentValue.trim() === '');
+  const rawNumericValue =
+    parsedCurrentNumericValue !== null
+      ? parsedCurrentNumericValue
       : typeof resolvedVariable.defaultValue === 'number'
         ? resolvedVariable.defaultValue
         : 0;
   const textValue = currentValue?.toString() || '';
   const editableNumericValue = isPercentage ? rawNumericValue * 100 : rawNumericValue;
+  const effectiveEntityName =
+    entityName ??
+    (resolvedVariable.entity === 'household' || resolvedVariable.entity === 'households'
+      ? (Object.keys(household.householdData.households ?? {})[0] ?? '')
+      : '');
+  const geoDraftKey = `${effectiveEntityName}:${resolvedVariable.name}`;
+  const persistedGeoDraft = isGeoInput ? household.getInvalidGeoDraft(geoDraftKey) : undefined;
+  const persistedNumericCheck =
+    isGeoIntInput && persistedGeoDraft !== undefined
+      ? validateGeoIntDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
+      : null;
+  const persistedNumericError = persistedNumericCheck?.error ?? null;
+  const persistedTextCheck =
+    isGeoInput &&
+    resolvedVariable.valueType !== 'float' &&
+    resolvedVariable.valueType !== 'int' &&
+    persistedGeoDraft !== undefined
+      ? validateGeoTextDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
+      : null;
+  const persistedTextError = persistedTextCheck?.error ?? null;
+
   const [isEditingNumericValue, setIsEditingNumericValue] = useState(false);
-  const [numericInputValue, setNumericInputValue] = useState('');
+  const [numericInputValue, setNumericInputValue] = useState(
+    persistedGeoDraft !== undefined
+      ? persistedGeoDraft
+      : isUnsetNumericValue
+        ? ''
+        : formatNumericDisplay(editableNumericValue, displayFormatting)
+  );
+  const [numericInputError, setNumericInputError] = useState<string | null>(persistedNumericError);
   const [isEditingTextValue, setIsEditingTextValue] = useState(false);
-  const [textInputValue, setTextInputValue] = useState(textValue);
+  const [textInputValue, setTextInputValue] = useState(
+    persistedGeoDraft !== undefined ? persistedGeoDraft : textValue
+  );
+  const [textInputError, setTextInputError] = useState<string | null>(persistedTextError);
 
   const handleChange = (value: any) => {
-    const newHousehold = setValue(household, variable.name, value, metadata, year, entityName);
+    const baseHousehold =
+      household.getInvalidGeoDraft(geoDraftKey) !== undefined
+        ? household.withInvalidGeoDraft(geoDraftKey, null)
+        : household;
+    const newHousehold = setValue(baseHousehold, variable.name, value, metadata, year, entityName);
     onChange(newHousehold);
   };
+
+  const prevHouseholdRef = useRef(household);
+  const householdChanged = prevHouseholdRef.current !== household;
+
+  useEffect(() => {
+    prevHouseholdRef.current = household;
+  }, [household]);
 
   useEffect(() => {
     if (resolvedVariable.valueType !== 'float' && resolvedVariable.valueType !== 'int') {
@@ -99,9 +162,43 @@ export default function VariableInput({
     }
 
     if (!isEditingNumericValue) {
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
+      if (persistedGeoDraft !== undefined) {
+        if (persistedNumericCheck && persistedNumericCheck.error === null) {
+          setNumericInputError(null);
+          if (persistedNumericCheck.parsed !== null) {
+            setNumericInputValue(
+              formatNumericDisplay(persistedNumericCheck.parsed, displayFormatting)
+            );
+            if (typeof currentValue === 'number' && persistedNumericCheck.parsed === currentValue) {
+              onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+            } else {
+              handleChange(persistedNumericCheck.parsed);
+            }
+          } else {
+            onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+          }
+        } else {
+          setNumericInputValue(persistedGeoDraft);
+          setNumericInputError(persistedNumericError);
+        }
+      } else if (householdChanged || !numericInputError) {
+        setNumericInputError(null);
+        setNumericInputValue(
+          isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
+        );
+      }
     }
-  }, [editableNumericValue, isEditingNumericValue, displayFormatting, resolvedVariable.valueType]);
+  }, [
+    editableNumericValue,
+    householdChanged,
+    isEditingNumericValue,
+    isUnsetNumericValue,
+    numericInputError,
+    persistedGeoDraft,
+    persistedNumericError,
+    displayFormatting,
+    resolvedVariable.valueType,
+  ]);
 
   useEffect(() => {
     if (resolvedVariable.valueType === 'float' || resolvedVariable.valueType === 'int') {
@@ -109,14 +206,41 @@ export default function VariableInput({
     }
 
     if (!isEditingTextValue) {
-      setTextInputValue(textValue);
+      if (persistedGeoDraft !== undefined) {
+        if (persistedTextCheck && persistedTextCheck.error === null) {
+          setTextInputError(null);
+          setTextInputValue(persistedTextCheck.normalized);
+          if (persistedTextCheck.normalized === textValue) {
+            onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+          } else {
+            handleChange(persistedTextCheck.normalized);
+          }
+        } else {
+          setTextInputValue(persistedGeoDraft);
+          setTextInputError(persistedTextError);
+        }
+      } else if (householdChanged || !textInputError) {
+        setTextInputError(null);
+        setTextInputValue(textValue);
+      }
     }
-  }, [isEditingTextValue, resolvedVariable.valueType, textValue]);
+  }, [
+    householdChanged,
+    isEditingTextValue,
+    persistedGeoDraft,
+    persistedTextError,
+    resolvedVariable.valueType,
+    textInputError,
+    textValue,
+  ]);
 
-  const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int';
+  const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int' && !isGeoInput;
 
   const handleNumericInputChange = (nextValue: string) => {
     // A whole number has no decimal point to type.
+    if (numericInputError) {
+      setNumericInputError(null);
+    }
     setNumericInputValue(stepsWholeNumbers ? nextValue.replace(/[^\d-]/g, '') : nextValue);
   };
 
@@ -129,12 +253,62 @@ export default function VariableInput({
   };
 
   const commitNumericInputValue = () => {
+    const rawTrimmed = numericInputValue.trim();
+    if (isGeoIntInput) {
+      if (rawTrimmed === '') {
+        setIsEditingNumericValue(false);
+        setNumericInputError(null);
+        setNumericInputValue('');
+        if (currentValue !== null) {
+          handleChange(null);
+        } else if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+          onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+        }
+        return;
+      }
+      const intCheck = validateGeoIntDraft(
+        resolvedVariable.name,
+        rawTrimmed,
+        household,
+        year,
+        entityName
+      );
+      if (intCheck.error !== null || intCheck.parsed === null) {
+        setIsEditingNumericValue(false);
+        setNumericInputError(intCheck.error ?? 'Enter a valid whole-number geography identifier.');
+        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
+        return;
+      }
+      const parsedInt = intCheck.parsed;
+      setNumericInputError(null);
+      setIsEditingNumericValue(false);
+      setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
+      if (typeof currentValue === 'number' && parsedInt === currentValue) {
+        if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+          onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+        }
+        return;
+      }
+      handleChange(parsedInt);
+      return;
+    }
     const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
     const isClearedNumericInput = cleanedNumericInput === '';
+    if (isClearedNumericInput && (isUnsetNumericValue || isGeoInput)) {
+      setIsEditingNumericValue(false);
+      setNumericInputError(null);
+      setNumericInputValue('');
+      if (currentValue !== null) {
+        handleChange(null);
+      }
+      return;
+    }
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);
     if (parsedValue === null) {
       setIsEditingNumericValue(false);
-      setNumericInputValue(formatNumericDisplay(editableNumericValue, displayFormatting));
+      setNumericInputValue(
+        isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
+      );
       return;
     }
 
@@ -148,7 +322,7 @@ export default function VariableInput({
       return;
     }
 
-    if (!isClearedNumericInput && coercedValue === rawNumericValue) {
+    if (!isClearedNumericInput && !isUnsetNumericValue && coercedValue === rawNumericValue) {
       return;
     }
 
@@ -158,17 +332,72 @@ export default function VariableInput({
   const commitTextInputValue = () => {
     setIsEditingTextValue(false);
 
-    if (textInputValue === textValue) {
+    let committedValue = textInputValue;
+    if (isGeoInput) {
+      const trimmedText = textInputValue.trim();
+      if (trimmedText === '') {
+        setTextInputError(null);
+        committedValue = '';
+      } else {
+        const textCheck = validateGeoTextDraft(
+          resolvedVariable.name,
+          trimmedText,
+          household,
+          year,
+          entityName
+        );
+        if (textCheck.error !== null) {
+          setTextInputError(textCheck.error);
+          onChange(household.withInvalidGeoDraft(geoDraftKey, trimmedText));
+          return;
+        }
+        setTextInputError(null);
+        committedValue = textCheck.normalized;
+      }
+    } else {
+      setTextInputError(null);
+    }
+
+    if (committedValue === textValue) {
+      if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+        onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+      }
       return;
     }
 
-    handleChange(textInputValue);
+    setTextInputValue(committedValue);
+    handleChange(committedValue);
   };
 
   // Render based on valueType
   switch (resolvedVariable.valueType) {
     // Note: Same pattern in ValueInputBox.tsx - extract to shared component if reused again
     case 'bool': {
+      if (isGeoInput || currentValue === null) {
+        const coercedBool = coerceGeoBoolean(currentValue);
+        const selectValue =
+          coercedBool === true ? 'true' : coercedBool === false ? 'false' : '__unset__';
+        return (
+          <div>
+            <Select
+              value={selectValue}
+              onValueChange={(val) =>
+                handleChange(val === 'true' ? true : val === 'false' ? false : null)
+              }
+              disabled={disabled}
+            >
+              <SelectTrigger aria-label={ariaLabel}>
+                <SelectValue placeholder="Auto (unset)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__unset__">Auto (unset)</SelectItem>
+                <SelectItem value="true">True</SelectItem>
+                <SelectItem value="false">False</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      }
       const isChecked = Boolean(currentValue);
       return (
         <div className="tw:flex tw:items-center tw:gap-1 tw:justify-start">
@@ -255,7 +484,11 @@ export default function VariableInput({
               value={numericInputValue}
               onFocus={() => {
                 setIsEditingNumericValue(true);
-                setNumericInputValue(toEditableNumericString(editableNumericValue));
+                if (!numericInputError) {
+                  setNumericInputValue(
+                    isUnsetNumericValue ? '' : toEditableNumericString(editableNumericValue)
+                  );
+                }
               }}
               onBlur={commitNumericInputValue}
               onKeyDown={(e) => {
@@ -271,6 +504,7 @@ export default function VariableInput({
               onChange={(e) => handleNumericInputChange(e.currentTarget.value)}
               placeholder={`Enter ${resolvedVariable.label}`}
               aria-label={ariaLabel}
+              aria-invalid={numericInputError ? true : undefined}
               disabled={disabled}
               className={[
                 numericFormatting.prefix ? 'tw:pl-8' : '',
@@ -297,6 +531,11 @@ export default function VariableInput({
               </span>
             )}
           </div>
+          {numericInputError && (
+            <p role="alert" className="tw:mt-1 tw:text-xs tw:text-red-600">
+              {numericInputError}
+            </p>
+          )}
         </div>
       );
 
@@ -314,11 +553,22 @@ export default function VariableInput({
                 e.currentTarget.blur();
               }
             }}
-            onChange={(e) => setTextInputValue(e.currentTarget.value)}
+            onChange={(e) => {
+              if (textInputError) {
+                setTextInputError(null);
+              }
+              setTextInputValue(e.currentTarget.value);
+            }}
             placeholder={`Enter ${resolvedVariable.label}`}
             aria-label={ariaLabel}
+            aria-invalid={textInputError ? true : undefined}
             disabled={disabled}
           />
+          {textInputError && (
+            <p role="alert" className="tw:mt-1 tw:text-xs tw:text-red-600">
+              {textInputError}
+            </p>
+          )}
         </div>
       );
   }
@@ -365,6 +615,130 @@ export function WholeNumberStepper({
       </button>
     </div>
   );
+}
+
+function validateGeoIntDraft(
+  variableName: string,
+  rawTrimmed: string,
+  household: HouseholdModel,
+  year: string,
+  entityName?: string
+): { parsed: number | null; error: string | null } {
+  if (!/^\d+$/.test(rawTrimmed)) {
+    return { parsed: null, error: 'Enter a valid whole-number geography identifier.' };
+  }
+  const parsedInt = Number(rawTrimmed);
+  if (!Number.isSafeInteger(parsedInt)) {
+    return { parsed: null, error: 'Enter a valid whole-number geography identifier.' };
+  }
+  if (variableName === 'state_fips') {
+    const hasMilitaryPostalContext = household.hasUsMilitaryPostalContextAtYear(year, entityName);
+    if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
+      return { parsed: null, error: 'Enter a valid US state or territory FIPS code.' };
+    }
+  }
+  if (variableName === 'congressional_district_geoid' && !isValidUsCdGeoid(parsedInt)) {
+    return { parsed: null, error: 'Enter a valid US congressional district GEOID.' };
+  }
+  return { parsed: parsedInt, error: null };
+}
+
+const UK_ONS_CODE_GEO_FIELDS = new Set([
+  'oa_code',
+  'lsoa_code',
+  'msoa_code',
+  'ward_code',
+  'constituency_code',
+  'local_authority_code',
+  'la_code_oa',
+  'region_code',
+  'region_code_oa',
+]);
+
+function validateGeoTextDraft(
+  variableName: string,
+  trimmed: string,
+  household: HouseholdModel,
+  year: string,
+  entityName?: string
+): { normalized: string; error: string | null } {
+  if (variableName === 'county_fips') {
+    const normalizedCounty = household.resolveUsCountyFipsAtYear(trimmed, year, entityName);
+    if (!normalizedCounty) {
+      return { normalized: trimmed, error: 'Enter a valid US county FIPS code.' };
+    }
+    return { normalized: normalizedCounty, error: null };
+  }
+  if (variableName === 'zip_code' || variableName === 'zcta') {
+    if (trimmed.toUpperCase() === 'UNKNOWN') {
+      return { normalized: trimmed, error: null };
+    }
+    const zip5 = /^\d{5}-\d{4}$/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
+    if (!/^\d{1,5}$/.test(zip5) || Number(zip5) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid US 5-digit ZIP or ZCTA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'three_digit_zip_code') {
+    if (trimmed.toUpperCase() === 'UNKNOWN') {
+      return { normalized: trimmed, error: null };
+    }
+    if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 3-digit ZIP code prefix.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'block_geoid') {
+    if (!/^\d{15}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 15-digit Census block GEOID.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'tract_geoid') {
+    if (!/^\d{11}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 11-digit Census tract GEOID.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'place_fips') {
+    if (!/^\d{1,5}$/.test(trimmed) && !/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US place FIPS code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'puma') {
+    if (!/^\d{1,5}$/.test(trimmed) && !/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US PUMA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'cbsa_code') {
+    if (!/^\d{1,5}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US CBSA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'school_district') {
+    if (!/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid 7-digit NCES school district code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'sldu' || variableName === 'sldl') {
+    const upper = trimmed.toUpperCase();
+    if (!/^[A-Z0-9]{3}$/.test(upper)) {
+      return { normalized: trimmed, error: 'Enter a valid 3-character legislative district code.' };
+    }
+    return { normalized: upper, error: null };
+  }
+  if (UK_ONS_CODE_GEO_FIELDS.has(variableName)) {
+    const upper = trimmed.toUpperCase();
+    if (!/^[ENSW]\d{8}$/.test(upper)) {
+      return { normalized: trimmed, error: 'Enter a valid 9-character UK ONS geography code.' };
+    }
+    return { normalized: upper, error: null };
+  }
+  return { normalized: trimmed, error: null };
 }
 
 function parseNumericInput(value: string): number | null {

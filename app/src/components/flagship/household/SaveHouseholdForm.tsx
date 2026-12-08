@@ -106,6 +106,7 @@ export default function SaveHouseholdForm({
   const contentChanged =
     !savedInBuilderYear || !haveSameStoredContent(householdToStore, savedInBuilderYear);
   const labelChanged = !editing || label.trim() !== (editing.label ?? '');
+  const hasInvalidGeoDraft = household.hasInvalidGeoDraft();
   const nothingToSave = !!editing && !contentChanged && !labelChanged;
   const showsSaved =
     !!lastSaved &&
@@ -113,6 +114,9 @@ export default function SaveHouseholdForm({
     haveSameStoredContent(householdToStore, householdAsSent(lastSaved.household, metadata));
 
   const save = async () => {
+    if (hasInvalidGeoDraft) {
+      return;
+    }
     setSaving(true);
     setErrorMessage(null);
     try {
@@ -151,7 +155,7 @@ export default function SaveHouseholdForm({
           onChange={(event) => setLabel(event.target.value)}
           className="tw:max-w-xs"
         />
-        <Button size="sm" onClick={save} disabled={saving || nothingToSave}>
+        <Button size="sm" onClick={save} disabled={saving || nothingToSave || hasInvalidGeoDraft}>
           <IconDeviceFloppy size={16} aria-hidden />
           {editing ? 'Save changes' : 'Save household'}
         </Button>

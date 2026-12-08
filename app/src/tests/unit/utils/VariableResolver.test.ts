@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputEnvelope } from '@/models/household/appTypes';
-import { getValue, removeVariableFromEntity, setValue } from '@/utils/VariableResolver';
+import {
+  addVariableToEntity,
+  getValue,
+  removeVariableFromEntity,
+  setValue,
+} from '@/utils/VariableResolver';
 
 const TEST_METADATA = {
   variables: {
@@ -195,6 +200,36 @@ describe('VariableResolver', () => {
     });
     expect(household.householdData.people.child.employment_income).toEqual({
       '2026': 0,
+    });
+  });
+
+  it('initializes boolean geography picker variables like in_nyc to null without clearing ZIP', () => {
+    const metadata = {
+      entities: { household: { plural: 'households' } },
+      variables: {
+        in_nyc: {
+          name: 'in_nyc',
+          label: 'Is in NYC',
+          entity: 'household',
+          valueType: 'bool',
+          defaultValue: false,
+          isInputVariable: false,
+        },
+      },
+    };
+    const ny = Household.starter('us', '2026').setGroupVariableAtYear(
+      'households',
+      'your household',
+      'zip_code',
+      '2026',
+      '10001'
+    );
+    const withInNyc = addVariableToEntity(ny, 'in_nyc', metadata, '2026');
+    expect(withInNyc.householdData.households?.['your household'].in_nyc).toEqual({
+      '2026': null,
+    });
+    expect(withInNyc.householdData.households?.['your household'].zip_code).toEqual({
+      '2026': '10001',
     });
   });
 });

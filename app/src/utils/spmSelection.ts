@@ -1,3 +1,4 @@
+import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
 import type { Household } from '@/models/Household';
 import type { MetadataState } from '@/types/metadata';
 
@@ -42,17 +43,24 @@ export function getSPMSelectionError(
     return 'Edit your household to choose national or local Supplemental Poverty Measure thresholds before calculating.';
   }
   if (household.spm.geography_kind === 'county') {
+    if (household.hasInvalidSpmCountyDraft()) {
+      return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';
+    }
     const groups = household.getGroups('households');
     if (
       !groups.length ||
-      groups.some(
-        ({ key }) =>
-          !/^\d{5}$/.test(
-            String(household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? '')
-          )
-      )
+      groups.some(({ key }) => {
+        const rawCounty = household.getGroupVariableAtYear('households', key, 'county_fips', year);
+        const countyStr =
+          typeof rawCounty === 'string'
+            ? rawCounty
+            : typeof rawCounty === 'number' && Number.isInteger(rawCounty)
+              ? String(rawCounty)
+              : '';
+        return !/^\d{5}$/.test(countyStr) || !normalizeValidUsCountyFips(countyStr);
+      })
     ) {
-      return 'Enter a five-digit county FIPS code for each household to use local SPM thresholds.';
+      return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';
     }
   }
   return null;
