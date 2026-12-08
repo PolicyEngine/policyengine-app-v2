@@ -1,32 +1,28 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
-import type {
-  FlagshipHouseholdRun,
-  HouseholdCalculationProvenance,
-} from '@/libs/flagship/householdRun';
 import HouseholdReportPage from '@/pages/flagship/HouseholdReport.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { requestsTo, stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
-import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
+  CURRENT_LAW_POLICY_ID,
   HOUSEHOLD_REFORM_POLICY_ID,
   householdPolicyRoutes,
   v1PolicyPath,
 } from '@/tests/fixtures/hooks/useFlagshipHouseholdPoliciesMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
-import { BASELINE_RESULT, REFORM_RESULT } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
-  STORED_V2_HOUSEHOLD_ID,
   US_SINGLE_PARENT,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import { READY_TO_RUN } from '@/tests/fixtures/pages/flagship/householdReportPageMocks';
-import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
+import {
+  HOUSEHOLD_REFORM_POLICY_VALUE,
+  V2_RUN,
+} from '@/tests/fixtures/pages/flagship/householdReportPagePoliciesV2Mocks';
 
 /**
  * The standalone household report's Policy section and Reproduce in
@@ -68,31 +64,6 @@ vi.mock('@/utils/HouseholdValidation', () => ({
 }));
 
 /**
- * A side's model version, SPM settings and SPM receipt, as a US
- * household's Python block needs them to reproduce it.
- */
-function reproducibleProvenance(sideIndex: number): HouseholdCalculationProvenance {
-  const output = REPRODUCTION_SIMULATIONS[sideIndex].output as HouseholdCalculationResult;
-  return {
-    policyengineBundle: output.policyengine_bundle ?? null,
-    spmConfig: output.spm_config,
-    spmProvenance: output.spm_provenance,
-  };
-}
-
-/** The run API v2 answers with: one household report of the stored household under each policy. */
-const V2_RUN: FlagshipHouseholdRun = {
-  householdId: STORED_V2_HOUSEHOLD_ID,
-  baseline: BASELINE_RESULT,
-  reform: REFORM_RESULT,
-  netIncome: { baseline: 71000, reform: 72000, change: 1000 },
-  components: [],
-  programs: [],
-  provenance: { baseline: reproducibleProvenance(0), reform: reproducibleProvenance(1) },
-  report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
-};
-
-/**
  * The page as Build opens it after the switch: current law, unless another
  * baseline is given, against a `/v2/policies` reform.
  */
@@ -124,8 +95,8 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
   });
 
   afterEach(() => {
-    // Unmounted first: clearing the metadata moves current law's ID, which
-    // a mounted page would then read as a policy.
+    // Unmounted first, so that no render after the metadata is cleared
+    // sends a request once the fetch stub is gone.
     cleanup();
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
@@ -138,6 +109,7 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     // Then
     const policy = await screen.findByRole('region', { name: 'Policy' });
     expect(await within(policy).findByText('Policy information')).toBeVisible();
+    expect(policy).toHaveTextContent(HOUSEHOLD_REFORM_POLICY_VALUE);
     expect(policy).not.toHaveTextContent('No policy changes for this report');
   });
 
@@ -171,6 +143,9 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     // Then
     const reformBlock = await screen.findByRole('region', { name: 'Reform simulation' });
     await waitFor(() => expect(reformBlock).toHaveTextContent(STANDARD_DEDUCTION_SINGLE));
-    expect(requestsTo(fetchStub, v1PolicyPath(HOUSEHOLD_REFORM_POLICY_ID))).toEqual([]);
+    expect([
+      ...requestsTo(fetchStub, v1PolicyPath(CURRENT_LAW_POLICY_ID)),
+      ...requestsTo(fetchStub, v1PolicyPath(HOUSEHOLD_REFORM_POLICY_ID)),
+    ]).toEqual([]);
   });
 });

@@ -294,7 +294,10 @@ interface HouseholdPolicies {
   /** The policies loaded so far, in the app's model. */
   policies: Policy[];
   isLoading: boolean;
-  /** Why a policy could not be loaded; null while none has failed. */
+  /**
+   * Why a policy, or on the v2 routes the parameters the policies set,
+   * could not be loaded; null while nothing has failed.
+   */
   error: Error | null;
   /** Asks again for whatever failed. */
   retry: () => Promise<unknown>;

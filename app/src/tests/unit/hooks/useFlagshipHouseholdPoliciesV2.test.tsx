@@ -53,8 +53,8 @@ describe('useFlagshipHouseholdPolicies with app v3 on the API v2 routes', () => 
   });
 
   afterEach(() => {
-    // Unmounted first: clearing the metadata moves current law's ID, which
-    // a mounted hook would then read as a policy.
+    // Unmounted first: clearing the metadata changes current law's ID, which
+    // a mounted hook would then ask for as a policy.
     cleanup();
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
@@ -99,6 +99,8 @@ describe('useFlagshipHouseholdPolicies with app v3 on the API v2 routes', () => 
     // Then
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.policies).toEqual([SAVED_BASELINE_POLICY, HOUSEHOLD_REFORM_POLICY]);
+    expect(requestsTo(fetchStub, v2PolicyPath(SAVED_BASELINE_POLICY_ID))).toHaveLength(1);
+    expect(requestsTo(fetchStub, v2PolicyPath(HOUSEHOLD_REFORM_POLICY_ID))).toHaveLength(1);
   });
 
   test('given current law named as the API v2 report pages name it then nothing is read for it', async () => {
@@ -108,6 +110,10 @@ describe('useFlagshipHouseholdPolicies with app v3 on the API v2 routes', () => 
     // Then
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.policies).toEqual([V2_CURRENT_LAW_POLICY, HOUSEHOLD_REFORM_POLICY]);
+    expect([
+      ...requestsTo(fetchStub, v2PolicyPath(V2_CURRENT_LAW_POLICY_ID)),
+      ...requestsTo(fetchStub, v1PolicyPath(V2_CURRENT_LAW_POLICY_ID)),
+    ]).toEqual([]);
   });
 
   test('given a policy read that fails then it reports an error, and retry reads it again', async () => {
