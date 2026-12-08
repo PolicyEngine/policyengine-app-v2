@@ -189,6 +189,10 @@ export const appZoneRoutes: AppZoneRoute[] = [
     destination: "https://ai-beliefs.vercel.app/ai-beliefs",
   },
   {
+    source: "/macro",
+    destination: "https://policyengine-macro.vercel.app/macro",
+  },
+  {
     source: "/us/coverage-compass",
     destination:
       "https://coverage-compass-policy-engine.vercel.app/us/coverage-compass",
