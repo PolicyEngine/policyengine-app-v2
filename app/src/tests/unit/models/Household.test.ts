@@ -3497,6 +3497,28 @@ describe('Household', () => {
       expect(
         priorYearOnlyZeroRemove.toV1CreationPayload().data.households?.['your household'].state_fips
       ).toBeUndefined();
+
+      // Round-73 (P0 #5): Setting state_fips="00" preserves military zip_code="09012".
+      const addDoubleZeroState = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', '00');
+      expect(
+        addDoubleZeroState.toV1CreationPayload().data.households?.['your household'].zip_code
+      ).toEqual({ '2026': '09012' });
+      expect(
+        addDoubleZeroState.toV1CreationPayload().data.households?.['your household'].state_fips
+      ).toEqual({ '2026': '00' });
+
+      // Round-73 (P1 #8): Under County SPM with null-initialized county_fips, draft "081" promotes to 5-digit "36081" on state_fips=36.
+      const nullInitPromote = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', null)
+        .withInvalidGeoDraft('your household:county_fips', '081')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36);
+      expect(nullInitPromote.hasInvalidGeoDraft()).toBe(false);
+      expect(
+        nullInitPromote.toV1CreationPayload().data.households?.['your household'].county_fips
+      ).toEqual({ '2026': '36081' });
     });
   });
 });

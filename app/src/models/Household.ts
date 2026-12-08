@@ -1082,6 +1082,10 @@ function normalizeBlockOrTractDep(
   return undefined;
 }
 
+function isZeroStateFipsValue(v: unknown): boolean {
+  return v === 0 || (typeof v === 'string' && /^\s*0+\s*$/.test(v));
+}
+
 function isUsGeoFieldSentinelOrBlank(field: string, v: unknown): boolean {
   if (v === undefined || v === null) {
     return true;
@@ -2710,9 +2714,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     let existingEquivalentUsState = false;
     if (entityKey === 'households' && US_STATE_ALIAS_VARIABLES.includes(variableName)) {
       const nextCanonicalState = normalizeUsStateValue(value, variableName);
-      const isZeroStateFips =
-        variableName === 'state_fips' &&
-        (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+      const isZeroStateFips = variableName === 'state_fips' && isZeroStateFipsValue(value);
       const readAliasAtYear = (aliasVar: string): unknown => {
         const rawAlias = groupData[aliasVar];
         return isYearValueMap(rawAlias)
@@ -2867,9 +2869,7 @@ export class Household extends BaseModel<HouseholdModelData> {
 
       if (dependents) {
         if (isFirstStateAdd) {
-          const isZeroStateFipsAdd =
-            variableName === 'state_fips' &&
-            (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+          const isZeroStateFipsAdd = variableName === 'state_fips' && isZeroStateFipsValue(value);
           let nextCanonicalState = normalizeUsStateValue(value, variableName);
           if (nextCanonicalState === undefined && isZeroStateFipsAdd) {
             const rawZipMil = readAtYear('zip_code');
@@ -2955,7 +2955,7 @@ export class Household extends BaseModel<HouseholdModelData> {
             let keep = false;
             if (nextCanonicalState && ARMED_FORCES_STATES.has(nextCanonicalState)) {
               if (dependent === 'state_fips') {
-                keep = depVal === 0 || (typeof depVal === 'string' && depVal.trim() === '0');
+                keep = isZeroStateFipsValue(depVal);
               } else if (US_STATE_ALIAS_VARIABLES.includes(dependent)) {
                 keep = normalizeUsStateValue(depVal, dependent) === nextCanonicalState;
               } else if (dependent === 'zip_code') {
@@ -3690,8 +3690,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               prevCompleteCounty !== nextCompleteCounty;
           if (shouldClear) {
             const isZeroStateFipsReplace =
-              variableName === 'state_fips' &&
-              (value === 0 || (typeof value === 'string' && value.trim() === '0'));
+              variableName === 'state_fips' && isZeroStateFipsValue(value);
             const survivingMilZipVal = isZeroStateFipsReplace ? readAtYear('zip_code') : undefined;
             const survivingMilZipState = isZeroStateFipsReplace
               ? inferUsMilitaryStateFromZip(survivingMilZipVal)
@@ -3795,8 +3794,6 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
 
     let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
-    const isZeroStateFipsValue = (v: unknown): boolean =>
-      v === 0 || (typeof v === 'string' && /^\s*0+\s*$/.test(v));
     // Clear an orphaned state_fips=0 (Armed Forces sentinel) when replacing or clearing
     // the military postal ZIP/state context leaves no military context at this year.
     if (entityKey === 'households' && variableName !== 'state_fips') {
@@ -3823,12 +3820,15 @@ export class Household extends BaseModel<HouseholdModelData> {
         : draftKey.startsWith(':')
           ? draftKey.slice(1)
           : undefined;
+      const currentDepVal =
+        draftVar !== undefined
+          ? nextHousehold.getGroupVariableAtYear(entityKey, groupKey, draftVar, normalizedYear)
+          : undefined;
+      const isBlankDepVal =
+        currentDepVal === undefined || currentDepVal === null || currentDepVal === '';
       if (
         draftVar !== undefined &&
-        (draftVar === variableName ||
-          (dependentsForDrafts?.includes(draftVar) &&
-            nextHousehold.getGroupVariableAtYear(entityKey, groupKey, draftVar, normalizedYear) ===
-              undefined))
+        (draftVar === variableName || (dependentsForDrafts?.includes(draftVar) && isBlankDepVal))
       ) {
         if (draftVar !== variableName && draftVar === 'county_fips') {
           const resolvedCountyDraft = nextHousehold.resolveUsCountyFipsAtYear(
@@ -3925,7 +3925,10 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
     const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
     const resolved = readUsShortCountyWithSiblings(trimmed, groupData, year, defaultScalarYear);
-    return resolved ? trimmed : undefined;
+    if (!resolved) {
+      return undefined;
+    }
+    return this.spmValue?.geography_kind === 'county' ? resolved : trimmed;
   }
 
   setEntityVariableAtYear(
