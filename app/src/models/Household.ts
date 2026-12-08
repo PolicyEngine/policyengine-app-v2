@@ -3732,6 +3732,72 @@ export class Household extends BaseModel<HouseholdModelData> {
                         }
                       }
                     }
+                    if (keepSet.has('place_fips')) {
+                      const keptPlaceForDist = readAtYear('place_fips');
+                      if (
+                        (typeof keptPlaceForDist === 'string' ||
+                          typeof keptPlaceForDist === 'number') &&
+                        isUsCountyPlaceDistrictSetJointlyCompatible(
+                          nextCompleteCounty,
+                          keptPlaceForDist,
+                          [],
+                          { zipOrZcta: winZip, isZipCode: winner === 'zip_code' }
+                        )
+                      ) {
+                        const zipPlaceDistEntries: Array<{
+                          field: string;
+                          value: string | number;
+                        }> = [];
+                        if (keepSet.has('school_district')) {
+                          const keptSd = readAtYear('school_district');
+                          if (typeof keptSd === 'string' || typeof keptSd === 'number') {
+                            zipPlaceDistEntries.push({ field: 'school_district', value: keptSd });
+                          }
+                        }
+                        const zipDistFields = [
+                          'congressional_district_geoid',
+                          'puma',
+                          'sldl',
+                          'sldu',
+                          'cbsa_code',
+                        ] as const;
+                        for (const df of zipDistFields) {
+                          if (!survivingSubCounty.includes(df)) {
+                            continue;
+                          }
+                          const dv = readAtYear(df);
+                          if (typeof dv !== 'string' && typeof dv !== 'number') {
+                            continue;
+                          }
+                          const cand = [...zipPlaceDistEntries, { field: df, value: dv }];
+                          const okWin = isUsCountyPlaceDistrictSetJointlyCompatible(
+                            nextCompleteCounty,
+                            keptPlaceForDist,
+                            cand,
+                            { zipOrZcta: winZip, isZipCode: winner === 'zip_code' }
+                          );
+                          const okZcta =
+                            !keepSet.has('zcta') ||
+                            winner === 'zcta' ||
+                            (() => {
+                              const rawZ = readAtYear('zcta');
+                              return (
+                                (typeof rawZ === 'string' || typeof rawZ === 'number') &&
+                                isUsCountyPlaceDistrictSetJointlyCompatible(
+                                  nextCompleteCounty,
+                                  keptPlaceForDist,
+                                  cand,
+                                  { zipOrZcta: rawZ, isZipCode: false }
+                                )
+                              );
+                            })();
+                          if (okWin && okZcta) {
+                            zipPlaceDistEntries.push({ field: df, value: dv });
+                            keepSet.add(df);
+                          }
+                        }
+                      }
+                    }
                     for (const dep of survivingSubCounty) {
                       if (isUsPartialCountyFlag(dep)) {
                         const flagVal = coerceGeoBoolean(readAtYear(dep));
@@ -3802,6 +3868,14 @@ export class Household extends BaseModel<HouseholdModelData> {
               !isUsGeoFieldSentinelOrBlank('place_fips', remPlaceC) &&
               isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, remPlaceC, [])
             ) {
+              const remZipForJoint = readAtYear('zip_code');
+              const remZctaForJoint = readAtYear('zcta');
+              const hasRemZipJ =
+                (typeof remZipForJoint === 'string' || typeof remZipForJoint === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zip_code', remZipForJoint);
+              const hasRemZctaJ =
+                (typeof remZctaForJoint === 'string' || typeof remZctaForJoint === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zcta', remZctaForJoint);
               const placeJointFields = [
                 'school_district',
                 'congressional_district_geoid',
@@ -3820,9 +3894,27 @@ export class Household extends BaseModel<HouseholdModelData> {
                   continue;
                 }
                 const cand = [...keptPlaceJoint, { field: jf, value: jv }];
-                if (
-                  isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, remPlaceC, cand)
-                ) {
+                const jointOk =
+                  isUsCountyPlaceDistrictSetJointlyCompatible(
+                    nextCompleteCounty,
+                    remPlaceC,
+                    cand
+                  ) &&
+                  (!hasRemZipJ ||
+                    isUsCountyPlaceDistrictSetJointlyCompatible(
+                      nextCompleteCounty,
+                      remPlaceC,
+                      cand,
+                      { zipOrZcta: remZipForJoint, isZipCode: true }
+                    )) &&
+                  (!hasRemZctaJ ||
+                    isUsCountyPlaceDistrictSetJointlyCompatible(
+                      nextCompleteCounty,
+                      remPlaceC,
+                      cand,
+                      { zipOrZcta: remZctaForJoint, isZipCode: false }
+                    ));
+                if (jointOk) {
                   keptPlaceJoint.push({ field: jf, value: jv });
                 } else {
                   clearVariableAtYear(groupData, jf, normalizedYear, defaultScalarYear);

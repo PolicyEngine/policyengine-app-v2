@@ -4,6 +4,7 @@ import {
   US_COUNTY_ZCTA_PLACE_SD_DISJOINT,
 } from './usCountyZipPlaceSdTables';
 import { US_CT_BLOCK_TUPLES_CSV } from './usCtBlockTuples';
+import { US_MULTI_COUNTY_ZCTA_PLACE_TUPLES } from './usMultiCountyZctaPlaceTuples';
 import {
   US_MULTI_COUNTY_PLACE_TUPLES,
   US_MULTI_PLACE_BORDER_ZCTA_TUPLES,
@@ -66381,7 +66382,8 @@ function isUsEntryCompatibleWithCounty(field: string, value: string | number, cf
 export function isUsCountyPlaceDistrictSetJointlyCompatible(
   countyFips: string,
   placeValue: string | number,
-  entries: ReadonlyArray<{ field: string; value: string | number }>
+  entries: ReadonlyArray<{ field: string; value: string | number }>,
+  zipOpts?: { zipOrZcta: string | number; isZipCode: boolean }
 ): boolean {
   const cf = countyFips.trim();
   if (!/^\d{5}$/.test(cf)) {
@@ -66397,8 +66399,59 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
   } else {
     return false;
   }
-  const packed = US_MULTI_COUNTY_PLACE_TUPLES[`${cf}:${place5}`];
-  if (!packed) {
+  const basePacked = US_MULTI_COUNTY_PLACE_TUPLES[`${cf}:${place5}`];
+  if (!basePacked) {
+    return false;
+  }
+  const packedList: string[] = [];
+  if (zipOpts) {
+    if (!isUsCountyZipPlaceCompatible(cf, zipOpts.zipOrZcta, placeValue, zipOpts.isZipCode)) {
+      return false;
+    }
+    const zip5 = parseFiveDigitZip(zipOpts.zipOrZcta);
+    if (zip5 === undefined) {
+      return false;
+    }
+    if (zipOpts.isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
+      packedList.push(basePacked);
+    } else if (zipOpts.isZipCode && !isKnown2020Zcta(zip5)) {
+      const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
+      const encPl = US_COUNTY_ZCTA_PLACE_COMPAT[cf];
+      const plTok = Number(place5).toString(36);
+      if (!encPl) {
+        packedList.push(basePacked);
+      } else {
+        for (const part of encPl.split(';')) {
+          const colon = part.indexOf(':');
+          if (colon <= 0) {
+            continue;
+          }
+          const zNum = parseInt(part.slice(0, colon), 36);
+          const zStr = String(zNum).padStart(5, '0');
+          if (zStr.slice(0, 3) !== prefix3) {
+            continue;
+          }
+          if (
+            !part
+              .slice(colon + 1)
+              .split(',')
+              .includes(plTok)
+          ) {
+            continue;
+          }
+          packedList.push(
+            US_MULTI_COUNTY_ZCTA_PLACE_TUPLES[`${cf}:${zStr}:${place5}`] ?? basePacked
+          );
+        }
+      }
+    } else {
+      const zStr = String(zip5).padStart(5, '0');
+      packedList.push(US_MULTI_COUNTY_ZCTA_PLACE_TUPLES[`${cf}:${zStr}:${place5}`] ?? basePacked);
+    }
+  } else {
+    packedList.push(basePacked);
+  }
+  if (packedList.length === 0) {
     return false;
   }
   const allowedFields = new Set([
@@ -66454,28 +66507,30 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
   if (cdRaw !== undefined && (!cd4 || cd4.slice(0, 2) !== fips)) {
     return false;
   }
-  return packed.split(',').some((tok) => {
-    const [tp, tu, tl, tb, td, ts] = tok.split('|');
-    if (puma5 && tp !== puma5) {
-      return false;
-    }
-    if (slduTok && tu !== slduTok) {
-      return false;
-    }
-    if (sldlTok && tl !== sldlTok) {
-      return false;
-    }
-    if (cbsa5 && tb !== cbsa5) {
-      return false;
-    }
-    if (cd4 && td !== cd4) {
-      return false;
-    }
-    if (sd5 && ts !== sd5) {
-      return false;
-    }
-    return true;
-  });
+  return packedList.some((packed) =>
+    packed.split(',').some((tok) => {
+      const [tp, tu, tl, tb, td, ts] = tok.split('|');
+      if (puma5 && tp !== puma5) {
+        return false;
+      }
+      if (slduTok && tu !== slduTok) {
+        return false;
+      }
+      if (sldlTok && tl !== sldlTok) {
+        return false;
+      }
+      if (cbsa5 && tb !== cbsa5) {
+        return false;
+      }
+      if (cd4 && td !== cd4) {
+        return false;
+      }
+      if (sd5 && ts !== sd5) {
+        return false;
+      }
+      return true;
+    })
+  );
 }
 
 export function isUsStateCbsaPairJointlyCompatible(

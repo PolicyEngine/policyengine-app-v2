@@ -3946,6 +3946,28 @@ describe('Household', () => {
       expect(placeSdSldlDisjointHh?.school_district).toEqual({ '2026': '0101920' });
       expect(placeSdSldlDisjointHh?.sldl).toBeUndefined();
       expect(placeSdSldlDisjointHh?.county_fips).toEqual({ '2026': '01073' });
+
+      // Round-88 #1: zip_code 56071 + place_fips 45808 + school_district 2723430 + sldl 20B
+      // + county_fips 27079 preserves compatible sldl 20B.
+      const zipPlaceSdSldl = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '56071')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '45808')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '2723430'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '20B')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27079');
+      const zipPlaceSdSldlHh =
+        zipPlaceSdSldl.toV1CreationPayload().data.households?.['your household'];
+      expect(zipPlaceSdSldlHh?.zip_code).toEqual({ '2026': '56071' });
+      expect(zipPlaceSdSldlHh?.place_fips).toEqual({ '2026': '45808' });
+      expect(zipPlaceSdSldlHh?.school_district).toEqual({ '2026': '2723430' });
+      expect(zipPlaceSdSldlHh?.sldl).toEqual({ '2026': '20B' });
+      expect(zipPlaceSdSldlHh?.county_fips).toEqual({ '2026': '27079' });
     });
   });
 });
