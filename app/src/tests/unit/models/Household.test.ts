@@ -3571,6 +3571,49 @@ describe('Household', () => {
       expect(
         switchedToCountySpm.toV1CreationPayload().data.households?.['your household'].county_fips
       ).toEqual({ '2026': '36081' });
+
+      // Round-75 (P1 #6): Adding empty state_fips=null preserves an incomplete block_geoid draft.
+      const keepDraftOnNullState = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'block_geoid', '2026', null)
+        .withInvalidGeoDraft('your household:block_geoid', '36081')
+        .addEntityVariableIfMissingAtYear(
+          'households',
+          'your household',
+          'state_fips',
+          '2026',
+          null
+        );
+      expect(keepDraftOnNullState.hasInvalidGeoDraft()).toBe(true);
+      expect(keepDraftOnNullState.getInvalidGeoDraft('your household:block_geoid')).toBe('36081');
+
+      // Round-75 (P1 #7): Adding equivalent state alias state_code="NY" retains invalid County SPM draft.
+      const keepSpmDraftOnEquivState = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36081')
+        .withInvalidSpmCountyDraft('your household', '3606')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'NY');
+      expect(keepSpmDraftOnEquivState.hasInvalidSpmCountyDraft()).toBe(true);
+      expect(keepSpmDraftOnEquivState.getInvalidSpmCountyDraft('your household')).toBe('3606');
+
+      // Round-75 (P1 #8): PUMA 00100 + short county 033 resolves AL 01033 (lexicographic order), not MS 28033.
+      const pumaShortCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '00100')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '033')
+        .withSPM({ geography_kind: 'county' });
+      expect(
+        pumaShortCounty.toV1CreationPayload().data.households?.['your household'].county_fips
+      ).toEqual({ '2026': '01033' });
+
+      // Round-75 (P1 #9): place_fips 00550 + sldu 024 + short county 003 resolves SC 45003, not HI 15003.
+      const placeSlduShortCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '00550')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '024')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '003')
+        .withSPM({ geography_kind: 'county' });
+      expect(
+        placeSlduShortCounty.toV1CreationPayload().data.households?.['your household'].county_fips
+      ).toEqual({ '2026': '45003' });
     });
   });
 });

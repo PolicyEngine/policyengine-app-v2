@@ -3821,9 +3821,14 @@ export class Household extends BaseModel<HouseholdModelData> {
         nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
       }
     }
+    const isBlankUsParentValue =
+      value === undefined ||
+      value === null ||
+      (typeof value === 'string' && (!value.trim() || value.trim().toUpperCase() === 'UNKNOWN'));
     const isParentGeoChange =
       entityKey === 'households' &&
       previousValue !== value &&
+      !isBlankUsParentValue &&
       !existingEquivalentUsState &&
       !existingEquivalentUkParent;
     const dependentsForDrafts = isParentGeoChange
@@ -3878,13 +3883,12 @@ export class Household extends BaseModel<HouseholdModelData> {
         .withInvalidGeoDraft(promo.draftKey, null)
         .setGroupVariableAtYear(entityKey, groupKey, promo.field, normalizedYear, promo.value);
     }
-    const isBlankUsParentValue =
-      value === undefined ||
-      value === null ||
-      (typeof value === 'string' && (!value.trim() || value.trim().toUpperCase() === 'UNKNOWN'));
     if (
       entityKey === 'households' &&
-      (variableName === 'county_fips' || US_STATE_ALIAS_VARIABLES.includes(variableName)) &&
+      (variableName === 'county_fips' ||
+        (US_STATE_ALIAS_VARIABLES.includes(variableName) &&
+          !existingEquivalentUsState &&
+          previousValue !== value)) &&
       !isBlankUsParentValue &&
       groupKey in this.invalidSpmCountyDraftsValue
     ) {

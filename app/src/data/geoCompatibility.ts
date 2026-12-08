@@ -67621,7 +67621,35 @@ export function resolveUsShortCountyFromSiblings(
   const candidateCountyCodes = [
     ...Object.keys(US_COUNTY_TO_ZIP_RANGES),
     ...Object.keys(US_TERRITORY_COUNTY_TO_ZIP3).filter((cf) => !(cf in US_COUNTY_TO_ZIP_RANGES)),
-  ];
+  ].sort();
+  const JOINT_DISTRICT_SET = new Set([
+    'puma',
+    'sldu',
+    'sldl',
+    'cbsa_code',
+    'congressional_district_geoid',
+    'school_district',
+  ]);
+  const PLACE_DISTRICT_SET = new Set([
+    'puma',
+    'sldu',
+    'sldl',
+    'cbsa_code',
+    'congressional_district_geoid',
+  ]);
+  const PLACE_STRADDLER_SET = new Set([
+    'puma',
+    'sldu',
+    'sldl',
+    'cbsa_code',
+    'congressional_district_geoid',
+    'zip_code',
+    'zcta',
+    'three_digit_zip_code',
+  ]);
+  const districtEntries = siblings.entries.filter((e) => JOINT_DISTRICT_SET.has(e.field));
+  const placeDistrictEntries = siblings.entries.filter((e) => PLACE_DISTRICT_SET.has(e.field));
+  const placeStraddlerEntries = siblings.entries.filter((e) => PLACE_STRADDLER_SET.has(e.field));
   for (const cf of candidateCountyCodes) {
     if (!cf.endsWith(suf3)) {
       continue;
@@ -67649,6 +67677,40 @@ export function resolveUsShortCountyFromSiblings(
       )
     ) {
       continue;
+    }
+    if (
+      districtEntries.length >= 2 &&
+      !isUsDistrictSetJointlyCompatibleInCounty(cf, districtEntries)
+    ) {
+      continue;
+    }
+    if (siblings.placeFips !== undefined && placeStraddlerEntries.length > 0) {
+      const fips2 = cf.slice(0, 2);
+      const placeDigits = String(siblings.placeFips).trim().replace(/\D/g, '');
+      const place5 =
+        placeDigits.length === 7 && placeDigits.startsWith(fips2)
+          ? placeDigits.slice(2)
+          : placeDigits.length >= 1 && placeDigits.length <= 5
+            ? placeDigits.padStart(5, '0')
+            : '';
+      if (place5) {
+        if (
+          placeDistrictEntries.length > 0 &&
+          `${cf}:${place5}` in US_MULTI_COUNTY_PLACE_TUPLES &&
+          !isUsCountyPlaceDistrictSetJointlyCompatible(cf, siblings.placeFips, placeDistrictEntries)
+        ) {
+          continue;
+        }
+        if (
+          `${fips2}:${place5}` in US_MULTI_PLACE_TUPLES &&
+          !isUsStateStraddlerSetJointlyCompatible(fips2, [
+            { field: 'place_fips', value: siblings.placeFips },
+            ...placeStraddlerEntries,
+          ])
+        ) {
+          continue;
+        }
+      }
     }
     matches.push(cf);
   }
