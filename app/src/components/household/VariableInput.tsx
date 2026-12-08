@@ -5,7 +5,7 @@
  * Uses VariableResolver for entity-aware value getting/setting.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import {
   Input,
@@ -104,19 +104,41 @@ export default function VariableInput({
         : 0;
   const textValue = currentValue?.toString() || '';
   const editableNumericValue = isPercentage ? rawNumericValue * 100 : rawNumericValue;
-  const [isEditingNumericValue, setIsEditingNumericValue] = useState(false);
-  const [numericInputValue, setNumericInputValue] = useState('');
-  const [numericInputError, setNumericInputError] = useState<string | null>(null);
-  const [isEditingTextValue, setIsEditingTextValue] = useState(false);
-  const [textInputValue, setTextInputValue] = useState(textValue);
-  const [textInputError, setTextInputError] = useState<string | null>(null);
-
   const effectiveEntityName =
     entityName ??
     (resolvedVariable.entity === 'household' || resolvedVariable.entity === 'households'
       ? (Object.keys(household.householdData.households ?? {})[0] ?? '')
       : '');
   const geoDraftKey = `${effectiveEntityName}:${resolvedVariable.name}`;
+  const persistedGeoDraft = isGeoInput ? household.getInvalidGeoDraft(geoDraftKey) : undefined;
+  const persistedNumericError =
+    isGeoIntInput && persistedGeoDraft !== undefined
+      ? validateGeoIntDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
+          .error
+      : null;
+  const persistedTextError =
+    isGeoInput &&
+    resolvedVariable.valueType !== 'float' &&
+    resolvedVariable.valueType !== 'int' &&
+    persistedGeoDraft !== undefined
+      ? validateGeoTextDraft(resolvedVariable.name, persistedGeoDraft, household, year, entityName)
+          .error
+      : null;
+
+  const [isEditingNumericValue, setIsEditingNumericValue] = useState(false);
+  const [numericInputValue, setNumericInputValue] = useState(
+    persistedGeoDraft !== undefined
+      ? persistedGeoDraft
+      : isUnsetNumericValue
+        ? ''
+        : formatNumericDisplay(editableNumericValue, displayFormatting)
+  );
+  const [numericInputError, setNumericInputError] = useState<string | null>(persistedNumericError);
+  const [isEditingTextValue, setIsEditingTextValue] = useState(false);
+  const [textInputValue, setTextInputValue] = useState(
+    persistedGeoDraft !== undefined ? persistedGeoDraft : textValue
+  );
+  const [textInputError, setTextInputError] = useState<string | null>(persistedTextError);
 
   const handleChange = (value: any) => {
     const baseHousehold =
@@ -127,39 +149,64 @@ export default function VariableInput({
     onChange(newHousehold);
   };
 
+  const prevHouseholdRef = useRef(household);
+  const householdChanged = prevHouseholdRef.current !== household;
+
+  useEffect(() => {
+    prevHouseholdRef.current = household;
+  }, [household]);
+
   useEffect(() => {
     if (resolvedVariable.valueType !== 'float' && resolvedVariable.valueType !== 'int') {
       return;
     }
 
-    if (!isEditingNumericValue && !numericInputError) {
-      setNumericInputValue(
-        isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
-      );
+    if (!isEditingNumericValue) {
+      if (persistedGeoDraft !== undefined) {
+        setNumericInputValue(persistedGeoDraft);
+        setNumericInputError(persistedNumericError);
+      } else if (householdChanged || !numericInputError) {
+        setNumericInputError(null);
+        setNumericInputValue(
+          isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
+        );
+      }
     }
   }, [
     editableNumericValue,
+    householdChanged,
     isEditingNumericValue,
     isUnsetNumericValue,
     numericInputError,
+    persistedGeoDraft,
+    persistedNumericError,
     displayFormatting,
     resolvedVariable.valueType,
   ]);
-
-  useEffect(() => {
-    setNumericInputError(null);
-    setTextInputError(null);
-  }, [currentValue, resolvedVariable.name, year]);
 
   useEffect(() => {
     if (resolvedVariable.valueType === 'float' || resolvedVariable.valueType === 'int') {
       return;
     }
 
-    if (!isEditingTextValue && !textInputError) {
-      setTextInputValue(textValue);
+    if (!isEditingTextValue) {
+      if (persistedGeoDraft !== undefined) {
+        setTextInputValue(persistedGeoDraft);
+        setTextInputError(persistedTextError);
+      } else if (householdChanged || !textInputError) {
+        setTextInputError(null);
+        setTextInputValue(textValue);
+      }
     }
-  }, [isEditingTextValue, resolvedVariable.valueType, textInputError, textValue]);
+  }, [
+    householdChanged,
+    isEditingTextValue,
+    persistedGeoDraft,
+    persistedTextError,
+    resolvedVariable.valueType,
+    textInputError,
+    textValue,
+  ]);
 
   const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int' && !isGeoInput;
 
@@ -193,40 +240,20 @@ export default function VariableInput({
         }
         return;
       }
-      if (!/^\d+$/.test(rawTrimmed)) {
+      const intCheck = validateGeoIntDraft(
+        resolvedVariable.name,
+        rawTrimmed,
+        household,
+        year,
+        entityName
+      );
+      if (intCheck.error !== null || intCheck.parsed === null) {
         setIsEditingNumericValue(false);
-        setNumericInputError('Enter a valid whole-number geography identifier.');
+        setNumericInputError(intCheck.error ?? 'Enter a valid whole-number geography identifier.');
         onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
         return;
       }
-      const parsedInt = Number(rawTrimmed);
-      if (!Number.isSafeInteger(parsedInt)) {
-        setIsEditingNumericValue(false);
-        setNumericInputError('Enter a valid whole-number geography identifier.');
-        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
-        return;
-      }
-      if (resolvedVariable.name === 'state_fips') {
-        const hasMilitaryPostalContext = household.hasUsMilitaryPostalContextAtYear(
-          year,
-          entityName
-        );
-        if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
-          setIsEditingNumericValue(false);
-          setNumericInputError('Enter a valid US state or territory FIPS code.');
-          onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
-          return;
-        }
-      }
-      if (
-        resolvedVariable.name === 'congressional_district_geoid' &&
-        !isValidUsCdGeoid(parsedInt)
-      ) {
-        setIsEditingNumericValue(false);
-        setNumericInputError('Enter a valid US congressional district GEOID.');
-        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
-        return;
-      }
+      const parsedInt = intCheck.parsed;
       setNumericInputError(null);
       setIsEditingNumericValue(false);
       setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
@@ -280,28 +307,27 @@ export default function VariableInput({
     setIsEditingTextValue(false);
 
     let committedValue = textInputValue;
-    if (resolvedVariable.name === 'county_fips') {
-      const trimmedCounty = textInputValue.trim();
-      if (trimmedCounty === '') {
+    if (isGeoInput) {
+      const trimmedText = textInputValue.trim();
+      if (trimmedText === '') {
         setTextInputError(null);
         committedValue = '';
       } else {
-        const normalizedCounty = household.resolveUsCountyFipsAtYear(
-          trimmedCounty,
+        const textCheck = validateGeoTextDraft(
+          resolvedVariable.name,
+          trimmedText,
+          household,
           year,
           entityName
         );
-        if (!normalizedCounty) {
-          setTextInputError('Enter a valid US county FIPS code.');
-          onChange(household.withInvalidGeoDraft(geoDraftKey, trimmedCounty));
+        if (textCheck.error !== null) {
+          setTextInputError(textCheck.error);
+          onChange(household.withInvalidGeoDraft(geoDraftKey, trimmedText));
           return;
         }
         setTextInputError(null);
-        committedValue = normalizedCounty;
+        committedValue = textCheck.normalized;
       }
-    } else if (resolvedVariable.name === 'sldu' || resolvedVariable.name === 'sldl') {
-      setTextInputError(null);
-      committedValue = textInputValue.trim().toUpperCase();
     } else {
       setTextInputError(null);
     }
@@ -563,6 +589,124 @@ export function WholeNumberStepper({
       </button>
     </div>
   );
+}
+
+function validateGeoIntDraft(
+  variableName: string,
+  rawTrimmed: string,
+  household: HouseholdModel,
+  year: string,
+  entityName?: string
+): { parsed: number | null; error: string | null } {
+  if (!/^\d+$/.test(rawTrimmed)) {
+    return { parsed: null, error: 'Enter a valid whole-number geography identifier.' };
+  }
+  const parsedInt = Number(rawTrimmed);
+  if (!Number.isSafeInteger(parsedInt)) {
+    return { parsed: null, error: 'Enter a valid whole-number geography identifier.' };
+  }
+  if (variableName === 'state_fips') {
+    const hasMilitaryPostalContext = household.hasUsMilitaryPostalContextAtYear(year, entityName);
+    if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
+      return { parsed: null, error: 'Enter a valid US state or territory FIPS code.' };
+    }
+  }
+  if (variableName === 'congressional_district_geoid' && !isValidUsCdGeoid(parsedInt)) {
+    return { parsed: null, error: 'Enter a valid US congressional district GEOID.' };
+  }
+  return { parsed: parsedInt, error: null };
+}
+
+const UK_ONS_CODE_GEO_FIELDS = new Set([
+  'oa_code',
+  'lsoa_code',
+  'msoa_code',
+  'ward_code',
+  'constituency_code',
+  'local_authority_code',
+  'la_code_oa',
+  'region_code',
+  'region_code_oa',
+]);
+
+function validateGeoTextDraft(
+  variableName: string,
+  trimmed: string,
+  household: HouseholdModel,
+  year: string,
+  entityName?: string
+): { normalized: string; error: string | null } {
+  if (variableName === 'county_fips') {
+    const normalizedCounty = household.resolveUsCountyFipsAtYear(trimmed, year, entityName);
+    if (!normalizedCounty) {
+      return { normalized: trimmed, error: 'Enter a valid US county FIPS code.' };
+    }
+    return { normalized: normalizedCounty, error: null };
+  }
+  if (variableName === 'zip_code' || variableName === 'zcta') {
+    const zip5 = /^\d{5}-\d{4}$/.test(trimmed) ? trimmed.slice(0, 5) : trimmed;
+    if (!/^\d{1,5}$/.test(zip5) || Number(zip5) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid US 5-digit ZIP or ZCTA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'three_digit_zip_code') {
+    if (!/^\d{1,3}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 3-digit ZIP code prefix.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'block_geoid') {
+    if (!/^\d{15}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 15-digit Census block GEOID.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'tract_geoid') {
+    if (!/^\d{11}$/.test(trimmed) || Number(trimmed) <= 0) {
+      return { normalized: trimmed, error: 'Enter a valid 11-digit Census tract GEOID.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'place_fips') {
+    if (!/^\d{1,5}$/.test(trimmed) && !/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US place FIPS code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'puma') {
+    if (!/^\d{1,5}$/.test(trimmed) && !/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US PUMA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'cbsa_code') {
+    if (!/^\d{1,5}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid US CBSA code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'school_district') {
+    if (!/^\d{7}$/.test(trimmed)) {
+      return { normalized: trimmed, error: 'Enter a valid 7-digit NCES school district code.' };
+    }
+    return { normalized: trimmed, error: null };
+  }
+  if (variableName === 'sldu' || variableName === 'sldl') {
+    const upper = trimmed.toUpperCase();
+    if (!/^[A-Z0-9]{3}$/.test(upper)) {
+      return { normalized: trimmed, error: 'Enter a valid 3-character legislative district code.' };
+    }
+    return { normalized: upper, error: null };
+  }
+  if (UK_ONS_CODE_GEO_FIELDS.has(variableName)) {
+    const upper = trimmed.toUpperCase();
+    if (!/^[ENSW]\d{8}$/.test(upper)) {
+      return { normalized: trimmed, error: 'Enter a valid 9-character UK ONS geography code.' };
+    }
+    return { normalized: upper, error: null };
+  }
+  return { normalized: trimmed, error: null };
 }
 
 function parseNumericInput(value: string): number | null {

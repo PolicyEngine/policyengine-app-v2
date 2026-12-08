@@ -3420,6 +3420,28 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', null);
       expect(withNullStateInit.hasInvalidSpmCountyDraft()).toBe(true);
       expect(withNullStateInit.getInvalidSpmCountyDraft('your household')).toBe('99999');
+
+      // Round-69 (P1 #8): CT county replacement 09003 -> 09140 prunes jointly incompatible zcta="06010" + sldu="016".
+      const ctJointPrune = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09003')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '06010')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '016')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09140');
+      expect(ctJointPrune.toV1CreationPayload().data.households?.['your household'].zcta).toEqual({
+        '2026': '06010',
+      });
+      expect(
+        ctJointPrune.toV1CreationPayload().data.households?.['your household'].sldu
+      ).toBeUndefined();
+
+      // Round-69 (P1 #9): CT county replacement 09001 -> 09190 preserves explicit native boolean in_nyc=false.
+      const ctBoolFlag = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09001')
+        .setGroupVariableAtYear('households', 'your household', 'in_nyc', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190');
+      expect(ctBoolFlag.toV1CreationPayload().data.households?.['your household'].in_nyc).toEqual({
+        '2026': false,
+      });
     });
   });
 });

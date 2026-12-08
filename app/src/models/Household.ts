@@ -1083,8 +1083,11 @@ function normalizeBlockOrTractDep(
 }
 
 function isUsGeoFieldSentinelOrBlank(field: string, v: unknown): boolean {
-  if (v === undefined || v === null || typeof v === 'boolean') {
+  if (v === undefined || v === null) {
     return true;
+  }
+  if (typeof v === 'boolean') {
+    return !isUsGeoFlag(field);
   }
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) {
@@ -2875,6 +2878,12 @@ export class Household extends BaseModel<HouseholdModelData> {
         !isBlankGeoParent(value, variableName);
       const isFirstCountyAdd =
         isCountyEdit && prevCompleteCounty === undefined && nextCompleteCounty !== undefined;
+      const isCompatibleCtCountySwap =
+        isCountyEdit &&
+        prevCompleteCounty !== undefined &&
+        nextCompleteCounty !== undefined &&
+        prevCompleteCounty !== nextCompleteCounty &&
+        areUsCountyCodesCompatible(prevCompleteCounty, nextCompleteCounty);
 
       if (dependents) {
         if (isFirstStateAdd) {
@@ -3342,7 +3351,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               }
             }
           }
-        } else if (isFirstCountyAdd) {
+        } else if (isFirstCountyAdd || isCompatibleCtCountySwap) {
           const SUB_COUNTY_SPECIFICITY: readonly string[] = [
             'block_geoid',
             'tract_geoid',
@@ -3787,54 +3796,6 @@ export class Household extends BaseModel<HouseholdModelData> {
                   areUsCountyCodesCompatible(namedCountyToFips(depVal), nextCompleteCounty)
                 ) {
                   continue;
-                }
-                if (
-                  prevCompleteCounty !== undefined &&
-                  areUsCountyCodesCompatible(prevCompleteCounty, nextCompleteCounty) &&
-                  depVal !== undefined &&
-                  depVal !== null &&
-                  !isUsGeoFieldSentinelOrBlank(dependent, depVal)
-                ) {
-                  if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
-                    const normBt = normalizeBlockOrTractDep(dependent, depVal);
-                    if (
-                      normBt !== undefined &&
-                      isBlockOrTractCompatibleWithCounty(normBt, nextCompleteCounty)
-                    ) {
-                      continue;
-                    }
-                  } else if (dependent === 'zip_code' || dependent === 'zcta') {
-                    if (
-                      (typeof depVal === 'string' || typeof depVal === 'number') &&
-                      isZipCompatibleWithCounty(
-                        depVal,
-                        nextCompleteCounty,
-                        dependent === 'zip_code'
-                      )
-                    ) {
-                      continue;
-                    }
-                  } else if (dependent === 'place_fips') {
-                    if (
-                      (typeof depVal === 'string' || typeof depVal === 'number') &&
-                      isPlaceCompatibleWithCounty(depVal, nextCompleteCounty)
-                    ) {
-                      continue;
-                    }
-                  } else if (isUsGeoFlag(dependent)) {
-                    const flagVal = coerceGeoBoolean(depVal);
-                    if (
-                      flagVal !== undefined &&
-                      isUsFlagCompatibleWithCounty(dependent, flagVal, nextCompleteCounty)
-                    ) {
-                      continue;
-                    }
-                  } else if (
-                    (typeof depVal === 'string' || typeof depVal === 'number') &&
-                    isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty)
-                  ) {
-                    continue;
-                  }
                 }
               }
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);

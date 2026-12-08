@@ -937,4 +937,98 @@ describe('rankVariablesBySearch', () => {
     });
     expect(countyInputUnk).toHaveAttribute('aria-invalid', 'true');
   });
+
+  test('Round 69 P1 #10 & #11: persisted geo draft syncs on remount/household switch and malformed zcta ABCDE is rejected', () => {
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+        zcta: {
+          name: 'zcta',
+          label: 'ZCTA',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'str',
+          defaultValue: '',
+        },
+      },
+    };
+
+    const committedHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, 36);
+    const onChange = vi.fn();
+    const { unmount } = renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: committedHh,
+      basicNonPersonFields: ['state_fips', 'zcta'],
+      onChange,
+    });
+
+    const stateInput = screen.getByLabelText('State FIPS code');
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '3' } });
+    fireEvent.blur(stateInput);
+    const invalidDraftHh: Household = onChange.mock.calls[0][0];
+    expect(invalidDraftHh.hasInvalidGeoDraft()).toBe(true);
+    unmount();
+
+    // Remounting with the invalid draft household shows "3" and alert immediately.
+    const { rerender } = renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: invalidDraftHh,
+      basicNonPersonFields: ['state_fips', 'zcta'],
+      onChange,
+    });
+    expect(screen.getByLabelText('State FIPS code')).toHaveValue('3');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid US state or territory FIPS/i);
+
+    // Switching to a clean same-year household with committed state_fips=36 clears "3" and error.
+    const cleanSameYearHh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, 36);
+    rerender(
+      <HouseholdBuilderForm
+        household={cleanSameYearHh}
+        metadata={metadata}
+        year={YEAR}
+        onChange={onChange}
+        layout="columns"
+        labelInputs
+        maritalStatus="single"
+        numChildren={0}
+        onMaritalStatusChange={vi.fn()}
+        onNumChildrenChange={vi.fn()}
+        basicPersonFields={[]}
+        basicNonPersonFields={['state_fips', 'zcta']}
+      />
+    );
+    expect(screen.getByLabelText('State FIPS code')).toHaveValue('36');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Round 69 P1 #11: Malformed ZCTA "ABCDE" triggers alert and sets invalid geo draft.
+    const zctaInput = screen.getByLabelText('ZCTA');
+    fireEvent.focus(zctaInput);
+    fireEvent.change(zctaInput, { target: { value: 'ABCDE' } });
+    fireEvent.blur(zctaInput);
+    const invalidZctaHh: Household = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+    expect(invalidZctaHh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalidZctaHh.householdData.households?.['your household'].zcta).toBeUndefined();
+    expect(zctaInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid US 5-digit ZIP or ZCTA/i);
+  });
 });
