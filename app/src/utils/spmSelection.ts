@@ -51,11 +51,13 @@ export function getSPMSelectionError(
       !groups.length ||
       groups.some(({ key }) => {
         const rawCounty = household.getGroupVariableAtYear('households', key, 'county_fips', year);
-        return (
-          typeof rawCounty !== 'string' ||
-          !/^\d{5}$/.test(rawCounty) ||
-          !normalizeValidUsCountyFips(rawCounty)
-        );
+        const countyStr =
+          typeof rawCounty === 'string'
+            ? rawCounty
+            : typeof rawCounty === 'number' && Number.isInteger(rawCounty)
+              ? String(rawCounty)
+              : '';
+        return !/^\d{5}$/.test(countyStr) || !normalizeValidUsCountyFips(countyStr);
       })
     ) {
       return 'Enter a valid five-digit county FIPS code for each household to use local SPM thresholds.';

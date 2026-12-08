@@ -3869,6 +3869,24 @@ describe('Household', () => {
       expect(placeSdNoZipHh?.place_fips).toEqual({ '2026': '35896' });
       expect(placeSdNoZipHh?.school_district).toEqual({ '2026': '0100007' });
       expect(placeSdNoZipHh?.county_fips).toEqual({ '2026': '01073' });
+
+      // Round-86: county-wide cbsa_code 13820 is also preserved alongside place_fips + school_district.
+      const placeSdCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100007'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '13820')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const placeSdCbsaHh = placeSdCbsa.toV1CreationPayload().data.households?.['your household'];
+      expect(placeSdCbsaHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(placeSdCbsaHh?.school_district).toEqual({ '2026': '0100007' });
+      expect(placeSdCbsaHh?.cbsa_code).toEqual({ '2026': '13820' });
+      expect(placeSdCbsaHh?.county_fips).toEqual({ '2026': '01073' });
     });
   });
 });

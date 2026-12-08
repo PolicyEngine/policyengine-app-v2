@@ -76322,6 +76322,30 @@ export function isUsCountyZipPlaceCompatible(
   return false;
 }
 
+export function isUsDistrictUniversalInCounty(
+  field: string,
+  value: string | number,
+  countyFips: string
+): boolean {
+  const cf = countyFips.trim();
+  if (!/^\d{5}$/.test(cf) || !isUsDistrictCompatibleWithCounty(field, value, cf)) {
+    return false;
+  }
+  let spec: string | undefined;
+  if (field === 'cbsa_code') {
+    spec = US_COUNTY_TO_CBSA_RANGES[cf];
+  } else if (field === 'congressional_district_geoid') {
+    spec = US_COUNTY_TO_CD_RANGES[cf];
+  } else if (field === 'puma') {
+    spec = US_COUNTY_TO_PUMA_RANGES[cf];
+  } else if (field === 'sldu') {
+    spec = US_COUNTY_TO_SLDU[cf];
+  } else if (field === 'sldl') {
+    spec = US_COUNTY_TO_SLDL[cf];
+  }
+  return typeof spec === 'string' && spec.length > 0 && !spec.includes(',') && !spec.includes('-');
+}
+
 export function isUsCountyPlaceSchoolDistrictCompatible(
   countyFips: string,
   placeFips: string | number,

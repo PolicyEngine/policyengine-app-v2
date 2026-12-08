@@ -24,6 +24,7 @@ import {
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsDistrictSetJointlyCompatibleInCounty,
+  isUsDistrictUniversalInCounty,
   isUsFlagCompatibleWithConstraints,
   isUsFlagCompatibleWithCounty,
   isUsFlagCompatibleWithState,
@@ -3601,6 +3602,7 @@ export class Household extends BaseModel<HouseholdModelData> {
                   (typeof winVal === 'string' || typeof winVal === 'number')
                 ) {
                   const keptDistricts: Array<{ field: string; value: string | number }> = [];
+                  let keptSchoolDistrict = false;
                   for (const dep of ranked.slice(1)) {
                     const dv = readAtYear(dep);
                     if (typeof dv !== 'string' && typeof dv !== 'number') {
@@ -3612,7 +3614,13 @@ export class Household extends BaseModel<HouseholdModelData> {
                         isUsCountyPlaceSchoolDistrictCompatible(nextCompleteCounty, winVal, dv)
                       ) {
                         keepSet.add(dep);
-                        break;
+                        keptSchoolDistrict = true;
+                      }
+                      continue;
+                    }
+                    if (keptSchoolDistrict) {
+                      if (isUsDistrictUniversalInCounty(dep, dv, nextCompleteCounty)) {
+                        keepSet.add(dep);
                       }
                       continue;
                     }
