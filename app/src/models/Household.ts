@@ -1,4 +1,5 @@
 import {
+  areUkLaParentsIdentical,
   areUsCountyCodesCompatible,
   areUsZipAndZctaCompatible,
   decodeUkEnumValue,
@@ -16,6 +17,7 @@ import {
   isUkFieldStrictlyInsideParent,
   isUkLaConstituencyBrmaJointlyCompatible,
   isUsCountyPlaceDistrictSetJointlyCompatible,
+  isUsCountyZipSchoolDistrictCompatible,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsDistrictSetJointlyCompatibleInCounty,
@@ -2868,6 +2870,14 @@ export class Household extends BaseModel<HouseholdModelData> {
         UK_COMPATIBLE_PARENT_FIELDS.has(variableName) &&
         (typeof value === 'string' || typeof value === 'number') &&
         !isBlankGeoParent(value, variableName);
+      const isCompatibleUkLaSwap =
+        (variableName === 'local_authority' ||
+          variableName === 'local_authority_code' ||
+          variableName === 'la_code_oa') &&
+        !isBlankGeoParent(previousValue, variableName) &&
+        (typeof value === 'string' || typeof value === 'number') &&
+        !isBlankGeoParent(value, variableName) &&
+        isUkFieldCompatibleWithParent(variableName, previousValue, variableName, value);
       const isFirstCountyAdd =
         isCountyEdit && prevCompleteCounty === undefined && nextCompleteCounty !== undefined;
       const isCompatibleCtCountySwap =
@@ -3239,7 +3249,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               }
             }
           }
-        } else if (isFirstUkParentAdd) {
+        } else if (isFirstUkParentAdd || isCompatibleUkLaSwap) {
           const ukParent = variableName as
             | 'region'
             | 'region_code'
@@ -3285,9 +3295,21 @@ export class Household extends BaseModel<HouseholdModelData> {
               (typeof depVal === 'string' || typeof depVal === 'number') &&
               isUkFieldCompatibleWithParent(dependent, depVal, ukParent, value)
             ) {
-              if (!sameLevelAliases.has(dependent)) {
-                survivingUk.push(dependent);
+              if (sameLevelAliases.has(dependent)) {
+                if (
+                  isCompatibleUkLaSwap &&
+                  !areUkLaParentsIdentical(
+                    dependent as 'local_authority' | 'local_authority_code' | 'la_code_oa',
+                    depVal,
+                    ukParent as 'local_authority' | 'local_authority_code' | 'la_code_oa',
+                    value
+                  )
+                ) {
+                  clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+                }
+                continue;
               }
+              survivingUk.push(dependent);
               continue;
             }
             clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
@@ -3610,6 +3632,37 @@ export class Household extends BaseModel<HouseholdModelData> {
                 if (winner === 'zip_code' || winner === 'zcta') {
                   const winZip = readAtYear(winner);
                   if (typeof winZip === 'string' || typeof winZip === 'number') {
+                    if (survivingSubCounty.includes('school_district')) {
+                      const sdVal = readAtYear('school_district');
+                      if (
+                        (typeof sdVal === 'string' || typeof sdVal === 'number') &&
+                        isUsCountyZipSchoolDistrictCompatible(
+                          nextCompleteCounty,
+                          winZip,
+                          sdVal,
+                          winner === 'zip_code'
+                        )
+                      ) {
+                        const zctaAlsoOk =
+                          !keepSet.has('zcta') ||
+                          winner === 'zcta' ||
+                          (() => {
+                            const rawZ = readAtYear('zcta');
+                            return (
+                              (typeof rawZ === 'string' || typeof rawZ === 'number') &&
+                              isUsCountyZipSchoolDistrictCompatible(
+                                nextCompleteCounty,
+                                rawZ,
+                                sdVal,
+                                false
+                              )
+                            );
+                          })();
+                        if (zctaAlsoOk) {
+                          keepSet.add('school_district');
+                        }
+                      }
+                    }
                     for (const dep of survivingSubCounty) {
                       if (isUsPartialCountyFlag(dep)) {
                         const flagVal = coerceGeoBoolean(readAtYear(dep));

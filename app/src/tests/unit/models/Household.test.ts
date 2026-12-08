@@ -3661,6 +3661,80 @@ describe('Household', () => {
       expect(removeRedundantStateKeepsSpmDraft.getInvalidSpmCountyDraft('your household')).toBe(
         '3606'
       );
+
+      // Round-78 (P1 #4): ZCTA 64671 + school district 2917970 + county 29025 keeps all three.
+      const zctaSdCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '64671')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '2917970'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '29025');
+      const zctaSdCountyHh = zctaSdCounty.toV1CreationPayload().data.households?.['your household'];
+      expect(zctaSdCountyHh?.zcta).toEqual({ '2026': '64671' });
+      expect(zctaSdCountyHh?.school_district).toEqual({ '2026': '2917970' });
+      expect(zctaSdCountyHh?.county_fips).toEqual({ '2026': '29025' });
+
+      // Round-78 (P1 #4 negative control): Disjoint ZCTA 64671 + school district 2905820 in 29025 drops school_district.
+      const disjointZctaSdCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '64671')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '2905820'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '29025');
+      const disjointZctaSdHh =
+        disjointZctaSdCounty.toV1CreationPayload().data.households?.['your household'];
+      expect(disjointZctaSdHh?.zcta).toEqual({ '2026': '64671' });
+      expect(disjointZctaSdHh?.school_district).toBeUndefined();
+
+      // Round-78 (P1 #5): UK LA swap CARLISLE -> CUMBERLAND preserves compatible OA E00096975.
+      const ukLaSwap = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CARLISLE'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096975')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CUMBERLAND'
+        );
+      const ukLaSwapHh = ukLaSwap.toV1CreationPayload().data.households?.['your household'];
+      expect(ukLaSwapHh?.local_authority).toEqual({ '2026': 'CUMBERLAND' });
+      expect(ukLaSwapHh?.oa_code).toEqual({ '2026': 'E00096975' });
+
+      // Incompatible UK LA swap CARLISLE -> WESTMINSTER clears OA E00096975.
+      const ukLaIncompatSwap = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CARLISLE'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'oa_code', '2026', 'E00096975')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'WESTMINSTER'
+        );
+      expect(
+        ukLaIncompatSwap.toV1CreationPayload().data.households?.['your household'].oa_code
+      ).toBeUndefined();
     });
   });
 });
