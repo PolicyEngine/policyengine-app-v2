@@ -1,4 +1,5 @@
 import { US_COUNTY_DISTRICT_TUPLES } from './usCountyDistrictTuples';
+import { US_COUNTY_ZIP3_DISTRICT_TUPLES, US_COUNTY_ZIP3_PLACE_TUPLES } from './usCountyZip3Tuples';
 import {
   US_COUNTY_PLACE_SD_COMPAT,
   US_COUNTY_ZCTA_PLACE_SD_DISJOINT,
@@ -66417,34 +66418,7 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
       packedList.push(basePacked);
     } else if (zipOpts.isZipCode && !isKnown2020Zcta(zip5)) {
       const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
-      const encPl = US_COUNTY_ZCTA_PLACE_COMPAT[cf];
-      const plTok = Number(place5).toString(36);
-      if (!encPl) {
-        packedList.push(basePacked);
-      } else {
-        for (const part of encPl.split(';')) {
-          const colon = part.indexOf(':');
-          if (colon <= 0) {
-            continue;
-          }
-          const zNum = parseInt(part.slice(0, colon), 36);
-          const zStr = String(zNum).padStart(5, '0');
-          if (zStr.slice(0, 3) !== prefix3) {
-            continue;
-          }
-          if (
-            !part
-              .slice(colon + 1)
-              .split(',')
-              .includes(plTok)
-          ) {
-            continue;
-          }
-          packedList.push(
-            US_MULTI_COUNTY_ZCTA_PLACE_TUPLES[`${cf}:${zStr}:${place5}`] ?? basePacked
-          );
-        }
-      }
+      packedList.push(US_COUNTY_ZIP3_PLACE_TUPLES[`${cf}:${prefix3}:${place5}`] ?? basePacked);
     } else {
       const zStr = String(zip5).padStart(5, '0');
       packedList.push(US_MULTI_COUNTY_ZCTA_PLACE_TUPLES[`${cf}:${zStr}:${place5}`] ?? basePacked);
@@ -66532,36 +66506,6 @@ export function isUsCountyPlaceDistrictSetJointlyCompatible(
       return true;
     })
   );
-}
-
-function expandZipRangeTokensForPrefix(spec: string, prefix3: string): string[] {
-  const out: string[] = [];
-  for (const part of spec.split(',')) {
-    const dash = part.indexOf('-');
-    if (dash > 0) {
-      const lo = Number(part.slice(0, dash));
-      const hi = Number(part.slice(dash + 1));
-      if (!Number.isInteger(lo) || !Number.isInteger(hi)) {
-        continue;
-      }
-      for (let z = lo; z <= hi; z++) {
-        const zStr = String(z).padStart(5, '0');
-        if (zStr.slice(0, 3) === prefix3) {
-          out.push(zStr);
-        }
-      }
-    } else {
-      const z = Number(part);
-      if (!Number.isInteger(z)) {
-        continue;
-      }
-      const zStr = String(z).padStart(5, '0');
-      if (zStr.slice(0, 3) === prefix3) {
-        out.push(zStr);
-      }
-    }
-  }
-  return out;
 }
 
 export function isUsCountyZipDistrictSetJointlyCompatible(
@@ -66684,21 +66628,8 @@ export function isUsCountyZipDistrictSetJointlyCompatible(
 
   if (isZipCode && !isKnown2020Zcta(zip5)) {
     const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
-    const rangeSpec = US_COUNTY_TO_ZIP_RANGES[cf];
-    if (!rangeSpec) {
-      return true;
-    }
-    const zctas = expandZipRangeTokensForPrefix(rangeSpec, prefix3);
-    if (zctas.length === 0) {
-      return false;
-    }
-    return zctas.some((zStr) => {
-      if (sdRaw !== undefined && !isUsCountyZipSchoolDistrictCompatible(cf, zStr, sdRaw, false)) {
-        return false;
-      }
-      const packed = US_MULTI_COUNTY_ZCTA_DISTRICT_TUPLES[`${cf}:${zStr}`];
-      return packed ? matchesPacked(packed) : true;
-    });
+    const packed = US_COUNTY_ZIP3_DISTRICT_TUPLES[`${cf}:${prefix3}`];
+    return packed ? matchesPacked(packed) : true;
   }
 
   const zStr = String(zip5).padStart(5, '0');

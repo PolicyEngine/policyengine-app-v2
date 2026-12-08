@@ -3988,6 +3988,26 @@ describe('Household', () => {
       expect(zipSldlClearHh?.zip_code).toEqual({ '2026': '56071' });
       expect(zipSldlClearHh?.sldl).toBeUndefined();
       expect(zipSldlClearHh?.county_fips).toEqual({ '2026': '27079' });
+
+      // Round-91 #8: non-ZCTA ZIP 35011 (prefix 350) + SLDU 017 + county 01115
+      // clears incompatible SLDU 017, while compatible SLDU 011 is preserved.
+      const nonZctaClear = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35011')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '017')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01115');
+      const nonZctaClearHh = nonZctaClear.toV1CreationPayload().data.households?.['your household'];
+      expect(nonZctaClearHh?.zip_code).toEqual({ '2026': '35011' });
+      expect(nonZctaClearHh?.sldu).toBeUndefined();
+      expect(nonZctaClearHh?.county_fips).toEqual({ '2026': '01115' });
+
+      const nonZctaKeep = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35011')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '011')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01115');
+      const nonZctaKeepHh = nonZctaKeep.toV1CreationPayload().data.households?.['your household'];
+      expect(nonZctaKeepHh?.zip_code).toEqual({ '2026': '35011' });
+      expect(nonZctaKeepHh?.sldu).toEqual({ '2026': '011' });
+      expect(nonZctaKeepHh?.county_fips).toEqual({ '2026': '01115' });
     });
   });
 });
