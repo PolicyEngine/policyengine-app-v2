@@ -44,18 +44,30 @@ export interface V2HouseholdRunArgs {
 }
 
 /**
+ * Whether a policy ID app v3 holds names current law on the API v2 routes,
+ * where current law has no `/v2/policies` record: no ID, the model
+ * catalog's current-law ID, or `V2_CURRENT_LAW_POLICY_ID`, the name an API
+ * v2 report's page gives a current-law side.
+ */
+export function isV2CurrentLawPolicy(
+  policyId: string | null | undefined,
+  currentLawId: string | number
+): boolean {
+  return !policyId || policyId === String(currentLawId) || policyId === V2_CURRENT_LAW_POLICY_ID;
+}
+
+/**
  * The policy an API v2 household calculation names, for a policy ID app v3
- * holds: none for current law (no ID, the model catalog's current-law ID,
- * or `V2_CURRENT_LAW_POLICY_ID`, the name an API v2 report's page gives a
- * current-law side), and an API v2 policy (`/v2/policies`) by its own ID. A
- * policy known only by its API v1 number cannot be calculated on the `/v2/`
- * routes, so it is refused rather than calculated as current law.
+ * holds: none for current law (isV2CurrentLawPolicy), and an API v2 policy
+ * (`/v2/policies`) by its own ID. A policy known only by its API v1 number
+ * cannot be calculated on the `/v2/` routes, so it is refused rather than
+ * calculated as current law.
  */
 export function v2PolicyIdFor(
   policyId: string | null | undefined,
   currentLawId: string | number
 ): string | null {
-  if (!policyId || policyId === String(currentLawId) || policyId === V2_CURRENT_LAW_POLICY_ID) {
+  if (isV2CurrentLawPolicy(policyId, currentLawId)) {
     return null;
   }
   if (isAccountId(policyId)) {

@@ -6,12 +6,14 @@ import { ApiFlagshipHouseholdStore } from '@/api/flagshipHouseholdStore';
 import { fetchPolicyById } from '@/api/policy';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
-import { useV3Policies } from '@/hooks/useV3Policies';
+import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
+import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import {
+  isV2CurrentLawPolicy,
   runV2FlagshipHousehold,
   v2PolicyIdFor,
   type V2HouseholdReportRun,
@@ -287,8 +289,23 @@ interface HouseholdPoliciesArgs {
   enabled: boolean;
 }
 
+/** The report's policies as either routes give them (useFlagshipHouseholdPolicies). */
+interface HouseholdPolicies {
+  /** The policies loaded so far, in the app's model. */
+  policies: Policy[];
+  isLoading: boolean;
+  /** Why a policy could not be loaded; null while none has failed. */
+  error: Error | null;
+  /** Asks again for whatever failed. */
+  retry: () => Promise<unknown>;
+}
+
 /** On the v1 routes: as before v3 loaded parameters on demand. */
-function useV1HouseholdPolicies({ countryId, policyIds, enabled }: HouseholdPoliciesArgs) {
+function useV1HouseholdPolicies({
+  countryId,
+  policyIds,
+  enabled,
+}: HouseholdPoliciesArgs): HouseholdPolicies {
   const { parameters, isReady } = useParameterMetadata(countryId);
   const results = useParallelQueries<Policy>(policyIds, {
     queryKey: policyKeys.byId,
@@ -312,32 +329,72 @@ function useV1HouseholdPolicies({ countryId, policyIds, enabled }: HouseholdPoli
 }
 
 /**
- * On the v2 routes: read as stored, then parsed once the parameters each
- * names are in, as the report page reads them (under the same keys).
+ * On the v2 routes: each policy's `/v2/policies` record, read as the saved
+ * household report page reads them (useV2ReportPolicies, under the same
+ * query keys), with the parameters they set then loaded from the catalog,
+ * which the Policy section labels them by. Current law has no record
+ * (isV2CurrentLawPolicy): it is a policy that sets nothing.
  */
-function useV2HouseholdPolicies({ countryId, policyIds, enabled }: HouseholdPoliciesArgs) {
-  const results = useV3Policies(countryId, policyIds, enabled);
-  const { policies } = results;
+function useV2HouseholdPolicies({
+  countryId,
+  policyIds,
+  enabled,
+}: HouseholdPoliciesArgs): HouseholdPolicies {
+  const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
+  const uniqueIds = useMemo(() => [...new Set(policyIds)], [policyIds]);
+  const read = useV2ReportPolicies(
+    countryId,
+    enabled ? uniqueIds.filter((policyId) => !isV2CurrentLawPolicy(policyId, currentLawId)) : []
+  );
+  const parameterNames = useMemo(
+    () => [
+      ...new Set(
+        read.policies.flatMap(
+          (policy) => policy.parameters?.map((parameter) => parameter.name) ?? []
+        )
+      ),
+    ],
+    [read.policies]
+  );
+  const parameterStatus = useEnsureV3Parameters(parameterNames);
+  const parametersFailed = parameterStatus.status === 'error';
+  const policies = useMemo(
+    () =>
+      enabled
+        ? uniqueIds.flatMap((policyId): Policy[] => {
+            if (isV2CurrentLawPolicy(policyId, currentLawId)) {
+              return [{ id: policyId, countryId: countryId as CountryId, parameters: [] }];
+            }
+            const policy = read.policies.find((loaded) => loaded.id === policyId);
+            return policy ? [policy] : [];
+          })
+        : [],
+    [enabled, uniqueIds, currentLawId, countryId, read.policies]
+  );
   const error =
-    results.failedPolicyIds.length > 0
-      ? new Error(`Could not load policy ${results.failedPolicyIds.join(', ')}`)
-      : null;
+    read.failedPolicyIds.length > 0
+      ? new Error(`Could not load policy ${read.failedPolicyIds.join(', ')}`)
+      : parametersFailed
+        ? new Error(parameterStatus.message ?? 'Could not load the parameters the policies set')
+        : null;
   return {
     policies,
-    /** Waiting for the model's parameters, or for a policy. */
-    isLoading: enabled && !error && policies.length < new Set(policyIds).size,
+    /** Waiting for a policy, or for the parameters the policies set. */
+    isLoading: enabled && !error && (policies.length < uniqueIds.length || parameterStatus.waiting),
     error,
-    retry: results.retry,
+    retry: () => Promise.all([read.retry(), parametersFailed ? parameterStatus.retry() : null]),
   };
 }
 
 /**
- * The report's policies in the app's model, for the v2 household
- * breakdowns that send a policy's parameters with their request (earnings
- * variation, marginal tax rates). Fetched as the report page fetches them,
- * under the same keys, so a policy the page already holds is not fetched
- * again. Nothing runs until `enabled`. The routes v3 uses (V3_API_ROUTES,
- * a constant) pick the implementation.
+ * The report's policies in the app's model: for the standalone household
+ * report's Policy section and Reproduce in Python, and for the v1
+ * household breakdowns that send a policy's parameters with their request
+ * (earnings variation, marginal tax rates). On the v1 routes each is read
+ * from API v1 (`/{country}/policy/{id}`); on the v2 routes, from API v2
+ * (`/v2/policies`), as the saved household report page reads them, so a
+ * policy read there is not read again. Nothing runs until `enabled`. The
+ * routes v3 uses (V3_API_ROUTES, a constant) pick the implementation.
  */
 export const useFlagshipHouseholdPolicies =
   V3_API_ROUTES === 'v2' ? useV2HouseholdPolicies : useV1HouseholdPolicies;
