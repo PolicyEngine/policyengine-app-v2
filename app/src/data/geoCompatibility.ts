@@ -67618,7 +67618,11 @@ export function resolveUsShortCountyFromSiblings(
     return true;
   };
   const matches: string[] = [];
-  for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
+  const candidateCountyCodes = [
+    ...Object.keys(US_COUNTY_TO_ZIP_RANGES),
+    ...Object.keys(US_TERRITORY_COUNTY_TO_ZIP3).filter((cf) => !(cf in US_COUNTY_TO_ZIP_RANGES)),
+  ];
+  for (const cf of candidateCountyCodes) {
     if (!cf.endsWith(suf3)) {
       continue;
     }

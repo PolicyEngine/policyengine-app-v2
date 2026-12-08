@@ -1599,15 +1599,25 @@ export class Household extends BaseModel<HouseholdModelData> {
         const cf = groupData.county_fips;
         if (isYearValueMap(cf)) {
           for (const [yr, val] of Object.entries(cf)) {
-            if (typeof val === 'number') {
-              const norm = normalizeValidUsCountyFips(val);
+            if (
+              typeof val === 'number' ||
+              (typeof val === 'string' && /^\d{1,4}$/.test(val.trim()))
+            ) {
+              const norm =
+                normalizeValidUsCountyFips(val) ??
+                readUsShortCountyWithSiblings(val, groupData, yr, defaultScalarYear);
               if (norm) {
                 cf[yr] = norm;
               }
             }
           }
-        } else if (typeof cf === 'number') {
-          const norm = normalizeValidUsCountyFips(cf);
+        } else if (
+          typeof cf === 'number' ||
+          (typeof cf === 'string' && /^\d{1,4}$/.test(cf.trim()))
+        ) {
+          const norm =
+            normalizeValidUsCountyFips(cf) ??
+            readUsShortCountyWithSiblings(cf, groupData, defaultScalarYear, defaultScalarYear);
           if (norm) {
             groupData.county_fips = norm;
           }
@@ -3811,7 +3821,14 @@ export class Household extends BaseModel<HouseholdModelData> {
         nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
       }
     }
-    const dependentsForDrafts = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
+    const isParentGeoChange =
+      entityKey === 'households' &&
+      previousValue !== value &&
+      !existingEquivalentUsState &&
+      !existingEquivalentUkParent;
+    const dependentsForDrafts = isParentGeoChange
+      ? DEPENDENT_GEOGRAPHY_VARIABLES[variableName]
+      : undefined;
     const groupDraftPrefix = `${groupKey}:`;
     const draftsToPromote: Array<{ draftKey: string; field: string; value: string }> = [];
     for (const draftKey of Object.keys(this.invalidGeoDraftsValue)) {

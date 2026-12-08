@@ -3519,6 +3519,58 @@ describe('Household', () => {
       expect(
         nullInitPromote.toV1CreationPayload().data.households?.['your household'].county_fips
       ).toEqual({ '2026': '36081' });
+
+      // Round-74 (P1 #8): Adding equivalent state alias state_name="New York" retains invalid block_geoid draft.
+      const keepBlockDraftOnEquivState = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36)
+        .setGroupVariableAtYear('households', 'your household', 'block_geoid', '2026', null)
+        .withInvalidGeoDraft('your household:block_geoid', '36081')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'New York');
+      expect(keepBlockDraftOnEquivState.hasInvalidGeoDraft()).toBe(true);
+      expect(keepBlockDraftOnEquivState.getInvalidGeoDraft('your household:block_geoid')).toBe(
+        '36081'
+      );
+
+      // Round-74 (P1 #9): Short territory county "010" resolves against Guam ZIP 96910 and USVI ZIP3 008.
+      const guamShortCounty = Household.starter('us', '2026').setGroupVariableAtYear(
+        'households',
+        'your household',
+        'zip_code',
+        '2026',
+        '96910'
+      );
+      expect(guamShortCounty.resolveUsCountyFipsAtYear('010', '2026', 'your household')).toBe(
+        '010'
+      );
+      expect(
+        guamShortCounty
+          .withSPM({ geography_kind: 'county' })
+          .resolveUsCountyFipsAtYear('010', '2026', 'your household')
+      ).toBe('66010');
+      const usviShortCounty = Household.starter('us', '2026').setGroupVariableAtYear(
+        'households',
+        'your household',
+        'three_digit_zip_code',
+        '2026',
+        '008'
+      );
+      expect(usviShortCounty.resolveUsCountyFipsAtYear('010', '2026', 'your household')).toBe(
+        '010'
+      );
+      expect(
+        usviShortCounty
+          .withSPM({ geography_kind: 'county' })
+          .resolveUsCountyFipsAtYear('010', '2026', 'your household')
+      ).toBe('78010');
+
+      // Round-74 (P1 #10): Switching National -> County SPM normalizes accepted short county "081" (with NY) to "36081".
+      const nationalShortCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081');
+      const switchedToCountySpm = nationalShortCounty.withSPM({ geography_kind: 'county' });
+      expect(
+        switchedToCountySpm.toV1CreationPayload().data.households?.['your household'].county_fips
+      ).toEqual({ '2026': '36081' });
     });
   });
 });
