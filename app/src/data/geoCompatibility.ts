@@ -1,3 +1,4 @@
+import { US_COUNTY_DISTRICT_TUPLES } from './usCountyDistrictTuples';
 import { US_CT_BLOCK_TUPLES_CSV } from './usCtBlockTuples';
 import {
   US_MULTI_PLACE_BORDER_ZCTA_TUPLES,
@@ -58833,15 +58834,11 @@ export function isUsDistrictCompatibleWithCounty(
     return false;
   }
   if (field === 'school_district') {
-    if (/^\d{6,7}$/.test(raw)) {
-      const padded = raw.padStart(7, '0');
+    if (/^\d{7}$/.test(raw)) {
       return (
-        padded.slice(0, 2) === stateFips &&
-        zipMatchesRanges(Number(padded.slice(2)), US_COUNTY_TO_SCHOOL_DISTRICT_RANGES[cf])
+        raw.slice(0, 2) === stateFips &&
+        zipMatchesRanges(Number(raw.slice(2)), US_COUNTY_TO_SCHOOL_DISTRICT_RANGES[cf])
       );
-    }
-    if (/^\d{5}$/.test(raw)) {
-      return zipMatchesRanges(Number(raw), US_COUNTY_TO_SCHOOL_DISTRICT_RANGES[cf]);
     }
     return false;
   }
@@ -58862,11 +58859,10 @@ export function isUsDistrictCompatibleWithCounty(
     return zipMatchesRanges(Number(raw), US_COUNTY_TO_CBSA_RANGES[cf]);
   }
   if (field === 'puma') {
-    if (/^\d{6,7}$/.test(raw)) {
-      const padded = raw.padStart(7, '0');
-      const pNum = Number(padded.slice(2));
+    if (/^\d{7}$/.test(raw)) {
+      const pNum = Number(raw.slice(2));
       return (
-        padded.slice(0, 2) === stateFips &&
+        raw.slice(0, 2) === stateFips &&
         pNum > 0 &&
         zipMatchesRanges(pNum, US_COUNTY_TO_PUMA_RANGES[cf])
       );
@@ -58884,18 +58880,14 @@ export function isUsDistrictCompatibleWithCounty(
     return zipMatchesRanges(Number(raw), US_COUNTY_TO_ZIP3_RANGES[cf]);
   }
   if (field === 'sldu' || field === 'sldl') {
+    if (raw.length !== 3) {
+      return false;
+    }
     const csv = field === 'sldu' ? US_COUNTY_TO_SLDU[cf] : US_COUNTY_TO_SLDL[cf];
     if (!csv) {
       return false;
     }
-    const allowed = csv.split(',');
-    if (allowed.includes(raw)) {
-      return true;
-    }
-    if (raw.startsWith(stateFips) && raw.length > 2) {
-      return allowed.includes(raw.slice(2));
-    }
-    return false;
+    return csv.split(',').includes(raw);
   }
   return false;
 }
@@ -66038,8 +66030,8 @@ export function isSubCountyStrictlyInsideCounty(
     }
     const valueIsStatePrefixed =
       field === 'congressional_district_geoid' ||
-      ((field === 'school_district' || field === 'puma') && /^\d{6,7}$/.test(rawStr)) ||
-      ((field === 'sldu' || field === 'sldl') && rawStr.startsWith(st) && rawStr.length > 3);
+      field === 'school_district' ||
+      (field === 'puma' && /^\d{7}$/.test(rawStr));
     const stateScoped = hasExistingMatchingState || valueIsStatePrefixed;
     for (const otherCf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
       if (
@@ -66078,10 +66070,70 @@ export function isSubCountyStrictlyInsideCounty(
  */
 function normalizeSldToken(value: string | number): string {
   const s = String(value).trim().toUpperCase();
-  if (/^\d{1,3}$/.test(s)) {
-    return s.padStart(3, '0');
+  return s.length === 3 ? s : '';
+}
+
+export function isUsDistrictSetJointlyCompatibleInCounty(
+  countyFips: string,
+  entries: Array<{ field: string; value: string | number }>
+): boolean {
+  const cf = countyFips.trim();
+  if (!/^\d{5}$/.test(cf)) {
+    return false;
   }
-  return s;
+  const stateFips = cf.slice(0, 2);
+  let reqCd: number | undefined;
+  let reqPuma5: number | undefined;
+  let reqSldu: string | undefined;
+  let reqSldl: string | undefined;
+
+  for (const e of entries) {
+    if (!isUsDistrictCompatibleWithCounty(e.field, e.value, cf)) {
+      return false;
+    }
+    const raw =
+      typeof e.value === 'number' && Number.isInteger(e.value) && e.value >= 0
+        ? String(e.value)
+        : typeof e.value === 'string'
+          ? e.value.trim().toUpperCase()
+          : '';
+    if (e.field === 'congressional_district_geoid') {
+      reqCd = Number(raw);
+    } else if (e.field === 'puma') {
+      reqPuma5 =
+        /^\d{7}$/.test(raw) && raw.slice(0, 2) === stateFips ? Number(raw.slice(2)) : Number(raw);
+    } else if (e.field === 'sldu') {
+      reqSldu = raw;
+    } else if (e.field === 'sldl') {
+      reqSldl = raw;
+    } else {
+      return false;
+    }
+  }
+
+  const encoded = US_COUNTY_DISTRICT_TUPLES[cf];
+  if (!encoded) {
+    // Counties omitted from US_COUNTY_DISTRICT_TUPLES have a full Cartesian product
+    // across (cd, puma5, sldu, sldl), so individual county compatibility suffices.
+    return true;
+  }
+  for (const tok of encoded.split(';')) {
+    const [dStr, pmStr, uStr, lStr] = tok.split('|');
+    if (reqCd !== undefined && Number(dStr) !== reqCd) {
+      continue;
+    }
+    if (reqPuma5 !== undefined && Number(pmStr) !== reqPuma5) {
+      continue;
+    }
+    if (reqSldu !== undefined && uStr !== reqSldu) {
+      continue;
+    }
+    if (reqSldl !== undefined && lStr !== reqSldl) {
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 function normalizePuma7(fips: string, value: string | number): string {

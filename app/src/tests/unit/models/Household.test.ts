@@ -2872,6 +2872,51 @@ describe('Household', () => {
         '2026': '026',
       });
       expect(orDistrictPruned.householdData.households?.['your household'].sldu).toBeUndefined();
+
+      // Round-57 (#8): Compatible sldl="090" + sldu="037" survives adding Westchester county_fips="36119"
+      // without an explicit state (resolving to block 361190011022000).
+      const westchesterSldPair = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '090')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '037')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(westchesterSldPair.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '36119',
+      });
+      expect(westchesterSldPair.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '090',
+      });
+      expect(westchesterSldPair.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '037',
+      });
+
+      // Round-57 (#9): Non-canonical district formats rejected by resolver (6-digit school_district
+      // "622710", 5-char sldl "36090") are cleared when adding a county instead of retained.
+      const invalidSixDigitSd = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'school_district', '2026', '622710')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(
+        invalidSixDigitSd.householdData.households?.['your household'].school_district
+      ).toBeUndefined();
+
+      const validSevenDigitSd = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0622710'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(
+        validSevenDigitSd.householdData.households?.['your household'].school_district
+      ).toEqual({
+        '2026': '0622710',
+      });
+
+      const invalidFiveCharSldl = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '36090')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(invalidFiveCharSldl.householdData.households?.['your household'].sldl).toBeUndefined();
     });
   });
 });
