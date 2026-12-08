@@ -3394,6 +3394,32 @@ describe('Household', () => {
       expect(
         ctVintageSwitch.toV1CreationPayload().data.households?.['your household'].block_geoid
       ).toEqual({ '2026': '090010506001000' });
+
+      // Round-68 (P0 #7): Switching CT county vintage from legacy 09001 to planning region 09190 preserves compatible zip_code and zcta.
+      const ctVintageZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '06831')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190');
+      expect(
+        ctVintageZip.toV1CreationPayload().data.households?.['your household'].zip_code
+      ).toEqual({ '2026': '06831' });
+
+      const ctVintageZcta = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '06831')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190');
+      expect(ctVintageZcta.toV1CreationPayload().data.households?.['your household'].zcta).toEqual({
+        '2026': '06831',
+      });
+
+      // Round-68 (P1 #1): Adding an empty/null state_fips field does NOT clear an active invalid SPM county draft.
+      const withNullStateInit = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037')
+        .withInvalidSpmCountyDraft('your household', '99999')
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', null);
+      expect(withNullStateInit.hasInvalidSpmCountyDraft()).toBe(true);
+      expect(withNullStateInit.getInvalidSpmCountyDraft('your household')).toBe('99999');
     });
   });
 });

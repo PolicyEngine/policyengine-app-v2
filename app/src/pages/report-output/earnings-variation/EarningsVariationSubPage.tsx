@@ -176,8 +176,8 @@ export default function EarningsVariationSubPage({
         // Exclude other inputs and marginal_tax_rate (has its own page)
         if (
           !variable ||
-          ((variable.isInputVariable || GEOGRAPHY_PICKER_INPUT_VARIABLES.has(varName)) &&
-            !offeredInputs.has(varName)) ||
+          GEOGRAPHY_PICKER_INPUT_VARIABLES.has(varName) ||
+          (variable.isInputVariable && !offeredInputs.has(varName)) ||
           varName === 'marginal_tax_rate'
         ) {
           return false;

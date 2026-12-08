@@ -1,5 +1,6 @@
 import type { CountryId } from '@/libs/countries';
 import { Household } from '@/models/Household';
+import { GEOGRAPHY_PICKER_INPUT_VARIABLES } from '@/utils/VariableResolver';
 
 /**
  * Helpers for v3's household reports: the report section's households and
@@ -81,7 +82,9 @@ export function householdAmountInputs(household: Household): string[] {
   const names = variables
     .filter(
       (variable) =>
-        !NOT_OFFERED_ON_EARNINGS_CHART.has(variable.name) && setsAnAmount(variable.value)
+        !NOT_OFFERED_ON_EARNINGS_CHART.has(variable.name) &&
+        !GEOGRAPHY_PICKER_INPUT_VARIABLES.has(variable.name) &&
+        setsAnAmount(variable.value)
     )
     .map((variable) => variable.name);
   return [...new Set(names)];

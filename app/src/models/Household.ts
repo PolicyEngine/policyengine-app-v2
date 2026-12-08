@@ -1416,6 +1416,8 @@ export class Household extends BaseModel<HouseholdModelData> {
 
   private readonly invalidSpmCountyDraftsValue: Readonly<Record<string, string>>;
 
+  private readonly invalidGeoDraftsValue: Readonly<Record<string, string>>;
+
   private constructor(args: {
     id: string;
     countryId: CountryId;
@@ -1425,6 +1427,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     spm?: SPMSelection;
     lastCompleteCounty?: Readonly<Record<string, string>>;
     invalidSpmCountyDrafts?: Readonly<Record<string, string>>;
+    invalidGeoDrafts?: Readonly<Record<string, string>>;
   }) {
     super();
 
@@ -1468,6 +1471,7 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
     this.lastCompleteCountyValue = seeded;
     this.invalidSpmCountyDraftsValue = { ...(args.invalidSpmCountyDrafts ?? {}) };
+    this.invalidGeoDraftsValue = { ...(args.invalidGeoDrafts ?? {}) };
   }
 
   get spm(): SPMSelection | undefined {
@@ -1478,8 +1482,36 @@ export class Household extends BaseModel<HouseholdModelData> {
     return Object.keys(this.invalidSpmCountyDraftsValue).length > 0;
   }
 
+  hasInvalidGeoDraft(): boolean {
+    return this.hasInvalidSpmCountyDraft() || Object.keys(this.invalidGeoDraftsValue).length > 0;
+  }
+
   getInvalidSpmCountyDraft(groupKey: string): string | undefined {
     return this.invalidSpmCountyDraftsValue[groupKey];
+  }
+
+  getInvalidGeoDraft(draftKey: string): string | undefined {
+    return this.invalidGeoDraftsValue[draftKey];
+  }
+
+  withInvalidGeoDraft(draftKey: string, draft: string | null): Household {
+    const nextDrafts = { ...this.invalidGeoDraftsValue };
+    if (draft === null) {
+      delete nextDrafts[draftKey];
+    } else {
+      nextDrafts[draftKey] = draft;
+    }
+    return new Household({
+      id: this.id,
+      countryId: this.countryId,
+      ...(this.spm ? { spm: this.spm } : {}),
+      label: this.label,
+      year: this.year,
+      appInputData: this.appInputData,
+      lastCompleteCounty: this.lastCompleteCountyValue,
+      invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
+      invalidGeoDrafts: nextDrafts,
+    });
   }
 
   withInvalidSpmCountyDraft(groupKey: string, draft: string | null): Household {
@@ -1498,6 +1530,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       appInputData: this.appInputData,
       lastCompleteCounty: this.lastCompleteCountyValue,
       invalidSpmCountyDrafts: nextDrafts,
+      invalidGeoDrafts: this.invalidGeoDraftsValue,
     });
   }
 
@@ -1584,6 +1617,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       lastCompleteCounty: this.lastCompleteCountyValue,
       invalidSpmCountyDrafts:
         spm?.geography_kind === 'county' ? this.invalidSpmCountyDraftsValue : {},
+      invalidGeoDrafts: this.invalidGeoDraftsValue,
     });
     for (const item of reconcile4DigitCountyYears) {
       // Short 1-3 digit county suffixes already resolved against sibling/state
@@ -2401,6 +2435,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       appInputData: this.appInputData,
       lastCompleteCounty: this.lastCompleteCountyValue,
       invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
+      invalidGeoDrafts: this.invalidGeoDraftsValue,
     });
   }
 
@@ -2414,6 +2449,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       appInputData: this.appInputData,
       lastCompleteCounty: this.lastCompleteCountyValue,
       invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
+      invalidGeoDrafts: this.invalidGeoDraftsValue,
     });
   }
 
@@ -3753,17 +3789,49 @@ export class Household extends BaseModel<HouseholdModelData> {
                   continue;
                 }
                 if (
-                  (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
                   prevCompleteCounty !== undefined &&
                   areUsCountyCodesCompatible(prevCompleteCounty, nextCompleteCounty) &&
                   depVal !== undefined &&
                   depVal !== null &&
                   !isUsGeoFieldSentinelOrBlank(dependent, depVal)
                 ) {
-                  const normBt = normalizeBlockOrTractDep(dependent, depVal);
-                  if (
-                    normBt !== undefined &&
-                    isBlockOrTractCompatibleWithCounty(normBt, nextCompleteCounty)
+                  if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
+                    const normBt = normalizeBlockOrTractDep(dependent, depVal);
+                    if (
+                      normBt !== undefined &&
+                      isBlockOrTractCompatibleWithCounty(normBt, nextCompleteCounty)
+                    ) {
+                      continue;
+                    }
+                  } else if (dependent === 'zip_code' || dependent === 'zcta') {
+                    if (
+                      (typeof depVal === 'string' || typeof depVal === 'number') &&
+                      isZipCompatibleWithCounty(
+                        depVal,
+                        nextCompleteCounty,
+                        dependent === 'zip_code'
+                      )
+                    ) {
+                      continue;
+                    }
+                  } else if (dependent === 'place_fips') {
+                    if (
+                      (typeof depVal === 'string' || typeof depVal === 'number') &&
+                      isPlaceCompatibleWithCounty(depVal, nextCompleteCounty)
+                    ) {
+                      continue;
+                    }
+                  } else if (isUsGeoFlag(dependent)) {
+                    const flagVal = coerceGeoBoolean(depVal);
+                    if (
+                      flagVal !== undefined &&
+                      isUsFlagCompatibleWithCounty(dependent, flagVal, nextCompleteCounty)
+                    ) {
+                      continue;
+                    }
+                  } else if (
+                    (typeof depVal === 'string' || typeof depVal === 'number') &&
+                    isUsDistrictCompatibleWithCounty(dependent, depVal, nextCompleteCounty)
                   ) {
                     continue;
                   }
@@ -3787,13 +3855,36 @@ export class Household extends BaseModel<HouseholdModelData> {
       }
     }
 
-    const nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+    let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+    const dependentsForDrafts = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
+    const groupDraftPrefix = `${groupKey}:`;
+    for (const draftKey of Object.keys(this.invalidGeoDraftsValue)) {
+      const draftVar = draftKey.startsWith(groupDraftPrefix)
+        ? draftKey.slice(groupDraftPrefix.length)
+        : draftKey.startsWith(':')
+          ? draftKey.slice(1)
+          : undefined;
+      if (
+        draftVar !== undefined &&
+        (draftVar === variableName ||
+          (dependentsForDrafts?.includes(draftVar) &&
+            nextHousehold.getGroupVariableAtYear(entityKey, groupKey, draftVar, normalizedYear) ===
+              undefined))
+      ) {
+        nextHousehold = nextHousehold.withInvalidGeoDraft(draftKey, null);
+      }
+    }
+    const isBlankUsParentValue =
+      value === undefined ||
+      value === null ||
+      (typeof value === 'string' && (!value.trim() || value.trim().toUpperCase() === 'UNKNOWN'));
     if (
       entityKey === 'households' &&
       (variableName === 'county_fips' || US_STATE_ALIAS_VARIABLES.includes(variableName)) &&
+      !isBlankUsParentValue &&
       groupKey in this.invalidSpmCountyDraftsValue
     ) {
-      return nextHousehold.withInvalidSpmCountyDraft(groupKey, null);
+      nextHousehold = nextHousehold.withInvalidSpmCountyDraft(groupKey, null);
     }
     return nextHousehold;
   }
@@ -3914,7 +4005,12 @@ export class Household extends BaseModel<HouseholdModelData> {
 
     if (entityName === 'people') {
       removeVariableFromEntityData(nextData.people[entityKey], variableName);
-      return this.withHouseholdData(nextData);
+      let nextPersonHousehold = this.withHouseholdData(nextData);
+      const personDraftKey = `${entityKey}:${variableName}`;
+      if (personDraftKey in this.invalidGeoDraftsValue) {
+        nextPersonHousehold = nextPersonHousehold.withInvalidGeoDraft(personDraftKey, null);
+      }
+      return nextPersonHousehold;
     }
 
     const entityGroupKey = normalizeConfiguredGroupKeyOrThrow(this.countryId, entityName);
@@ -3936,14 +4032,25 @@ export class Household extends BaseModel<HouseholdModelData> {
           delete nextLastCompleteCounty[key];
         }
       }
-      const nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+      let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+      for (const draftKey of [`${entityKey}:${variableName}`, `:${variableName}`]) {
+        if (draftKey in this.invalidGeoDraftsValue) {
+          nextHousehold = nextHousehold.withInvalidGeoDraft(draftKey, null);
+        }
+      }
       if (entityKey in this.invalidSpmCountyDraftsValue) {
-        return nextHousehold.withInvalidSpmCountyDraft(entityKey, null);
+        nextHousehold = nextHousehold.withInvalidSpmCountyDraft(entityKey, null);
       }
       return nextHousehold;
     }
 
-    return this.withHouseholdData(nextData);
+    let fallbackHousehold = this.withHouseholdData(nextData);
+    for (const draftKey of [`${entityKey}:${variableName}`, `:${variableName}`]) {
+      if (draftKey in this.invalidGeoDraftsValue) {
+        fallbackHousehold = fallbackHousehold.withInvalidGeoDraft(draftKey, null);
+      }
+    }
+    return fallbackHousehold;
   }
 
   ensureGroupInstance(entityName: string): { household: Household; groupKey: string } {
@@ -4032,6 +4139,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       appInputData,
       lastCompleteCounty,
       invalidSpmCountyDrafts: this.invalidSpmCountyDraftsValue,
+      invalidGeoDrafts: this.invalidGeoDraftsValue,
     });
   }
 

@@ -644,7 +644,12 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(cdInput);
     fireEvent.change(cdInput, { target: { value: '628.49' } });
     fireEvent.blur(cdInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const invalidCdHh: Household = onChange.mock.calls[0][0];
+    expect(invalidCdHh.hasInvalidGeoDraft()).toBe(true);
+    expect(
+      invalidCdHh.householdData.households?.['your household'].congressional_district_geoid
+    ).toEqual({ [YEAR]: null });
     expect(cdInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/whole-number geography identifier/i);
 
@@ -652,15 +657,20 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(stateInput);
     fireEvent.change(stateInput, { target: { value: '6.01' } });
     fireEvent.blur(stateInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    const invalidStateHh: Household = onChange.mock.calls[1][0];
+    expect(invalidStateHh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalidStateHh.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: null,
+    });
     expect(stateInput).toHaveAttribute('aria-invalid', 'true');
 
     // Valid integer commits cleanly and clears error
     fireEvent.focus(cdInput);
     fireEvent.change(cdInput, { target: { value: '628' } });
     fireEvent.blur(cdInput);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const updated: Household = onChange.mock.calls[0][0];
+    expect(onChange).toHaveBeenCalledTimes(3);
+    const updated: Household = onChange.mock.calls[2][0];
     expect(
       updated.householdData.households?.['your household'].congressional_district_geoid
     ).toEqual({ [YEAR]: 628 });
@@ -701,11 +711,16 @@ describe('rankVariablesBySearch', () => {
     const stateInput = screen.getByLabelText('State FIPS code');
     expect(stateInput).toHaveValue('36');
 
-    // Round-60 (P1 #8): Entering "," shows an alert and does NOT clear to null
+    // Round-60 (P1 #8): Entering "," shows an alert, marks invalid geo draft, and does NOT clear to null
     fireEvent.focus(stateInput);
     fireEvent.change(stateInput, { target: { value: ',' } });
     fireEvent.blur(stateInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const invalidCommaHh: Household = onChange.mock.calls[0][0];
+    expect(invalidCommaHh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalidCommaHh.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: '36',
+    });
     expect(stateInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/whole-number geography identifier/i);
 
@@ -713,8 +728,9 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(stateInput);
     fireEvent.change(stateInput, { target: { value: '06' } });
     fireEvent.blur(stateInput);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    const updated: Household = onChange.mock.calls[0][0];
+    expect(onChange).toHaveBeenCalledTimes(2);
+    const updated: Household = onChange.mock.calls[1][0];
+    expect(updated.hasInvalidGeoDraft()).toBe(false);
     expect(updated.householdData.households?.['your household'].state_fips).toEqual({
       [YEAR]: 6,
     });
@@ -764,20 +780,33 @@ describe('rankVariablesBySearch', () => {
     const yonkersSelect = screen.getByLabelText('Is in Yonkers');
     expect(yonkersSelect).toHaveTextContent('True');
 
-    // Round-61 (P1 #13): Invalid FIPS 63 shows alert and does NOT commit or clear in_yonkers
+    // Round-61 (P1 #13): Invalid FIPS 63 shows alert, marks invalid geo draft, and does NOT commit or clear in_yonkers
     const stateInput = screen.getByLabelText('State FIPS code');
     fireEvent.focus(stateInput);
     fireEvent.change(stateInput, { target: { value: '63' } });
     fireEvent.blur(stateInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const invalid63Hh: Household = onChange.mock.calls[0][0];
+    expect(invalid63Hh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalid63Hh.householdData.households?.['your household'].state_fips).toEqual({
+      [YEAR]: 36,
+    });
+    expect(invalid63Hh.householdData.households?.['your household'].in_yonkers).toEqual({
+      [YEAR]: 'true',
+    });
     expect(stateInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid US state or territory FIPS/i);
 
-    // Round-62 (P1 #9): state_fips=0 without military postal context also shows alert and does NOT clear in_yonkers
+    // Round-62 (P1 #9): state_fips=0 without military postal context also shows alert, marks invalid geo draft, and does NOT clear in_yonkers
     fireEvent.focus(stateInput);
     fireEvent.change(stateInput, { target: { value: '0' } });
     fireEvent.blur(stateInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    const invalid0Hh: Household = onChange.mock.calls[1][0];
+    expect(invalid0Hh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalid0Hh.householdData.households?.['your household'].in_yonkers).toEqual({
+      [YEAR]: 'true',
+    });
     expect(stateInput).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -825,7 +854,15 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(countyInput);
     fireEvent.change(countyInput, { target: { value: '99999' } });
     fireEvent.blur(countyInput);
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const invalidCountyHh: Household = onChange.mock.calls[0][0];
+    expect(invalidCountyHh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalidCountyHh.householdData.households?.['your household'].county_fips).toEqual({
+      [YEAR]: '36119',
+    });
+    expect(invalidCountyHh.householdData.households?.['your household'].in_yonkers).toEqual({
+      [YEAR]: false,
+    });
     expect(countyInput).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent(/valid US county FIPS/i);
   });
@@ -892,7 +929,12 @@ describe('rankVariablesBySearch', () => {
     fireEvent.focus(countyInputUnk);
     fireEvent.change(countyInputUnk, { target: { value: 'UNKNOWN' } });
     fireEvent.blur(countyInputUnk);
-    expect(onChangeUnk).not.toHaveBeenCalled();
+    expect(onChangeUnk).toHaveBeenCalledTimes(1);
+    const invalidUnkHh: Household = onChangeUnk.mock.calls[0][0];
+    expect(invalidUnkHh.hasInvalidGeoDraft()).toBe(true);
+    expect(invalidUnkHh.householdData.households?.['your household'].county_fips).toEqual({
+      [YEAR]: '36119',
+    });
     expect(countyInputUnk).toHaveAttribute('aria-invalid', 'true');
   });
 });

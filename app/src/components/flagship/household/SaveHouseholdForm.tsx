@@ -106,7 +106,7 @@ export default function SaveHouseholdForm({
   const contentChanged =
     !savedInBuilderYear || !haveSameStoredContent(householdToStore, savedInBuilderYear);
   const labelChanged = !editing || label.trim() !== (editing.label ?? '');
-  const hasInvalidGeoDraft = household.hasInvalidSpmCountyDraft();
+  const hasInvalidGeoDraft = household.hasInvalidGeoDraft();
   const nothingToSave = !!editing && !contentChanged && !labelChanged;
   const showsSaved =
     !!lastSaved &&

@@ -282,6 +282,12 @@ export const HouseholdValidation = {
     const spmError = getSPMSelectionError(household, year, metadata);
     if (spmError) {
       errors.push({ code: 'SPM_SELECTION_REQUIRED', message: spmError, field: 'spm' });
+    } else if (household.hasInvalidGeoDraft()) {
+      errors.push({
+        code: 'INVALID_GEOGRAPHY_INPUT',
+        message: 'Fix invalid geography inputs before calculating.',
+        field: 'geography',
+      });
     }
 
     // Must have at least one person

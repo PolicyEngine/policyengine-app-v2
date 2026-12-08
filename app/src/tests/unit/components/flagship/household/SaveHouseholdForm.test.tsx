@@ -305,4 +305,15 @@ describe('SaveHouseholdForm', () => {
 
     expect(screen.getByRole('button', { name: 'Save household' })).toBeDisabled();
   });
+
+  test('Round 68 P1 #2: disables Save button while an invalid generic geography input draft (e.g. state_fips=3) is active', () => {
+    signedInSession();
+    const householdWithInvalidStateFips = FAMILY_HOUSEHOLD.withInvalidGeoDraft(
+      'your household:state_fips',
+      '3'
+    );
+    renderForm({ household: householdWithInvalidStateFips });
+
+    expect(screen.getByRole('button', { name: 'Save household' })).toBeDisabled();
+  });
 });

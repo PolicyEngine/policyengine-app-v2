@@ -111,8 +111,19 @@ export default function VariableInput({
   const [textInputValue, setTextInputValue] = useState(textValue);
   const [textInputError, setTextInputError] = useState<string | null>(null);
 
+  const effectiveEntityName =
+    entityName ??
+    (resolvedVariable.entity === 'household' || resolvedVariable.entity === 'households'
+      ? (Object.keys(household.householdData.households ?? {})[0] ?? '')
+      : '');
+  const geoDraftKey = `${effectiveEntityName}:${resolvedVariable.name}`;
+
   const handleChange = (value: any) => {
-    const newHousehold = setValue(household, variable.name, value, metadata, year, entityName);
+    const baseHousehold =
+      household.getInvalidGeoDraft(geoDraftKey) !== undefined
+        ? household.withInvalidGeoDraft(geoDraftKey, null)
+        : household;
+    const newHousehold = setValue(baseHousehold, variable.name, value, metadata, year, entityName);
     onChange(newHousehold);
   };
 
@@ -177,18 +188,22 @@ export default function VariableInput({
         setNumericInputValue('');
         if (currentValue !== null) {
           handleChange(null);
+        } else if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+          onChange(household.withInvalidGeoDraft(geoDraftKey, null));
         }
         return;
       }
       if (!/^\d+$/.test(rawTrimmed)) {
         setIsEditingNumericValue(false);
         setNumericInputError('Enter a valid whole-number geography identifier.');
+        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
         return;
       }
       const parsedInt = Number(rawTrimmed);
       if (!Number.isSafeInteger(parsedInt)) {
         setIsEditingNumericValue(false);
         setNumericInputError('Enter a valid whole-number geography identifier.');
+        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
         return;
       }
       if (resolvedVariable.name === 'state_fips') {
@@ -199,6 +214,7 @@ export default function VariableInput({
         if (!isValidUsStateFips(parsedInt, hasMilitaryPostalContext)) {
           setIsEditingNumericValue(false);
           setNumericInputError('Enter a valid US state or territory FIPS code.');
+          onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
           return;
         }
       }
@@ -208,12 +224,16 @@ export default function VariableInput({
       ) {
         setIsEditingNumericValue(false);
         setNumericInputError('Enter a valid US congressional district GEOID.');
+        onChange(household.withInvalidGeoDraft(geoDraftKey, rawTrimmed));
         return;
       }
       setNumericInputError(null);
       setIsEditingNumericValue(false);
       setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
       if (typeof currentValue === 'number' && parsedInt === currentValue) {
+        if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+          onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+        }
         return;
       }
       handleChange(parsedInt);
@@ -273,6 +293,7 @@ export default function VariableInput({
         );
         if (!normalizedCounty) {
           setTextInputError('Enter a valid US county FIPS code.');
+          onChange(household.withInvalidGeoDraft(geoDraftKey, trimmedCounty));
           return;
         }
         setTextInputError(null);
@@ -286,6 +307,9 @@ export default function VariableInput({
     }
 
     if (committedValue === textValue) {
+      if (household.getInvalidGeoDraft(geoDraftKey) !== undefined) {
+        onChange(household.withInvalidGeoDraft(geoDraftKey, null));
+      }
       return;
     }
 
@@ -408,9 +432,11 @@ export default function VariableInput({
               value={numericInputValue}
               onFocus={() => {
                 setIsEditingNumericValue(true);
-                setNumericInputValue(
-                  isUnsetNumericValue ? '' : toEditableNumericString(editableNumericValue)
-                );
+                if (!numericInputError) {
+                  setNumericInputValue(
+                    isUnsetNumericValue ? '' : toEditableNumericString(editableNumericValue)
+                  );
+                }
               }}
               onBlur={commitNumericInputValue}
               onKeyDown={(e) => {
