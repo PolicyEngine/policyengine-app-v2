@@ -3379,6 +3379,21 @@ describe('Household', () => {
       expect(palauZip3.householdData.households?.['your household'].three_digit_zip_code).toEqual({
         '2026': '969',
       });
+
+      // Round-67 (P0 #11): Switching CT county vintage from legacy 09001 to planning region 09190 preserves compatible block 090010506001000.
+      const ctVintageSwitch = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          '090010506001000'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09001')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190');
+      expect(
+        ctVintageSwitch.toV1CreationPayload().data.households?.['your household'].block_geoid
+      ).toEqual({ '2026': '090010506001000' });
     });
   });
 });

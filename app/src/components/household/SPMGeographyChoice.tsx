@@ -104,7 +104,12 @@ export default function SPMGeographyChoice({
               : invalidDraft !== undefined
                 ? invalidDraft
                 : storedCountyStr;
-          const countyError = countyErrors[group.key] ?? null;
+          const countyError =
+            group.key in countyErrors
+              ? countyErrors[group.key]
+              : invalidDraft !== undefined && invalidDraft.trim() !== ''
+                ? 'Enter a valid five-digit US county FIPS code.'
+                : null;
           const countyId = `${id}-${group.key}`;
           return (
             <Stack key={group.key} gap="xs">

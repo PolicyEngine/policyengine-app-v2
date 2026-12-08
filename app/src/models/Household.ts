@@ -3752,6 +3752,22 @@ export class Household extends BaseModel<HouseholdModelData> {
                 ) {
                   continue;
                 }
+                if (
+                  (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
+                  prevCompleteCounty !== undefined &&
+                  areUsCountyCodesCompatible(prevCompleteCounty, nextCompleteCounty) &&
+                  depVal !== undefined &&
+                  depVal !== null &&
+                  !isUsGeoFieldSentinelOrBlank(dependent, depVal)
+                ) {
+                  const normBt = normalizeBlockOrTractDep(dependent, depVal);
+                  if (
+                    normBt !== undefined &&
+                    isBlockOrTractCompatibleWithCounty(normBt, nextCompleteCounty)
+                  ) {
+                    continue;
+                  }
+                }
               }
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             }
@@ -3771,7 +3787,15 @@ export class Household extends BaseModel<HouseholdModelData> {
       }
     }
 
-    return this.withHouseholdData(nextData, nextLastCompleteCounty);
+    const nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+    if (
+      entityKey === 'households' &&
+      (variableName === 'county_fips' || US_STATE_ALIAS_VARIABLES.includes(variableName)) &&
+      groupKey in this.invalidSpmCountyDraftsValue
+    ) {
+      return nextHousehold.withInvalidSpmCountyDraft(groupKey, null);
+    }
+    return nextHousehold;
   }
 
   hasUsMilitaryPostalContextAtYear(year: string, groupKey?: string): boolean {
@@ -3912,7 +3936,11 @@ export class Household extends BaseModel<HouseholdModelData> {
           delete nextLastCompleteCounty[key];
         }
       }
-      return this.withHouseholdData(nextData, nextLastCompleteCounty);
+      const nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+      if (entityKey in this.invalidSpmCountyDraftsValue) {
+        return nextHousehold.withInvalidSpmCountyDraft(entityKey, null);
+      }
+      return nextHousehold;
     }
 
     return this.withHouseholdData(nextData);

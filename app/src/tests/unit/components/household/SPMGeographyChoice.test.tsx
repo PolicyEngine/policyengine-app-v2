@@ -287,4 +287,75 @@ describe('SPM geography choice', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(latest.hasInvalidSpmCountyDraft()).toBe(false);
   });
+
+  test('Round 67 P1 #2: unrelated income edit keeps SPM error visible while editing county_fips clears stale draft', () => {
+    const start = Household.starter('us', SPM_TEST_YEAR)
+      .withSPM({ geography_kind: 'county' })
+      .setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        SPM_TEST_YEAR,
+        '06037'
+      );
+    let latest = start;
+    const onChange = vi.fn((next: Household) => {
+      latest = next;
+    });
+    const { rerender } = render(
+      <SPMGeographyChoice
+        household={start}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: /County FIPS code/ });
+    fireEvent.change(input, { target: { value: '99999' } });
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid five-digit US county FIPS/i);
+
+    // Unrelated income edit on the same household keeps the invalid draft AND error visible.
+    const afterIncome = latest.setPersonVariableAtYear(
+      'you',
+      'employment_income',
+      SPM_TEST_YEAR,
+      50000
+    );
+    rerender(
+      <SPMGeographyChoice
+        household={afterIncome}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+    const inputAfterIncome = screen.getByRole('textbox', { name: /County FIPS code/ });
+    expect(inputAfterIncome).toHaveValue('99999');
+    expect(inputAfterIncome).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid five-digit US county FIPS/i);
+
+    // Editing the separate household county_fips field clears the stale invalid draft and unblocks the form.
+    const afterCountyEdit = afterIncome.setGroupVariableAtYear(
+      'households',
+      'your household',
+      'county_fips',
+      SPM_TEST_YEAR,
+      '06001'
+    );
+    rerender(
+      <SPMGeographyChoice
+        household={afterCountyEdit}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+    const inputAfterCounty = screen.getByRole('textbox', { name: /County FIPS code/ });
+    expect(inputAfterCounty).toHaveValue('06001');
+    expect(inputAfterCounty).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(afterCountyEdit.hasInvalidSpmCountyDraft()).toBe(false);
+  });
 });
