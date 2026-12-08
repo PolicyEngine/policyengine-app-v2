@@ -4041,6 +4041,39 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27009');
       const bentonKeepHh = bentonKeep.toV1CreationPayload().data.households?.['your household'];
       expect(bentonKeepHh?.sldu).toEqual({ '2026': '015' });
+
+      // Round-93 #5a: Special ZIP 75390 (no populated 753xx in Dallas 48113) uses
+      // county-wide fallback and preserves compatible school_district 4837020.
+      const dallasSpecial = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '75390')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '4819000')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '4837020'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '48113');
+      const dallasSpecialHh =
+        dallasSpecial.toV1CreationPayload().data.households?.['your household'];
+      expect(dallasSpecialHh?.zip_code).toEqual({ '2026': '75390' });
+      expect(dallasSpecialHh?.place_fips).toEqual({ '2026': '4819000' });
+      expect(dallasSpecialHh?.school_district).toEqual({ '2026': '4837020' });
+      expect(dallasSpecialHh?.county_fips).toEqual({ '2026': '48113' });
+
+      // Round-93 #5b: Special ZIP 35249 (populated 352xx exists in Jefferson 01073) uses
+      // ZIP3 352 and clears incompatible sldu 005.
+      const bhamSpecial = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35249')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '0107000')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '005')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const bhamSpecialHh = bhamSpecial.toV1CreationPayload().data.households?.['your household'];
+      expect(bhamSpecialHh?.zip_code).toEqual({ '2026': '35249' });
+      expect(bhamSpecialHh?.place_fips).toEqual({ '2026': '0107000' });
+      expect(bhamSpecialHh?.sldu).toBeUndefined();
+      expect(bhamSpecialHh?.county_fips).toEqual({ '2026': '01073' });
     });
   });
 });
