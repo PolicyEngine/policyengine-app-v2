@@ -3367,8 +3367,37 @@ export class Household extends BaseModel<HouseholdModelData> {
               } else {
                 const winner = ranked[0];
                 keepSet.add(winner);
-                if (JOINT_DISTRICT_FIELDS.has(winner)) {
-                  const winVal = readAtYear(winner);
+                const winVal = readAtYear(winner);
+                const winnerStrictWithinState =
+                  (typeof winVal === 'string' ||
+                    typeof winVal === 'number' ||
+                    typeof winVal === 'boolean') &&
+                  isSubCountyStrictlyInsideCounty(winner, winVal, nextCompleteCounty, true);
+                if (
+                  winnerStrictWithinState &&
+                  (typeof winVal === 'string' || typeof winVal === 'number')
+                ) {
+                  const countySt = nextCompleteCounty.slice(0, 2);
+                  const keptEntries: Array<{ field: string; value: string | number }> = [
+                    { field: winner, value: winVal },
+                  ];
+                  for (const dep of ranked.slice(1)) {
+                    const dv = readAtYear(dep);
+                    if (typeof dv !== 'string' && typeof dv !== 'number') {
+                      continue;
+                    }
+                    const cand = [...keptEntries, { field: dep, value: dv }];
+                    const districtSub = cand.filter((e) => JOINT_DISTRICT_FIELDS.has(e.field));
+                    if (
+                      isUsStateStraddlerSetJointlyCompatible(countySt, cand) &&
+                      (districtSub.length < 2 ||
+                        isUsDistrictSetJointlyCompatibleInCounty(nextCompleteCounty, districtSub))
+                    ) {
+                      keptEntries.push({ field: dep, value: dv });
+                      keepSet.add(dep);
+                    }
+                  }
+                } else if (JOINT_DISTRICT_FIELDS.has(winner)) {
                   if (typeof winVal === 'string' || typeof winVal === 'number') {
                     const keptEntries: Array<{ field: string; value: string | number }> = [
                       { field: winner, value: winVal },

@@ -191,7 +191,9 @@ export default function VariableInput({
     const committedValue =
       resolvedVariable.name === 'county_fips'
         ? (normalizeValidUsCountyFips(textInputValue) ?? textInputValue)
-        : textInputValue;
+        : resolvedVariable.name === 'sldu' || resolvedVariable.name === 'sldl'
+          ? textInputValue.trim().toUpperCase()
+          : textInputValue;
 
     if (committedValue === textValue) {
       return;

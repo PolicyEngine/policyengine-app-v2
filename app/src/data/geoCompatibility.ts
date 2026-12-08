@@ -58828,7 +58828,7 @@ export function isUsDistrictCompatibleWithCounty(
     typeof value === 'number' && Number.isInteger(value) && value >= 0
       ? String(value)
       : typeof value === 'string'
-        ? value.trim().toUpperCase()
+        ? value.trim()
         : '';
   if (!raw) {
     return false;
@@ -58843,14 +58843,15 @@ export function isUsDistrictCompatibleWithCounty(
     return false;
   }
   if (field === 'congressional_district_geoid') {
-    if (!/^\d{3,4}$/.test(raw)) {
+    if (!/^\d+$/.test(raw)) {
       return false;
     }
-    const padded = raw.padStart(4, '0');
-    return (
-      padded.slice(0, 2) === stateFips &&
-      zipMatchesRanges(Number(padded), US_COUNTY_TO_CD_RANGES[cf])
-    );
+    const cdNum = Number(raw);
+    if (!Number.isSafeInteger(cdNum) || cdNum <= 0 || cdNum > 9999) {
+      return false;
+    }
+    const padded = String(cdNum).padStart(4, '0');
+    return padded.slice(0, 2) === stateFips && zipMatchesRanges(cdNum, US_COUNTY_TO_CD_RANGES[cf]);
   }
   if (field === 'cbsa_code') {
     if (!/^\d{1,5}$/.test(raw) || Number(raw) <= 0) {
@@ -66069,7 +66070,7 @@ export function isSubCountyStrictlyInsideCounty(
  * existing valid block set).
  */
 function normalizeSldToken(value: string | number): string {
-  const s = String(value).trim().toUpperCase();
+  const s = String(value).trim();
   return s.length === 3 ? s : '';
 }
 
@@ -66095,7 +66096,7 @@ export function isUsDistrictSetJointlyCompatibleInCounty(
       typeof e.value === 'number' && Number.isInteger(e.value) && e.value >= 0
         ? String(e.value)
         : typeof e.value === 'string'
-          ? e.value.trim().toUpperCase()
+          ? e.value.trim()
           : '';
     if (e.field === 'congressional_district_geoid') {
       reqCd = Number(raw);

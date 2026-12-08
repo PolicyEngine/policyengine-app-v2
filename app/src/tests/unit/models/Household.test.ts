@@ -2917,6 +2917,50 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '36090')
         .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
       expect(invalidFiveCharSldl.householdData.households?.['your household'].sldl).toBeUndefined();
+
+      // Round-58 (#6): Compatible place_fips="44000" + sldl="066" + sldu="035" all survive
+      // adding LA County county_fips="06037" (jointly resolving to 060372913002020).
+      const laPlaceAndDistricts = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '44000')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '066')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '035')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(laPlaceAndDistricts.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '44000',
+      });
+      expect(laPlaceAndDistricts.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '066',
+      });
+      expect(laPlaceAndDistricts.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '035',
+      });
+
+      // Round-58 (#7): Leading-zero congressional_district_geoid="03617" survives adding
+      // Westchester 36119, while lowercase sldl="14b" (rejected by resolver) clears for MN 27009.
+      const leadingZeroCd = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          '03617'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(
+        leadingZeroCd.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({ '2026': '03617' });
+
+      const lowercaseSldl = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '14b')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27009');
+      expect(lowercaseSldl.householdData.households?.['your household'].sldl).toBeUndefined();
+
+      const uppercaseSldl = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '14B')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '27009');
+      expect(uppercaseSldl.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '14B',
+      });
     });
   });
 });
