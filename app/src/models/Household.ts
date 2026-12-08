@@ -3795,8 +3795,26 @@ export class Household extends BaseModel<HouseholdModelData> {
     }
 
     let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+    // Clear an orphaned state_fips=0 (Armed Forces sentinel) when replacing or clearing
+    // the military postal ZIP/state context leaves no military context at this year.
+    if (entityKey === 'households' && variableName !== 'state_fips') {
+      const sfAtYear = nextHousehold.getGroupVariableAtYear(
+        'households',
+        groupKey,
+        'state_fips',
+        normalizedYear
+      );
+      if (
+        (sfAtYear === 0 || (typeof sfAtYear === 'string' && sfAtYear.trim() === '0')) &&
+        !nextHousehold.hasUsMilitaryPostalContextAtYear(normalizedYear, groupKey)
+      ) {
+        clearVariableAtYear(groupData, 'state_fips', normalizedYear, defaultScalarYear);
+        nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
+      }
+    }
     const dependentsForDrafts = DEPENDENT_GEOGRAPHY_VARIABLES[variableName];
     const groupDraftPrefix = `${groupKey}:`;
+    const draftsToPromote: Array<{ draftKey: string; field: string; value: string }> = [];
     for (const draftKey of Object.keys(this.invalidGeoDraftsValue)) {
       const draftVar = draftKey.startsWith(groupDraftPrefix)
         ? draftKey.slice(groupDraftPrefix.length)
@@ -3810,8 +3828,28 @@ export class Household extends BaseModel<HouseholdModelData> {
             nextHousehold.getGroupVariableAtYear(entityKey, groupKey, draftVar, normalizedYear) ===
               undefined))
       ) {
+        if (draftVar !== variableName && draftVar === 'county_fips') {
+          const resolvedCountyDraft = nextHousehold.resolveUsCountyFipsAtYear(
+            this.invalidGeoDraftsValue[draftKey],
+            normalizedYear,
+            groupKey
+          );
+          if (resolvedCountyDraft) {
+            draftsToPromote.push({
+              draftKey,
+              field: 'county_fips',
+              value: resolvedCountyDraft,
+            });
+            continue;
+          }
+        }
         nextHousehold = nextHousehold.withInvalidGeoDraft(draftKey, null);
       }
+    }
+    for (const promo of draftsToPromote) {
+      nextHousehold = nextHousehold
+        .withInvalidGeoDraft(promo.draftKey, null)
+        .setGroupVariableAtYear(entityKey, groupKey, promo.field, normalizedYear, promo.value);
     }
     const isBlankUsParentValue =
       value === undefined ||
@@ -3956,6 +3994,24 @@ export class Household extends BaseModel<HouseholdModelData> {
     const groups = getGroupCollectionFromData(nextData, entityGroupKey);
     removeVariableFromEntityData(groups?.[entityKey], variableName);
 
+    const clearOrphanedZeroStateFips = (h: Household): Household => {
+      if (entityGroupKey !== 'households' || variableName === 'state_fips') {
+        return h;
+      }
+      const yrKey = this.yearValue !== null ? String(this.yearValue) : undefined;
+      if (!yrKey) {
+        return h;
+      }
+      const sfAtYr = h.getGroupVariableAtYear('households', entityKey, 'state_fips', yrKey);
+      if (
+        (sfAtYr === 0 || (typeof sfAtYr === 'string' && sfAtYr.trim() === '0')) &&
+        !h.hasUsMilitaryPostalContextAtYear(yrKey, entityKey)
+      ) {
+        return h.removeEntityVariable('households', entityKey, 'state_fips');
+      }
+      return h;
+    };
+
     if (
       entityGroupKey === 'households' &&
       (variableName === 'county_fips' ||
@@ -3980,7 +4036,7 @@ export class Household extends BaseModel<HouseholdModelData> {
       if (entityKey in this.invalidSpmCountyDraftsValue) {
         nextHousehold = nextHousehold.withInvalidSpmCountyDraft(entityKey, null);
       }
-      return nextHousehold;
+      return clearOrphanedZeroStateFips(nextHousehold);
     }
 
     let fallbackHousehold = this.withHouseholdData(nextData);
@@ -3989,7 +4045,7 @@ export class Household extends BaseModel<HouseholdModelData> {
         fallbackHousehold = fallbackHousehold.withInvalidGeoDraft(draftKey, null);
       }
     }
-    return fallbackHousehold;
+    return clearOrphanedZeroStateFips(fallbackHousehold);
   }
 
   ensureGroupInstance(entityName: string): { household: Household; groupKey: string } {
