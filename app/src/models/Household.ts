@@ -4067,11 +4067,23 @@ export class Household extends BaseModel<HouseholdModelData> {
         variableName === 'state_code_str' ||
         variableName === 'state_fips')
     ) {
+      const defaultScalarYear = this.yearValue !== null ? String(this.yearValue) : undefined;
+      const beforeGroup = this.householdData.households?.[entityKey];
+      const afterGroup = nextData.households?.[entityKey];
+      const isRedundantUsStateRemoval =
+        variableName !== 'county_fips' &&
+        beforeGroup !== undefined &&
+        afterGroup !== undefined &&
+        readUsStateFipsAtYear(beforeGroup, defaultScalarYear, defaultScalarYear) !== undefined &&
+        readUsStateFipsAtYear(beforeGroup, defaultScalarYear, defaultScalarYear) ===
+          readUsStateFipsAtYear(afterGroup, defaultScalarYear, defaultScalarYear);
       const nextLastCompleteCounty: Record<string, string> = { ...this.lastCompleteCountyValue };
-      const prefix = `${entityKey}:`;
-      for (const key of Object.keys(nextLastCompleteCounty)) {
-        if (key.startsWith(prefix)) {
-          delete nextLastCompleteCounty[key];
+      if (!isRedundantUsStateRemoval) {
+        const prefix = `${entityKey}:`;
+        for (const key of Object.keys(nextLastCompleteCounty)) {
+          if (key.startsWith(prefix)) {
+            delete nextLastCompleteCounty[key];
+          }
         }
       }
       let nextHousehold = this.withHouseholdData(nextData, nextLastCompleteCounty);
@@ -4080,7 +4092,7 @@ export class Household extends BaseModel<HouseholdModelData> {
           nextHousehold = nextHousehold.withInvalidGeoDraft(draftKey, null);
         }
       }
-      if (entityKey in this.invalidSpmCountyDraftsValue) {
+      if (!isRedundantUsStateRemoval && entityKey in this.invalidSpmCountyDraftsValue) {
         nextHousehold = nextHousehold.withInvalidSpmCountyDraft(entityKey, null);
       }
       return clearOrphanedZeroStateFips(nextHousehold);

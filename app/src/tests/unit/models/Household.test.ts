@@ -3614,6 +3614,53 @@ describe('Household', () => {
       expect(
         placeSlduShortCounty.toV1CreationPayload().data.households?.['your household'].county_fips
       ).toEqual({ '2026': '45003' });
+
+      // Round-76 (P1 #5): CD 3614 + CBSA 35620 + short county 081 resolves Queens 36081 and survives National SPM switch.
+      const cdCbsaShortCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          '3614'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '35620')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081');
+      expect(
+        cdCbsaShortCounty.withSPM({ geography_kind: 'county' }).toV1CreationPayload().data
+          .households?.['your household'].county_fips
+      ).toEqual({ '2026': '36081' });
+      expect(
+        cdCbsaShortCounty.withSPM({ geography_kind: 'national' }).toV1CreationPayload().data
+          .households?.['your household'].county_fips
+      ).toEqual({ '2026': '081' });
+
+      // Round-76 (P1 #6): place 51000 + interior ZIP 11370 + short county 081 retains Queens county under National SPM.
+      const placeInteriorZipShortCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '51000')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '11370')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081');
+      expect(
+        placeInteriorZipShortCounty.withSPM({ geography_kind: 'national' }).toV1CreationPayload()
+          .data.households?.['your household'].county_fips
+      ).toEqual({ '2026': '081' });
+      expect(
+        placeInteriorZipShortCounty.withSPM({ geography_kind: 'county' }).toV1CreationPayload().data
+          .households?.['your household'].county_fips
+      ).toEqual({ '2026': '36081' });
+
+      // Round-76 (P1 #7): Removing redundant state_code="NY" while state_fips=36 remains retains pending County SPM draft.
+      const removeRedundantStateKeepsSpmDraft = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'state_fips', '2026', 36)
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'NY')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36081')
+        .withInvalidSpmCountyDraft('your household', '3606')
+        .removeEntityVariable('households', 'your household', 'state_code');
+      expect(removeRedundantStateKeepsSpmDraft.hasInvalidSpmCountyDraft()).toBe(true);
+      expect(removeRedundantStateKeepsSpmDraft.getInvalidSpmCountyDraft('your household')).toBe(
+        '3606'
+      );
     });
   });
 });
