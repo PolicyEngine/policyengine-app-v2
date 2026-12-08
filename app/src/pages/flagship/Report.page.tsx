@@ -12,6 +12,8 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
+import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
@@ -52,6 +54,7 @@ import {
   isUntitledReform,
   reportYearLabel,
   reportYearSpanLabel,
+  UNTITLED_REFORM,
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
@@ -60,6 +63,7 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
+import type { ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -415,6 +419,59 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
   const title = reformLabel || 'Impact report';
 
+  // What a reader's copy of a shared report (Save to my reports) is made
+  // from: the same API v1 report, with user-policy associations of their
+  // own for its reform and for a baseline that isn't current law. Known
+  // once the report's policies and current law are in; on the v2 routes a
+  // shared row that names only an API v1 report offers no copy.
+  const copySource = useMemo((): ReportCopySource | null => {
+    const apiReportId = shared?.record.apiReportId;
+    if (
+      V3_API_ROUTES !== 'v1' ||
+      !shared ||
+      !apiReportId ||
+      !report ||
+      !reformPolicyId ||
+      !baselinePolicyId ||
+      !policiesChecked ||
+      !currentLawId
+    ) {
+      return null;
+    }
+    const currentLaw = String(currentLawId);
+    return {
+      countryId: report.countryId,
+      target: { apiReportId, reportId: null, reportRunId: null },
+      shared: shared.record,
+      reform:
+        String(reformPolicyId) === currentLaw
+          ? null
+          : {
+              policyId: String(reformPolicyId),
+              parameters: reformPolicy?.parameters ?? null,
+              label: shared.record.title || title,
+            },
+      baseline:
+        String(baselinePolicyId) === currentLaw
+          ? null
+          : {
+              policyId: String(baselinePolicyId),
+              parameters: baselinePolicy?.parameters ?? null,
+              label: shared.baselineReform?.name || baselinePolicy?.label || UNTITLED_REFORM,
+            },
+    };
+  }, [
+    shared,
+    report,
+    reformPolicyId,
+    baselinePolicyId,
+    policiesChecked,
+    currentLawId,
+    reformPolicy,
+    baselinePolicy,
+    title,
+  ]);
+
   // Until the results are in, the page is the wait (or what went wrong):
   // adjusting a reform that has no results yet has nothing to adjust
   // against, so the side panel comes with the finished report.
@@ -658,6 +715,10 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <ReportView
       title={title}
       heading={coverTitle}
+      coverActions={
+        sharedLink ? <ReportCopyButton link={userReportId} source={copySource} /> : undefined
+      }
+      notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}
       // A window asked for in Build opens running.

@@ -1,7 +1,13 @@
-import type { FlagshipReportRecord, FlagshipReportStore } from '@/api/flagshipReportStore';
+import type {
+  FlagshipReportRecord,
+  FlagshipReportStore,
+  NewFlagshipReport,
+} from '@/api/flagshipReportStore';
 import type { ReformStore } from '@/api/reformStore';
+import { isAccountId } from '@/api/v2Associations';
 import type { CountryId } from '@/libs/countries';
-import type { Reform } from '@/types/ingredients/Reform';
+import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import type { Reform, ReformProvenance } from '@/types/ingredients/Reform';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
 /**
@@ -64,18 +70,117 @@ export interface SavedReportCopy {
   reform: Reform | null;
 }
 
-/** Not built yet: finds nothing. */
-export function findReportCopy(
-  _records: FlagshipReportRecord[],
-  _target: ReportCopyTarget
-): FlagshipReportRecord | null {
-  return null;
+/** Where a user-policy association a copy creates came from. */
+const COPY_PROVENANCE: ReformProvenance = { source: 'manual', ref: 'shared-report' };
+
+/**
+ * Whether a user-report association names the results the page shows: the
+ * same API v2 report at the same run, or the same API v1 report (each run
+ * there has its own number).
+ */
+function namesSameResults(record: FlagshipReportRecord, target: ReportCopyTarget): boolean {
+  if (target.reportId) {
+    return (
+      record.reportId === target.reportId && (record.reportRunId ?? null) === target.reportRunId
+    );
+  }
+  return !!target.apiReportId && record.apiReportId === target.apiReportId;
 }
 
-/** Not built yet: saves nothing. */
+/**
+ * The reader's copy of the results the page shows, among the reader's
+ * user-report associations; null when they have none.
+ */
+export function findReportCopy(
+  records: FlagshipReportRecord[],
+  target: ReportCopyTarget
+): FlagshipReportRecord | null {
+  return records.find((record) => namesSameResults(record, target)) ?? null;
+}
+
+/**
+ * The reader's user-policy association to reuse for a policy: one naming
+ * the same policy, else one that sets the same parameters. One whose
+ * changes could not be loaded is compared by its policy only.
+ */
+function reusableAssociation(reforms: Reform[], policy: ReportCopyPolicy): Reform | undefined {
+  const saved = reforms.filter((reform) => !!reform.id);
+  const samePolicy = saved.find(
+    (reform) => reform.policyId === policy.policyId || reform.v2PolicyId === policy.policyId
+  );
+  if (samePolicy || !policy.parameters?.length) {
+    return samePolicy;
+  }
+  return findMatchingReform(
+    saved.filter((reform) => !reform.parametersUnavailable),
+    policy.parameters
+  );
+}
+
+/** The reader's user-policy association for a policy: reused, else created naming the policy. */
+async function associationFor(
+  countryId: CountryId,
+  policy: ReportCopyPolicy,
+  reforms: Reform[],
+  reformStore: ReformStore
+): Promise<Reform> {
+  const reused = reusableAssociation(reforms, policy);
+  if (reused) {
+    return reused;
+  }
+  return reformStore.create({
+    countryId,
+    label: policy.label,
+    // The policy itself, so no new one is made: a `/v2/policies` ID on
+    // the API v2 routes, an API v1 policy's number on the API v1 routes.
+    ...(isAccountId(policy.policyId)
+      ? { v2PolicyId: policy.policyId }
+      : { policyId: policy.policyId }),
+    parameters: policy.parameters ?? [],
+    baseline: 'current-law',
+    provenance: COPY_PROVENANCE,
+  });
+}
+
+/**
+ * Saves the reader's copy of a shared report: their user-policy
+ * associations for its reform and its baseline (reused, else created),
+ * then a new user-report association naming the same report and run, with
+ * the shared report's title, source note, budget window, growth settings
+ * and validation pin. A pin that cannot be saved is left for the copy's
+ * page to pin, as it pins any report of its owner's without one.
+ */
 export async function saveReportCopy(
   source: ReportCopySource,
-  _stores: ReportCopyStores
+  { reportStore, reformStore }: ReportCopyStores
 ): Promise<SavedReportCopy> {
-  return { copy: { ...source.shared, id: '' }, reform: null };
+  const { countryId, target, shared } = source;
+  const reforms = source.reform || source.baseline ? await reformStore.findMine(countryId) : [];
+  const reform = source.reform
+    ? await associationFor(countryId, source.reform, reforms, reformStore)
+    : null;
+  const baseline = source.baseline
+    ? await associationFor(countryId, source.baseline, reforms, reformStore)
+    : null;
+  const report: NewFlagshipReport = {
+    countryId,
+    apiReportId: target.apiReportId,
+    reportId: target.reportId,
+    reportRunId: target.reportRunId,
+    title: shared.title,
+    sourceNote: shared.sourceNote,
+    reformId: reform?.id ?? null,
+    baselineReformId: baseline?.id ?? null,
+    budgetWindowYears: shared.budgetWindowYears ?? null,
+    ...(shared.growthSettings && { growthSettings: shared.growthSettings }),
+  };
+  const copy = await reportStore.create(report);
+  if (!shared.validation) {
+    return { copy, reform };
+  }
+  try {
+    return { copy: await reportStore.saveValidation(copy.id, shared.validation), reform };
+  } catch {
+    return { copy, reform };
+  }
 }

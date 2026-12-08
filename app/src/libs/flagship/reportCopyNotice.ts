@@ -1,0 +1,49 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * The confirmation after "Save to my reports", which outlives the shared
+ * report's page: saving moves the reader to their copy's link, whose page
+ * shows it until they dismiss it or save another copy.
+ */
+export interface ReportCopyNotice {
+  /** The ID of the reader's new user-report association, which its link holds. */
+  copyId: string;
+  /**
+   * The name of the reader's user-policy association that Your reforms
+   * lists the copy under; null when the report's reform runs current law.
+   */
+  reformLabel: string | null;
+}
+
+let currentNotice: ReportCopyNotice | null = null;
+const listeners = new Set<() => void>();
+
+function publishNotice(notice: ReportCopyNotice | null): void {
+  currentNotice = notice;
+  listeners.forEach((listener) => listener());
+}
+
+export function announceReportCopy(notice: ReportCopyNotice): void {
+  publishNotice(notice);
+}
+
+export function dismissReportCopyNotice(): void {
+  publishNotice(null);
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The confirmation for the copy a report link opens; null for any other link. */
+export function useReportCopyNotice(link: string | undefined): ReportCopyNotice | null {
+  const notice = useSyncExternalStore(
+    subscribe,
+    () => currentNotice,
+    () => null
+  );
+  return notice && link && notice.copyId === link ? notice : null;
+}

@@ -218,6 +218,8 @@ export interface ReportViewProps {
   runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
+  /** Beside the cover heading, e.g. a reader's "Save to my reports". */
+  coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
   trackRecord: ModelTrackRecord;
@@ -270,6 +272,7 @@ export default function ReportView({
   coverDetails,
   runHistory,
   notice,
+  coverActions,
   calibration,
   calibrationPin,
   trackRecord,
@@ -418,6 +421,22 @@ export default function ReportView({
   const sectionPanel = (id: string, content: ReactNode) =>
     sectionsOverride ? null : tabPanel(id, content);
 
+  const coverTitle = (
+    <Title
+      order={1}
+      style={{
+        margin: 0,
+        maxWidth: '32ch',
+        color: colors.text.inverse,
+        fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
+        lineHeight: typography.lineHeight.tight,
+        letterSpacing: '-0.035em',
+      }}
+    >
+      {heading}
+    </Title>
+  );
+
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
       <div
@@ -440,19 +459,22 @@ export default function ReportView({
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
               }}
             >
-              <Title
-                order={1}
-                style={{
-                  margin: 0,
-                  maxWidth: '32ch',
-                  color: colors.text.inverse,
-                  fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                  lineHeight: typography.lineHeight.tight,
-                  letterSpacing: '-0.035em',
-                }}
-              >
-                {heading}
-              </Title>
+              {coverActions ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: spacing.lg,
+                  }}
+                >
+                  {coverTitle}
+                  {coverActions}
+                </div>
+              ) : (
+                coverTitle
+              )}
               <Stack style={{ gap: spacing.sm }}>
                 {customBaselineLabel && (
                   <Text style={{ margin: 0, color: colors.primary[100] }}>

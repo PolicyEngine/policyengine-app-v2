@@ -16,6 +16,8 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
+import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
 import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
@@ -54,9 +56,11 @@ import {
   isUntitledReform,
   reportYearLabel,
   reportYearSpanLabel,
+  UNTITLED_REFORM,
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import type { ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -392,6 +396,56 @@ export default function V2EconomyReportPage({
   );
 
   const title = meta?.title || 'Impact report';
+
+  // What a reader's copy of a shared report (Save to my reports) is made
+  // from: the same report at the run shown, with user-policy associations
+  // of their own for its reform and for a baseline that isn't current law.
+  // Known once the report's policies are read.
+  const copyRunId = shownRunId ?? null;
+  const copySource = useMemo((): ReportCopySource | null => {
+    if (
+      !shared ||
+      !copyRunId ||
+      !reformPolicyId ||
+      !baselinePolicyId ||
+      reportPolicies.firstAnswerPending
+    ) {
+      return null;
+    }
+    return {
+      countryId,
+      target: { apiReportId: null, reportId, reportRunId: copyRunId },
+      shared: shared.record,
+      reform:
+        reformPolicyId === V2_CURRENT_LAW_POLICY_ID
+          ? null
+          : {
+              policyId: reformPolicyId,
+              parameters: reformPolicy?.parameters ?? null,
+              label: shared.record.title || title,
+            },
+      baseline: comparedWithCurrentLaw
+        ? null
+        : {
+            policyId: baselinePolicyId,
+            parameters: baselinePolicy?.parameters ?? null,
+            label: shared.baselineReform?.name || baselinePolicy?.label || UNTITLED_REFORM,
+          },
+    };
+  }, [
+    shared,
+    copyRunId,
+    reformPolicyId,
+    baselinePolicyId,
+    reportPolicies.firstAnswerPending,
+    countryId,
+    reportId,
+    reformPolicy,
+    baselinePolicy,
+    comparedWithCurrentLaw,
+    title,
+  ]);
+
   const scopeLabel = regionLabel
     ? `for ${regionLabel}`
     : countryId === 'uk'
@@ -617,6 +671,9 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
                 title={title}
+                coverActions={
+                  shared ? <ReportCopyButton link={link} source={copySource} /> : undefined
+                }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
                 budgetWindow={budgetWindow}
@@ -746,6 +803,7 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <Stack style={{ gap: spacing.sm }}>
+                    <ReportCopySavedNotice link={link} />
                     {atOtherRun && (
                       <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
                     )}
