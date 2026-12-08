@@ -2359,6 +2359,43 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012-1234')
         .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AP');
       expect(apZipPlus4.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-44 (#14): Adding successor local_authority="CUMBERLAND" preserves compatible
+      // historical Carlisle code local_authority_code="E07000028".
+      const carlisleCumberland = Household.starter('uk', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority_code',
+          '2026',
+          'E07000028'
+        )
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'local_authority',
+          '2026',
+          'CUMBERLAND'
+        );
+      expect(
+        carlisleCumberland.householdData.households?.['your household'].local_authority_code
+      ).toEqual({ '2026': 'E07000028' });
+      expect(
+        carlisleCumberland.householdData.households?.['your household'].local_authority
+      ).toEqual({ '2026': 'CUMBERLAND' });
+
+      // Round-44 (#15): Adding state_code="PW" preserves valid Palau ZIP+4 "96939-1234",
+      // while clearing incompatible Guam ZIP "96910".
+      const palauZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '96939-1234')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'PW');
+      expect(palauZip.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '96939-1234',
+      });
+      const palauWrongZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '96910')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'PW');
+      expect(palauWrongZip.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });
