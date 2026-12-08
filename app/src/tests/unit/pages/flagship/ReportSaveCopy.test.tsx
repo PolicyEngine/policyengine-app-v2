@@ -117,6 +117,8 @@ interface SavedRoutesOptions {
   owner?: boolean;
   /** The reader's user-report associations, as their list answers. */
   readerReports?: unknown[];
+  /** Whether the read of the reader's list fails, asked at each read. */
+  listFails?: () => boolean;
 }
 
 /**
@@ -125,7 +127,11 @@ interface SavedRoutesOptions {
  * and the creation of their user-policy and user-report associations,
  * whose bodies `created` collects.
  */
-function stubSharedReportRoutes({ owner = false, readerReports = [] }: SavedRoutesOptions = {}) {
+function stubSharedReportRoutes({
+  owner = false,
+  readerReports = [],
+  listFails = () => false,
+}: SavedRoutesOptions = {}) {
   const created: Record<string, unknown[]> = { reforms: [], reports: [] };
   const fetchStub = stubPublicApiFetch({
     [`/v2/shared-reports/${OWNER_LINK}`]: () =>
@@ -137,7 +143,7 @@ function stubSharedReportRoutes({ owner = false, readerReports = [] }: SavedRout
         created.reports.push(await request.json());
         return itemResponse(copyItem(), 201);
       }
-      return pageResponse(readerReports);
+      return listFails() ? errorResponse(500, 'Server error') : pageResponse(readerReports);
     },
     [SAVED_REFORMS_PATH]: async (_url, request) => {
       if (request.method === 'POST') {
@@ -273,6 +279,46 @@ describe('FlagshipReportPage: Save to my reports', () => {
     // Then
     expect(await screen.findByText(/saved to your reports/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
+  });
+
+  test('given the reader opened another report since saving then their copy no longer says it was saved', async () => {
+    // Given: saved, and the copy's page showed the confirmation
+    const user = userEvent.setup();
+    stubSharedReportRoutes();
+    const sharedPage = renderPage(OWNER_LINK, signedInAuthValue());
+    await user.click(await screen.findByRole('button', SAVE_BUTTON));
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+    sharedPage.unmount();
+    const copyPage = renderPage(COPY_ASSOCIATION_IDS.COPY, signedInAuthValue());
+    expect(await screen.findByText(/saved to your reports/i)).toBeInTheDocument();
+    copyPage.unmount();
+    const otherPage = renderPage(OWNER_LINK, signedInAuthValue());
+    expect(await screen.findByRole('heading', { name: SHARED_TITLE })).toBeInTheDocument();
+    otherPage.unmount();
+
+    // When: the copy is opened again
+    renderPage(COPY_ASSOCIATION_IDS.COPY, signedInAuthValue());
+
+    // Then
+    expect(await screen.findByRole('heading', { name: SHARED_TITLE })).toBeInTheDocument();
+    expect(screen.queryByText(/saved to your reports/i)).not.toBeInTheDocument();
+  });
+
+  test("given the reader's user-report associations can't be read then the cover offers no Save to my reports, and Try again reads them again", async () => {
+    // Given: a copy they may already have can't be looked for
+    const user = userEvent.setup();
+    let listFails = true;
+    stubSharedReportRoutes({ listFails: () => listFails });
+    renderPage(OWNER_LINK, signedInAuthValue());
+    const tryAgain = await screen.findByRole('button', { name: /try again/i });
+    expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
+
+    // When
+    listFails = false;
+    await user.click(tryAgain);
+
+    // Then
+    expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
   test('given the reader already has a user-report association naming the same report then the cover says In your reports and opens it without saving another', async () => {
