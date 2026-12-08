@@ -3852,6 +3852,23 @@ describe('Household', () => {
       expect(zipPlaceSdStraddlerDisjointHh?.place_fips).toEqual({ '2026': '34024' });
       expect(zipPlaceSdStraddlerDisjointHh?.school_district).toBeUndefined();
       expect(zipPlaceSdStraddlerDisjointHh?.county_fips).toEqual({ '2026': '01117' });
+
+      // Round-85 (P1 #8): place_fips 35896 + school_district 0100007 + county_fips 01073
+      // WITHOUT a ZIP preserves the compatible school_district 0100007.
+      const placeSdNoZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100007'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const placeSdNoZipHh = placeSdNoZip.toV1CreationPayload().data.households?.['your household'];
+      expect(placeSdNoZipHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(placeSdNoZipHh?.school_district).toEqual({ '2026': '0100007' });
+      expect(placeSdNoZipHh?.county_fips).toEqual({ '2026': '01073' });
     });
   });
 });

@@ -3606,6 +3606,16 @@ export class Household extends BaseModel<HouseholdModelData> {
                     if (typeof dv !== 'string' && typeof dv !== 'number') {
                       continue;
                     }
+                    if (dep === 'school_district') {
+                      if (
+                        keptDistricts.length === 0 &&
+                        isUsCountyPlaceSchoolDistrictCompatible(nextCompleteCounty, winVal, dv)
+                      ) {
+                        keepSet.add(dep);
+                        break;
+                      }
+                      continue;
+                    }
                     const cand = [...keptDistricts, { field: dep, value: dv }];
                     if (
                       isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, winVal, cand)
