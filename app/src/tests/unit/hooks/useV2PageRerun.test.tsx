@@ -170,7 +170,7 @@ describe('useV2PageRerun', () => {
       },
       expect.objectContaining({ force: false })
     );
-    expect(result.current.state).toEqual({ status: 'idle' });
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'idle' }));
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: v2ReportRunsQueryKey('us', RERUN_REPORT_ID),
     });
@@ -336,7 +336,7 @@ describe('useV2PageRerun', () => {
 
     // Then
     await waitFor(() => expect(onRerunSucceeded).toHaveBeenCalledTimes(1));
-    expect(result.current.state).toEqual({ status: 'idle' });
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'idle' }));
   });
 
   test('given API v2 started the run but could not answer it (502) then the re-run follows that run', async () => {
