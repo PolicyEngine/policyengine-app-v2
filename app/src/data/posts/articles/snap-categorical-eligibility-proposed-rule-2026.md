@@ -2,11 +2,11 @@ On November 10, 2026, the U.S. Department of Agriculture (USDA) published a prop
 
 PolicyEngine estimates that removing BBCE would, in calendar year 2029:
 
-- Reduce SNAP benefits by $29.4 billion (29.7%)
+- Reduce SNAP benefits by $28.7 billion (29.2%)
 - End SNAP for 8.6 million of 21.3 million modeled SNAP units in an average month
-- Raise the Supplemental Poverty Measure (SPM) poverty rate by 0.6 percentage points and the child SPM poverty rate by 1.4 percentage points
+- Raise the Supplemental Poverty Measure (SPM) poverty rate by 0.5 percentage points and the child SPM poverty rate by 1.3 percentage points
 
-USDA's Regulatory Impact Analysis (RIA) estimates a $14.3 billion reduction in federal and state SNAP benefits and 3.2 million households losing SNAP in fiscal year 2029, its first year of full implementation. For fiscal 2029, PolicyEngine estimates a $29.2 billion reduction and 8.6 million SNAP units losing SNAP in an average month, leaving out Alaska and Arkansas, where USDA's data predate BBCE. Within each group that loses SNAP for the same reason, the two analyses project similar average benefits. The model's groups are larger: 22% of SNAP units lose SNAP because they fail a federal income test and another 19% because they fail the asset test, compared with USDA's estimates of 5.4% and 11.5%.
+USDA's Regulatory Impact Analysis (RIA) estimates a $14.3 billion reduction in federal and state SNAP benefits and 3.2 million households losing SNAP in fiscal year 2029, its first year of full implementation. For fiscal 2029, PolicyEngine estimates a $28.5 billion reduction and 8.6 million SNAP units losing SNAP in an average month, leaving out Alaska and Arkansas, where USDA's data predate BBCE. Within each group that loses SNAP for the same reason, the two analyses project similar average benefits. The model's groups are larger: 22% of SNAP units lose SNAP because they fail a federal income test and another 18% because they fail the asset test, compared with USDA's estimates of 5.4% and 11.5%.
 
 ## The proposed rule
 
@@ -822,7 +822,7 @@ Consider a single parent with children aged 5 and 3 in Philadelphia, paying $1,5
     "decimals": 2,
     "separator": true
   },
-  "source": "PolicyEngine US 2.171.3"
+  "source": "PolicyEngine US 2.171.3 with state BBCE updates"
 }
 ```
 
@@ -1394,7 +1394,7 @@ The same family with $30,000 of earnings stays below 130% of FPG. Under the prop
     "decimals": 2,
     "separator": true
   },
-  "source": "PolicyEngine US 2.171.3"
+  "source": "PolicyEngine US 2.171.3 with state BBCE updates"
 }
 ```
 
@@ -1408,27 +1408,27 @@ PolicyEngine estimates changes to SNAP, school meals and the Special Supplementa
 
 | Measure, 2029 | Value |
 |---|---|
-| SNAP benefits, current rules | $99.1 billion |
+| SNAP benefits, current rules | $98.4 billion |
 | SNAP benefits, proposed rule | $69.7 billion |
-| Change in SNAP benefits | -$29.4 billion (-29.7%) |
-| Change in school meal benefits | -$0.51 billion |
+| Change in SNAP benefits | -$28.7 billion (-29.2%) |
+| Change in school meal benefits | -$0.57 billion |
 | Change in WIC benefits | -$0.04 billion |
-| Change in household benefits | -$30.0 billion |
+| Change in household benefits | -$29.3 billion |
 
-In an average month of 2029, PolicyEngine projects 21.3 million SNAP units under current rules. The proposed rule ends SNAP for 8.6 million of them (40.3%): 4.6 million fail the gross or net income test, and 4.0 million pass both income tests but fail the asset test. Over the year, 8.7 million units lose all of their SNAP, an average of $3,333 each, and another 0.28 million lose SNAP for part of the year.
+In an average month of 2029, PolicyEngine projects 21.3 million SNAP units under current rules. The proposed rule ends SNAP for 8.6 million of them (40.3%): 4.7 million fail the gross or net income test, and 3.9 million pass both income tests but fail the asset test. Over the year, 8.7 million units lose all of their SNAP, an average of $3,247 each, and another 0.30 million lose SNAP for part of the year.
 
-Modeled SNAP units average 2.8 people, compared with 1.9 people per household in USDA's fiscal 2029 baseline. In an average month, 23.0 million people live in SPM units that lose SNAP in the model. This count includes every member of those units; SNAP can count a different set of household members.
+Modeled SNAP units average 2.8 people, compared with 1.9 people per household in USDA's fiscal 2029 baseline. In an average month, 22.9 million people live in SPM units that lose SNAP in the model. This count includes every member of those units; SNAP can count a different set of household members.
 
 ### Poverty
 
 | Group | SPM poverty, current rules | SPM poverty, proposed rule | Change | People entering poverty |
 |---|---|---|---|---|
-| All people | 13.86% | 14.42% | +0.56 pp (+4.0%) | 1.96 million |
-| Children under 18 | 18.27% | 19.68% | +1.41 pp (+7.7%) | 1.11 million |
-| Adults 18-64 | 13.17% | 13.55% | +0.38 pp (+2.9%) | 0.79 million |
-| Seniors 65+ | 10.63% | 10.72% | +0.09 pp (+0.8%) | 0.05 million |
+| All people | 13.89% | 14.42% | +0.53 pp (+3.8%) | 1.86 million |
+| Children under 18 | 18.35% | 19.68% | +1.32 pp (+7.2%) | 1.05 million |
+| Adults 18-64 | 13.18% | 13.55% | +0.37 pp (+2.8%) | 0.77 million |
+| Seniors 65+ | 10.64% | 10.72% | +0.07 pp (+0.7%) | 0.05 million |
 
-The share of people in deep poverty, below half the SPM threshold, rises from 3.05% to 3.47% (+13.8%). Among children, it rises from 2.21% to 3.00% (+35.3%).
+The share of people in deep poverty, below half the SPM threshold, rises from 3.05% to 3.47% (+13.7%). Among children, it rises from 2.21% to 3.00% (+35.3%).
 
 ### Distributional impact
 
@@ -1451,15 +1451,15 @@ We rank people by their household's net income under current rules and assign th
   "data": [
     {
       "decile": "1",
-      "change": -850
+      "change": -828
     },
     {
       "decile": "2",
-      "change": -509
+      "change": -497
     },
     {
       "decile": "3",
-      "change": -331
+      "change": -324
     },
     {
       "decile": "4",
@@ -1467,7 +1467,7 @@ We rank people by their household's net income under current rules and assign th
     },
     {
       "decile": "5",
-      "change": -77
+      "change": -78
     },
     {
       "decile": "6",
@@ -1497,20 +1497,20 @@ We rank people by their household's net income under current rules and assign th
     "signed": true
   },
   "legend": false,
-  "source": "PolicyEngine US 2.171.3, Microcosm populace_us_2024"
+  "source": "PolicyEngine US 2.171.3 with state BBCE updates, Microcosm populace_us_2024"
 }
 ```
 
-The bottom decile loses $850 per household on average, 3.0% of its net income; 27% of people in that decile live in households whose net income falls. Losses shrink to $77 per household in the fifth decile. The top three deciles lose $5 to $28 per household on average. In those deciles, 52% to 59% of losing households contain more than one SPM unit, such as an adult relative or roommate whose own SPM unit receives SNAP within a higher-income household.
+The bottom decile loses $828 per household on average, 2.9% of its net income; 27% of people in that decile live in households whose net income falls. Losses shrink to $78 per household in the fifth decile. The top three deciles lose $5 to $28 per household on average. In those deciles, 52% to 59% of losing households contain more than one SPM unit, such as an adult relative or roommate whose own SPM unit receives SNAP within a higher-income household.
 
 ### States
 
-Under the modeled reform, SNAP benefits change only in jurisdictions that use BBCE. PolicyEngine models BBCE in 43 jurisdictions, including the District of Columbia, and no BBCE in eight states: Idaho, Kansas, Mississippi, Missouri, South Dakota, Tennessee, Utah and Wyoming.
+Under the modeled reform, SNAP benefits change only in jurisdictions that use BBCE. PolicyEngine models BBCE in 42 jurisdictions, including the District of Columbia, and no BBCE in nine states: Idaho, Indiana, Kansas, Mississippi, Missouri, South Dakota, Tennessee, Utah and Wyoming.
 
 | Jurisdictions | SNAP, current rules | Change in SNAP | Share of SNAP units losing SNAP |
 |---|---|---|---|
-| BBCE jurisdictions (43) | $93.5 billion | -$29.4 billion (-31.5%) | 42.5% |
-| Non-BBCE states (8) | $5.6 billion | $0 | 0% |
+| BBCE jurisdictions (42) | $91.2 billion | -$28.7 billion (-31.5%) | 43.0% |
+| Non-BBCE states (9) | $7.2 billion | $0 | 0% |
 
 ```chart
 {
@@ -1582,7 +1582,7 @@ Under the modeled reform, SNAP benefits change only in jurisdictions that use BB
     },
     {
       "state": "IN",
-      "share": 6.5
+      "share": 0.0
     },
     {
       "state": "KS",
@@ -1594,7 +1594,7 @@ Under the modeled reform, SNAP benefits change only in jurisdictions that use BB
     },
     {
       "state": "LA",
-      "share": 35.2
+      "share": 16.4
     },
     {
       "state": "MA",
@@ -1662,7 +1662,7 @@ Under the modeled reform, SNAP benefits change only in jurisdictions that use BB
     },
     {
       "state": "OH",
-      "share": 30.2
+      "share": 40.3
     },
     {
       "state": "OK",
@@ -1754,27 +1754,27 @@ Under the modeled reform, SNAP benefits change only in jurisdictions that use BB
     "decimals": 1,
     "suffix": "%"
   },
-  "source": "PolicyEngine US 2.171.3, Microcosm populace_us_2024"
+  "source": "PolicyEngine US 2.171.3 with state BBCE updates, Microcosm populace_us_2024"
 }
 ```
 
-California (-$5.0 billion), Florida (-$2.7 billion), Illinois (-$2.0 billion), New York (-$2.0 billion) and Pennsylvania (-$1.8 billion) account for 45% of the national reduction. SNAP benefits fall by 13.5% in Texas, where the model applies a 165% gross income limit and a $5,000 asset limit. Benefits fall by 10.0% in Indiana, where the model applies a $5,000 asset limit and a 130% gross income limit for households without an elderly or disabled member.
+California (-$5.0 billion), Florida (-$2.7 billion), Illinois (-$2.0 billion), New York (-$2.0 billion) and Pennsylvania (-$1.8 billion) account for 47% of the national reduction. SNAP benefits fall by 13.5% in Texas, where the model applies a 165% gross income limit and a $5,000 asset limit.
 
-Arkansas's BBCE program sets a gross income limit of 130% of FPG for households without an elderly or disabled member and 165% for households with one, which face no gross income test under federal rules. It also applies the federal net income test and a $5,500 asset limit. The RIA describes that asset limit as available for 12 consecutive months once every five years; PolicyEngine applies it in every month. Even so, the model finds almost no Arkansas SNAP households that pass the federal income tests and fail the federal asset test, so the modeled change in Arkansas SNAP benefits rounds to zero. Idaho ended BBCE in July 2026, so PolicyEngine shows no change there; the RIA, whose data predate that change, projects that 19.2% of Idaho SNAP households would lose SNAP. The RIA shows no change in Alaska or Arkansas because its data predate both states' BBCE programs; Alaska adopted BBCE in July 2025. Tennessee amended its SNAP rules in April 2026. Households with a member who receives or is authorized to receive non-cash TANF services are now categorically eligible if their gross monthly income is at or below 200% of FPG and their net monthly income at or below 100%. They face no asset test. USDA's list of BBCE states does not include Tennessee, and PolicyEngine models Tennessee without BBCE.
+Arkansas's BBCE program sets a gross income limit of 130% of FPG for households without an elderly or disabled member and 165% for households with one, which face no gross income test under federal rules. It also applies the federal net income test and a $5,500 asset limit. The RIA describes that asset limit as available for 12 consecutive months once every five years; PolicyEngine applies it in every month. Even so, the model finds almost no Arkansas SNAP households that pass the federal income tests and fail the federal asset test, so the modeled change in Arkansas SNAP benefits rounds to zero. Idaho and Indiana ended BBCE in July 2026, so PolicyEngine shows no change there; the RIA, whose data predate those changes, projects that 19.2% of Idaho and 12.4% of Indiana SNAP households would lose SNAP. Louisiana's SNAP policy manual has applied the federal asset limits to BBCE households since fall 2026, and USDA's list of BBCE states shows the same limits. Under the rule, Louisiana SNAP units therefore lose SNAP only by failing a federal income test, and benefits there fall by 4.3%. The RIA lists Louisiana with no asset limit and projects that 8.7% of Louisiana SNAP households would lose SNAP. Ohio's administrative code has set a BBCE gross income limit of 200% of FPG since October 2024, and PolicyEngine applies that limit; USDA's list of BBCE states and the RIA show 130%. Benefits fall by 25.2% in Ohio. The RIA shows no change in Alaska or Arkansas because its data predate both states' BBCE programs; Alaska adopted BBCE in July 2025. Tennessee amended its SNAP rules in April 2026. Households with a member who receives or is authorized to receive non-cash TANF services are now categorically eligible if their gross monthly income is at or below 200% of FPG and their net monthly income at or below 100%. They face no asset test. USDA's list of BBCE states does not include Tennessee, and PolicyEngine models Tennessee without BBCE.
 
 ## Comparison with USDA's estimates
 
-In an average month of fiscal 2029, PolicyEngine projects 21.2 million SNAP units in 49 jurisdictions: the District of Columbia and every state except Alaska and Arkansas. USDA projects 19.1 million households across all 53 SNAP state agencies, including Guam and the U.S. Virgin Islands. In the model, 21.5% of these units lose SNAP because they fail a federal income test, and another 18.9% pass the income tests but lose SNAP because they fail the asset test. USDA projects 5.4% and 11.5%.
+In an average month of fiscal 2029, PolicyEngine projects 21.2 million SNAP units in 49 jurisdictions: the District of Columbia and every state except Alaska and Arkansas. USDA projects 19.1 million households across all 53 SNAP state agencies, including Guam and the U.S. Virgin Islands. In the model, 22.1% of these units lose SNAP because they fail a federal income test, and another 18.4% pass the income tests but lose SNAP because they fail the asset test. USDA projects 5.4% and 11.5%.
 
-Within each group that loses SNAP for the same reason, the two analyses project similar current-rules benefits. Units that lose SNAP because of income receive $91 a month in the model; USDA's fiscal 2029 estimates imply about $89 for households it projects to lose SNAP because of income. For those losing SNAP because of assets, the figures are $504 and about $499. Across the full fiscal 2029 caseload, monthly benefits average $385 per unit in the model and $401 in USDA's baseline.
+Within each group that loses SNAP for the same reason, the two analyses project similar current-rules benefits. Units that lose SNAP because of income receive $91 a month in the model; USDA's fiscal 2029 estimates imply about $89 for households it projects to lose SNAP because of income. For those losing SNAP because of assets, the figures are $502 and about $499. Across the full fiscal 2029 caseload, monthly benefits average $383 per unit in the model and $401 in USDA's baseline.
 
-Over fiscal 2029, the model reduces SNAP benefits by $29.2 billion and ends SNAP for 8.6 million units in an average month, compared with USDA's $14.3 billion and 3.2 million households. Most of the difference comes from the larger shares of modeled units that lose SNAP. Differences in how the two analyses measure participation, income and assets may help explain those shares:
+Over fiscal 2029, the model reduces SNAP benefits by $28.5 billion and ends SNAP for 8.6 million units in an average month, compared with USDA's $14.3 billion and 3.2 million households. Most of the difference comes from the larger shares of modeled units that lose SNAP. Differences in how the two analyses measure participation, income and assets may help explain those shares:
 
 - **Take-up.** The Microcosm dataset assumes that every household that reported SNAP in the Current Population Survey takes up SNAP when eligible; under current rules, the model pays SNAP to 53% of these households in an average month of fiscal 2029. In 29 of the 49 jurisdictions in this comparison, including California, Florida, New York and Texas, Microcosm assumes that every household takes up SNAP when eligible. These jurisdictions hold 75% of the modeled caseload. Elsewhere, Microcosm marks other households at random and adjusts the selection toward USDA's fiscal 2024 state caseloads. Neither step considers benefit size or how a household qualifies. Households that did not report SNAP make up 63% of the modeled caseload; 45% of them lose SNAP under the rule, against 33% of the reporting households that receive SNAP in the model.
 - **Assets.** Microcosm imputes bank, stock and bond holdings. In an average month of calendar 2029, 27% of modeled SNAP units hold more than $3,000 in these assets. USDA uses December 2019 Survey of Income and Program Participation data to estimate the probability that each income-eligible household in its fiscal 2023 SNAP quality control sample would exceed the federal asset limit.
 - **Annual income.** The model spreads annual survey income, such as earnings, evenly across the year. SNAP agencies assess monthly income when households apply or recertify.
 
-Across the 41 jurisdictions where both analyses show losses, the correlation is 0.20 between PolicyEngine's calendar 2029 shares of SNAP units losing SNAP and USDA's state shares, which draw on fiscal 2019 and 2023 SNAP quality control data and December 2019 survey data.
+Across the 40 jurisdictions where both analyses show losses, the correlation is 0.18 between PolicyEngine's calendar 2029 shares of SNAP units losing SNAP and USDA's state shares, which draw on fiscal 2019 and 2023 SNAP quality control data and December 2019 survey data.
 
 USDA estimates an $11.0 billion reduction if a quarter of households above the asset limit spend down their savings, and a $17.7 billion reduction if survey data understate assets.
 
@@ -1790,7 +1790,7 @@ USDA estimates an $11.0 billion reduction if a quarter of households above the a
 
 ## Methodology
 
-We use PolicyEngine US 2.171.3 for the population estimates and household examples. The population estimates project the Microcosm dataset `populace_us_2024` (build `populace-us-2024-spm-20260915`) to 2029. PolicyEngine certified this dataset with PolicyEngine US 2.2.2; our estimates apply the newer model rules to the same data and SPM thresholds. We compare the proposal with current law and assume no behavioral responses. Every PolicyEngine estimate in this post comes from running the model under current law and the proposal; we take USDA figures from the RIA and the proposed rule or calculate them from those documents. The code and USDA source documents are in [PolicyEngine/snap-bbce-proposed-rule-2026](https://github.com/PolicyEngine/snap-bbce-proposed-rule-2026).
+We use PolicyEngine US 2.171.3, with updated Indiana, Louisiana and Ohio BBCE rules ([PolicyEngine/policyengine-us#11969](https://github.com/PolicyEngine/policyengine-us/pull/11969)), for the population estimates and household examples. The population estimates project the Microcosm dataset `populace_us_2024` (build `populace-us-2024-spm-20260915`) to 2029. PolicyEngine certified this dataset with PolicyEngine US 2.2.2; our estimates apply the newer model rules to the same data and SPM thresholds. We compare the proposal with current law and assume no behavioral responses. Every PolicyEngine estimate in this post comes from running the model under current law and the proposal; we take USDA figures from the RIA and the proposed rule or calculate them from those documents. The code and USDA source documents are in [PolicyEngine/snap-bbce-proposed-rule-2026](https://github.com/PolicyEngine/snap-bbce-proposed-rule-2026).
 
 For the fiscal 2029 comparison, we exclude Alaska and Arkansas from PolicyEngine's totals because USDA's data predate their BBCE programs; USDA's published totals cover all 53 SNAP state agencies. We calculate changes from unrounded results and round each displayed value independently.
 
@@ -1800,6 +1800,11 @@ For the fiscal 2029 comparison, we exclude Alaska and Arkansas from PolicyEngine
 - U.S. Department of Agriculture. ["Regulatory Impact Analysis: Reforming Categorical Eligibility," docket FNA-2026-0661-0002](https://downloads.regulations.gov/FNA-2026-0661-0002/content.pdf#page=4), pages 4, 20, 23, 26-28, 31, 69 and 76-83
 - [7 CFR 273.2(j)(2) and (4), categorical eligibility for public assistance, SSI and general-assistance households](https://www.ecfr.gov/current/title-7/section-273.2#p-273.2(j)(2))
 - [Tenn. Comp. R. & Regs. 1240-01-14-.15(2), expanded categorical eligibility, effective April 15, 2026](https://publications.tnsosfiles.com/rules/1240/1240-01/1240-01-14.20260415.pdf#page=12)
+- U.S. Department of Agriculture. ["Broad-Based Categorical Eligibility," list of BBCE states, November 2026](https://www.fns.usda.gov/sites/default/files/resource-files/snap-BBCEstatesChart-Nov2026.pdf)
+- [Idaho Code 56-205A(6) and (7), added by House Bill 730 (2026)](https://legislature.idaho.gov/statutesrules/idstat/title56/t56ch2/sect56-205a/)
+- [Indiana Senate Enrolled Act 1 (2026), Section 5, amending IC 12-14-30-4, effective July 1, 2026](https://iga.in.gov/pdf-documents/124/2026/senate/bills/SB0001/SB0001.05.ENRH.pdf#page=3)
+- Louisiana SNAP Policy Manual, sections [B-1020, effective October 1, 2026](https://public.powerdms.com/LADCFS/documents/398825) and [E-280, effective November 15, 2026](https://public.powerdms.com/LADCFS/documents/398402)
+- [Ohio Adm. Code 5101:4-2-02(B)(1), categorically eligible assistance groups, effective October 1, 2024](https://codes.ohio.gov/assets/laws/administrative-code/authenticated/5101/4/2/5101$4-2-02_20241001.pdf#page=1)
 - [45 CFR 260.31, What does the term "assistance" mean?](https://www.ecfr.gov/current/title-45/section-260.31)
 - U.S. Department of Agriculture, Food and Nutrition Administration. [SNAP Eligibility, fiscal year 2027 (October 1, 2026 through September 30, 2027)](https://www.fna.usda.gov/snap/recipient/eligibility)
 - Pennsylvania Department of Education. [National School Lunch Program](https://www.pa.gov/agencies/education/programs-and-services/schools/food-and-nutrition/programs/national-school-lunch-program)
