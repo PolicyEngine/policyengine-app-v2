@@ -1,3 +1,4 @@
+import { US_CT_BLOCK_TUPLES_CSV } from './usCtBlockTuples';
 import {
   US_MULTI_PLACE_BORDER_ZCTA_TUPLES,
   US_MULTI_PLACE_BORDER_ZIP3_TUPLES,
@@ -66913,6 +66914,164 @@ const CT_PR_COUNTY_INTERSECTION: Record<string, CtPairSpec> = {
 
 export function isCtPlanningRegionFips(cf: string | undefined): boolean {
   return Boolean(cf && /^091[1-9]0$/.test(cf.trim()));
+}
+
+interface CtBlockTuple {
+  pr: string;
+  cf: string;
+  zcta: number;
+  zip3: number;
+  place: number;
+  puma5: number;
+  sd5: number;
+  cd: number;
+  cbsa: number;
+  sldu: string;
+  sldl: string;
+}
+
+let cachedCtBlockTuples: CtBlockTuple[] | undefined;
+
+function getCtBlockTuples(): readonly CtBlockTuple[] {
+  if (cachedCtBlockTuples) {
+    return cachedCtBlockTuples;
+  }
+  const out: CtBlockTuple[] = [];
+  for (const line of US_CT_BLOCK_TUPLES_CSV.split('\n')) {
+    if (!line) {
+      continue;
+    }
+    const p = line.split(',');
+    const zcta = Number(p[2]);
+    out.push({
+      pr: `091${p[0]}0`,
+      cf: `09${p[1].padStart(3, '0')}`,
+      zcta,
+      zip3: Math.floor(zcta / 100),
+      place: Number(p[3]),
+      puma5: Number(p[4]),
+      sd5: Number(p[5]),
+      cd: 900 + Number(p[6]),
+      cbsa: Number(p[7]),
+      sldu: p[8],
+      sldl: p[9],
+    });
+  }
+  cachedCtBlockTuples = out;
+  return out;
+}
+
+function matchesCtTupleEntry(t: CtBlockTuple, field: string, value: string | number): boolean {
+  if (field === 'block_geoid' || field === 'tract_geoid') {
+    return (
+      typeof value === 'string' &&
+      isBlockOrTractCompatibleWithCounty(value, t.pr) &&
+      isBlockOrTractCompatibleWithCounty(value, t.cf)
+    );
+  }
+  if (field === 'zip_code' || field === 'zcta') {
+    const zipNum = parseFiveDigitZip(value);
+    if (zipNum === undefined) {
+      return false;
+    }
+    if (t.zcta === zipNum) {
+      return true;
+    }
+    const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[zipNum];
+    if (specialCounties !== undefined) {
+      return specialCounties.includes(t.pr) && specialCounties.includes(t.cf);
+    }
+    if (field === 'zip_code' && !isKnown2020Zcta(zipNum) && zipNum <= MAX_USPS_ZIP_INT) {
+      return t.zip3 === Math.floor(zipNum / 100);
+    }
+    return false;
+  }
+  const raw =
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.trim().toUpperCase()
+        : '';
+  if (!raw) {
+    return false;
+  }
+  if (field === 'three_digit_zip_code') {
+    return /^\d{1,3}$/.test(raw) && t.zip3 === Number(raw);
+  }
+  if (field === 'place_fips') {
+    if (/^\d{7}$/.test(raw)) {
+      return raw.slice(0, 2) === '09' && t.place === Number(raw.slice(2));
+    }
+    return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && t.place === Number(raw);
+  }
+  if (field === 'puma') {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
+      return padded.slice(0, 2) === '09' && t.puma5 === Number(padded.slice(2));
+    }
+    return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && t.puma5 === Number(raw);
+  }
+  if (field === 'school_district') {
+    if (/^\d{6,7}$/.test(raw)) {
+      const padded = raw.padStart(7, '0');
+      return padded.slice(0, 2) === '09' && t.sd5 === Number(padded.slice(2));
+    }
+    return /^\d{5}$/.test(raw) && t.sd5 === Number(raw);
+  }
+  if (field === 'congressional_district_geoid') {
+    if (!/^\d{3,4}$/.test(raw)) {
+      return false;
+    }
+    const padded = raw.padStart(4, '0');
+    return padded.slice(0, 2) === '09' && t.cd === Number(padded);
+  }
+  if (field === 'cbsa_code') {
+    return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && t.cbsa === Number(raw);
+  }
+  if (field === 'sldu') {
+    return t.sldu === raw || (raw.startsWith('09') && raw.length > 2 && t.sldu === raw.slice(2));
+  }
+  if (field === 'sldl') {
+    return t.sldl === raw || (raw.startsWith('09') && raw.length > 2 && t.sldl === raw.slice(2));
+  }
+  return true;
+}
+
+export function isCtSubCountySetJointlyCompatible(
+  countyCodes: readonly string[],
+  entries: ReadonlyArray<{ field: string; value: string | number }>
+): boolean {
+  const prs: string[] = [];
+  const cfs: string[] = [];
+  for (const code of countyCodes) {
+    const c = code.trim();
+    if (isCtPlanningRegionFips(c)) {
+      if (!prs.includes(c)) {
+        prs.push(c);
+      }
+    } else if (/^090\d{2}$/.test(c)) {
+      if (!cfs.includes(c)) {
+        cfs.push(c);
+      }
+    }
+  }
+  if (prs.length > 1 || cfs.length > 1) {
+    return false;
+  }
+  const reqPr = prs[0];
+  const reqCf = cfs[0];
+  for (const t of getCtBlockTuples()) {
+    if (reqPr && t.pr !== reqPr) {
+      continue;
+    }
+    if (reqCf && t.cf !== reqCf) {
+      continue;
+    }
+    if (entries.every((e) => matchesCtTupleEntry(t, e.field, e.value))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function areUsCountyCodesCompatible(

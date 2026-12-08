@@ -2793,6 +2793,32 @@ describe('Household', () => {
       expect(ctCountyEditKeepsPr.householdData.households?.['your household'].county_fips).toEqual({
         '2026': '09150',
       });
+
+      // Round-54 (#8): Adding CT planning region 09190 to FAIRFIELD_COUNTY_CT + ZIP 06880 + sldu 028
+      // preserves all four fields because block 090010506001000 satisfies the joint intersection.
+      const ct4WayValid = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'FAIRFIELD_COUNTY_CT'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '06880')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '028')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09190');
+      expect(ct4WayValid.householdData.households?.['your household'].county).toEqual({
+        '2026': 'FAIRFIELD_COUNTY_CT',
+      });
+      expect(ct4WayValid.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09190',
+      });
+      expect(ct4WayValid.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '06880',
+      });
+      expect(ct4WayValid.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '028',
+      });
     });
   });
 });

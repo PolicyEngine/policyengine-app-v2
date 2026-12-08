@@ -3,6 +3,7 @@ import {
   decodeUkEnumValue,
   isBlockOrTractCompatibleWithCounty,
   isCtPlanningRegionFips,
+  isCtSubCountySetJointlyCompatible,
   isEquivalentUkParentValue,
   isFieldStrictlyInsideState,
   isNamedCountyCompatibleWithState,
@@ -3262,59 +3263,6 @@ export class Household extends BaseModel<HouseholdModelData> {
               survivingSubCounty.push(dependent);
             }
           }
-          // If any surviving dependent lies strictly inside nextCompleteCounty (e.g.
-          // ZIP 10708 or place 49121 inside Westchester 36119), adding the county cannot
-          // shrink the existing valid block set, so preserve all compatible dependents.
-          // Only when every surviving dependent straddles the county border (e.g. ZIP
-          // 95941 + CD 601 across Yuba 06115) prune to the highest-specificity one.
-          const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
-            const dv = readAtYear(dep);
-            return (
-              (typeof dv === 'string' || typeof dv === 'number' || typeof dv === 'boolean') &&
-              isSubCountyStrictlyInsideCounty(dep, dv, nextCompleteCounty)
-            );
-          });
-          if (!hasStrictlyContainedDependent && survivingSubCounty.length > 1) {
-            const ranked = [...survivingSubCounty].sort((a, b) => {
-              const ia = SUB_COUNTY_SPECIFICITY.indexOf(a);
-              const ib = SUB_COUNTY_SPECIFICITY.indexOf(b);
-              return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-            });
-            const winner = ranked[0];
-            const keepSet = new Set<string>([winner]);
-            if (winner === 'zip_code' && survivingSubCounty.includes('zcta')) {
-              const zv = String(readAtYear('zip_code') ?? '')
-                .trim()
-                .padStart(5, '0');
-              const ztv = String(readAtYear('zcta') ?? '')
-                .trim()
-                .padStart(5, '0');
-              if (zv === ztv) {
-                keepSet.add('zcta');
-              }
-            }
-            if (winner === 'zip_code' || winner === 'zcta') {
-              const winZip = readAtYear(winner);
-              if (typeof winZip === 'string' || typeof winZip === 'number') {
-                for (const dep of survivingSubCounty) {
-                  if (isUsPartialCountyFlag(dep)) {
-                    const flagVal = readAtYear(dep);
-                    if (
-                      typeof flagVal === 'boolean' &&
-                      isUsPartialFlagCompatibleWithZip(dep, flagVal, winZip)
-                    ) {
-                      keepSet.add(dep);
-                    }
-                  }
-                }
-              }
-            }
-            for (const dep of survivingSubCounty) {
-              if (!keepSet.has(dep)) {
-                clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
-              }
-            }
-          }
           const survivingCountyC = namedCountyToFips(readAtYear('county'));
           const survivingCountyStrC = namedCountyToFips(readAtYear('county_str'));
           if (
@@ -3328,34 +3276,95 @@ export class Household extends BaseModel<HouseholdModelData> {
             readAtYear('county_fips'),
             existingUsStateFipsAtYear ?? nextCompleteCounty.slice(0, 2)
           );
-          const ctPairOtherC = [survivingCountyC, survivingCountyStrC, survivingCfC].find(
-            (ncf): ncf is string =>
-              Boolean(ncf) &&
-              ncf !== nextCompleteCounty &&
-              areUsCountyCodesCompatible(nextCompleteCounty, ncf)
-          );
-          if (ctPairOtherC) {
-            for (const dependent of dependents) {
+          if (nextCompleteCounty.startsWith('09')) {
+            const ctCountyCodes: string[] = [nextCompleteCounty];
+            for (const cCode of [survivingCountyC, survivingCountyStrC, survivingCfC]) {
               if (
-                dependent === 'county_fips' ||
-                dependent === 'county' ||
-                dependent === 'county_str' ||
-                isUsGeoFlag(dependent)
+                cCode &&
+                !ctCountyCodes.includes(cCode) &&
+                areUsCountyCodesCompatible(nextCompleteCounty, cCode)
               ) {
-                continue;
+                ctCountyCodes.push(cCode);
               }
-              const depVal = readAtYear(dependent);
-              if (
-                (typeof depVal === 'string' || typeof depVal === 'number') &&
-                !isUsGeoFieldSentinelOrBlank(dependent, depVal) &&
-                !isSubCountyCompatibleWithCtPair(
-                  dependent,
-                  depVal,
-                  nextCompleteCounty,
-                  ctPairOtherC
-                )
-              ) {
-                clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
+            }
+            if (survivingSubCounty.length > 0) {
+              const rankedCt = [...survivingSubCounty].sort((a, b) => {
+                const ia = SUB_COUNTY_SPECIFICITY.indexOf(a);
+                const ib = SUB_COUNTY_SPECIFICITY.indexOf(b);
+                return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+              });
+              const keptEntriesCt: Array<{ field: string; value: string | number }> = [];
+              const keepSetCt = new Set<string>();
+              for (const dep of rankedCt) {
+                const dv = readAtYear(dep);
+                if (typeof dv !== 'string' && typeof dv !== 'number') {
+                  keepSetCt.add(dep);
+                  continue;
+                }
+                const cand = [...keptEntriesCt, { field: dep, value: dv }];
+                if (isCtSubCountySetJointlyCompatible(ctCountyCodes, cand)) {
+                  keptEntriesCt.push({ field: dep, value: dv });
+                  keepSetCt.add(dep);
+                }
+              }
+              for (const dep of survivingSubCounty) {
+                if (!keepSetCt.has(dep)) {
+                  clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+                }
+              }
+            }
+          } else {
+            // If any surviving dependent lies strictly inside nextCompleteCounty (e.g.
+            // ZIP 10708 or place 49121 inside Westchester 36119), adding the county cannot
+            // shrink the existing valid block set, so preserve all compatible dependents.
+            // Only when every surviving dependent straddles the county border (e.g. ZIP
+            // 95941 + CD 601 across Yuba 06115) prune to the highest-specificity one.
+            const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
+              const dv = readAtYear(dep);
+              return (
+                (typeof dv === 'string' || typeof dv === 'number' || typeof dv === 'boolean') &&
+                isSubCountyStrictlyInsideCounty(dep, dv, nextCompleteCounty)
+              );
+            });
+            if (!hasStrictlyContainedDependent && survivingSubCounty.length > 1) {
+              const ranked = [...survivingSubCounty].sort((a, b) => {
+                const ia = SUB_COUNTY_SPECIFICITY.indexOf(a);
+                const ib = SUB_COUNTY_SPECIFICITY.indexOf(b);
+                return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+              });
+              const winner = ranked[0];
+              const keepSet = new Set<string>([winner]);
+              if (winner === 'zip_code' && survivingSubCounty.includes('zcta')) {
+                const zv = String(readAtYear('zip_code') ?? '')
+                  .trim()
+                  .padStart(5, '0');
+                const ztv = String(readAtYear('zcta') ?? '')
+                  .trim()
+                  .padStart(5, '0');
+                if (zv === ztv) {
+                  keepSet.add('zcta');
+                }
+              }
+              if (winner === 'zip_code' || winner === 'zcta') {
+                const winZip = readAtYear(winner);
+                if (typeof winZip === 'string' || typeof winZip === 'number') {
+                  for (const dep of survivingSubCounty) {
+                    if (isUsPartialCountyFlag(dep)) {
+                      const flagVal = readAtYear(dep);
+                      if (
+                        typeof flagVal === 'boolean' &&
+                        isUsPartialFlagCompatibleWithZip(dep, flagVal, winZip)
+                      ) {
+                        keepSet.add(dep);
+                      }
+                    }
+                  }
+                }
+              }
+              for (const dep of survivingSubCounty) {
+                if (!keepSet.has(dep)) {
+                  clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
+                }
               }
             }
           }
