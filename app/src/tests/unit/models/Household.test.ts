@@ -2396,6 +2396,24 @@ describe('Household', () => {
         .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '96910')
         .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'PW');
       expect(palauWrongZip.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-45 (#13): Outlying territories outside the 50+DC+PR ZCTA spine clear zcta
+      // (while zip_code remains retained) for PW, GU, MP, VI and VI county_fips.
+      for (const [zcta, state] of [
+        ['96939', 'PW'],
+        ['96910', 'GU'],
+        ['96950', 'MP'],
+        ['00820', 'VI'],
+      ] as const) {
+        const terrZcta = Household.starter('us', '2026')
+          .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', zcta)
+          .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', state);
+        expect(terrZcta.householdData.households?.['your household'].zcta).toBeUndefined();
+      }
+      const viCountyZcta = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '00820')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '78010');
+      expect(viCountyZcta.householdData.households?.['your household'].zcta).toBeUndefined();
     });
   });
 });

@@ -58481,6 +58481,9 @@ const US_SPECIAL_ZIP_TO_COUNTIES: Record<number, readonly string[]> = {
 };
 
 const MAX_USPS_ZIP_INT = 99950;
+// Outlying territories outside the 50+DC+PR 2020 Census block/ZCTA spine:
+// microcosm-geo accepts postal zip_code (and VI 3-digit ZIP) for them, but rejects zcta.
+const US_OUTLYING_TERRITORY_FIPS = new Set(['60', '66', '69', '70', '78']);
 const KNOWN_2020_ZCTA_CACHE = new Map<number, boolean>();
 
 function isKnown2020Zcta(zipNum: number): boolean {
@@ -58506,6 +58509,9 @@ export function isZipCompatibleWithCounty(
   const zipNum = parseFiveDigitZip(zipCode);
   const cf = countyFips.trim();
   if (zipNum === undefined || !/^\d{5}$/.test(cf)) {
+    return false;
+  }
+  if (!allowScfFallback && US_OUTLYING_TERRITORY_FIPS.has(cf.slice(0, 2))) {
     return false;
   }
   if (zipMatchesRanges(zipNum, US_COUNTY_TO_ZIP_RANGES[cf])) {
@@ -58535,6 +58541,9 @@ export function isZipCompatibleWithState(
   const raw = stateAbbrOrFips.trim().toUpperCase();
   const fips = /^\d{2}$/.test(raw) ? raw : STATE_ABBR_TO_FIPS[raw];
   if (!fips) {
+    return false;
+  }
+  if (!allowScfFallback && US_OUTLYING_TERRITORY_FIPS.has(fips)) {
     return false;
   }
   if (zipMatchesRanges(zipNum, US_STATE_FIPS_TO_ZIP_RANGES[fips])) {
