@@ -2,6 +2,8 @@ import {
   US_MULTI_PLACE_BORDER_ZCTA_TUPLES,
   US_MULTI_PLACE_BORDER_ZIP3_TUPLES,
   US_MULTI_PLACE_TUPLES,
+  US_PARTIAL_FLAG_TRACTS,
+  US_PARTIAL_FLAG_TUPLES,
 } from './usPlaceDistrictTables';
 import {
   US_BORDER_ZCTA_TUPLES,
@@ -66224,13 +66226,10 @@ export function isUsStateStraddlerSetJointlyCompatible(
     if (effZip5 && zip3Str && effZip5.slice(0, 3) !== zip3Str) {
       return false;
     }
-    const packed = effZip5
-      ? US_MULTI_PLACE_BORDER_ZCTA_TUPLES[`${fips}:${place5}:${effZip5}`]
-      : zip3Str
-        ? US_MULTI_PLACE_BORDER_ZIP3_TUPLES[`${fips}:${place5}:${zip3Str}`]
-        : US_MULTI_PLACE_TUPLES[`${fips}:${place5}`];
-    if (packed) {
-      return packed.split(',').some((tok) => {
+    const allowZipFallback = zipRaw !== undefined && zctaRaw === undefined;
+    const effZipNum = effZip5 ? Number(effZip5) : undefined;
+    const matchesTupleDistricts = (packedStr: string): boolean =>
+      packedStr.split(',').some((tok) => {
         const [tp, tu, tl, tb] = tok.split('|');
         if (puma5 && tp !== puma5) {
           return false;
@@ -66246,6 +66245,39 @@ export function isUsStateStraddlerSetJointlyCompatible(
         }
         return true;
       });
+    if (allowZipFallback && effZipNum !== undefined) {
+      const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[effZipNum];
+      if (specialCounties !== undefined) {
+        const hasCompatCounty = specialCounties.some(
+          (cf) =>
+            cf.startsWith(fips) &&
+            isPlaceCompatibleWithCounty(placeRaw, cf) &&
+            entries.every(
+              (e) =>
+                e.field === 'zip_code' ||
+                e.field === 'place_fips' ||
+                isUsEntryCompatibleWithCounty(e.field, e.value, cf)
+            )
+        );
+        if (!hasCompatCounty) {
+          return false;
+        }
+        const placeTuples = US_MULTI_PLACE_TUPLES[`${fips}:${place5}`];
+        return placeTuples ? matchesTupleDistricts(placeTuples) : true;
+      }
+      if (effZipNum <= MAX_USPS_ZIP_INT && !isKnown2020Zcta(effZipNum)) {
+        const packedFallback =
+          US_MULTI_PLACE_BORDER_ZIP3_TUPLES[`${fips}:${place5}:${effZip5.slice(0, 3)}`];
+        return packedFallback ? matchesTupleDistricts(packedFallback) : false;
+      }
+    }
+    const packed = effZip5
+      ? US_MULTI_PLACE_BORDER_ZCTA_TUPLES[`${fips}:${place5}:${effZip5}`]
+      : zip3Str
+        ? US_MULTI_PLACE_BORDER_ZIP3_TUPLES[`${fips}:${place5}:${zip3Str}`]
+        : US_MULTI_PLACE_TUPLES[`${fips}:${place5}`];
+    if (packed) {
+      return matchesTupleDistricts(packed);
     }
     return false;
   }
@@ -66266,11 +66298,32 @@ export function isUsStateStraddlerSetJointlyCompatible(
     if (effZip5 && zip3Str && effZip5.slice(0, 3) !== zip3Str) {
       return false;
     }
-    const tuples = effZip5
-      ? US_BORDER_ZCTA_TUPLES[`${fips}:${effZip5}`]
-      : zip3Str
-        ? US_BORDER_ZIP3_TUPLES[`${fips}:${zip3Str}`]
-        : undefined;
+    const allowZipFallback = zipRaw !== undefined && zctaRaw === undefined;
+    const effZipNum = effZip5 ? Number(effZip5) : undefined;
+    if (allowZipFallback && effZipNum !== undefined) {
+      const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[effZipNum];
+      if (specialCounties !== undefined) {
+        return specialCounties.some(
+          (cf) =>
+            cf.startsWith(fips) &&
+            entries.every(
+              (e) => e.field === 'zip_code' || isUsEntryCompatibleWithCounty(e.field, e.value, cf)
+            )
+        );
+      }
+    }
+    const isOrdinaryNonZctaZip =
+      allowZipFallback &&
+      effZipNum !== undefined &&
+      effZipNum <= MAX_USPS_ZIP_INT &&
+      !isKnown2020Zcta(effZipNum);
+    const tuples = isOrdinaryNonZctaZip
+      ? US_BORDER_ZIP3_TUPLES[`${fips}:${effZip5.slice(0, 3)}`]
+      : effZip5
+        ? US_BORDER_ZCTA_TUPLES[`${fips}:${effZip5}`]
+        : zip3Str
+          ? US_BORDER_ZIP3_TUPLES[`${fips}:${zip3Str}`]
+          : undefined;
     if (tuples) {
       return tuples.some((tok) => {
         const [tp, tu, tl, tb] = tok.split('|');
@@ -66418,4 +66471,206 @@ export function isFieldStrictlyInsideState(
     return true;
   }
   return false;
+}
+
+export function isUsFlagCompatibleWithConstraints(
+  flagField: string,
+  flagValue: boolean,
+  stateFips: string,
+  constraints: {
+    countyFips?: string;
+    placeFips?: string | number;
+    blockGeoid?: string;
+    tractGeoid?: string;
+    entries: Array<{ field: string; value: string | number }>;
+  }
+): boolean {
+  const spec = US_GEO_FLAG_SPECS[flagField];
+  if (!spec) {
+    return false;
+  }
+  if (spec.stateFips !== stateFips) {
+    return !flagValue;
+  }
+  if (
+    constraints.placeFips !== undefined &&
+    !isUsFlagCompatibleWithPlace(flagField, flagValue, constraints.placeFips, stateFips)
+  ) {
+    return false;
+  }
+  if (
+    constraints.countyFips !== undefined &&
+    !isUsFlagCompatibleWithCounty(flagField, flagValue, constraints.countyFips)
+  ) {
+    return false;
+  }
+
+  const rawGeoid = (constraints.blockGeoid ?? constraints.tractGeoid ?? '').trim();
+  const tract11 = /^\d{11}/.test(rawGeoid) ? rawGeoid.slice(0, 11) : undefined;
+
+  if (spec.isPartialCounty) {
+    const strictTracts = US_PARTIAL_FLAG_TRACTS[flagField];
+    if (tract11 && strictTracts) {
+      const inFlag = strictTracts.includes(tract11);
+      if (flagValue !== inFlag) {
+        return false;
+      }
+    }
+    const tuples = US_PARTIAL_FLAG_TUPLES[flagField];
+    if (!tuples) {
+      return true;
+    }
+    const byField = new Map<string, string | number>();
+    for (const e of constraints.entries) {
+      byField.set(e.field, e.value);
+    }
+    const sldlTok = byField.has('sldl') ? normalizeSldToken(byField.get('sldl')!) : '';
+    const slduTok = byField.has('sldu') ? normalizeSldToken(byField.get('sldu')!) : '';
+    const puma7 = byField.has('puma') ? normalizePuma7(stateFips, byField.get('puma')!) : '';
+    const cbsa5 = byField.has('cbsa_code')
+      ? String(byField.get('cbsa_code')).trim().replace(/\D/g, '').padStart(5, '0')
+      : '';
+    const cdRaw = byField.get('congressional_district_geoid');
+    const cdDigits = cdRaw !== undefined ? String(cdRaw).trim().replace(/\D/g, '') : '';
+    const cd4 = cdDigits
+      ? cdDigits.length <= 2
+        ? `${stateFips}${cdDigits.padStart(2, '0')}`
+        : cdDigits.padStart(4, '0')
+      : '';
+    const sdRaw = byField.get('school_district');
+    const sdDigits = sdRaw !== undefined ? String(sdRaw).trim().replace(/\D/g, '') : '';
+    const sd7 = sdDigits
+      ? sdDigits.length <= 5
+        ? `${stateFips}${sdDigits.padStart(5, '0')}`
+        : sdDigits.padStart(7, '0')
+      : '';
+    const zipRaw = byField.get('zip_code');
+    const zctaRaw = byField.get('zcta');
+    const zip3Raw = byField.get('three_digit_zip_code');
+    const zip5Num = zipRaw !== undefined ? parseFiveDigitZip(zipRaw) : undefined;
+    const zcta5Num = zctaRaw !== undefined ? parseFiveDigitZip(zctaRaw) : undefined;
+    const zip3Str =
+      zip3Raw !== undefined ? String(zip3Raw).trim().replace(/\D/g, '').padStart(3, '0') : '';
+
+    let reqZcta5 = zcta5Num !== undefined ? String(zcta5Num).padStart(5, '0') : '';
+    let reqZip3 = zip3Str;
+    if (zip5Num !== undefined) {
+      const z5 = String(zip5Num).padStart(5, '0');
+      const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[zip5Num];
+      if (specialCounties !== undefined) {
+        if (!specialCounties.includes(spec.counties[0])) {
+          return !flagValue;
+        }
+      } else if (isKnown2020Zcta(zip5Num)) {
+        if (reqZcta5 && reqZcta5 !== z5) {
+          return false;
+        }
+        reqZcta5 = z5;
+      } else if (zip5Num <= MAX_USPS_ZIP_INT) {
+        const z3 = z5.slice(0, 3);
+        if (reqZip3 && reqZip3 !== z3) {
+          return false;
+        }
+        reqZip3 = z3;
+      }
+    }
+
+    const tupleMatches = (targetIn: '1' | '0'): boolean =>
+      tuples.some((tok) => {
+        const [isIn, tSldl, tSldu, tPuma, tCbsa, tCd, tSd, tZcta] = tok.split('|');
+        if (isIn !== targetIn) {
+          return false;
+        }
+        if (sldlTok && tSldl !== sldlTok) {
+          return false;
+        }
+        if (slduTok && tSldu !== slduTok) {
+          return false;
+        }
+        if (puma7 && tPuma !== puma7) {
+          return false;
+        }
+        if (cbsa5 && tCbsa !== cbsa5) {
+          return false;
+        }
+        if (cd4 && tCd !== cd4) {
+          return false;
+        }
+        if (sd7 && tSd !== sd7) {
+          return false;
+        }
+        if (reqZcta5 && tZcta !== reqZcta5) {
+          return false;
+        }
+        if (reqZip3 && (!tZcta || tZcta.slice(0, 3) !== reqZip3)) {
+          return false;
+        }
+        return true;
+      });
+
+    if (flagValue) {
+      return tupleMatches('1');
+    }
+    if (constraints.countyFips !== undefined && constraints.countyFips !== spec.counties[0]) {
+      return true;
+    }
+    if (tupleMatches('0')) {
+      return true;
+    }
+    if (constraints.countyFips !== undefined) {
+      return false;
+    }
+    // Without an explicit county, flagValue=false is still valid if any OTHER county
+    // in the state satisfies all surviving sub-state constraints (including place_fips).
+    const allSubEntries = [
+      ...constraints.entries,
+      ...(constraints.placeFips !== undefined
+        ? [{ field: 'place_fips', value: constraints.placeFips }]
+        : []),
+    ];
+    for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
+      if (!cf.startsWith(stateFips) || spec.counties.includes(cf)) {
+        continue;
+      }
+      if (allSubEntries.every((e) => isUsEntryCompatibleWithCounty(e.field, e.value, cf))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Exact county-based flag (e.g. in_nyc, in_la, in_san_francisco, in_denver, etc.):
+  // check whether surviving sub-state constraints allow any county matching flagValue.
+  if (constraints.countyFips === undefined && constraints.entries.length > 0) {
+    const allSubEntries = [
+      ...constraints.entries,
+      ...(constraints.placeFips !== undefined
+        ? [{ field: 'place_fips', value: constraints.placeFips }]
+        : []),
+    ];
+    let hasIn = false;
+    let hasOut = false;
+    for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
+      if (!cf.startsWith(stateFips)) {
+        continue;
+      }
+      if (!allSubEntries.every((e) => isUsEntryCompatibleWithCounty(e.field, e.value, cf))) {
+        continue;
+      }
+      if (spec.counties.includes(cf)) {
+        hasIn = true;
+      } else {
+        hasOut = true;
+      }
+      if (hasIn && hasOut) {
+        return true;
+      }
+    }
+    if (!hasIn && !hasOut) {
+      return true;
+    }
+    return flagValue ? hasIn : hasOut;
+  }
+
+  return true;
 }

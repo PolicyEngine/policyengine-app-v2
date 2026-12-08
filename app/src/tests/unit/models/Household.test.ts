@@ -2511,6 +2511,80 @@ describe('Household', () => {
         '2026': '51000',
       });
       expect(nycPlaceFalseFlag.householdData.households?.['your household'].in_nyc).toBeUndefined();
+
+      // Round-49 (#10a): county_fips="007" + zip_code="02861" + state_name="MA" qualifies 007 -> 25007
+      // (Dukes County) and clears incompatible ZIP 02861 (Bristol MA 25005 / Providence RI 44007).
+      const shortCfZipMa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '007')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '02861')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'MA');
+      expect(shortCfZipMa.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '007',
+      });
+      expect(shortCfZipMa.householdData.households?.['your household'].zip_code).toBeUndefined();
+
+      // Round-49 (#10b): Numeric short county_fips=61 + state_name="NY" preserves 61 (Manhattan 36061).
+      const numShortCfNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', 61)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(numShortCfNy.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': 61,
+      });
+
+      // Round-49 (#10c): Switching county SPM -> national SPM preserves valid short county_fips="061" paired with NY.
+      const spmSwitchShortCf = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '061')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmSwitchShortCf.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '061',
+      });
+
+      // Round-49 (#11): place_fips="58400" + ordinary non-ZCTA postal zip_code="71719" + state_name="AR"
+      // preserves ZIP 71719 via ZIP3 "717" fallback (resolving Ouachita County 05103).
+      const arPlacePostalZip = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '58400')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '71719')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'AR');
+      expect(arPlacePostalZip.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '58400',
+      });
+      expect(arPlacePostalZip.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '71719',
+      });
+
+      // Round-49 (#12a): sldl="090" (strictly inside Yonkers) + in_yonkers=false + state_name="NY"
+      // clears conflicting in_yonkers=false.
+      const yonkersSldlFalse = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'sldl', '2026', '090')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(yonkersSldlFalse.householdData.households?.['your household'].sldl).toEqual({
+        '2026': '090',
+      });
+      expect(
+        yonkersSldlFalse.householdData.households?.['your household'].in_yonkers
+      ).toBeUndefined();
+
+      // Round-49 (#12b): Exact Yonkers block 361190001011000 + in_yonkers=false + state_name="NY"
+      // clears conflicting in_yonkers=false.
+      const yonkersBlockFalse = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          '361190001011000'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'NY');
+      expect(yonkersBlockFalse.householdData.households?.['your household'].block_geoid).toEqual({
+        '2026': '361190001011000',
+      });
+      expect(
+        yonkersBlockFalse.householdData.households?.['your household'].in_yonkers
+      ).toBeUndefined();
     });
   });
 });
