@@ -1,8 +1,4 @@
-import {
-  US_MULTI_PLACE_EXACT_PUMAS,
-  US_MULTI_PLACE_EXACT_SLDL,
-  US_MULTI_PLACE_EXACT_SLDU,
-} from './usPlaceDistrictTables';
+import { US_MULTI_PLACE_TUPLES } from './usPlaceDistrictTables';
 import {
   US_BORDER_ZCTA_TUPLES,
   US_BORDER_ZIP3_TUPLES,
@@ -66103,7 +66099,7 @@ export function isUsStateStraddlerSetJointlyCompatible(
   // (a) any subset of {puma, sldu, sldl, cbsa_code}, OR
   // (b) a border zip_code/zcta/three_digit_zip_code combined with {puma, sldu, sldl, cbsa_code}, OR
   // (c) a 2-field pair of {otherField, cbsa_code} (since every CBSA is a union of whole counties), OR
-  // (d) a 2-field pair of {place_fips, puma|sldu|sldl} verified via exact place-district overrides.
+  // (d) place_fips combined with any subset of {puma, sldu, sldl, cbsa_code} via exact place tuples.
   const EXACT_DISTRICT_STRADDLERS = new Set(['puma', 'sldu', 'sldl', 'cbsa_code']);
   const POSTAL_STRADDLERS = new Set(['zip_code', 'zcta', 'three_digit_zip_code']);
   const allExactDistrict = entries.every((e) => EXACT_DISTRICT_STRADDLERS.has(e.field));
@@ -66111,11 +66107,10 @@ export function isUsStateStraddlerSetJointlyCompatible(
     (e) => EXACT_DISTRICT_STRADDLERS.has(e.field) || POSTAL_STRADDLERS.has(e.field)
   );
   const isCbsaPair = entries.length === 2 && byField.has('cbsa_code');
-  const isPlaceDistrictPair =
-    entries.length === 2 &&
+  const allPlaceOrDistrict =
     byField.has('place_fips') &&
-    (byField.has('puma') || byField.has('sldu') || byField.has('sldl'));
-  if (!allExactDistrict && !allPostalOrDistrict && !isCbsaPair && !isPlaceDistrictPair) {
+    entries.every((e) => e.field === 'place_fips' || EXACT_DISTRICT_STRADDLERS.has(e.field));
+  if (!allExactDistrict && !allPostalOrDistrict && !isCbsaPair && !allPlaceOrDistrict) {
     return false;
   }
 
@@ -66141,7 +66136,7 @@ export function isUsStateStraddlerSetJointlyCompatible(
     return false;
   }
 
-  if (isPlaceDistrictPair) {
+  if (allPlaceOrDistrict) {
     const placeRaw = byField.get('place_fips')!;
     const placeDigits = String(placeRaw).trim().replace(/\D/g, '');
     let place5 = '';
@@ -66152,35 +66147,24 @@ export function isUsStateStraddlerSetJointlyCompatible(
     } else {
       return false;
     }
-    const spKey = `${fips}:${place5}`;
-    if (pumaRaw !== undefined) {
-      const exact = US_MULTI_PLACE_EXACT_PUMAS[spKey];
-      if (exact !== undefined) {
-        return isTokenInEncodedRanges(exact, puma5);
-      }
-    } else if (slduRaw !== undefined) {
-      const exact = US_MULTI_PLACE_EXACT_SLDU[spKey];
-      if (exact !== undefined) {
-        return isTokenInEncodedRanges(exact, slduTok);
-      }
-    } else if (sldlRaw !== undefined) {
-      const exact = US_MULTI_PLACE_EXACT_SLDL[spKey];
-      if (exact !== undefined) {
-        return isTokenInEncodedRanges(exact, sldlTok);
-      }
-    }
-    const distField = pumaRaw !== undefined ? 'puma' : slduRaw !== undefined ? 'sldu' : 'sldl';
-    const distRaw = pumaRaw ?? slduRaw ?? sldlRaw!;
-    for (const cf of Object.keys(US_COUNTY_TO_PUMA_RANGES)) {
-      if (!cf.startsWith(fips)) {
-        continue;
-      }
-      if (
-        isPlaceCompatibleWithCounty(placeRaw, cf) &&
-        isUsDistrictCompatibleWithCounty(distField, distRaw, cf)
-      ) {
+    const packed = US_MULTI_PLACE_TUPLES[`${fips}:${place5}`];
+    if (packed) {
+      return packed.split(',').some((tok) => {
+        const [tp, tu, tl, tb] = tok.split('|');
+        if (puma5 && tp !== puma5) {
+          return false;
+        }
+        if (slduTok && tu !== slduTok) {
+          return false;
+        }
+        if (sldlTok && tl !== sldlTok) {
+          return false;
+        }
+        if (cbsa5 && tb !== cbsa5) {
+          return false;
+        }
         return true;
-      }
+      });
     }
     return false;
   }

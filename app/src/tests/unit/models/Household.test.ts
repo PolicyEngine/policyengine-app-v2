@@ -2437,6 +2437,33 @@ describe('Household', () => {
         '2026': '00460',
       });
       expect(alDisjointPlacePuma.householdData.households?.['your household'].puma).toBeUndefined();
+
+      // Round-47: 3-field compatible place_fips="26400" + sldu="005" + cbsa_code="38900"
+      // survives adding state_name="OR" (resolves Yamhill County 41071, $23,064 FMR),
+      // while incompatible CBSA "41420" + puma "07100" clears CBSA.
+      const orPlaceSlduCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '26400')
+        .setGroupVariableAtYear('households', 'your household', 'sldu', '2026', '005')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '38900')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'OR');
+      expect(orPlaceSlduCbsa.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '26400',
+      });
+      expect(orPlaceSlduCbsa.householdData.households?.['your household'].sldu).toEqual({
+        '2026': '005',
+      });
+      expect(orPlaceSlduCbsa.householdData.households?.['your household'].cbsa_code).toEqual({
+        '2026': '38900',
+      });
+
+      const orDisjointPlacePumaCbsa = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '26400')
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '09300')
+        .setGroupVariableAtYear('households', 'your household', 'cbsa_code', '2026', '38900')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'OR');
+      expect(
+        orDisjointPlacePumaCbsa.householdData.households?.['your household'].cbsa_code
+      ).toBeUndefined();
     });
   });
 });
