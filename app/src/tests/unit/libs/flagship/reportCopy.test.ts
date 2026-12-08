@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { findReportCopy, saveReportCopy } from '@/libs/flagship/reportCopy';
+import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { findReportCopy, reportCopyPolicies, saveReportCopy } from '@/libs/flagship/reportCopy';
 import {
   BASELINE_PARAMETERS,
   COPY_ASSOCIATION_IDS,
@@ -307,5 +308,73 @@ describe('findReportCopy', () => {
 
     // Then
     expect(copy).toBeNull();
+  });
+});
+
+describe('reportCopyPolicies', () => {
+  const PAGE_TITLE = 'Impact report';
+  const policyIds = {
+    reformPolicyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+    baselinePolicyId: COPY_V2_REPORT.BASELINE_POLICY_ID,
+    currentLawId: V2_CURRENT_LAW_POLICY_ID,
+    reformPolicy: { id: COPY_V2_REPORT.REFORM_POLICY_ID, parameters: REFORM_PARAMETERS },
+    baselinePolicy: {
+      id: COPY_V2_REPORT.BASELINE_POLICY_ID,
+      label: 'Baseline policy',
+      parameters: BASELINE_PARAMETERS,
+    },
+    title: PAGE_TITLE,
+  };
+
+  test("given a baseline other than current law then its user-policy association is named as its owner named it, and the reform's with the report's title", () => {
+    // Given
+    const shared = { record: sharedRecord(), baselineReform: { name: OWNER_BASELINE_NAME } };
+
+    // When
+    const policies = reportCopyPolicies(shared, policyIds);
+
+    // Then
+    expect(policies.reform).toEqual({
+      policyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+      parameters: REFORM_PARAMETERS,
+      label: SHARED_REPORT_TITLE,
+    });
+    expect(policies.baseline).toEqual({
+      policyId: COPY_V2_REPORT.BASELINE_POLICY_ID,
+      parameters: BASELINE_PARAMETERS,
+      label: OWNER_BASELINE_NAME,
+    });
+  });
+
+  test('given a reform that runs current law and a current-law baseline then the copy names neither', () => {
+    // Given
+    const shared = { record: sharedRecord(), baselineReform: null };
+
+    // When
+    const policies = reportCopyPolicies(shared, {
+      ...policyIds,
+      reformPolicyId: V2_CURRENT_LAW_POLICY_ID,
+      baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+      reformPolicy: undefined,
+      baselinePolicy: undefined,
+    });
+
+    // Then
+    expect(policies).toEqual({ reform: null, baseline: null });
+  });
+
+  test("given a shared report with no title and a reform policy that didn't load then the reform's user-policy association takes the page's title and no parameters", () => {
+    // Given
+    const shared = { record: sharedRecord({ title: '' }), baselineReform: null };
+
+    // When
+    const policies = reportCopyPolicies(shared, { ...policyIds, reformPolicy: undefined });
+
+    // Then
+    expect(policies.reform).toEqual({
+      policyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+      parameters: null,
+      label: PAGE_TITLE,
+    });
   });
 });

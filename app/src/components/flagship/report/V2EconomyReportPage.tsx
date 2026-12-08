@@ -56,11 +56,10 @@ import {
   isUntitledReform,
   reportYearLabel,
   reportYearSpanLabel,
-  UNTITLED_REFORM,
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
-import type { ReportCopySource } from '@/libs/flagship/reportCopy';
+import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -416,21 +415,14 @@ export default function V2EconomyReportPage({
       countryId,
       target: { apiReportId: null, reportId, reportRunId: copyRunId },
       shared: shared.record,
-      reform:
-        reformPolicyId === V2_CURRENT_LAW_POLICY_ID
-          ? null
-          : {
-              policyId: reformPolicyId,
-              parameters: reformPolicy?.parameters ?? null,
-              label: shared.record.title || title,
-            },
-      baseline: comparedWithCurrentLaw
-        ? null
-        : {
-            policyId: baselinePolicyId,
-            parameters: baselinePolicy?.parameters ?? null,
-            label: shared.baselineReform?.name || baselinePolicy?.label || UNTITLED_REFORM,
-          },
+      ...reportCopyPolicies(shared, {
+        reformPolicyId,
+        baselinePolicyId,
+        currentLawId: V2_CURRENT_LAW_POLICY_ID,
+        reformPolicy,
+        baselinePolicy,
+        title,
+      }),
     };
   }, [
     shared,
@@ -442,7 +434,6 @@ export default function V2EconomyReportPage({
     reportId,
     reformPolicy,
     baselinePolicy,
-    comparedWithCurrentLaw,
     title,
   ]);
 

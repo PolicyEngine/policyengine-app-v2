@@ -5,8 +5,11 @@ import type {
 } from '@/api/flagshipReportStore';
 import type { ReformStore } from '@/api/reformStore';
 import { isAccountId } from '@/api/v2Associations';
+import type { SharedReport } from '@/hooks/useFlagshipStores';
 import type { CountryId } from '@/libs/countries';
+import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import type { Policy } from '@/types/ingredients/Policy';
 import type { Reform, ReformProvenance } from '@/types/ingredients/Reform';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
@@ -68,6 +71,59 @@ export interface SavedReportCopy {
    * reforms lists the copy; null when the reform runs current law.
    */
   reform: Reform | null;
+}
+
+/** A shared report's policies as its page reads them. */
+export interface ReportCopyPolicyIds {
+  reformPolicyId: string;
+  baselinePolicyId: string;
+  /**
+   * The ID current law has on the page's routes: the country's current-law
+   * policy number on the API v1 routes, `current-law` on the API v2 routes.
+   */
+  currentLawId: string;
+  /** The policies, once loaded; undefined when one failed or is current law. */
+  reformPolicy: Policy | undefined;
+  baselinePolicy: Policy | undefined;
+  /** The page's title for the report, for a shared report with none. */
+  title: string;
+}
+
+/**
+ * The reform and baseline a reader's copy of a shared report names, none
+ * for current law, on either routes. A user-policy association the copy
+ * creates for the reform is named with the report's title; one for the
+ * baseline, with the name its owner gave the baseline.
+ */
+export function reportCopyPolicies(
+  shared: SharedReport,
+  {
+    reformPolicyId,
+    baselinePolicyId,
+    currentLawId,
+    reformPolicy,
+    baselinePolicy,
+    title,
+  }: ReportCopyPolicyIds
+): Pick<ReportCopySource, 'reform' | 'baseline'> {
+  return {
+    reform:
+      reformPolicyId === currentLawId
+        ? null
+        : {
+            policyId: reformPolicyId,
+            parameters: reformPolicy?.parameters ?? null,
+            label: shared.record.title || title,
+          },
+    baseline:
+      baselinePolicyId === currentLawId
+        ? null
+        : {
+            policyId: baselinePolicyId,
+            parameters: baselinePolicy?.parameters ?? null,
+            label: shared.baselineReform?.name || baselinePolicy?.label || UNTITLED_REFORM,
+          },
+  };
 }
 
 /** Where a user-policy association a copy creates came from. */

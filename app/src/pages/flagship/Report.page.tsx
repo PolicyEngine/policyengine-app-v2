@@ -54,7 +54,6 @@ import {
   isUntitledReform,
   reportYearLabel,
   reportYearSpanLabel,
-  UNTITLED_REFORM,
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
@@ -63,7 +62,7 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
-import type { ReportCopySource } from '@/libs/flagship/reportCopy';
+import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -422,8 +421,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same API v1 report, with user-policy associations of their
   // own for its reform and for a baseline that isn't current law. Known
-  // once the report's policies and current law are in; on the v2 routes a
-  // shared row that names only an API v1 report offers no copy.
+  // once the report's policies and current law are in. On the API v2
+  // routes, a shared user-report association that names only an API v1
+  // report (not yet migrated) offers no copy.
   const copySource = useMemo((): ReportCopySource | null => {
     const apiReportId = shared?.record.apiReportId;
     if (
@@ -438,27 +438,18 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     ) {
       return null;
     }
-    const currentLaw = String(currentLawId);
     return {
       countryId: report.countryId,
       target: { apiReportId, reportId: null, reportRunId: null },
       shared: shared.record,
-      reform:
-        String(reformPolicyId) === currentLaw
-          ? null
-          : {
-              policyId: String(reformPolicyId),
-              parameters: reformPolicy?.parameters ?? null,
-              label: shared.record.title || title,
-            },
-      baseline:
-        String(baselinePolicyId) === currentLaw
-          ? null
-          : {
-              policyId: String(baselinePolicyId),
-              parameters: baselinePolicy?.parameters ?? null,
-              label: shared.baselineReform?.name || baselinePolicy?.label || UNTITLED_REFORM,
-            },
+      ...reportCopyPolicies(shared, {
+        reformPolicyId: String(reformPolicyId),
+        baselinePolicyId: String(baselinePolicyId),
+        currentLawId: String(currentLawId),
+        reformPolicy,
+        baselinePolicy,
+        title,
+      }),
     };
   }, [
     shared,

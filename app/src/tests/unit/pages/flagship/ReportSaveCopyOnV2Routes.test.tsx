@@ -35,7 +35,7 @@ import {
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
-/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** app v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
@@ -149,7 +149,7 @@ function renderSignedIn(link: string, search = '') {
   );
 }
 
-describe('FlagshipReportPage on the v2 routes: Save to my reports', () => {
+describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
