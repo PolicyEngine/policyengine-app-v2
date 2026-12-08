@@ -2961,6 +2961,94 @@ describe('Household', () => {
       expect(uppercaseSldl.householdData.households?.['your household'].sldl).toEqual({
         '2026': '14B',
       });
+
+      // Round-59 (P0 #5): Five-char leading-zero CD "03616" + in_yonkers=false keeps in_yonkers=false
+      // when adding Westchester county_fips="36119".
+      const yonkersExcl = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          '03616'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(yonkersExcl.householdData.households?.['your household'].in_yonkers).toEqual({
+        '2026': false,
+      });
+      expect(
+        yonkersExcl.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({ '2026': '03616' });
+
+      // Round-59 (P1 #5): Five-char leading-zero CT CD "00904" survives adding CT PR "09190" or county "09001".
+      for (const ctCounty of ['09190', '09001']) {
+        const ctCd = Household.starter('us', '2026')
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'congressional_district_geoid',
+            '2026',
+            '00904'
+          )
+          .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', ctCounty);
+        expect(
+          ctCd.householdData.households?.['your household'].congressional_district_geoid
+        ).toEqual({ '2026': '00904' });
+      }
+
+      // Round-59 (P1 #6): place_fips="44000" + CD 628 survives adding LA County "06037"
+      // (and multi-county Dallas place "19000" + CD 4830 survives adding Dallas County "48113").
+      const laPlaceCd = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '44000')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          628
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '06037');
+      expect(laPlaceCd.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '44000',
+      });
+      expect(
+        laPlaceCd.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({ '2026': 628 });
+
+      const dallasPlaceCd = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '19000')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'congressional_district_geoid',
+          '2026',
+          4830
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '48113');
+      expect(dallasPlaceCd.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '19000',
+      });
+      expect(
+        dallasPlaceCd.householdData.households?.['your household'].congressional_district_geoid
+      ).toEqual({ '2026': 4830 });
+
+      // Round-59 (P1 #7): ZIP+4 "36855-1234" + zcta="36855" keeps zcta when adding state "AL" or county "01017".
+      const zip4State = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '36855-1234')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '36855')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AL');
+      expect(zip4State.householdData.households?.['your household'].zcta).toEqual({
+        '2026': '36855',
+      });
+
+      const zip4County = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '36855-1234')
+        .setGroupVariableAtYear('households', 'your household', 'zcta', '2026', '36855')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01017');
+      expect(zip4County.householdData.households?.['your household'].zcta).toEqual({
+        '2026': '36855',
+      });
     });
   });
 });

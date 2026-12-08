@@ -97,6 +97,7 @@ export default function VariableInput({
   const editableNumericValue = isPercentage ? rawNumericValue * 100 : rawNumericValue;
   const [isEditingNumericValue, setIsEditingNumericValue] = useState(false);
   const [numericInputValue, setNumericInputValue] = useState('');
+  const [numericInputError, setNumericInputError] = useState<string | null>(null);
   const [isEditingTextValue, setIsEditingTextValue] = useState(false);
   const [textInputValue, setTextInputValue] = useState(textValue);
 
@@ -110,7 +111,7 @@ export default function VariableInput({
       return;
     }
 
-    if (!isEditingNumericValue) {
+    if (!isEditingNumericValue && !numericInputError) {
       setNumericInputValue(
         isUnsetNumericValue ? '' : formatNumericDisplay(editableNumericValue, displayFormatting)
       );
@@ -119,9 +120,14 @@ export default function VariableInput({
     editableNumericValue,
     isEditingNumericValue,
     isUnsetNumericValue,
+    numericInputError,
     displayFormatting,
     resolvedVariable.valueType,
   ]);
+
+  useEffect(() => {
+    setNumericInputError(null);
+  }, [currentValue, resolvedVariable.name, year]);
 
   useEffect(() => {
     if (resolvedVariable.valueType === 'float' || resolvedVariable.valueType === 'int') {
@@ -133,10 +139,13 @@ export default function VariableInput({
     }
   }, [isEditingTextValue, resolvedVariable.valueType, textValue]);
 
-  const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int';
+  const stepsWholeNumbers = wholeNumbers && resolvedVariable.valueType === 'int' && !isGeoInput;
 
   const handleNumericInputChange = (nextValue: string) => {
     // A whole number has no decimal point to type.
+    if (numericInputError) {
+      setNumericInputError(null);
+    }
     setNumericInputValue(stepsWholeNumbers ? nextValue.replace(/[^\d-]/g, '') : nextValue);
   };
 
@@ -149,14 +158,37 @@ export default function VariableInput({
   };
 
   const commitNumericInputValue = () => {
+    const rawTrimmed = numericInputValue.trim();
     const cleanedNumericInput = numericInputValue.replace(/,/g, '').trim();
     const isClearedNumericInput = cleanedNumericInput === '';
     if (isClearedNumericInput && (isUnsetNumericValue || isGeoInput)) {
       setIsEditingNumericValue(false);
+      setNumericInputError(null);
       setNumericInputValue('');
       if (currentValue !== null) {
         handleChange(null);
       }
+      return;
+    }
+    if (isGeoInput && resolvedVariable.valueType === 'int') {
+      if (!/^\d+$/.test(rawTrimmed)) {
+        setIsEditingNumericValue(false);
+        setNumericInputError('Enter a valid whole-number geography identifier.');
+        return;
+      }
+      const parsedInt = Number(rawTrimmed);
+      if (!Number.isSafeInteger(parsedInt)) {
+        setIsEditingNumericValue(false);
+        setNumericInputError('Enter a valid whole-number geography identifier.');
+        return;
+      }
+      setNumericInputError(null);
+      setIsEditingNumericValue(false);
+      setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
+      if (!isUnsetNumericValue && parsedInt === rawNumericValue) {
+        return;
+      }
+      handleChange(parsedInt);
       return;
     }
     const parsedValue = isClearedNumericInput ? 0 : parseNumericInput(numericInputValue);
@@ -335,6 +367,7 @@ export default function VariableInput({
               onChange={(e) => handleNumericInputChange(e.currentTarget.value)}
               placeholder={`Enter ${resolvedVariable.label}`}
               aria-label={ariaLabel}
+              aria-invalid={numericInputError ? true : undefined}
               disabled={disabled}
               className={[
                 numericFormatting.prefix ? 'tw:pl-8' : '',
@@ -361,6 +394,11 @@ export default function VariableInput({
               </span>
             )}
           </div>
+          {numericInputError && (
+            <p role="alert" className="tw:mt-1 tw:text-xs tw:text-red-600">
+              {numericInputError}
+            </p>
+          )}
         </div>
       );
 

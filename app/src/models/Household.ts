@@ -14,6 +14,7 @@ import {
   isUkFieldCompatibleWithParent,
   isUkFieldStrictlyInsideParent,
   isUkLaConstituencyBrmaJointlyCompatible,
+  isUsCountyPlaceDistrictSetJointlyCompatible,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
   isUsDistrictSetJointlyCompatibleInCounty,
@@ -29,6 +30,7 @@ import {
   namedCountyToFips,
   normalizeUnambiguous4DigitUsCountyFips,
   normalizeValidUsCountyFips,
+  parseFiveDigitZip,
   resolveUsShortCountyFromSiblings,
   stateAbbrToFips,
 } from '@/data/geoCompatibility';
@@ -2899,11 +2901,12 @@ export class Household extends BaseModel<HouseholdModelData> {
                 continue;
               }
               if (winner === 'zip_code' && dep === 'zcta') {
-                const zv = String(winnerVal ?? '')
-                  .trim()
-                  .padStart(5, '0');
-                const ztv = String(depVal).trim().padStart(5, '0');
-                if (zv === ztv) {
+                const zv =
+                  typeof winnerVal === 'string' || typeof winnerVal === 'number'
+                    ? parseFiveDigitZip(winnerVal)
+                    : undefined;
+                const ztv = parseFiveDigitZip(depVal);
+                if (zv !== undefined && ztv !== undefined && zv === ztv) {
                   keepSet.add('zcta');
                   keptEntries.push({ field: dep, value: depVal });
                 }
@@ -3397,6 +3400,24 @@ export class Household extends BaseModel<HouseholdModelData> {
                       keepSet.add(dep);
                     }
                   }
+                } else if (
+                  winner === 'place_fips' &&
+                  (typeof winVal === 'string' || typeof winVal === 'number')
+                ) {
+                  const keptDistricts: Array<{ field: string; value: string | number }> = [];
+                  for (const dep of ranked.slice(1)) {
+                    const dv = readAtYear(dep);
+                    if (typeof dv !== 'string' && typeof dv !== 'number') {
+                      continue;
+                    }
+                    const cand = [...keptDistricts, { field: dep, value: dv }];
+                    if (
+                      isUsCountyPlaceDistrictSetJointlyCompatible(nextCompleteCounty, winVal, cand)
+                    ) {
+                      keptDistricts.push({ field: dep, value: dv });
+                      keepSet.add(dep);
+                    }
+                  }
                 } else if (JOINT_DISTRICT_FIELDS.has(winner)) {
                   if (typeof winVal === 'string' || typeof winVal === 'number') {
                     const keptEntries: Array<{ field: string; value: string | number }> = [
@@ -3419,13 +3440,17 @@ export class Household extends BaseModel<HouseholdModelData> {
                   }
                 }
                 if (winner === 'zip_code' && survivingSubCounty.includes('zcta')) {
-                  const zv = String(readAtYear('zip_code') ?? '')
-                    .trim()
-                    .padStart(5, '0');
-                  const ztv = String(readAtYear('zcta') ?? '')
-                    .trim()
-                    .padStart(5, '0');
-                  if (zv === ztv) {
+                  const rawZip = readAtYear('zip_code');
+                  const rawZcta = readAtYear('zcta');
+                  const zv =
+                    typeof rawZip === 'string' || typeof rawZip === 'number'
+                      ? parseFiveDigitZip(rawZip)
+                      : undefined;
+                  const ztv =
+                    typeof rawZcta === 'string' || typeof rawZcta === 'number'
+                      ? parseFiveDigitZip(rawZcta)
+                      : undefined;
+                  if (zv !== undefined && ztv !== undefined && zv === ztv) {
                     keepSet.add('zcta');
                   }
                 }

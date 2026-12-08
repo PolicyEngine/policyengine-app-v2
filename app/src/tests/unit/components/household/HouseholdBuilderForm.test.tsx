@@ -593,4 +593,76 @@ describe('rankVariablesBySearch', () => {
     });
     expect(updated.householdData.households?.['your household'].zip_code).toBeUndefined();
   });
+
+  test('rejects malformed fractional numeric geography IDs (628.49, 6.01) with an error instead of rounding', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        congressional_district_geoid: {
+          name: 'congressional_district_geoid',
+          label: 'Congressional district GEOID',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 0,
+        },
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 0,
+        },
+      },
+    };
+    const hh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .addEntityVariableIfMissingAtYear(
+        'households',
+        'your household',
+        'congressional_district_geoid',
+        YEAR,
+        null
+      )
+      .addEntityVariableIfMissingAtYear('households', 'your household', 'state_fips', YEAR, null);
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: hh,
+      basicNonPersonFields: ['congressional_district_geoid', 'state_fips'],
+      onChange,
+    });
+
+    const cdInput = screen.getByLabelText('Congressional district GEOID');
+    fireEvent.focus(cdInput);
+    fireEvent.change(cdInput, { target: { value: '628.49' } });
+    fireEvent.blur(cdInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(cdInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/whole-number geography identifier/i);
+
+    const stateInput = screen.getByLabelText('State FIPS code');
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '6.01' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stateInput).toHaveAttribute('aria-invalid', 'true');
+
+    // Valid integer commits cleanly and clears error
+    fireEvent.focus(cdInput);
+    fireEvent.change(cdInput, { target: { value: '628' } });
+    fireEvent.blur(cdInput);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const updated: Household = onChange.mock.calls[0][0];
+    expect(
+      updated.householdData.households?.['your household'].congressional_district_geoid
+    ).toEqual({ [YEAR]: 628 });
+  });
 });

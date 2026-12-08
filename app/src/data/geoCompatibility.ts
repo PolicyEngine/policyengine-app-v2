@@ -1,6 +1,7 @@
 import { US_COUNTY_DISTRICT_TUPLES } from './usCountyDistrictTuples';
 import { US_CT_BLOCK_TUPLES_CSV } from './usCtBlockTuples';
 import {
+  US_MULTI_COUNTY_PLACE_TUPLES,
   US_MULTI_PLACE_BORDER_ZCTA_TUPLES,
   US_MULTI_PLACE_BORDER_ZIP3_TUPLES,
   US_MULTI_PLACE_TUPLES,
@@ -58332,7 +58333,7 @@ export function isUsPartialFlagCompatibleWithZip(
   return !rule.onlyIn.has(zipNum);
 }
 
-function parseFiveDigitZip(zipCode: string | number): number | undefined {
+export function parseFiveDigitZip(zipCode: string | number): number | undefined {
   if (typeof zipCode === 'number') {
     return Number.isInteger(zipCode) && zipCode > 0 && zipCode <= 99999 ? zipCode : undefined;
   }
@@ -58348,6 +58349,23 @@ function parseFiveDigitZip(zipCode: string | number): number | undefined {
     }
   }
   return undefined;
+}
+
+export function parseCanonicalUsCd4(value: string | number): string {
+  const raw =
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+      ? String(value)
+      : typeof value === 'string'
+        ? value.trim()
+        : '';
+  if (!/^\d+$/.test(raw)) {
+    return '';
+  }
+  const cdNum = Number(raw);
+  if (!Number.isSafeInteger(cdNum) || cdNum <= 0 || cdNum > 9999) {
+    return '';
+  }
+  return String(cdNum).padStart(4, '0');
 }
 
 export function stateAbbrToFips(stateAbbr: string): string | undefined {
@@ -58843,15 +58861,13 @@ export function isUsDistrictCompatibleWithCounty(
     return false;
   }
   if (field === 'congressional_district_geoid') {
-    if (!/^\d+$/.test(raw)) {
+    const cd4 = parseCanonicalUsCd4(value);
+    if (!cd4) {
       return false;
     }
-    const cdNum = Number(raw);
-    if (!Number.isSafeInteger(cdNum) || cdNum <= 0 || cdNum > 9999) {
-      return false;
-    }
-    const padded = String(cdNum).padStart(4, '0');
-    return padded.slice(0, 2) === stateFips && zipMatchesRanges(cdNum, US_COUNTY_TO_CD_RANGES[cf]);
+    return (
+      cd4.slice(0, 2) === stateFips && zipMatchesRanges(Number(cd4), US_COUNTY_TO_CD_RANGES[cf])
+    );
   }
   if (field === 'cbsa_code') {
     if (!/^\d{1,5}$/.test(raw) || Number(raw) <= 0) {
@@ -66190,6 +66206,87 @@ function isUsEntryCompatibleWithCounty(field: string, value: string | number, cf
   return isUsDistrictCompatibleWithCounty(field, value, cf);
 }
 
+export function isUsCountyPlaceDistrictSetJointlyCompatible(
+  countyFips: string,
+  placeValue: string | number,
+  entries: ReadonlyArray<{ field: string; value: string | number }>
+): boolean {
+  const cf = countyFips.trim();
+  if (!/^\d{5}$/.test(cf)) {
+    return false;
+  }
+  const fips = cf.slice(0, 2);
+  const placeDigits = String(placeValue).trim().replace(/\D/g, '');
+  let place5 = '';
+  if (placeDigits.length === 7 && placeDigits.startsWith(fips)) {
+    place5 = placeDigits.slice(2);
+  } else if (placeDigits.length >= 1 && placeDigits.length <= 5) {
+    place5 = placeDigits.padStart(5, '0');
+  } else {
+    return false;
+  }
+  const packed = US_MULTI_COUNTY_PLACE_TUPLES[`${cf}:${place5}`];
+  if (!packed) {
+    return false;
+  }
+  const allowedFields = new Set([
+    'puma',
+    'sldu',
+    'sldl',
+    'cbsa_code',
+    'congressional_district_geoid',
+  ]);
+  const byField = new Map<string, string | number>();
+  for (const e of entries) {
+    if (!allowedFields.has(e.field)) {
+      return false;
+    }
+    byField.set(e.field, e.value);
+  }
+  const pumaRaw = byField.get('puma');
+  const slduRaw = byField.get('sldu');
+  const sldlRaw = byField.get('sldl');
+  const cbsaRaw = byField.get('cbsa_code');
+  const cdRaw = byField.get('congressional_district_geoid');
+
+  const puma7 = pumaRaw !== undefined ? normalizePuma7(fips, pumaRaw) : '';
+  const puma5 = puma7 ? puma7.slice(2) : '';
+  const slduTok = slduRaw !== undefined ? normalizeSldToken(slduRaw) : '';
+  const sldlTok = sldlRaw !== undefined ? normalizeSldToken(sldlRaw) : '';
+  const cbsa5 =
+    cbsaRaw !== undefined ? String(cbsaRaw).trim().replace(/\D/g, '').padStart(5, '0') : '';
+  const cd4 = cdRaw !== undefined ? parseCanonicalUsCd4(cdRaw) : '';
+
+  if (pumaRaw !== undefined && !puma7) {
+    return false;
+  }
+  if (cbsaRaw !== undefined && cbsa5.length !== 5) {
+    return false;
+  }
+  if (cdRaw !== undefined && (!cd4 || cd4.slice(0, 2) !== fips)) {
+    return false;
+  }
+  return packed.split(',').some((tok) => {
+    const [tp, tu, tl, tb, td] = tok.split('|');
+    if (puma5 && tp !== puma5) {
+      return false;
+    }
+    if (slduTok && tu !== slduTok) {
+      return false;
+    }
+    if (sldlTok && tl !== sldlTok) {
+      return false;
+    }
+    if (cbsa5 && tb !== cbsa5) {
+      return false;
+    }
+    if (cd4 && td !== cd4) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export function isUsStateCbsaPairJointlyCompatible(
   stateAbbrOrFips: string,
   otherField: string,
@@ -66239,6 +66336,7 @@ export function isUsStateStraddlerSetJointlyCompatible(
     entries.every(
       (e) =>
         e.field === 'place_fips' ||
+        e.field === 'congressional_district_geoid' ||
         EXACT_DISTRICT_STRADDLERS.has(e.field) ||
         POSTAL_STRADDLERS.has(e.field)
     );
@@ -66250,6 +66348,7 @@ export function isUsStateStraddlerSetJointlyCompatible(
   const slduRaw = byField.get('sldu');
   const sldlRaw = byField.get('sldl');
   const cbsaRaw = byField.get('cbsa_code');
+  const cdRaw = byField.get('congressional_district_geoid');
   const zipRaw = byField.get('zip_code');
   const zctaRaw = byField.get('zcta');
   const zip3Raw = byField.get('three_digit_zip_code');
@@ -66260,11 +66359,15 @@ export function isUsStateStraddlerSetJointlyCompatible(
   const sldlTok = sldlRaw !== undefined ? normalizeSldToken(sldlRaw) : '';
   const cbsa5 =
     cbsaRaw !== undefined ? String(cbsaRaw).trim().replace(/\D/g, '').padStart(5, '0') : '';
+  const cd4 = cdRaw !== undefined ? parseCanonicalUsCd4(cdRaw) : '';
 
   if (pumaRaw !== undefined && !puma7) {
     return false;
   }
   if (cbsaRaw !== undefined && cbsa5.length !== 5) {
+    return false;
+  }
+  if (cdRaw !== undefined && (!cd4 || cd4.slice(0, 2) !== fips)) {
     return false;
   }
 
@@ -66296,7 +66399,7 @@ export function isUsStateStraddlerSetJointlyCompatible(
     const effZipNum = effZip5 ? Number(effZip5) : undefined;
     const matchesTupleDistricts = (packedStr: string): boolean =>
       packedStr.split(',').some((tok) => {
-        const [tp, tu, tl, tb] = tok.split('|');
+        const [tp, tu, tl, tb, td] = tok.split('|');
         if (puma5 && tp !== puma5) {
           return false;
         }
@@ -66307,6 +66410,9 @@ export function isUsStateStraddlerSetJointlyCompatible(
           return false;
         }
         if (cbsa5 && tb !== cbsa5) {
+          return false;
+        }
+        if (cd4 && td !== cd4) {
           return false;
         }
         return true;
@@ -66597,12 +66703,10 @@ export function isUsFlagCompatibleWithConstraints(
       ? String(byField.get('cbsa_code')).trim().replace(/\D/g, '').padStart(5, '0')
       : '';
     const cdRaw = byField.get('congressional_district_geoid');
-    const cdDigits = cdRaw !== undefined ? String(cdRaw).trim().replace(/\D/g, '') : '';
-    const cd4 = cdDigits
-      ? cdDigits.length <= 2
-        ? `${stateFips}${cdDigits.padStart(2, '0')}`
-        : cdDigits.padStart(4, '0')
-      : '';
+    const cd4 = cdRaw !== undefined ? parseCanonicalUsCd4(cdRaw) : '';
+    if (cdRaw !== undefined && !cd4) {
+      return false;
+    }
     const sdRaw = byField.get('school_district');
     const sdDigits = sdRaw !== undefined ? String(sdRaw).trim().replace(/\D/g, '') : '';
     const sd7 = sdDigits
@@ -67084,11 +67188,8 @@ function matchesCtTupleEntry(t: CtBlockTuple, field: string, value: string | num
     return /^\d{5}$/.test(raw) && t.sd5 === Number(raw);
   }
   if (field === 'congressional_district_geoid') {
-    if (!/^\d{3,4}$/.test(raw)) {
-      return false;
-    }
-    const padded = raw.padStart(4, '0');
-    return padded.slice(0, 2) === '09' && t.cd === Number(padded);
+    const cd4 = parseCanonicalUsCd4(value);
+    return cd4 !== '' && cd4.slice(0, 2) === '09' && t.cd === Number(cd4);
   }
   if (field === 'cbsa_code') {
     return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && t.cbsa === Number(raw);
@@ -67249,11 +67350,8 @@ export function isSubCountyCompatibleWithCtPair(
     return false;
   }
   if (field === 'congressional_district_geoid') {
-    if (!/^\d{3,4}$/.test(raw)) {
-      return false;
-    }
-    const padded = raw.padStart(4, '0');
-    return padded.slice(0, 2) === '09' && zipMatchesRanges(Number(padded), spec.cd);
+    const cd4 = parseCanonicalUsCd4(value);
+    return cd4 !== '' && cd4.slice(0, 2) === '09' && zipMatchesRanges(Number(cd4), spec.cd);
   }
   if (field === 'cbsa_code') {
     return /^\d{1,5}$/.test(raw) && Number(raw) > 0 && zipMatchesRanges(Number(raw), spec.cb);
