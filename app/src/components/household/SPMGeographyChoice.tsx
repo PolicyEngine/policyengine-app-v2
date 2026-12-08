@@ -54,6 +54,8 @@ export default function SPMGeographyChoice({
         onChange={(event) => {
           const kind = event.target.value;
           if (kind === 'national' || kind === 'county') {
+            setCountyDrafts({});
+            setCountyErrors({});
             const { geography_id: _area, ...settings } = selection ?? {};
             onChange(household.withSPM({ ...settings, geography_kind: kind }));
           }

@@ -176,4 +176,46 @@ describe('SPM geography choice', () => {
       /valid five-digit county FIPS/i
     );
   });
+
+  test('Round 65 P1 #5: switching to National and back to County discards uncommitted invalid county draft', async () => {
+    const user = userEvent.setup();
+    function StatefulCountyChoice() {
+      const [household, setHousehold] = useState(() =>
+        Household.starter('us', SPM_TEST_YEAR)
+          .withSPM({ geography_kind: 'county' })
+          .setGroupVariableAtYear(
+            'households',
+            'your household',
+            'county_fips',
+            SPM_TEST_YEAR,
+            '36119'
+          )
+      );
+      return (
+        <SPMGeographyChoice
+          household={household}
+          year={SPM_TEST_YEAR}
+          metadata={RESOLVED_CANONICAL_METADATA}
+          onChange={setHousehold}
+        />
+      );
+    }
+
+    render(<StatefulCountyChoice />);
+    const countyInput = screen.getByRole('textbox', { name: /County FIPS code/ });
+    fireEvent.change(countyInput, { target: { value: '99999' } });
+    expect(countyInput).toHaveValue('99999');
+    expect(countyInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid five-digit US county FIPS/i);
+
+    const select = screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' });
+    await user.selectOptions(select, 'national');
+    expect(screen.queryByRole('textbox', { name: /County FIPS code/ })).not.toBeInTheDocument();
+
+    await user.selectOptions(select, 'county');
+    const reopenedCountyInput = screen.getByRole('textbox', { name: /County FIPS code/ });
+    expect(reopenedCountyInput).toHaveValue('36119');
+    expect(reopenedCountyInput).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

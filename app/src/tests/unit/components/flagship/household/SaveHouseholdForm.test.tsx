@@ -295,4 +295,14 @@ describe('SaveHouseholdForm', () => {
     expect(screen.getByText('Saved households are not available here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save household' })).not.toBeInTheDocument();
   });
+
+  test('Round 65 P1 #6: disables Save button while an invalid SPM county draft is active', () => {
+    signedInSession();
+    const householdWithInvalidDraft = FAMILY_HOUSEHOLD.withSPM({
+      geography_kind: 'county',
+    }).withInvalidSpmCountyDraft('your household', '99999');
+    renderForm({ household: householdWithInvalidDraft });
+
+    expect(screen.getByRole('button', { name: 'Save household' })).toBeDisabled();
+  });
 });

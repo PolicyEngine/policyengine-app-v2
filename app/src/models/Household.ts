@@ -1068,6 +1068,20 @@ function inferUsMilitaryStateFromZip3(v: unknown): 'AA' | 'AE' | 'AP' | undefine
   return undefined;
 }
 
+function normalizeBlockOrTractDep(
+  field: 'block_geoid' | 'tract_geoid',
+  val: unknown
+): string | undefined {
+  if (typeof val === 'number' && Number.isInteger(val) && val > 0) {
+    return String(val).padStart(field === 'block_geoid' ? 15 : 11, '0');
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return undefined;
+}
+
 function isUsGeoFieldSentinelOrBlank(field: string, v: unknown): boolean {
   if (v === undefined || v === null || typeof v === 'boolean') {
     return true;
@@ -1604,9 +1618,9 @@ export class Household extends BaseModel<HouseholdModelData> {
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
                 isZipCompatibleWithCounty(depVal, item.padded, dep === 'zip_code');
             } else if (dep === 'block_geoid' || dep === 'tract_geoid') {
+              const normBt = normalizeBlockOrTractDep(dep, depVal);
               depOk =
-                typeof depVal === 'string' &&
-                isBlockOrTractCompatibleWithCounty(depVal, item.padded);
+                normBt !== undefined && isBlockOrTractCompatibleWithCounty(normBt, item.padded);
             } else if (dep === 'place_fips') {
               depOk =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
@@ -1653,8 +1667,14 @@ export class Household extends BaseModel<HouseholdModelData> {
           }
           const countyStateFips = item.padded.slice(0, 2);
           const survivingPlaceS = readGrpField('place_fips');
-          const survivingBlockS = readGrpField('block_geoid');
-          const survivingTractS = readGrpField('tract_geoid');
+          const survivingBlockS = normalizeBlockOrTractDep(
+            'block_geoid',
+            readGrpField('block_geoid')
+          );
+          const survivingTractS = normalizeBlockOrTractDep(
+            'tract_geoid',
+            readGrpField('tract_geoid')
+          );
           const survivingSubEntriesS: Array<{ field: string; value: string | number }> = [];
           for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
             const v = readGrpField(f);
@@ -1671,12 +1691,8 @@ export class Household extends BaseModel<HouseholdModelData> {
             !isUsGeoFieldSentinelOrBlank('place_fips', survivingPlaceS)
               ? { placeFips: survivingPlaceS }
               : {}),
-            ...(typeof survivingBlockS === 'string' && survivingBlockS.trim()
-              ? { blockGeoid: survivingBlockS.trim() }
-              : {}),
-            ...(typeof survivingTractS === 'string' && survivingTractS.trim()
-              ? { tractGeoid: survivingTractS.trim() }
-              : {}),
+            ...(survivingBlockS ? { blockGeoid: survivingBlockS } : {}),
+            ...(survivingTractS ? { tractGeoid: survivingTractS } : {}),
             entries: survivingSubEntriesS,
           };
           for (const dep of US_COUNTY_DEPENDENT_GEOGRAPHY) {
@@ -2947,10 +2963,10 @@ export class Household extends BaseModel<HouseholdModelData> {
               keep = isPlaceCompatibleWithState(depVal, nextStateFips);
             } else if (
               (dependent === 'block_geoid' || dependent === 'tract_geoid') &&
-              typeof depVal === 'string' &&
               nextStateFips
             ) {
-              keep = depVal.trim().startsWith(nextStateFips);
+              const normBt = normalizeBlockOrTractDep(dependent, depVal);
+              keep = normBt !== undefined && normBt.startsWith(nextStateFips);
             } else if (
               isUsGeoFlag(dependent) &&
               coerceGeoBoolean(depVal) !== undefined &&
@@ -3069,9 +3085,10 @@ export class Household extends BaseModel<HouseholdModelData> {
                     (typeof depVal === 'string' || typeof depVal === 'number') &&
                     isZipCompatibleWithCounty(depVal, explicitCountyFips, dep === 'zip_code');
                 } else if (dep === 'block_geoid' || dep === 'tract_geoid') {
+                  const normBt = normalizeBlockOrTractDep(dep, depVal);
                   depOk =
-                    typeof depVal === 'string' &&
-                    isBlockOrTractCompatibleWithCounty(depVal, explicitCountyFips);
+                    normBt !== undefined &&
+                    isBlockOrTractCompatibleWithCounty(normBt, explicitCountyFips);
                 } else if (dep === 'place_fips') {
                   depOk =
                     (typeof depVal === 'string' || typeof depVal === 'number') &&
@@ -3121,22 +3138,20 @@ export class Household extends BaseModel<HouseholdModelData> {
             }
 
             const survivingPlace = readAtYear('place_fips');
-            const survivingBlock = readAtYear('block_geoid');
-            const survivingTract = readAtYear('tract_geoid');
+            const survivingBlock = normalizeBlockOrTractDep(
+              'block_geoid',
+              readAtYear('block_geoid')
+            );
+            const survivingTract = normalizeBlockOrTractDep(
+              'tract_geoid',
+              readAtYear('tract_geoid')
+            );
             let resolvedCf = explicitCountyFips;
-            if (
-              !resolvedCf &&
-              typeof survivingBlock === 'string' &&
-              /^\d{5}/.test(survivingBlock.trim())
-            ) {
-              resolvedCf = survivingBlock.trim().slice(0, 5);
+            if (!resolvedCf && survivingBlock && /^\d{5}/.test(survivingBlock)) {
+              resolvedCf = survivingBlock.slice(0, 5);
             }
-            if (
-              !resolvedCf &&
-              typeof survivingTract === 'string' &&
-              /^\d{5}/.test(survivingTract.trim())
-            ) {
-              resolvedCf = survivingTract.trim().slice(0, 5);
+            if (!resolvedCf && survivingTract && /^\d{5}/.test(survivingTract)) {
+              resolvedCf = survivingTract.slice(0, 5);
             }
             const FLAG_CHECK_FIELDS = [
               'zip_code',
@@ -3165,12 +3180,8 @@ export class Household extends BaseModel<HouseholdModelData> {
               !isUsGeoFieldSentinelOrBlank('place_fips', survivingPlace)
                 ? { placeFips: survivingPlace }
                 : {}),
-              ...(typeof survivingBlock === 'string' && survivingBlock.trim()
-                ? { blockGeoid: survivingBlock.trim() }
-                : {}),
-              ...(typeof survivingTract === 'string' && survivingTract.trim()
-                ? { tractGeoid: survivingTract.trim() }
-                : {}),
+              ...(survivingBlock ? { blockGeoid: survivingBlock } : {}),
+              ...(survivingTract ? { tractGeoid: survivingTract } : {}),
               entries: survivingSubEntries,
             };
             for (const dependent of dependents) {
@@ -3345,9 +3356,10 @@ export class Household extends BaseModel<HouseholdModelData> {
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
                 isZipCompatibleWithCounty(depVal, nextCompleteCounty, dependent === 'zip_code');
             } else if (dependent === 'block_geoid' || dependent === 'tract_geoid') {
+              const normBt = normalizeBlockOrTractDep(dependent, depVal);
               keep =
-                typeof depVal === 'string' &&
-                isBlockOrTractCompatibleWithCounty(depVal, nextCompleteCounty);
+                normBt !== undefined &&
+                isBlockOrTractCompatibleWithCounty(normBt, nextCompleteCounty);
             } else if (dependent === 'place_fips') {
               keep =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
@@ -3591,8 +3603,14 @@ export class Household extends BaseModel<HouseholdModelData> {
           // in_yonkers=false + county_fips="36119" must clear in_yonkers=false).
           const countyStateFips = nextCompleteCounty.slice(0, 2);
           const survivingPlaceC = readAtYear('place_fips');
-          const survivingBlockC = readAtYear('block_geoid');
-          const survivingTractC = readAtYear('tract_geoid');
+          const survivingBlockC = normalizeBlockOrTractDep(
+            'block_geoid',
+            readAtYear('block_geoid')
+          );
+          const survivingTractC = normalizeBlockOrTractDep(
+            'tract_geoid',
+            readAtYear('tract_geoid')
+          );
           const survivingSubEntriesC: Array<{ field: string; value: string | number }> = [];
           for (const f of US_FLAG_CHECK_SUBSTATE_FIELDS) {
             const v = readAtYear(f);
@@ -3609,12 +3627,8 @@ export class Household extends BaseModel<HouseholdModelData> {
             !isUsGeoFieldSentinelOrBlank('place_fips', survivingPlaceC)
               ? { placeFips: survivingPlaceC }
               : {}),
-            ...(typeof survivingBlockC === 'string' && survivingBlockC.trim()
-              ? { blockGeoid: survivingBlockC.trim() }
-              : {}),
-            ...(typeof survivingTractC === 'string' && survivingTractC.trim()
-              ? { tractGeoid: survivingTractC.trim() }
-              : {}),
+            ...(survivingBlockC ? { blockGeoid: survivingBlockC } : {}),
+            ...(survivingTractC ? { tractGeoid: survivingTractC } : {}),
             entries: survivingSubEntriesC,
           };
           for (const dependent of dependents) {

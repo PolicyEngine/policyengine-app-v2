@@ -58663,6 +58663,31 @@ function isKnown2020Zcta(zipNum: number): boolean {
   return false;
 }
 
+const US_TERRITORY_COUNTY_TO_ZIP_RANGES: Record<string, readonly (readonly [number, number])[]> = {
+  '66010': [[96910, 96932]],
+  '69100': [[96951, 96951]],
+  '69110': [[96950, 96950]],
+  '69120': [[96952, 96952]],
+  '78010': [
+    [820, 824],
+    [840, 841],
+    [850, 851],
+  ],
+  '78020': [[830, 831]],
+  '78030': [[801, 805]],
+};
+
+const US_TERRITORY_COUNTY_TO_ZIP3: Record<string, readonly number[]> = {
+  '66010': [969],
+  '69085': [969],
+  '69100': [969],
+  '69110': [969],
+  '69120': [969],
+  '78010': [8],
+  '78020': [8],
+  '78030': [8],
+};
+
 export function isZipCompatibleWithCounty(
   zipCode: string | number,
   countyFips: string,
@@ -58675,6 +58700,9 @@ export function isZipCompatibleWithCounty(
   }
   if (!allowScfFallback && US_OUTLYING_TERRITORY_FIPS.has(cf.slice(0, 2))) {
     return false;
+  }
+  if (allowScfFallback && cf in US_TERRITORY_COUNTY_TO_ZIP_RANGES) {
+    return US_TERRITORY_COUNTY_TO_ZIP_RANGES[cf].some(([lo, hi]) => zipNum >= lo && zipNum <= hi);
   }
   if (zipMatchesRanges(zipNum, US_COUNTY_TO_ZIP_RANGES[cf])) {
     return true;
@@ -58712,6 +58740,14 @@ export function isZipCompatibleWithState(
     return true;
   }
   if (allowScfFallback) {
+    if (US_OUTLYING_TERRITORY_FIPS.has(fips)) {
+      for (const [cf, ranges] of Object.entries(US_TERRITORY_COUNTY_TO_ZIP_RANGES)) {
+        if (cf.startsWith(fips) && ranges.some(([lo, hi]) => zipNum >= lo && zipNum <= hi)) {
+          return true;
+        }
+      }
+      return false;
+    }
     const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[zipNum];
     if (specialCounties !== undefined) {
       return specialCounties.some((cf) => cf.startsWith(fips));
@@ -58975,7 +59011,11 @@ export function isUsDistrictCompatibleWithCounty(
     if (!/^\d{1,3}$/.test(raw)) {
       return false;
     }
-    return zipMatchesRanges(Number(raw), US_COUNTY_TO_ZIP3_RANGES[cf]);
+    const z3Num = Number(raw);
+    if (cf in US_TERRITORY_COUNTY_TO_ZIP3) {
+      return US_TERRITORY_COUNTY_TO_ZIP3[cf].includes(z3Num);
+    }
+    return zipMatchesRanges(z3Num, US_COUNTY_TO_ZIP3_RANGES[cf]);
   }
   if (field === 'sldu' || field === 'sldl') {
     if (raw.length !== 3) {
@@ -59003,6 +59043,16 @@ export function isUsDistrictCompatibleWithState(
   for (const countyFips of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
     if (countyFips.startsWith(fips) && isUsDistrictCompatibleWithCounty(field, value, countyFips)) {
       return true;
+    }
+  }
+  if (field === 'three_digit_zip_code' && US_OUTLYING_TERRITORY_FIPS.has(fips)) {
+    for (const countyFips of Object.keys(US_TERRITORY_COUNTY_TO_ZIP3)) {
+      if (
+        countyFips.startsWith(fips) &&
+        isUsDistrictCompatibleWithCounty(field, value, countyFips)
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -67373,10 +67423,16 @@ export function isSubCountyCompatibleWithCtPair(
     return false;
   }
   if (field === 'block_geoid' || field === 'tract_geoid') {
+    const normVal =
+      typeof value === 'number' && Number.isInteger(value) && value > 0
+        ? String(value).padStart(field === 'block_geoid' ? 15 : 11, '0')
+        : typeof value === 'string'
+          ? value.trim()
+          : '';
     return (
-      typeof value === 'string' &&
-      isBlockOrTractCompatibleWithCounty(value, pr) &&
-      isBlockOrTractCompatibleWithCounty(value, legacy)
+      normVal !== '' &&
+      isBlockOrTractCompatibleWithCounty(normVal, pr) &&
+      isBlockOrTractCompatibleWithCounty(normVal, legacy)
     );
   }
   if (field === 'zip_code' || field === 'zcta') {

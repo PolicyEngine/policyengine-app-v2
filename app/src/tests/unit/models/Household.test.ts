@@ -3252,6 +3252,64 @@ describe('Household', () => {
           )
           .resolveUsCountyFipsAtYear('081', '2026', 'your household')
       ).toBe('081');
+
+      // Round-65 (P0 #9): Switching to National SPM preserves numeric block_geoid & tract_geoid alongside short county_fips="081".
+      const numBlockNationalSpm = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          360811551032000
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081')
+        .withSPM({ geography_kind: 'national' });
+      expect(numBlockNationalSpm.householdData.households?.['your household'].block_geoid).toEqual({
+        '2026': 360811551032000,
+      });
+      expect(numBlockNationalSpm.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '081',
+      });
+
+      const numTractNationalSpm = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'tract_geoid', '2026', 36081155103)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '081')
+        .withSPM({ geography_kind: 'national' });
+      expect(numTractNationalSpm.householdData.households?.['your household'].tract_geoid).toEqual({
+        '2026': 36081155103,
+      });
+      expect(numTractNationalSpm.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '081',
+      });
+
+      // Round-65 (P1 #7): Supported territory counties preserve valid territory three_digit_zip_code and zip_code.
+      const viCountyWithZip3 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'VI')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '008'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '78010');
+      expect(
+        viCountyWithZip3.householdData.households?.['your household'].three_digit_zip_code
+      ).toEqual({ '2026': '008' });
+
+      const guCountyWithZip3 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'GU')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '969'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '66010');
+      expect(
+        guCountyWithZip3.householdData.households?.['your household'].three_digit_zip_code
+      ).toEqual({ '2026': '969' });
     });
   });
 });
