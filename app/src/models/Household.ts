@@ -2387,11 +2387,16 @@ export class Household extends BaseModel<HouseholdModelData> {
             ? stateAbbrToFips(nextCanonicalState)
             : undefined;
           const isArmedForcesZipCompatible = (val: unknown, code: string): boolean => {
-            const digits = String(val ?? '').trim();
-            if (!/^\d{1,5}$/.test(digits)) {
+            const trimmed = String(val ?? '').trim();
+            let fiveDigit: string;
+            if (/^\d{5}-\d{4}$/.test(trimmed)) {
+              fiveDigit = trimmed.slice(0, 5);
+            } else if (/^\d{1,5}$/.test(trimmed)) {
+              fiveDigit = trimmed;
+            } else {
               return false;
             }
-            const n = Number(digits);
+            const n = Number(fiveDigit);
             if (code === 'AA') {
               return n >= 34000 && n <= 34099;
             }

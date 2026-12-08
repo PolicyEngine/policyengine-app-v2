@@ -2346,6 +2346,19 @@ describe('Household', () => {
       expect(fipsZeroThenAe.householdData.households?.['your household'].zip_code).toEqual({
         '2026': '09012',
       });
+
+      // Round-43: Adding matching Armed Forces state_code="AE" preserves valid ZIP+4 "09012-1234",
+      // while adding incompatible "AP" clears it.
+      const aeZipPlus4 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012-1234')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AE');
+      expect(aeZipPlus4.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '09012-1234',
+      });
+      const apZipPlus4 = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '09012-1234')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'AP');
+      expect(apZipPlus4.householdData.households?.['your household'].zip_code).toBeUndefined();
     });
   });
 });
