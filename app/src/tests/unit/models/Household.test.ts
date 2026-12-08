@@ -3795,6 +3795,63 @@ describe('Household', () => {
       expect(zipPlaceCountyHh?.zip_code).toEqual({ '2026': '72073' });
       expect(zipPlaceCountyHh?.place_fips).toEqual({ '2026': '33850' });
       expect(zipPlaceCountyHh?.county_fips).toEqual({ '2026': '05001' });
+
+      // Round-84 (P1 #6): ZIP 35022 + school_district 0100007 + place_fips 35896 + county_fips 01073
+      // preserves the 3-way compatible school_district 0100007 while dropping a 3-way disjoint one (0100330).
+      const zipPlaceSdCompat = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35022')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100007'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const zipPlaceSdCompatHh =
+        zipPlaceSdCompat.toV1CreationPayload().data.households?.['your household'];
+      expect(zipPlaceSdCompatHh?.zip_code).toEqual({ '2026': '35022' });
+      expect(zipPlaceSdCompatHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(zipPlaceSdCompatHh?.school_district).toEqual({ '2026': '0100007' });
+      expect(zipPlaceSdCompatHh?.county_fips).toEqual({ '2026': '01073' });
+
+      const zipPlaceSdDisjoint = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35022')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100330'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '35896')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01073');
+      const zipPlaceSdDisjointHh =
+        zipPlaceSdDisjoint.toV1CreationPayload().data.households?.['your household'];
+      expect(zipPlaceSdDisjointHh?.zip_code).toEqual({ '2026': '35022' });
+      expect(zipPlaceSdDisjointHh?.place_fips).toEqual({ '2026': '35896' });
+      expect(zipPlaceSdDisjointHh?.school_district).toBeUndefined();
+      expect(zipPlaceSdDisjointHh?.county_fips).toEqual({ '2026': '01073' });
+
+      // True 3-way disjoint straddler (each pairwise compatible in 01117, 3-way empty).
+      const zipPlaceSdStraddlerDisjoint = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '35022')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'school_district',
+          '2026',
+          '0100007'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '34024')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '01117');
+      const zipPlaceSdStraddlerDisjointHh =
+        zipPlaceSdStraddlerDisjoint.toV1CreationPayload().data.households?.['your household'];
+      expect(zipPlaceSdStraddlerDisjointHh?.zip_code).toEqual({ '2026': '35022' });
+      expect(zipPlaceSdStraddlerDisjointHh?.place_fips).toEqual({ '2026': '34024' });
+      expect(zipPlaceSdStraddlerDisjointHh?.school_district).toBeUndefined();
+      expect(zipPlaceSdStraddlerDisjointHh?.county_fips).toEqual({ '2026': '01117' });
     });
   });
 });

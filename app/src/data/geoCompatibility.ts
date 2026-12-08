@@ -1,4 +1,8 @@
 import { US_COUNTY_DISTRICT_TUPLES } from './usCountyDistrictTuples';
+import {
+  US_COUNTY_PLACE_SD_COMPAT,
+  US_COUNTY_ZCTA_PLACE_SD_DISJOINT,
+} from './usCountyZipPlaceSdTables';
 import { US_CT_BLOCK_TUPLES_CSV } from './usCtBlockTuples';
 import {
   US_MULTI_COUNTY_PLACE_TUPLES,
@@ -67695,6 +67699,27 @@ export function resolveUsShortCountyFromSiblings(
       ) {
         continue;
       }
+      if (sdEntry) {
+        if (zipEntriesForPlace.length > 0) {
+          if (
+            !zipEntriesForPlace.every((ze) =>
+              isUsCountyZipPlaceSchoolDistrictCompatible(
+                cf,
+                ze.value,
+                siblings.placeFips!,
+                sdEntry.value,
+                ze.field === 'zip_code'
+              )
+            )
+          ) {
+            continue;
+          }
+        } else if (
+          !isUsCountyPlaceSchoolDistrictCompatible(cf, siblings.placeFips, sdEntry.value)
+        ) {
+          continue;
+        }
+      }
     }
     if (siblings.placeFips !== undefined && placeDistrictEntries.length > 0) {
       const fips2 = cf.slice(0, 2);
@@ -76295,4 +76320,154 @@ export function isUsCountyZipPlaceCompatible(
     }
   }
   return false;
+}
+
+export function isUsCountyPlaceSchoolDistrictCompatible(
+  countyFips: string,
+  placeFips: string | number,
+  schoolDistrict: string | number
+): boolean {
+  const cf = countyFips.trim();
+  if (!/^\d{5}$/.test(cf)) {
+    return false;
+  }
+  if (
+    !isPlaceCompatibleWithCounty(placeFips, cf) ||
+    !isUsDistrictCompatibleWithCounty('school_district', schoolDistrict, cf)
+  ) {
+    return false;
+  }
+  const stateFips = cf.slice(0, 2);
+  const plDigits = String(placeFips).trim().replace(/\D/g, '');
+  let pl5: number;
+  if (plDigits.length === 7 && plDigits.startsWith(stateFips)) {
+    pl5 = Number(plDigits.slice(2));
+  } else if (plDigits.length >= 1 && plDigits.length <= 5) {
+    pl5 = Number(plDigits);
+  } else {
+    return false;
+  }
+  const sdDigits = String(schoolDistrict).trim().replace(/\D/g, '');
+  let sd5: number;
+  if (sdDigits.length === 7 && sdDigits.startsWith(stateFips)) {
+    sd5 = Number(sdDigits.slice(2));
+  } else if (sdDigits.length >= 1 && sdDigits.length <= 5) {
+    sd5 = Number(sdDigits);
+  } else {
+    return false;
+  }
+  if (!Number.isInteger(pl5) || pl5 <= 0 || !Number.isInteger(sd5) || sd5 <= 0) {
+    return false;
+  }
+  const cMap = US_COUNTY_PLACE_SD_COMPAT[Number(cf).toString(36)];
+  if (!cMap) {
+    return true;
+  }
+  const spec = cMap[pl5.toString(36)];
+  if (spec === undefined) {
+    return true;
+  }
+  if (spec === '') {
+    return false;
+  }
+  const sdTok = sd5.toString(36);
+  if (spec.startsWith('!')) {
+    return !spec.slice(1).split(',').includes(sdTok);
+  }
+  return spec.split(',').includes(sdTok);
+}
+
+export function isUsCountyZipPlaceSchoolDistrictCompatible(
+  countyFips: string,
+  zipOrZcta: string | number,
+  placeFips: string | number,
+  schoolDistrict: string | number,
+  isZipCode: boolean
+): boolean {
+  if (
+    !isUsCountyZipPlaceCompatible(countyFips, zipOrZcta, placeFips, isZipCode) ||
+    !isUsCountyZipSchoolDistrictCompatible(countyFips, zipOrZcta, schoolDistrict, isZipCode) ||
+    !isUsCountyPlaceSchoolDistrictCompatible(countyFips, placeFips, schoolDistrict)
+  ) {
+    return false;
+  }
+  const cf = countyFips.trim();
+  const zip5 = parseFiveDigitZip(zipOrZcta);
+  if (zip5 === undefined) {
+    return false;
+  }
+  if (isZipCode && US_SPECIAL_ZIP_TO_COUNTIES[zip5] !== undefined) {
+    return US_SPECIAL_ZIP_TO_COUNTIES[zip5].includes(cf);
+  }
+  const stateFips = cf.slice(0, 2);
+  const plDigits = String(placeFips).trim().replace(/\D/g, '');
+  const pl5 =
+    plDigits.length === 7 && plDigits.startsWith(stateFips)
+      ? Number(plDigits.slice(2))
+      : Number(plDigits);
+  const sdDigits = String(schoolDistrict).trim().replace(/\D/g, '');
+  const sd5 =
+    sdDigits.length === 7 && sdDigits.startsWith(stateFips)
+      ? Number(sdDigits.slice(2))
+      : Number(sdDigits);
+  const cTok = Number(cf).toString(36);
+  const plTok = pl5.toString(36);
+  const sdTok = sd5.toString(36);
+  if (isZipCode && !isKnown2020Zcta(zip5)) {
+    const prefix3 = String(zip5).padStart(5, '0').slice(0, 3);
+    const encPl = US_COUNTY_ZCTA_PLACE_COMPAT[cf];
+    const encSd = US_COUNTY_ZCTA_SD_COMPAT[cf];
+    if (!encPl || !encSd) {
+      return true;
+    }
+    const sdZctas = new Set<string>();
+    for (const part of encSd.split(';')) {
+      const colon = part.indexOf(':');
+      if (colon <= 0) {
+        continue;
+      }
+      const zTok = part.slice(0, colon);
+      const zNum = parseInt(zTok, 36);
+      if (String(zNum).padStart(5, '0').slice(0, 3) !== prefix3) {
+        continue;
+      }
+      if (
+        part
+          .slice(colon + 1)
+          .split(',')
+          .includes(sdTok)
+      ) {
+        sdZctas.add(zTok);
+      }
+    }
+    for (const part of encPl.split(';')) {
+      const colon = part.indexOf(':');
+      if (colon <= 0) {
+        continue;
+      }
+      const zTok = part.slice(0, colon);
+      if (!sdZctas.has(zTok)) {
+        continue;
+      }
+      if (
+        !part
+          .slice(colon + 1)
+          .split(',')
+          .includes(plTok)
+      ) {
+        continue;
+      }
+      const badSpec = US_COUNTY_ZCTA_PLACE_SD_DISJOINT[`${cTok}.${zTok}`]?.[plTok];
+      if (!badSpec || !badSpec.split(',').includes(sdTok)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  const zTok = zip5.toString(36);
+  const badSpec = US_COUNTY_ZCTA_PLACE_SD_DISJOINT[`${cTok}.${zTok}`]?.[plTok];
+  if (!badSpec) {
+    return true;
+  }
+  return !badSpec.split(',').includes(sdTok);
 }

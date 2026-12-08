@@ -17,7 +17,9 @@ import {
   isUkFieldStrictlyInsideParent,
   isUkLaConstituencyBrmaJointlyCompatible,
   isUsCountyPlaceDistrictSetJointlyCompatible,
+  isUsCountyPlaceSchoolDistrictCompatible,
   isUsCountyZipPlaceCompatible,
+  isUsCountyZipPlaceSchoolDistrictCompatible,
   isUsCountyZipSchoolDistrictCompatible,
   isUsDistrictCompatibleWithCounty,
   isUsDistrictCompatibleWithState,
@@ -3678,19 +3680,29 @@ export class Household extends BaseModel<HouseholdModelData> {
                         }
                       }
                     }
-                    if (
-                      !keepSet.has('place_fips') &&
-                      survivingSubCounty.includes('school_district')
-                    ) {
+                    if (survivingSubCounty.includes('school_district')) {
                       const sdVal = readAtYear('school_district');
+                      const keptPlaceVal = keepSet.has('place_fips')
+                        ? readAtYear('place_fips')
+                        : undefined;
+                      const hasKeptPlace =
+                        typeof keptPlaceVal === 'string' || typeof keptPlaceVal === 'number';
                       if (
                         (typeof sdVal === 'string' || typeof sdVal === 'number') &&
-                        isUsCountyZipSchoolDistrictCompatible(
-                          nextCompleteCounty,
-                          winZip,
-                          sdVal,
-                          winner === 'zip_code'
-                        )
+                        (hasKeptPlace
+                          ? isUsCountyZipPlaceSchoolDistrictCompatible(
+                              nextCompleteCounty,
+                              winZip,
+                              keptPlaceVal,
+                              sdVal,
+                              winner === 'zip_code'
+                            )
+                          : isUsCountyZipSchoolDistrictCompatible(
+                              nextCompleteCounty,
+                              winZip,
+                              sdVal,
+                              winner === 'zip_code'
+                            ))
                       ) {
                         const zctaAlsoOk =
                           !keepSet.has('zcta') ||
@@ -3699,12 +3711,20 @@ export class Household extends BaseModel<HouseholdModelData> {
                             const rawZ = readAtYear('zcta');
                             return (
                               (typeof rawZ === 'string' || typeof rawZ === 'number') &&
-                              isUsCountyZipSchoolDistrictCompatible(
-                                nextCompleteCounty,
-                                rawZ,
-                                sdVal,
-                                false
-                              )
+                              (hasKeptPlace
+                                ? isUsCountyZipPlaceSchoolDistrictCompatible(
+                                    nextCompleteCounty,
+                                    rawZ,
+                                    keptPlaceVal,
+                                    sdVal,
+                                    false
+                                  )
+                                : isUsCountyZipSchoolDistrictCompatible(
+                                    nextCompleteCounty,
+                                    rawZ,
+                                    sdVal,
+                                    false
+                                  ))
                             );
                           })();
                         if (zctaAlsoOk) {
@@ -3730,6 +3750,51 @@ export class Household extends BaseModel<HouseholdModelData> {
                 if (!keepSet.has(dep)) {
                   clearVariableAtYear(groupData, dep, normalizedYear, defaultScalarYear);
                 }
+              }
+            }
+            // Even when a dependent lies strictly inside nextCompleteCounty, verify
+            // surviving place_fips + school_district (+ zip/zcta) are jointly compatible.
+            const remPlaceC = readAtYear('place_fips');
+            const remSdC = readAtYear('school_district');
+            if (
+              (typeof remPlaceC === 'string' || typeof remPlaceC === 'number') &&
+              !isUsGeoFieldSentinelOrBlank('place_fips', remPlaceC) &&
+              (typeof remSdC === 'string' || typeof remSdC === 'number') &&
+              !isUsGeoFieldSentinelOrBlank('school_district', remSdC)
+            ) {
+              const remZipC = readAtYear('zip_code');
+              const remZctaC = readAtYear('zcta');
+              const hasRemZip =
+                (typeof remZipC === 'string' || typeof remZipC === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zip_code', remZipC);
+              const hasRemZcta =
+                (typeof remZctaC === 'string' || typeof remZctaC === 'number') &&
+                !isUsGeoFieldSentinelOrBlank('zcta', remZctaC);
+              const placeSdJointOk =
+                isUsCountyPlaceSchoolDistrictCompatible(nextCompleteCounty, remPlaceC, remSdC) &&
+                (!hasRemZip ||
+                  isUsCountyZipPlaceSchoolDistrictCompatible(
+                    nextCompleteCounty,
+                    remZipC,
+                    remPlaceC,
+                    remSdC,
+                    true
+                  )) &&
+                (!hasRemZcta ||
+                  isUsCountyZipPlaceSchoolDistrictCompatible(
+                    nextCompleteCounty,
+                    remZctaC,
+                    remPlaceC,
+                    remSdC,
+                    false
+                  ));
+              if (!placeSdJointOk) {
+                clearVariableAtYear(
+                  groupData,
+                  'school_district',
+                  normalizedYear,
+                  defaultScalarYear
+                );
               }
             }
           }
