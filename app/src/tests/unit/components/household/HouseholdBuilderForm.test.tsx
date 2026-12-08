@@ -719,4 +719,58 @@ describe('rankVariablesBySearch', () => {
       [YEAR]: 6,
     });
   });
+
+  test('displays saved text-encoded bool flag "true" as True and rejects invalid state_fips 63 without erasing in_yonkers', () => {
+    const onChange = vi.fn();
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        state_fips: {
+          name: 'state_fips',
+          label: 'State FIPS code',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'int',
+          defaultValue: 6,
+        },
+        in_yonkers: {
+          name: 'in_yonkers',
+          label: 'Is in Yonkers',
+          entity: 'household',
+          isInputVariable: false,
+          valueType: 'bool',
+          defaultValue: false,
+        },
+      },
+    };
+    const hh = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .setGroupVariableAtYear('households', 'your household', 'state_fips', YEAR, 36)
+      .setGroupVariableAtYear('households', 'your household', 'in_yonkers', YEAR, 'true');
+
+    renderForm({
+      layout: 'columns',
+      labelInputs: true,
+      metadata,
+      household: hh,
+      basicNonPersonFields: ['state_fips', 'in_yonkers'],
+      onChange,
+    });
+
+    // Round-61 (P1 #12): Saved string "true" displays "True" instead of "Auto (unset)"
+    const yonkersSelect = screen.getByLabelText('Is in Yonkers');
+    expect(yonkersSelect).toHaveTextContent('True');
+
+    // Round-61 (P1 #13): Invalid FIPS 63 shows alert and does NOT commit or clear in_yonkers
+    const stateInput = screen.getByLabelText('State FIPS code');
+    fireEvent.focus(stateInput);
+    fireEvent.change(stateInput, { target: { value: '63' } });
+    fireEvent.blur(stateInput);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stateInput).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid US state or territory FIPS/i);
+  });
 });

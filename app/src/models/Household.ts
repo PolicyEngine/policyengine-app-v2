@@ -1000,6 +1000,22 @@ const US_FLAG_CHECK_SUBSTATE_FIELDS = [
   'school_district',
 ] as const;
 
+function coerceGeoBoolean(val: unknown): boolean | undefined {
+  if (typeof val === 'boolean') {
+    return val;
+  }
+  if (typeof val === 'string') {
+    const low = val.trim().toLowerCase();
+    if (low === 'true') {
+      return true;
+    }
+    if (low === 'false') {
+      return false;
+    }
+  }
+  return undefined;
+}
+
 function isUsGeoFieldSentinelOrBlank(field: string, v: unknown): boolean {
   if (v === undefined || v === null || typeof v === 'boolean') {
     return true;
@@ -2829,8 +2845,8 @@ export class Household extends BaseModel<HouseholdModelData> {
                 keep = isArmedForcesZipCompatible(depVal, nextCanonicalState);
               } else if (dependent === 'three_digit_zip_code') {
                 keep = isArmedForcesZip3Compatible(depVal, nextCanonicalState);
-              } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
-                keep = depVal === false;
+              } else if (isUsGeoFlag(dependent) && coerceGeoBoolean(depVal) !== undefined) {
+                keep = coerceGeoBoolean(depVal) === false;
               }
             } else if (
               (dependent === 'zip_code' || dependent === 'zcta') &&
@@ -2859,8 +2875,16 @@ export class Household extends BaseModel<HouseholdModelData> {
               nextStateFips
             ) {
               keep = depVal.trim().startsWith(nextStateFips);
-            } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean' && nextStateFips) {
-              keep = isUsFlagCompatibleWithState(dependent, depVal, nextStateFips);
+            } else if (
+              isUsGeoFlag(dependent) &&
+              coerceGeoBoolean(depVal) !== undefined &&
+              nextStateFips
+            ) {
+              keep = isUsFlagCompatibleWithState(
+                dependent,
+                coerceGeoBoolean(depVal)!,
+                nextStateFips
+              );
             } else if (
               (typeof depVal === 'string' || typeof depVal === 'number') &&
               nextStateFips
@@ -2879,7 +2903,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               } else {
                 survivingStraddlers.push(dependent);
               }
-            } else if (!isUsGeoFlag(dependent) || depVal === true) {
+            } else if (!isUsGeoFlag(dependent) || coerceGeoBoolean(depVal) === true) {
               hasSingleStateDependent = true;
             }
           }
@@ -3077,8 +3101,8 @@ export class Household extends BaseModel<HouseholdModelData> {
               if (!isUsGeoFlag(dependent)) {
                 continue;
               }
-              const flagVal = readAtYear(dependent);
-              if (typeof flagVal !== 'boolean') {
+              const flagVal = coerceGeoBoolean(readAtYear(dependent));
+              if (flagVal === undefined) {
                 continue;
               }
               if (
@@ -3252,8 +3276,12 @@ export class Household extends BaseModel<HouseholdModelData> {
               keep =
                 (typeof depVal === 'string' || typeof depVal === 'number') &&
                 isPlaceCompatibleWithCounty(depVal, nextCompleteCounty);
-            } else if (isUsGeoFlag(dependent) && typeof depVal === 'boolean') {
-              keep = isUsFlagCompatibleWithCounty(dependent, depVal, nextCompleteCounty);
+            } else if (isUsGeoFlag(dependent) && coerceGeoBoolean(depVal) !== undefined) {
+              keep = isUsFlagCompatibleWithCounty(
+                dependent,
+                coerceGeoBoolean(depVal)!,
+                nextCompleteCounty
+              );
             } else if (typeof depVal === 'string' || typeof depVal === 'number') {
               keep =
                 !existingZipIncompatible &&
@@ -3263,7 +3291,7 @@ export class Household extends BaseModel<HouseholdModelData> {
               clearVariableAtYear(groupData, dependent, normalizedYear, defaultScalarYear);
             } else if (
               !isUsGeoFlag(dependent) ||
-              (isUsPartialCountyFlag(dependent) && depVal === true)
+              (isUsPartialCountyFlag(dependent) && coerceGeoBoolean(depVal) === true)
             ) {
               survivingSubCounty.push(dependent);
             }
@@ -3324,8 +3352,16 @@ export class Household extends BaseModel<HouseholdModelData> {
             // shrink the existing valid block set, so preserve all compatible dependents.
             // Only when every surviving dependent straddles the county border (e.g. ZIP
             // 95941 + CD 601 across Yuba 06115) prune to the highest-specificity one.
+            const countyStForContain = nextCompleteCounty.slice(0, 2);
             const hasExistingMatchingStateForCounty =
-              existingUsStateFipsAtYear === nextCompleteCounty.slice(0, 2);
+              existingUsStateFipsAtYear === countyStForContain ||
+              survivingSubCounty.some((dep) => {
+                const dv = readAtYear(dep);
+                return (
+                  (typeof dv === 'string' || typeof dv === 'number') &&
+                  isFieldStrictlyInsideState(dep, dv, countyStForContain)
+                );
+              });
             const hasStrictlyContainedDependent = survivingSubCounty.some((dep) => {
               const dv = readAtYear(dep);
               return (
@@ -3453,9 +3489,9 @@ export class Household extends BaseModel<HouseholdModelData> {
                   if (typeof winZip === 'string' || typeof winZip === 'number') {
                     for (const dep of survivingSubCounty) {
                       if (isUsPartialCountyFlag(dep)) {
-                        const flagVal = readAtYear(dep);
+                        const flagVal = coerceGeoBoolean(readAtYear(dep));
                         if (
-                          typeof flagVal === 'boolean' &&
+                          flagVal !== undefined &&
                           isUsPartialFlagCompatibleWithZip(dep, flagVal, winZip)
                         ) {
                           keepSet.add(dep);
@@ -3507,8 +3543,8 @@ export class Household extends BaseModel<HouseholdModelData> {
             if (!isUsGeoFlag(dependent)) {
               continue;
             }
-            const flagVal = readAtYear(dependent);
-            if (typeof flagVal !== 'boolean') {
+            const flagVal = coerceGeoBoolean(readAtYear(dependent));
+            if (flagVal === undefined) {
               continue;
             }
             if (

@@ -3081,6 +3081,26 @@ describe('Household', () => {
       expect(zip4FallbackCounty.householdData.households?.['your household'].zcta).toEqual({
         '2026': '36855',
       });
+
+      // Round-61 (P1 #11): ZIP 05641 + place 03175 (Barre VT) keeps place when adding county 50023.
+      const vtBarre = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '05641')
+        .setGroupVariableAtYear('households', 'your household', 'place_fips', '2026', '03175')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '50023');
+      expect(vtBarre.householdData.households?.['your household'].place_fips).toEqual({
+        '2026': '03175',
+      });
+      expect(vtBarre.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '05641',
+      });
+
+      // Round-61 (P1 #12): Text-encoded boolean locality flag in_yonkers="true" survives adding state_code="NY".
+      const textFlagNy = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'in_yonkers', '2026', 'true')
+        .setGroupVariableAtYear('households', 'your household', 'state_code', '2026', 'NY');
+      expect(textFlagNy.householdData.households?.['your household'].in_yonkers).toEqual({
+        '2026': 'true',
+      });
     });
   });
 });

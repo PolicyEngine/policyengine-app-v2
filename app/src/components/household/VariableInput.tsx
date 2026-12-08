@@ -17,7 +17,11 @@ import {
   Switch,
   Text,
 } from '@/components/ui';
-import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
+import {
+  isValidUsCdGeoid,
+  isValidUsStateFips,
+  normalizeValidUsCountyFips,
+} from '@/data/geoCompatibility';
 import { colors, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
 import { getInputFormattingProps } from '@/utils/householdValues';
@@ -189,6 +193,19 @@ export default function VariableInput({
         setNumericInputError('Enter a valid whole-number geography identifier.');
         return;
       }
+      if (resolvedVariable.name === 'state_fips' && !isValidUsStateFips(parsedInt)) {
+        setIsEditingNumericValue(false);
+        setNumericInputError('Enter a valid US state or territory FIPS code.');
+        return;
+      }
+      if (
+        resolvedVariable.name === 'congressional_district_geoid' &&
+        !isValidUsCdGeoid(parsedInt)
+      ) {
+        setIsEditingNumericValue(false);
+        setNumericInputError('Enter a valid US congressional district GEOID.');
+        return;
+      }
       setNumericInputError(null);
       setIsEditingNumericValue(false);
       setNumericInputValue(formatNumericDisplay(parsedInt, displayFormatting));
@@ -258,8 +275,14 @@ export default function VariableInput({
     // Note: Same pattern in ValueInputBox.tsx - extract to shared component if reused again
     case 'bool': {
       if (isGeoInput || currentValue === null) {
+        const lowerCurrent =
+          typeof currentValue === 'string' ? currentValue.trim().toLowerCase() : null;
         const selectValue =
-          currentValue === true ? 'true' : currentValue === false ? 'false' : '__unset__';
+          currentValue === true || lowerCurrent === 'true'
+            ? 'true'
+            : currentValue === false || lowerCurrent === 'false'
+              ? 'false'
+              : '__unset__';
         return (
           <div>
             <Select

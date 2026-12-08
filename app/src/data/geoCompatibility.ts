@@ -58399,6 +58399,41 @@ export function parseCanonicalUsCd4(value: string | number): string {
   return String(cdNum).padStart(4, '0');
 }
 
+export function isValidUsStateFips(value: number): boolean {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 99) {
+    return false;
+  }
+  if (value === 0) {
+    return true;
+  }
+  const fips = String(value).padStart(2, '0');
+  if (fips === '60') {
+    return false;
+  }
+  return Object.values(STATE_ABBR_TO_FIPS).includes(fips);
+}
+
+export function isValidUsCdGeoid(value: number): boolean {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 9999) {
+    return false;
+  }
+  if (value === 0) {
+    return true;
+  }
+  const cd4 = parseCanonicalUsCd4(value);
+  if (!cd4) {
+    return false;
+  }
+  const cdNum = Number(cd4);
+  const stateFips = cd4.slice(0, 2);
+  for (const cf of Object.keys(US_COUNTY_TO_CD_RANGES)) {
+    if (cf.startsWith(stateFips) && zipMatchesRanges(cdNum, US_COUNTY_TO_CD_RANGES[cf])) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function stateAbbrToFips(stateAbbr: string): string | undefined {
   return STATE_ABBR_TO_FIPS[stateAbbr.trim().toUpperCase()];
 }
