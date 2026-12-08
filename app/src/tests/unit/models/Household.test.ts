@@ -3310,6 +3310,75 @@ describe('Household', () => {
       expect(
         guCountyWithZip3.householdData.households?.['your household'].three_digit_zip_code
       ).toEqual({ '2026': '969' });
+
+      // Round-66 (P0 #9): Numeric tract + ZIP in NY and numeric CT block survive adding county.
+      const nyNumTractZipCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'tract_geoid', '2026', 36119001503)
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '10470')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '36119');
+      expect(nyNumTractZipCounty.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '10470',
+      });
+      expect(nyNumTractZipCounty.householdData.households?.['your household'].tract_geoid).toEqual({
+        '2026': 36119001503,
+      });
+
+      const ctNumBlockCounty = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          90010201011000
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09001');
+      expect(ctNumBlockCounty.householdData.households?.['your household'].block_geoid).toEqual({
+        '2026': 90010201011000,
+      });
+
+      // Round-66 (P0 #10): Serializing leading-zero numeric California block/tract pads to 15/11-digit strings.
+      const caNumBlockNat = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'block_geoid',
+          '2026',
+          60371011101000
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '037')
+        .withSPM({ geography_kind: 'national' });
+      expect(
+        caNumBlockNat.toV1CreationPayload().data.households?.['your household'].block_geoid
+      ).toEqual({
+        '2026': '060371011101000',
+      });
+      expect(caNumBlockNat.toPythonPackage().households?.['your household'].block_geoid).toEqual({
+        '2026': '060371011101000',
+      });
+
+      const caNumTractNat = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'tract_geoid', '2026', 6037101110)
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '037')
+        .withSPM({ geography_kind: 'national' });
+      expect(
+        caNumTractNat.toV1CreationPayload().data.households?.['your household'].tract_geoid
+      ).toEqual({
+        '2026': '06037101110',
+      });
+
+      // Round-66 (P1 #4): Selecting Palau (PW) preserves compatible ZIP3 "969".
+      const palauZip3 = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'three_digit_zip_code',
+          '2026',
+          '969'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'state_name', '2026', 'PW');
+      expect(palauZip3.householdData.households?.['your household'].three_digit_zip_code).toEqual({
+        '2026': '969',
+      });
     });
   });
 });

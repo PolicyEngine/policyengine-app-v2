@@ -218,4 +218,73 @@ describe('SPM geography choice', () => {
     expect(reopenedCountyInput).not.toHaveAttribute('aria-invalid', 'true');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  test('Round 66 P1 #3: opening another saved County SPM household clears invalid draft from previous household', () => {
+    const householdA = Household.starter('us', SPM_TEST_YEAR)
+      .withSPM({ geography_kind: 'county' })
+      .setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        SPM_TEST_YEAR,
+        '36119'
+      );
+    const householdB = Household.fromDraft({
+      id: 'saved-b',
+      countryId: 'us',
+      year: Number(SPM_TEST_YEAR),
+      spm: { geography_kind: 'county' },
+      householdData: {
+        people: { you: { age: { [SPM_TEST_YEAR]: 35 } } },
+        households: {
+          'your household': {
+            members: ['you'],
+            county_fips: { [SPM_TEST_YEAR]: '36061' },
+          },
+        },
+        taxUnits: { 'your tax unit': { members: ['you'] } },
+        families: { 'your family': { members: ['you'] } },
+        spmUnits: { 'your SPM unit': { members: ['you'] } },
+        maritalUnits: { 'your marital unit': { members: ['you'] } },
+      },
+    });
+
+    let latest = householdA;
+    const onChange = vi.fn((next: Household) => {
+      latest = next;
+    });
+    const { rerender } = render(
+      <SPMGeographyChoice
+        household={householdA}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+
+    const inputA = screen.getByRole('textbox', { name: /County FIPS code/ });
+    fireEvent.change(inputA, { target: { value: '99999' } });
+    expect(inputA).toHaveValue('99999');
+    expect(inputA).toHaveAttribute('aria-invalid', 'true');
+
+    latest = householdB;
+    onChange.mockClear();
+    rerender(
+      <SPMGeographyChoice
+        household={householdB}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+
+    const inputB = screen.getByRole('textbox', { name: /County FIPS code/ });
+    expect(inputB).toHaveValue('36061');
+    expect(inputB).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.focus(inputB);
+    fireEvent.blur(inputB);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(latest.hasInvalidSpmCountyDraft()).toBe(false);
+  });
 });

@@ -130,6 +130,22 @@ function buildV1FieldValueFromAppInput(
   return wrapForYear(normalizedValue, year);
 }
 
+function canonicalizeSerializedGeoMap(
+  fieldKey: string,
+  yearMap: Record<string, string | number | boolean | null>
+): Record<string, string | number | boolean | null> {
+  if (fieldKey !== 'block_geoid' && fieldKey !== 'tract_geoid') {
+    return yearMap;
+  }
+  const width = fieldKey === 'block_geoid' ? 15 : 11;
+  return Object.fromEntries(
+    Object.entries(yearMap).map(([yr, v]) => [
+      yr,
+      typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v).padStart(width, '0') : v,
+    ])
+  );
+}
+
 function buildV1GroupMapFromAppInput(
   groupMap: Record<string, AppHouseholdInputGroup> | undefined,
   year: number | null,
@@ -147,7 +163,10 @@ function buildV1GroupMapFromAppInput(
         ...Object.fromEntries(
           Object.entries(rawValues).map(([fieldKey, fieldValue]) => [
             fieldKey,
-            buildV1FieldValueFromAppInput(fieldValue, year, `${context}.${groupName}.${fieldKey}`),
+            canonicalizeSerializedGeoMap(
+              fieldKey,
+              buildV1FieldValueFromAppInput(fieldValue, year, `${context}.${groupName}.${fieldKey}`)
+            ),
           ])
         ),
       };

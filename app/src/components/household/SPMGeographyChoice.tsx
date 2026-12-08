@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Input, Label, Stack, Text } from '@/components/ui';
 import { normalizeValidUsCountyFips } from '@/data/geoCompatibility';
 import type { Household } from '@/models/Household';
@@ -24,6 +24,19 @@ export default function SPMGeographyChoice({
   const id = useId();
   const [countyDrafts, setCountyDrafts] = useState<Record<string, string>>({});
   const [countyErrors, setCountyErrors] = useState<Record<string, string | null>>({});
+  const [trackedHousehold, setTrackedHousehold] = useState<Household>(household);
+  const lastEmittedHouseholdRef = useRef<Household | null>(null);
+  if (household !== trackedHousehold) {
+    setTrackedHousehold(household);
+    if (household !== lastEmittedHouseholdRef.current) {
+      setCountyDrafts({});
+      setCountyErrors({});
+    }
+  }
+  const emitChange = (next: Household) => {
+    lastEmittedHouseholdRef.current = next;
+    onChange(next);
+  };
   const metadataError = getModelMetadataError(household.countryId, metadata);
   if (metadataError) {
     return (
@@ -57,7 +70,7 @@ export default function SPMGeographyChoice({
             setCountyDrafts({});
             setCountyErrors({});
             const { geography_id: _area, ...settings } = selection ?? {};
-            onChange(household.withSPM({ ...settings, geography_kind: kind }));
+            emitChange(household.withSPM({ ...settings, geography_kind: kind }));
           }
         }}
       >
@@ -114,7 +127,7 @@ export default function SPMGeographyChoice({
                       return next;
                     });
                     setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
-                    onChange(
+                    emitChange(
                       household
                         .withInvalidSpmCountyDraft(group.key, null)
                         .setGroupVariableAtYear('households', group.key, 'county_fips', year, '')
@@ -130,7 +143,7 @@ export default function SPMGeographyChoice({
                         return next;
                       });
                       setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
-                      onChange(
+                      emitChange(
                         household
                           .withInvalidSpmCountyDraft(group.key, null)
                           .setGroupVariableAtYear(
@@ -147,7 +160,7 @@ export default function SPMGeographyChoice({
                         ...prev,
                         [group.key]: 'Enter a valid five-digit US county FIPS code.',
                       }));
-                      onChange(household.withInvalidSpmCountyDraft(group.key, nextVal));
+                      emitChange(household.withInvalidSpmCountyDraft(group.key, nextVal));
                     }
                     return;
                   }
@@ -160,7 +173,7 @@ export default function SPMGeographyChoice({
                   } else {
                     setCountyErrors((prev) => ({ ...prev, [group.key]: null }));
                   }
-                  onChange(household.withInvalidSpmCountyDraft(group.key, nextVal));
+                  emitChange(household.withInvalidSpmCountyDraft(group.key, nextVal));
                 }}
                 onBlur={() => {
                   const trimmed = displayCounty.trim();
@@ -173,7 +186,7 @@ export default function SPMGeographyChoice({
                       [group.key]: 'Enter a valid five-digit US county FIPS code.',
                     }));
                     if (household.getInvalidSpmCountyDraft(group.key) !== displayCounty) {
-                      onChange(household.withInvalidSpmCountyDraft(group.key, displayCounty));
+                      emitChange(household.withInvalidSpmCountyDraft(group.key, displayCounty));
                     }
                   }
                 }}

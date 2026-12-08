@@ -58663,6 +58663,26 @@ function isKnown2020Zcta(zipNum: number): boolean {
   return false;
 }
 
+const US_TERRITORY_STATE_TO_ZIP_RANGES: Record<string, readonly (readonly [number, number])[]> = {
+  '66': [[96910, 96932]],
+  '69': [[96950, 96952]],
+  '70': [[96939, 96940]],
+  '78': [
+    [801, 805],
+    [820, 824],
+    [830, 831],
+    [840, 841],
+    [850, 851],
+  ],
+};
+
+const US_TERRITORY_STATE_TO_ZIP3: Record<string, readonly number[]> = {
+  '66': [969],
+  '69': [969],
+  '70': [969],
+  '78': [8],
+};
+
 const US_TERRITORY_COUNTY_TO_ZIP_RANGES: Record<string, readonly (readonly [number, number])[]> = {
   '66010': [[96910, 96932]],
   '69100': [[96951, 96951]],
@@ -58741,12 +58761,10 @@ export function isZipCompatibleWithState(
   }
   if (allowScfFallback) {
     if (US_OUTLYING_TERRITORY_FIPS.has(fips)) {
-      for (const [cf, ranges] of Object.entries(US_TERRITORY_COUNTY_TO_ZIP_RANGES)) {
-        if (cf.startsWith(fips) && ranges.some(([lo, hi]) => zipNum >= lo && zipNum <= hi)) {
-          return true;
-        }
-      }
-      return false;
+      const stateRanges = US_TERRITORY_STATE_TO_ZIP_RANGES[fips];
+      return (
+        stateRanges !== undefined && stateRanges.some(([lo, hi]) => zipNum >= lo && zipNum <= hi)
+      );
     }
     const specialCounties = US_SPECIAL_ZIP_TO_COUNTIES[zipNum];
     if (specialCounties !== undefined) {
@@ -59046,14 +59064,17 @@ export function isUsDistrictCompatibleWithState(
     }
   }
   if (field === 'three_digit_zip_code' && US_OUTLYING_TERRITORY_FIPS.has(fips)) {
-    for (const countyFips of Object.keys(US_TERRITORY_COUNTY_TO_ZIP3)) {
-      if (
-        countyFips.startsWith(fips) &&
-        isUsDistrictCompatibleWithCounty(field, value, countyFips)
-      ) {
-        return true;
-      }
+    const rawZip3 =
+      typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? String(value)
+        : typeof value === 'string'
+          ? value.trim()
+          : '';
+    if (!/^\d{1,3}$/.test(rawZip3)) {
+      return false;
     }
+    const stateZip3s = US_TERRITORY_STATE_TO_ZIP3[fips];
+    return stateZip3s !== undefined && stateZip3s.includes(Number(rawZip3));
   }
   return false;
 }
@@ -66097,6 +66118,20 @@ function isCtCrossVintageCountyPair(cfA: string, cfB: string): boolean {
   return (aLegacy && bPlanning) || (aPlanning && bLegacy);
 }
 
+function normalizeBlockOrTractGeoValue(
+  field: 'block_geoid' | 'tract_geoid',
+  value: unknown
+): string | undefined {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
+    return String(value).padStart(field === 'block_geoid' ? 15 : 11, '0');
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return undefined;
+}
+
 /**
  * Returns true if every populated US block matching (field, value) lies inside
  * ``countyFips`` (i.e. adding ``countyFips`` cannot shrink an existing valid block set).
@@ -66112,7 +66147,8 @@ export function isSubCountyStrictlyInsideCounty(
     return false;
   }
   if (field === 'block_geoid' || field === 'tract_geoid') {
-    return typeof value === 'string' && isBlockOrTractCompatibleWithCounty(value, cf);
+    const normVal = normalizeBlockOrTractGeoValue(field, value);
+    return normVal !== undefined && isBlockOrTractCompatibleWithCounty(normVal, cf);
   }
   if (isUsPartialCountyFlag(field)) {
     return value === true && isUsFlagCompatibleWithCounty(field, true, cf);
@@ -67274,10 +67310,11 @@ function getCtBlockTuples(): readonly CtBlockTuple[] {
 
 function matchesCtTupleEntry(t: CtBlockTuple, field: string, value: string | number): boolean {
   if (field === 'block_geoid' || field === 'tract_geoid') {
+    const normVal = normalizeBlockOrTractGeoValue(field, value);
     return (
-      typeof value === 'string' &&
-      isBlockOrTractCompatibleWithCounty(value, t.pr) &&
-      isBlockOrTractCompatibleWithCounty(value, t.cf)
+      normVal !== undefined &&
+      isBlockOrTractCompatibleWithCounty(normVal, t.pr) &&
+      isBlockOrTractCompatibleWithCounty(normVal, t.cf)
     );
   }
   if (field === 'zip_code' || field === 'zcta') {

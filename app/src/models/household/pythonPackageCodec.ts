@@ -38,6 +38,22 @@ function buildPythonPackageFieldValueFromAppInput(
   return wrapForYear(normalizedValue, year);
 }
 
+function canonicalizeSerializedPythonGeoMap(
+  fieldKey: string,
+  yearMap: Record<string, HouseholdScalar>
+): Record<string, HouseholdScalar> {
+  if (fieldKey !== 'block_geoid' && fieldKey !== 'tract_geoid') {
+    return yearMap;
+  }
+  const width = fieldKey === 'block_geoid' ? 15 : 11;
+  return Object.fromEntries(
+    Object.entries(yearMap).map(([yr, v]) => [
+      yr,
+      typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v).padStart(width, '0') : v,
+    ])
+  );
+}
+
 function buildPythonPackageGroupMapFromAppInput(
   groupMap: Record<string, AppHouseholdInputGroup> | undefined,
   year: number | null,
@@ -55,10 +71,13 @@ function buildPythonPackageGroupMapFromAppInput(
         ...Object.fromEntries(
           Object.entries(rawValues).map(([fieldKey, fieldValue]) => [
             fieldKey,
-            buildPythonPackageFieldValueFromAppInput(
-              fieldValue,
-              year,
-              `${context}.${groupName}.${fieldKey}`
+            canonicalizeSerializedPythonGeoMap(
+              fieldKey,
+              buildPythonPackageFieldValueFromAppInput(
+                fieldValue,
+                year,
+                `${context}.${groupName}.${fieldKey}`
+              )
             ),
           ])
         ),
