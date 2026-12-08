@@ -1,5 +1,13 @@
 [
   {
+    "title": "Adam Smith and the NEETs",
+    "outlet": "Institute of Economic Affairs",
+    "date": "2026-12-07",
+    "url": "https://economicaffairs.co.uk/p/adam-smith-and-the-neets",
+    "image": "iea-adam-smith-neets.jpg",
+    "tags": ["uk", "policy"]
+  },
+  {
     "title": "Fury as up to 10,000 more pensioners will be forced to pay TV licence due to Labour's tax changes",
     "outlet": "The Sun",
     "date": "2026-12-06",
@@ -8,7 +16,7 @@
     "tags": ["uk", "tax"]
   },
   {
-    "title": "Labour forcing 10,000 pensioners to start paying licence fee",
+    "title": "Labour forcing 10,000 pensioners to start paying for BBC, Reform says",
     "outlet": "The Telegraph",
     "date": "2026-12-05",
     "url": "https://www.telegraph.co.uk/news/2026/12/05/labour-forcing-10000-pensioners-to-start-paying-licence-fee/",
@@ -78,6 +86,14 @@
     "url": "https://neweconomics.org/2026/10/why-we-need-a-national-energy-guarantee-at-the-budget",
     "image": "nef-national-energy-guarantee.jpg",
     "tags": ["uk", "policy"]
+  },
+  {
+    "title": "How Landfall works out your numbers",
+    "outlet": "Landfall",
+    "date": "2026-10-12",
+    "url": "https://landfall.money/methodology",
+    "image": "landfall-methodology.jpg",
+    "tags": ["uk", "technical"]
   },
   {
     "title": "What are think tanks for anyway?",
