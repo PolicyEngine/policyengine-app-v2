@@ -66675,6 +66675,41 @@ export function isUsFlagCompatibleWithConstraints(
   return true;
 }
 
+const CT_PLANNING_REGION_OVERLAPPING_COUNTIES: Record<string, readonly string[]> = {
+  '09110': ['09003', '09013'],
+  '09120': ['09001'],
+  '09130': ['09007', '09011'],
+  '09140': ['09001', '09003', '09005', '09009'],
+  '09150': ['09011', '09013', '09015'],
+  '09160': ['09003', '09005'],
+  '09170': ['09009'],
+  '09180': ['09011', '09015'],
+  '09190': ['09001', '09005'],
+};
+
+export function areUsCountyCodesCompatible(
+  countyA: string | undefined,
+  countyB: string | undefined
+): boolean {
+  if (!countyA || !countyB) {
+    return false;
+  }
+  const a = countyA.trim();
+  const b = countyB.trim();
+  if (a === b) {
+    return true;
+  }
+  const aLegacy = CT_PLANNING_REGION_OVERLAPPING_COUNTIES[a];
+  if (aLegacy && aLegacy.includes(b)) {
+    return true;
+  }
+  const bLegacy = CT_PLANNING_REGION_OVERLAPPING_COUNTIES[b];
+  if (bLegacy && bLegacy.includes(a)) {
+    return true;
+  }
+  return false;
+}
+
 export function resolveUsShortCountyFromSiblings(
   shortCountyValue: string | number,
   siblings: {
@@ -66682,6 +66717,7 @@ export function resolveUsShortCountyFromSiblings(
     blockGeoid?: string;
     tractGeoid?: string;
     placeFips?: string | number;
+    namedCountyFips?: readonly string[];
     entries: Array<{ field: string; value: string | number }>;
     flags: Array<{ field: string; value: boolean }>;
   }
@@ -66703,8 +66739,21 @@ export function resolveUsShortCountyFromSiblings(
     }
     return undefined;
   }
+  const namedFips = siblings.namedCountyFips ?? [];
+  for (let i = 0; i < namedFips.length; i += 1) {
+    for (let j = i + 1; j < namedFips.length; j += 1) {
+      if (!areUsCountyCodesCompatible(namedFips[i], namedFips[j])) {
+        return undefined;
+      }
+    }
+  }
   const hasTrueFlag = siblings.flags.some((f) => f.value);
-  if (siblings.placeFips === undefined && siblings.entries.length === 0 && !hasTrueFlag) {
+  if (
+    siblings.placeFips === undefined &&
+    siblings.entries.length === 0 &&
+    !hasTrueFlag &&
+    namedFips.length === 0
+  ) {
     return undefined;
   }
   const matchesFlagForCounty = (field: string, value: boolean, cf: string): boolean => {
@@ -66723,6 +66772,9 @@ export function resolveUsShortCountyFromSiblings(
   const matches: string[] = [];
   for (const cf of Object.keys(US_COUNTY_TO_ZIP_RANGES)) {
     if (!cf.endsWith(suf3)) {
+      continue;
+    }
+    if (namedFips.length > 0 && !namedFips.every((ncf) => areUsCountyCodesCompatible(cf, ncf))) {
       continue;
     }
     if (siblings.placeFips !== undefined && !isPlaceCompatibleWithCounty(siblings.placeFips, cf)) {

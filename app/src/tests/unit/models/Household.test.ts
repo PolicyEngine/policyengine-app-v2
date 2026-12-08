@@ -2655,6 +2655,73 @@ describe('Household', () => {
       expect(spmKeepPuma.householdData.households?.['your household'].zip_code).toEqual({
         '2026': '57717',
       });
+
+      // Round-52 (#13): Named county disambiguates short county_fips="011" + zip_code="57717"
+      // to WY 56011 instead of MT 30011 on SPM switch, preserving county="CROOK_COUNTY_WY".
+      const spmNamedCountyDisambig = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'county', '2026', 'CROOK_COUNTY_WY')
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '57717')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '011')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmNamedCountyDisambig.householdData.households?.['your household'].county).toEqual({
+        '2026': 'CROOK_COUNTY_WY',
+      });
+      expect(
+        spmNamedCountyDisambig.householdData.households?.['your household'].county_fips
+      ).toEqual({
+        '2026': '011',
+      });
+      expect(spmNamedCountyDisambig.householdData.households?.['your household'].zip_code).toEqual({
+        '2026': '57717',
+      });
+
+      // Round-52 (#14): Field-specific zero sentinel puma="00000" is ignored on SPM switch,
+      // preserving short county_fips="011" alongside zip_code="57717" + in_mt=false.
+      const spmZeroPumaSentinel = Household.starter('us', '2026')
+        .withSPM({ geography_kind: 'county' })
+        .setGroupVariableAtYear('households', 'your household', 'zip_code', '2026', '57717')
+        .setGroupVariableAtYear('households', 'your household', 'in_mt', '2026', false)
+        .setGroupVariableAtYear('households', 'your household', 'puma', '2026', '00000')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '011')
+        .withSPM({ geography_kind: 'national' });
+      expect(spmZeroPumaSentinel.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '011',
+      });
+
+      // Round-52 (#15): Adding Connecticut planning region county_fips="09110" preserves
+      // tract-overlapping legacy county="TOLLAND_COUNTY_CT" (09013), and vice versa.
+      const ctPrPreservesLegacy = Household.starter('us', '2026')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'TOLLAND_COUNTY_CT'
+        )
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09110');
+      expect(ctPrPreservesLegacy.householdData.households?.['your household'].county).toEqual({
+        '2026': 'TOLLAND_COUNTY_CT',
+      });
+      expect(ctPrPreservesLegacy.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09110',
+      });
+
+      const ctLegacyPreservesPr = Household.starter('us', '2026')
+        .setGroupVariableAtYear('households', 'your household', 'county_fips', '2026', '09110')
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county',
+          '2026',
+          'TOLLAND_COUNTY_CT'
+        );
+      expect(ctLegacyPreservesPr.householdData.households?.['your household'].county).toEqual({
+        '2026': 'TOLLAND_COUNTY_CT',
+      });
+      expect(ctLegacyPreservesPr.householdData.households?.['your household'].county_fips).toEqual({
+        '2026': '09110',
+      });
     });
   });
 });
