@@ -28,6 +28,46 @@ export const LARGEST_COUNTY_FIPS_NUMBER = 99999;
 export const LARGEST_TRACT_GEOID_NUMBER = 99999999999;
 export const LARGEST_BLOCK_GEOID_NUMBER = 999999999999999;
 
+/** The smallest number the codec accepts for any of these ids. */
+export const SMALLEST_GEOGRAPHY_ID_NUMBER = 1;
+
+export interface ZeroPaddedGeographyField {
+  variableName: string;
+  /** The number of characters in the field's code. */
+  width: number;
+  /** The largest number the codec accepts for the field. */
+  largest: number;
+  /** The code the number 1 is sent as. */
+  smallestCode: string;
+  /** The code the largest number is sent as. */
+  largestCode: string;
+}
+
+/** Each zero-padded geography variable, with the codes its two endpoint numbers are sent as. */
+export const ZERO_PADDED_GEOGRAPHY_FIELDS: ZeroPaddedGeographyField[] = [
+  {
+    variableName: 'county_fips',
+    width: 5,
+    largest: LARGEST_COUNTY_FIPS_NUMBER,
+    smallestCode: '00001',
+    largestCode: '99999',
+  },
+  {
+    variableName: 'tract_geoid',
+    width: 11,
+    largest: LARGEST_TRACT_GEOID_NUMBER,
+    smallestCode: '00000000001',
+    largestCode: '99999999999',
+  },
+  {
+    variableName: 'block_geoid',
+    width: 15,
+    largest: LARGEST_BLOCK_GEOID_NUMBER,
+    smallestCode: '000000000000001',
+    largestCode: '999999999999999',
+  },
+];
+
 export interface GeographyIdCase {
   label: string;
   value: HouseholdScalar;
