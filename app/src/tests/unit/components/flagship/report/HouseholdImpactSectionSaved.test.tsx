@@ -5,6 +5,7 @@ import {
   V2HouseholdReportFailedError,
   type V2HouseholdReportRequest,
 } from '@/api/v2HouseholdReports';
+import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
@@ -436,7 +437,8 @@ describe('HouseholdImpactSection on a saved report', () => {
       [`GET ${LINKS_PATH}`]: () => listResponse([]),
       [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink(), 201),
     });
-    renderSection(source);
+    // The page on API v2 gives the tab the picker.
+    renderSection({ ...source, SavedHouseholdPicker });
 
     // When
     await user.click(await screen.findByRole('button', { name: 'Add a saved household' }));

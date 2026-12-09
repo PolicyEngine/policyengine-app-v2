@@ -148,6 +148,8 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
         baselinePolicyId: null,
         reformPolicyId: V2_REFORM_POLICY_ID,
         variables: TAB_VARIABLES,
+        // No dynamic given: the model's defaults.
+        dynamicId: null,
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
