@@ -3,9 +3,14 @@ import { Household } from '@/models/Household';
 import {
   changeReportYear,
   copyHouseholdToYear,
+  householdCopyRefusal,
 } from '@/pages/reportBuilder/utils/changeReportYear';
 import {
   annualYearCopyData,
+  BLIND_FOR_EVERY_PERIOD,
+  COPY_REFUSAL_REASONS,
+  EARNINGS_BY_DAY,
+  EARNINGS_BY_MONTH,
   mixedYearCopyHousehold,
   scalarYearCopyHousehold,
   ukYearCopyHousehold,
@@ -17,6 +22,7 @@ import {
   YEAR_COPY_TARGET,
   yearCopyHousehold,
   yearCopyHouseholdWithoutYearAnchor,
+  yearCopyInputsWithPersonValue,
   yearCopyReportState,
 } from '@/tests/fixtures/pages/reportBuilder/changeReportYearMocks';
 
@@ -94,6 +100,50 @@ describe('copyHouseholdToYear', () => {
       expect(copyHouseholdToYear(household, YEAR_COPY_TARGET)).toBe(household);
     }
   );
+});
+
+describe('householdCopyRefusal', () => {
+  test('given a household set up for the year then nothing is refused', () => {
+    expect(householdCopyRefusal(yearCopyHousehold(YEAR_COPY_TARGET), YEAR_COPY_TARGET)).toBeNull();
+  });
+
+  test('given a household of another year with inputs in one year then it can be copied', () => {
+    expect(householdCopyRefusal(yearCopyHousehold(), YEAR_COPY_TARGET)).toBeNull();
+  });
+
+  test('given inputs for two years then it says it has inputs for more than one year', () => {
+    expect(householdCopyRefusal(mixedYearCopyHousehold(), YEAR_COPY_TARGET)).toBe(
+      COPY_REFUSAL_REASONS.MORE_THAN_ONE_YEAR(YEAR_COPY_TARGET)
+    );
+  });
+
+  test('given a value set by month then it says it has a value set by month', () => {
+    const inputs = yearCopyInputsWithPersonValue('employment_income', EARNINGS_BY_MONTH);
+
+    expect(householdCopyRefusal(inputs, YEAR_COPY_TARGET)).toBe(
+      COPY_REFUSAL_REASONS.BY_MONTH(YEAR_COPY_TARGET)
+    );
+  });
+
+  test('given a value set by a day then it says it has a value set by a period other than a year', () => {
+    const inputs = yearCopyInputsWithPersonValue('employment_income', EARNINGS_BY_DAY);
+
+    expect(householdCopyRefusal(inputs, YEAR_COPY_TARGET)).toBe(
+      COPY_REFUSAL_REASONS.BY_OTHER_PERIOD(YEAR_COPY_TARGET)
+    );
+  });
+
+  test('given a value keyed only by ETERNITY then it can still be copied', () => {
+    const inputs = yearCopyInputsWithPersonValue('is_blind', BLIND_FOR_EVERY_PERIOD);
+
+    expect(householdCopyRefusal(inputs, YEAR_COPY_TARGET)).toBeNull();
+  });
+
+  test('given no age for "you" then it can still be copied, as API v1 copies it', () => {
+    expect(
+      householdCopyRefusal(yearCopyHouseholdWithoutYearAnchor('missing age'), YEAR_COPY_TARGET)
+    ).toBeNull();
+  });
 });
 
 describe('changeReportYear', () => {
