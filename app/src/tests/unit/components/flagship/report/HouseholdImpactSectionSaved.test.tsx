@@ -1,0 +1,488 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent, waitFor } from '@test-utils';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
+import HouseholdImpactSection, {
+  type ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { Household } from '@/models/Household';
+import { store } from '@/store';
+import {
+  FAMILY_LABEL,
+  routeRequests,
+  SAVED_FAMILY,
+  SAVED_HOUSEHOLD_IDS,
+  userHouseholdItem,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
+  calculationOutput,
+  V2_REFORM_POLICY_ID,
+} from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import {
+  householdReportItem,
+  runCalculationItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  createTestApiContext,
+  itemResponse,
+  listResponse,
+  noContentResponse,
+  pageResponse,
+} from '@/tests/fixtures/api/v2UserMocks';
+import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import {
+  STORED_V2_HOUSEHOLD_ID,
+  storedV2Household,
+  US_SINGLE_PARENT_V2_BODY,
+} from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import type {
+  V2HouseholdCreateBody,
+  V2HouseholdDocument,
+  V2HouseholdEntityRecord,
+} from '@/types/v2Households';
+import type { UserReportHouseholdItem } from '@/types/v2User';
+
+/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
+const mockStoreHousehold = vi.fn();
+const mockFetchHousehold = vi.fn();
+vi.mock('@/api/v2Households', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2Households')>()),
+  storeV2HouseholdBody: (...args: unknown[]) => mockStoreHousehold(...args),
+  fetchV2Household: (...args: unknown[]) => mockFetchHousehold(...args),
+}));
+const mockCalculate = vi.fn();
+vi.mock('@/api/v2HouseholdRunCalculations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdRunCalculations')>()),
+  calculateV2HouseholdRunSides: (...args: unknown[]) => mockCalculate(...args),
+}));
+const mockSubmitReport = vi.fn();
+const mockWaitForReport = vi.fn();
+vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
+  submitV2HouseholdReport: (...args: unknown[]) => mockSubmitReport(...args),
+  waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
+}));
+
+// Saving a calculated household to the user is tested on its own.
+const mockSaveCalculatedHousehold = vi.fn();
+vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipHousehold')>()),
+  useSaveCalculatedHousehold: (household: unknown) => mockSaveCalculatedHousehold(household),
+}));
+
+/** The label of a saved household set up for the year after the report's. */
+const NEXT_YEAR_LABEL = "Next year's family";
+
+// The owner's saved households, which the picker lists.
+vi.mock('@/hooks/useSavedHouseholds', () => ({
+  useSavedHouseholds: () => ({
+    available: true,
+    savedHouseholds: [SAVED_FAMILY, savedNextYearFamily()],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
+// The household builder is tested on its own.
+vi.mock('@/components/household/HouseholdBuilderForm', () => ({
+  default: () => <div aria-label="Household builder" />,
+}));
+vi.mock('@/utils/HouseholdValidation', () => ({
+  HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
+}));
+
+/** The owner's saved economy report: the ID in the report page's URL. */
+const USER_REPORT_ID = '11111111-1111-4111-8111-111111111111';
+const LINKS_PATH = `/v2/user-reports/${USER_REPORT_ID}/households`;
+/** Links between the saved report and a saved household. */
+const LINK_IDS = {
+  FAMILY: '33333333-3333-4333-8333-333333333333',
+  NEXT_YEAR: '44444444-4444-4444-8444-444444444444',
+} as const;
+/** The saved households the tab creates for households built on it. */
+const NEW_SAVED_HOUSEHOLD_IDS = [
+  'efefefef-efef-4fef-8fef-efefefefefef',
+  'fefefefe-fefe-4efe-8efe-fefefefefefe',
+] as const;
+/** A stored dynamic (`/v2/dynamics`) the economy report ran with. */
+const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
+
+const US_COLLECTIONS = [
+  ['household', 'households'],
+  ['family', 'families'],
+  ['tax_unit', 'tax_units'],
+  ['spm_unit', 'spm_units'],
+  ['marital_unit', 'marital_units'],
+] as const;
+
+/** A stored household as the simulation service calculates it, with its net income for the year. */
+function calculatedSituation(document: V2HouseholdDocument, netIncome: number) {
+  const groupsOf = document as unknown as Record<string, V2HouseholdEntityRecord[] | undefined>;
+  const situation: Record<string, unknown> = {
+    people: Object.fromEntries(document.people.map((person) => [person.id, person.values])),
+  };
+  for (const [collection, calculatedName] of US_COLLECTIONS) {
+    situation[calculatedName] = Object.fromEntries(
+      (groupsOf[collection] ?? []).map((group) => [
+        group.id,
+        {
+          ...group.values,
+          members: document.people
+            .filter((person) => person.memberships[collection] === group.id)
+            .map((person) => person.id),
+          ...(collection === 'household'
+            ? { household_net_income: { [HOUSEHOLD_YEAR]: netIncome } }
+            : {}),
+        },
+      ])
+    );
+  }
+  return situation;
+}
+
+/** One of the owner's saved households, set up for the year after the report's. */
+function savedNextYearFamily() {
+  const nextYear = String(Number(HOUSEHOLD_YEAR) + 1);
+  return {
+    ...SAVED_FAMILY,
+    id: SAVED_HOUSEHOLD_IDS.RETIRED,
+    label: NEXT_YEAR_LABEL,
+    household: Household.starter('us', nextYear).withBuilderMaritalStatus(nextYear, 'married'),
+  };
+}
+
+/** The household the report's run calculated: the one stored, or the one listed. */
+let calculatedDocument: V2HouseholdDocument;
+
+function reportHouseholdLink(
+  overrides: Partial<UserReportHouseholdItem> = {}
+): UserReportHouseholdItem {
+  return {
+    id: LINK_IDS.FAMILY,
+    user_report_id: USER_REPORT_ID,
+    user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+    year: Number(HOUSEHOLD_YEAR),
+    report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+    current_run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    household_id: STORED_V2_HOUSEHOLD_ID,
+    created_at: '2026-12-01T10:00:00Z',
+    updated_at: '2026-12-01T10:00:00Z',
+    ...overrides,
+  };
+}
+
+/**
+ * The owner's account, answering the routes given. Unless the routes say
+ * otherwise, the owner's saved households are the family, whose name the
+ * report's links take.
+ */
+function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
+  const { fetchMock, context } = createTestApiContext('us');
+  const requests = routeRequests(fetchMock, {
+    'GET /v2/user-households': () => pageResponse([userHouseholdItem()]),
+    ...routes,
+  });
+  const source: ReportHouseholdsSource = {
+    dynamicId: V2_DYNAMIC_ID,
+    owner: { account: context, userReportId: USER_REPORT_ID },
+  };
+  return { requests, source };
+}
+
+function renderSection(savedHouseholds: ReportHouseholdsSource) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <HouseholdImpactSection
+        countryId="us"
+        year={HOUSEHOLD_YEAR}
+        baselinePolicyId={String(store.getState().metadata.currentLawId)}
+        reformPolicyId={V2_REFORM_POLICY_ID}
+        savedHouseholds={savedHouseholds}
+      />
+    </QueryClientProvider>
+  );
+}
+
+const routeOf = (request: { method: string; path: string }) => `${request.method} ${request.path}`;
+
+const tabVariables = () => householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata);
+
+describe('HouseholdImpactSection on a saved report', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    calculatedDocument = US_SINGLE_PARENT_V2_BODY.household_data;
+    mockStoreHousehold.mockImplementation(async (body: V2HouseholdCreateBody) => {
+      calculatedDocument = body.household_data;
+      return storedV2Household('us', calculatedDocument);
+    });
+    mockFetchHousehold.mockImplementation(async () =>
+      storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
+    );
+    mockSubmitReport.mockImplementation(async () => householdReportItem('pending'));
+    mockWaitForReport.mockImplementation(async () => ({
+      ...householdReportItem('succeeded'),
+      result: {
+        baseline: calculationOutput({ household: calculatedSituation(calculatedDocument, 12_000) }),
+        reform: calculationOutput({ household: calculatedSituation(calculatedDocument, 13_000) }),
+      },
+    }));
+    mockCalculate.mockImplementation(async () => ({
+      baseline: runCalculationItem('baseline'),
+      reform: runCalculationItem('reform'),
+    }));
+    // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+  });
+
+  test("given the owner's saved report then its households in the report's year open with their names and their reports' runs, read rather than run again", async () => {
+    // Given
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([
+          reportHouseholdLink(),
+          reportHouseholdLink({
+            id: LINK_IDS.NEXT_YEAR,
+            user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+            year: Number(HOUSEHOLD_YEAR) + 1,
+          }),
+        ]),
+      'GET /v2/user-households': () =>
+        pageResponse([
+          userHouseholdItem(),
+          userHouseholdItem({ id: SAVED_HOUSEHOLD_IDS.RETIRED, name: NEXT_YEAR_LABEL }),
+        ]),
+    });
+
+    // When
+    renderSection(source);
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
+    expect(mockFetchHousehold).toHaveBeenCalledWith('us', STORED_V2_HOUSEHOLD_ID);
+    expect(mockWaitForReport).toHaveBeenCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      V2_HOUSEHOLD_REPORT_IDS.RUN,
+      expect.anything()
+    );
+    expect(mockStoreHousehold).not.toHaveBeenCalled();
+    expect(mockSubmitReport).not.toHaveBeenCalled();
+  });
+
+  test('given the owner calculates a household built on the tab then a new saved household named with its title is added to the report, which creates its report', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    const saves = requests.filter((request) => request.method === 'POST');
+    expect(saves.map(routeOf)).toEqual(['POST /v2/user-households', `POST ${LINKS_PATH}`]);
+    expect(saves[0].body).toEqual({
+      country_id: 'us',
+      household_id: STORED_V2_HOUSEHOLD_ID,
+      name: 'Household 1',
+    });
+    expect(saves[1].query.country_id).toBe('us');
+    expect(saves[1].body).toEqual({
+      user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0],
+      year: Number(HOUSEHOLD_YEAR),
+      variables: tabVariables(),
+    });
+    expect(mockSubmitReport).not.toHaveBeenCalled();
+    expect(mockSaveCalculatedHousehold).toHaveBeenLastCalledWith({
+      countryId: 'us',
+      household: undefined,
+    });
+  });
+
+  test('given two households built alike then each is a saved household of its own', async () => {
+    // Given
+    const user = userEvent.setup();
+    let savedCount = 0;
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[savedCount++] }), 201),
+      [`POST ${LINKS_PATH}`]: (request) =>
+        itemResponse(
+          reportHouseholdLink({
+            id: request.body.user_household_id,
+            user_household_id: request.body.user_household_id,
+          }),
+          201
+        ),
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // Then
+    await waitFor(() =>
+      expect(requests.filter((request) => routeOf(request) === `POST ${LINKS_PATH}`)).toHaveLength(
+        2
+      )
+    );
+    const created = requests.filter((request) => routeOf(request) === 'POST /v2/user-households');
+    expect(created.map((request) => request.body.name)).toEqual(['Household 1', 'Household 2']);
+    expect(created.map((request) => request.body.household_id)).toEqual([
+      STORED_V2_HOUSEHOLD_ID,
+      STORED_V2_HOUSEHOLD_ID,
+    ]);
+  });
+
+  test("given the owner renames a household on the report then its saved household's name changes", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ name: 'The Smiths' })),
+    });
+    renderSection(source);
+    const nameInput = await screen.findByDisplayValue(FAMILY_LABEL);
+
+    // When
+    await user.clear(nameInput);
+    await user.type(nameInput, 'The Smiths{Enter}');
+
+    // Then
+    await waitFor(() =>
+      expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+        name: 'The Smiths',
+      })
+    );
+  });
+
+  test('given the owner removes a household then it leaves the report and the saved household stays', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () => noContentResponse(),
+    });
+    renderSection(source);
+    await screen.findByDisplayValue(FAMILY_LABEL);
+
+    // When
+    await user.click(screen.getByRole('button', { name: `Remove ${FAMILY_LABEL}` }));
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(requests.filter((request) => request.method !== 'GET').map(routeOf)).toEqual([
+      `DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
+    ]);
+  });
+
+  test("given the owner adds one of their saved households then only those set up for the report's year are offered, and the one chosen is added in the report's year and opens with its name", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink(), 201),
+    });
+    renderSection(source);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Add a saved household' }));
+    expect(
+      screen.queryByRole('button', { name: new RegExp(NEXT_YEAR_LABEL) })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    // Then
+    expect(await screen.findByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
+    expect(requests.find((request) => request.method === 'POST')?.body).toEqual({
+      user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      year: Number(HOUSEHOLD_YEAR),
+      variables: tabVariables(),
+    });
+    expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(false);
+  });
+});
+
+describe('HouseholdImpactSection on a shared link', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    calculatedDocument = US_SINGLE_PARENT_V2_BODY.household_data;
+    mockStoreHousehold.mockImplementation(async (body: V2HouseholdCreateBody) => {
+      calculatedDocument = body.household_data;
+      return storedV2Household('us', calculatedDocument);
+    });
+    mockFetchHousehold.mockImplementation(async () =>
+      storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
+    );
+    mockSubmitReport.mockImplementation(async () => householdReportItem('pending'));
+    mockWaitForReport.mockImplementation(async () => ({
+      ...householdReportItem('succeeded'),
+      result: {
+        baseline: calculationOutput({ household: calculatedSituation(calculatedDocument, 12_000) }),
+        reform: calculationOutput({ household: calculatedSituation(calculatedDocument, 13_000) }),
+      },
+    }));
+    mockCalculate.mockImplementation(async () => ({
+      baseline: runCalculationItem('baseline'),
+      reform: runCalculationItem('reform'),
+    }));
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+  });
+
+  test("given a reader of the shared link then the owner's households open, and one the reader adds runs with the report's dynamic and is not saved to the report", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSection({
+      dynamicId: V2_DYNAMIC_ID,
+      shared: [
+        {
+          id: LINK_IDS.FAMILY,
+          name: FAMILY_LABEL,
+          year: Number(HOUSEHOLD_YEAR),
+          householdId: STORED_V2_HOUSEHOLD_ID,
+          reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+          runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        },
+      ],
+    });
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a saved household' })).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // Then
+    await waitFor(() => expect(mockSubmitReport).toHaveBeenCalledOnce());
+    expect(mockSubmitReport.mock.calls[0][0] as V2HouseholdReportRequest).toEqual(
+      expect.objectContaining({ dynamicId: V2_DYNAMIC_ID })
+    );
+  });
+});

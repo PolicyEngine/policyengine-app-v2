@@ -42,6 +42,9 @@ import {
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
+/** A stored dynamic (`/v2/dynamics`) an economy report ran with. */
+const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
+
 /** An economy report, as a read of a report of another kind answers it. */
 const ECONOMY_REPORT = { ...householdReportItem(), kind: 'economy' };
 
@@ -102,6 +105,23 @@ describe('submitV2HouseholdReport', () => {
     // Then
     const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
     expect(await request.json()).not.toHaveProperty('variables');
+  });
+
+  test("given an economy report's dynamic then both sides of the household report run with it", async () => {
+    // Given
+    const { client, fetchMock } = routedClient(householdReportRoutes());
+
+    // When
+    await submitV2HouseholdReport(
+      { ...SINGLE_PARENT_UNDER_REFORM, dynamicId: V2_DYNAMIC_ID },
+      client
+    );
+
+    // Then
+    const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
+    const body = (await request.json()) as { baseline: unknown; reform: unknown };
+    expect(body.baseline).toEqual({ policy_id: null, dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
   });
 
   test('given the same policy as baseline and reform then the report is of the baseline alone', async () => {

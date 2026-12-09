@@ -244,3 +244,22 @@ export async function runV2FlagshipHousehold(
     throw plainV2HouseholdError(error);
   }
 }
+
+export interface V2HouseholdReportReadArgs {
+  countryId: string;
+  /** The stored household (`/v2/households`) the report calculates. */
+  householdId: string;
+  reportId: string;
+  /** The run to read; null for the one API v2 chooses. */
+  runId: string | null;
+  /** The variables the Household tab reads (householdTabVariables). */
+  variables: readonly string[];
+}
+
+/** Not built yet: reads nothing, so the tests that describe it fail. */
+export async function readV2FlagshipHousehold(
+  _args: V2HouseholdReportReadArgs,
+  _options: V2HouseholdRunOptions = {}
+): Promise<FlagshipHouseholdRun> {
+  return {} as FlagshipHouseholdRun;
+}
