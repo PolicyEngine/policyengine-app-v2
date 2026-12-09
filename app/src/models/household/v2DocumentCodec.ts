@@ -317,6 +317,25 @@ export function haveSameStoredContent(first: Household, second: Household): bool
 }
 
 /**
+ * Whether saving either household would store the same household: both
+ * compared as `POST /v2/households` takes them, whatever their ids, labels
+ * and the order of their people, groups and inputs. Unlike
+ * `haveSameStoredContent`, it encodes both, so a geography id held as a
+ * number and its code compare the same: saving either sends the code.
+ */
+export function wouldStoreSameContent(first: Household, second: Household): boolean {
+  try {
+    return (
+      sortedKeyJson(householdToV2CreateBody(first)) ===
+      sortedKeyJson(householdToV2CreateBody(second))
+    );
+  } catch {
+    // A household that cannot be stored is compared as changed; saving it says why.
+    return false;
+  }
+}
+
+/**
  * A stored v2 household as the app's household model, with the stored id,
  * in the stored default year: not the latest year its values name, which
  * differs for inputs in several years, and which values without a year
