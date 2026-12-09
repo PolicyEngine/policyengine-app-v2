@@ -29,9 +29,11 @@ export class V2ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   /**
-   * On a 422 `unknown_variables` refusal, the variables the model API v2
-   * runs lacks (null otherwise), so a request can be sent again without
-   * them.
+   * On a 422 `unknown_variables` refusal answered through this client
+   * (createV2UserClient's `request`), the variables the model API v2 runs
+   * lacks, so a request can be sent again without them; null otherwise.
+   * Errors from the typed client (requireBody) don't carry it: their
+   * callers read the refusal with unknownVariablesOf.
    */
   readonly unknownVariables: readonly string[] | null;
   /**

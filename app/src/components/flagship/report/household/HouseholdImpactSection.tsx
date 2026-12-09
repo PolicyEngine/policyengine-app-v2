@@ -181,7 +181,13 @@ export interface ReportHouseholdsSource {
    * they change is saved.
    */
   shared?: ReportHousehold[];
-  /** A stub until the change. */
+  /**
+   * Set while the page can't yet tell whether the reader owns the saved
+   * report: `checking` while their saved report is read, `unknown` when it
+   * could not be read (`retry` reads it again). The tab waits, since an
+   * owner's households would otherwise be calculated as a reader's, not
+   * saved, and dropped once the owner's list is read.
+   */
   ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
 }
 
@@ -303,6 +309,29 @@ export default function HouseholdImpactSection(props: HouseholdImpactSectionProp
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
           Household impacts are available for US and UK reports.
         </Text>
+      </Stack>
+    );
+  }
+
+  const ownerCheck = savedHouseholds?.ownerCheck;
+  if (ownerCheck) {
+    return (
+      <Stack style={{ gap: spacing.md }}>
+        <HeadingRow heading={heading} />
+        {ownerCheck.state === 'unknown' ? (
+          <ErrorState
+            compact
+            title="Could not check whether this saved report is yours"
+            description="Its households show once that is known."
+            onRetry={ownerCheck.retry}
+          />
+        ) : (
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+          >
+            Checking whether this saved report is yours…
+          </Text>
+        )}
       </Stack>
     );
   }

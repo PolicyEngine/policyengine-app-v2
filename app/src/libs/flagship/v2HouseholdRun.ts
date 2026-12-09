@@ -279,10 +279,35 @@ export async function runV2FlagshipHousehold(
       options
     );
     // A joined run may have calculated fewer variables than the tab reads.
-    const completed = await completeV2HouseholdReport(report, variables, options);
+    // A saved report's link may name a run on older versions, read as the
+    // opening of a listed household reads it (completedAsCalculated).
+    const completed = placeReport
+      ? await completedAsCalculated(report, variables, options)
+      : await completeV2HouseholdReport(report, variables, options);
     return householdRunFromV2Report(completed, stored);
   } catch (error) {
     throw plainV2HouseholdError(error);
+  }
+}
+
+/**
+ * A succeeded household report with the variables the tab reads, as
+ * completeV2HouseholdReport completes it; one whose run is on older
+ * versions, so that the variables it lacks can't be calculated for it, as
+ * it was calculated, the variables it lacks read as missing.
+ */
+async function completedAsCalculated(
+  report: V2HouseholdReportItem,
+  variables: readonly string[],
+  options: CalculateV2HouseholdOptions
+): Promise<V2HouseholdReportItem> {
+  try {
+    return await completeV2HouseholdReport(report, variables, options);
+  } catch (error) {
+    if (error instanceof V2HouseholdReportOutOfDateError) {
+      return error.report;
+    }
+    throw error;
   }
 }
 
@@ -319,15 +344,7 @@ export async function readV2FlagshipHousehold(
       onReportCreated?.({ reportId, runId });
     }
     const report = await waitForV2HouseholdReport(countryId, reportId, runId, options);
-    let completed: V2HouseholdReportItem;
-    try {
-      completed = await completeV2HouseholdReport(report, variables, options);
-    } catch (error) {
-      if (!(error instanceof V2HouseholdReportOutOfDateError)) {
-        throw error;
-      }
-      completed = error.report;
-    }
+    const completed = await completedAsCalculated(report, variables, options);
     return householdRunFromV2Report(completed, stored);
   } catch (error) {
     throw plainV2HouseholdError(error);

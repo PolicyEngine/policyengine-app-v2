@@ -213,7 +213,9 @@ export interface SharedReport {
   baselineReform: { name: string | null } | null;
   /**
    * The households the owner saved on the report's Household tab, in the
-   * order they were added; absent where the read did not carry them.
+   * order they were added: empty when the shared read lists none. Absent
+   * from the report a run's write puts here (cacheSharedReport), which
+   * holds no households.
    */
   households?: ReportHousehold[];
 }

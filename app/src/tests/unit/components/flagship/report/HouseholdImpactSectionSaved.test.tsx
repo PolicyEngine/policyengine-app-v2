@@ -743,7 +743,11 @@ describe('HouseholdImpactSection while the page checks whether the reader owns t
     // Given
     const user = userEvent.setup();
     const retry = vi.fn();
-    renderSection({ dynamicId: V2_DYNAMIC_ID, shared: [], ownerCheck: { state: 'unknown', retry } });
+    renderSection({
+      dynamicId: V2_DYNAMIC_ID,
+      shared: [],
+      ownerCheck: { state: 'unknown', retry },
+    });
 
     // When
     await user.click(await screen.findByRole('button', { name: 'Try again' }));

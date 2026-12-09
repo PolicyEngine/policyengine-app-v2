@@ -254,18 +254,35 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
   }
 
   async saveEdit(entry: OwnedReportHousehold, householdId: string): Promise<OwnedReportHousehold> {
-    if (householdId !== entry.householdId) {
+    const point = async () => {
       const body: UserHouseholdPatchBody = { household_id: householdId };
       await this.savedHouseholds.patch(entry.savedHouseholdId, body);
+    };
+    const pointed = householdId !== entry.householdId;
+    if (pointed) {
+      await point();
     }
-    // A saved household is on a report once in each year.
-    const moved = (await this.list()).find(
+    let link = await this.linkOf(entry);
+    if (!pointed && link.householdId !== householdId) {
+      // An earlier edit moved it without the tab hearing (its answer, or
+      // the read after it, was lost): it is pointed back at these inputs.
+      // The links D2 · 4a makes name the saved household's own household;
+      // a copy in another year (copy_into_year, D2 · 4c) would not.
+      await point();
+      link = await this.linkOf(entry);
+    }
+    return link;
+  }
+
+  /** The saved household's link in the entry's year: a saved household is on a report once in each year. */
+  private async linkOf(entry: OwnedReportHousehold): Promise<OwnedReportHousehold> {
+    const link = (await this.list()).find(
       (listed) => listed.savedHouseholdId === entry.savedHouseholdId && listed.year === entry.year
     );
-    if (!moved) {
+    if (!link) {
       throw new ReportHouseholdMissingError();
     }
-    return moved;
+    return link;
   }
 
   remove(entry: OwnedReportHousehold): Promise<void> {

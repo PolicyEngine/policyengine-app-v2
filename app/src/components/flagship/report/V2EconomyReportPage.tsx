@@ -244,6 +244,13 @@ export default function V2EconomyReportPage({
       ? ownRecord.id
       : null;
   const sharedHouseholds = shared?.households;
+  // With an account in this country, the Household tab waits until the
+  // page knows whether the reader owns the saved report (its saved report
+  // read, or `ownerUnknown` when that failed), so an owner's households are
+  // never taken for a reader's.
+  const checkingOwner = account?.countryId === countryId && recordQuery.isLoading;
+  const ownerCheckFailed = account?.countryId === countryId && ownerUnknown;
+  const refetchRecord = recordQuery.refetch;
   const savedHouseholds = useMemo<ReportHouseholdsSource>(
     () => ({
       dynamicId: reportDynamicId,
@@ -251,8 +258,21 @@ export default function V2EconomyReportPage({
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),
       ...(sharedHouseholds ? { shared: sharedHouseholds } : {}),
+      ...(ownerCheckFailed
+        ? { ownerCheck: { state: 'unknown' as const, retry: () => void refetchRecord() } }
+        : checkingOwner
+          ? { ownerCheck: { state: 'checking' as const } }
+          : {}),
     }),
-    [reportDynamicId, account, householdOwnerReportId, sharedHouseholds]
+    [
+      reportDynamicId,
+      account,
+      householdOwnerReportId,
+      sharedHouseholds,
+      ownerCheckFailed,
+      checkingOwner,
+      refetchRecord,
+    ]
   );
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
