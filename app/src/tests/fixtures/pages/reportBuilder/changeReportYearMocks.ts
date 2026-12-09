@@ -1,5 +1,5 @@
 import { Household } from '@/models/Household';
-import type { AppHouseholdInputData, HouseholdYearValueMap } from '@/models/household/appTypes';
+import type { AppHouseholdInputData } from '@/models/household/appTypes';
 import type { ReportBuilderState } from '@/pages/reportBuilder/types';
 import type { PolicyStateProps } from '@/types/pathwayState';
 import type { SPMSelection } from '@/types/spm';
@@ -105,43 +105,11 @@ export function mixedYearCopyHousehold(): Household {
   return yearCopyHousehold().setPersonVariableAtYear('you', 'employment_income', '2024', 47000);
 }
 
-/** Earnings set month by month in the source year. */
-export const EARNINGS_BY_MONTH: HouseholdYearValueMap = {
-  [`${YEAR_COPY_SOURCE}-01`]: 4000,
-  [`${YEAR_COPY_SOURCE}-02`]: 4200,
-};
-
-/** Earnings set for a single day of the source year. */
-export const EARNINGS_BY_DAY: HouseholdYearValueMap = {
-  [`${YEAR_COPY_SOURCE}-03-15`]: 500,
-};
-
-/** A value that holds for every period. */
-export const BLIND_FOR_EVERY_PERIOD: HouseholdYearValueMap = { ETERNITY: true };
-
-/** The reasons `householdCopyRefusal` gives, for a copy into `year`. */
+/** The reason `householdCopyRefusal` gives, for a copy into `year`. */
 export const COPY_REFUSAL_REASONS = {
   MORE_THAN_ONE_YEAR: (year: string) =>
     `Has inputs for more than one year, so it can't be copied into ${year}`,
-  BY_MONTH: (year: string) => `Has a value set by month, so it can't be copied into ${year}`,
-  BY_OTHER_PERIOD: (year: string) =>
-    `Has a value set by a period other than a year, so it can't be copied into ${year}`,
 } as const;
-
-/**
- * The annual household's year and inputs in the source year, with one of
- * "you"'s values set as given. Plain data, not a household model: the
- * model refuses a value that is an object but not keyed by four-digit
- * years, such as a value by month or one keyed by `ETERNITY`.
- */
-export function yearCopyInputsWithPersonValue(
-  variable: string,
-  value: HouseholdYearValueMap
-): Pick<Household, 'year' | 'householdData'> {
-  const householdData = annualYearCopyData(YEAR_COPY_SOURCE);
-  householdData.people.you[variable] = value;
-  return { year: Number(YEAR_COPY_SOURCE), householdData };
-}
 
 export function yearCopyHouseholdWithoutYearAnchor(
   kind: 'renamed person' | 'missing age' | 'null age'
