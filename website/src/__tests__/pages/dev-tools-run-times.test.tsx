@@ -82,6 +82,21 @@ describe("Run times page", () => {
     vi.unstubAllGlobals();
   });
 
+  test("given the developer tools page then the run times card says only what the page measures", async () => {
+    // When
+    render(
+      await DevToolsPage({ params: Promise.resolve({ countryId: "uk" }) }),
+    );
+
+    // Then
+    expect(screen.getByRole("link", { name: /run times/i })).toHaveTextContent(
+      "See how long API v1's simulation workers take to run economy-wide reports.",
+    );
+    expect(
+      screen.getByRole("link", { name: /run times/i }),
+    ).not.toHaveTextContent("by week, month and .py version");
+  });
+
   test("given the page then its description says only what it measures", async () => {
     // Given
     stubFetch(runTimesSummary());
@@ -279,6 +294,36 @@ describe("Run times page", () => {
       ["6.20.0Nov 12 to Nov 28, 2026", "30", "0", "150", "390", "600", "700"],
       ["6.19.0Nov 2 to Nov 12, 2026", "3", "0", "90", "101", BLANK, "121"],
     ]);
+  });
+
+  test("given a .py version used on one day then its date is shown once", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) =>
+        summaryPeriod.view === "py_version" &&
+        summaryPeriod.py_version === "6.20.0"
+          ? {
+              ...summaryPeriod,
+              period_start: "2026-11-12",
+              period_end: "2026-11-12",
+            }
+          : summaryPeriod,
+      ),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    const table = await screen.findByRole("table", {
+      name: "UK-wide run times by .py version",
+    });
+    expect(rowTexts(dataRows(table)[0])[0]).toBe("6.20.0Nov 12, 2026");
   });
 
   test("given a .py version used across a new year then its dates each show their year", async () => {
