@@ -86,6 +86,8 @@ export interface ReportHouseholdStore {
   saveEdit: (entry: OwnedReportHousehold, householdId: string) => Promise<OwnedReportHousehold>;
   /** Removes the household from the report; the saved household stays. */
   remove: (entry: OwnedReportHousehold) => Promise<void>;
+  /** Shows a new run of the household's report on the link: one this owner started. */
+  setCurrentRun: (entry: OwnedReportHousehold, runId: string) => Promise<OwnedReportHousehold>;
 }
 
 /** The household on the report that a moved link is, once API v1 has moved it. */
@@ -234,5 +236,10 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
 
   remove(entry: OwnedReportHousehold): Promise<void> {
     return this.links.delete(entry.id);
+  }
+
+  /** A stub until the change. */
+  async setCurrentRun(entry: OwnedReportHousehold, _runId: string): Promise<OwnedReportHousehold> {
+    return entry;
   }
 }

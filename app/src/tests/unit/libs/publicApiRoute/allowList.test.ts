@@ -59,6 +59,11 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
   ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
   [
+    'PATCH',
+    `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
+    'saved report household',
+  ],
+  [
     'DELETE',
     `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
     'saved report household',
@@ -145,7 +150,6 @@ const REFUSED_REQUESTS: ReadonlyArray<[string, string]> = [
   ['GET', '/v2/household-calculations/not-a-uuid'],
   ['DELETE', `/v2/household-calculations/${SAVED_RECORD_ID}`],
   ['GET', '/v2/shared-reports/not-a-uuid'],
-  ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`],
   ['GET', '/v2/user-policies/'],
   ['GET', '/us/metadata/'],
   ['GET', '/us%2Fmetadata'],

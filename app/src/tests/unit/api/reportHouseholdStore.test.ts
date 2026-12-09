@@ -9,6 +9,7 @@ import {
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   createTestApiContext,
+  errorResponse,
   itemResponse,
   listResponse,
   noContentResponse,
@@ -158,6 +159,47 @@ describe('ApiReportHouseholdStore', () => {
       year: 2027,
     });
     expect(added.name).toBe(FAMILY_LABEL);
+  });
+
+  test('given the link fails after a new saved household is created then that saved household is deleted and the failure is passed on', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_ID, name: 'Household 1' }), 201),
+      [`POST ${LINKS_PATH}`]: () => errorResponse(503, 'The simulation service is unavailable.'),
+      [`DELETE /v2/user-households/${NEW_SAVED_HOUSEHOLD_ID}`]: () => noContentResponse(),
+    });
+
+    await expect(
+      store.addBuilt({
+        householdId: V2_HOUSEHOLD_IDS.FAMILY,
+        name: 'Household 1',
+        year: 2026,
+        variables: VARIABLES,
+      })
+    ).rejects.toThrow('The simulation service is unavailable.');
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /v2/user-households',
+      `POST ${LINKS_PATH}`,
+      `DELETE /v2/user-households/${NEW_SAVED_HOUSEHOLD_ID}`,
+    ]);
+  });
+
+  test("given a new run of the link's household report then the link shows that run", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () =>
+        itemResponse(reportHouseholdLink({ current_run_id: RUN_IDS.EDITED_FAMILY })),
+    });
+
+    const shown = await store.setCurrentRun(ownedEntry(), RUN_IDS.EDITED_FAMILY);
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
+    ]);
+    expect(requests[0]?.body).toEqual({ current_run_id: RUN_IDS.EDITED_FAMILY });
+    expect(shown).toEqual({ ...ownedEntry(), runId: RUN_IDS.EDITED_FAMILY });
   });
 
   test('given a rename then the saved household is renamed', async () => {

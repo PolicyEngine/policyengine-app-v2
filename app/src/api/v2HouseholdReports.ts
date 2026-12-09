@@ -110,6 +110,16 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
   return item;
 }
 
+/** A stub until the change: answers without asking API v2. */
+export async function rerunV2HouseholdReport(
+  _countryId: string,
+  _reportId: string,
+  _variables: readonly string[],
+  _client: PublicApiClient = createPublicApiClient()
+): Promise<V2HouseholdReportItem> {
+  return {} as V2HouseholdReportItem;
+}
+
 /**
  * Creates a household report for a stored household and starts its run,
  * or joins the run an identical request started. Answers the report with

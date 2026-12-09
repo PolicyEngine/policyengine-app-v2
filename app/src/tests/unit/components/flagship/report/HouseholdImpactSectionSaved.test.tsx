@@ -64,10 +64,19 @@ vi.mock('@/api/v2HouseholdRunCalculations', async (importOriginal) => ({
 }));
 const mockSubmitReport = vi.fn();
 const mockWaitForReport = vi.fn();
+const mockRerunReport = vi.fn();
 vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
   submitV2HouseholdReport: (...args: unknown[]) => mockSubmitReport(...args),
   waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
+  rerunV2HouseholdReport: (...args: unknown[]) => mockRerunReport(...args),
+}));
+
+// The client re-runs go through, with the reader's credential.
+const REPORT_CLIENT = { name: 'report client' };
+vi.mock('@/hooks/useV2Reports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
+  useV2ReportClient: () => REPORT_CLIENT,
 }));
 
 // Saving a calculated household to the user is tested on its own.
@@ -114,6 +123,17 @@ const NEW_SAVED_HOUSEHOLD_IDS = [
 ] as const;
 /** A stored dynamic (`/v2/dynamics`) the economy report ran with. */
 const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
+/** A new run of a household report on the tab, after its run failed. */
+const RERUN_ID = 'd4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4';
+
+/** A promise the test settles itself, to hold a request open. */
+function heldOpen() {
+  let release: () => void = () => {};
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { opened, release };
+}
 
 const US_COLLECTIONS = [
   ['household', 'households'],
@@ -270,6 +290,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
     expect(screen.getByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
     expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
+    expect(mockFetchHousehold).toHaveBeenCalledOnce();
     expect(mockFetchHousehold).toHaveBeenCalledWith('us', STORED_V2_HOUSEHOLD_ID);
     expect(mockWaitForReport).toHaveBeenCalledWith(
       'us',
@@ -429,7 +450,124 @@ describe('HouseholdImpactSection on a saved report', () => {
     });
     expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(false);
   });
+
+  test('given a household on the report whose run failed then Try again runs its household report again and the link shows the new run', async () => {
+    // Given: the link's run failed
+    const user = userEvent.setup();
+    mockWaitForReport.mockRejectedValueOnce(new Error('The household function failed.'));
+    mockRerunReport.mockImplementation(async () => {
+      const report = householdReportItem('pending');
+      return { ...report, run: { ...report.run!, id: RERUN_ID } };
+    });
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+      [`PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () =>
+        itemResponse(reportHouseholdLink({ current_run_id: RERUN_ID })),
+    });
+    renderSection(source);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    // When
+    await user.click(retry);
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockRerunReport).toHaveBeenCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      tabVariables(),
+      REPORT_CLIENT
+    );
+    expect(
+      requests.find((request) => routeOf(request) === `PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`)
+        ?.body
+    ).toEqual({ current_run_id: RERUN_ID });
+    expect(mockWaitForReport).toHaveBeenLastCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      RERUN_ID,
+      expect.anything()
+    );
+  });
+
+  test('given the owner removes a household while its first save is under way then its link is deleted once it exists', async () => {
+    // Given: the new saved household is held until the household is removed
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        held.opened.then(() =>
+          itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201)
+        ),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () => noContentResponse(),
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(
+        true
+      )
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Remove Household 1' }));
+    held.release();
+
+    // Then
+    await waitFor(() =>
+      expect(requests.map(routeOf)).toContain(`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`)
+    );
+  });
+
+  test('given the owner renames a household while its first save is under way then its saved household takes the new name once saved', async () => {
+    // Given: the new saved household is held until the household is renamed
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        held.opened.then(() =>
+          itemResponse(
+            userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0], name: 'Household 1' }),
+            201
+          )
+        ),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`PATCH /v2/user-households/${NEW_SAVED_HOUSEHOLD_IDS[0]}`]: () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0], name: 'The Smiths' })),
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(
+        true
+      )
+    );
+
+    // When
+    const nameInput = screen.getByDisplayValue('Household 1');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'The Smiths{Enter}');
+    held.release();
+
+    // Then
+    await waitFor(() =>
+      expect(
+        requests.find(
+          (request) =>
+            routeOf(request) === `PATCH /v2/user-households/${NEW_SAVED_HOUSEHOLD_IDS[0]}`
+        )?.body
+      ).toEqual({ name: 'The Smiths' })
+    );
+  });
 });
+
 
 describe('HouseholdImpactSection on a shared link', () => {
   beforeEach(() => {
@@ -485,6 +623,11 @@ describe('HouseholdImpactSection on a shared link', () => {
     await waitFor(() => expect(mockSubmitReport).toHaveBeenCalledOnce());
     expect(mockSubmitReport.mock.calls[0][0] as V2HouseholdReportRequest).toEqual(
       expect.objectContaining({ dynamicId: V2_DYNAMIC_ID })
+    );
+    // Not saved to the reader's own account either.
+    await screen.findAllByRole('region', { name: 'Household impact' });
+    expect(mockSaveCalculatedHousehold).not.toHaveBeenCalledWith(
+      expect.objectContaining({ household: expect.anything() })
     );
   });
 });
