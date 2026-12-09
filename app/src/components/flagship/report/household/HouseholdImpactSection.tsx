@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { IconHome, IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -8,12 +16,10 @@ import {
   type ReportHousehold,
   type ReportHouseholdStore,
 } from '@/api/reportHouseholdStore';
-import type { SavedHousehold } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
 import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
-import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import {
   HouseholdVariationKeeper,
   toAppCalculationData,
@@ -167,6 +173,20 @@ interface HouseholdImpactSectionProps {
  * (V3_API_ROUTES): the economy report's saved report. Without its owner's
  * account, the tab's households are calculated and nothing is saved.
  */
+/** A saved household picked to add: its user-household association's ID and name. */
+export interface PickedSavedHousehold {
+  id: string;
+  label: string | null;
+}
+
+/** The saved household picker the tab shows to add one: `SavedHouseholdPicker`. */
+export type SavedHouseholdPickerComponent = ComponentType<{
+  countryId: AssociationCountryId;
+  /** The year the tab shows: only saved households set up for it are offered. */
+  year: string;
+  onSelect: (saved: PickedSavedHousehold) => void;
+}>;
+
 export interface ReportHouseholdsSource {
   /** The dynamic both sides of each household report run with: the economy report's; none for the model's defaults. */
   dynamicId?: string | null;
@@ -189,6 +209,13 @@ export interface ReportHouseholdsSource {
    * saved, and dropped once the owner's list is read.
    */
   ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
+  /**
+   * The picker for "Add a saved household", which the owner uses to add one
+   * of their saved households. API v2's economy report page gives it, so
+   * that nothing app v3 shows on API v1 imports the saved household modules
+   * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
+   */
+  SavedHouseholdPicker?: SavedHouseholdPickerComponent;
 }
 
 /** A household on the tab: built here, or saved or listed on the report. */
@@ -452,7 +479,7 @@ function HouseholdTab({
     select(key);
   };
   const add = () => append();
-  const addSaved = (saved: SavedHousehold) => {
+  const addSaved = (saved: PickedSavedHousehold) => {
     if (!store) {
       return;
     }
@@ -574,7 +601,8 @@ function HouseholdTab({
         }
       : undefined;
 
-  const addSavedButton = store && (
+  const Picker = savedHouseholds?.SavedHouseholdPicker;
+  const addSavedButton = store && Picker && (
     <Button
       size="sm"
       variant="outline"
@@ -586,8 +614,9 @@ function HouseholdTab({
       Add a saved household
     </Button>
   );
-  const savedChoice = store && picking && (
+  const savedChoice = store && Picker && picking && (
     <SavedHouseholdChoice
+      Picker={Picker}
       countryId={countryId as AssociationCountryId}
       year={year}
       onSelect={addSaved}
@@ -723,15 +752,17 @@ function HouseholdTab({
  * not listed.
  */
 function SavedHouseholdChoice({
+  Picker,
   countryId,
   year,
   onSelect,
   onClose,
 }: {
+  Picker: SavedHouseholdPickerComponent;
   countryId: AssociationCountryId;
   /** The year the tab shows: the report's, or the year a budget window shows. */
   year: string;
-  onSelect: (saved: SavedHousehold) => void;
+  onSelect: (saved: PickedSavedHousehold) => void;
   onClose: () => void;
 }) {
   return (
@@ -768,7 +799,7 @@ function SavedHouseholdChoice({
           Close
         </Button>
       </div>
-      <SavedHouseholdPicker countryId={countryId} year={year} onSelect={onSelect} />
+      <Picker countryId={countryId} year={year} onSelect={onSelect} />
     </div>
   );
 }

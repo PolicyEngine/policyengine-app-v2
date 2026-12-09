@@ -8,6 +8,7 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
+import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
@@ -236,7 +237,9 @@ export default function V2EconomyReportPage({
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
   // The Household tab's households: saved to the owner's saved report in
   // their account, and listed from the shared read for anyone else holding
-  // its link. Each household report runs with the report's dynamic.
+  // its link. Each household report runs with the report's dynamic. The
+  // owner adds saved households with the picker given here, as only pages
+  // shown on API v2 import it.
   const { account } = useV3SavedWork();
   const reportDynamicId = report?.reform_simulation?.dynamic_id ?? null;
   const householdOwnerReportId =
@@ -254,6 +257,7 @@ export default function V2EconomyReportPage({
   const savedHouseholds = useMemo<ReportHouseholdsSource>(
     () => ({
       dynamicId: reportDynamicId,
+      SavedHouseholdPicker,
       ...(account && householdOwnerReportId
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),

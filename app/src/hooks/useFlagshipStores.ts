@@ -214,8 +214,8 @@ export interface SharedReport {
   /**
    * The households the owner saved on the report's Household tab, in the
    * order they were added: empty when the shared read lists none. Absent
-   * from the report a run's write puts here (cacheSharedReport), which
-   * holds no households.
+   * when a run's write put the report here (cacheSharedReport) after moving
+   * an existing saved report onto the run, whose households it didn't read.
    */
   households?: ReportHousehold[];
 }
@@ -229,11 +229,15 @@ const sharedReportKey = (countryId: string, link: string) =>
  * gives: the row without the links to its owner's saved reforms. A report
  * compared with a saved reform is left for the page to read, since the
  * shared read names that reform as stored and the row does not carry it.
+ * `households` are those on the saved report, as the shared read lists
+ * them: none for one the run created. Left out for one it moved onto the
+ * run, whose households it didn't read.
  */
 export function cacheSharedReport(
   queryClient: QueryClient,
   countryId: string,
-  record: FlagshipReportRecord
+  record: FlagshipReportRecord,
+  households?: ReportHousehold[]
 ): void {
   if (!isAccountId(record.id) || record.baselineReformId) {
     return;
@@ -241,6 +245,7 @@ export function cacheSharedReport(
   const shared: SharedReport = {
     record: { ...record, reformId: null, baselineReformId: null },
     baselineReform: null,
+    ...(households ? { households } : {}),
   };
   queryClient.setQueryData(sharedReportKey(countryId, record.id), shared);
 }
