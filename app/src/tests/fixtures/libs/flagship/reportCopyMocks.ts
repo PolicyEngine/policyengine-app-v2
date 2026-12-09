@@ -97,6 +97,7 @@ export function v2CopySource(overrides: Partial<ReportCopySource> = {}): ReportC
       apiReportId: null,
       reportId: COPY_V2_REPORT.REPORT_ID,
       reportRunId: COPY_V2_REPORT.RUN_ID,
+      budgetWindowYears: null,
     },
     shared: sharedRecord(),
     reform: {
@@ -113,7 +114,12 @@ export function v2CopySource(overrides: Partial<ReportCopySource> = {}): ReportC
 export function v1CopySource(overrides: Partial<ReportCopySource> = {}): ReportCopySource {
   return {
     countryId: 'us',
-    target: { apiReportId: COPY_V1_REPORT.REPORT_NUMBER, reportId: null, reportRunId: null },
+    target: {
+      apiReportId: COPY_V1_REPORT.REPORT_NUMBER,
+      reportId: null,
+      reportRunId: null,
+      budgetWindowYears: null,
+    },
     shared: sharedRecord({
       apiReportId: COPY_V1_REPORT.REPORT_NUMBER,
       reportId: null,

@@ -30,6 +30,12 @@ export interface ReportCopyTarget {
   reportId: string | null;
   /** The run of `reportId` the page shows. */
   reportRunId: string | null;
+  /**
+   * The budget window's size in years; null for a single year. On the API
+   * v1 routes a single year and a budget window from the same year can name
+   * the same API v1 report, so a copy must also match this.
+   */
+  budgetWindowYears: number | null;
 }
 
 /** A policy the report ran, which a user-policy association of the reader's names. */

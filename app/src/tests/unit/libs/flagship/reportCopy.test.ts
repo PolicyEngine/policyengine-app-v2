@@ -260,6 +260,7 @@ describe('saveReportCopy', () => {
 });
 
 describe('findReportCopy', () => {
+  const TEN_YEAR_WINDOW = 10;
   const ANOTHER_V2_REPORT_ID = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
 
   test('given a user-report association of the reader naming the same API v2 report and run then it is their copy', () => {
@@ -321,6 +322,50 @@ describe('findReportCopy', () => {
 
     // Then
     expect(copy).toBeNull();
+  });
+
+  test("given the reader's single year naming the same API v1 report as a 10-year budget window then the reader has no copy of the window", () => {
+    // Given: API v1 reuses the window's first-year report for a single year
+    const records = [
+      readerReportRecord({
+        apiReportId: COPY_V1_REPORT.REPORT_NUMBER,
+        reportId: null,
+        reportRunId: null,
+        budgetWindowYears: null,
+      }),
+    ];
+    const windowTarget = { ...v1CopySource().target, budgetWindowYears: TEN_YEAR_WINDOW };
+
+    // When
+    const copy = findReportCopy(records, windowTarget);
+
+    // Then
+    expect(copy).toBeNull();
+  });
+
+  test('given the reader has the same API v1 report with the same budget window, or a 1-year window for a single year, then it is their copy', () => {
+    // Given
+    const sameReport = {
+      apiReportId: COPY_V1_REPORT.REPORT_NUMBER,
+      reportId: null,
+      reportRunId: null,
+    };
+    const windowTarget = { ...v1CopySource().target, budgetWindowYears: TEN_YEAR_WINDOW };
+    const singleYearTarget = v1CopySource().target;
+
+    // When
+    const windowCopy = findReportCopy(
+      [readerReportRecord({ ...sameReport, budgetWindowYears: TEN_YEAR_WINDOW })],
+      windowTarget
+    );
+    const singleYearCopy = findReportCopy(
+      [readerReportRecord({ ...sameReport, budgetWindowYears: 1 })],
+      singleYearTarget
+    );
+
+    // Then
+    expect(windowCopy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
+    expect(singleYearCopy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
   });
 });
 

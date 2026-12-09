@@ -440,7 +440,12 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     }
     return {
       countryId: report.countryId,
-      target: { apiReportId, reportId: null, reportRunId: null },
+      target: {
+        apiReportId,
+        reportId: null,
+        reportRunId: null,
+        budgetWindowYears: shared.record.budgetWindowYears ?? null,
+      },
       shared: shared.record,
       ...reportCopyPolicies(shared, {
         reformPolicyId: String(reformPolicyId),

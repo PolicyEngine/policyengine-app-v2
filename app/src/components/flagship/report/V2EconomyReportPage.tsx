@@ -413,7 +413,12 @@ export default function V2EconomyReportPage({
     }
     return {
       countryId,
-      target: { apiReportId: null, reportId, reportRunId: copyRunId },
+      target: {
+        apiReportId: null,
+        reportId,
+        reportRunId: copyRunId,
+        budgetWindowYears: shared.record.budgetWindowYears ?? null,
+      },
       shared: shared.record,
       ...reportCopyPolicies(shared, {
         reformPolicyId,

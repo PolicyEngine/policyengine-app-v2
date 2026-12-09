@@ -119,6 +119,8 @@ interface SavedRoutesOptions {
   readerReports?: unknown[];
   /** Whether the read of the reader's list fails, asked at each read. */
   listFails?: () => boolean;
+  /** The size of the shared report's budget window; null for a single year. */
+  sharedWindowYears?: number | null;
 }
 
 /**
@@ -131,11 +133,18 @@ function stubSharedReportRoutes({
   owner = false,
   readerReports = [],
   listFails = () => false,
+  sharedWindowYears = null,
 }: SavedRoutesOptions = {}) {
   const created: Record<string, unknown[]> = { reforms: [], reports: [] };
   const fetchStub = stubPublicApiFetch({
     [`/v2/shared-reports/${OWNER_LINK}`]: () =>
-      itemResponse(sharedReportItem({ name: SHARED_TITLE, source_note: SHARED_SOURCE_NOTE })),
+      itemResponse(
+        sharedReportItem({
+          name: SHARED_TITLE,
+          source_note: SHARED_SOURCE_NOTE,
+          budget_window_years: sharedWindowYears,
+        })
+      ),
     [`${SAVED_REPORTS_PATH}/${OWNER_LINK}`]: () =>
       owner ? itemResponse(reportItem()) : errorResponse(404, 'Not found'),
     [SAVED_REPORTS_PATH]: async (_url, request) => {
@@ -341,6 +350,27 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(mockPush).toHaveBeenCalledWith(`/us/report/${COPY_ASSOCIATION_IDS.EARLIER_COPY}`);
     expect(created.reports).toHaveLength(0);
     expect(created.reforms).toHaveLength(0);
+  });
+
+  test("given the reader's only user-report association naming the same API v1 report is a single year then a 10-year budget window still offers Save to my reports", async () => {
+    // Given: API v1 reuses the window's first-year report for a single year
+    stubSharedReportRoutes({
+      sharedWindowYears: 10,
+      readerReports: [
+        reportItem({
+          id: COPY_ASSOCIATION_IDS.EARLIER_COPY,
+          legacy_report_id: LEGACY_IDS.REPORT,
+          budget_window_years: null,
+        }),
+      ],
+    });
+
+    // When
+    renderPage(OWNER_LINK, signedInAuthValue());
+
+    // Then
+    expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
+    expect(screen.queryByRole('button', OPEN_COPY_BUTTON)).not.toBeInTheDocument();
   });
 
   test('given a signed-out reader in the US then the cover offers Save to my reports too', async () => {
