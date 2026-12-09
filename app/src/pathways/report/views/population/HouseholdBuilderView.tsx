@@ -205,11 +205,11 @@ function HouseholdBuilderForYear({
       return;
     }
 
-    const householdToSave = withSupportedBuilderClaimantRoles(household, metadata, reportYear);
-    const payload = householdToSave.toV1CreationPayload();
-
     setSaveError(null);
     try {
+      // The codec can refuse the draft (a geography id that names no code); show that too.
+      const householdToSave = withSupportedBuilderClaimantRoles(household, metadata, reportYear);
+      const payload = householdToSave.toV1CreationPayload();
       const result = await createHousehold(payload);
 
       const householdId = result.result.household_id;
