@@ -192,7 +192,8 @@ export function canonicalizeGeographyIdYearMap(
 function buildV1GroupMapFromAppInput(
   groupMap: Record<string, AppHouseholdInputGroup> | undefined,
   year: number | null,
-  context: string
+  context: string,
+  geographyIdsAsHeld: boolean
 ): Record<string, V1HouseholdGroupData> | undefined {
   if (!groupMap) {
     return undefined;
@@ -206,14 +207,13 @@ function buildV1GroupMapFromAppInput(
         ...Object.fromEntries(
           Object.entries(rawValues).map(([fieldKey, fieldValue]) => {
             const fieldContext = `${context}.${groupName}.${fieldKey}`;
+            const yearMap = buildV1FieldValueFromAppInput(fieldValue, year, fieldContext);
 
             return [
               fieldKey,
-              canonicalizeGeographyIdYearMap(
-                fieldKey,
-                buildV1FieldValueFromAppInput(fieldValue, year, fieldContext),
-                fieldContext
-              ),
+              geographyIdsAsHeld
+                ? yearMap
+                : canonicalizeGeographyIdYearMap(fieldKey, yearMap, fieldContext),
             ];
           })
         ),
@@ -230,6 +230,12 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
   label?: string | null;
   spm?: SPMSelection;
   year?: number | null;
+  /**
+   * Keep each geography id as the household holds it rather than as its
+   * code, to compare a stored household as it is stored
+   * (haveSameStoredContent). Every payload that is sent leaves it unset.
+   */
+  geographyIdsAsHeld?: boolean;
 }): V1HouseholdCreateEnvelope {
   const clonedData = cloneAppHouseholdInputData(args.householdData);
   const countryId = normalizeCountryId(args.countryId);
@@ -257,7 +263,8 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
     const groupMap = buildV1GroupMapFromAppInput(
       clonedData[definition.appKey],
       year,
-      `Household input.${definition.appKey}`
+      `Household input.${definition.appKey}`,
+      args.geographyIdsAsHeld ?? false
     );
 
     if (groupMap) {
