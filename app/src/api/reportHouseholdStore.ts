@@ -1,5 +1,17 @@
-import type { ApiStoreContext } from '@/api/v2Associations';
-import type { SharedReportHouseholdItem } from '@/types/v2User';
+import { AccountAssociationRoutes, type ApiStoreContext } from '@/api/v2Associations';
+import { clampStoreText } from '@/libs/flagship/storeText';
+import type {
+  UserHouseholdCreateBody,
+  UserHouseholdItem,
+  UserHouseholdPatchBody,
+} from '@/types/v2Households';
+import type {
+  SharedReportHouseholdItem,
+  UserReportHouseholdCreateBody,
+  UserReportHouseholdItem,
+  V2ItemResult,
+  V2ListResult,
+} from '@/types/v2User';
 
 /**
  * The households on a saved economy report's Household tab, on API v2.
@@ -84,42 +96,143 @@ export class ReportHouseholdMissingError extends Error {
   }
 }
 
-/** Not built yet: the tests that follow describe it. */
-export function reportHouseholdOf(item: SharedReportHouseholdItem): ReportHousehold {
-  return { id: item.id, name: null, year: 0, householdId: '', reportId: '', runId: '' };
+/** The user's name for a household, as API v1 takes it: at most 255 characters, else none. */
+function nameFor(label: string): string | null {
+  return clampStoreText(label.trim()) || null;
 }
 
-const PLACEHOLDER: OwnedReportHousehold = {
-  id: '',
-  savedHouseholdId: '',
-  name: null,
-  year: 0,
-  householdId: '',
-  reportId: '',
-  runId: '',
-};
+/** A household on a report as a shared link lists it. */
+export function reportHouseholdOf(item: SharedReportHouseholdItem): ReportHousehold {
+  return {
+    id: item.id,
+    name: item.name,
+    year: item.year,
+    householdId: item.household_id,
+    reportId: item.report_id,
+    runId: item.current_run_id,
+  };
+}
 
-/** Not built yet: sends nothing, so the tests that describe it fail. */
+function ownedReportHouseholdOf(
+  item: UserReportHouseholdItem,
+  name: string | null
+): OwnedReportHousehold {
+  return { ...reportHouseholdOf({ ...item, name }), savedHouseholdId: item.user_household_id };
+}
+
 export class ApiReportHouseholdStore implements ReportHouseholdStore {
-  constructor(_context: ApiStoreContext, _userReportId: string) {}
+  private readonly linksPath: string;
+  private readonly links: AccountAssociationRoutes<UserReportHouseholdItem>;
+  private readonly savedHouseholds: AccountAssociationRoutes<UserHouseholdItem>;
+
+  constructor(
+    private readonly context: ApiStoreContext,
+    /** The saved report (`/v2/user-reports`): the ID in the report page's URL. */
+    userReportId: string
+  ) {
+    this.linksPath = `user-reports/${encodeURIComponent(userReportId)}/households`;
+    this.links = new AccountAssociationRoutes(context, this.linksPath, 'Household on the report');
+    this.savedHouseholds = new AccountAssociationRoutes(
+      context,
+      'user-households',
+      'Saved household'
+    );
+  }
 
   async list(): Promise<OwnedReportHousehold[]> {
-    return [];
+    // A link holds no name: each is its saved household's.
+    const [links, savedHouseholds] = await Promise.all([
+      this.listLinks(),
+      this.savedHouseholds.list(),
+    ]);
+    const names = new Map(savedHouseholds.map((saved) => [saved.id, saved.name]));
+    return links.map((link) =>
+      ownedReportHouseholdOf(link, names.get(link.user_household_id) ?? null)
+    );
   }
 
-  async addBuilt(): Promise<OwnedReportHousehold> {
-    return PLACEHOLDER;
+  /**
+   * The saved report's links, oldest first, in one request: the route
+   * answers them whole and takes no paging parameters (it refuses any query
+   * parameter but the country).
+   */
+  private async listLinks(): Promise<UserReportHouseholdItem[]> {
+    const result = await this.context.client.request<V2ListResult<UserReportHouseholdItem>>(
+      'GET',
+      this.linksPath,
+      { query: { country_id: this.context.countryId } }
+    );
+    return result.items;
   }
 
-  async addSaved(): Promise<OwnedReportHousehold> {
-    return PLACEHOLDER;
+  async addBuilt({
+    householdId,
+    name,
+    year,
+    variables,
+  }: {
+    householdId: string;
+    name: string;
+    year: number;
+    variables: readonly string[];
+  }): Promise<OwnedReportHousehold> {
+    // Always a new saved household: one the owner built again on the tab
+    // is a household of its own, with the same stored household.
+    const saved = await this.savedHouseholds.create<UserHouseholdCreateBody>({
+      country_id: this.savedHouseholds.countryId,
+      household_id: householdId,
+      name: nameFor(name),
+    });
+    return this.addSaved({ savedHouseholdId: saved.id, name: saved.name, year, variables });
   }
 
-  async rename(): Promise<void> {}
-
-  async saveEdit(entry: OwnedReportHousehold): Promise<OwnedReportHousehold> {
-    return entry;
+  async addSaved({
+    savedHouseholdId,
+    name,
+    year,
+    variables,
+  }: {
+    savedHouseholdId: string;
+    name: string | null;
+    year: number;
+    variables: readonly string[];
+  }): Promise<OwnedReportHousehold> {
+    const body: UserReportHouseholdCreateBody = {
+      user_household_id: savedHouseholdId,
+      year,
+      // An empty list is not sent: API v2 refuses one.
+      ...(variables.length ? { variables: [...variables] } : {}),
+    };
+    // The country goes only in the query: the body holds no `country_id`.
+    const result = await this.context.client.request<V2ItemResult<UserReportHouseholdItem>>(
+      'POST',
+      this.linksPath,
+      { query: { country_id: this.context.countryId }, body }
+    );
+    return ownedReportHouseholdOf(result.item, name);
   }
 
-  async remove(): Promise<void> {}
+  async rename(entry: OwnedReportHousehold, name: string): Promise<void> {
+    const body: UserHouseholdPatchBody = { name: nameFor(name) };
+    await this.savedHouseholds.patch(entry.savedHouseholdId, body);
+  }
+
+  async saveEdit(entry: OwnedReportHousehold, householdId: string): Promise<OwnedReportHousehold> {
+    if (householdId !== entry.householdId) {
+      const body: UserHouseholdPatchBody = { household_id: householdId };
+      await this.savedHouseholds.patch(entry.savedHouseholdId, body);
+    }
+    // A saved household is on a report once in each year.
+    const moved = (await this.list()).find(
+      (listed) => listed.savedHouseholdId === entry.savedHouseholdId && listed.year === entry.year
+    );
+    if (!moved) {
+      throw new ReportHouseholdMissingError();
+    }
+    return moved;
+  }
+
+  remove(entry: OwnedReportHousehold): Promise<void> {
+    return this.links.delete(entry.id);
+  }
 }

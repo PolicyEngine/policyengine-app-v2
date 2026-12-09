@@ -54,6 +54,11 @@ export interface V2HouseholdReportRequest {
   /** The reform's v2 policy; the baseline's for a report of the baseline alone. */
   reformPolicyId: string | null;
   /**
+   * The dynamic (`/v2/dynamics`) both sides run with: an economy report's,
+   * for the households on its Household tab; none for the model's defaults.
+   */
+  dynamicId?: string | null;
+  /**
    * The variables each side calculates for the household as entered; every
    * variable when absent or empty (an empty list is not sent: API v2
    * refuses one). A request that joins an
@@ -120,10 +125,22 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
  * calculate every one.
  */
 export async function submitV2HouseholdReport(
-  { countryId, householdId, baselinePolicyId, reformPolicyId, variables }: V2HouseholdReportRequest,
+  {
+    countryId,
+    householdId,
+    baselinePolicyId,
+    reformPolicyId,
+    dynamicId,
+    variables,
+  }: V2HouseholdReportRequest,
   client: PublicApiClient = createPublicApiClient()
 ): Promise<V2HouseholdReportItem> {
   const country = publicApiCountryId(countryId);
+  // Both sides run with the dynamic, as an economy report's simulations do.
+  const side = (policyId: string | null) => ({
+    policy_id: policyId,
+    ...(dynamicId ? { dynamic_id: dynamicId } : {}),
+  });
   const submit = (listed: readonly string[] | undefined) =>
     client.POST('/v2/reports', {
       params: { query: { country_id: country } },
@@ -131,8 +148,8 @@ export async function submitV2HouseholdReport(
         kind: 'household',
         country_id: country,
         household_id: householdId,
-        baseline: { policy_id: baselinePolicyId },
-        reform: reformPolicyId === baselinePolicyId ? null : { policy_id: reformPolicyId },
+        baseline: side(baselinePolicyId),
+        reform: reformPolicyId === baselinePolicyId ? null : side(reformPolicyId),
         ...(listed?.length ? { variables: [...listed] } : {}),
       },
     });

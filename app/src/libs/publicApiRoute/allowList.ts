@@ -195,6 +195,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved policy', ['GET', 'PATCH', 'DELETE'], `/v2/user-policies/${UUID}`),
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),
   operation('saved report', ['GET', 'PATCH'], `/v2/user-reports/${UUID}`),
+  // The saved households on a saved report's Household tab
+  // (api/reportHouseholdStore.ts): listed, added (API v1 creates or joins
+  // each one's household report) and removed from the report; the saved
+  // household itself stays.
+  operation('saved report households', ['GET', 'POST'], `/v2/user-reports/${UUID}/households`),
+  operation('saved report household', ['DELETE'], `/v2/user-reports/${UUID}/households/${UUID}`),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
   // A saved household's read, its changes (a new name, or the stored
   // household it names) and its deletion, and the stored households

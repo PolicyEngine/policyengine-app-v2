@@ -14,6 +14,7 @@ import {
   getReformStore,
   type ReformStore,
 } from '@/api/reformStore';
+import { reportHouseholdOf, type ReportHousehold } from '@/api/reportHouseholdStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import { isAccountId, type ApiStoreContext } from '@/api/v2Associations';
 import { useCountryContext } from '@/contexts/CountryContext';
@@ -210,6 +211,11 @@ export interface SharedReport {
   record: FlagshipReportRecord;
   /** The owner's saved reform the report was compared with; null for current law. */
   baselineReform: { name: string | null } | null;
+  /**
+   * The households the owner saved on the report's Household tab, in the
+   * order they were added; absent where the read did not carry them.
+   */
+  households?: ReportHousehold[];
 }
 
 const sharedReportKey = (countryId: string, link: string) =>
@@ -270,6 +276,7 @@ export function useSharedReport(link: string | undefined) {
         ? {
             record: unwrapReport(parseSharedReportItem(item)),
             baselineReform: item.baseline_reform,
+            households: (item.households ?? []).map(reportHouseholdOf),
           }
         : null;
     },

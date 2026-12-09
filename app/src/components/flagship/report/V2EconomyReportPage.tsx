@@ -14,6 +14,7 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -35,7 +36,7 @@ import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2Bu
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
@@ -233,6 +234,26 @@ export default function V2EconomyReportPage({
   // The dynamic both sides ran with, read from its record: the report
   // stores no values of its own. The reform side names the run's dynamic.
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  // The Household tab's households: saved to the owner's saved report in
+  // their account, and listed from the shared read for anyone else holding
+  // its link. Each household report runs with the report's dynamic.
+  const { account } = useV3SavedWork();
+  const reportDynamicId = report?.reform_simulation?.dynamic_id ?? null;
+  const householdOwnerReportId =
+    ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId
+      ? ownRecord.id
+      : null;
+  const sharedHouseholds = shared?.households;
+  const savedHouseholds = useMemo<ReportHouseholdsSource>(
+    () => ({
+      dynamicId: reportDynamicId,
+      ...(account && householdOwnerReportId
+        ? { owner: { account, userReportId: householdOwnerReportId } }
+        : {}),
+      ...(sharedHouseholds ? { shared: sharedHouseholds } : {}),
+    }),
+    [reportDynamicId, account, householdOwnerReportId, sharedHouseholds]
+  );
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
@@ -661,6 +682,7 @@ export default function V2EconomyReportPage({
                 region={region}
                 reformPolicyId={reformPolicyId}
                 baselinePolicyId={baselinePolicyId}
+                savedHouseholds={savedHouseholds}
                 output={shownOutput}
                 pending={yearPending}
                 coverYear={

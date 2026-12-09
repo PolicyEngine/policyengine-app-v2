@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
@@ -12,8 +12,11 @@ import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import {
+  readV2FlagshipHousehold,
   runV2FlagshipHousehold,
   v2PolicyIdFor,
+  type PlacedV2HouseholdReport,
+  type PlaceV2HouseholdReport,
   type V2HouseholdReportRun,
 } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -22,6 +25,7 @@ import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
+import type { V2HouseholdItem } from '@/types/v2Households';
 import { householdAsSent } from '@/utils/householdAsSent';
 
 /**
@@ -80,6 +84,17 @@ export interface RequestedHousehold {
   sent: Household;
   /** API v1's payload for `sent`. */
   payload: V1HouseholdCreateEnvelope;
+  /**
+   * On API v2, the household report already created for it, which is read
+   * rather than created: a household saved on the report, or listed on its
+   * shared link, as the Household tab opens it.
+   */
+  existing?: ExistingHouseholdReport;
+}
+
+/** A household report already created, with the stored household it calculates. */
+export interface ExistingHouseholdReport extends PlacedV2HouseholdReport {
+  householdId: string;
 }
 
 /**
@@ -100,6 +115,16 @@ interface HouseholdRunQueryArgs {
   /** The household asked for; nothing runs while null. */
   requested: RequestedHousehold | null;
   onCreated?: OnHouseholdCreated;
+  /** The dynamic both sides run with, on API v2. */
+  dynamicId?: string | null;
+  /** On API v2, where the household's report comes from (PlaceV2HouseholdReport). */
+  placeReport?: PlaceV2HouseholdReport;
+  /**
+   * The caller's own key, when its run saves what it calculates
+   * (placeReport): two households with the same inputs each run, so each
+   * is saved.
+   */
+  saveKey?: string | null;
 }
 
 /** On the v1 routes: the household is created and calculated through v1's household routes. */
@@ -135,6 +160,9 @@ function useV2HouseholdRunQuery({
   reformPolicyId,
   requested,
   onCreated,
+  dynamicId = null,
+  placeReport,
+  saveKey = null,
 }: HouseholdRunQueryArgs) {
   const queryClient = useQueryClient();
   const metadata = useSelector((state: RootState) => state.metadata);
@@ -149,6 +177,10 @@ function useV2HouseholdRunQuery({
   // The latest callback, outside the query's key.
   const created = useRef(onCreated);
   created.current = onCreated;
+  // The latest placement, outside the query's key, as the callback.
+  const placed = useRef(placeReport);
+  placed.current = placeReport;
+  const existing = requested?.existing ?? null;
   return useQuery({
     queryKey: [
       'flagship-household-v2',
@@ -157,12 +189,31 @@ function useV2HouseholdRunQuery({
       baselinePolicyId,
       reformPolicyId,
       currentLawId,
+      dynamicId,
       variables,
       requested?.payload ?? null,
+      existing,
+      saveKey,
     ],
     queryFn: ({ signal }) => {
       // The stored household's ID, which the caller hears with the report.
       let storedId = '';
+      const options = {
+        signal,
+        onStored: (stored: V2HouseholdItem) => {
+          storedId = stored.id;
+          queryClient.setQueryData(
+            v2StoredHouseholdKeys.byId(stored.country_id, stored.id),
+            stored
+          );
+        },
+        onReportCreated: (report: V2HouseholdReportRun) => {
+          created.current?.(storedId, requested!.payload, report);
+        },
+      };
+      if (existing) {
+        return readV2FlagshipHousehold({ countryId: countryId!, ...existing, variables }, options);
+      }
       return runV2FlagshipHousehold(
         {
           year,
@@ -170,21 +221,10 @@ function useV2HouseholdRunQuery({
           payload: requested!.payload,
           baselinePolicyId: v2PolicyIdFor(baselinePolicyId, currentLawId),
           reformPolicyId: v2PolicyIdFor(reformPolicyId, currentLawId),
+          dynamicId,
           variables,
         },
-        {
-          signal,
-          onStored: (stored) => {
-            storedId = stored.id;
-            queryClient.setQueryData(
-              v2StoredHouseholdKeys.byId(stored.country_id, stored.id),
-              stored
-            );
-          },
-          onReportCreated: (report) => {
-            created.current?.(storedId, requested!.payload, report);
-          },
-        }
+        { ...options, placeReport: placed.current }
       );
     },
     enabled: !!requested,
@@ -215,37 +255,57 @@ export function useRequestedHouseholdRun({
   baselinePolicyId,
   reformPolicyId,
   onCreated,
+  dynamicId,
+  placeReport,
 }: {
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
   /** Called once the calculation is under way: on API v1 once the household is stored, on API v2 once its household report is created (see OnHouseholdCreated). */
   onCreated?: OnHouseholdCreated;
+  /** On API v2, the dynamic both sides run with: the economy report's on its Household tab. */
+  dynamicId?: string | null;
+  /**
+   * On API v2, where each household's report comes from: how a saved
+   * report's owner saves the households on its Household tab. Each caller
+   * that passes one runs its own households, even ones another caller
+   * runs with the same inputs.
+   */
+  placeReport?: PlaceV2HouseholdReport;
 }) {
   const metadata = useSelector((state: RootState) => state.metadata);
   const sentFor = (household: Household) => householdAsSent(household, metadata, year);
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
+  const ownKey = useId();
   const run = useHouseholdRunQuery({
     year,
     baselinePolicyId,
     reformPolicyId,
     requested,
     onCreated,
+    dynamicId,
+    placeReport,
+    saveKey: placeReport ? ownKey : null,
   });
   const running = !!requested && run.isFetching;
   const failed = !!requested && !running && run.isError;
 
   /**
-   * Asks for a household's run. The same household again is the same
+   * Asks for a household's run, or, given `existing`, reads the household
+   * report already created for it. The same household again is the same
    * query, which keeps its error until asked again, so it asks once more.
    */
-  const request = (household: Household) => {
+  const request = (household: Household, existing?: ExistingHouseholdReport) => {
     const sent = sentFor(household);
     const payload = sent.toV1CreationPayload();
-    if (requested && samePayload(requested.payload, payload)) {
+    if (
+      requested &&
+      samePayload(requested.payload, payload) &&
+      requested.existing?.reportId === existing?.reportId
+    ) {
       void run.refetch();
     } else {
-      setRequested({ household, sent, payload });
+      setRequested({ household, sent, payload, ...(existing ? { existing } : {}) });
     }
   };
 
