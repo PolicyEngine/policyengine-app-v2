@@ -11,7 +11,11 @@ import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
-import { runV2FlagshipHousehold, v2PolicyIdFor } from '@/libs/flagship/v2HouseholdRun';
+import {
+  runV2FlagshipHousehold,
+  v2PolicyIdFor,
+  type V2HouseholdReportRun,
+} from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { policyKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -78,8 +82,16 @@ export interface RequestedHousehold {
   payload: V1HouseholdCreateEnvelope;
 }
 
-/** Called with the household's ID once the API has stored it, while it is calculated. */
-type OnHouseholdCreated = (householdId: string, payload: V1HouseholdCreateEnvelope) => void;
+/**
+ * Called once the household's calculation is under way: with the
+ * household's ID once API v1 has stored it, or, on API v2, once its
+ * household report is created, with that report and run too.
+ */
+type OnHouseholdCreated = (
+  householdId: string,
+  payload: V1HouseholdCreateEnvelope,
+  report?: V2HouseholdReportRun
+) => void;
 
 interface HouseholdRunQueryArgs {
   year: string;
@@ -108,13 +120,14 @@ function useV1HouseholdRunQuery({
 }
 
 /**
- * On the v2 routes: the household is stored and calculated through
- * `/v2/household-calculations`, current law as no policy and a reform by
- * its v2 policy, with only the variables the Household tab reads
- * (householdTabVariables). Once stored, the stored household (which never
- * changes) goes into the query cache, for the variation to read without
- * asking again, and the caller hears its ID. Keyed by what is sent, as on
- * the v1 routes.
+ * On the v2 routes: the household is stored and calculated as an API v2
+ * household report (runV2FlagshipHousehold), current law as no policy and
+ * a reform by its v2 policy, with only the variables the Household tab
+ * reads (householdTabVariables). Once stored, the stored household (which
+ * never changes) goes into the query cache, for the variation to read
+ * without asking again; once its report is created, the caller hears the
+ * household's ID and the report and run, which the variation calculates.
+ * Keyed by what is sent, as on the v1 routes.
  */
 function useV2HouseholdRunQuery({
   year,
@@ -147,8 +160,10 @@ function useV2HouseholdRunQuery({
       variables,
       requested?.payload ?? null,
     ],
-    queryFn: ({ signal }) =>
-      runV2FlagshipHousehold(
+    queryFn: ({ signal }) => {
+      // The stored household's ID, which the caller hears with the report.
+      let storedId = '';
+      return runV2FlagshipHousehold(
         {
           year,
           household: requested!.sent,
@@ -160,14 +175,18 @@ function useV2HouseholdRunQuery({
         {
           signal,
           onStored: (stored) => {
+            storedId = stored.id;
             queryClient.setQueryData(
               v2StoredHouseholdKeys.byId(stored.country_id, stored.id),
               stored
             );
-            created.current?.(stored.id, requested!.payload);
+          },
+          onReportCreated: (report) => {
+            created.current?.(storedId, requested!.payload, report);
           },
         }
-      ),
+      );
+    },
     enabled: !!requested,
     staleTime: Infinity,
     retry: false,
@@ -200,7 +219,7 @@ export function useRequestedHouseholdRun({
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
-  /** Called with the household's ID once the API has stored it, while it is calculated. */
+  /** Called once the calculation is under way: on API v1 once the household is stored, on API v2 once its household report is created (see OnHouseholdCreated). */
   onCreated?: OnHouseholdCreated;
 }) {
   const metadata = useSelector((state: RootState) => state.metadata);

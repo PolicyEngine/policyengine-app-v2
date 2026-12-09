@@ -12,23 +12,27 @@ import {
 } from '@/libs/flagship/v2HouseholdRun';
 import {
   calculationOutput,
-  calculationResponse,
-  calculationRoutesByPolicy,
-  failedCalculation,
   noWait,
-  readCalculation,
   requestsFor,
   routedClient,
-  runningCalculation,
   SUBMIT_CALCULATION,
-  submittedResponse,
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
-  V2_CALCULATION_IDS,
   V2_CALCULATION_POLICYENGINE_VERSION,
   V2_REFORM_POLICY_ID,
   V2_SPM_CONFIG,
   V2_SPM_PROVENANCE,
 } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import {
+  householdReportItem,
+  householdReportResponse,
+  householdReportRoutes,
+  READ_HOUSEHOLD_REPORT,
+  REQUEST_RUN_CALCULATIONS,
+  runCalculationItem,
+  runCalculationPairResponse,
+  SUBMIT_REPORT,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { itemResponse } from '@/tests/fixtures/api/v2UserMocks';
 import { REFORM_POLICY_ID } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
@@ -41,8 +45,6 @@ import {
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
 const STORE = 'POST /v2/households';
-const READ_BASELINE = readCalculation(V2_CALCULATION_IDS.BASELINE);
-const READ_REFORM = readCalculation(V2_CALCULATION_IDS.REFORM);
 
 /** The variables the run is asked to calculate, as the Household tab lists them. */
 const TAB_VARIABLES = ['household_net_income', 'employment_income', 'eitc', 'marginal_tax_rate'];
@@ -61,19 +63,15 @@ function storedSingleParentAnswer() {
   return itemResponse(storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data), 201);
 }
 
-function clientForSingleParent() {
+function clientForSingleParent({ reform = true }: { reform?: boolean } = {}) {
   return routedClient({
     [STORE]: storedSingleParentAnswer,
-    ...calculationRoutesByPolicy(V2_REFORM_POLICY_ID),
+    ...householdReportRoutes({ reform }),
   });
 }
 
-async function submittedBodies(fetchMock: ReturnType<typeof routedClient>['fetchMock']) {
-  return Promise.all(requestsFor(fetchMock, SUBMIT_CALCULATION).map((request) => request.json()));
-}
-
 describe('runV2FlagshipHousehold', () => {
-  test('given a household and a reform then it is stored once and calculated under each policy, with the variables it is given', async () => {
+  test('given a household and a reform then it is stored once and one household report compares current law with the reform, calculating the variables it is given', async () => {
     // Given
     const { client, householdClient, fetchMock } = clientForSingleParent();
 
@@ -86,30 +84,42 @@ describe('runV2FlagshipHousehold', () => {
 
     // Then
     expect(requestsFor(fetchMock, STORE)).toHaveLength(1);
-    expect(await submittedBodies(fetchMock)).toEqual([
-      {
-        country_id: 'us',
-        household_id: STORED_V2_HOUSEHOLD_ID,
-        policy_id: null,
-        variables: TAB_VARIABLES,
-        add_missing_variables: false,
-      },
-      {
-        country_id: 'us',
-        household_id: STORED_V2_HOUSEHOLD_ID,
-        policy_id: V2_REFORM_POLICY_ID,
-        variables: TAB_VARIABLES,
-        add_missing_variables: false,
-      },
-    ]);
+    const submissions = requestsFor(fetchMock, SUBMIT_REPORT);
+    expect(submissions).toHaveLength(1);
+    expect(await submissions[0].json()).toEqual({
+      kind: 'household',
+      country_id: 'us',
+      household_id: STORED_V2_HOUSEHOLD_ID,
+      baseline: { policy_id: null },
+      reform: { policy_id: V2_REFORM_POLICY_ID },
+      variables: TAB_VARIABLES,
+    });
+    expect(requestsFor(fetchMock, SUBMIT_CALCULATION)).toHaveLength(0);
   });
 
-  test('given a household then the stored household is handed over before it is calculated', async () => {
+  test('given a household report created then its run is read until it succeeds', async () => {
+    // Given
+    const { client, householdClient, fetchMock } = clientForSingleParent();
+
+    // When
+    await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+    });
+
+    // Then
+    const reads = requestsFor(fetchMock, READ_HOUSEHOLD_REPORT);
+    expect(reads).toHaveLength(2);
+    expect(new URL(reads[1].url).searchParams.get('run_id')).toBe(V2_HOUSEHOLD_REPORT_IDS.RUN);
+  });
+
+  test('given a household then the stored household is handed over before its report is created', async () => {
     // Given
     const { client, householdClient, fetchMock } = clientForSingleParent();
     const submissionsWhenStored: number[] = [];
     const onStored = vi.fn(() => {
-      submissionsWhenStored.push(requestsFor(fetchMock, SUBMIT_CALCULATION).length);
+      submissionsWhenStored.push(requestsFor(fetchMock, SUBMIT_REPORT).length);
     });
 
     // When
@@ -126,6 +136,63 @@ describe('runV2FlagshipHousehold', () => {
       storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
     );
     expect(submissionsWhenStored).toEqual([0]);
+  });
+
+  test('given the report created then the caller hears its report and run before the run finishes', async () => {
+    // Given
+    const { client, householdClient, fetchMock } = clientForSingleParent();
+    const readsWhenCreated: number[] = [];
+    const onReportCreated = vi.fn(() => {
+      readsWhenCreated.push(requestsFor(fetchMock, READ_HOUSEHOLD_REPORT).length);
+    });
+
+    // When
+    await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+      onReportCreated,
+    });
+
+    // Then
+    expect(onReportCreated).toHaveBeenCalledOnce();
+    expect(onReportCreated).toHaveBeenCalledWith({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
+    expect(readsWhenCreated).toEqual([0]);
+  });
+
+  test('given a joined run that calculated fewer variables than the tab reads then the missing ones are calculated for it', async () => {
+    // Given: the run someone else started calculated net income only
+    const joined = {
+      ...householdReportItem(),
+      calculated_variables: {
+        baseline: ['household_net_income'],
+        reform: ['household_net_income'],
+      },
+    };
+    const { client, householdClient, fetchMock } = routedClient({
+      [STORE]: storedSingleParentAnswer,
+      [SUBMIT_REPORT]: () => householdReportResponse(joined, 201),
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(joined),
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        runCalculationPairResponse(runCalculationItem('baseline'), runCalculationItem('reform')),
+    });
+
+    // When
+    await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+    });
+
+    // Then
+    const [request] = requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS);
+    expect(await request.json()).toEqual({
+      variables: TAB_VARIABLES.filter((name) => name !== 'household_net_income'),
+      axes: null,
+    });
   });
 
   test('given the payload the household is sent as then the household is stored as sent', async () => {
@@ -153,7 +220,7 @@ describe('runV2FlagshipHousehold', () => {
     });
   });
 
-  test('given both calculations then the run compares them, in the v1 names, for the stored household', async () => {
+  test('given the report succeeds then the run compares its two sides, in the v1 names, and names the report and run it is', async () => {
     // Given
     const { client, householdClient } = clientForSingleParent();
 
@@ -169,11 +236,15 @@ describe('runV2FlagshipHousehold', () => {
     expect(run.baseline).toEqual(US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES);
     expect(run.netIncome).toEqual({ baseline: 12000, reform: 13500, change: 1500 });
     expect(run.programs.map((program) => [program.id, program.change])).toEqual([['eitc', 1500]]);
+    expect(run.report).toEqual({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
   });
 
-  test('given the same policy as baseline and reform then one calculation serves both', async () => {
+  test('given the same policy as baseline and reform then the report is of the baseline alone', async () => {
     // Given
-    const { client, householdClient, fetchMock } = clientForSingleParent();
+    const { client, householdClient, fetchMock } = clientForSingleParent({ reform: false });
 
     // When
     const run = await runV2FlagshipHousehold(
@@ -182,12 +253,13 @@ describe('runV2FlagshipHousehold', () => {
     );
 
     // Then
-    expect(requestsFor(fetchMock, SUBMIT_CALCULATION)).toHaveLength(1);
+    const [submission] = requestsFor(fetchMock, SUBMIT_REPORT);
+    expect(((await submission.json()) as { reform: unknown }).reform).toBeNull();
     expect(run.reform).toEqual(run.baseline);
     expect(run.netIncome.change).toBe(0);
   });
 
-  test('given a US calculation then each policy keeps its SPM settings and receipt and the versions it ran with', async () => {
+  test("given a US report then each side keeps its SPM settings and receipt and the versions the report's run used", async () => {
     // Given
     const { client, householdClient } = clientForSingleParent();
 
@@ -209,60 +281,23 @@ describe('runV2FlagshipHousehold', () => {
     });
   });
 
-  test('given a calculation that fails then the run fails with the reason', async () => {
+  test("given the report's run fails then the run fails with the failed side's reason", async () => {
     // Given
-    const failed = failedCalculation('The household has a negative age.');
     const { client, householdClient } = routedClient({
       [STORE]: storedSingleParentAnswer,
-      [SUBMIT_CALCULATION]: () => submittedResponse(runningCalculation()),
-      [READ_BASELINE]: () => calculationResponse(failed),
+      [SUBMIT_REPORT]: () => householdReportResponse(householdReportItem('pending'), 201),
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(householdReportItem('failed')),
     });
 
     // When
-    const run = runV2FlagshipHousehold(
-      { ...SINGLE_PARENT_UNDER_REFORM, reformPolicyId: null },
-      { client, householdClient, wait: noWait }
-    );
-
-    // Then
-    await expect(run).rejects.toThrow('The household has a negative age.');
-  });
-
-  test("given one policy's calculation fails then the other's is no longer read", async () => {
-    // Given
-    const reformFailure = failedCalculation('The reform changes a parameter this version lacks.', {
-      calculation_id: V2_CALCULATION_IDS.REFORM,
-      policy_id: V2_REFORM_POLICY_ID,
-    });
-    const { client, householdClient, fetchMock } = routedClient({
-      [STORE]: storedSingleParentAnswer,
-      [SUBMIT_CALCULATION]: async (request) => {
-        const { policy_id: policyId } = (await request.clone().json()) as {
-          policy_id: string | null;
-        };
-        return submittedResponse(
-          policyId === V2_REFORM_POLICY_ID ? reformFailure : runningCalculation()
-        );
-      },
-      [READ_REFORM]: () => calculationResponse(reformFailure),
-      [READ_BASELINE]: () => calculationResponse(runningCalculation()),
-    });
-
-    // When
-    await expect(
-      runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
-        client,
-        householdClient,
-        pollIntervalMs: 5,
-      })
-    ).rejects.toThrow('The reform changes a parameter this version lacks.');
-    const readsAtFailure = requestsFor(fetchMock, READ_BASELINE).length;
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
+    const run = runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
     });
 
     // Then
-    expect(requestsFor(fetchMock, READ_BASELINE)).toHaveLength(readsAtFailure);
+    await expect(run).rejects.toThrow('The model has no input named eitc_bonus.');
   });
 
   test('given API v1 cannot be reached then the run fails in plain words', async () => {
@@ -282,28 +317,25 @@ describe('runV2FlagshipHousehold', () => {
     await expect(run).rejects.toThrow('Could not reach PolicyEngine. Check your connection.');
   });
 
-  test('given a calculation that does not finish within the time limit then the run says it took too long', async () => {
+  test('given a report whose run does not finish within the time limit then the run says it took too long', async () => {
     // Given
     let clock = 0;
     const { client, householdClient } = routedClient({
       [STORE]: storedSingleParentAnswer,
-      [SUBMIT_CALCULATION]: () => submittedResponse(runningCalculation()),
-      [READ_BASELINE]: () => calculationResponse(runningCalculation()),
+      [SUBMIT_REPORT]: () => householdReportResponse(householdReportItem('pending'), 201),
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(householdReportItem('running')),
     });
 
     // When
-    const run = runV2FlagshipHousehold(
-      { ...SINGLE_PARENT_UNDER_REFORM, reformPolicyId: null },
-      {
-        client,
-        householdClient,
-        timeLimitMs: 6000,
-        now: () => clock,
-        wait: async (milliseconds) => {
-          clock += milliseconds;
-        },
-      }
-    );
+    const run = runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      timeLimitMs: 6000,
+      now: () => clock,
+      wait: async (milliseconds) => {
+        clock += milliseconds;
+      },
+    });
 
     // Then
     await expect(run).rejects.toThrow('The calculation took too long.');

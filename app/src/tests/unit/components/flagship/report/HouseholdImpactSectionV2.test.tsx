@@ -1,15 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { V2HouseholdCalculationRequest } from '@/api/v2HouseholdCalculations';
+import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
+import type { V2HouseholdRunCalculationRequest } from '@/api/v2HouseholdRunCalculations';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { store } from '@/store';
 import {
-  calculationItem,
   calculationOutput,
-  V2_CALCULATION_IDS,
   V2_REFORM_POLICY_ID,
 } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import {
+  householdReportItem,
+  runCalculationItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -33,9 +38,16 @@ vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
   storeV2HouseholdBody: (...args: unknown[]) => mockStoreHousehold(...args),
 }));
-vi.mock('@/api/v2HouseholdCalculations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/v2HouseholdCalculations')>()),
-  calculateV2Household: (...args: unknown[]) => mockCalculate(...args),
+vi.mock('@/api/v2HouseholdRunCalculations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdRunCalculations')>()),
+  calculateV2HouseholdRunSides: (...args: unknown[]) => mockCalculate(...args),
+}));
+const mockSubmitReport = vi.fn();
+const mockWaitForReport = vi.fn();
+vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
+  submitV2HouseholdReport: (...args: unknown[]) => mockSubmitReport(...args),
+  waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
 }));
 
 // Saving a calculated household to the user is tested on its own: here only
@@ -117,22 +129,24 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
       storedDocument = body.household_data;
       return storedV2Household('us', storedDocument);
     });
-    mockCalculate.mockImplementation(async (request: V2HouseholdCalculationRequest) => {
-      const reform = request.policyId === V2_REFORM_POLICY_ID;
-      return calculationItem({
-        calculation_id: reform ? V2_CALCULATION_IDS.REFORM : V2_CALCULATION_IDS.BASELINE,
-        policy_id: request.policyId,
-        result: calculationOutput({
-          household: calculatedSituation(storedDocument, reform ? 13_000 : 12_000),
-        }),
-      });
-    });
+    mockSubmitReport.mockImplementation(async () => householdReportItem('pending'));
+    mockWaitForReport.mockImplementation(async () => ({
+      ...householdReportItem('succeeded'),
+      result: {
+        baseline: calculationOutput({ household: calculatedSituation(storedDocument, 12_000) }),
+        reform: calculationOutput({ household: calculatedSituation(storedDocument, 13_000) }),
+      },
+    }));
+    mockCalculate.mockImplementation(async () => ({
+      baseline: runCalculationItem('baseline'),
+      reform: runCalculationItem('reform'),
+    }));
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
   });
 
-  test('given Calculate then the household is stored once and calculated under each policy, and its variation across earnings starts', async () => {
+  test("given Calculate then the household is stored once, one household report compares the two policies, and the variation across earnings of the report's run starts", async () => {
     // Given
     const user = userEvent.setup();
     renderSection();
@@ -143,21 +157,25 @@ describe('HouseholdImpactSection with v3 on the v2 routes', () => {
     // Then
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
     expect(mockStoreHousehold).toHaveBeenCalledOnce();
-    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(4));
-    const requests = mockCalculate.mock.calls.map(
-      ([request]) => request as V2HouseholdCalculationRequest
+    expect(mockSubmitReport).toHaveBeenCalledOnce();
+    expect(mockSubmitReport.mock.calls[0][0] as V2HouseholdReportRequest).toEqual({
+      countryId: 'us',
+      householdId: STORED_V2_HOUSEHOLD_ID,
+      baselinePolicyId: null,
+      reformPolicyId: V2_REFORM_POLICY_ID,
+      variables: householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata),
+    });
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledOnce());
+    const [variation] = mockCalculate.mock.calls.map(
+      ([request]) => request as V2HouseholdRunCalculationRequest
     );
-    const describeRequest = (request: V2HouseholdCalculationRequest) =>
-      `${request.policyId ?? 'current law'}${request.axes ? ', across earnings' : ''}`;
-    expect(requests.map(describeRequest).sort()).toEqual(
-      [
-        'current law',
-        'current law, across earnings',
-        V2_REFORM_POLICY_ID,
-        `${V2_REFORM_POLICY_ID}, across earnings`,
-      ].sort()
+    expect(variation).toEqual(
+      expect.objectContaining({
+        reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        axes: expect.any(Array),
+      })
     );
-    expect(requests.every((request) => request.householdId === STORED_V2_HOUSEHOLD_ID)).toBe(true);
   });
 
   test('given a calculated household then it is saved to the user by its v2 ID', async () => {

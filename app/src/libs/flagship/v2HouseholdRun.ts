@@ -1,10 +1,16 @@
 import { isAccountId } from '@/api/v2Associations';
-import {
-  calculateV2Household,
-  type CalculateV2HouseholdOptions,
-  type V2HouseholdCalculationOutput,
-  type V2SucceededHouseholdCalculation,
+import type {
+  CalculateV2HouseholdOptions,
+  V2HouseholdCalculationOutput,
 } from '@/api/v2HouseholdCalculations';
+import {
+  completeV2HouseholdReport,
+  submitV2HouseholdReport,
+  V2HouseholdReportNotRunError,
+  waitForV2HouseholdReport,
+  type V2HouseholdReportItem,
+  type V2HouseholdReportSideOutput,
+} from '@/api/v2HouseholdReports';
 import { storeV2HouseholdBody } from '@/api/v2Households';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { isV2ApiError, type V2UserClient } from '@/api/v2UserClient';
@@ -33,7 +39,7 @@ export interface V2HouseholdRunArgs {
   /** A v2 policy (`/v2/policies`); null for current law. */
   baselinePolicyId: string | null;
   reformPolicyId: string | null;
-  /** The variables calculated under each policy: what the Household tab reads (householdTabVariables). */
+  /** The variables the report calculates under each policy: what the Household tab reads (householdTabVariables). */
   variables: readonly string[];
 }
 
@@ -76,19 +82,24 @@ export function spmOfV2Calculation(output: V2HouseholdCalculationOutput): {
   };
 }
 
+/** One side of a household report's run: its calculated household and the versions the run used. */
+export interface V2CalculatedSide {
+  output: V2HouseholdCalculationOutput;
+  policyengineVersion: string;
+  countryPackageVersion: string;
+}
+
 /**
- * How a calculation was made, as v1's responses say it: the .py and
+ * How one side was calculated, as v1's responses say it: the .py and
  * country package versions it ran with, and its SPM settings and receipt.
  */
-export function provenanceOfV2Calculation(
-  calculation: V2SucceededHouseholdCalculation
-): HouseholdCalculationProvenance {
+function provenanceOfV2Side(side: V2CalculatedSide): HouseholdCalculationProvenance {
   return {
     policyengineBundle: {
-      policyengine_version: calculation.policyengine_version,
-      model_version: calculation.country_package_version,
+      policyengine_version: side.policyengineVersion,
+      model_version: side.countryPackageVersion,
     },
-    ...spmOfV2Calculation(calculation.result),
+    ...spmOfV2Calculation(side.output),
   };
 }
 
@@ -110,22 +121,18 @@ export function plainV2HouseholdError(error: unknown): Error {
 }
 
 /**
- * The run of a household already stored, as v1's run gives it, from its
- * calculations under the baseline and the reform (the same calculation
- * when they are one policy).
+ * The run of a household already stored, from its calculated household
+ * under the baseline and the reform (the same side when they are one
+ * policy), in the v1 names its stored records give.
  */
-export function householdRunFromV2Calculations(
+export function householdRunFromV2Sides(
   stored: V2HouseholdItem,
   year: string,
-  baseline: V2SucceededHouseholdCalculation,
-  reform: V2SucceededHouseholdCalculation
+  baseline: V2CalculatedSide,
+  reform: V2CalculatedSide
 ): FlagshipHouseholdRun {
-  const readCalculated = (calculation: V2SucceededHouseholdCalculation) =>
-    householdDataFromV2Calculation(
-      stored.country_id,
-      stored.household_data,
-      calculation.result.household
-    );
+  const readCalculated = (side: V2CalculatedSide) =>
+    householdDataFromV2Calculation(stored.country_id, stored.household_data, side.output.household);
   const baselineData = readCalculated(baseline);
   const reformData = reform === baseline ? baselineData : readCalculated(reform);
   return {
@@ -133,71 +140,107 @@ export function householdRunFromV2Calculations(
     baseline: baselineData,
     reform: reformData,
     provenance: {
-      baseline: provenanceOfV2Calculation(baseline),
-      reform: provenanceOfV2Calculation(reform),
+      baseline: provenanceOfV2Side(baseline),
+      reform: provenanceOfV2Side(reform),
     },
     ...compareHouseholds(baselineData, reformData, year, stored.country_id),
   };
 }
 
-/** How the run waits for its calculations, the client the household is stored with, and who hears it is stored. */
+/**
+ * A succeeded household report as app v3's household run: each side's
+ * calculated household in the v1 names of the stored household it
+ * calculated, what the reform changes, how each side was calculated, and
+ * the report and run it is.
+ */
+export function householdRunFromV2Report(
+  item: V2HouseholdReportItem,
+  stored: V2HouseholdItem
+): FlagshipHouseholdRun {
+  if (!item.run || !item.result) {
+    throw new V2HouseholdReportNotRunError();
+  }
+  const { run } = item;
+  const side = (output: V2HouseholdReportSideOutput): V2CalculatedSide => ({
+    output,
+    policyengineVersion: run.policyengine_version,
+    countryPackageVersion: run.country_package_version,
+  });
+  const baseline = side(item.result.baseline);
+  const reform = item.result.reform ? side(item.result.reform) : baseline;
+  const year = String(item.year ?? stored.default_year);
+  return {
+    ...householdRunFromV2Sides(stored, year, baseline, reform),
+    report: { reportId: item.id, runId: run.id },
+  };
+}
+
+/** The household report and the run of it that a household run created or joined. */
+export interface V2HouseholdReportRun {
+  reportId: string;
+  runId: string;
+}
+
+/** How the run waits for its report, the client the household is stored with, and who hears of each step. */
 export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
   householdClient?: V2UserClient;
-  /** Called with the stored household once it is stored, before it is calculated. */
+  /** Called with the stored household once it is stored, before its report is created. */
   onStored?: (stored: V2HouseholdItem) => void;
+  /**
+   * Called with the report and its run once the report is created, before
+   * the run finishes: what a variation of the run (a stored extra
+   * calculation) names, so it can start beside the run.
+   */
+  onReportCreated?: (report: V2HouseholdReportRun) => void;
 }
 
 /**
- * A household run for v3 on API v1's `/v2/` routes: the household is
- * stored (`POST /v2/households`), then calculated under the baseline and
- * the reform at once (`/v2/household-calculations`), each with only the
- * variables it is given, for the household's default year. The result is
- * the one the v1 run
- * gives (`runFlagshipHouseholdPayload`): the calculated households in
- * their v1 names, what the reform changes, and how each was calculated.
+ * A household run for app v3 on API v2: the household is stored
+ * (`POST /v2/households`), then one household report (`POST /v2/reports`)
+ * calculates it under the baseline and the reform in its default year,
+ * and its run is read until it finishes. An identical earlier request's
+ * run is joined, so a household someone already calculated under these
+ * policies answers at once. The result is the one the v1 run gives
+ * (`runFlagshipHouseholdPayload`): the calculated households in their v1
+ * names, what the reform changes and how each was calculated, with the
+ * report and run it is, which saving stores.
  */
 export async function runV2FlagshipHousehold(
   { year, household, payload, baselinePolicyId, reformPolicyId, variables }: V2HouseholdRunArgs,
-  { householdClient, onStored, ...options }: V2HouseholdRunOptions = {}
+  { householdClient, onStored, onReportCreated, ...options }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   if (household.year !== null && String(household.year) !== year) {
     throw new Error(`The household is set up for ${household.year}, not ${year}.`);
   }
-  // Both calculations wait on one signal: when either fails, or the caller
-  // stops waiting, the other stops being read (it still runs on the service).
-  const stopWaiting = new AbortController();
-  const stopWithCaller = () => stopWaiting.abort(options.signal?.reason);
-  if (options.signal?.aborted) {
-    stopWithCaller();
-  }
-  options.signal?.addEventListener('abort', stopWithCaller, { once: true });
   try {
     const stored = await storeV2HouseholdBody(
       v2CreateBodyFromV1Payload(payload, household.year),
       householdClient
     );
     onStored?.(stored);
-    const calculate = (policyId: string | null) =>
-      calculateV2Household(
-        {
-          countryId: stored.country_id,
-          householdId: stored.id,
-          policyId,
-          variables,
-        },
-        { ...options, signal: stopWaiting.signal }
-      ).catch((error: unknown) => {
-        stopWaiting.abort();
-        throw error;
-      });
-    const [baseline, reform] = await Promise.all([
-      calculate(baselinePolicyId),
-      baselinePolicyId === reformPolicyId ? null : calculate(reformPolicyId),
-    ]);
-    return householdRunFromV2Calculations(stored, year, baseline, reform ?? baseline);
+    const created = await submitV2HouseholdReport(
+      {
+        countryId: stored.country_id,
+        householdId: stored.id,
+        baselinePolicyId,
+        reformPolicyId,
+        variables,
+      },
+      options.client
+    );
+    if (created.run) {
+      onReportCreated?.({ reportId: created.id, runId: created.run.id });
+    }
+    const report = await waitForV2HouseholdReport(
+      stored.country_id,
+      created.id,
+      created.run?.id ?? null,
+      options
+    );
+    // A joined run may have calculated fewer variables than the tab reads.
+    const completed = await completeV2HouseholdReport(report, variables, options);
+    return householdRunFromV2Report(completed, stored);
   } catch (error) {
     throw plainV2HouseholdError(error);
-  } finally {
-    options.signal?.removeEventListener('abort', stopWithCaller);
   }
 }
