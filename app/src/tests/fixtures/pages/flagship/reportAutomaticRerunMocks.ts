@@ -194,7 +194,10 @@ export function holdAnswer(): HeldAnswer {
  * A saved report's routes: its shared read, and its owner's read and
  * update, which stores the current run it is sent. A reader who isn't its
  * owner gets no owner's read (`owner: false`). With `failFirstUpdate`, the
- * first update is refused and stores nothing.
+ * first update is refused and stores nothing. With `ownerChoosesRun`, both
+ * reads say its current run changes only when its owner chooses (an
+ * author's or admin's user-report association, a team report, or a
+ * reader's copy of one of those).
  */
 function savedReportRoutes({
   rowId,
@@ -202,16 +205,23 @@ function savedReportRoutes({
   currentRunId,
   owner = true,
   failFirstUpdate = false,
+  ownerChoosesRun,
 }: {
   rowId: string;
   reportId: string;
   currentRunId: string | null;
   owner?: boolean;
   failFirstUpdate?: boolean;
+  ownerChoosesRun?: boolean;
 }): Record<string, RouteHandler> {
   let storedRunId = currentRunId;
   let updatesToRefuse = failFirstUpdate ? 1 : 0;
-  const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
+  const row = () => ({
+    report_id: reportId,
+    current_run_id: storedRunId,
+    legacy_report_id: null,
+    ...(ownerChoosesRun === undefined ? {} : { owner_chooses_run: ownerChoosesRun }),
+  });
   return {
     [sharedReportPath(rowId)]: () =>
       jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
@@ -240,6 +250,8 @@ function savedReportRoutes({
  * that run as the newest, and its re-run, whose answer (a report, or a
  * Response for an error) may come later. The saved report's current run
  * is the fixtures' run, unless `currentRunId` says otherwise (null: none).
+ * `ownerChoosesRun` is the saved report's `owner_chooses_run`; left out,
+ * its reads leave it out.
  */
 export function reportRoutes({
   currentRead,
@@ -248,6 +260,7 @@ export function reportRoutes({
   owner,
   currentRunId = V2_REPORT_RUN_ID,
   failFirstUpdate,
+  ownerChoosesRun,
 }: {
   currentRead: () => unknown;
   readByRun?: Record<string, () => unknown>;
@@ -255,6 +268,7 @@ export function reportRoutes({
   owner?: boolean;
   currentRunId?: string | null;
   failFirstUpdate?: boolean;
+  ownerChoosesRun?: boolean;
 }): Record<string, RouteHandler> {
   const reads: Record<string, () => unknown> = { [V2_REPORT_RUN_ID]: currentRead, ...readByRun };
   return {
@@ -264,6 +278,7 @@ export function reportRoutes({
       currentRunId,
       owner,
       failFirstUpdate,
+      ownerChoosesRun,
     }),
     [reportPath(V2_ECONOMY_REPORT_ID)]: async (url) => {
       const runId = url.searchParams.get('run_id');

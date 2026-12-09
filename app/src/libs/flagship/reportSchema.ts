@@ -387,6 +387,7 @@ const recordFields = shape<FlagshipReportRecord>({
   ),
   baselineReformId: nullableText,
   growthSettings: growthSettingsRule,
+  ownerChoosesRun: () => undefined,
 });
 
 /**

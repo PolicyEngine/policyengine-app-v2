@@ -91,9 +91,27 @@ export interface FlagshipReportRecord {
    * row keeps them in `provisions`.
    */
   growthSettings?: ReportGrowthSettings;
+  /**
+   * An account row whose current run changes only when its owner chooses
+   * (`owner_chooses_run`): an author's or admin's user-report association,
+   * a team report, or a reader's copy of one of those. Its page never runs
+   * it again by itself, and a re-run leaves its current run alone until
+   * the owner makes the new run current. Absent, or false, for every
+   * other row and for a record kept in this browser.
+   */
+  ownerChoosesRun?: boolean;
 }
 
-export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
+/**
+ * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
+ * shared report names the user-report association it is made from
+ * (`copiedFrom`, the shared link's ID), which an account row sends as
+ * `source_user_report_id` and a browser record does not keep.
+ */
+export type NewFlagshipReport = Omit<
+  FlagshipReportRecord,
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+> & { copiedFrom?: string | null };
 
 /**
  * What an update may change: the report a saved report points at (a v1

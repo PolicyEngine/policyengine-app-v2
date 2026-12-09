@@ -28,6 +28,8 @@ import type { UserReportItem } from '@/types/v2User';
 
 const API_REPORT_ID = '4512';
 const OTHER_API_REPORT_ID = '9999';
+/** Someone else's user-report association, shared by its link, that a reader copies. */
+const SHARED_ASSOCIATION_ID = '88888888-8888-4888-8888-888888888888';
 
 /**
  * A run's record as a caller hands it over. It still carries the reform's
@@ -317,6 +319,41 @@ describe('ApiFlagshipReportStore', () => {
     // Then
     expect(fetchCall(fetchMock).body.budget_window_years).toBe(10);
     expect(record.budgetWindowYears).toBe(10);
+  });
+
+  test('given a reader’s copy of a shared report then the new row names the user-report association it is made from', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({ legacy_report_id: Number(API_REPORT_ID), owner_chooses_run: true }),
+        201
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.create({ ...newReport, copiedFrom: SHARED_ASSOCIATION_ID });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      legacy_report_id: Number(API_REPORT_ID),
+      source_user_report_id: SHARED_ASSOCIATION_ID,
+    });
+    expect(record.ownerChoosesRun).toBe(true);
+  });
+
+  test('given a copy whose source is a record kept in this browser then the new row names no source', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem(), 201));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.create({ ...newReport, copiedFrom: 'lfr-browser-record' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).not.toHaveProperty('source_user_report_id');
   });
 
   test('given a one-year run then the row has no budget window', async () => {
