@@ -168,13 +168,15 @@ function periodTick(runTimePeriod: RunTimePeriod, view: RunTimeView): string {
 }
 
 // Ticks from 0 at the smallest step that reaches the largest time in at most
-// five steps: 521 s gives 0, 120, ..., 600.
+// five steps: 521 s gives 0, 120, ..., 600. Past the last listed step, the
+// step is a whole number of hours.
 function secondsAxisTicks(largestSeconds: number): number[] {
+  const hour = 3600;
   const step =
     SECONDS_AXIS_STEPS.find(
       (candidateStep) =>
         largestSeconds <= candidateStep * SECONDS_AXIS_MAX_STEPS,
-    ) ?? 3600 * Math.ceil(largestSeconds / (3600 * SECONDS_AXIS_MAX_STEPS));
+    ) ?? hour * Math.ceil(largestSeconds / (hour * SECONDS_AXIS_MAX_STEPS));
   const stepCount = Math.max(1, Math.ceil(largestSeconds / step));
   return Array.from({ length: stepCount + 1 }, (_, index) => index * step);
 }
@@ -246,7 +248,9 @@ function RunTimesChart({
       ),
     ),
   );
-  // Room for the longest tick label, plus the rotated axis title.
+  // Room for the longest tick label, about 7 px a character at the axis's
+  // 12 px text, plus 28 px for the rotated axis title, as the blog's line
+  // charts estimate it.
   const secondsAxisWidth =
     Math.max(...secondsTicks.map((seconds) => formatSeconds(seconds).length)) *
       7 +

@@ -228,17 +228,19 @@ describe("Run times page", () => {
     // Given
     stubFetch(runTimesSummary());
     render(<RunTimesPage />);
-    await screen.findByRole("table", { name: "UK-wide run times by week" });
 
-    // When
+    // Then: only the chosen view is rendered, so each is checked in turn.
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    expect(screen.queryAllByText(/Partial/)).toEqual([]);
+
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
     await screen.findByRole("table", { name: "UK-wide run times by month" });
+    expect(screen.queryAllByText(/Partial/)).toEqual([]);
+
     fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
     await screen.findByRole("table", {
       name: "UK-wide run times by .py version",
     });
-
-    // Then
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
   });
 
