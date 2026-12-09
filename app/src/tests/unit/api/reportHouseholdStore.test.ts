@@ -285,6 +285,40 @@ describe('ApiReportHouseholdStore', () => {
     expect(read.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
   });
 
+  test('given an earlier edit moved the saved household without the tab hearing then asking for the earlier inputs points it back at them', async () => {
+    // Given: the tab still holds the family's household, but its link has
+    // moved to the edited one (the edit's answer was lost)
+    const { store, fetchMock } = reportHouseholdStore();
+    let linkReads = 0;
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () => {
+        linkReads += 1;
+        return listResponse([
+          linkReads === 1
+            ? reportHouseholdLink({
+                household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+                report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+                current_run_id: RUN_IDS.EDITED_FAMILY,
+              })
+            : reportHouseholdLink(),
+        ]);
+      },
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem()),
+      [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
+    });
+
+    // When
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+      household_id: V2_HOUSEHOLD_IDS.FAMILY,
+    });
+    expect(read.householdId).toBe(V2_HOUSEHOLD_IDS.FAMILY);
+    expect(read.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
+  });
+
   test('given an edit whose link is no longer on the report then it rejects with ReportHouseholdMissingError', async () => {
     const { store, fetchMock } = reportHouseholdStore();
     routeRequests(fetchMock, {

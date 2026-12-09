@@ -408,6 +408,49 @@ describe('runV2FlagshipHousehold on a saved report', () => {
   });
 });
 
+describe('runV2FlagshipHousehold on a saved report, at a run on older versions', () => {
+  test('given a placement whose run is on older versions and lacks a variable the tab reads then the run is shown as it was calculated', async () => {
+    // Given: the link's run calculated net income only, and its versions
+    // are too old for the rest to be calculated for it
+    const older = {
+      ...householdReportItem(),
+      calculated_variables: {
+        baseline: ['household_net_income'],
+        reform: ['household_net_income'],
+      },
+    };
+    const { client, householdClient } = routedClient({
+      [STORE]: storedSingleParentAnswer,
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(older),
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        new Response(JSON.stringify({ status: 'error', message: 'Re-run the report first.' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const placeReport = vi.fn(async () => ({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    }));
+
+    // When
+    const outcome = await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+      placeReport,
+    }).catch((error: unknown) => error);
+
+    // Then
+    expect(outcome).toEqual(
+      expect.objectContaining({
+        householdId: STORED_V2_HOUSEHOLD_ID,
+        report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
+      })
+    );
+  });
+});
+
 describe('readV2FlagshipHousehold', () => {
   test('given a household report already created then its stored household and run are read, and nothing is stored or created', async () => {
     // Given

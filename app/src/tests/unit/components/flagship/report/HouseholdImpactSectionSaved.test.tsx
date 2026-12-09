@@ -722,3 +722,37 @@ describe('HouseholdImpactSection on a shared link', () => {
     );
   });
 });
+
+describe('HouseholdImpactSection while the page checks whether the reader owns the saved report', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test('given the check is under way then the tab waits for it, offering nothing to add', async () => {
+    // When
+    renderSection({ dynamicId: V2_DYNAMIC_ID, shared: [], ownerCheck: { state: 'checking' } });
+
+    // Then
+    expect(
+      await screen.findByText('Checking whether this saved report is yours…')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+  });
+
+  test('given the check failed then the tab says so and asks the page to check again', async () => {
+    // Given
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    renderSection({ dynamicId: V2_DYNAMIC_ID, shared: [], ownerCheck: { state: 'unknown', retry } });
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(
+      screen.getByText('Could not check whether this saved report is yours')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+    expect(retry).toHaveBeenCalledOnce();
+  });
+});

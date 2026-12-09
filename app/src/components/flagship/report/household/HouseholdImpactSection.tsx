@@ -181,6 +181,8 @@ export interface ReportHouseholdsSource {
    * they change is saved.
    */
   shared?: ReportHousehold[];
+  /** A stub until the change. */
+  ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
 }
 
 /** A household on the tab: built here, or saved or listed on the report. */
