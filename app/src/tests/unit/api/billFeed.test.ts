@@ -4,14 +4,18 @@ import {
   changesFromTrackerProvisions,
   fetchTrackerBillDistricts,
   fetchTrackerBills,
+  householdExamplesFrom,
   provisionsFromReformParams,
   UNTRACKED_BILL_STATUS,
 } from '@/api/billFeed';
 import { CURRENT_YEAR } from '@/constants';
 import {
+  HOUSEHOLD_EXAMPLE_BILL_ID,
+  HOUSEHOLD_EXAMPLE_ROWS,
   INTAKE_ROWS,
   LATE_STATUS,
   LATE_STATUS_ROWS,
+  MALFORMED_HOUSEHOLD_EXAMPLES,
   MANY_BILL_ROWS,
   MANY_BILLS,
   MANY_BILLS_BASELINE_RATE,
@@ -26,6 +30,13 @@ import {
   TWICE_FILED_LEGISCAN,
   TWICE_FILED_OPENSTATES,
 } from '@/tests/fixtures/api/billFeedMocks';
+import {
+  GA_HOUSEHOLD_EXAMPLES,
+  GA_STORED_HOUSEHOLD_EXAMPLES,
+  HIGHER_EARNER_EXAMPLE,
+  LOSING_EXAMPLE,
+  SINGLE_PARENT_EXAMPLE,
+} from '@/tests/fixtures/components/flagship/report/householdExamplesMocks';
 import { TRACKER_HOME } from '@/tests/fixtures/libs/flagship/billTrackerMocks';
 
 describe('provisionsFromReformParams', () => {
@@ -533,6 +544,116 @@ describe('fetchTrackerBills', () => {
     expect(bills!.map((bill) => bill.id)).toEqual(['ut-hb290']);
   });
 
+  test('given analyses with other statuses then only published ones and older ones with no status are listed', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [
+        { id: 'ut-hb290', type: 'bill', status: ' Published ', state: 'UT', title: 'UT HB 290' },
+        { id: 'ks-hb1', type: 'bill', status: 'not_modelable', state: 'KS', title: 'KS HB 1' },
+        { id: 'ok-sb5', type: 'bill', status: 'draft', state: 'OK', title: 'OK SB 5' },
+        { id: 'id-h40', type: 'bill', state: 'ID', title: 'ID H 40' },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then
+    expect(bills!.map((bill) => bill.id)).toEqual(['ut-hb290', 'id-h40']);
+  });
+
+  test("given the review's comparison rows then the bill's validation lists them, and a row without a number is left out", async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [{ id: 'ga-hb111-2027', type: 'bill', status: 'published', state: 'GA' }],
+      validation_metadata: [
+        {
+          id: 'ga-hb111-2027',
+          comparisons: [
+            {
+              source: 'Georgia Department of Audits and Accounts',
+              tier: 'official',
+              kind: 'fiscal_note',
+              estimate: -680_000_000,
+              window: 'FY2028',
+              pe_estimate: -697_798_094,
+              ratio: 1.03,
+              band: 'under_10',
+              url: 'https://example.gov/note.pdf',
+              note: 'Individual income tax only.',
+            },
+            { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, pe_estimate: -90 },
+            { source: 'No number', tier: 'think_tank' },
+          ],
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then — the headline estimate falls back to the bill's own rows, not the scorecard's
+    expect(bills![0].validation?.peEstimate).toBe(-697_798_094);
+    expect(bills![0].validation?.comparisons).toEqual([
+      {
+        source: 'Georgia Department of Audits and Accounts',
+        tier: 'official',
+        kind: 'fiscal_note',
+        estimate: -680_000_000,
+        window: 'FY2028',
+        peEstimate: -697_798_094,
+        url: 'https://example.gov/note.pdf',
+        note: 'Individual income tax only.',
+      },
+      { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, peEstimate: -90 },
+    ]);
+  });
+
+  test('given the comparison read fails then the rest of the feed still loads', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [{ id: 'ut-sb60', type: 'bill', status: 'published', state: 'UT' }],
+      validation_metadata: [{ id: 'ut-sb60', pe_estimate: -120, fiscal_note_estimate: -118 }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('select=id,comparisons')) {
+          return { ok: false, status: 400, json: async () => ({}) };
+        }
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then
+    expect(bills![0].validation?.fiscalNoteEstimate).toBe(-118);
+    expect(bills![0].validation?.comparisons).toBeUndefined();
+  });
+
   test('given bill numbers written apart then each bill finds its tracked status', async () => {
     vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
@@ -842,5 +963,121 @@ describe('intake fields', () => {
     expect(older).not.toHaveProperty('sponsors');
     expect(older).not.toHaveProperty('session');
     expect(older).not.toHaveProperty('billTextUrl');
+  });
+});
+
+describe('household examples', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  test('given stored example households then the bill carries them, and a bill without any has none', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const fetchMock = mockTrackerFetch(HOUSEHOLD_EXAMPLE_ROWS);
+    vi.stubGlobal('fetch', fetchMock);
+
+    // When
+    const [withExamples, without] = (await fetchTrackerBills())!;
+
+    // Then
+    expect(withExamples.id).toBe(HOUSEHOLD_EXAMPLE_BILL_ID);
+    expect(withExamples.householdExamples).toEqual(GA_HOUSEHOLD_EXAMPLES);
+    expect(without).not.toHaveProperty('householdExamples');
+    // Read on their own, for the bills that have them.
+    const exampleReads = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('select=id,household_examples')
+    );
+    expect(exampleReads).toHaveLength(1);
+    expect(String(exampleReads[0][0])).toContain('household_examples=not.is.null');
+  });
+
+  test('given the example households read fails then the rest of the feed still loads', async () => {
+    // Given
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const rows: Record<string, any[]> = {
+      research: [{ id: 'ut-sb60', state: 'UT', type: 'bill', title: 'UT SB60' }],
+      reform_impacts: [
+        { id: 'ut-sb60', reform_params: { 'gov.states.ut.tax.income.rate': 0.0445 } },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('household_examples')) {
+          // PostgREST refuses a column the table doesn't have yet with a 400.
+          return { ok: false, status: 400, json: async () => ({}) };
+        }
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => rows[table] ?? [] };
+      })
+    );
+
+    // When
+    const bills = await fetchTrackerBills();
+
+    // Then
+    expect(bills![0].provisions).toEqual([
+      { path: 'gov.states.ut.tax.income.rate', value: 0.0445 },
+    ]);
+    expect(bills![0]).not.toHaveProperty('householdExamples');
+  });
+
+  test('given malformed examples then they are left out, a repeated id once, and at most three remain', () => {
+    // When
+    const read = householdExamplesFrom(MALFORMED_HOUSEHOLD_EXAMPLES);
+
+    // Then
+    expect(read?.examples.map((example) => example.id)).toEqual([
+      LOSING_EXAMPLE.id,
+      HIGHER_EARNER_EXAMPLE.id,
+      SINGLE_PARENT_EXAMPLE.id,
+    ]);
+  });
+
+  test('given an example whose household has no people then it shows without one to open', () => {
+    // When
+    const [losing] = householdExamplesFrom(MALFORMED_HOUSEHOLD_EXAMPLES)!.examples;
+
+    // Then
+    expect(losing).not.toHaveProperty('household');
+  });
+
+  test('given change lines without a name or both amounts then only complete lines remain', () => {
+    // When
+    const [losing] = householdExamplesFrom(MALFORMED_HOUSEHOLD_EXAMPLES)!.examples;
+
+    // Then
+    expect(losing.changes).toEqual(LOSING_EXAMPLE.changes);
+  });
+
+  test('given the examples stored as JSON text then they read the same', () => {
+    expect(householdExamplesFrom(JSON.stringify(GA_STORED_HOUSEHOLD_EXAMPLES))).toEqual(
+      GA_HOUSEHOLD_EXAMPLES
+    );
+  });
+
+  test('given no stored change then the change is the difference in net income', () => {
+    // Given
+    const { net_income_change: _dropped, ...example } = GA_STORED_HOUSEHOLD_EXAMPLES.examples[0];
+
+    // When
+    const read = householdExamplesFrom({ ...GA_STORED_HOUSEHOLD_EXAMPLES, examples: [example] });
+
+    // Then
+    expect(read?.examples[0].netIncomeChange).toBe(SINGLE_PARENT_EXAMPLE.netIncomeChange);
+  });
+
+  test.each([
+    ['null', null],
+    ['text that is not JSON', '{'],
+    ['no year', { ...GA_STORED_HOUSEHOLD_EXAMPLES, year: undefined }],
+    ['no examples', { ...GA_STORED_HOUSEHOLD_EXAMPLES, examples: [] }],
+    ['examples that are not a list', { ...GA_STORED_HOUSEHOLD_EXAMPLES, examples: {} }],
+  ])('given %s then there are no examples', (_case, raw) => {
+    expect(householdExamplesFrom(raw)).toBeUndefined();
   });
 });

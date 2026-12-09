@@ -131,6 +131,13 @@ const UNAVAILABLE_COPY: Partial<Record<RunState, { title: string; detail: string
   },
 };
 
+/** Where a run stands when no household can run on the bill: its examples show, but don't open. */
+const NO_HOUSEHOLD_RUN: ReadonlySet<RunState> = new Set<RunState>([
+  'already-law',
+  'write-up-mismatch',
+  'no-provisions',
+]);
+
 /** The tracker stores no relative income change by district, so that view is left out. */
 const STORED_DISTRICT_MODES: CongressionalMode[] = ['absolute', 'winner-pct', 'loser-pct'];
 
@@ -404,6 +411,9 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
         externalEstimatesNote={
           provenanceNote && <Caption>Tracker estimate: {provenanceNote}</Caption>
         }
+        householdExamples={bill.householdExamples}
+        // A bill no run can score opens no household either.
+        householdExamplesOpenable={!NO_HOUSEHOLD_RUN.has(runState)}
       />
     </ReportCalculationRoutesContext.Provider>
   );

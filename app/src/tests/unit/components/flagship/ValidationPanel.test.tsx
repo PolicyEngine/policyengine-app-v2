@@ -117,6 +117,46 @@ describe('BillExternalEstimates', () => {
     expect(screen.getByText(/later effective date/)).toBeInTheDocument();
   });
 
+  test("given the review's comparison rows then each shows its tier, and a similar bill's gap is against its own estimate", () => {
+    // Given
+    const validation = {
+      peEstimate: -700_000_000,
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -680_000_000,
+          window: 'FY2028',
+          peEstimate: -700_000_000,
+        },
+        {
+          source: 'GA HB 1015 (2026)',
+          kind: 'scorecard',
+          estimate: -100_000_000,
+          peEstimate: -90_000_000,
+        },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb111-2027" validation={validation} />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    const row = (name: string) => within(table).getByRole('row', { name: new RegExp(`^${name}`) });
+    const cells = (name: string) =>
+      within(row(name))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    expect(within(row('Georgia Department')).getByText('Official · FY2028')).toBeInTheDocument();
+    expect(cells('Georgia Department')).toEqual(['-$680.0M', '-2.9%']);
+    expect(
+      within(row('GA HB 1015')).getByText('Similar bill PolicyEngine scored')
+    ).toBeInTheDocument();
+    expect(cells('GA HB 1015')).toEqual(['-$100.0M', '10.0%']);
+  });
+
   test('given a fiscal note with a range and no point estimate then the range names and links it', () => {
     // As ga-hb1001 stores it: the note's range, its source and its link, no single number.
     render(<BillExternalEstimates billId="ga-hb1001" validation={RANGE_ONLY_FISCAL_NOTE} />);

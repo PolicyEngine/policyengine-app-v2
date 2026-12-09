@@ -6,7 +6,7 @@ import {
 } from '../../../../../calculator-app/src/app/[countryId]/(workspace)/workspaceRoutes';
 
 describe('workspace navigation boundary', () => {
-  test.each(['build', 'reforms'])(
+  test.each(['build', 'reforms', 'bills'])(
     'given the %s workspace screen then it can switch locally with query parameters',
     (screen) => {
       expect(isWorkspaceTransition('/us/build', `/us/${screen}?filter=yours`)).toBe(true);
@@ -23,6 +23,7 @@ describe('workspace navigation boundary', () => {
     ['/us/build', '/us/report/bill'],
     ['/us/build', '/us/report/bill/us-hr904/extra'],
     ['/us/build', '/us/reforms/123'],
+    ['/us/build', '/us/bills/ga'],
     ['/us/build', 'https://example.com/us/build'],
     ['/us/build', '//example.com/us/build'],
     ['/us/build', '/us/policies'],
@@ -35,6 +36,8 @@ describe('workspace navigation boundary', () => {
     ['/us/report/bill/us-hr904', '/us/reforms'],
     ['/us/report/bill/us-hr904', '/us/report/3741'],
     ['/us/report/3741', '/us/build'],
+    ['/us/bills?session=2027', '/us/report/bill/ga-hb111-2027'],
+    ['/us/report/bill/ga-hb111-2027', '/us/bills?session=archive&state=ga'],
   ])('given navigation from %s to %s then it switches locally', (from, to) => {
     expect(isWorkspaceTransition(from, to)).toBe(true);
   });

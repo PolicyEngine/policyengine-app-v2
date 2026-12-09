@@ -1,6 +1,6 @@
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
+import FlagshipTopBar, { navItemsFor } from '@/components/flagship/FlagshipTopBar';
 import { colors, spacing } from '@/designTokens';
 import { countryIds } from '@/libs/countries';
 import { addDraftProvision, clearDraftReform, startDraftReform } from '@/libs/draftReform';
@@ -75,6 +75,55 @@ describe('FlagshipTopBar', () => {
     expect(primary).toContainElement(
       screen.getByRole('button', { name: /more policyengine links/i })
     );
+  });
+
+  test('given the US then Tracked bills is a section after Reforms', () => {
+    // Given
+    renderTopBar('us');
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(primary).toContainElement(screen.getByRole('button', { name: 'Tracked bills' }));
+    expect(navItemsFor('us').map((item) => item.label)).toEqual([
+      'Build',
+      'Reforms',
+      'Tracked bills',
+    ]);
+  });
+
+  test('given the UK then there is no Tracked bills section, since the tracker files US bills only', () => {
+    // Given
+    renderTopBar('uk');
+
+    // Then
+    expect(screen.queryByRole('button', { name: 'Tracked bills' })).not.toBeInTheDocument();
+  });
+
+  test('given Tracked bills is clicked then it navigates to the section', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar('us');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Tracked bills' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/bills');
+  });
+
+  test("given a bill's report is open then Tracked bills is marked current", () => {
+    // Given
+    mockPathname = '/us/report/bill/ga-hb111-2027';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Tracked bills' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(screen.getByRole('button', { name: 'Reforms' })).not.toHaveAttribute('aria-current');
   });
 
   test('given the Ask page is paused then it has no nav item', () => {
@@ -326,8 +375,9 @@ describe('FlagshipTopBar', () => {
         const phoneMenu = await openPhoneMenu();
 
         // Then
-        expect(menuRows(phoneMenu).slice(0, 3)).toEqual(['Build', 'Reforms', '—']);
-        expect(linkRows(phoneMenu, 3)).toEqual(moreRows);
+        const sections = navItemsFor(countryId).map((item) => item.label);
+        expect(menuRows(phoneMenu).slice(0, sections.length + 1)).toEqual([...sections, '—']);
+        expect(linkRows(phoneMenu, sections.length + 1)).toEqual(moreRows);
       }
     );
 
