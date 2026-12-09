@@ -25,7 +25,8 @@ export interface ReportCopyState {
    */
   offered: boolean;
   /**
-   * The reader's user-report association naming the same report and run;
+   * The reader's copy of the report: their user-report association naming
+   * the same report (on the API v2 routes at any run; see findReportCopy);
    * null when they have none, or until their list is read.
    */
   existingCopy: FlagshipReportRecord | null;

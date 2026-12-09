@@ -130,28 +130,28 @@ export function reportCopyPolicies(
 const COPY_PROVENANCE: ReformProvenance = { source: 'manual', ref: 'shared-report' };
 
 /**
- * Whether a user-report association names the results the page shows: the
- * same API v2 report at the same run, or the same API v1 report (each run
- * there has its own number).
+ * Whether a user-report association is a copy of the report the page
+ * shows: on the API v2 routes one naming the same `/v2/reports` record,
+ * whatever its run, since a copy re-runs by itself when its run is out of
+ * date (Anthony's decision of 2026-12-09); on the API v1 routes one naming
+ * the same API v1 report (each run there has its own number).
  */
-function namesSameResults(record: FlagshipReportRecord, target: ReportCopyTarget): boolean {
+function namesSameReport(record: FlagshipReportRecord, target: ReportCopyTarget): boolean {
   if (target.reportId) {
-    return (
-      record.reportId === target.reportId && (record.reportRunId ?? null) === target.reportRunId
-    );
+    return record.reportId === target.reportId;
   }
   return !!target.apiReportId && record.apiReportId === target.apiReportId;
 }
 
 /**
- * The reader's copy of the results the page shows, among the reader's
+ * The reader's copy of the report the page shows, among the reader's
  * user-report associations; null when they have none.
  */
 export function findReportCopy(
   records: FlagshipReportRecord[],
   target: ReportCopyTarget
 ): FlagshipReportRecord | null {
-  return records.find((record) => namesSameResults(record, target)) ?? null;
+  return records.find((record) => namesSameReport(record, target)) ?? null;
 }
 
 /**
