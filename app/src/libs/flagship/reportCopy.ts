@@ -137,16 +137,28 @@ const COPY_PROVENANCE: ReformProvenance = { source: 'manual', ref: 'shared-repor
 
 /**
  * Whether a user-report association is a copy of the report the page
- * shows: on the API v2 routes one naming the same `/v2/reports` record,
- * whatever its run, since a copy re-runs by itself when its run is out of
- * date (Anthony's decision of 2026-12-09); on the API v1 routes one naming
- * the same API v1 report (each run there has its own number).
+ * shows (Anthony's decisions of 2026-12-09). On the API v2 routes: one
+ * naming the same `/v2/reports` record, whatever its run, since a copy
+ * re-runs by itself when its run is out of date. On the API v1 routes: one
+ * naming the same API v1 report with a budget window of the same size, as
+ * API v1 reuses a base report with the same simulations, year and cache
+ * version, so a single year and a budget window from that year can name
+ * the same number.
  */
 function namesSameReport(record: FlagshipReportRecord, target: ReportCopyTarget): boolean {
   if (target.reportId) {
     return record.reportId === target.reportId;
   }
-  return !!target.apiReportId && record.apiReportId === target.apiReportId;
+  return (
+    !!target.apiReportId &&
+    record.apiReportId === target.apiReportId &&
+    windowSize(record.budgetWindowYears) === windowSize(target.budgetWindowYears)
+  );
+}
+
+/** A budget window's size in years, a single year counting as a 1-year window. */
+function windowSize(budgetWindowYears: number | null | undefined): number {
+  return budgetWindowYears && budgetWindowYears > 1 ? budgetWindowYears : 1;
 }
 
 /**

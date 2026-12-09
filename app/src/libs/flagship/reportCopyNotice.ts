@@ -40,9 +40,11 @@ function subscribe(listener: () => void): () => void {
 
 /**
  * The confirmation for the copy a report link opens; null for any other
- * link. A page that opens on another link drops it, so it shows on the
- * page the save opened, not on later visits to the copy. (The shared
- * report's page, open when the save announces it, keeps it.)
+ * link. A report page that opens on another link drops it, so it shows on
+ * the page the save opened and not after another report has been opened.
+ * Pages that aren't report pages (Your reforms, Build) don't drop it, so
+ * going to one and back to the copy shows it again. (The shared report's
+ * page, open when the save announces it, keeps it.)
  */
 export function useReportCopyNotice(link: string | undefined): ReportCopyNotice | null {
   const notice = useSyncExternalStore(
