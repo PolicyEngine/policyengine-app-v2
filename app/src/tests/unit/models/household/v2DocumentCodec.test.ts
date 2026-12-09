@@ -197,6 +197,8 @@ describe('wouldStoreSameContent', () => {
     );
 
     expect(wouldStoreSameContent(stored, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+    // The other order fails under haveSameStoredContent, which reads its second side as held.
+    expect(wouldStoreSameContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(true);
   });
 
   test('given a household that cannot be stored then saving it is compared as storing something else', () => {
