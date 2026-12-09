@@ -230,17 +230,21 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
     expect(created.reforms).toHaveLength(0);
   });
 
-  test("given the reader's user-report association names an earlier run of the same report then the cover offers Save to my reports again", async () => {
-    // Given: the shared report was calculated again since the reader saved it
-    stubSharedReportRoutes([
+  test("given the reader's user-report association names another run of the same report then the cover still says In your reports and opens it", async () => {
+    // Given: the reader's copy re-ran by itself since they saved it, as a
+    // standard user's report does when its run is out of date
+    const user = userEvent.setup();
+    const { created } = stubSharedReportRoutes([
       readerReportOf(COPY_ASSOCIATION_IDS.EARLIER_COPY, V2_OTHER_REPORT_RUN_ID),
     ]);
-
-    // When
     renderSignedIn(OWNER_LINK);
 
+    // When
+    await user.click(await screen.findByRole('button', OPEN_COPY_BUTTON));
+
     // Then
-    expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
-    expect(screen.queryByRole('button', OPEN_COPY_BUTTON)).not.toBeInTheDocument();
+    expect(mockPush).toHaveBeenCalledWith(`/us/report/${COPY_ASSOCIATION_IDS.EARLIER_COPY}`);
+    expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
+    expect(created.reports).toHaveLength(0);
   });
 });

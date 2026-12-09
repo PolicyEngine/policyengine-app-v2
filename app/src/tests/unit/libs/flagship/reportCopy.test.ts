@@ -260,6 +260,8 @@ describe('saveReportCopy', () => {
 });
 
 describe('findReportCopy', () => {
+  const ANOTHER_V2_REPORT_ID = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
+
   test('given a user-report association of the reader naming the same API v2 report and run then it is their copy', () => {
     // Given
     const records = [readerReportRecord()];
@@ -271,9 +273,20 @@ describe('findReportCopy', () => {
     expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
   });
 
-  test('given only a user-report association naming another run of the same report then the reader has no copy of this run', () => {
-    // Given
+  test('given a user-report association of the reader naming another run of the same API v2 report then it is still their copy', () => {
+    // Given: their copy re-ran since they saved it
     const records = [readerReportRecord({ reportRunId: COPY_V2_REPORT.OTHER_RUN_ID })];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
+  });
+
+  test('given only a user-report association naming another API v2 report then the reader has no copy', () => {
+    // Given
+    const records = [readerReportRecord({ reportId: ANOTHER_V2_REPORT_ID })];
 
     // When
     const copy = findReportCopy(records, v2CopySource().target);
