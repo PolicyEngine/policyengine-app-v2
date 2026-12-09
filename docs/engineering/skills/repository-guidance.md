@@ -245,6 +245,29 @@ No route embeds a GitHub Pages site as a whole page any more: the 2025 year in r
 
 `website/vercel.json` is still used for host-internal rewrites and a handful of pre-multizone external proxies. Treat any `/us/*` → `*.vercel.app` shape there as legacy — do not add to it.
 
+## Check for related work first
+
+Before you start a research post, an interactive tool or an analysis, search PolicyEngine's open
+and recent issues and PRs for the same policy or program:
+
+```bash
+gh search issues --owner PolicyEngine "<policy or program>" --limit 30
+gh search prs --owner PolicyEngine "<policy or program>" --limit 30
+```
+
+Search the program's name and the rule or bill. Search the whole organization, not only this
+repository: an estimate of the same policy can live in microcosm or policyengine-us. Check team
+Slack threads and meeting notes where you can reach them.
+
+When a colleague's work estimates the same policy or changes the same code:
+
+- Tell the person you work for before you start.
+- Agree with the colleague, on their PR or in Slack, who owns which piece.
+- Use the same data build and model version before either estimate goes out.
+
+Avoiding a merge conflict is not enough. Two PolicyEngine numbers for one policy confuse
+readers, even when the code merges cleanly.
+
 ## Before committing
 
 1. Run `make format` to format `app/`, `website/`, `calculator-app/` and both workspace packages with Prettier. `app/` has its own Prettier config. `website/` and `calculator-app/` use Prettier's defaults.
