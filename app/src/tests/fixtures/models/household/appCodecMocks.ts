@@ -45,6 +45,18 @@ export const NUMERIC_COUNTY_FIPS_CASES: GeographyIdCase[] = [
   { label: 'the largest five-digit number', value: LARGEST_COUNTY_FIPS_NUMBER, sent: '99999' },
 ];
 
+export interface NumericGeographyIdCase {
+  variableName: string;
+  value: number;
+}
+
+/** One numeric id for each zero-padded geography variable. */
+export const NUMERIC_GEOGRAPHY_ID_CASES: NumericGeographyIdCase[] = [
+  { variableName: 'county_fips', value: LOS_ANGELES_COUNTY_FIPS_NUMBER },
+  { variableName: 'tract_geoid', value: LOS_ANGELES_TRACT_GEOID_NUMBER },
+  { variableName: 'block_geoid', value: LOS_ANGELES_BLOCK_GEOID_NUMBER },
+];
+
 export interface InvalidGeographyIdCase {
   label: string;
   value: HouseholdScalar;

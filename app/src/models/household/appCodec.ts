@@ -165,7 +165,13 @@ function canonicalizeGeographyId(
   );
 }
 
-function canonicalizeGeographyIdYearMap(
+/**
+ * Applies canonicalizeGeographyId to each year of a household-group variable
+ * that is a zero-padded geography id, and returns any other variable's year map
+ * as it is. The v1 payload and the Python package payload both call it, so they
+ * send the same codes.
+ */
+export function canonicalizeGeographyIdYearMap(
   fieldKey: string,
   yearMap: Record<string, HouseholdScalar>,
   context: string
