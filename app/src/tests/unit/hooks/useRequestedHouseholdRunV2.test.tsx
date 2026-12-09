@@ -297,14 +297,16 @@ describe('useRequestedHouseholdRun with a placement, after a failure that is not
     // Given: the run places the household, then the API fails the first time
     const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
     let runs = 0;
-    mockRunV2Household.mockImplementation(async (_args: unknown, options: V2HouseholdRunOptions) => {
-      await options.placeReport?.(STORED_SINGLE_PARENT);
-      runs += 1;
-      if (runs === 1) {
-        throw new Error('Internal server error');
+    mockRunV2Household.mockImplementation(
+      async (_args: unknown, options: V2HouseholdRunOptions) => {
+        await options.placeReport?.(STORED_SINGLE_PARENT);
+        runs += 1;
+        if (runs === 1) {
+          throw new Error('Internal server error');
+        }
+        return V2_RUN;
       }
-      return V2_RUN;
-    });
+    );
     const { result } = renderPlacingHook(placeReport);
     act(() => result.current.request(US_SINGLE_PARENT));
     await waitFor(() => expect(result.current.failed).toBe(true));

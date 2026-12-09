@@ -212,7 +212,7 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
    * Creates the household's report in place of `POST /v2/reports`, once
    * the household is stored: how a saved economy report's owner adds a
    * household to it (`POST /v2/user-reports/{id}/households`), where API
-   * v1 creates or joins the report under the economy report's policies and
+   * v2 creates or joins the report under the economy report's policies and
    * dynamic. The run's own policies and dynamic are then not sent.
    */
   placeReport?: PlaceV2HouseholdReport;

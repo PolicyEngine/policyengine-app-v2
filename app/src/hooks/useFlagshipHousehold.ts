@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { ApiFlagshipHouseholdStore } from '@/api/flagshipHouseholdStore';
 import { fetchPolicyById } from '@/api/policy';
+import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useV3Policies } from '@/hooks/useV3Policies';
@@ -96,8 +97,10 @@ export interface RequestedHousehold {
 /**
  * A request whose household's report the caller places. Each one is a
  * request of its own (`sequence`), so it runs and is saved even when the
- * same inputs were asked for before; `rerun` says the same household's
- * last run failed, so a new run is wanted.
+ * same inputs were asked for before. `rerun` says the same household was
+ * asked for last and its household report's run failed
+ * (V2HouseholdReportFailedError), so a new run is wanted; any other
+ * failure (a save or a read that failed) is not one.
  */
 interface HouseholdPlacement {
   sequence: number;
@@ -344,7 +347,12 @@ export function useRequestedHouseholdRun({
     const payload = sent.toV1CreationPayload();
     if (placeReport) {
       placements.current += 1;
-      const rerun = !existing && failed && !!requested && samePayload(requested.payload, payload);
+      const rerun =
+        !existing &&
+        failed &&
+        run.error instanceof V2HouseholdReportFailedError &&
+        !!requested &&
+        samePayload(requested.payload, payload);
       setRequested({
         household,
         sent,

@@ -28,6 +28,8 @@ export interface V2Envelope<R> {
   message: string | null;
   result?: R;
   code?: unknown;
+  /** On a 422 `unknown_variables` refusal: the variables the model lacks. */
+  unknown_variables?: unknown;
 }
 
 export interface V2ItemResult<T> {

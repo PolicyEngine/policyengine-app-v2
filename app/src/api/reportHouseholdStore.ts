@@ -1,4 +1,6 @@
 import { AccountAssociationRoutes, type ApiStoreContext } from '@/api/v2Associations';
+import { withoutUnknownVariables } from '@/api/v2HouseholdCalculations';
+import { isV2ApiError } from '@/api/v2UserClient';
 import { clampStoreText } from '@/libs/flagship/storeText';
 import type {
   UserHouseholdCreateBody,
@@ -211,18 +213,38 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     year: number;
     variables: readonly string[];
   }): Promise<OwnedReportHousehold> {
-    const body: UserReportHouseholdCreateBody = {
-      user_household_id: savedHouseholdId,
-      year,
-      // An empty list is not sent: API v2 refuses one.
-      ...(variables.length ? { variables: [...variables] } : {}),
+    const link = (listed: readonly string[]) => {
+      const body: UserReportHouseholdCreateBody = {
+        user_household_id: savedHouseholdId,
+        year,
+        // An empty list is not sent: API v2 refuses one.
+        ...(listed.length ? { variables: [...listed] } : {}),
+      };
+      // The country goes only in the query: the body holds no `country_id`.
+      return this.context.client.request<V2ItemResult<UserReportHouseholdItem>>(
+        'POST',
+        this.linksPath,
+        { query: { country_id: this.context.countryId }, body }
+      );
     };
-    // The country goes only in the query: the body holds no `country_id`.
-    const result = await this.context.client.request<V2ItemResult<UserReportHouseholdItem>>(
-      'POST',
-      this.linksPath,
-      { query: { country_id: this.context.countryId }, body }
-    );
+    let result: V2ItemResult<UserReportHouseholdItem>;
+    try {
+      result = await link(variables);
+    } catch (error) {
+      // A page whose model catalog is older than the model API v2 runs may
+      // list variables that model no longer has: API v2 refuses them (422
+      // `unknown_variables`), so they are dropped and the link sent again,
+      // as submitV2HouseholdReport does. A list of none but those keeps the
+      // refusal, since a link without variables would calculate every one.
+      const known =
+        isV2ApiError(error, 422) && error.code === 'unknown_variables'
+          ? withoutUnknownVariables(variables, error.unknownVariables)
+          : null;
+      if (!known) {
+        throw error;
+      }
+      result = await link(known);
+    }
     return ownedReportHouseholdOf(result.item, name);
   }
 

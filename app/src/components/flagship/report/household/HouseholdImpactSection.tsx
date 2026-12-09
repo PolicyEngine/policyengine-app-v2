@@ -484,14 +484,21 @@ function HouseholdTab({
    * edit, its saved household pointed at the new inputs. API v2 creates
    * or joins its household report either way. Asked again after its run
    * failed, the household's report runs again and the link shows the new
-   * run. A household removed or renamed while it was first saved stays
-   * removed or renamed.
+   * run. Each link is kept on the tab as soon as it is saved, so asking
+   * again never saves the household twice. A household removed or renamed
+   * while it was first saved stays removed or renamed.
    */
   const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
     store
       ? async (stored, { rerun, variables: calculated }) => {
           const onTab = () =>
             currentHouseholds.current.find((tabHousehold) => tabHousehold.key === key);
+          const keep = (entry: OwnedReportHousehold) =>
+            setHouseholds((current) =>
+              current.map((tabHousehold) =>
+                tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
+              )
+            );
           const household = onTab();
           if (!household) {
             throw new Error('This household is no longer on the report.');
@@ -509,7 +516,7 @@ function HouseholdTab({
           if (!now) {
             // Removed while it was first saved: it leaves the report too.
             if (!owned) {
-              await store.remove(saved);
+              await store.remove(saved).catch(failedSave);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }
@@ -517,7 +524,10 @@ function HouseholdTab({
             // Renamed while it was first saved: only the tab had the new name.
             store.rename(saved, now.name).catch(failedSave);
           }
-          if (rerun) {
+          keep(saved);
+          // Only a household already on the report has a failed run to run
+          // again: a link just saved has a run of its own.
+          if (rerun && owned) {
             const report = await rerunV2HouseholdReport(
               countryId,
               saved.reportId,
@@ -526,15 +536,10 @@ function HouseholdTab({
             );
             if (report.run) {
               saved = await store.setCurrentRun(saved, report.run.id);
+              keep(saved);
             }
           }
-          const entry = saved;
-          setHouseholds((current) =>
-            current.map((tabHousehold) =>
-              tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
-            )
-          );
-          return { reportId: entry.reportId, runId: entry.runId };
+          return { reportId: saved.reportId, runId: saved.runId };
         }
       : undefined;
 

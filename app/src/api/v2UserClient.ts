@@ -29,6 +29,12 @@ export class V2ApiError extends Error {
   readonly status: number;
   readonly code: string | null;
   /**
+   * On a 422 `unknown_variables` refusal, the variables the model API v2
+   * runs lacks (null otherwise), so a request can be sent again without
+   * them.
+   */
+  readonly unknownVariables: readonly string[] | null;
+  /**
    * Whether the Public API itself answered with this error. The
    * calculator's same-origin route writes some errors itself (such as a 502
    * when it can't reach the Public API, marked with ROUTE_ERROR_HEADER), and
@@ -40,13 +46,22 @@ export class V2ApiError extends Error {
   constructor(
     status: number,
     message: string,
-    { code = null, fromPublicApi = false }: { code?: string | null; fromPublicApi?: boolean } = {}
+    {
+      code = null,
+      fromPublicApi = false,
+      unknownVariables = null,
+    }: {
+      code?: string | null;
+      fromPublicApi?: boolean;
+      unknownVariables?: readonly string[] | null;
+    } = {}
   ) {
     super(message);
     this.name = 'V2ApiError';
     this.status = status;
     this.code = code;
     this.fromPublicApi = fromPublicApi;
+    this.unknownVariables = unknownVariables;
   }
 }
 
@@ -206,6 +221,9 @@ export function createV2UserClient({
         code: typeof envelope?.code === 'string' ? envelope.code : null,
         fromPublicApi:
           envelope?.status === 'error' && response.headers.get(ROUTE_ERROR_HEADER) !== 'true',
+        unknownVariables: Array.isArray(envelope?.unknown_variables)
+          ? envelope.unknown_variables.filter((name): name is string => typeof name === 'string')
+          : null,
       });
     }
     if (!envelope || envelope.status !== 'ok') {

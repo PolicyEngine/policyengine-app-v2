@@ -7,6 +7,7 @@ import {
   userHouseholdItem,
   V2_HOUSEHOLD_IDS,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { unknownVariablesResponse } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   createTestApiContext,
   errorResponse,
@@ -15,7 +16,6 @@ import {
   noContentResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
-import { unknownVariablesResponse } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import type { UserReportHouseholdItem } from '@/types/v2User';
 
 /** The saved economy report: the ID in the report page's URL. */
@@ -185,7 +185,11 @@ describe('ApiReportHouseholdStore', () => {
 
     expect(requests.map((request) => request.body)).toEqual([
       { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026, variables: VARIABLES },
-      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026, variables: ['household_net_income'] },
+      {
+        user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+        year: 2026,
+        variables: ['household_net_income'],
+      },
     ]);
   });
 
