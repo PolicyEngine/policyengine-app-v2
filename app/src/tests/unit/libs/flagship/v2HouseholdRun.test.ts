@@ -433,9 +433,10 @@ describe('readV2FlagshipHousehold', () => {
     expect(requestsFor(fetchMock, STORE)).toHaveLength(0);
     expect(requestsFor(fetchMock, SUBMIT_REPORT)).toHaveLength(0);
     const reads = requestsFor(fetchMock, READ_HOUSEHOLD_REPORT);
-    expect(reads.map((read) => new URL(read.url).searchParams.get('run_id'))).toEqual([
-      V2_HOUSEHOLD_REPORT_IDS.RUN,
-    ]);
+    // Read until it succeeds, always at the run the link names.
+    expect([...new Set(reads.map((read) => new URL(read.url).searchParams.get('run_id')))]).toEqual(
+      [V2_HOUSEHOLD_REPORT_IDS.RUN]
+    );
     expect(run.householdId).toBe(STORED_V2_HOUSEHOLD_ID);
     expect(run.report).toEqual({
       reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,

@@ -307,10 +307,12 @@ describe('HouseholdImpactSection on a saved report', () => {
       name: 'Household 1',
     });
     expect(saves[1].query.country_id).toBe('us');
+    // The tab's variable list is empty with the test store's metadata, and
+    // an empty list is not sent.
+    expect(tabVariables()).toEqual([]);
     expect(saves[1].body).toEqual({
       user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0],
       year: Number(HOUSEHOLD_YEAR),
-      variables: tabVariables(),
     });
     expect(mockSubmitReport).not.toHaveBeenCalled();
     expect(mockSaveCalculatedHousehold).toHaveBeenLastCalledWith({
@@ -420,10 +422,10 @@ describe('HouseholdImpactSection on a saved report', () => {
 
     // Then
     expect(await screen.findByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
+    // No variables: the tab's list is empty with the test store's metadata.
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({
       user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
       year: Number(HOUSEHOLD_YEAR),
-      variables: tabVariables(),
     });
     expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(false);
   });
