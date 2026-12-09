@@ -21,6 +21,8 @@ import {
   US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES,
   US_SINGLE_PARENT_CALCULATED_SITUATION,
   US_SINGLE_PARENT_V2_BODY,
+  US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT,
+  US_SINGLE_PARENT_WITH_TRACT_GEOID,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
@@ -161,6 +163,29 @@ describe('haveSameStoredContent', () => {
     expect(
       haveSameStoredContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
     ).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number and the household with it corrected to its code then they differ', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number then even unedited it differs, since saving it stores the code', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(stored, stored)).toBe(false);
+  });
+
+  test('given a household with a tract GEOID and the same household read back from API v1 then they are the same', () => {
+    const body = householdToV2CreateBody(US_SINGLE_PARENT_WITH_TRACT_GEOID);
+    const readBack = householdFromV2Item(storedV2Household(body.country_id, body.household_data));
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, readBack)).toBe(true);
   });
 });
 

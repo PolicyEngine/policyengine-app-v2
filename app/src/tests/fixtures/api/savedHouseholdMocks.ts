@@ -150,6 +150,39 @@ export const SAVED_FAMILY = {
   updatedAt: TIMESTAMPS.UPDATED,
 };
 
+/** A census tract's GEOID as its code, which keeps the leading zero of its state's code. */
+export const FAMILY_TRACT_GEOID = '06037291300';
+
+/** The family with its household's tract GEOID set to its code. */
+export const FAMILY_WITH_TRACT_HOUSEHOLD = FAMILY_HOUSEHOLD.setGroupVariableAtYear(
+  'households',
+  'your household',
+  'tract_geoid',
+  SAVED_HOUSEHOLD_YEAR,
+  FAMILY_TRACT_GEOID
+);
+
+/**
+ * The family with the same GEOID as a number, which drops the leading zero:
+ * how a save sent it before geography ids were sent as codes.
+ */
+const FAMILY_WITH_NUMERIC_TRACT_HOUSEHOLD = FAMILY_HOUSEHOLD.setGroupVariableAtYear(
+  'households',
+  'your household',
+  'tract_geoid',
+  SAVED_HOUSEHOLD_YEAR,
+  6037291300
+);
+
+/**
+ * The family saved with its tract GEOID as a number, as the store opens it:
+ * it passes stored values through as they are.
+ */
+export const SAVED_FAMILY_WITH_NUMERIC_TRACT = {
+  ...SAVED_FAMILY,
+  household: FAMILY_WITH_NUMERIC_TRACT_HOUSEHOLD.withId(V2_HOUSEHOLD_IDS.FAMILY),
+};
+
 export const UK_HOME_LABEL = 'Our flat in Leeds';
 
 /** A UK household saved by the same user. */

@@ -10,10 +10,14 @@ import {
   FAMILY_HOUSEHOLD,
   FAMILY_HOUSEHOLD_AS_STORED,
   FAMILY_LABEL,
+  FAMILY_TRACT_GEOID,
+  FAMILY_WITH_TRACT_HOUSEHOLD,
   RETIRED_LABEL,
   routeRequests,
   SAVED_FAMILY,
+  SAVED_FAMILY_WITH_NUMERIC_TRACT,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
   storedV2HouseholdItem,
   UK_HOME_LABEL,
   UK_HOME_ROW,
@@ -271,6 +275,34 @@ describe('SaveHouseholdForm', () => {
     });
 
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  });
+
+  test('given a saved household that holds its tract GEOID as a number and the reader corrects it to its code then the correction is saved', async () => {
+    const user = userEvent.setup();
+    const requests = routeRequests(signedInSession(), {
+      'POST /v2/households': (request) =>
+        itemResponse(storedV2HouseholdItem(request.body, V2_HOUSEHOLD_IDS.EDITED_FAMILY), 201),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })),
+    });
+    const { onSaved } = renderForm({
+      household: FAMILY_WITH_TRACT_HOUSEHOLD,
+      saved: SAVED_FAMILY_WITH_NUMERIC_TRACT,
+    });
+
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(routedPaths(requests)).toEqual([
+      'POST /v2/households',
+      `PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`,
+    ]);
+    expect(requests[0].body.household_data.household[0].values.tract_geoid).toEqual({
+      [SAVED_HOUSEHOLD_YEAR]: FAMILY_TRACT_GEOID,
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
   });
 
   test('given a failed save then it says why, and nothing is reported saved', async () => {
