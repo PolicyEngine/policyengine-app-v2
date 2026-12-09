@@ -139,10 +139,12 @@ function formatUtcTime(value: string): string {
   return `${monthDayAndYear.format(time)}, ${time.toISOString().slice(11, 16)} UTC`;
 }
 
-// "Nov 2 to Nov 12, 2026", or "Dec 28, 2026 to Jan 4, 2027" across a year.
+// "Nov 2 to Nov 12, 2026", "Dec 28, 2026 to Jan 4, 2027" across a year, or
+// "Nov 2, 2026" for one day.
 function formatDateRange(startDate: string, endDate: string): string {
   const start = utcDate(startDate);
   const end = utcDate(endDate);
+  if (startDate === endDate) return monthDayAndYear.format(start);
   const startText =
     start.getUTCFullYear() === end.getUTCFullYear()
       ? monthAndDay.format(start)
