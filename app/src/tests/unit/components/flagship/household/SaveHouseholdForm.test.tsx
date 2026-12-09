@@ -305,6 +305,36 @@ describe('SaveHouseholdForm', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
   });
 
+  test('given a saved household stored with its tract GEOID as a number and only its earnings edited then the save sends the code and says it is saved', async () => {
+    const user = userEvent.setup();
+    const requests = routeRequests(signedInSession(), {
+      'POST /v2/households': (request) =>
+        itemResponse(storedV2HouseholdItem(request.body, V2_HOUSEHOLD_IDS.EDITED_FAMILY), 201),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })),
+    });
+    // The reader edits only earnings, so the draft still holds the GEOID as the number.
+    const edited = SAVED_FAMILY_WITH_NUMERIC_TRACT.household.setPersonVariableAtYear(
+      'you',
+      'employment_income',
+      SAVED_HOUSEHOLD_YEAR,
+      65000
+    );
+    const { onSaved } = renderForm({ household: edited, saved: SAVED_FAMILY_WITH_NUMERIC_TRACT });
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(routedPaths(requests)).toEqual([
+      'POST /v2/households',
+      `PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`,
+    ]);
+    expect(requests[0].body.household_data.household[0].values.tract_geoid).toEqual({
+      [SAVED_HOUSEHOLD_YEAR]: FAMILY_TRACT_GEOID,
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+
   test('given a failed save then it says why, and nothing is reported saved', async () => {
     const user = userEvent.setup();
     routeRequests(signedInSession(), {

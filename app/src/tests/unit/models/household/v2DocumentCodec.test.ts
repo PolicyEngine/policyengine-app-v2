@@ -6,6 +6,7 @@ import {
   householdToV2CreateBody,
   v2CreateBodyFromV1Payload,
   V2HouseholdDocumentError,
+  wouldStoreSameContent,
 } from '@/models/household/v2DocumentCodec';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -186,6 +187,22 @@ describe('haveSameStoredContent', () => {
     const readBack = householdFromV2Item(storedV2Household(body.country_id, body.household_data));
 
     expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, readBack)).toBe(true);
+  });
+});
+
+describe('wouldStoreSameContent', () => {
+  test('given a stored household that keeps a tract GEOID as a number and the same household with its code then saving either stores the same content', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(wouldStoreSameContent(stored, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+  });
+
+  test('given a household that cannot be stored then saving it is compared as storing something else', () => {
+    expect(
+      wouldStoreSameContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
+    ).toBe(false);
   });
 });
 
