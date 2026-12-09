@@ -130,7 +130,7 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     // Then: a user-report association's ID is never a report's, so the
     // link's row is read by its ID only, and the reader's list is read
     // once: for Save to my reports, which looks there for their own copy
-    // of the same report and run
+    // of the same report
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     await waitFor(() =>
       expect(
