@@ -74,9 +74,9 @@ const BLANK = "—";
 
 const CHART_HEIGHT = 220;
 
-// The vertical axis's tick steps, each a whole number of minutes.
-const SECONDS_AXIS_STEPS = [60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3600];
-const SECONDS_AXIS_MAX_STEPS = 5;
+// The vertical axis's tick steps in seconds, each a whole number of minutes.
+const TIME_AXIS_STEPS = [60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3600];
+const TIME_AXIS_MAX_STEPS = 5;
 
 const cardStyle = {
   backgroundColor: colors.white,
@@ -132,6 +132,17 @@ function formatSeconds(value: number | null): string {
   return value === null ? BLANK : Math.round(value).toLocaleString("en-US");
 }
 
+// A tick of the vertical axis, which falls on a whole minute: 600 -> "10".
+function formatMinutes(seconds: number): string {
+  return (seconds / 60).toLocaleString("en-US");
+}
+
+// Minutes and whole seconds: 454.3 -> "7m 34s", 44.6 -> "0m 45s".
+function formatMinutesAndSeconds(seconds: number): string {
+  const wholeSeconds = Math.round(seconds);
+  return `${Math.floor(wholeSeconds / 60)}m ${wholeSeconds % 60}s`;
+}
+
 // "Nov 30, 2026, 05:00 UTC".
 function formatUtcTime(value: string): string {
   const time = new Date(value);
@@ -169,16 +180,15 @@ function periodTick(runTimePeriod: RunTimePeriod, view: RunTimeView): string {
   return monthAndDay.format(utcDate(runTimePeriod.period_start));
 }
 
-// Ticks from 0 at the smallest step that reaches the largest time in at most
-// five steps: 521 s gives 0, 120, ..., 600. Past the last listed step, the
-// step is a whole number of hours.
-function secondsAxisTicks(largestSeconds: number): number[] {
+// Ticks in seconds from 0, at the smallest step that reaches the largest time
+// in at most five steps: 521 s gives 0, 120, ..., 600 (0 to 10 minutes). Past
+// the last listed step, the step is a whole number of hours.
+function timeAxisTicks(largestSeconds: number): number[] {
   const hour = 3600;
   const step =
-    SECONDS_AXIS_STEPS.find(
-      (candidateStep) =>
-        largestSeconds <= candidateStep * SECONDS_AXIS_MAX_STEPS,
-    ) ?? hour * Math.ceil(largestSeconds / (hour * SECONDS_AXIS_MAX_STEPS));
+    TIME_AXIS_STEPS.find(
+      (candidateStep) => largestSeconds <= candidateStep * TIME_AXIS_MAX_STEPS,
+    ) ?? hour * Math.ceil(largestSeconds / (hour * TIME_AXIS_MAX_STEPS));
   const stepCount = Math.max(1, Math.ceil(largestSeconds / step));
   return Array.from({ length: stepCount + 1 }, (_, index) => index * step);
 }
@@ -242,7 +252,7 @@ function RunTimesChart({
   const tickByName = new Map(
     chartData.map((point) => [point.name, point.tick]),
   );
-  const secondsTicks = secondsAxisTicks(
+  const timeTicks = timeAxisTicks(
     Math.max(
       0,
       ...chartData.flatMap((point) =>
@@ -253,13 +263,12 @@ function RunTimesChart({
   // Room for the longest tick label, about 7 px a character at the axis's
   // 12 px text, plus 28 px for the rotated axis title, as the blog's line
   // charts estimate it.
-  const secondsAxisWidth =
-    Math.max(...secondsTicks.map((seconds) => formatSeconds(seconds).length)) *
-      7 +
+  const timeAxisWidth =
+    Math.max(...timeTicks.map((seconds) => formatMinutes(seconds).length)) * 7 +
     28;
   return (
     <figure
-      aria-label={`${series.row.label}: p50 and p95 seconds by ${VIEW_NAMES[view]}`}
+      aria-label={`${series.row.label}: p50 and p95 run times by ${VIEW_NAMES[view]}`}
       style={{ margin: 0, marginBottom: spacing.md }}
     >
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
@@ -278,15 +287,15 @@ function RunTimesChart({
           />
           <YAxis
             tick={AXIS_STYLE}
-            tickFormatter={(seconds: number) => formatSeconds(seconds)}
+            tickFormatter={(seconds: number) => formatMinutes(seconds)}
             axisLine={false}
             tickLine={false}
-            width={secondsAxisWidth}
-            domain={[0, secondsTicks[secondsTicks.length - 1]]}
-            ticks={secondsTicks}
+            width={timeAxisWidth}
+            domain={[0, timeTicks[timeTicks.length - 1]]}
+            ticks={timeTicks}
             interval={0}
             label={{
-              value: "Seconds",
+              value: "Minutes",
               angle: -90,
               position: "insideLeft",
               style: { ...AXIS_STYLE, textAnchor: "middle" },
@@ -296,7 +305,7 @@ function RunTimesChart({
             {...TOOLTIP_STYLE}
             formatter={(seconds) =>
               typeof seconds === "number"
-                ? `${formatSeconds(seconds)} s`
+                ? formatMinutesAndSeconds(seconds)
                 : BLANK
             }
             // p95 above p50.
