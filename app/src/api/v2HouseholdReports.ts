@@ -110,14 +110,42 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
   return item;
 }
 
-/** A stub until the change: answers without asking API v2. */
+/**
+ * Runs a household report again (`POST /v2/reports/{report_id}/runs`):
+ * both sides are calculated again as a new run, the report's earlier runs
+ * kept. Answers the report with that run. Sent with a user's credential,
+ * API v2 records the run as that user's. The variables listed are the ones
+ * the new run calculates; a page whose model catalog is older than the
+ * model API v2 runs may list some that model no longer has, which are
+ * dropped and the re-run sent again, as submitV2HouseholdReport does. An
+ * empty list is not sent, since API v2 refuses one.
+ */
 export async function rerunV2HouseholdReport(
-  _countryId: string,
-  _reportId: string,
-  _variables: readonly string[],
-  _client: PublicApiClient = createPublicApiClient()
+  countryId: string,
+  reportId: string,
+  variables: readonly string[],
+  client: PublicApiClient = createPublicApiClient()
 ): Promise<V2HouseholdReportItem> {
-  return {} as V2HouseholdReportItem;
+  const rerun = (listed: readonly string[]) =>
+    client.POST('/v2/reports/{report_id}/runs', {
+      params: {
+        path: { report_id: reportId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+      // API v2's own defaults, written out: a household report's sides are
+      // always calculated again, and it has no cliffs.
+      body: {
+        force: false,
+        include_cliffs: false,
+        ...(listed.length ? { variables: [...listed] } : {}),
+      },
+    });
+  const firstRerun = rerun(variables);
+  const known = variables.length
+    ? withoutUnknownVariables(variables, await unknownVariablesOf(firstRerun))
+    : null;
+  const result = await requireResult(known ? rerun(known) : firstRerun);
+  return asHouseholdReport(result.item);
 }
 
 /**

@@ -508,9 +508,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await waitFor(() =>
-      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(
-        true
-      )
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
     );
 
     // When
@@ -545,9 +543,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await waitFor(() =>
-      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(
-        true
-      )
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
     );
 
     // When
@@ -567,7 +563,6 @@ describe('HouseholdImpactSection on a saved report', () => {
     );
   });
 });
-
 
 describe('HouseholdImpactSection on a shared link', () => {
   beforeEach(() => {

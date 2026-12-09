@@ -296,6 +296,8 @@ export interface V2HouseholdReportReadArgs {
   runId: string | null;
   /** The variables the Household tab reads (householdTabVariables). */
   variables: readonly string[];
+  /** The stored household, when the caller has it already: it is not read again. */
+  stored?: V2HouseholdItem;
 }
 
 /**
@@ -307,11 +309,11 @@ export interface V2HouseholdReportReadArgs {
  * shows it, and the tab reads what it lacks as missing.
  */
 export async function readV2FlagshipHousehold(
-  { countryId, householdId, reportId, runId, variables }: V2HouseholdReportReadArgs,
+  { countryId, householdId, reportId, runId, variables, stored: known }: V2HouseholdReportReadArgs,
   { householdClient, onStored, onReportCreated, ...options }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   try {
-    const stored = await fetchV2Household(countryId, householdId, householdClient);
+    const stored = known ?? (await fetchV2Household(countryId, householdId, householdClient));
     onStored?.(stored);
     if (runId) {
       onReportCreated?.({ reportId, runId });

@@ -199,7 +199,7 @@ export interface SharedReportItem {
  * may be on many saved reports, and on one budget window's report in
  * several years. The saved household's name is not part of the row.
  * `household_id` is the stored household the household report calculates:
- * the saved household's own, or its copy in `year`. API v1's
+ * the saved household's own, or its copy in `year`. API v2's
  * `UserReportHouseholdItem` and `SharedReportHouseholdItem` (D2 · 3d).
  */
 export interface UserReportHouseholdItem {
@@ -240,6 +240,15 @@ export interface UserReportHouseholdCreateBody {
   user_household_id: string;
   year: number;
   variables?: string[];
+}
+
+/**
+ * `PATCH /v2/user-reports/{id}/households/{link_id}`: the run of the link's
+ * household report that the link shows, which must be one of that
+ * report's runs (409 otherwise).
+ */
+export interface UserReportHouseholdPatchBody {
+  current_run_id: string;
 }
 
 // The `/v2/user-policies` bodies are the generated UserPolicyCreateRequest

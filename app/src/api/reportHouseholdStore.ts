@@ -9,6 +9,7 @@ import type {
   SharedReportHouseholdItem,
   UserReportHouseholdCreateBody,
   UserReportHouseholdItem,
+  UserReportHouseholdPatchBody,
   V2ItemResult,
   V2ListResult,
 } from '@/types/v2User';
@@ -17,7 +18,7 @@ import type {
  * The households on a saved economy report's Household tab, on API v2.
  * Each is a saved household (`/v2/user-households`) linked to the saved
  * report (`/v2/user-reports/{id}/households`) in a year: the link names
- * the household report API v1 created for it, under the economy report's
+ * the household report API v2 created for it, under the economy report's
  * policies and dynamic, and the run of it the tab shows. The saved
  * household's name is the tab's title for it. A household built on the tab
  * is a saved household of its own, even when another holds the same
@@ -80,7 +81,7 @@ export interface ReportHouseholdStore {
   rename: (entry: OwnedReportHousehold, name: string) => Promise<void>;
   /**
    * Points the saved household at edited content, stored as `householdId`.
-   * API v1 moves each of its links to the new content, creating each
+   * API v2 moves each of its links to the new content, creating each
    * one's household report; answers this link as moved.
    */
   saveEdit: (entry: OwnedReportHousehold, householdId: string) => Promise<OwnedReportHousehold>;
@@ -90,7 +91,11 @@ export interface ReportHouseholdStore {
   setCurrentRun: (entry: OwnedReportHousehold, runId: string) => Promise<OwnedReportHousehold>;
 }
 
-/** The household on the report that a moved link is, once API v1 has moved it. */
+/**
+ * saveEdit's answer when the saved household, pointed at new inputs, has
+ * no link in the household's year on the report any more: one removed
+ * from the report meanwhile.
+ */
 export class ReportHouseholdMissingError extends Error {
   constructor() {
     super('This household is no longer on the report.');
@@ -98,7 +103,7 @@ export class ReportHouseholdMissingError extends Error {
   }
 }
 
-/** The user's name for a household, as API v1 takes it: at most 255 characters, else none. */
+/** The user's name for a household, as API v2 takes it: at most 255 characters, else none. */
 function nameFor(label: string): string | null {
   return clampStoreText(label.trim()) || null;
 }
@@ -185,7 +190,14 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
       household_id: householdId,
       name: nameFor(name),
     });
-    return this.addSaved({ savedHouseholdId: saved.id, name: saved.name, year, variables });
+    try {
+      return await this.addSaved({ savedHouseholdId: saved.id, name: saved.name, year, variables });
+    } catch (error) {
+      // Not left saved without the report: asking again saves it anew. A
+      // failed delete leaves it among the owner's saved households.
+      await this.savedHouseholds.delete(saved.id).catch(() => undefined);
+      throw error;
+    }
   }
 
   async addSaved({
@@ -238,8 +250,9 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     return this.links.delete(entry.id);
   }
 
-  /** A stub until the change. */
-  async setCurrentRun(entry: OwnedReportHousehold, _runId: string): Promise<OwnedReportHousehold> {
-    return entry;
+  async setCurrentRun(entry: OwnedReportHousehold, runId: string): Promise<OwnedReportHousehold> {
+    const body: UserReportHouseholdPatchBody = { current_run_id: runId };
+    const link = await this.links.patch(entry.id, body);
+    return ownedReportHouseholdOf(link, entry.name);
   }
 }

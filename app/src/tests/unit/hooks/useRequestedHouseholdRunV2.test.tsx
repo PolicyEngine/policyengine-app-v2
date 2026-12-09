@@ -260,14 +260,16 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     // Given: the run places the household, then fails the first time
     const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
     let runs = 0;
-    mockRunV2Household.mockImplementation(async (_args: unknown, options: V2HouseholdRunOptions) => {
-      await options.placeReport?.(STORED_SINGLE_PARENT);
-      runs += 1;
-      if (runs === 1) {
-        throw new Error('The household function failed.');
+    mockRunV2Household.mockImplementation(
+      async (_args: unknown, options: V2HouseholdRunOptions) => {
+        await options.placeReport?.(STORED_SINGLE_PARENT);
+        runs += 1;
+        if (runs === 1) {
+          throw new Error('The household function failed.');
+        }
+        return V2_RUN;
       }
-      return V2_RUN;
-    });
+    );
     const { result } = renderPlacingHook(placeReport);
     act(() => result.current.request(US_SINGLE_PARENT));
     await waitFor(() => expect(result.current.failed).toBe(true));

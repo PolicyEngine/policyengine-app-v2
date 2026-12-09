@@ -24,7 +24,7 @@ const LINK_IDS = {
   FAMILY: '33333333-3333-4333-8333-333333333333',
   RETIRED: '44444444-4444-4444-8444-444444444444',
 } as const;
-/** Household reports API v1 created for the links, and their runs. */
+/** Household reports API v2 created for the links, and their runs. */
 const HOUSEHOLD_REPORT_IDS = {
   FAMILY: '55555555-5555-4555-8555-555555555555',
   EDITED_FAMILY: '99999999-9999-4999-8999-999999999999',

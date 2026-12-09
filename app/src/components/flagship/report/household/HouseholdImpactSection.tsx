@@ -10,6 +10,7 @@ import {
 } from '@/api/reportHouseholdStore';
 import type { SavedHousehold } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
+import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
@@ -35,8 +36,13 @@ import HouseholdSwitcher, {
 import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useRequestedHouseholdRun, useSaveCalculatedHousehold } from '@/hooks/useFlagshipHousehold';
+import {
+  useRequestedHouseholdRun,
+  useSaveCalculatedHousehold,
+  type PlaceRequestedHouseholdReport,
+} from '@/hooks/useFlagshipHousehold';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
 import { householdProgrammeChanges } from '@/libs/flagship/householdProgrammeChanges';
@@ -48,7 +54,7 @@ import {
   hasParameterDependencies,
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
-import type { PlaceV2HouseholdReport, V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
+import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
@@ -357,6 +363,8 @@ function HouseholdTab({
     [countryId, year, metadata]
   );
   const dynamicId = savedHouseholds?.dynamicId ?? null;
+  // A re-run carries the owner's credential, so API v2 records it as theirs.
+  const reportClient = useV2ReportClient();
   // Each household by a key of its own, so removing one keeps the others' inputs.
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
@@ -448,7 +456,7 @@ function HouseholdTab({
       select(rest[Math.max(0, index - 1)]?.key ?? null);
     }
   };
-  // The owner's saved household leaves the report once API v1 has removed
+  // The owner's saved household leaves the report once API v2 has removed
   // it; the saved household stays. Anything else just leaves the tab.
   const remove = (key: number) => {
     const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
@@ -473,32 +481,60 @@ function HouseholdTab({
   /**
    * How the owner's household is saved as it runs: at its first
    * calculation, a new saved household added to the report; after an
-   * edit, its saved household pointed at the new inputs. API v1 creates
-   * or joins its household report either way.
+   * edit, its saved household pointed at the new inputs. API v2 creates
+   * or joins its household report either way. Asked again after its run
+   * failed, the household's report runs again and the link shows the new
+   * run. A household removed or renamed while it was first saved stays
+   * removed or renamed.
    */
-  const placeFor = (key: number): PlaceV2HouseholdReport | undefined =>
+  const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
     store
-      ? async (stored) => {
-          const household = currentHouseholds.current.find(
-            (tabHousehold) => tabHousehold.key === key
-          );
+      ? async (stored, { rerun, variables: calculated }) => {
+          const onTab = () =>
+            currentHouseholds.current.find((tabHousehold) => tabHousehold.key === key);
+          const household = onTab();
           if (!household) {
             throw new Error('This household is no longer on the report.');
           }
-          const saved = isOwned(household.entry)
-            ? await store.saveEdit(household.entry, stored.id)
+          const owned = isOwned(household.entry) ? household.entry : null;
+          let saved = owned
+            ? await store.saveEdit(owned, stored.id)
             : await store.addBuilt({
                 householdId: stored.id,
                 name: household.name,
                 year: Number(year),
-                variables,
+                variables: calculated,
               });
+          const now = onTab();
+          if (!now) {
+            // Removed while it was first saved: it leaves the report too.
+            if (!owned) {
+              await store.remove(saved);
+            }
+            return { reportId: saved.reportId, runId: saved.runId };
+          }
+          if (!owned && now.name !== household.name) {
+            // Renamed while it was first saved: only the tab had the new name.
+            store.rename(saved, now.name).catch(failedSave);
+          }
+          if (rerun) {
+            const report = await rerunV2HouseholdReport(
+              countryId,
+              saved.reportId,
+              calculated,
+              reportClient
+            );
+            if (report.run) {
+              saved = await store.setCurrentRun(saved, report.run.id);
+            }
+          }
+          const entry = saved;
           setHouseholds((current) =>
             current.map((tabHousehold) =>
-              tabHousehold.key === key ? { ...tabHousehold, entry: saved } : tabHousehold
+              tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
             )
           );
-          return { reportId: saved.reportId, runId: saved.runId };
+          return { reportId: entry.reportId, runId: entry.runId };
         }
       : undefined;
 
@@ -634,6 +670,7 @@ function HouseholdTab({
           dynamicId={dynamicId}
           entry={household.entry}
           placeReport={placeFor(household.key)}
+          saveToAccount={!savedHouseholds?.shared}
           suggestedVariables={suggestedVariables}
           householdCount={households.length}
           onRemove={() => remove(household.key)}
@@ -773,6 +810,7 @@ function HouseholdCard({
   dynamicId,
   entry,
   placeReport,
+  saveToAccount,
   suggestedVariables,
   householdCount,
   onRemove,
@@ -803,7 +841,12 @@ function HouseholdCard({
    */
   entry?: ReportHousehold;
   /** On API v2, how the owner's household is saved as it runs; absent, it is not saved to the report. */
-  placeReport?: PlaceV2HouseholdReport;
+  placeReport?: PlaceRequestedHouseholdReport;
+  /**
+   * Whether a household calculated here, and not saved to the report, is
+   * saved to the reader's own account; not for a reader of a shared link.
+   */
+  saveToAccount: boolean;
   suggestedVariables: string[];
   onRemove: () => void;
 }) {
@@ -991,11 +1034,12 @@ function HouseholdCard({
 
   // A calculated household is saved to the user in the background; nothing
   // here shows it. Not one the owner saves on the report, which is saved
-  // as it runs, nor one only read from the report.
+  // as it runs, nor one only read from the report, nor a shared link
+  // reader's, which is calculated but not saved.
   useSaveCalculatedHousehold({
     countryId,
     household:
-      result && requestedSummary && !placeReport && !requested?.existing
+      result && requestedSummary && saveToAccount && !placeReport && !requested?.existing
         ? { id: result.householdId, name: requestedSummary }
         : undefined,
   });
