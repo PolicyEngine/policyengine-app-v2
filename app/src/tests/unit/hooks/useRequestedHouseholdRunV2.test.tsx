@@ -4,6 +4,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
 import { useRequestedHouseholdRun } from '@/hooks/useFlagshipHousehold';
 import type { V2HouseholdRunOptions } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -265,7 +266,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
         await options.placeReport?.(STORED_SINGLE_PARENT);
         runs += 1;
         if (runs === 1) {
-          throw new Error('The household function failed.');
+          throw new V2HouseholdReportFailedError('The household function failed.');
         }
         return V2_RUN;
       }
@@ -282,6 +283,40 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     expect(placeReport.mock.calls).toEqual([
       [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
       [STORED_SINGLE_PARENT, { rerun: true, variables: TAB_VARIABLES }],
+    ]);
+  });
+});
+
+describe('useRequestedHouseholdRun with a placement, after a failure that is not a failed run', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHouseholdAsSent.mockImplementation((household: unknown) => household);
+  });
+
+  test('given a request that failed without its household report run failing then asking again for the same household is not a re-run', async () => {
+    // Given: the run places the household, then the API fails the first time
+    const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
+    let runs = 0;
+    mockRunV2Household.mockImplementation(async (_args: unknown, options: V2HouseholdRunOptions) => {
+      await options.placeReport?.(STORED_SINGLE_PARENT);
+      runs += 1;
+      if (runs === 1) {
+        throw new Error('Internal server error');
+      }
+      return V2_RUN;
+    });
+    const { result } = renderPlacingHook(placeReport);
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+
+    // When
+    act(() => result.current.request(US_SINGLE_PARENT));
+
+    // Then
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(placeReport.mock.calls).toEqual([
+      [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
+      [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
     ]);
   });
 });

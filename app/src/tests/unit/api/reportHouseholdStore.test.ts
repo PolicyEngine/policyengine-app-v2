@@ -15,6 +15,7 @@ import {
   noContentResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { unknownVariablesResponse } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import type { UserReportHouseholdItem } from '@/types/v2User';
 
 /** The saved economy report: the ID in the report page's URL. */
@@ -159,6 +160,33 @@ describe('ApiReportHouseholdStore', () => {
       year: 2027,
     });
     expect(added.name).toBe(FAMILY_LABEL);
+  });
+
+  test("given variables API v2's model no longer has then they are dropped and the household is linked with the rest", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    let linkPosts = 0;
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => {
+        linkPosts += 1;
+        return linkPosts === 1
+          ? unknownVariablesResponse(['employment_income'])
+          : itemResponse(reportHouseholdLink(), 201);
+      },
+    });
+
+    await expect(
+      store.addSaved({
+        savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+        name: FAMILY_LABEL,
+        year: 2026,
+        variables: VARIABLES,
+      })
+    ).resolves.toEqual(expect.objectContaining({ id: LINK_IDS.FAMILY }));
+
+    expect(requests.map((request) => request.body)).toEqual([
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026, variables: VARIABLES },
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026, variables: ['household_net_income'] },
+    ]);
   });
 
   test('given the link fails after a new saved household is created then that saved household is deleted and the failure is passed on', async () => {

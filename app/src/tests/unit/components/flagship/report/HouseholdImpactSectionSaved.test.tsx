@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
+import {
+  V2HouseholdReportFailedError,
+  type V2HouseholdReportRequest,
+} from '@/api/v2HouseholdReports';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
@@ -26,6 +29,7 @@ import {
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   createTestApiContext,
+  errorResponse,
   itemResponse,
   listResponse,
   noContentResponse,
@@ -454,7 +458,9 @@ describe('HouseholdImpactSection on a saved report', () => {
   test('given a household on the report whose run failed then Try again runs its household report again and the link shows the new run', async () => {
     // Given: the link's run failed
     const user = userEvent.setup();
-    mockWaitForReport.mockRejectedValueOnce(new Error('The household function failed.'));
+    mockWaitForReport.mockRejectedValueOnce(
+      new V2HouseholdReportFailedError('The household function failed.')
+    );
     mockRerunReport.mockImplementation(async () => {
       const report = householdReportItem('pending');
       return { ...report, run: { ...report.run!, id: RERUN_ID } };
@@ -487,6 +493,96 @@ describe('HouseholdImpactSection on a saved report', () => {
       V2_HOUSEHOLD_REPORT_IDS.REPORT,
       RERUN_ID,
       expect.anything()
+    );
+  });
+
+  test("given a household on the report whose read failed but whose run did not then Try again reads the link's run again, with no re-run", async () => {
+    // Given: reading the link's run failed, though the run itself did not
+    const user = userEvent.setup();
+    mockWaitForReport.mockRejectedValueOnce(new Error('Internal server error'));
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+    });
+    renderSection(source);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    // When
+    await user.click(retry);
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockRerunReport).not.toHaveBeenCalled();
+    expect(requests.some((request) => request.method === 'PATCH')).toBe(false);
+    expect(mockWaitForReport).toHaveBeenLastCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      V2_HOUSEHOLD_REPORT_IDS.RUN,
+      expect.anything()
+    );
+  });
+
+  test('given the first save fails before its link exists then Try again saves the household once, with no re-run', async () => {
+    // Given: the first link fails, so the new saved household is deleted again
+    const user = userEvent.setup();
+    let linkPosts = 0;
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`DELETE /v2/user-households/${NEW_SAVED_HOUSEHOLD_IDS[0]}`]: () => noContentResponse(),
+      [`POST ${LINKS_PATH}`]: () => {
+        linkPosts += 1;
+        return linkPosts === 1
+          ? errorResponse(503, 'The simulation service is unavailable.')
+          : itemResponse(
+              reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }),
+              201
+            );
+      },
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    // When
+    await user.click(retry);
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockRerunReport).not.toHaveBeenCalled();
+    expect(requests.filter((request) => routeOf(request) === `POST ${LINKS_PATH}`)).toHaveLength(2);
+  });
+
+  test('given the owner removes a household while its first save is under way and its link cannot be deleted then the tab says the change was not saved', async () => {
+    // Given: the new saved household is held until the household is removed
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        held.opened.then(() =>
+          itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201)
+        ),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () =>
+        errorResponse(503, 'The API is unavailable.'),
+    });
+    renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Remove Household 1' }));
+    held.release();
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The change was not saved: The API is unavailable.'
     );
   });
 
