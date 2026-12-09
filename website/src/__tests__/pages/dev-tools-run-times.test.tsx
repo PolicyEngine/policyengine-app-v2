@@ -368,42 +368,43 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findByRole("figure", {
-        name: "UK-wide: p50 and p95 seconds by week",
+        name: "UK-wide: p50 and p95 run times by week",
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("figure")).toHaveLength(6);
   });
 
-  test("given a chart then its vertical axis is titled in seconds with ticks at multiples of 60 seconds", async () => {
+  test("given a chart then its vertical axis is titled in minutes with ticks at whole minutes", async () => {
     // Given
     stubFetch(runTimesSummary());
 
     // When
     render(<RunTimesPage />);
     const ukWideChart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 seconds by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
     const usNationwideChart = screen.getByRole("figure", {
-      name: "US nationwide: p50 and p95 seconds by week",
+      name: "US nationwide: p50 and p95 run times by week",
     });
 
     // Then
-    expect(within(ukWideChart).getByText("Seconds")).toBeInTheDocument();
+    expect(within(ukWideChart).getByText("Minutes")).toBeInTheDocument();
+    expect(within(ukWideChart).queryByText("Seconds")).toBeNull();
     // UK-wide's largest time is 521 s; US nationwide's is 1,850 s.
     expect(axisTickLabels(ukWideChart, "yAxis")).toEqual([
       "0",
-      "120",
-      "240",
-      "360",
-      "480",
-      "600",
+      "2",
+      "4",
+      "6",
+      "8",
+      "10",
     ]);
     expect(axisTickLabels(usNationwideChart, "yAxis")).toEqual([
       "0",
-      "600",
-      "1,200",
-      "1,800",
-      "2,400",
+      "10",
+      "20",
+      "30",
+      "40",
     ]);
   });
 
@@ -414,7 +415,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 seconds by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
@@ -426,7 +427,7 @@ describe("Run times page", () => {
     ]);
   });
 
-  test("given a chart's tooltip then it names the week with its year and lists p95 above p50", async () => {
+  test("given a chart's tooltip then it names the week with its year and lists p95 above p50 in minutes and seconds", async () => {
     // Given
     chartTooltip.showFirstPoint = true;
     stubFetch(runTimesSummary());
@@ -434,7 +435,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 seconds by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
@@ -444,7 +445,36 @@ describe("Run times page", () => {
       within(tooltip)
         .getAllByRole("listitem")
         .map((tooltipItem) => tooltipItem.textContent),
-    ).toEqual(["p95 : 451 s", "p50 : 200 s"]);
+    ).toEqual(["p95 : 7m 31s", "p50 : 3m 20s"]);
+  });
+
+  test("given times under a minute then the tooltip shows them as minutes and whole seconds", async () => {
+    // Given
+    chartTooltip.showFirstPoint = true;
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) =>
+        summaryPeriod.view === "week" &&
+        summaryPeriod.row_id === "uk_wide" &&
+        summaryPeriod.period_start === "2026-11-02"
+          ? { ...summaryPeriod, p50_seconds: 44.6, p95_seconds: 59.6 }
+          : summaryPeriod,
+      ),
+    });
+
+    // When
+    render(<RunTimesPage />);
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+
+    // Then
+    expect(
+      within(within(chart).getByRole("status"))
+        .getAllByRole("listitem")
+        .map((tooltipItem) => tooltipItem.textContent),
+    ).toEqual(["p95 : 1m 0s", "p50 : 0m 45s"]);
   });
 
   test("given the view switch then it is styled as app v3's extra-small switch", async () => {
