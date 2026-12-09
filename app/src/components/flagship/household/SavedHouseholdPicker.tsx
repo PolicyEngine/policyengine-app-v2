@@ -8,6 +8,7 @@ import {
 } from '@/components/flagship/household/savedHouseholdDisplay';
 import { colors, spacing, typography } from '@/designTokens';
 import { useSavedHouseholds } from '@/hooks/useSavedHouseholds';
+import { householdCopyRefusal } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
 import type { AssociationCountryId } from '@/types/v2User';
 
@@ -15,15 +16,21 @@ import type { AssociationCountryId } from '@/types/v2User';
  * The session's saved households in a country, to open one: each by its
  * label, with who it describes. One that cannot open (saved before
  * households moved to API v1's v2 routes, or failing to load) is
- * listed but cannot be chosen.
+ * listed but cannot be chosen. Given a year, one that API v1 can't copy
+ * into the year (`householdCopyRefusal`) is listed the same way, with the
+ * reason in place of who it describes; every other one can be chosen,
+ * whatever year it is set up for.
  */
 export default function SavedHouseholdPicker({
   countryId,
+  year,
   selectedId,
   onSelect,
   disabled = false,
 }: {
   countryId: AssociationCountryId;
+  /** The report year a chosen household is calculated in (four digits). */
+  year?: string;
   /** The saved household the builder holds, marked as chosen. */
   selectedId?: string;
   onSelect: (saved: SavedHousehold) => void;
@@ -57,14 +64,18 @@ export default function SavedHouseholdPicker({
     >
       {households.map((saved) => {
         const selected = saved.id === selectedId;
+        const copyRefusal =
+          year === undefined || saved.unavailable
+            ? null
+            : householdCopyRefusal(saved.household, year);
         return (
           <li key={saved.id}>
             <button
               type="button"
-              disabled={disabled || saved.unavailable}
+              disabled={disabled || saved.unavailable || copyRefusal !== null}
               aria-pressed={selected}
               onClick={() => {
-                if (!disabled && !saved.unavailable) {
+                if (!disabled && !saved.unavailable && copyRefusal === null) {
                   onSelect(saved);
                 }
               }}
@@ -95,7 +106,7 @@ export default function SavedHouseholdPicker({
                   {savedHouseholdName(saved)}
                 </span>
                 <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-                  {savedHouseholdDescription(saved, variables)}
+                  {copyRefusal ?? savedHouseholdDescription(saved, variables)}
                 </span>
               </span>
             </button>

@@ -1,33 +1,104 @@
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputGroup, AppHouseholdInputPerson } from '@/models/household/appTypes';
-import { isYearValueMap } from '@/models/household/utils';
+import { isRecord, isYearValueMap } from '@/models/household/utils';
 import type { ReportBuilderState } from '../types';
 
-function inputCollections(household: Household) {
+/** What the year checks read of a household: its year and its inputs. */
+export type HouseholdYearAndInputs = Pick<Household, 'year' | 'householdData'>;
+
+/** The key of a value that holds for every period. */
+const ETERNITY = 'ETERNITY';
+/** A month's key in a value set by month: "2026-01". */
+const MONTH_KEY = /^\d{4}-\d{2}$/;
+
+function inputCollections(household: HouseholdYearAndInputs) {
   return Object.values(household.householdData) as Array<
     Record<string, AppHouseholdInputPerson | AppHouseholdInputGroup> | undefined
   >;
 }
 
-export function householdInputYears(household: Household): string[] {
+/** Every value of every person and group, a group's list of members included. */
+function inputValues(household: HouseholdYearAndInputs): unknown[] {
+  return inputCollections(household).flatMap((entities) =>
+    Object.values(entities ?? {}).flatMap((entity) => Object.values(entity))
+  );
+}
+
+export function householdInputYears(household: HouseholdYearAndInputs): string[] {
   const periods = new Set<string>();
-  for (const entities of inputCollections(household)) {
-    for (const entity of Object.values(entities ?? {})) {
-      for (const value of Object.values(entity)) {
-        if (isYearValueMap(value)) {
-          Object.keys(value).forEach((period) => periods.add(period));
-        }
-      }
+  for (const value of inputValues(household)) {
+    if (isYearValueMap(value)) {
+      Object.keys(value).forEach((period) => periods.add(period));
     }
   }
   return [...periods];
 }
 
-export function householdMatchesReportYear(household: Household, year: string): boolean {
+export function householdMatchesReportYear(
+  household: HouseholdYearAndInputs,
+  year: string
+): boolean {
   return (
     household.year === Number(year) &&
     householdInputYears(household).every((period) => period === year)
   );
+}
+
+/**
+ * Whether a value stops a copy into another year: it is an object, but
+ * neither a value by four-digit year (`isYearValueMap`) nor one keyed only
+ * by `ETERNITY`, so a copy would leave it in the old year.
+ */
+function isSetByAnotherPeriod(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value) || isYearValueMap(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  return !(keys.length === 1 && keys[0] === ETERNITY);
+}
+
+function isSetByMonth(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every((key) => MONTH_KEY.test(key));
+}
+
+/**
+ * Why a household can't be copied into the year, as the saved-household
+ * picker shows it; null when it needs no copy (`householdMatchesReportYear`)
+ * or API v1 can copy it.
+ *
+ * Mirrors the refusals of API v1's copy into a year,
+ * `copy_household_into_year` in
+ * `policyengine_api/services/v2/user_report_households/transformations.py`
+ * (PolicyEngine/policyengine-api): inputs for more than one year, or a
+ * value set by a period other than a year or `ETERNITY`, such as by month.
+ * Unlike `copyHouseholdToYear`, it accepts a household without an age for
+ * "you", as API v1 does.
+ *
+ * The household model refuses every value that is an object but not a value
+ * by four-digit year, `ETERNITY` ones included (`normalizeHouseholdFieldValue`
+ * throws), so a saved household holding one fails to load: the picker lists
+ * it as one that cannot be opened, and it never reaches this check. The
+ * period checks keep this check in step with API v1. It takes a household's
+ * year and inputs, not the model, so that they can be tested.
+ */
+export function householdCopyRefusal(
+  household: HouseholdYearAndInputs,
+  year: string
+): string | null {
+  if (householdMatchesReportYear(household, year)) {
+    return null;
+  }
+  if (householdInputYears(household).length > 1) {
+    return `Has inputs for more than one year, so it can't be copied into ${year}`;
+  }
+  const refusedValues = inputValues(household).filter(isSetByAnotherPeriod);
+  if (refusedValues.length === 0) {
+    return null;
+  }
+  return refusedValues.every(isSetByMonth)
+    ? `Has a value set by month, so it can't be copied into ${year}`
+    : `Has a value set by a period other than a year, so it can't be copied into ${year}`;
 }
 
 /** Copy a single annual snapshot into a new draft, without aging or uprating. */
