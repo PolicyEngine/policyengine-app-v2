@@ -4,6 +4,7 @@ import {
   changeReportYear,
   copyHouseholdToYear,
   householdCopyRefusal,
+  householdSetUpYear,
 } from '@/pages/reportBuilder/utils/changeReportYear';
 import {
   annualYearCopyData,
@@ -96,6 +97,21 @@ describe('copyHouseholdToYear', () => {
       expect(copyHouseholdToYear(household, YEAR_COPY_TARGET)).toBe(household);
     }
   );
+});
+
+describe('householdSetUpYear', () => {
+  test('given inputs by year for one year then it is set up for that year, whatever its default year', () => {
+    const household = Household.fromAppInput({
+      ...yearCopyHousehold(YEAR_COPY_SOURCE).toJSON(),
+      year: Number(YEAR_COPY_TARGET),
+    });
+
+    expect(householdSetUpYear(household)).toBe(YEAR_COPY_SOURCE);
+  });
+
+  test('given no inputs by year then it is set up for its default year', () => {
+    expect(householdSetUpYear(scalarYearCopyHousehold(YEAR_COPY_SOURCE))).toBe(YEAR_COPY_SOURCE);
+  });
 });
 
 describe('householdCopyRefusal', () => {
