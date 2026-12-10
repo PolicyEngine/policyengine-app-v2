@@ -267,7 +267,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(openCopyButton.parentElement).toHaveStyle('align-self: flex-start');
   });
 
-  test('given the owner opens their own report then it offers no Save to my reports', async () => {
+  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details', async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
 
@@ -275,9 +275,10 @@ describe('FlagshipReportPage: Save to my reports', () => {
     renderPage(OWNER_LINK, signedInAuthValue());
 
     // Then
-    expect(await screen.findByRole('heading', { name: SHARED_TITLE })).toBeInTheDocument();
+    const title = await screen.findByRole('heading', { name: SHARED_TITLE });
     await settledAfterOwnerCheck(fetchStub);
     expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
+    expect(title.closest('header')?.children).toHaveLength(2);
   });
 
   test("given the reader saves then their own user-policy and user-report associations name the same reform and report, and the page moves to the copy's link", async () => {

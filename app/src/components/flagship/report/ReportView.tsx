@@ -220,8 +220,10 @@ export interface ReportViewProps {
   notice?: ReactNode;
   /**
    * The cover's last item, at its bottom left under every detail, e.g. a
-   * reader's "Save to my reports". Each action keeps its own width
-   * (alignSelf: flex-start), since the cover stretches its items across.
+   * reader's "Save to my reports". Rendered as given, with no wrapper, so a
+   * component that renders nothing leaves the cover as it was. The cover
+   * stretches its items across, so each action sets `alignSelf: 'flex-start'`
+   * itself to keep its own width, as `ReportCopyButton` does.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
