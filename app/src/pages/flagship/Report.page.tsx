@@ -80,12 +80,6 @@ import { allSimulationsLoaded } from '@/utils/reportSimulations';
  */
 const sharedLinkRequestedYears = new Map<string, string[]>();
 
-/** Where a link's requested years are kept, when not in this browser's storage. */
-interface RequestedYearsStore {
-  get: (link: string) => string[] | undefined;
-  set: (link: string, years: string[]) => void;
-}
-
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
@@ -343,10 +337,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   // this page session only (see sharedLinkRequestedYears); a report saved
   // only in this browser keeps them in this browser's storage.
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
-  const yearsInMemory: RequestedYearsStore | null = sharedLink ? sharedLinkRequestedYears : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
-    if (yearsInMemory) {
-      return yearsInMemory.get(userReportId) ?? [];
+    if (sharedLink) {
+      return sharedLinkRequestedYears.get(userReportId) ?? [];
     }
     try {
       const stored = JSON.parse(localStorage.getItem(yearsKey) ?? '[]');
@@ -358,8 +351,8 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const setRequestedYears = (update: (current: string[]) => string[]) =>
     setRequestedYearsState((current) => {
       const next = update(current);
-      if (yearsInMemory) {
-        yearsInMemory.set(userReportId, next);
+      if (sharedLink) {
+        sharedLinkRequestedYears.set(userReportId, next);
         return next;
       }
       try {
@@ -406,8 +399,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
 
-  // The transfer moves a saved item that names only a v1 report; a row the
-  // one-time migration linked to a v2 report is read through that report.
+  // The transfer moves a saved item that names only an API v1 report. No
+  // record this page reads also names an API v2 report; the check is a
+  // safeguard, so such a record would be read through that report, not moved.
   const transferDialog = reportRecord && runsBlocked && !readsV2Report(reportRecord) && (
     <SavedReportTransferDialog
       open={transferPutOffFor !== userReportId}

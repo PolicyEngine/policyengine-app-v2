@@ -127,7 +127,8 @@ describe('FlagshipReportPage on the API v2 routes, a numbered link', () => {
     // When
     renderNumberedLink(signedInAuthValue());
 
-    // Then
+    // Then: no API v1 report is read, on the first render or once the page settles
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
     expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
   });
@@ -136,7 +137,8 @@ describe('FlagshipReportPage on the API v2 routes, a numbered link', () => {
     // When: signed out in the US, saved work still goes to the account of this browser's user
     renderNumberedLink(makeAuthValue());
 
-    // Then
+    // Then: no API v1 report is read, on the first render or once the page settles
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
     expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
   });
