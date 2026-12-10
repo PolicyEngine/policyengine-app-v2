@@ -112,9 +112,11 @@ const NOT_FOUND = (
  * It shows the saved report's name, the net income headline (the change in
  * it when the report has a reform), the breakdowns, the household's inputs
  * and the report's policies, read from the policies the report links
- * (`/v2/policies`), with no SPM methodology footnote. A saved report with no current
- * run shows that it has not been calculated: re-running starts its first
- * run (D2 · 5). No route renders it until the switch: see
+ * (`/v2/policies`), with no SPM methodology footnote. When those policies set
+ * parameters the current model no longer has, a notice names them above
+ * the stored result, and nothing suggests running the report again. A
+ * saved report with no current run shows that it has not been calculated:
+ * re-running starts its first run (D2 · 5). No route renders it until the switch: see
  * `pages/flagship/householdEntryPoints.ts`.
  */
 export default function SavedHouseholdReportPage({
@@ -245,9 +247,11 @@ export default function SavedHouseholdReportPage({
   const policyParameters = useEnsureV3Parameters(policyParameterNames);
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them over its stored results, as the
-  // economy report page does, and its older-version notice asks for no re-run.
+  // economy report page does. Until its policies are read, whether it can be
+  // run again is unknown, so the page suggests a re-run only after that.
   const { missingParameters } = reportPolicies;
   const runsBlocked = missingParameters.length > 0;
+  const policiesAllowRerun = !runsBlocked && !reportPolicies.firstAnswerPending;
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
   const name = (isAccount ? sharedRecord?.title : browserRecord.data?.title) || 'Household report';
@@ -371,7 +375,7 @@ export default function SavedHouseholdReportPage({
         {completion.data && completion.data.lacking.length > 0 && (
           <Text role="status" style={quietText}>
             This report was calculated on an older version of the model, so some of its figures are
-            missing here.{runsBlocked ? '' : ' Re-run it to see every figure.'}
+            missing here.{policiesAllowRerun ? ' Re-run it to see every figure.' : ''}
           </Text>
         )}
         <Text style={quietText}>
