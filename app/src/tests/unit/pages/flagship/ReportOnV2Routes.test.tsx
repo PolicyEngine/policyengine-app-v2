@@ -537,7 +537,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(requestsTo(fetchStub, reportPath(ASSOCIATION_IDS.REPORT))).toHaveLength(0);
   });
 
-  test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
+  test('given an API v1 report number with sign-in off then the API v1 report shows, and no API v2 report is looked up', async () => {
     // Given
     const fetchStub = stubPublicApiFetch(V2_REPORT_PAGE_ROUTES);
 

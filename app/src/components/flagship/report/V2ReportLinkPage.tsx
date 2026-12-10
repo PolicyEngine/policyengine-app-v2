@@ -17,7 +17,7 @@ interface V2ReportLinkPageProps {
   /**
    * The v1 report page, for a report not on v2: a numbered link, or a
    * saved report that names only its v1 report. It opens a numbered link
-   * only where accounts don't exist, as on the v1 routes.
+   * only where accounts don't exist, as on the API v1 routes.
    */
   renderV1Report: (props: { userReportId: string }) => ReactNode;
 }
@@ -38,11 +38,12 @@ function NotFound() {
 /**
  * A report link on the v2 routes, opened by what it names:
  *
- * - `/{c}/report/{number}`, a v1 report output's number: the v1 report
- *   page, as on the v1 routes. Where accounts don't exist (sign-in off) it
- *   is the link of a report saved only in this browser, and opens its v1
- *   report; where they do, every saved report's link is its saved report's
- *   ID, so a number is an old link the page says no longer opens.
+ * - `/{c}/report/{number}`, an API v1 report output's number: the v1
+ *   report page, as on the API v1 routes. Where accounts don't exist
+ *   (sign-in off) it is the link of a report saved only in this browser
+ *   before the switch, and opens its API v1 report; where they do, every
+ *   saved report's link is its saved report's ID, so a number is an old
+ *   link the page says no longer opens.
  * - A UUID, where accounts exist (the session has an account store), is a
  *   saved report's ID (`/v2/shared-reports`), never a report's: the v2
  *   report it names, with its owner's title and changes, at the run

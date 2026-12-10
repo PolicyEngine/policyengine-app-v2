@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@test-utils';
+import { render, screen } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -23,7 +23,7 @@ import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutput
 
 const mockUseFlagshipReport = vi.fn();
 
-/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** App v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
@@ -34,7 +34,7 @@ vi.mock('@/hooks/useFlagshipReport', async (importOriginal) => ({
   useFlagshipReport: (apiReportId: string) => mockUseFlagshipReport(apiReportId),
 }));
 
-/** A v1 report the page reads has finished its run; with none read, nothing has run. */
+/** An API v1 report the page reads has finished its run; with none read, nothing has run. */
 vi.mock('@/hooks/useCalculationStatus', () => ({
   useCalculationStatus: (reportId: string) =>
     reportId
@@ -106,7 +106,7 @@ function renderNumberedLink(authValue: AuthContextValue) {
   );
 }
 
-describe('FlagshipReportPage on the v2 routes, a numbered link', () => {
+describe('FlagshipReportPage on the API v2 routes, a numbered link', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -123,37 +123,32 @@ describe('FlagshipReportPage on the v2 routes, a numbered link', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given a signed-in reader then the page says the old link no longer opens', async () => {
+  test('given a signed-in reader then the page says the old link no longer opens, and reads no API v1 report', async () => {
     // When
     renderNumberedLink(signedInAuthValue());
 
     // Then
     expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
-  });
-
-  test('given a signed-in reader then the API v1 report the link names is never read', async () => {
-    // When
-    renderNumberedLink(signedInAuthValue());
-    await screen.findByText(OLD_LINK_MESSAGE);
-
-    // Then
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
   });
 
-  test('given a signed-out reader then the page says the old link no longer opens', async () => {
+  test('given a signed-out reader then the page says the old link no longer opens, and reads no API v1 report', async () => {
     // When: signed out in the US, saved work still goes to the account of this browser's user
     renderNumberedLink(makeAuthValue());
 
     // Then
     expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
   });
 
   test('given sign-in turned off then the link opens the API v1 report it names', async () => {
-    // When: without accounts a report is saved only in this browser, and its link is its number
+    // When: without accounts, a report saved only in this browser before the switch
+    // has its API v1 report number as its link
     renderNumberedLink(makeAuthValue({ status: 'disabled' }));
 
     // Then
-    await waitFor(() => expect(mockUseFlagshipReport).toHaveBeenCalledWith(NUMBERED_LINK));
+    expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(mockUseFlagshipReport).toHaveBeenCalledWith(NUMBERED_LINK);
     expect(screen.queryByText(OLD_LINK_MESSAGE)).not.toBeInTheDocument();
   });
 });

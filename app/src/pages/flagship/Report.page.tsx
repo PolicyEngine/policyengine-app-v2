@@ -44,7 +44,6 @@ import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
-import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
@@ -67,7 +66,6 @@ import {
   readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
 } from '@/libs/flagship/runReport';
-import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
@@ -112,7 +110,6 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   // accounts exist, such a link is an old one and no longer opens, nor does
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
-  const signedIn = useAuthStatus().status === 'signed_in';
   const sharedLink = isAccountId(userReportId);
   const browserLink = !isAccount && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
@@ -343,15 +340,10 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   // The years asked for keep running on the server after the page closes,
   // so the browser remembers them: back on the report, they show where they
   // stand rather than as never run. A saved report's link keeps them for
-  // this page session only (see sharedLinkRequestedYears); a signed-in
-  // session, which writes nothing to this browser's storage, keeps them
-  // until it ends (see signedInRequestedYears).
+  // this page session only (see sharedLinkRequestedYears); a report saved
+  // only in this browser keeps them in this browser's storage.
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
-  const yearsInMemory: RequestedYearsStore | null = sharedLink
-    ? sharedLinkRequestedYears
-    : signedIn
-      ? signedInRequestedYears
-      : null;
+  const yearsInMemory: RequestedYearsStore | null = sharedLink ? sharedLinkRequestedYears : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
     if (yearsInMemory) {
       return yearsInMemory.get(userReportId) ?? [];
