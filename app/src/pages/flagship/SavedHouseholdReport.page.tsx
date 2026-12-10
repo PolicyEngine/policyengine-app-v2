@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
+import { isAccountId } from '@/api/v2Associations';
 import {
   completeV2HouseholdReport,
   uncalculatedVariables,
@@ -170,8 +171,11 @@ function succeededHouseholdRead(
  * with the same notices (ReportRunNotices): only the saved report's owner
  * runs it, when its run is out of date, or, for an admin, on the same
  * versions, and a reader of someone else's link sees the out-of-date
- * notice without the action. The new run calculates the variables the page
- * reads. While it calculates, the stored results stay, with its progress
+ * notice without the action. The owner's saved report in their account,
+ * opened at its current run (no `?run=`), runs again by itself when that
+ * run is out of date, at most once in a browser tab, once API v2 has found
+ * its policies runnable on the current model. The new run calculates the
+ * variables the page reads. While it calculates, the stored results stay, with its progress
  * above them; once it succeeds, the page switches to it, and it is saved
  * as the saved report's current run (useV2SaveCurrentRun). A re-run that
  * fails keeps the stored results, with its error and Try again. The
@@ -375,6 +379,10 @@ export default function SavedHouseholdReportPage({
     missingParameters.length === 0 &&
     !reportPolicies.firstAnswerPending;
   const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  // The owner's saved report in their account, opened at its current run:
+  // its link names no other run (`?run=`). A report saved only in this
+  // browser has no current run to bring up to date.
+  const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId: reportId ?? '',
@@ -387,8 +395,11 @@ export default function SavedHouseholdReportPage({
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it, once the variables it lists load.
     startFirstRun: canRerun && variablesReady && linkResolved && !openedRunId && !switchedRunId,
-    // D2 · 6 runs an out-of-date report again when its owner opens it.
-    automaticRerun: false,
+    // Out of date, it runs again by itself once API v2 has checked that its
+    // policies run on the current model, as an economy report's page does
+    // (Anthony's decisions of 2026-12-03); while that can't be known, its
+    // owner can still re-run it.
+    automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
     linkRunId,
     onSwitched: saveCurrentRun.save,
   });
