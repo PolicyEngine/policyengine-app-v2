@@ -121,6 +121,8 @@ export interface ReportHouseholdStore {
    * that has become one, sends nothing but reads: the link is answered as
    * read while it still calculates `householdId`; one moved elsewhere to
    * another household rejects with ReportHouseholdChangedElsewhereError.
+   * Unchanged content of a link that is not a copy, moved within its year,
+   * points the saved household back at the content.
    */
   saveEdit: (
     entry: OwnedReportHousehold,
@@ -147,11 +149,16 @@ export class ReportHouseholdMissingError extends Error {
 
 /**
  * saveEdit's answer when the inputs on the tab are unchanged but the link,
- * read again, calculates another household: the saved household was edited,
- * or moved into another year, elsewhere after the tab read the list. The
- * link is not answered, so the tab never shows that household's results as
- * those of the inputs on screen, and nothing is sent, so no change made
- * elsewhere is undone. Reopening the report shows the household as it is.
+ * read again, calculates another household, and either the tab's entry is
+ * a copy or the link has become one: the saved household was edited, or
+ * moved into another year, elsewhere after the tab read the list. The link
+ * is not answered, so the tab never shows that household's results as
+ * those of the inputs on screen, and nothing is sent. Reopening the report
+ * shows the household as it is. A link that is not a copy, moved within
+ * its year, is not refused: saveEdit points its saved household back at
+ * the inputs on screen, as after this tab's own edit whose answer was
+ * lost, which it can't tell apart. That undoes an edit made elsewhere in
+ * the same year, on every report the saved household is on.
  */
 export class ReportHouseholdChangedElsewhereError extends Error {
   constructor() {
@@ -416,7 +423,9 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
       }
       // An earlier edit moved it without the tab hearing (its answer, or
       // the read after it, was lost): it is pointed back at these inputs,
-      // which are in the link's year, as the saved household still is.
+      // which are in the link's year, as the saved household still is. An
+      // edit made elsewhere in the same year can't be told apart from that
+      // here, so it is undone too.
       await point();
       link = await this.linkOf(entry);
     }

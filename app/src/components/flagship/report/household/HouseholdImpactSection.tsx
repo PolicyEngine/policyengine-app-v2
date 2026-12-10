@@ -451,11 +451,16 @@ function HouseholdTab({
       entry,
     }))
   );
-  // The list as it is now, for saves that finish after a later render.
-  // Removing a household and keeping a saved link also set it at once, so
-  // a save or remove answered before the next render reads the change.
+  // The list with every change made to it, rendered or not, for answers
+  // handled between renders. Every change goes through changeHouseholds,
+  // which applies the same update to it at once and to the state, so an
+  // add, save or remove answered before the next render reads what the
+  // others changed.
   const currentHouseholds = useRef(households);
-  currentHouseholds.current = households;
+  const changeHouseholds = (change: (list: TabHousehold[]) => TabHousehold[]) => {
+    currentHouseholds.current = change(currentHouseholds.current);
+    setHouseholds(change);
+  };
   const nextKey = useRef(listed.length + 1);
   const firstKey = listed.length ? 1 : null;
   const [selected, setSelected] = useState<HouseholdSelection | null>(firstKey);
@@ -497,7 +502,7 @@ function HouseholdTab({
     const key = nextKey.current;
     nextKey.current += 1;
     trackHouseholdAdded({ countryId, householdCount: currentHouseholds.current.length + 1 });
-    setHouseholds((current) => [
+    changeHouseholds((current) => [
       ...current,
       { key, name: name || defaultName(key), ...(entry ? { entry } : {}) },
     ]);
@@ -553,9 +558,8 @@ function HouseholdTab({
     const current = currentHouseholds.current;
     trackHouseholdRemoved({ countryId, householdCount: current.length - 1 });
     const index = current.findIndex((household) => household.key === key);
-    const rest = current.filter((household) => household.key !== key);
-    currentHouseholds.current = rest;
-    setHouseholds(rest);
+    changeHouseholds((list) => list.filter((household) => household.key !== key));
+    const rest = currentHouseholds.current;
     setStatuses(({ [key]: _removed, ...others }) => others);
     // The neighbour before it opens, or the first one; none when none are left.
     const shown = currentSelection.current;
@@ -585,7 +589,7 @@ function HouseholdTab({
   // The tab's title is the saved household's name: the owner's renames it.
   const rename = (key: number, name: string) => {
     const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
-    setHouseholds((current) =>
+    changeHouseholds((current) =>
       current.map((household) => (household.key === key ? { ...household, name } : household))
     );
     if (store && isOwned(entry)) {
@@ -600,26 +604,27 @@ function HouseholdTab({
    * from another year, a new saved household in the copy's place. API v2
    * creates or joins its household report either way. Asked again after
    * its run failed, the household's report runs again and the link shows
-   * the new run, unless the household was changed elsewhere since the tab
-   * read it: then nothing is run, and the run's alert asks the owner to
-   * reopen the report (ReportHouseholdChangedElsewhereError). Each link
-   * is kept on the tab as soon as it is saved, so asking again never saves
-   * the household twice. A household removed or renamed while it was saved
-   * as a new link stays removed or renamed.
+   * the new run. If a change made elsewhere since the tab read the list
+   * has moved the link to another household, nothing is run when the
+   * household is a copy or the link has become one: the run's alert asks
+   * the owner to reopen the report (ReportHouseholdChangedElsewhereError).
+   * A link that is not a copy, moved within its year, is pointed back at
+   * the inputs on screen (saveEdit), which undoes an edit made elsewhere in
+   * that year. Each link is kept on the tab as soon as it is saved, so
+   * asking again never saves the household twice. A household removed or
+   * renamed while it was saved as a new link stays removed or renamed.
    */
   const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
     store
       ? async (stored, { rerun, variables: calculated }) => {
           const onTab = () =>
             currentHouseholds.current.find((tabHousehold) => tabHousehold.key === key);
-          const keep = (entry: OwnedReportHousehold) => {
-            const withEntry = (list: TabHousehold[]) =>
-              list.map((tabHousehold) =>
+          const keep = (entry: OwnedReportHousehold) =>
+            changeHouseholds((current) =>
+              current.map((tabHousehold) =>
                 tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
-              );
-            currentHouseholds.current = withEntry(currentHouseholds.current);
-            setHouseholds(withEntry);
-          };
+              )
+            );
           const household = onTab();
           if (!household) {
             throw new Error('This household is no longer on the report.');
