@@ -74,6 +74,9 @@ vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
   submitV2HouseholdReport: (...args: unknown[]) => mockSubmitReport(...args),
   waitForV2HouseholdReport: (...args: unknown[]) => mockWaitForReport(...args),
+}));
+vi.mock('@/api/v2ReportRuns', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2ReportRuns')>()),
   rerunV2HouseholdReport: (...args: unknown[]) => mockRerunReport(...args),
 }));
 
@@ -483,7 +486,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     expect(mockRerunReport).toHaveBeenCalledWith(
       'us',
       V2_HOUSEHOLD_REPORT_IDS.REPORT,
-      tabVariables(),
+      { variables: tabVariables() },
       REPORT_CLIENT
     );
     expect(

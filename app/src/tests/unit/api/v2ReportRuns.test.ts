@@ -6,7 +6,7 @@ import {
   rerunV2HouseholdReport,
   rerunV2Report,
 } from '@/api/v2ReportRuns';
-import { isV2ApiError, UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
+import { failureMessage, isV2ApiError, UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import {
   jsonResponse,
   requestsTo,
@@ -262,6 +262,25 @@ describe('rerunV2HouseholdReport', () => {
     await expect(rerun).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof RerunNamedRunError && error.runId === V2_HOUSEHOLD_RERUN_ID
+    );
+  });
+
+  test('given a refusal naming a run with no message of its own then it still says why, as other refusals do', async () => {
+    // Given
+    stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse({ status: 'error', run_id: V2_HOUSEHOLD_RERUN_ID }, 409),
+    });
+
+    // When
+    const rerun = rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    await expect(rerun).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof RerunNamedRunError && error.message === failureMessage(409, null)
     );
   });
 
