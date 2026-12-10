@@ -632,8 +632,7 @@ export default function ReportView({
                         <HouseholdImpactSection
                           // The section sets its heading's line, with "Compare all" at the right.
                           heading={householdHeading}
-                          // New policies, year or region start a new form, with nothing run;
-                          // households a re-run moved to new runs are listed again.
+                          // New policies, year or region start a new form, with nothing run.
                           key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}`}
                           countryId={countryId}
                           year={year}

@@ -466,19 +466,24 @@ export default function SavedHouseholdReportPage({
     // Reading the same run again cannot calculate it: only a new run can,
     // which its owner starts here, its progress showing above. A report
     // that can't be run again names the parameters that stop it instead,
-    // as the economy report page does.
+    // as the economy report page does. The owner's new run lists the
+    // model's variables, so until they load, the page says why it offers
+    // none, with their own Try again.
     showNotices = rerunRunning;
     const reason = rerunState.status === 'failed' ? rerunState.message : failedRun.reason;
     body = rerunRunning ? null : missingParameters.length > 0 ? (
       <MissingParametersNotice subject="This household report" parameterPaths={missingParameters} />
     ) : (
-      <ErrorState
-        title="This household report's calculation failed"
-        description={
-          reason ? <span style={{ overflowWrap: 'anywhere' }}>{reason}</span> : undefined
-        }
-        onRetry={mayRerun ? runAgain : undefined}
-      />
+      <Stack style={{ gap: spacing.md }}>
+        <ErrorState
+          title="This household report's calculation failed"
+          description={
+            reason ? <span style={{ overflowWrap: 'anywhere' }}>{reason}</span> : undefined
+          }
+          onRetry={mayRerun ? runAgain : undefined}
+        />
+        {canRerun && variablesError}
+      </Stack>
     );
   } else if (reportOutcome instanceof V2HouseholdReportNotRunError) {
     body = NOT_CALCULATED;

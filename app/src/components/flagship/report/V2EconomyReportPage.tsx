@@ -16,7 +16,10 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
-import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
+import type {
+  HouseholdRunMove,
+  ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -308,9 +311,10 @@ export default function V2EconomyReportPage({
         : undefined,
     [householdStore, appStore, countryId]
   );
-  // The runs the last re-run moved the households to, by household report
-  // ID: the Household tab reads each one's new run in place.
-  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, string>>();
+  // The runs re-runs moved the households to, and the runs they replaced,
+  // by household report ID: the Household tab reads each one's new run in
+  // place.
+  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, HouseholdRunMove>>();
   // A re-run's new household runs that could not all be saved, which Try
   // again saves.
   const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
@@ -330,17 +334,29 @@ export default function V2EconomyReportPage({
         setUnsavedHouseholdRuns(runs);
         return;
       }
+      const toMove = entries.filter(
+        (entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId
+      );
       const moves = await Promise.allSettled(
-        entries
-          .filter((entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId)
-          .map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
+        toMove.map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
       );
       setUnsavedHouseholdRuns(moves.some((move) => move.status === 'rejected') ? runs : null);
-      const moved = moves.flatMap((move) => (move.status === 'fulfilled' ? [move.value] : []));
+      const moved = toMove.filter((_, index) => moves[index].status === 'fulfilled');
       if (moved.length) {
-        setMovedHouseholdRuns(
-          Object.fromEntries(moved.map((entry) => [entry.reportId, entry.runId]))
-        );
+        // Each move replaces the runs its links held, and any run an earlier
+        // move replaced or moved to, so a tab still showing one reads the newest.
+        setMovedHouseholdRuns((earlier) => {
+          const next = { ...earlier };
+          for (const entry of moved) {
+            const to = runs[entry.reportId];
+            const before = next[entry.reportId];
+            const from = new Set([...(before?.from ?? []), ...(before ? [before.to] : [])]);
+            from.add(entry.runId);
+            from.delete(to);
+            next[entry.reportId] = { from: [...from], to };
+          }
+          return next;
+        });
       }
     },
     [householdStore]
