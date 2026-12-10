@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { fireEvent, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -113,10 +113,10 @@ function renderPage({
       </QueryClientProvider>
     </AuthTestProvider>
   );
-  const { rerender } = render(pageAt(search));
+  const { rerender, unmount } = render(pageAt(search));
   /** The same page, still open, at another query string, as after it moves its link. */
   const openAt = (nextSearch: string) => rerender(pageAt(nextSearch));
-  return { navigation, openAt };
+  return { navigation, openAt, unmount };
 }
 
 /**
@@ -452,12 +452,33 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     );
   }, 20_000);
 
-  test('given a household on its Household tab then the page holds its new run from the household list the re-run read, reading the list no second time', async () => {
+  test('given a household on its Household tab then the page reads the household list once, as the re-run starts', async () => {
     // When: the re-run has succeeded, and the page asks about its new run
     const { fetchStub } = await rerunWithHousehold();
 
     // Then
     expect(requestsTo(fetchStub, reportHouseholdsPath(ROW_ID))).toHaveLength(1);
+  }, 20_000);
+
+  test('given the owner closes the page as soon as they click Yes then the household’s new run is still saved with the report’s', async () => {
+    // Given: the re-run has succeeded, and the page asks about its new run
+    const { fetchStub, page } = await rerunWithHousehold();
+
+    // When: the page closes before the report's save has been answered
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    page.unmount();
+
+    // Then
+    await waitFor(async () =>
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID, validation: null },
+      ])
+    );
+    await waitFor(async () =>
+      expect(await householdUpdates(fetchStub)).toEqual([
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+      ])
+    );
   }, 20_000);
 
   test('given the owner opens an earlier run by its link then the page offers to show it on the link, which saves it as the current run', async () => {
