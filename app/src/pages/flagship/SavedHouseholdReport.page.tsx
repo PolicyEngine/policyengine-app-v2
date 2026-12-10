@@ -174,10 +174,12 @@ function succeededHouseholdRead(
  * notice without the action. The owner's saved report in their account,
  * opened at its current run (no `?run=`), runs again by itself when that
  * run is out of date, at most once in a browser tab, once API v2 has found
- * its policies runnable on the current model. The new run calculates the
- * variables the page reads. While it calculates, the stored results stay, with its progress
- * above them; once it succeeds, the page switches to it, and it is saved
- * as the saved report's current run (useV2SaveCurrentRun). A re-run that
+ * its policies runnable on the current model and the model's variables
+ * have loaded. The new run calculates the variables the page reads.
+ * While it calculates, the stored results stay, with its progress above
+ * them, and the page suggests no other re-run; once it succeeds, the page
+ * switches to it, and it is saved as the saved report's current run
+ * (useV2SaveCurrentRun). A re-run that
  * fails keeps the stored results, with its error and Try again. The
  * owner's saved report with no current run starts its first run when
  * opened, and a run that failed is run again by the owner's Try again.
@@ -584,7 +586,7 @@ export default function SavedHouseholdReportPage({
         {completion.data && completion.data.lacking.length > 0 && (
           <Text role="status" style={quietText}>
             This report was calculated on an older version of the model, so some of its figures are
-            missing here.{mayRerun ? ' Re-run it to see every figure.' : ''}
+            missing here.{mayRerun && !rerunRunning ? ' Re-run it to see every figure.' : ''}
           </Text>
         )}
         <Text style={quietText}>
