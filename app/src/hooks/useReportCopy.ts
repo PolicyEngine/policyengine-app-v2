@@ -53,8 +53,8 @@ export interface ReportCopyState {
    */
   saving: boolean;
   /**
-   * Any save is being made, perhaps of another run: nothing else can be
-   * saved until it ends.
+   * Any save is being made, perhaps of another run or another link:
+   * nothing else can be saved until it ends.
    */
   savePending: boolean;
   /**
@@ -112,7 +112,7 @@ export function useReportCopy(
       ? findReportCopy(readerReports.data, source.target)
       : null;
 
-  const saving = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (copySource: ReportCopySource) =>
       saveReportCopy(copySource, { reportStore, reformStore }),
     onSuccess: ({ copy, reform }: SavedReportCopy) => {
@@ -140,12 +140,12 @@ export function useReportCopy(
     checkAgain: () => {
       void readerReports.refetch();
     },
-    saving: saving.isPending && isThisCopy(saving.variables),
-    savePending: saving.isPending,
-    failed: saving.isError && isThisCopy(saving.variables),
+    saving: saveMutation.isPending && isThisCopy(saveMutation.variables),
+    savePending: saveMutation.isPending,
+    failed: saveMutation.isError && isThisCopy(saveMutation.variables),
     save: () => {
-      if (source && !saving.isPending) {
-        saving.mutate(source);
+      if (source && !saveMutation.isPending) {
+        saveMutation.mutate(source);
       }
     },
     openExisting: () => {

@@ -288,12 +288,10 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
     // Given
     const user = userEvent.setup();
     let answerSave: (answer: Response) => void = () => undefined;
-    stubSharedReportRoutes([], {
-      reportSaveAnswer: () =>
-        new Promise<Response>((resolve) => {
-          answerSave = resolve;
-        }),
+    const heldSaveAnswer = new Promise<Response>((resolve) => {
+      answerSave = resolve;
     });
+    stubSharedReportRoutes([], { reportSaveAnswer: () => heldSaveAnswer });
     const page = renderSignedIn(OWNER_LINK);
     await user.click(await screen.findByRole('button', SAVE_BUTTON));
     expect(await screen.findByRole('button', { name: /saving/i })).toBeDisabled();
