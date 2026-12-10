@@ -13,6 +13,7 @@ import { fetchV2Household } from '@/api/v2Households';
 import { fetchNewestV2ReportRun } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
@@ -242,6 +243,11 @@ export default function SavedHouseholdReportPage({
     [reportPolicies.policies]
   );
   const policyParameters = useEnsureV3Parameters(policyParameterNames);
+  // A report whose policies set parameters the current model no longer has
+  // cannot be run again: the page names them over its stored results, as the
+  // economy report page does, and its older-version notice asks for no re-run.
+  const { missingParameters } = reportPolicies;
+  const runsBlocked = missingParameters.length > 0;
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
   const name = (isAccount ? sharedRecord?.title : browserRecord.data?.title) || 'Household report';
@@ -357,10 +363,15 @@ export default function SavedHouseholdReportPage({
     };
     body = (
       <V3VariablesGate label="Loading the household report">
+        {runsBlocked && (
+          <MissingParametersNotice subject="This report" parameterPaths={missingParameters}>
+            Its stored results are shown as they were calculated.
+          </MissingParametersNotice>
+        )}
         {completion.data && completion.data.lacking.length > 0 && (
           <Text role="status" style={quietText}>
             This report was calculated on an older version of the model, so some of its figures are
-            missing here. Re-run it to see every figure.
+            missing here.{runsBlocked ? '' : ' Re-run it to see every figure.'}
           </Text>
         )}
         <Text style={quietText}>
