@@ -364,6 +364,9 @@ function BarBody({
     spec.stacked ? [...rowValues(row), rowTotal(row)] : rowValues(row),
   );
   const axis = niceTicks([...values, ...axisValues]);
+  const sharedAxis = axisValues.length > 0;
+  // On a shared axis, zero stays marked whenever the axis crosses it.
+  const zeroLine = hasNegative || (sharedAxis && axis.domain[0] < 0);
   const tickFormat = (v: number) =>
     formatChartValue(v, { ...format, decimals: axis.decimals });
   const horizontal = spec.orientation === "horizontal";
@@ -374,6 +377,8 @@ function BarBody({
     tickFormatter: tickFormat,
     domain: axis.domain,
     ticks: axis.ticks,
+    // Keep the shared domain even when the shown series has no values.
+    ...(sharedAxis ? { allowDataOverflow: true } : {}),
   };
   const categoryAxis = {
     dataKey: spec.xKey,
@@ -441,7 +446,7 @@ function BarBody({
             }
           />
         )}
-        {hasNegative &&
+        {zeroLine &&
           (horizontal ? (
             <ReferenceLine x={0} stroke="var(--border-dark)" />
           ) : (

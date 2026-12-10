@@ -455,20 +455,33 @@ describe("BlogChart select", () => {
       series: [
         { key: "OR", name: "Oregon" },
         { key: "NJ", name: "New Jersey" },
+        { key: "XX", name: "No data" },
       ],
       data: [
         { income: "Low", OR: 3, NJ: 0 },
         { income: "High", OR: 8.6, NJ: -0.1 },
       ],
-      select: { label: "State", default: "NJ", sharedAxis: true },
+      select: { label: "State", default: "OR", sharedAxis: true },
     };
     const ticks = (container: HTMLElement) =>
       [...container.querySelectorAll(".recharts-xAxis-tick-labels text")].map(
         (el) => Number((el.textContent ?? "").replace("−", "-")),
       );
+    const zeroLines = (container: HTMLElement) =>
+      container.querySelectorAll(".recharts-reference-line").length;
     const shared = render(<BlogChart data={JSON.stringify(spec)} />);
-    // New Jersey's −0.1 sits on Oregon's axis rather than filling the chart.
-    expect(Math.max(...ticks(shared.container))).toBeGreaterThanOrEqual(8.6);
+    const first = ticks(shared.container);
+    expect(first.length).toBeGreaterThan(1);
+    expect(Math.min(...first)).toBeLessThan(0);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(8.6);
+    expect(zeroLines(shared.container)).toBe(1);
+    // New Jersey's −0.1 and a series with no values keep Oregon's axis and
+    // its zero line, rather than each getting a scale of its own.
+    for (const name of ["New Jersey", "No data", "Oregon"]) {
+      fireEvent.click(screen.getByRole("radio", { name }));
+      expect(ticks(shared.container)).toEqual(first);
+      expect(zeroLines(shared.container)).toBe(1);
+    }
     shared.unmount();
     const own = render(
       <BlogChart
@@ -478,7 +491,10 @@ describe("BlogChart select", () => {
         })}
       />,
     );
-    expect(Math.max(...ticks(own.container))).toBeLessThan(1);
+    const ownTicks = ticks(own.container);
+    expect(ownTicks.length).toBeGreaterThan(1);
+    expect(Math.max(...ownTicks)).toBeLessThan(1);
+    own.unmount();
     expect(
       parseBlogChartSpec(
         JSON.stringify({
@@ -487,6 +503,33 @@ describe("BlogChart select", () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  test("sharedAxis holds for a stacked chart whose shown series is all zero", () => {
+    const spec = {
+      type: "bar",
+      xKey: "group",
+      stacked: true,
+      series: [
+        { key: "zero", name: "Zero" },
+        { key: "some", name: "Some" },
+      ],
+      data: [
+        { group: "A", zero: 0, some: 4 },
+        { group: "B", zero: 0, some: 9 },
+      ],
+      select: { label: "Measure", default: "zero", sharedAxis: true },
+    };
+    const ticks = (container: HTMLElement) =>
+      [...container.querySelectorAll(".recharts-yAxis-tick-labels text")].map(
+        (el) => Number((el.textContent ?? "").replace("−", "-")),
+      );
+    const { container } = render(<BlogChart data={JSON.stringify(spec)} />);
+    const first = ticks(container);
+    expect(first.length).toBeGreaterThan(1);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(9);
+    fireEvent.click(screen.getByRole("radio", { name: "Some" }));
+    expect(ticks(container)).toEqual(first);
   });
 
   test("rejects a select without a label or with an unknown default", () => {
