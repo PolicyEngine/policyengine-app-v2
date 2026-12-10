@@ -228,7 +228,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
-  test("given a reader of someone else's report then Save to my reports sits under the title, at its left", async () => {
+  test("given a reader of someone else's report then Save to my reports sits at the bottom left of the cover, under its details", async () => {
     // Given
     stubSharedReportRoutes();
 
@@ -237,14 +237,36 @@ describe('FlagshipReportPage: Save to my reports', () => {
 
     // Then
     const saveButton = await screen.findByRole('button', SAVE_BUTTON);
-    const title = screen.getByRole('heading', { level: 1 });
-    const titleAndActions = title.parentElement;
-    expect(titleAndActions).toContainElement(saveButton);
+    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
+    const populationAndYear = screen.getByText(/ · 2028$/);
+    expect(cover?.lastElementChild).toContainElement(saveButton);
     expect(
-      title.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING
+      populationAndYear.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(titleAndActions).toHaveStyle('flex-direction: column; align-items: flex-start');
-    expect(saveButton.parentElement).toHaveStyle('align-items: flex-start');
+    expect(saveButton.parentElement).toHaveStyle(
+      'align-self: flex-start; align-items: flex-start'
+    );
+  });
+
+  test('given the reader already has a copy then In your reports sits at the bottom left of the cover without stretching across it', async () => {
+    // Given
+    stubSharedReportRoutes({
+      readerReports: [
+        reportItem({
+          id: COPY_ASSOCIATION_IDS.EARLIER_COPY,
+          legacy_report_id: LEGACY_IDS.REPORT,
+        }),
+      ],
+    });
+
+    // When
+    renderPage(OWNER_LINK, signedInAuthValue());
+
+    // Then
+    const openCopyButton = await screen.findByRole('button', OPEN_COPY_BUTTON);
+    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(cover?.lastElementChild).toContainElement(openCopyButton);
+    expect(openCopyButton.parentElement).toHaveStyle('align-self: flex-start');
   });
 
   test('given the owner opens their own report then it offers no Save to my reports', async () => {
