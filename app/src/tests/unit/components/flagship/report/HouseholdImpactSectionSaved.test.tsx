@@ -18,6 +18,7 @@ import {
   SAVED_FAMILY,
   SAVED_HOUSEHOLD_IDS,
   userHouseholdItem,
+  V2_HOUSEHOLD_IDS,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   calculationOutput,
@@ -109,9 +110,19 @@ vi.mock('@/hooks/useSavedHouseholds', () => ({
   }),
 }));
 
-// The household builder is tested on its own.
+// The household builder is tested on its own: here it only offers one change to the inputs.
 vi.mock('@/components/household/HouseholdBuilderForm', () => ({
-  default: () => <div aria-label="Household builder" />,
+  default: ({
+    onMaritalStatusChange,
+  }: {
+    onMaritalStatusChange: (status: 'single' | 'married') => void;
+  }) => (
+    <div aria-label="Household builder">
+      <button type="button" onClick={() => onMaritalStatusChange('married')}>
+        Married
+      </button>
+    </div>
+  ),
 }));
 vi.mock('@/utils/HouseholdValidation', () => ({
   HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
@@ -124,6 +135,8 @@ const LINKS_PATH = `/v2/user-reports/${USER_REPORT_ID}/households`;
 const LINK_IDS = {
   FAMILY: '33333333-3333-4333-8333-333333333333',
   NEXT_YEAR: '44444444-4444-4444-8444-444444444444',
+  /** The next-year family's copy, edited and saved as a new saved household. */
+  EDITED_COPY: '77777777-7777-4777-8777-777777777777',
 } as const;
 /** The saved households the tab creates for households built on it. */
 const NEW_SAVED_HOUSEHOLD_IDS = [
@@ -224,12 +237,14 @@ function reportHouseholdLink(
 /**
  * The owner's account, answering the routes given. Unless the routes say
  * otherwise, the owner's saved households are the family, whose name the
- * report's links take.
+ * report's links take, and whose household is the one its link calculates
+ * (so the link calculates no copy).
  */
 function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
   const { fetchMock, context } = createTestApiContext('us');
   const requests = routeRequests(fetchMock, {
-    'GET /v2/user-households': () => pageResponse([userHouseholdItem()]),
+    'GET /v2/user-households': () =>
+      pageResponse([userHouseholdItem({ household_id: STORED_V2_HOUSEHOLD_ID })]),
     ...routes,
   });
   const source: ReportHouseholdsSource = {
@@ -255,6 +270,65 @@ function renderSection(savedHouseholds: ReportHouseholdsSource) {
 }
 
 const routeOf = (request: { method: string; path: string }) => `${request.method} ${request.path}`;
+
+/** The next-year family's saved household, which names its own household, set up for its year. */
+function savedNextYearItem(overrides: Parameters<typeof userHouseholdItem>[0] = {}) {
+  return userHouseholdItem({
+    id: SAVED_HOUSEHOLD_IDS.RETIRED,
+    name: NEXT_YEAR_LABEL,
+    household_id: V2_HOUSEHOLD_IDS.RETIRED,
+    ...overrides,
+  });
+}
+
+/**
+ * The owner's report holding the next-year family in the report's year as
+ * a copy (its link calculates the stored household, not the saved
+ * household's own), and API v2's answers to saving an edit of it as a new
+ * saved household.
+ */
+function copiedHouseholdRoutes(): Parameters<typeof routeRequests>[1] {
+  return {
+    [`GET ${LINKS_PATH}`]: () =>
+      listResponse([
+        reportHouseholdLink({
+          id: LINK_IDS.NEXT_YEAR,
+          user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+        }),
+      ]),
+    'GET /v2/user-households': () => pageResponse([savedNextYearItem()]),
+    'POST /v2/user-households': () =>
+      itemResponse(
+        userHouseholdItem({
+          id: NEW_SAVED_HOUSEHOLD_IDS[0],
+          name: NEXT_YEAR_LABEL,
+          household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+        }),
+        201
+      ),
+    [`POST ${LINKS_PATH}`]: () =>
+      itemResponse(
+        reportHouseholdLink({
+          id: LINK_IDS.EDITED_COPY,
+          user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0],
+          household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+        }),
+        201
+      ),
+    [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () => noContentResponse(),
+  };
+}
+
+/** Changes the open household's inputs and calculates them, stored as the edited household. */
+async function editAndCalculate(user: ReturnType<typeof userEvent.setup>) {
+  mockStoreHousehold.mockImplementationOnce(async (body: V2HouseholdCreateBody) => {
+    calculatedDocument = body.household_data;
+    return { ...storedV2Household('us', calculatedDocument), id: V2_HOUSEHOLD_IDS.EDITED_FAMILY };
+  });
+  await user.click(screen.getByRole('tab', { name: 'Inputs' }));
+  await user.click(screen.getByRole('button', { name: 'Married' }));
+  await user.click(screen.getByRole('button', { name: 'Calculate again' }));
+}
 
 const tabVariables = () => householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata);
 
@@ -542,6 +616,8 @@ describe('HouseholdImpactSection on a saved report', () => {
             201
           )
         ),
+      [`GET /v2/user-households/${SAVED_HOUSEHOLD_IDS.RETIRED}`]: () =>
+        itemResponse(savedNextYearItem()),
     });
     renderSection({ ...source, SavedHouseholdPicker });
     await pickSavedHousehold(user, NEXT_YEAR_LABEL);
@@ -588,6 +664,196 @@ describe('HouseholdImpactSection on a saved report', () => {
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
+  });
+
+  test('given the owner edits a household added as a copy from another year and calculates it then it is saved as a new saved household under the same name in place of the copy, and the original saved household is not changed', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount(copiedHouseholdRoutes());
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await editAndCalculate(user);
+
+    // Then: nothing is sent to the original saved household
+    await waitFor(() =>
+      expect(requests.map(routeOf)).toContain(`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`)
+    );
+    const changes = requests.filter((request) => request.method !== 'GET');
+    expect(changes.map(routeOf)).toEqual([
+      'POST /v2/user-households',
+      `POST ${LINKS_PATH}`,
+      `DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`,
+    ]);
+    expect(changes[0].body).toEqual({
+      country_id: 'us',
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+      name: NEXT_YEAR_LABEL,
+    });
+    // No variables: the tab's list is empty with the test store's metadata.
+    expect(changes[1].body).toEqual({
+      user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0],
+      year: Number(HOUSEHOLD_YEAR),
+    });
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue(NEXT_YEAR_LABEL)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('given the owner renames a household added as a copy and then edits it then the new saved household takes the new name', async () => {
+    // Given: the rename goes to the saved household the copy was made from
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({
+      ...copiedHouseholdRoutes(),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.RETIRED}`]: () =>
+        itemResponse(savedNextYearItem({ name: 'The Smiths' })),
+    });
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+    const nameInput = screen.getByDisplayValue(NEXT_YEAR_LABEL);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'The Smiths{Enter}');
+    await waitFor(() => expect(requests.some((request) => request.method === 'PATCH')).toBe(true));
+
+    // When
+    await editAndCalculate(user);
+
+    // Then
+    await waitFor(() =>
+      expect(
+        requests.find((request) => routeOf(request) === 'POST /v2/user-households')?.body
+      ).toEqual({
+        country_id: 'us',
+        household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+        name: 'The Smiths',
+      })
+    );
+  });
+
+  test("given the copy's link cannot be deleted after its edit is saved then the tab keeps the edited household and says the report still lists the copy", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      ...copiedHouseholdRoutes(),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () =>
+        errorResponse(503, 'The database is unavailable.'),
+    });
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await editAndCalculate(user);
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^The edited household was saved, but the copy it replaces could not be taken off the report, so the report lists both when it next opens: The database is unavailable\.$/
+    );
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue(NEXT_YEAR_LABEL)).toBeInTheDocument();
+  });
+
+  test('given the owner removes a household added as a copy while its edit is being saved then the new link is deleted once it exists', async () => {
+    // Given: the new saved household is held until the household is removed
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const routes = copiedHouseholdRoutes();
+    const savedEdit = routes['POST /v2/user-households'];
+    const { requests, source } = ownerAccount({
+      ...routes,
+      'POST /v2/user-households': (request) => held.opened.then(() => savedEdit(request)),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`]: () => noContentResponse(),
+    });
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+    await editAndCalculate(user);
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: `Remove ${NEXT_YEAR_LABEL}` }));
+    held.release();
+
+    // Then
+    await waitFor(() =>
+      expect(requests.map(routeOf)).toContain(`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`)
+    );
+  });
+
+  test('given the owner renames a household added as a copy while its edit is being saved then the new saved household takes the new name once saved', async () => {
+    // Given: the new saved household is held until the household is renamed
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const routes = copiedHouseholdRoutes();
+    const savedEdit = routes['POST /v2/user-households'];
+    const { requests, source } = ownerAccount({
+      ...routes,
+      'POST /v2/user-households': (request) => held.opened.then(() => savedEdit(request)),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.RETIRED}`]: () =>
+        itemResponse(savedNextYearItem({ name: 'The Smiths' })),
+      [`PATCH /v2/user-households/${NEW_SAVED_HOUSEHOLD_IDS[0]}`]: () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0], name: 'The Smiths' })),
+    });
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+    await editAndCalculate(user);
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
+    );
+
+    // When
+    const nameInput = screen.getByDisplayValue(NEXT_YEAR_LABEL);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'The Smiths{Enter}');
+    held.release();
+
+    // Then
+    await waitFor(() =>
+      expect(
+        requests.find(
+          (request) =>
+            routeOf(request) === `PATCH /v2/user-households/${NEW_SAVED_HOUSEHOLD_IDS[0]}`
+        )?.body
+      ).toEqual({ name: 'The Smiths' })
+    );
+  });
+
+  test('given a household added as a copy whose link was moved elsewhere and whose read failed then Try again changes no saved household', async () => {
+    // Given: the original saved household was edited elsewhere after the
+    // tab opened, so API v2 moved the link to a copy of the new content;
+    // reading the link's run failed, though the run itself did not
+    const user = userEvent.setup();
+    mockWaitForReport.mockRejectedValueOnce(new Error('Internal server error'));
+    let linkReads = 0;
+    const { requests, source } = ownerAccount({
+      ...copiedHouseholdRoutes(),
+      [`GET ${LINKS_PATH}`]: () => {
+        linkReads += 1;
+        return listResponse([
+          reportHouseholdLink({
+            id: LINK_IDS.NEXT_YEAR,
+            user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+            ...(linkReads === 1 ? {} : { household_id: V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY }),
+          }),
+        ]);
+      },
+    });
+    renderSection(source);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    // When
+    await user.click(retry);
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect(mockWaitForReport).toHaveBeenLastCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      V2_HOUSEHOLD_REPORT_IDS.RUN,
+      expect.anything()
+    );
   });
 
   test('given a household on the report whose run failed then Try again runs its household report again and the link shows the new run', async () => {
