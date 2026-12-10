@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import {
   completeV2HouseholdReport,
   fetchV2HouseholdReport,
+  rerunV2HouseholdReport,
   submitV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
@@ -42,6 +43,9 @@ import {
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
+/** A stored dynamic (`/v2/dynamics`) an economy report ran with. */
+const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
+
 /** An economy report, as a read of a report of another kind answers it. */
 const ECONOMY_REPORT = { ...householdReportItem(), kind: 'economy' };
 
@@ -51,6 +55,49 @@ const SINGLE_PARENT_UNDER_REFORM = {
   baselinePolicyId: null,
   reformPolicyId: V2_REFORM_POLICY_ID,
 };
+
+/** `POST /v2/reports/{report_id}/runs` for the single parent's household report. */
+const RERUN_REPORT = `POST /v2/reports/${V2_HOUSEHOLD_REPORT_IDS.REPORT}/runs`;
+
+describe('rerunV2HouseholdReport', () => {
+  test('given a household report then it is run again, as a new run calculating the variables listed', async () => {
+    // Given
+    const { client, fetchMock } = routedClient({
+      [RERUN_REPORT]: () => householdReportResponse(householdReportItem('pending'), 201),
+    });
+
+    // When
+    const report = await rerunV2HouseholdReport(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      ['household_net_income'],
+      client
+    );
+
+    // Then
+    const reruns = requestsFor(fetchMock, RERUN_REPORT);
+    expect(reruns).toHaveLength(1);
+    expect(new URL(reruns[0].url).searchParams.get('country_id')).toBe('us');
+    expect(await reruns[0].json()).toEqual({
+      force: false,
+      include_cliffs: false,
+      variables: ['household_net_income'],
+    });
+    expect(report.run?.id).toBe(V2_HOUSEHOLD_REPORT_IDS.RUN);
+  });
+
+  test('given a re-run answered with a report of another kind then it is refused', async () => {
+    // Given
+    const { client } = routedClient({
+      [RERUN_REPORT]: () => householdReportResponse(ECONOMY_REPORT, 201),
+    });
+
+    // When / Then
+    await expect(
+      rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, [], client)
+    ).rejects.toBeInstanceOf(V2NotHouseholdReportError);
+  });
+});
 
 describe('submitV2HouseholdReport', () => {
   test('given a stored household and a reform then a household report comparing current law with the reform is created', async () => {
@@ -102,6 +149,23 @@ describe('submitV2HouseholdReport', () => {
     // Then
     const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
     expect(await request.json()).not.toHaveProperty('variables');
+  });
+
+  test("given an economy report's dynamic then both sides of the household report run with it", async () => {
+    // Given
+    const { client, fetchMock } = routedClient(householdReportRoutes());
+
+    // When
+    await submitV2HouseholdReport(
+      { ...SINGLE_PARENT_UNDER_REFORM, dynamicId: V2_DYNAMIC_ID },
+      client
+    );
+
+    // Then
+    const [request] = requestsFor(fetchMock, SUBMIT_REPORT);
+    const body = (await request.json()) as { baseline: unknown; reform: unknown };
+    expect(body.baseline).toEqual({ policy_id: null, dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
   });
 
   test('given the same policy as baseline and reform then the report is of the baseline alone', async () => {

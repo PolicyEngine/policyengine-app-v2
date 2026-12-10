@@ -3,7 +3,7 @@ import { render, renderWithCountry, screen, userEvent, waitFor, within } from '@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CURRENT_YEAR } from '@/constants';
 import { clearDraftReform, draftYear, getDraftReform } from '@/libs/draftReform';
-import { saveReportMeta } from '@/libs/flagship/runReport';
+import { REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -27,6 +27,7 @@ import {
   REFORM_WITH_ONLY_REMOVED_PARAMETERS,
   REFORM_WITH_REMOVED_PARAMETER,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const mockFindMine = vi.fn();
@@ -1537,6 +1538,23 @@ describe('ReformsPage', () => {
       });
     });
 
+    test("given an account report that keeps its indexed change's growth settings then Re-run runs the change indexed as it was", async () => {
+      // Given: the row keeps how Build indexed the Child Tax Credit's amount
+      const user = await openReform([
+        { ...ACCOUNT_REPORT, growthSettings: { [RUN_PROVISION.path]: CPI_U_GROWTH } },
+      ]);
+      const list = screen.getByRole('region', { name: 'Reports' });
+
+      // When
+      await user.click(within(list).getByRole('button', { name: /re-run/i }));
+
+      // Then: the policy's yearly values, with the settings that worked them out
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        expect.objectContaining({ path: RUN_PROVISION.path, value: 3600, ...CPI_U_GROWTH }),
+      ]);
+    });
+
     test('given a report kept in this browser then Re-run keeps the details stored under its v1 report', async () => {
       // Given
       saveReportMeta('902', {
@@ -1560,6 +1578,33 @@ describe('ReformsPage', () => {
         windowYears: 3,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
       });
+    });
+
+    test('given a report kept in this browser without growth settings whose details kept a copy of the changes then Re-run runs the change indexed as it was', async () => {
+      // Given: a build that kept no settings rewrote the record without its
+      // copy; the details under its link (its v1 report, 902) still hold it.
+      localStorage.setItem(
+        REPORT_META_KEY,
+        JSON.stringify({
+          '902': {
+            schemaVersion: 2,
+            title: 'CTC',
+            sourceNote: 'Hand-built',
+            createdAt: '2026-10-14T09:00:00Z',
+            provisions: [{ ...RUN_PROVISION, ...CPI_U_GROWTH }],
+          },
+        })
+      );
+      const user = await openReform([BROWSER_REPORT]);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        expect.objectContaining({ path: RUN_PROVISION.path, value: 3600, ...CPI_U_GROWTH }),
+      ]);
     });
 
     describe('given Re-run finds parameters the model no longer has', () => {

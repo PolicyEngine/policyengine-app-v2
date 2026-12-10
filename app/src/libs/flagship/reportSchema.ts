@@ -11,9 +11,11 @@
  *    localStorage (accounts off, and the other countries).
  *
  * Neither keeps the reform's changes: they are its reform policy's, which
- * the report names, and the report page reads them from it. Copies that
- * older writes stored (`provisions`) are dropped on read, as a field this
- * version does not know.
+ * the report names, and the report page reads them from it. The record
+ * keeps only how Build indexed its indexed changes (`growthSettings`, see
+ * reportGrowthSettings), which the policy does not hold. Copies of the
+ * changes that older writes stored (`provisions`) are dropped on read,
+ * after a record's indexed changes' growth settings are read from its copy.
  *
  * Fields were added over time without a version, so every read goes
  * through a parser here. It upgrades an older shape to the current one,
@@ -43,7 +45,10 @@
  *      Since 2026-12 such a record also names the run of its v2 report
  *      it shows (`reportRunId`); a record without one names none. Also
  *      since 2026-12 neither the meta nor the record keeps `provisions`:
- *      the stored copy is dropped on read.
+ *      the stored copy is dropped on read. The record keeps the growth
+ *      settings of its indexed changes instead (`growthSettings`); a
+ *      record that has none but kept a copy reads them from the copy, and
+ *      a damaged setting is left out.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -60,6 +65,10 @@
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { CountryId, countryIds } from '@/libs/countries';
 import type { CalibrationRing } from '@/libs/flagship/calibrationMatching';
+import type {
+  ProvisionGrowthSettings,
+  ReportGrowthSettings,
+} from '@/libs/flagship/reportGrowthSettings';
 import type {
   ReportValidationMatch,
   ReportValidationSnapshot,
@@ -279,6 +288,69 @@ const validationRule = shape<ReportValidationSnapshot>({
   ),
 });
 
+const growthRound: Rule<NonNullable<ProvisionGrowthSettings['growthRound']>> = (value, field) =>
+  value === 'nearest' || value === 'down' || value === 'up'
+    ? value
+    : fail(field, 'nearest, down or up');
+
+/** A rounding step: grown values round to a multiple of it, so it must be above zero. */
+const roundingStep: Rule<number> = (value, field) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : fail(field, 'a number above zero');
+
+const provisionGrowthSettingsRule = shape<ProvisionGrowthSettings>({
+  growth: requiredText,
+  growthStart: optional(integer),
+  growthBase: optional(integer),
+  growthRoundTo: optional(roundingStep),
+  growthRound: optional(growthRound),
+});
+
+/**
+ * The growth settings of a record's indexed changes, by parameter path. A
+ * damaged one is left out, as is a change held fixed, which is not
+ * indexed: the report can still be read and edited without them. None
+ * left, the field is absent.
+ */
+const growthSettingsRule: Rule<ReportGrowthSettings | undefined> = (value, field) => {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const readSettings = orNull(provisionGrowthSettingsRule);
+  const kept = Object.entries(value).flatMap(([parameterPath, settings]) => {
+    const parsed = readSettings(settings, `${field}.${parameterPath}`);
+    return parsed && parsed.growth !== 'fixed' ? [[parameterPath, parsed] as const] : [];
+  });
+  // fromEntries defines each path as the object's own field, whatever it is named.
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+};
+
+/**
+ * The growth settings in a copy of the reform's changes that a record or
+ * a report's details kept before 2026-12 (`provisions`): each change's own
+ * growth fields, by its path, read through the rule above.
+ */
+export function growthSettingsFromCopy(copy: unknown[]): ReportGrowthSettings | undefined {
+  const settingsByPath = copy.flatMap((provision) =>
+    isJsonObject(provision) && typeof provision.path === 'string'
+      ? [
+          [
+            provision.path,
+            {
+              growth: provision.growth,
+              growthStart: provision.growthStart,
+              growthBase: provision.growthBase,
+              growthRoundTo: provision.growthRoundTo,
+              growthRound: provision.growthRound,
+            },
+          ] as const,
+        ]
+      : []
+  );
+  return growthSettingsRule(Object.fromEntries(settingsByPath), 'provisions');
+}
+
 const metaRule = shape<ReportMetaFields>({
   title: text(''),
   sourceNote: text(''),
@@ -314,14 +386,25 @@ const recordFields = shape<FlagshipReportRecord>({
     )
   ),
   baselineReformId: nullableText,
+  growthSettings: growthSettingsRule,
 });
 
-/** A record names the report it points at: a v1 report output, a v2 report, or both. */
+/**
+ * A record names the report it points at: a v1 report output, a v2 report,
+ * or both. One that kept a copy of the reform's changes, and has no growth
+ * settings of its own, reads them from the copy.
+ */
 const recordRule: Rule<FlagshipReportRecord> = (value, field) => {
   const record = recordFields(value, field);
-  return record.apiReportId || record.reportId
-    ? record
-    : fail('apiReportId', 'a non-empty string, unless reportId names a v2 report');
+  if (!record.apiReportId && !record.reportId) {
+    return fail('apiReportId', 'a non-empty string, unless reportId names a v2 report');
+  }
+  const copy = isJsonObject(value) ? value.provisions : undefined;
+  if (record.growthSettings || !Array.isArray(copy)) {
+    return record;
+  }
+  const growthSettings = growthSettingsFromCopy(copy);
+  return growthSettings ? { ...record, growthSettings } : record;
 };
 
 /* Upgrades, keyed by the version they upgrade from. */

@@ -8,12 +8,14 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
+import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -35,7 +37,7 @@ import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2Bu
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
@@ -57,9 +59,11 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
+  readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
@@ -208,12 +212,21 @@ export default function V2EconomyReportPage({
   const meta =
     storedMeta ??
     reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
+  // An indexed change gets back the growth settings the saved report keeps,
+  // so Edit in Build reopens it as indexed.
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(() => readReportMetaCopyGrowthSettings(link), [link]);
+  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'
-        ? provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId)
+        ? withReportGrowthSettings(
+            provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId),
+            growthSettings
+          )
         : [],
-    [reformPolicy, reportParameters.status, parameters, year, countryId]
+    [reformPolicy, reportParameters.status, parameters, year, countryId, growthSettings]
   );
   const reformPolicyFailed =
     !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);
@@ -233,6 +246,49 @@ export default function V2EconomyReportPage({
   // The dynamic both sides ran with, read from its record: the report
   // stores no values of its own. The reform side names the run's dynamic.
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  // The Household tab's households: saved to the owner's saved report in
+  // their account, and listed from the shared read for anyone else holding
+  // its link. Each household report runs with the report's dynamic. The
+  // owner adds saved households with the picker given here, as only pages
+  // shown on API v2 import it.
+  const { account } = useV3SavedWork();
+  const reportDynamicId = report?.reform_simulation?.dynamic_id ?? null;
+  const householdOwnerReportId =
+    ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId
+      ? ownRecord.id
+      : null;
+  const sharedHouseholds = shared?.households;
+  // With an account in this country, the Household tab waits until the
+  // page knows whether the reader owns the saved report (its saved report
+  // read, or `ownerUnknown` when that failed), so an owner's households are
+  // never taken for a reader's.
+  const checkingOwner = account?.countryId === countryId && recordQuery.isLoading;
+  const ownerCheckFailed = account?.countryId === countryId && ownerUnknown;
+  const refetchRecord = recordQuery.refetch;
+  const savedHouseholds = useMemo<ReportHouseholdsSource>(
+    () => ({
+      dynamicId: reportDynamicId,
+      SavedHouseholdPicker,
+      ...(account && householdOwnerReportId
+        ? { owner: { account, userReportId: householdOwnerReportId } }
+        : {}),
+      ...(sharedHouseholds ? { shared: sharedHouseholds } : {}),
+      ...(ownerCheckFailed
+        ? { ownerCheck: { state: 'unknown' as const, retry: () => void refetchRecord() } }
+        : checkingOwner
+          ? { ownerCheck: { state: 'checking' as const } }
+          : {}),
+    }),
+    [
+      reportDynamicId,
+      account,
+      householdOwnerReportId,
+      sharedHouseholds,
+      ownerCheckFailed,
+      checkingOwner,
+      refetchRecord,
+    ]
+  );
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
@@ -661,6 +717,7 @@ export default function V2EconomyReportPage({
                 region={region}
                 reformPolicyId={reformPolicyId}
                 baselinePolicyId={baselinePolicyId}
+                savedHouseholds={savedHouseholds}
                 output={shownOutput}
                 pending={yearPending}
                 coverYear={

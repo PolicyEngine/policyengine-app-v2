@@ -60,8 +60,13 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
-import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
+import {
+  readReportMeta,
+  readReportMetaCopyGrowthSettings,
+  reportMetaFromRecord,
+} from '@/libs/flagship/runReport';
 import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
@@ -183,15 +188,35 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const meta = storedMeta ?? reportMetaFromRecord(shared?.record, report?.year, sharedBaseline);
   // What the reform changes, from its policy once its parameters' names
   // and current law are in: read in the report's year, with every dated
-  // value the run had, for anyone holding the link.
+  // value the run had, for anyone holding the link. An indexed change gets
+  // back the growth settings the saved report keeps, so Edit in Build
+  // reopens it as indexed.
   const changesYear = report?.year || undefined;
   const reportCountryId = report?.countryId;
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(
+    () => readReportMetaCopyGrowthSettings(userReportId),
+    [userReportId]
+  );
+  const growthSettings =
+    (shared?.record ?? reportRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'
-        ? provisionsFromPolicy(reformPolicy, parameters, changesYear, reportCountryId)
+        ? withReportGrowthSettings(
+            provisionsFromPolicy(reformPolicy, parameters, changesYear, reportCountryId),
+            growthSettings
+          )
         : [],
-    [reformPolicy, reportParameters.status, parameters, changesYear, reportCountryId]
+    [
+      reformPolicy,
+      reportParameters.status,
+      parameters,
+      changesYear,
+      reportCountryId,
+      growthSettings,
+    ]
   );
   // On the API v2 routes a reform from before dynamics had their own
   // control can set dynamic parameters: taken to Build, they go into its

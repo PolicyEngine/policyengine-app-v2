@@ -28,10 +28,17 @@ export interface V2Envelope<R> {
   message: string | null;
   result?: R;
   code?: unknown;
+  /** On a 422 `unknown_variables` refusal: the variables the model lacks. */
+  unknown_variables?: unknown;
 }
 
 export interface V2ItemResult<T> {
   item: T;
+}
+
+/** A list a route answers whole, without pages. */
+export interface V2ListResult<T> {
+  items: T[];
 }
 
 export interface V2PageResult<T> {
@@ -133,6 +140,30 @@ export interface UserDynamicItem extends AssociationItemBase {
  */
 type CurrentRunIdWire = string | null;
 
+/**
+ * The growth settings of one indexed change of a saved report's reform, as
+ * API v2 task D1 · 10 has `/v2/user-reports` and `/v2/shared-reports`
+ * return them in `provisions`, under the item keys saved reports always
+ * used: the parameter's `path`, its `growth` ('current_law' or an index's
+ * parameter path) and each `growth_*` key it sets. Only indexed changes
+ * have an item, and no values are kept: the report's policy has them (see
+ * libs/flagship/reportGrowthSettings). The checked-in `openapi.json` has
+ * it, added by hand from D1 · 10's models, until API v2's production
+ * document does; an API v2 without D1 · 10 leaves `provisions` out.
+ */
+export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettingsItem'];
+
+/**
+ * One indexed change's growth settings as a save sends them in
+ * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
+ * and keeps only an indexed change's `path` and growth keys, so the app
+ * sends nothing else.
+ */
+export type ReportGrowthSettingsBody = Pick<
+  components['schemas']['ReportProvision'],
+  'path' | 'growth' | 'growth_start' | 'growth_base' | 'growth_round_to' | 'growth_round'
+>;
+
 export interface UserReportItem extends AssociationItemBase {
   report_id: string | null;
   /** The run of `report_id` the saved report shows (see CurrentRunIdWire). */
@@ -146,6 +177,8 @@ export interface UserReportItem extends AssociationItemBase {
   validation: unknown | null;
   /** Years in the budget window run with the report, from its year (2–75). */
   budget_window_years: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
+  provisions?: ReportGrowthSettingsWire[] | null;
   last_run_at: string | null;
 }
 
@@ -173,14 +206,80 @@ export interface SharedReportItem {
   /** ReportValidationWire on the wire; validated by validationFromWire. */
   validation: unknown | null;
   budget_window_years: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
+  provisions?: ReportGrowthSettingsWire[] | null;
   /** The owner's saved reform the report was compared with; null for current law. */
   baseline_reform: { name: string | null } | null;
   last_run_at: string | null;
   created_at: string;
   updated_at: string;
+  /**
+   * The households on the report's Household tab, in the order the owner
+   * added them; absent from an API v2 that predates them (D2 · 3d).
+   */
+  households?: SharedReportHouseholdItem[];
+}
+
+/**
+ * One household on a saved economy report's Household tab
+ * (`/v2/user-reports/{id}/households`, D2 · 3d): one of the owner's saved
+ * households (`/v2/user-households`) on the saved report in one of its
+ * years, with that household's household report under the report's
+ * policies and dynamic, and the run of it the tab shows. A saved household
+ * may be on many saved reports, and on one budget window's report in
+ * several years. The saved household's name is not part of the row.
+ * `household_id` is the stored household the household report calculates:
+ * the saved household's own, or its copy in `year`. API v2's
+ * `UserReportHouseholdItem` and `SharedReportHouseholdItem` (D2 · 3d).
+ */
+export interface UserReportHouseholdItem {
+  id: string;
+  user_report_id: string;
+  user_household_id: string;
+  year: number;
+  report_id: string;
+  /** The run of the household report the tab shows: always set, from the first run on. */
+  current_run_id: string;
+  household_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A household on a saved report's tab as anyone holding the report's link reads it. */
+export interface SharedReportHouseholdItem extends Pick<
+  UserReportHouseholdItem,
+  'id' | 'year' | 'report_id' | 'current_run_id' | 'household_id'
+> {
+  /** The saved household's name: the tab's title for it. */
+  name: string | null;
 }
 
 /* Create and patch bodies (strict on the server: unknown keys are a 400). */
+
+/**
+ * `POST /v2/user-reports/{id}/households` (the country goes in the query):
+ * puts one of the owner's saved households on the saved report in `year`.
+ * API v2 creates or joins its household report under the report's policies
+ * and dynamic, calculating the variables listed (every one when none are).
+ * The same saved household in the same year answers the row it already
+ * has. A saved household set up for another year is refused (409) unless
+ * the body also confirms a copy into the year (`copy_into_year`), which
+ * app v3 sends only once the user confirms it (D2 · 4c).
+ */
+export interface UserReportHouseholdCreateBody {
+  user_household_id: string;
+  year: number;
+  variables?: string[];
+}
+
+/**
+ * `PATCH /v2/user-reports/{id}/households/{link_id}`: the run of the link's
+ * household report that the link shows, which must be one of that
+ * report's runs (409 otherwise).
+ */
+export interface UserReportHouseholdPatchBody {
+  current_run_id: string;
+}
 
 // The `/v2/user-policies` bodies are the generated UserPolicyCreateRequest
 // and UserPolicyPatchRequest (see api/reformStore.ts).
@@ -199,6 +298,8 @@ export interface UserReportCreateBody {
   source_note?: string | null;
   validation?: unknown | null;
   budget_window_years?: number | null;
+  /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsBody). */
+  provisions?: ReportGrowthSettingsBody[] | null;
   last_run_at?: string | null;
 }
 
@@ -206,7 +307,8 @@ export interface UserReportCreateBody {
  * The fields a saved report's update may change, as API v2's document
  * declares them; `report_id` or `legacy_report_id` repoints it to another
  * run, and null clears either. `current_run_id` names the run of
- * `report_id` it shows (see CurrentRunIdWire).
+ * `report_id` it shows (see CurrentRunIdWire), and `provisions` the growth
+ * settings of its reform's indexed changes (see ReportGrowthSettingsBody).
  */
 export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 

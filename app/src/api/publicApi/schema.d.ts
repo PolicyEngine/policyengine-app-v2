@@ -4766,23 +4766,27 @@ export interface components {
     };
     /**
      * ReportProvision
-     * @description One provision of the report's reform: a parameter's baseline and reform values.
+     * @description One change in the report's reform, as app v3 sends it.
      *
-     *     ``path`` is the parameter path and ``breadcrumb`` its readable label, and
-     *     ``intervals`` optionally gives a dated schedule. ``growth`` says how a value
-     *     set from one year on moves in later years (``fixed``, ``current_law`` or an
-     *     index's parameter path); the other ``growth_*`` fields say when it moves and
-     *     how grown values round. They are absent for a hand-set schedule.
+     *     ``path`` is the parameter path. ``growth`` says how a value set from one
+     *     year on moves in later years (``fixed``, ``current_law`` or an index's
+     *     parameter path); the other ``growth_*`` fields say when it moves and how
+     *     grown values round. They are absent for a hand-set schedule.
+     *
+     *     A saved report keeps only an indexed change's ``path`` and growth settings.
+     *     App v3 builds from before D1 · 5 also send the change's readable label
+     *     (``breadcrumb``), ``unit``, baseline and reform values and dated schedule
+     *     (``intervals``), which are checked and discarded.
      */
     ReportProvision: {
       /** Path */
       path: string;
       /** Breadcrumb */
-      breadcrumb: string;
+      breadcrumb?: string | null;
       /** Unit */
       unit?: string | null;
-      baseline_value: components['schemas']['FiniteJsonValue'];
-      value: components['schemas']['FiniteJsonValue'];
+      baseline_value?: components['schemas']['FiniteJsonValue'];
+      value?: components['schemas']['FiniteJsonValue'];
       /** Intervals */
       intervals?: components['schemas']['ReportProvisionInterval'][] | null;
       /** Growth */
@@ -4811,49 +4815,6 @@ export interface components {
       /** End Date */
       end_date: string;
       value: components['schemas']['FiniteJsonValue'];
-    };
-    /**
-     * ReportProvisionIntervalItem
-     * @description A provision's value for the dates from ``start_date`` to ``end_date``.
-     */
-    ReportProvisionIntervalItem: {
-      /** Parameter */
-      parameter?: string | null;
-      /** Start Date */
-      start_date: string;
-      /** End Date */
-      end_date: string;
-      value: components['schemas']['JsonValue'];
-    };
-    /**
-     * ReportProvisionItem
-     * @description One parameter the report's reform changes, with its baseline and reform values.
-     *
-     *     ``intervals`` gives the reform's dated values when they vary over time. The
-     *     ``growth`` keys, present only when set, say how a value set from one year on
-     *     moves in later years and how grown values round.
-     */
-    ReportProvisionItem: {
-      /** Path */
-      path: string;
-      /** Breadcrumb */
-      breadcrumb: string;
-      /** Unit */
-      unit?: string | null;
-      baseline_value: components['schemas']['JsonValue'];
-      value: components['schemas']['JsonValue'];
-      /** Intervals */
-      intervals?: components['schemas']['ReportProvisionIntervalItem'][] | null;
-      /** Growth */
-      growth?: string | null;
-      /** Growth Start */
-      growth_start?: number | null;
-      /** Growth Base */
-      growth_base?: number | null;
-      /** Growth Round To */
-      growth_round_to?: number | null;
-      /** Growth Round */
-      growth_round?: string | null;
     };
     /**
      * ReportRerunConflictResponse
@@ -5314,6 +5275,8 @@ export interface components {
      *
      *     ``report_id`` is the detailed-save report it shows, and
      *     ``legacy_report_id`` the v1 report output; one of them is set.
+     *     ``provisions`` holds the growth settings of its reform's indexed changes,
+     *     as on the owner's read.
      */
     SharedUserReportItem: {
       /**
@@ -5341,7 +5304,7 @@ export interface components {
       /** Source Note */
       source_note: string | null;
       /** Provisions */
-      provisions: components['schemas']['ReportProvisionItem'][] | null;
+      provisions: components['schemas']['ReportGrowthSettingsItem'][] | null;
       validation: components['schemas']['ReportValidationItem'] | null;
       /** Budget Window Years */
       budget_window_years: number | null;
@@ -5858,7 +5821,10 @@ export interface components {
       description?: string | null;
       /** Source Note */
       source_note?: string | null;
-      /** Provisions */
+      /**
+       * Provisions
+       * @description The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded.
+       */
       provisions?: components['schemas']['ReportProvision'][] | null;
       validation?: components['schemas']['ReportValidation'] | null;
       /** Budget Window Years */
@@ -5918,6 +5884,10 @@ export interface components {
      *     ``baseline_user_policy_id`` the saved reform it was compared with instead of
      *     current law; each is null when not set or once that reform is deleted.
      *     ``budget_window_years`` is null for a report without a budget window.
+     *     ``provisions`` holds the growth settings of each indexed change in the
+     *     report's reform, which app v3 reads to reopen the change as indexed; a
+     *     policy keeps only the yearly values that growth gives. It is temporary:
+     *     the settings will move into policies.
      */
     UserReportItem: {
       /**
@@ -5956,7 +5926,7 @@ export interface components {
       /** Source Note */
       source_note: string | null;
       /** Provisions */
-      provisions: components['schemas']['ReportProvisionItem'][] | null;
+      provisions: components['schemas']['ReportGrowthSettingsItem'][] | null;
       validation: components['schemas']['ReportValidationItem'] | null;
       /** Budget Window Years */
       budget_window_years: number | null;
@@ -6016,7 +5986,10 @@ export interface components {
       description?: string | null;
       /** Source Note */
       source_note?: string | null;
-      /** Provisions */
+      /**
+       * Provisions
+       * @description The changes in the report's reform. The saved report keeps the path and growth settings of each indexed change; other changes, values, labels and dated schedules are checked, then discarded.
+       */
       provisions?: components['schemas']['ReportProvision'][] | null;
       validation?: components['schemas']['ReportValidation'] | null;
       /** Budget Window Years */
@@ -6571,6 +6544,30 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+    };
+    /**
+     * ReportGrowthSettingsItem
+     * @description How one indexed change in the report's reform grows, under app v3's names.
+     *
+     *     ``path`` is the parameter path. ``growth`` is ``current_law`` or an
+     *     index's parameter path, which moves the value set from one year on in
+     *     later years. ``growth_start`` is the first year it moves, ``growth_base``
+     *     the year the index is measured from, and ``growth_round_to`` and
+     *     ``growth_round`` how grown values round; each is present only when set.
+     */
+    ReportGrowthSettingsItem: {
+      /** Path */
+      path: string;
+      /** Growth */
+      growth: string;
+      /** Growth Start */
+      growth_start?: number | null;
+      /** Growth Base */
+      growth_base?: number | null;
+      /** Growth Round To */
+      growth_round_to?: number | null;
+      /** Growth Round */
+      growth_round?: string | null;
     };
     /**
      * InlineHouseholdCalculationRequest

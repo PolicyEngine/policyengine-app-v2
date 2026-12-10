@@ -8,7 +8,9 @@ import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
-import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import HouseholdImpactSection, {
+  type ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
@@ -99,6 +101,15 @@ const US_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
   preview:
     'Compare income changes across districts on a map. Each state’s districts come from a run on its own data, which takes a few minutes.',
 };
+/**
+ * The same card on the API v2 routes, where the Districts tab asks for
+ * each state's report when it opens, and nothing calculates before.
+ */
+const US_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
+  ...US_DISTRICTS_COMPUTE_CARD_COPY,
+  preview:
+    'Compare income changes across districts on a map. Each state’s districts calculate on its own data when you open the tab, in a few minutes.',
+};
 
 function SectionHeading({ id, title }: { id: string; title: string }) {
   return (
@@ -175,6 +186,11 @@ export interface ReportViewProps {
   region?: string;
   reformPolicyId?: string;
   baselinePolicyId?: string;
+  /**
+   * On API v2, where the Household tab's households are saved and listed:
+   * the report's saved report and dynamic. Absent, nothing is saved.
+   */
+  savedHouseholds?: ReportHouseholdsSource;
   /** Full society-wide results; null while they calculate. */
   output: SocietyWideReportOutput | null;
   /** Headline numbers shown before `output` arrives, e.g. a bill's stored estimates. */
@@ -247,6 +263,7 @@ export default function ReportView({
   region,
   reformPolicyId,
   baselinePolicyId,
+  savedHouseholds,
   output,
   storedMetrics,
   storedMetricsNote,
@@ -267,17 +284,16 @@ export default function ReportView({
   externalEstimates,
   externalEstimatesNote,
 }: ReportViewProps) {
-  // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
   const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before
   // (UKLocalAreaAutoStart starts nothing on them).
   const localAreasOnOpen = calculationRoutes === 'v2';
-  // A national run on older versions gets no local areas until it is run
-  // again, so the card promises none.
+  // A national run on older versions gets no local areas or state
+  // districts until it is run again, so the card promises none.
   const shownV2Report = useV2ShownReport()?.report;
-  const localAreasNeedRerun =
+  const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
@@ -543,7 +559,7 @@ export default function ReportView({
                           ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
                             ? // API v2 results name no .py version: their tab finds or creates the areas.
                               localAreasOnOpen
-                              ? localAreasNeedRerun
+                              ? shownRunOutOfDate
                                 ? UK_DISTRICTS_CARD_COPY
                                 : UK_DISTRICTS_ON_OPEN_CARD_COPY
                               : outputServesLocalAreaBreakdowns(output)
@@ -552,9 +568,13 @@ export default function ReportView({
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
-                              calculationRoutes === 'v1' &&
                               congressionalDistrictScope(region) === 'nationwide'
-                            ? US_DISTRICTS_COMPUTE_CARD_COPY
+                            ? calculationRoutes === 'v1'
+                              ? US_DISTRICTS_COMPUTE_CARD_COPY
+                              : // On an API v2 report page the tab asks for each state's report when it opens.
+                                shownV2Report && !shownRunOutOfDate
+                                ? US_DISTRICTS_ON_OPEN_CARD_COPY
+                                : undefined
                             : undefined
                       }
                       showDistricts={showDistrictsSection}
@@ -621,7 +641,10 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection output={output} />
+                          <CongressionalDistrictSection
+                            output={output}
+                            open={activeTab === 'districts'}
+                          />
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
@@ -692,6 +715,7 @@ export default function ReportView({
                           reformPolicyId={reformPolicyId}
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
+                          savedHouseholds={savedHouseholds}
                         />
                       </V3VariablesGate>
                     ) : (
