@@ -420,7 +420,9 @@ describe('SavedHouseholdReportPage', () => {
     mockCompleteReport.mockRejectedValue(
       new V2HouseholdReportOutOfDateError(householdReportItem(), ['eitc'])
     );
-    let answerPolicyRead: (policy: typeof reformPolicyItem) => void = () => {};
+    let answerPolicyRead: (
+      policy: typeof reformPolicyItem & { missing_parameters: string[] | null }
+    ) => void = () => {};
     mockFetchPolicy.mockReturnValue(
       new Promise((resolve) => {
         answerPolicyRead = resolve;
