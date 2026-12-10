@@ -218,7 +218,7 @@ export interface ReportViewProps {
   runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
-  /** Beside the cover heading, e.g. a reader's "Save to my reports". */
+  /** Under the cover heading, at its left, e.g. a reader's "Save to my reports". */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
@@ -463,9 +463,8 @@ export default function ReportView({
                 <div
                   style={{
                     display: 'flex',
-                    flexWrap: 'wrap',
+                    flexDirection: 'column',
                     alignItems: 'flex-start',
-                    justifyContent: 'space-between',
                     gap: spacing.lg,
                   }}
                 >

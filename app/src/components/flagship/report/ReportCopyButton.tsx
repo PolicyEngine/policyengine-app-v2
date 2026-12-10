@@ -14,7 +14,7 @@ interface ReportCopyButtonProps {
 const COLUMN_STYLE: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  alignItems: 'flex-end',
+  alignItems: 'flex-start',
   gap: spacing.xs,
 };
 
