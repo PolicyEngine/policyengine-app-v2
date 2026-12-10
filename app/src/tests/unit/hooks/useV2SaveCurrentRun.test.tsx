@@ -25,6 +25,15 @@ const savedReport = {
   reportRunId: CURRENT_RUN_ID,
 } as FlagshipReportRecord;
 
+/** The hook on a page holding `record`, which shows `currentRunId` as the current run. */
+const savingAt = ({
+  record,
+  currentRunId,
+}: {
+  record: FlagshipReportRecord;
+  currentRunId: string | null;
+}) => useV2SaveCurrentRun({ countryId: 'us', link: ROW_ID, record, currentRunId });
+
 function wrapper({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={new QueryClient()}>
@@ -62,13 +71,15 @@ describe('useV2SaveCurrentRun', () => {
   });
 
   test('given a run saved before the saved report is read again then saving its earlier current run sends that save', async () => {
-    // Given: the record the page holds still names the earlier current run
+    // Given: the record the page holds still names the earlier current run,
+    // while the page shows the saved run as current
     updateSavedReport.mockImplementation(() => Promise.resolve(savedReport as never));
-    const { result } = renderHook(
-      () => useV2SaveCurrentRun({ countryId: 'us', link: ROW_ID, record: savedReport }),
-      { wrapper }
-    );
+    const { result, rerender } = renderHook(savingAt, {
+      wrapper,
+      initialProps: { record: savedReport, currentRunId: CURRENT_RUN_ID },
+    });
     await act(async () => result.current.save(CHOSEN_RUN_ID));
+    rerender({ record: savedReport, currentRunId: CHOSEN_RUN_ID });
 
     // When
     await act(async () => result.current.save(CURRENT_RUN_ID));
@@ -77,6 +88,26 @@ describe('useV2SaveCurrentRun', () => {
     expect(updateSavedReport.mock.calls).toEqual([
       [ROW_ID, { reportRunId: CHOSEN_RUN_ID }],
       [ROW_ID, { reportRunId: CURRENT_RUN_ID }],
+    ]);
+  });
+
+  test('given the saved report is read again and names its earlier current run then saving the run saved before sends that save again', async () => {
+    // Given: after the save, another tab made the earlier run current again
+    updateSavedReport.mockImplementation(() => Promise.resolve(savedReport as never));
+    const { result, rerender } = renderHook(savingAt, {
+      wrapper,
+      initialProps: { record: savedReport, currentRunId: CURRENT_RUN_ID },
+    });
+    await act(async () => result.current.save(CHOSEN_RUN_ID));
+    rerender({ record: { ...savedReport }, currentRunId: CURRENT_RUN_ID });
+
+    // When
+    await act(async () => result.current.save(CHOSEN_RUN_ID));
+
+    // Then
+    expect(updateSavedReport.mock.calls).toEqual([
+      [ROW_ID, { reportRunId: CHOSEN_RUN_ID }],
+      [ROW_ID, { reportRunId: CHOSEN_RUN_ID }],
     ]);
   });
 });

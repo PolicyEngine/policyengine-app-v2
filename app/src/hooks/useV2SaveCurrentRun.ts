@@ -23,6 +23,8 @@ export interface UseV2SaveCurrentRunInput {
   link: string;
   /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
   record: FlagshipReportRecord | null;
+  /** The run the page shows as the saved report's current run; the record's when absent. */
+  currentRunId?: string | null;
 }
 
 export interface V2SaveCurrentRun {
