@@ -118,9 +118,13 @@ async function waitForTheDecision(fetchStub: ReturnType<typeof stubPublicApiFetc
 /**
  * The owner's saved report whose owner chooses its current run, out of
  * date at its current run, and its re-run, which calculates until the
- * test lets it succeed.
+ * test lets it succeed. With `failFirstUpdate`, the first save of a run
+ * as the current run is refused.
  */
-function ownerChoosesRunRoutes(rerun: () => unknown = pendingNewReport) {
+function ownerChoosesRunRoutes({
+  rerun = pendingNewReport,
+  failFirstUpdate = false,
+}: { rerun?: () => unknown; failFirstUpdate?: boolean } = {}) {
   let newRunRead = pendingNewReport;
   const fetchStub = stubPublicApiFetch({
     ...policyRoutes(),
@@ -129,6 +133,7 @@ function ownerChoosesRunRoutes(rerun: () => unknown = pendingNewReport) {
       readByRun: { [NEW_RUN_ID]: () => newRunRead(), [EARLIER_RUN_ID]: earlierReport },
       rerun,
       ownerChoosesRun: true,
+      failFirstUpdate,
     }),
   });
   return {
@@ -283,9 +288,11 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
   test('given the owner opens an earlier run while the re-run calculates then nothing is saved when it succeeds, and the page stays where it is', async () => {
     // Given: the re-run's answer is held
     const rerunAnswer = holdAnswer();
-    const { fetchStub, succeed } = ownerChoosesRunRoutes(async () => {
-      await rerunAnswer.released;
-      return succeededNewReport();
+    const { fetchStub, succeed } = ownerChoosesRunRoutes({
+      rerun: async () => {
+        await rerunAnswer.released;
+        return succeededNewReport();
+      },
     });
     succeed();
     const page = renderPage();
@@ -308,6 +315,82 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     expect(page.navigation.replace).not.toHaveBeenCalled();
     expect(screen.queryByText(NEW_RUN_QUESTION)).not.toBeInTheDocument();
     expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+  });
+
+  test('given the owner makes an earlier run current while the re-run calculates then the page stays on it when the re-run succeeds, and asks nothing', async () => {
+    // Given: the re-run's answer is held
+    const rerunAnswer = holdAnswer();
+    const { fetchStub, succeed } = ownerChoosesRunRoutes({
+      rerun: async () => {
+        await rerunAnswer.released;
+        return succeededNewReport();
+      },
+    });
+    succeed();
+    const page = renderPage();
+    await clickRerun();
+    await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([OWNERS_RERUN]));
+    page.openAt(`?run=${EARLIER_RUN_ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+    await waitFor(() => expect(page.navigation.replace).toHaveBeenLastCalledWith(LINK_PATH));
+    page.openAt('');
+
+    // When: the re-run succeeds
+    rerunAnswer.release();
+    await waitFor(
+      () => expect(screen.queryByText(RECALCULATING)).not.toBeInTheDocument(),
+      FOLLOW_TIMEOUT
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // Then
+    expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+      { current_run_id: EARLIER_RUN_ID, validation: null },
+    ]);
+    expect(page.navigation.replace).not.toHaveBeenCalledWith(NEW_RUN_PATH);
+    expect(screen.queryByText(NEW_RUN_QUESTION)).not.toBeInTheDocument();
+    expect(screen.queryByText(NEW_LINE)).not.toBeInTheDocument();
+  });
+
+  test('given the owner leaves the new run without answering then the page does not ask again when they come back', async () => {
+    // Given
+    const { fetchStub, succeed } = ownerChoosesRunRoutes();
+    const page = renderPage();
+    await clickRerun();
+    await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([OWNERS_RERUN]));
+    succeed();
+    await waitFor(() => expect(page.navigation.replace).toHaveBeenCalledWith(NEW_RUN_PATH), {
+      timeout: FOLLOW_TIMEOUT.timeout,
+    });
+    page.openAt(`?run=${NEW_RUN_ID}`);
+    expect(await screen.findByText(NEW_RUN_QUESTION)).toBeInTheDocument();
+
+    // When: the owner opens an earlier run, then the new run again
+    page.openAt(`?run=${EARLIER_RUN_ID}`);
+    await screen.findByRole('button', { name: SHOW_ON_LINK });
+    page.openAt(`?run=${NEW_RUN_ID}`);
+
+    // Then
+    expect(await screen.findByText(NEW_LINE)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: SHOW_ON_LINK })).toBeInTheDocument();
+    expect(screen.queryByText(NEW_RUN_QUESTION)).not.toBeInTheDocument();
+    expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
+  });
+
+  test('given saving an earlier run as the current run fails then the page says the link still shows its current results', async () => {
+    // Given
+    ownerChoosesRunRoutes({ failFirstUpdate: true });
+    renderPage({ search: `?run=${EARLIER_RUN_ID}` });
+
+    // When
+    await userEvent.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+
+    // Then
+    expect(await screen.findByText('Could not show these results on the link')).toBeInTheDocument();
+    expect(
+      screen.getByText('The report’s link still shows its current results.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/opens on its earlier results/)).not.toBeInTheDocument();
   });
 
   test('given no current run then the owner’s page starts the first run and saves it as the current run without asking', async () => {
