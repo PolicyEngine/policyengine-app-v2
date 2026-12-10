@@ -890,7 +890,8 @@ We estimate larger federal savings per dollar given under the rules of states th
   ],
   "select": {
     "label": "State",
-    "default": "OR"
+    "default": "OR",
+    "sharedAxis": true
   },
   "data": [
     {

@@ -447,6 +447,48 @@ describe("BlogChart select", () => {
     expect(labels(container)).toContain("Change (£ a year)");
   });
 
+  test("sharedAxis keeps one value axis across every series", () => {
+    const spec = {
+      type: "bar",
+      xKey: "income",
+      orientation: "horizontal",
+      series: [
+        { key: "OR", name: "Oregon" },
+        { key: "NJ", name: "New Jersey" },
+      ],
+      data: [
+        { income: "Low", OR: 3, NJ: 0 },
+        { income: "High", OR: 8.6, NJ: -0.1 },
+      ],
+      select: { label: "State", default: "NJ", sharedAxis: true },
+    };
+    const ticks = (container: HTMLElement) =>
+      [...container.querySelectorAll(".recharts-xAxis-tick-labels text")].map(
+        (el) => Number((el.textContent ?? "").replace("−", "-")),
+      );
+    const shared = render(<BlogChart data={JSON.stringify(spec)} />);
+    // New Jersey's −0.1 sits on Oregon's axis rather than filling the chart.
+    expect(Math.max(...ticks(shared.container))).toBeGreaterThanOrEqual(8.6);
+    shared.unmount();
+    const own = render(
+      <BlogChart
+        data={JSON.stringify({
+          ...spec,
+          select: { label: "State", default: "NJ" },
+        })}
+      />,
+    );
+    expect(Math.max(...ticks(own.container))).toBeLessThan(1);
+    expect(
+      parseBlogChartSpec(
+        JSON.stringify({
+          ...spec,
+          select: { label: "State", sharedAxis: "yes" },
+        }),
+      ),
+    ).toBeNull();
+  });
+
   test("rejects a select without a label or with an unknown default", () => {
     for (const select of [
       { default: "y2029" },
