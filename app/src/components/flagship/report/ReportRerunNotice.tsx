@@ -198,6 +198,7 @@ export default function ReportRerunNotice({
       );
     case 'recalculate':
       return !canRerun ? null : (
+        // A row, so the button keeps its label's width in the notices' Stack.
         <div style={{ display: 'flex' }}>
           <Button size="sm" variant="outline" onClick={() => onRerun({ force: true })}>
             Recalculate on the same version

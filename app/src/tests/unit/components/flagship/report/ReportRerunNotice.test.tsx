@@ -49,12 +49,14 @@ describe('ReportRerunNotice', () => {
       />
     );
 
+    const recalculate = screen.getByRole('button', { name: 'Recalculate on the same version' });
+
     // When
-    await user.click(screen.getByRole('button', { name: 'Recalculate on the same version' }));
+    await user.click(recalculate);
 
     // Then
     expect(screen.queryByRole('region', { name: OUT_OF_DATE_TITLE })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Admin users only/)).not.toBeInTheDocument();
+    expect(recalculate.parentElement).toHaveTextContent(/^Recalculate on the same version$/);
     expect(rerun).toHaveBeenCalledWith({ force: true });
   });
 
