@@ -1,10 +1,17 @@
-import { cloneElement, type ReactElement } from "react";
+import { cloneElement, type ComponentProps, type ReactElement } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import DevToolsPage from "../../app/[countryId]/dev-tools/page";
-import RunTimesPage from "../../app/[countryId]/dev-tools/run-times/page";
+import RunTimesPage, {
+  metadata,
+} from "../../app/[countryId]/dev-tools/run-times/page";
+import { SegmentedControl } from "@/components/ui";
 import { runTimesSummary } from "../helpers/runTimesSummaryFixtures";
+
+// jsdom can't hover, so a test that reads a chart's tooltip turns this on
+// to show each chart's tooltip at its first point.
+const chartTooltip = vi.hoisted(() => ({ showFirstPoint: false }));
 
 // jsdom has no layout, so give the responsive container a fixed size.
 vi.mock("recharts", async (importOriginal) => {
@@ -22,8 +29,17 @@ vi.mock("recharts", async (importOriginal) => {
         width: 600,
         height: typeof height === "number" ? height : 240,
       }),
+    Tooltip: (props: ComponentProps<typeof recharts.Tooltip>) =>
+      chartTooltip.showFirstPoint ? (
+        <recharts.Tooltip {...props} active defaultIndex={0} />
+      ) : (
+        <recharts.Tooltip {...props} />
+      ),
   };
 });
+
+const DESCRIPTION =
+  "How long API v1's simulation workers take to run economy-wide reports.";
 
 const BLANK = "—";
 
@@ -50,10 +66,47 @@ function dataRows(table: HTMLElement): HTMLElement[] {
   return within(table).getAllByRole("row").slice(1);
 }
 
+// The tick labels Recharts draws for a chart's axis.
+function axisTickLabels(figure: HTMLElement, axis: "xAxis" | "yAxis") {
+  return [
+    ...figure.querySelectorAll(
+      `.recharts-${axis}-tick-labels .recharts-cartesian-axis-tick-value`,
+    ),
+  ].map((tickLabel) => tickLabel.textContent);
+}
+
 describe("Run times page", () => {
   afterEach(() => {
+    chartTooltip.showFirstPoint = false;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  test("given the developer tools page then the run times card says only what the page measures", async () => {
+    // When
+    render(
+      await DevToolsPage({ params: Promise.resolve({ countryId: "uk" }) }),
+    );
+
+    // Then
+    expect(screen.getByRole("link", { name: /run times/i })).toHaveTextContent(
+      "See how long API v1's simulation workers take to run economy-wide reports.",
+    );
+    expect(
+      screen.getByRole("link", { name: /run times/i }),
+    ).not.toHaveTextContent("by week, month and .py version");
+  });
+
+  test("given the page then its description says only what it measures", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+
+    // Then
+    expect(await screen.findByText(DESCRIPTION)).toBeInTheDocument();
+    expect(metadata.description).toBe(DESCRIPTION);
   });
 
   test("given the developer tools page then it links to run times for the current country", async () => {
@@ -97,7 +150,7 @@ describe("Run times page", () => {
     ]);
   });
 
-  test("given the weekly view then a row's weeks are listed newest first with each measure", async () => {
+  test("given the weekly view then a row's weeks are listed newest first, month first, with each measure", async () => {
     // Given
     stubFetch(runTimesSummary());
 
@@ -109,18 +162,10 @@ describe("Run times page", () => {
 
     // Then
     expect(dataRows(table).map(rowTexts)).toEqual([
-      ["2026-11-23", "8", "0", "150", "405", BLANK, "610"],
-      ["2026-11-16", "7", "0", "160", "381", BLANK, "590"],
-      ["2026-11-09", "24", "1", "120", "348", "521", "700"],
-      [
-        "2026-11-02Partial: from 2026-11-02 13:34 UTC",
-        "27",
-        "0",
-        "110",
-        "200",
-        "451",
-        "640",
-      ],
+      ["Nov 23, 2026", "8", "0", "150", "405", BLANK, "610"],
+      ["Nov 16, 2026", "7", "0", "160", "381", BLANK, "590"],
+      ["Nov 9, 2026", "24", "1", "120", "348", "521", "700"],
+      ["Nov 2, 2026", "27", "0", "110", "200", "451", "640"],
     ]);
   });
 
@@ -136,7 +181,7 @@ describe("Run times page", () => {
 
     // Then
     expect(rowTexts(dataRows(table)[2])).toEqual([
-      "2026-11-09",
+      "Nov 9, 2026",
       "40",
       "3",
       "150",
@@ -158,7 +203,7 @@ describe("Run times page", () => {
 
     // Then
     expect(rowTexts(dataRows(table)[3])).toEqual([
-      "2026-11-02Partial: from 2026-11-02 13:34 UTC",
+      "Nov 2, 2026",
       "0",
       "0",
       BLANK,
@@ -168,7 +213,7 @@ describe("Run times page", () => {
     ]);
   });
 
-  test("given the summary then the date the data runs through is shown", async () => {
+  test("given the summary then the date the data runs through is shown month first", async () => {
     // Given
     stubFetch(runTimesSummary());
 
@@ -177,23 +222,41 @@ describe("Run times page", () => {
 
     // Then
     expect(
-      await screen.findByText("Data through 2026-12-02 14:40 UTC"),
+      await screen.findByText("Data through Dec 2, 2026, 14:40 UTC"),
     ).toBeInTheDocument();
   });
 
-  test("given the page then it says what the times are and what changes them", async () => {
+  test("given the page then it has no paragraph on what the times mean", async () => {
     // Given
     stubFetch(runTimesSummary());
 
     // When
     render(<RunTimesPage />);
+    await screen.findByRole("tablist", { name: "View" });
 
     // Then
-    expect(
-      await screen.findByText(
-        "Times are worker run times, in seconds. They change with the mix of reports and with Modal's container choices as well as with code. p95 is blank below 20 successful runs.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Times are worker run times/)).toBeNull();
+    expect(screen.queryByText(/Modal's container choices/)).toBeNull();
+  });
+
+  test("given periods that the records cover only in part then no partial note is shown", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+
+    // Then: only the chosen view is rendered, so each is checked in turn.
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    expect(screen.queryAllByText(/Partial/)).toEqual([]);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+    await screen.findByRole("table", { name: "UK-wide run times by month" });
+    expect(screen.queryAllByText(/Partial/)).toEqual([]);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
+    await screen.findByRole("table", {
+      name: "UK-wide run times by .py version",
+    });
+    expect(screen.queryAllByText(/Partial/)).toEqual([]);
   });
 
   test("given the monthly view is chosen then each row's months are listed", async () => {
@@ -209,15 +272,7 @@ describe("Run times page", () => {
       name: "UK-wide run times by month",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
-      [
-        "November 2026Partial: from 2026-11-02 13:34 UTC",
-        "73",
-        "1",
-        "110",
-        "331",
-        "610",
-        "700",
-      ],
+      ["November 2026", "73", "1", "110", "331", "610", "700"],
     ]);
   });
 
@@ -236,17 +291,71 @@ describe("Run times page", () => {
       name: "UK-wide run times by .py version",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
-      ["6.20.02026-11-12 to 2026-11-28", "30", "0", "150", "390", "600", "700"],
-      [
-        "6.19.02026-11-02 to 2026-11-12Partial: from 2026-11-02 13:34 UTC",
-        "3",
-        "0",
-        "90",
-        "101",
-        BLANK,
-        "121",
-      ],
+      ["6.20.0Nov 12 to Nov 28, 2026", "30", "0", "150", "390", "600", "700"],
+      ["6.19.0Nov 2 to Nov 12, 2026", "3", "0", "90", "101", BLANK, "121"],
     ]);
+  });
+
+  test("given a .py version used on one day then its date is shown once", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) =>
+        summaryPeriod.view === "py_version" &&
+        summaryPeriod.py_version === "6.20.0"
+          ? {
+              ...summaryPeriod,
+              period_start: "2026-11-12",
+              period_end: "2026-11-12",
+            }
+          : summaryPeriod,
+      ),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    const table = await screen.findByRole("table", {
+      name: "UK-wide run times by .py version",
+    });
+    expect(rowTexts(dataRows(table)[0])[0]).toBe("6.20.0Nov 12, 2026");
+  });
+
+  test("given a .py version used across a new year then its dates each show their year", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) =>
+        summaryPeriod.view === "py_version" &&
+        summaryPeriod.py_version === "6.20.0"
+          ? {
+              ...summaryPeriod,
+              period_start: "2026-12-28",
+              period_end: "2027-01-04",
+            }
+          : summaryPeriod,
+      ),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    const table = await screen.findByRole("table", {
+      name: "UK-wide run times by .py version",
+    });
+    expect(rowTexts(dataRows(table)[0])[0]).toBe(
+      "6.20.0Dec 28, 2026 to Jan 4, 2027",
+    );
   });
 
   test("given the summary then each report row has a chart of p50 and p95", async () => {
@@ -259,10 +368,145 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findByRole("figure", {
-        name: "UK-wide: p50 and p95 seconds by week",
+        name: "UK-wide: p50 and p95 run times by week",
       }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("figure")).toHaveLength(6);
+  });
+
+  test("given a chart then its vertical axis is titled in minutes with ticks at whole minutes", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const ukWideChart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+    const usNationwideChart = screen.getByRole("figure", {
+      name: "US nationwide: p50 and p95 run times by week",
+    });
+
+    // Then
+    expect(within(ukWideChart).getByText("Minutes")).toBeInTheDocument();
+    expect(within(ukWideChart).queryByText("Seconds")).toBeNull();
+    // UK-wide's largest time is 521 s; US nationwide's is 1,850 s.
+    expect(axisTickLabels(ukWideChart, "yAxis")).toEqual([
+      "0",
+      "2",
+      "4",
+      "6",
+      "8",
+      "10",
+    ]);
+    expect(axisTickLabels(usNationwideChart, "yAxis")).toEqual([
+      "0",
+      "10",
+      "20",
+      "30",
+      "40",
+    ]);
+  });
+
+  test("given the weekly view then each chart's weeks are named month first", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+
+    // Then
+    expect(axisTickLabels(chart, "xAxis")).toEqual([
+      "Nov 2",
+      "Nov 9",
+      "Nov 16",
+      "Nov 23",
+    ]);
+  });
+
+  test("given a chart's tooltip then it names the week with its year and lists p95 above p50 in minutes and seconds", async () => {
+    // Given
+    chartTooltip.showFirstPoint = true;
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+
+    // Then
+    const tooltip = within(chart).getByRole("status");
+    expect(within(tooltip).getByText("Nov 2, 2026")).toBeInTheDocument();
+    expect(
+      within(tooltip)
+        .getAllByRole("listitem")
+        .map((tooltipItem) => tooltipItem.textContent),
+    ).toEqual(["p95 : 7m 31s", "p50 : 3m 20s"]);
+  });
+
+  test("given times under a minute then the tooltip shows them as minutes and whole seconds", async () => {
+    // Given
+    chartTooltip.showFirstPoint = true;
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) =>
+        summaryPeriod.view === "week" &&
+        summaryPeriod.row_id === "uk_wide" &&
+        summaryPeriod.period_start === "2026-11-02"
+          ? { ...summaryPeriod, p50_seconds: 44.6, p95_seconds: 59.6 }
+          : summaryPeriod,
+      ),
+    });
+
+    // When
+    render(<RunTimesPage />);
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+
+    // Then
+    expect(
+      within(within(chart).getByRole("status"))
+        .getAllByRole("listitem")
+        .map((tooltipItem) => tooltipItem.textContent),
+    ).toEqual(["p95 : 1m 0s", "p50 : 0m 45s"]);
+  });
+
+  test("given the view switch then it is styled as app v3's extra-small switch", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+    const viewSwitch = await screen.findByRole("tablist", { name: "View" });
+
+    // When
+    const { container } = render(
+      <SegmentedControl
+        value="week"
+        onValueChange={() => {}}
+        size="xs"
+        options={[
+          { value: "week", label: "Weekly" },
+          { value: "month", label: "Monthly" },
+        ]}
+      />,
+    );
+
+    // Then
+    const segmentedControl = within(container).getByRole("tablist");
+    const [chosenOption, otherOption] =
+      within(segmentedControl).getAllByRole("tab");
+    expect(viewSwitch.className).toBe(segmentedControl.className);
+    expect(
+      within(viewSwitch).getByRole("tab", { name: "Weekly" }).className,
+    ).toBe(chosenOption.className);
+    expect(
+      within(viewSwitch).getByRole("tab", { name: "Monthly" }).className,
+    ).toBe(otherOption.className);
   });
 
   test("given the view switch then it is a named tab list whose tabs control the rows below", async () => {

@@ -21,11 +21,11 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
+  SegmentedControlList,
+  SegmentedControlTrigger,
   Spinner,
   Tabs,
   TabsContent,
-  TabsList,
-  TabsTrigger,
 } from "@/components/ui";
 import { colors, spacing, typography } from "@/designTokens";
 import {
@@ -74,6 +74,10 @@ const BLANK = "—";
 
 const CHART_HEIGHT = 220;
 
+// The vertical axis's tick steps in seconds, each a whole number of minutes.
+const TIME_AXIS_STEPS = [60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3600];
+const TIME_AXIS_MAX_STEPS = 5;
+
 const cardStyle = {
   backgroundColor: colors.white,
   border: `1px solid ${colors.border.light}`,
@@ -95,19 +99,27 @@ const mutedText = {
   lineHeight: typography.lineHeight.relaxed,
 };
 
-const longMonth = new Intl.DateTimeFormat("en-GB", {
+// Dates read month first: "November 2026", "Nov 2026", "Nov 2" and
+// "Nov 2, 2026".
+const longMonth = new Intl.DateTimeFormat("en-US", {
   month: "long",
   year: "numeric",
   timeZone: "UTC",
 });
-const shortMonth = new Intl.DateTimeFormat("en-GB", {
+const shortMonth = new Intl.DateTimeFormat("en-US", {
   month: "short",
   year: "numeric",
   timeZone: "UTC",
 });
-const dayAndMonth = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
+const monthAndDay = new Intl.DateTimeFormat("en-US", {
   month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const monthDayAndYear = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
   timeZone: "UTC",
 });
 
@@ -120,21 +132,44 @@ function formatSeconds(value: number | null): string {
   return value === null ? BLANK : Math.round(value).toLocaleString("en-US");
 }
 
-// "2026-11-30 05:00 UTC".
+// A tick of the vertical axis, which falls on a whole minute: 600 -> "10".
+function formatMinutes(seconds: number): string {
+  return (seconds / 60).toLocaleString("en-US");
+}
+
+// Minutes and whole seconds: 454.3 -> "7m 34s", 44.6 -> "0m 45s".
+function formatMinutesAndSeconds(seconds: number): string {
+  const wholeSeconds = Math.round(seconds);
+  return `${Math.floor(wholeSeconds / 60)}m ${wholeSeconds % 60}s`;
+}
+
+// "Nov 30, 2026, 05:00 UTC".
 function formatUtcTime(value: string): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return value;
-  const iso = time.toISOString();
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+  return `${monthDayAndYear.format(time)}, ${time.toISOString().slice(11, 16)} UTC`;
 }
 
-// A period's name in the table: the week's Monday, the month, or the .py
-// version.
+// "Nov 2 to Nov 12, 2026", "Dec 28, 2026 to Jan 4, 2027" across a year, or
+// "Nov 2, 2026" for one day.
+function formatDateRange(startDate: string, endDate: string): string {
+  const start = utcDate(startDate);
+  const end = utcDate(endDate);
+  if (startDate === endDate) return monthDayAndYear.format(start);
+  const startText =
+    start.getUTCFullYear() === end.getUTCFullYear()
+      ? monthAndDay.format(start)
+      : monthDayAndYear.format(start);
+  return `${startText} to ${monthDayAndYear.format(end)}`;
+}
+
+// A period's name in the table and the chart's tooltip: the week's Monday
+// with its year, the month, or the .py version.
 function periodName(runTimePeriod: RunTimePeriod, view: RunTimeView): string {
   if (view === "month")
     return longMonth.format(utcDate(runTimePeriod.period_start));
   if (view === "py_version") return runTimePeriod.py_version ?? BLANK;
-  return runTimePeriod.period_start;
+  return monthDayAndYear.format(utcDate(runTimePeriod.period_start));
 }
 
 // A period's shorter name on the chart's axis.
@@ -142,14 +177,20 @@ function periodTick(runTimePeriod: RunTimePeriod, view: RunTimeView): string {
   if (view === "month")
     return shortMonth.format(utcDate(runTimePeriod.period_start));
   if (view === "py_version") return runTimePeriod.py_version ?? BLANK;
-  return dayAndMonth.format(utcDate(runTimePeriod.period_start));
+  return monthAndDay.format(utcDate(runTimePeriod.period_start));
 }
 
-function partialNote(runTimePeriod: RunTimePeriod): string | null {
-  if (!runTimePeriod.partial) return null;
-  return runTimePeriod.covered_from
-    ? `Partial: from ${formatUtcTime(runTimePeriod.covered_from)}`
-    : "Partial";
+// Ticks in seconds from 0, at the smallest step that reaches the largest time
+// in at most five steps: 521 s gives 0, 120, ..., 600 (0 to 10 minutes). Past
+// the last listed step, the step is a whole number of hours.
+function timeAxisTicks(largestSeconds: number): number[] {
+  const hour = 3600;
+  const step =
+    TIME_AXIS_STEPS.find(
+      (candidateStep) => largestSeconds <= candidateStep * TIME_AXIS_MAX_STEPS,
+    ) ?? hour * Math.ceil(largestSeconds / (hour * TIME_AXIS_MAX_STEPS));
+  const stepCount = Math.max(1, Math.ceil(largestSeconds / step));
+  return Array.from({ length: stepCount + 1 }, (_, index) => index * step);
 }
 
 function useRunTimes() {
@@ -211,9 +252,23 @@ function RunTimesChart({
   const tickByName = new Map(
     chartData.map((point) => [point.name, point.tick]),
   );
+  const timeTicks = timeAxisTicks(
+    Math.max(
+      0,
+      ...chartData.flatMap((point) =>
+        [point.p50, point.p95].filter((seconds) => seconds !== null),
+      ),
+    ),
+  );
+  // Room for the longest tick label, about 7 px a character at the axis's
+  // 12 px text, plus 28 px for the rotated axis title, as the blog's line
+  // charts estimate it.
+  const timeAxisWidth =
+    Math.max(...timeTicks.map((seconds) => formatMinutes(seconds).length)) * 7 +
+    28;
   return (
     <figure
-      aria-label={`${series.row.label}: p50 and p95 seconds by ${VIEW_NAMES[view]}`}
+      aria-label={`${series.row.label}: p50 and p95 run times by ${VIEW_NAMES[view]}`}
       style={{ margin: 0, marginBottom: spacing.md }}
     >
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
@@ -232,17 +287,30 @@ function RunTimesChart({
           />
           <YAxis
             tick={AXIS_STYLE}
-            tickFormatter={(seconds: number) => formatSeconds(seconds)}
+            tickFormatter={(seconds: number) => formatMinutes(seconds)}
             axisLine={false}
             tickLine={false}
-            width={56}
+            width={timeAxisWidth}
+            domain={[0, timeTicks[timeTicks.length - 1]]}
+            ticks={timeTicks}
+            interval={0}
+            label={{
+              value: "Minutes",
+              angle: -90,
+              position: "insideLeft",
+              style: { ...AXIS_STYLE, textAnchor: "middle" },
+            }}
           />
           <Tooltip
             {...TOOLTIP_STYLE}
             formatter={(seconds) =>
               typeof seconds === "number"
-                ? `${formatSeconds(seconds)} s`
+                ? formatMinutesAndSeconds(seconds)
                 : BLANK
+            }
+            // p95 above p50.
+            itemSorter={(tooltipItem) =>
+              tooltipItem.dataKey === "p95" ? 0 : 1
             }
           />
           <Legend {...LEGEND_STYLE} />
@@ -324,44 +392,43 @@ function RunTimesTable({
           </tr>
         </thead>
         <tbody>
-          {periods.map((runTimePeriod) => {
-            const note = partialNote(runTimePeriod);
-            return (
-              <tr
-                key={`${runTimePeriod.period_start}|${runTimePeriod.py_version ?? ""}`}
-                style={{ borderBottom: `1px solid ${colors.border.light}` }}
+          {periods.map((runTimePeriod) => (
+            <tr
+              key={`${runTimePeriod.period_start}|${runTimePeriod.py_version ?? ""}`}
+              style={{ borderBottom: `1px solid ${colors.border.light}` }}
+            >
+              <th
+                scope="row"
+                className="tw:px-3 tw:py-2 tw:text-left tw:align-top tw:font-normal"
               >
-                <th
-                  scope="row"
-                  className="tw:px-3 tw:py-2 tw:text-left tw:align-top tw:font-normal"
-                >
-                  <div style={{ fontFamily: typography.fontFamily.mono }}>
-                    {periodName(runTimePeriod, view)}
+                <div style={{ fontFamily: typography.fontFamily.mono }}>
+                  {periodName(runTimePeriod, view)}
+                </div>
+                {view === "py_version" && (
+                  <div style={mutedText}>
+                    {formatDateRange(
+                      runTimePeriod.period_start,
+                      runTimePeriod.period_end,
+                    )}
                   </div>
-                  {view === "py_version" && (
-                    <div style={mutedText}>
-                      {`${runTimePeriod.period_start} to ${runTimePeriod.period_end}`}
-                    </div>
-                  )}
-                  {note && <div style={mutedText}>{note}</div>}
-                </th>
-                <td className={cell}>{runTimePeriod.runs}</td>
-                <td className={cell}>{runTimePeriod.failed_runs}</td>
-                <td className={cell}>
-                  {formatSeconds(runTimePeriod.min_seconds)}
-                </td>
-                <td className={cell}>
-                  {formatSeconds(runTimePeriod.p50_seconds)}
-                </td>
-                <td className={cell}>
-                  {formatSeconds(runTimePeriod.p95_seconds)}
-                </td>
-                <td className={cell}>
-                  {formatSeconds(runTimePeriod.max_seconds)}
-                </td>
-              </tr>
-            );
-          })}
+                )}
+              </th>
+              <td className={cell}>{runTimePeriod.runs}</td>
+              <td className={cell}>{runTimePeriod.failed_runs}</td>
+              <td className={cell}>
+                {formatSeconds(runTimePeriod.min_seconds)}
+              </td>
+              <td className={cell}>
+                {formatSeconds(runTimePeriod.p50_seconds)}
+              </td>
+              <td className={cell}>
+                {formatSeconds(runTimePeriod.p95_seconds)}
+              </td>
+              <td className={cell}>
+                {formatSeconds(runTimePeriod.max_seconds)}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -476,30 +543,31 @@ export default function RunTimesClient() {
             marginBottom: spacing["2xl"],
           }}
         >
-          <p style={mutedText}>
-            Times are worker run times, in seconds. They change with the mix of
-            reports and with Modal&apos;s container choices as well as with
-            code. p95 is blank below 20 successful runs.
-          </p>
           <p
             style={{
               ...mutedText,
               color: colors.text.primary,
-              marginTop: spacing.sm,
-              marginBottom: spacing.md,
+              marginBottom: spacing.sm,
             }}
           >
             {summary.data_through
               ? `Data through ${formatUtcTime(summary.data_through)}`
               : "No data yet"}
           </p>
-          <TabsList aria-label="View">
-            {VIEW_OPTIONS.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          {/* Placed as app v3's report charts place their switches. */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: spacing.sm }}>
+            <SegmentedControlList aria-label="View" size="xs">
+              {VIEW_OPTIONS.map((option) => (
+                <SegmentedControlTrigger
+                  key={option.value}
+                  value={option.value}
+                  size="xs"
+                >
+                  {option.label}
+                </SegmentedControlTrigger>
+              ))}
+            </SegmentedControlList>
+          </div>
         </div>
         {VIEW_OPTIONS.map((option) => (
           <TabsContent

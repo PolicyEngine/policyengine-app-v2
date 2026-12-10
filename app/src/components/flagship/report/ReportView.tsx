@@ -8,7 +8,9 @@ import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
-import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import HouseholdImpactSection, {
+  type ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
@@ -184,6 +186,11 @@ export interface ReportViewProps {
   region?: string;
   reformPolicyId?: string;
   baselinePolicyId?: string;
+  /**
+   * On API v2, where the Household tab's households are saved and listed:
+   * the report's saved report and dynamic. Absent, nothing is saved.
+   */
+  savedHouseholds?: ReportHouseholdsSource;
   /** Full society-wide results; null while they calculate. */
   output: SocietyWideReportOutput | null;
   /** Headline numbers shown before `output` arrives, e.g. a bill's stored estimates. */
@@ -256,6 +263,7 @@ export default function ReportView({
   region,
   reformPolicyId,
   baselinePolicyId,
+  savedHouseholds,
   output,
   storedMetrics,
   storedMetricsNote,
@@ -707,6 +715,7 @@ export default function ReportView({
                           reformPolicyId={reformPolicyId}
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
+                          savedHouseholds={savedHouseholds}
                         />
                       </V3VariablesGate>
                     ) : (

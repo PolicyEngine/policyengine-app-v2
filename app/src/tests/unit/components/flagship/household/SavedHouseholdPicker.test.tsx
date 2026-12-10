@@ -202,6 +202,14 @@ describe('SavedHouseholdPicker', () => {
     expect(option).toHaveTextContent('Married · 2 children');
   });
 
+  test('given a year and no saved households then it says none are saved', async () => {
+    signedInWith([]);
+    renderPicker({ year: LATER_REPORT_YEAR });
+
+    expect(await screen.findByText('No saved households yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
   test('given none saved then it says so', async () => {
     signedInWith([]);
     renderPicker();
