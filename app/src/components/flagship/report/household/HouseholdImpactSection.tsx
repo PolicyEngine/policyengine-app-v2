@@ -17,8 +17,8 @@ import {
   type ReportHouseholdStore,
 } from '@/api/reportHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
-import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
+import { rerunV2HouseholdReport } from '@/api/v2ReportRuns';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
   HouseholdVariationKeeper,
@@ -589,7 +589,7 @@ function HouseholdTab({
             const report = await rerunV2HouseholdReport(
               countryId,
               saved.reportId,
-              calculated,
+              { variables: calculated },
               reportClient
             );
             if (report.run) {

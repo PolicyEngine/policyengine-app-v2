@@ -13,6 +13,7 @@ import {
   type V2EconomyReportItem,
   type V2ReportItem,
 } from '@/api/v2Reports';
+import { failureMessage } from '@/api/v2UserClient';
 
 /**
  * A report's runs on API v2's report routes
@@ -55,14 +56,18 @@ const RUN_NAMING_STATUSES = [409, 502, 503];
 /** The run a refused re-run's answer names, if it names one that exists. */
 async function runNamedByRefusal(
   call: Promise<{ error?: unknown; response: Response }>
-): Promise<{ status: number; message: string; runId: string } | null> {
+): Promise<{ status: number; message: string | null; runId: string } | null> {
   const outcome = await call.catch(() => undefined);
   if (!outcome || !RUN_NAMING_STATUSES.includes(outcome.response.status)) {
     return null;
   }
   const body = outcome.error as { run_id?: unknown; message?: unknown } | undefined;
   return typeof body?.run_id === 'string'
-    ? { status: outcome.response.status, message: String(body.message ?? ''), runId: body.run_id }
+    ? {
+        status: outcome.response.status,
+        message: typeof body.message === 'string' ? body.message : null,
+        runId: body.run_id,
+      }
     : null;
 }
 
@@ -108,7 +113,13 @@ async function answeredRerun(call: ReturnType<typeof postRerun>): Promise<V2Repo
     return (await requireResult(call)).item;
   } catch (error) {
     const named = await runNamedByRefusal(call);
-    throw named ? new RerunNamedRunError(named.status, named.message, named.runId) : error;
+    throw named
+      ? new RerunNamedRunError(
+          named.status,
+          failureMessage(named.status, named.message),
+          named.runId
+        )
+      : error;
   }
 }
 
