@@ -35,7 +35,10 @@ import {
   US_SINGLE_PARENT_V2_BODY,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
-import { REMOVED_PARAMETER } from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
+import {
+  REMOVED_PARAMETER,
+  UPDATING_TITLE,
+} from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
 import {
   CTC_AMOUNT,
   V2_REFORM_POLICY,
@@ -863,8 +866,6 @@ describe('SavedHouseholdReportPage', () => {
     }, 10_000);
 
     describe('by itself, when its owner opens it', () => {
-      /** The progress card's title while a re-run the page started by itself calculates. */
-      const UPDATING_TITLE = 'Updating this report to the latest model version';
       /** How long to wait to see that nothing more is sent or shown. */
       const SETTLE_MS = 150;
       /** The reform policy as API v2 answers it once it has checked its parameters: none missing. */
@@ -962,6 +963,57 @@ describe('SavedHouseholdReportPage', () => {
         expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
         await settle();
         expect(mockRerunReport).toHaveBeenCalledTimes(1);
+      });
+
+      test("given the owner's out-of-date run that lacks variables the page reads then, under the update card, the older-version notice asks for no re-run", async () => {
+        // Given
+        mockOwnRecord = savedReportRecord();
+        mockCompleteReport.mockRejectedValue(
+          new V2HouseholdReportOutOfDateError(outOfDateHouseholdReportItem(), ['eitc'])
+        );
+
+        // When
+        renderSavedReport({ link: SAVED_REPORT_ID });
+
+        // Then
+        expect(await screen.findByText(UPDATING_TITLE)).toBeInTheDocument();
+        expect(
+          screen.getByText(/calculated on an older version of the model, so some of its figures/)
+        ).not.toHaveTextContent('Re-run it');
+      });
+
+      test("given the owner's out-of-date run that lacks variables the page reads then, before API v2 answers the re-run, the older-version notice asks for no re-run", async () => {
+        // Given
+        mockOwnRecord = savedReportRecord();
+        mockCompleteReport.mockRejectedValue(
+          new V2HouseholdReportOutOfDateError(outOfDateHouseholdReportItem(), ['eitc'])
+        );
+        mockRerunReport.mockReturnValue(new Promise(() => {}));
+
+        // When
+        renderSavedReport({ link: SAVED_REPORT_ID });
+
+        // Then
+        await waitFor(() => expect(mockRerunReport).toHaveBeenCalledTimes(1));
+        expect(
+          await screen.findByText(
+            /calculated on an older version of the model, so some of its figures/
+          )
+        ).not.toHaveTextContent('Re-run it');
+      });
+
+      test("given the model's variables could not be loaded then the owner's out-of-date report runs nothing by itself", async () => {
+        // Given: a re-run lists the model's variables
+        mockOwnRecord = savedReportRecord();
+        mockVariablesStatus = 'error';
+
+        // When
+        renderSavedReport({ link: SAVED_REPORT_ID });
+
+        // Then
+        expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+        await settle();
+        expect(mockRerunReport).not.toHaveBeenCalled();
       });
 
       test("given the owner's policy not read yet then nothing runs by itself until it is, and then the report runs again", async () => {
