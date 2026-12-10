@@ -179,6 +179,18 @@ export default function V2EconomyReportPage({
   // run moved the page to, which the page asks about once: whether to show
   // it on the link. "Not now" forgets it.
   const [newRunQuestion, setNewRunQuestion] = useState<string | null>(null);
+  // Asked once: forgotten once its run is current, and once the page is
+  // opened at another run (the move to the new run's own link keeps it).
+  const [questionOpenedAt, setQuestionOpenedAt] = useState(runId);
+  if (questionOpenedAt !== runId) {
+    setQuestionOpenedAt(runId);
+    if (newRunQuestion && runId !== newRunQuestion) {
+      setNewRunQuestion(null);
+    }
+  }
+  if (newRunQuestion && newRunQuestion === currentRunId) {
+    setNewRunQuestion(null);
+  }
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
@@ -358,6 +370,12 @@ export default function V2EconomyReportPage({
   // browser has no current run to bring up to date.
   const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
+  // The run the re-run compares when it succeeds, to tell whether the owner
+  // moved on meanwhile. A saved report whose owner chooses its current run
+  // compares the run its link shows (its `?run=`, else its current run),
+  // so an owner who makes another run current during a re-run stays on it,
+  // as one who opens another run does.
+  const rerunLinkRunId = ownerChoosesRun ? (linkRunId ?? currentRunId) : linkRunId;
   // A run a re-run (or a first run) ended on, once it has succeeded: saved
   // as the saved report's current run, unless the owner chooses its
   // current run and it has one. Then the page moves to the new run's own
@@ -398,7 +416,7 @@ export default function V2EconomyReportPage({
       atCurrentRunOfAccount &&
       reportPolicies.missingParametersChecked &&
       !ownerChoosesRun,
-    linkRunId,
+    linkRunId: rerunLinkRunId,
     onSwitched: onRerunSwitched,
   });
   const rerunState = reportRerun.state;
@@ -873,7 +891,29 @@ export default function V2EconomyReportPage({
                         onRetry={() => void recordQuery.refetch()}
                       />
                     )}
+                    {/* A run the owner chose to show on the report's link (a saved
+                        report whose owner chooses its current run, and has one):
+                        its link still shows that current run. */}
                     {saveCurrentRun.failedRunId &&
+                      ownerChoosesRun &&
+                      !!currentRunId &&
+                      (saveCurrentRun.failedRunId === shownRunId ? (
+                        <ErrorState
+                          compact
+                          title="Could not show these results on the link"
+                          description="The report’s link still shows its current results."
+                          onRetry={() => saveCurrentRun.retry()}
+                        />
+                      ) : (
+                        <ErrorState
+                          compact
+                          title="Could not show the chosen results on the link"
+                          description="The report’s link still shows its current results."
+                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
+                        />
+                      ))}
+                    {saveCurrentRun.failedRunId &&
+                      !(ownerChoosesRun && currentRunId) &&
                       (saveCurrentRun.failedRunId === shownRunId ? (
                         <ErrorState
                           compact

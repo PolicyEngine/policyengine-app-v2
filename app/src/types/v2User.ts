@@ -154,12 +154,6 @@ type CurrentRunIdWire = string | null;
 export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettingsItem'];
 
 /**
- * One indexed change's growth settings as a save sends them in
- * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
- * and keeps only an indexed change's `path` and growth keys, so the app
- * sends nothing else.
- */
-/**
  * Whether a saved report's current run changes only when its owner
  * chooses, as API v2 task D8 · 6 adds it to `/v2/user-reports` and
  * `/v2/shared-reports`: true for an author's or admin's user-report
@@ -170,6 +164,12 @@ export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettin
  */
 type OwnerChoosesRunWire = boolean;
 
+/**
+ * One indexed change's growth settings as a save sends them in
+ * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
+ * and keeps only an indexed change's `path` and growth keys, so the app
+ * sends nothing else.
+ */
 export type ReportGrowthSettingsBody = Pick<
   components['schemas']['ReportProvision'],
   'path' | 'growth' | 'growth_start' | 'growth_base' | 'growth_round_to' | 'growth_round'

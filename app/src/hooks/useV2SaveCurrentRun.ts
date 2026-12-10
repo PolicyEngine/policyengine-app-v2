@@ -115,6 +115,7 @@ export function useV2SaveCurrentRun({
         }
       };
       if (record.reportRunId === reportRunId) {
+        setSavingRunId(null);
         moveLink();
         return;
       }
