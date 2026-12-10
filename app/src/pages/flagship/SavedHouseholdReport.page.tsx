@@ -247,8 +247,10 @@ export default function SavedHouseholdReportPage({
   const policyParameters = useEnsureV3Parameters(policyParameterNames);
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them over its stored results, as the
-  // economy report page does. Until its policies are read, whether it can be
-  // run again is unknown, so the page suggests a re-run only after that.
+  // economy report page does. Until each policy read has answered, whether
+  // it can be run again is unknown, so the page suggests no re-run; a read
+  // that failed, or policies API v2 could not check, don't stop one, as on
+  // the economy report page.
   const { missingParameters } = reportPolicies;
   const runsBlocked = missingParameters.length > 0;
   const policiesAllowRerun = !runsBlocked && !reportPolicies.firstAnswerPending;
