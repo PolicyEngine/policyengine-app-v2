@@ -6,11 +6,29 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
-import { requestsTo, stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  jsonResponse,
+  requestsTo,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_ECONOMY_REPORT_ID,
   V2_REFORM_POLICY_ID,
+  v2ErrorBody,
+  v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import {
+  LINKED_HOUSEHOLD_RERUN_ID,
+  REPORT_HOUSEHOLD_LINK_ID,
+  reportHouseholdLinkItem,
+  reportHouseholdRoutes,
+  reportHouseholdsPath,
+} from '@/tests/fixtures/api/reportHouseholdRouteMocks';
+import {
+  rerunHouseholdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -25,6 +43,7 @@ import {
   pendingNewReport,
   policyRoutes,
   reportRoutes,
+  requestsWithMethod,
   RERUN_BUTTON,
   rerunRequests,
   ROW_ID,
@@ -116,16 +135,36 @@ async function waitForTheDecision(fetchStub: ReturnType<typeof stubPublicApiFetc
 }
 
 /**
+ * The household on the saved report's Household tab (`withHousehold`):
+ * its link, at its household report's first run, and that household
+ * report, whose re-run calculates until the test lets it succeed.
+ */
+function householdOnTabRoutes(householdRead: () => unknown) {
+  return {
+    ...reportHouseholdRoutes({ userReportId: ROW_ID, links: [reportHouseholdLinkItem(ROW_ID)] }),
+    [runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT)]: (_url: URL, request: Request) =>
+      request.method === 'POST'
+        ? jsonResponse(v2ItemEnvelope(rerunHouseholdReportItem('pending')), 201)
+        : jsonResponse(v2ErrorBody('Not expected'), 500),
+    [`/v2/reports/${V2_HOUSEHOLD_REPORT_IDS.REPORT}`]: () =>
+      jsonResponse(v2ItemEnvelope(householdRead())),
+  };
+}
+
+/**
  * The owner's saved report whose owner chooses its current run, out of
  * date at its current run, and its re-run, which calculates until the
  * test lets it succeed. With `failFirstUpdate`, the first save of a run
- * as the current run is refused.
+ * as the current run is refused. With `withHousehold`, a household is on
+ * its Household tab, and runs again with it.
  */
 function ownerChoosesRunRoutes({
   rerun = pendingNewReport,
   failFirstUpdate = false,
-}: { rerun?: () => unknown; failFirstUpdate?: boolean } = {}) {
+  withHousehold = false,
+}: { rerun?: () => unknown; failFirstUpdate?: boolean; withHousehold?: boolean } = {}) {
   let newRunRead = pendingNewReport;
+  let householdRead = () => rerunHouseholdReportItem('running');
   const fetchStub = stubPublicApiFetch({
     ...policyRoutes(),
     ...reportRoutes({
@@ -135,13 +174,47 @@ function ownerChoosesRunRoutes({
       ownerChoosesRun: true,
       failFirstUpdate,
     }),
+    ...(withHousehold ? householdOnTabRoutes(() => householdRead()) : {}),
   });
   return {
     fetchStub,
     succeed: () => {
       newRunRead = succeededNewReport;
+      householdRead = () => rerunHouseholdReportItem('succeeded');
     },
   };
+}
+
+/** The bodies of the updates of the household on the saved report's Household tab, in order. */
+const householdUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+  Promise.all(
+    requestsWithMethod(fetchStub, 'PATCH')
+      .filter(
+        (request) =>
+          publicApiPathOf(new URL(request.url)) ===
+          `${reportHouseholdsPath(ROW_ID)}/${REPORT_HOUSEHOLD_LINK_ID}`
+      )
+      .map((request) => request.clone().json())
+  );
+
+/** The owner re-runs the report with a household on its tab, and both runs succeed. */
+async function rerunWithHousehold() {
+  const routes = ownerChoosesRunRoutes({ withHousehold: true });
+  const page = renderPage();
+  await clickRerun();
+  await waitFor(async () =>
+    expect((await rerunRequests(routes.fetchStub)).map((request) => request.path)).toEqual([
+      runsPath(V2_ECONOMY_REPORT_ID),
+      runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT),
+    ])
+  );
+  routes.succeed();
+  await waitFor(() => expect(page.navigation.replace).toHaveBeenCalledWith(NEW_RUN_PATH), {
+    timeout: 2 * FOLLOW_TIMEOUT.timeout,
+  });
+  page.openAt(`?run=${NEW_RUN_ID}`);
+  expect(await screen.findByText(NEW_RUN_QUESTION)).toBeInTheDocument();
+  return { ...routes, page };
 }
 
 /** The owner clicks the out-of-date notice's re-run button. */
@@ -296,6 +369,55 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     );
     expect(screen.queryByRole('button', { name: SHOW_ON_LINK })).not.toBeInTheDocument();
   });
+
+  test('given a household on its Household tab then the re-run saves nothing for the household, and Yes saves its new run with the report’s', async () => {
+    // Given: the re-run has succeeded, and the page asks about its new run
+    const { fetchStub } = await rerunWithHousehold();
+    expect(await householdUpdates(fetchStub)).toEqual([]);
+    expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+    // Then
+    await waitFor(async () =>
+      expect(await householdUpdates(fetchStub)).toEqual([
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+      ])
+    );
+    await waitFor(async () =>
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID, validation: null },
+      ])
+    );
+  }, 20_000);
+
+  test('given a household on its Household tab then Not now saves nothing for it, and showing the new run on the link later in the visit saves both', async () => {
+    // Given: the re-run has succeeded, and the page asks about its new run
+    const { fetchStub } = await rerunWithHousehold();
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+
+    // Then
+    expect(await householdUpdates(fetchStub)).toEqual([]);
+    expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
+
+    // When
+    await userEvent.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+
+    // Then
+    await waitFor(async () =>
+      expect(await householdUpdates(fetchStub)).toEqual([
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+      ])
+    );
+    await waitFor(async () =>
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID, validation: null },
+      ])
+    );
+  }, 20_000);
 
   test('given the owner opens an earlier run by its link then the page offers to show it on the link, which saves it as the current run', async () => {
     // Given

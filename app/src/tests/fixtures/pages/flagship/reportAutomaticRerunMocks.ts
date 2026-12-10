@@ -428,7 +428,7 @@ export function windowRoutes({
 type FetchStub = ReturnType<typeof stubPublicApiFetch>;
 
 /** The requests the stub received with this method, in order. */
-const requestsWithMethod = (fetchStub: FetchStub, method: string) =>
+export const requestsWithMethod = (fetchStub: FetchStub, method: string) =>
   fetchStub.mock.calls
     .map(([input, init]) =>
       input instanceof Request
