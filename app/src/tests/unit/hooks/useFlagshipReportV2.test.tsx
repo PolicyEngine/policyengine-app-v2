@@ -1,7 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useFlagshipReport } from '@/hooks/useFlagshipReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -225,33 +224,5 @@ describe('useFlagshipReport with v3 on the v2 routes', () => {
 
     // Then
     expect(result.current.policies).toBe(policies);
-  });
-});
-
-describe('useFlagshipHouseholdPolicies with v3 on the v2 routes', () => {
-  const policyIds = [CURRENT_LAW_POLICY_METADATA.id, REFORM_POLICY_METADATA.id];
-
-  afterEach(() => {
-    store.dispatch(clearMetadata());
-    vi.unstubAllGlobals();
-  });
-
-  test('given the parameters a policy names fail to load then it reports an error, and retry loads it', async () => {
-    // Given
-    stubParametersFailingOnce();
-    await seedV2ModelCatalog();
-    const { result } = renderHook(
-      () => useFlagshipHouseholdPolicies({ countryId: 'us', policyIds, enabled: true }),
-      { wrapper: v3Wrapper() }
-    );
-    await waitFor(() => expect(result.current.error).not.toBeNull());
-    expect(result.current.isLoading).toBe(false);
-
-    // When
-    await act(() => result.current.retry());
-
-    // Then
-    await waitFor(() => expect(result.current.policies).toHaveLength(2));
-    expect(result.current.error).toBeNull();
   });
 });

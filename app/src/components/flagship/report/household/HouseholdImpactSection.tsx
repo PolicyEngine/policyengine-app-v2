@@ -1,6 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
+import { IconHome, IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
+import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
+import {
+  ApiReportHouseholdStore,
+  type OwnedReportHousehold,
+  type ReportHousehold,
+  type ReportHouseholdStore,
+} from '@/api/reportHouseholdStore';
+import type { ApiStoreContext } from '@/api/v2Associations';
+import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
+import { fetchV2Household } from '@/api/v2Households';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
   HouseholdVariationKeeper,
@@ -21,28 +39,39 @@ import HouseholdSwitcher, {
   type HouseholdSelection,
   type HouseholdStatus,
 } from '@/components/flagship/report/household/HouseholdSwitcher';
+import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useRequestedHouseholdRun, useSaveCalculatedHousehold } from '@/hooks/useFlagshipHousehold';
+import {
+  useRequestedHouseholdRun,
+  useSaveCalculatedHousehold,
+  type PlaceRequestedHouseholdReport,
+} from '@/hooks/useFlagshipHousehold';
+import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
 import { householdProgrammeChanges } from '@/libs/flagship/householdProgrammeChanges';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import { suggestedHouseholdInputs } from '@/libs/flagship/householdSuggestions';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { describesAHousehold } from '@/libs/flagship/householdVariableGroups';
 import {
   hasParameterDependencies,
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
+import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
+import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
 import type {
   HouseholdCalculationData,
   HouseholdCalculationOutput,
 } from '@/types/calculation/household';
 import type { MetadataState } from '@/types/metadata';
+import type { AssociationCountryId } from '@/types/v2User';
 import {
   householdErrorCategory,
   trackHouseholdAdded,
@@ -135,7 +164,74 @@ interface HouseholdImpactSectionProps {
   reformChangesNothing?: boolean;
   /** The section's heading: "Compare all" sits at its right, wrapping under it on a phone. */
   heading?: ReactNode;
+  /** On API v2, the saved report the households are saved on and listed from; absent, nothing is saved. */
+  savedHouseholds?: ReportHouseholdsSource;
 }
+
+/**
+ * Where the Household tab's households are saved and listed, on API v2
+ * (V3_API_ROUTES): the economy report's saved report. Without its owner's
+ * account, the tab's households are calculated and nothing is saved.
+ */
+/** A saved household picked to add: its user-household association's ID and name. */
+export interface PickedSavedHousehold {
+  id: string;
+  label: string | null;
+}
+
+/** The saved household picker the tab shows to add one: `SavedHouseholdPicker`. */
+export type SavedHouseholdPickerComponent = ComponentType<{
+  countryId: AssociationCountryId;
+  /** The year the tab shows: only saved households set up for it are offered. */
+  year: string;
+  onSelect: (saved: PickedSavedHousehold) => void;
+}>;
+
+export interface ReportHouseholdsSource {
+  /** The dynamic both sides of each household report run with: the economy report's; none for the model's defaults. */
+  dynamicId?: string | null;
+  /**
+   * The owner's saved report in their account: each household is saved to
+   * it at its first calculation, and the tab lists them when it opens.
+   */
+  owner?: { account: ApiStoreContext; userReportId: string };
+  /**
+   * For anyone else holding the saved report's link: the households its
+   * owner saved on it, which they can open, change and calculate. Nothing
+   * they change is saved.
+   */
+  shared?: ReportHousehold[];
+  /**
+   * Set while the page can't yet tell whether the reader owns the saved
+   * report: `checking` while their saved report is read, `unknown` when it
+   * could not be read (`retry` reads it again). The tab waits, since an
+   * owner's households would otherwise be calculated as a reader's, not
+   * saved, and dropped once the owner's list is read.
+   */
+  ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
+  /**
+   * The picker for "Add a saved household", which the owner uses to add one
+   * of their saved households. API v2's economy report page gives it, so
+   * that nothing app v3 shows on API v1 imports the saved household modules
+   * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
+   */
+  SavedHouseholdPicker?: SavedHouseholdPickerComponent;
+}
+
+/** A household on the tab: built here, or saved or listed on the report. */
+interface TabHousehold {
+  key: number;
+  name: string;
+  /**
+   * The household as saved on the report (the owner's, with its saved
+   * household) or listed on its shared link; absent for one built here and
+   * not saved yet, or not saved at all.
+   */
+  entry?: ReportHousehold | OwnedReportHousehold;
+}
+
+const isOwned = (entry: TabHousehold['entry']): entry is OwnedReportHousehold =>
+  !!entry && 'savedHouseholdId' in entry;
 
 /** The heading's line: the heading, and an action at its right that wraps under it when narrow. */
 function HeadingRow({ heading, action }: { heading?: ReactNode; action?: ReactNode }) {
@@ -216,8 +312,89 @@ function useSuggestedInputs(paths: string[], countryId: string): string[] {
  * panel below shows one household at a time, its results first once it
  * has them. Nothing is filled in for the reader, and nothing runs until a
  * household's "Calculate".
+ *
+ * On a saved report the owner reads in their account, the tab saves its
+ * households: each built here becomes a saved household of its own at its
+ * first calculation, named with the tab's title, and the owner can add
+ * one of their saved households. They are listed when the report opens
+ * again, and on its shared link; Remove takes one off the report.
  */
-export default function HouseholdImpactSection({
+export default function HouseholdImpactSection(props: HouseholdImpactSectionProps) {
+  const { countryId, year, heading, savedHouseholds } = props;
+  const account = savedHouseholds?.owner?.account;
+  const userReportId = savedHouseholds?.owner?.userReportId ?? null;
+  const store = useMemo(
+    () => (account && userReportId ? new ApiReportHouseholdStore(account, userReportId) : null),
+    [account, userReportId]
+  );
+  const listing = useReportHouseholdList(store, countryId, userReportId);
+
+  if (!HOUSEHOLD_COUNTRIES.has(countryId)) {
+    return (
+      <Stack style={{ gap: spacing.md }}>
+        <HeadingRow heading={heading} />
+        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+          Household impacts are available for US and UK reports.
+        </Text>
+      </Stack>
+    );
+  }
+
+  const ownerCheck = savedHouseholds?.ownerCheck;
+  if (ownerCheck) {
+    return (
+      <Stack style={{ gap: spacing.md }}>
+        <HeadingRow heading={heading} />
+        {ownerCheck.state === 'unknown' ? (
+          <ErrorState
+            compact
+            title="Could not check whether this saved report is yours"
+            description="Its households show once that is known."
+            onRetry={ownerCheck.retry}
+          />
+        ) : (
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+          >
+            Checking whether this saved report is yours…
+          </Text>
+        )}
+      </Stack>
+    );
+  }
+
+  // The owner's households are read once, as the tab opens; it keeps its
+  // own list from then on.
+  if (store && (listing.isError || !listing.isFetchedAfterMount)) {
+    return (
+      <Stack style={{ gap: spacing.md }}>
+        <HeadingRow heading={heading} />
+        {listing.isError ? (
+          <ErrorState
+            compact
+            title="Could not load the report's households"
+            onRetry={() => void listing.refetch()}
+          />
+        ) : (
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+          >
+            Loading the report&apos;s households…
+          </Text>
+        )}
+      </Stack>
+    );
+  }
+
+  // A budget window lists the households of the year it shows.
+  const listed = ((store ? listing.data : savedHouseholds?.shared) ?? []).filter(
+    (entry) => String(entry.year) === year
+  );
+  return <HouseholdTab {...props} store={store} listed={listed} />;
+}
+
+/** The tab's households, from those the report lists when it opens. */
+function HouseholdTab({
   countryId,
   year,
   region,
@@ -226,15 +403,44 @@ export default function HouseholdImpactSection({
   reformPaths = [],
   reformChangesNothing = false,
   heading,
-}: HouseholdImpactSectionProps) {
+  savedHouseholds,
+  store,
+  listed,
+}: HouseholdImpactSectionProps & {
+  /** The owner's saved report's households; null when nothing is saved. */
+  store: ReportHouseholdStore | null;
+  /** The households saved or listed on the report in the tab's year, as it opened. */
+  listed: ReportHousehold[];
+}) {
   // A reform that changes nothing in the year makes no input worth suggesting.
   const suggestedVariables = useSuggestedInputs(reformChangesNothing ? [] : reformPaths, countryId);
+  const metadata = useSelector((state: RootState) => state.metadata);
+  // What each household report calculates: the variables the tab reads.
+  const variables = useMemo(
+    () => householdTabVariables(countryId, year, metadata),
+    [countryId, year, metadata]
+  );
+  const dynamicId = savedHouseholds?.dynamicId ?? null;
+  // A re-run carries the owner's credential, so API v2 records it as theirs.
+  const reportClient = useV2ReportClient();
   // Each household by a key of its own, so removing one keeps the others' inputs.
-  const [households, setHouseholds] = useState<{ key: number; name: string }[]>([]);
-  const [nextKey, setNextKey] = useState(1);
-  const [selected, setSelected] = useState<HouseholdSelection | null>(null);
+  const [households, setHouseholds] = useState<TabHousehold[]>(() =>
+    listed.map((entry, index) => ({
+      key: index + 1,
+      name: entry.name || defaultName(index + 1),
+      entry,
+    }))
+  );
+  // The list as it is now, for saves that finish after a later render.
+  const currentHouseholds = useRef(households);
+  currentHouseholds.current = households;
+  const nextKey = useRef(listed.length + 1);
+  const firstKey = listed.length ? 1 : null;
+  const [selected, setSelected] = useState<HouseholdSelection | null>(firstKey);
+  const currentSelection = useRef(selected);
+  currentSelection.current = selected;
   // The household open before the comparison, which closing the comparison reopens.
-  const [lastHousehold, setLastHousehold] = useState<number | null>(null);
+  const [lastHousehold, setLastHousehold] = useState<number | null>(firstKey);
   const select = (selection: HouseholdSelection | null) => {
     if (typeof selection === 'number') {
       setLastHousehold(selection);
@@ -250,40 +456,178 @@ export default function HouseholdImpactSection({
         : { ...current, [key]: status }
     );
   }, []);
+  // A change to the saved report that failed: the tab keeps what it shows, and says so.
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const failedSave = (error: unknown) =>
+    setSaveError(
+      `The change was not saved: ${error instanceof Error ? error.message : String(error)}`
+    );
+  // The owner's saved households, offered to add to the report.
+  const [picking, setPicking] = useState(false);
+  const [addingSaved, setAddingSaved] = useState(false);
+
   // Counted from the list on screen, outside the updaters: strict mode
   // runs an updater twice, and an event in one would be sent twice.
-  const add = () => {
-    trackHouseholdAdded({ countryId, householdCount: households.length + 1 });
-    setHouseholds((current) => [...current, { key: nextKey, name: `Household ${nextKey}` }]);
-    select(nextKey);
-    setNextKey((key) => key + 1);
+  const append = (entry?: OwnedReportHousehold, name?: string | null) => {
+    const key = nextKey.current;
+    nextKey.current += 1;
+    trackHouseholdAdded({ countryId, householdCount: currentHouseholds.current.length + 1 });
+    setHouseholds((current) => [
+      ...current,
+      { key, name: name || defaultName(key), ...(entry ? { entry } : {}) },
+    ]);
+    select(key);
   };
-  const remove = (key: number) => {
-    trackHouseholdRemoved({ countryId, householdCount: households.length - 1 });
-    const index = households.findIndex((household) => household.key === key);
-    const rest = households.filter((household) => household.key !== key);
+  const add = () => append();
+  const addSaved = (saved: PickedSavedHousehold) => {
+    if (!store) {
+      return;
+    }
+    setPicking(false);
+    setAddingSaved(true);
+    setSaveError(null);
+    store
+      .addSaved({ savedHouseholdId: saved.id, name: saved.label, year: Number(year), variables })
+      .then((entry) => {
+        // A saved household already on the report in this year opens, rather than showing twice.
+        const shown = currentHouseholds.current.find(
+          (household) => household.entry?.id === entry.id
+        );
+        if (shown) {
+          select(shown.key);
+        } else {
+          append(entry, entry.name);
+        }
+      }, failedSave)
+      .finally(() => setAddingSaved(false));
+  };
+  const removeFromTab = (key: number) => {
+    const current = currentHouseholds.current;
+    trackHouseholdRemoved({ countryId, householdCount: current.length - 1 });
+    const index = current.findIndex((household) => household.key === key);
+    const rest = current.filter((household) => household.key !== key);
     setHouseholds(rest);
-    setStatuses(({ [key]: _removed, ...current }) => current);
+    setStatuses(({ [key]: _removed, ...others }) => others);
     // The neighbour before it opens, or the first one; none when none are left.
-    if (selected === key || (selected === COMPARE_ALL && rest.length < 2)) {
+    const shown = currentSelection.current;
+    if (shown === key || (shown === COMPARE_ALL && rest.length < 2)) {
       select(rest[Math.max(0, index - 1)]?.key ?? null);
     }
   };
-  const rename = (key: number, name: string) =>
+  // The owner's saved household leaves the report once API v2 has removed
+  // it; the saved household stays. Anything else just leaves the tab.
+  const remove = (key: number) => {
+    const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
+    if (!store || !isOwned(entry)) {
+      removeFromTab(key);
+      return;
+    }
+    setSaveError(null);
+    store.remove(entry).then(() => removeFromTab(key), failedSave);
+  };
+  // The tab's title is the saved household's name: the owner's renames it.
+  const rename = (key: number, name: string) => {
+    const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
     setHouseholds((current) =>
       current.map((household) => (household.key === key ? { ...household, name } : household))
     );
+    if (store && isOwned(entry)) {
+      setSaveError(null);
+      store.rename(entry, name).catch(failedSave);
+    }
+  };
+  /**
+   * How the owner's household is saved as it runs: at its first
+   * calculation, a new saved household added to the report; after an
+   * edit, its saved household pointed at the new inputs. API v2 creates
+   * or joins its household report either way. Asked again after its run
+   * failed, the household's report runs again and the link shows the new
+   * run. Each link is kept on the tab as soon as it is saved, so asking
+   * again never saves the household twice. A household removed or renamed
+   * while it was first saved stays removed or renamed.
+   */
+  const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
+    store
+      ? async (stored, { rerun, variables: calculated }) => {
+          const onTab = () =>
+            currentHouseholds.current.find((tabHousehold) => tabHousehold.key === key);
+          const keep = (entry: OwnedReportHousehold) =>
+            setHouseholds((current) =>
+              current.map((tabHousehold) =>
+                tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
+              )
+            );
+          const household = onTab();
+          if (!household) {
+            throw new Error('This household is no longer on the report.');
+          }
+          const owned = isOwned(household.entry) ? household.entry : null;
+          let saved = owned
+            ? await store.saveEdit(owned, stored.id)
+            : await store.addBuilt({
+                householdId: stored.id,
+                name: household.name,
+                year: Number(year),
+                variables: calculated,
+              });
+          const now = onTab();
+          if (!now) {
+            // Removed while it was first saved: it leaves the report too.
+            if (!owned) {
+              await store.remove(saved).catch(failedSave);
+            }
+            return { reportId: saved.reportId, runId: saved.runId };
+          }
+          if (!owned && now.name !== household.name) {
+            // Renamed while it was first saved: only the tab had the new name.
+            store.rename(saved, now.name).catch(failedSave);
+          }
+          keep(saved);
+          // Only a household already on the report has a failed run to run
+          // again: a link just saved has a run of its own.
+          if (rerun && owned) {
+            const report = await rerunV2HouseholdReport(
+              countryId,
+              saved.reportId,
+              calculated,
+              reportClient
+            );
+            if (report.run) {
+              saved = await store.setCurrentRun(saved, report.run.id);
+              keep(saved);
+            }
+          }
+          return { reportId: saved.reportId, runId: saved.runId };
+        }
+      : undefined;
 
-  if (!HOUSEHOLD_COUNTRIES.has(countryId)) {
-    return (
-      <Stack style={{ gap: spacing.md }}>
-        <HeadingRow heading={heading} />
-        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          Household impacts are available for US and UK reports.
-        </Text>
-      </Stack>
-    );
-  }
+  const Picker = savedHouseholds?.SavedHouseholdPicker;
+  const addSavedButton = store && Picker && (
+    <Button
+      size="sm"
+      variant="outline"
+      aria-expanded={picking}
+      disabled={addingSaved}
+      onClick={() => setPicking((open) => !open)}
+    >
+      <IconHome size={16} aria-hidden />
+      Add a saved household
+    </Button>
+  );
+  const savedChoice = store && Picker && picking && (
+    <SavedHouseholdChoice
+      Picker={Picker}
+      countryId={countryId as AssociationCountryId}
+      year={year}
+      onSelect={addSaved}
+      onClose={() => setPicking(false)}
+    />
+  );
+  const saveNotice = saveError && (
+    <Text role="alert" style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}>
+      {saveError}
+    </Text>
+  );
 
   if (households.length === 0) {
     return (
@@ -307,11 +651,16 @@ export default function HouseholdImpactSection({
           >
             See how this reform changes the net income of households that you describe.
           </Text>
-          <Button size="sm" onClick={add}>
-            <IconPlus size={16} aria-hidden />
-            Add a household
-          </Button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+            {addSavedButton}
+            <Button size="sm" onClick={add}>
+              <IconPlus size={16} aria-hidden />
+              Add a household
+            </Button>
+          </div>
         </div>
+        {savedChoice}
+        {saveNotice}
       </Stack>
     );
   }
@@ -326,27 +675,34 @@ export default function HouseholdImpactSection({
       <HeadingRow
         heading={heading}
         action={
-          households.length > 1 && (
-            <Button
-              size="sm"
-              variant={comparing ? 'default' : 'outline'}
-              aria-pressed={comparing}
-              onClick={() =>
-                comparing
-                  ? select(
-                      households.some((household) => household.key === lastHousehold)
-                        ? lastHousehold
-                        : households[0].key
-                    )
-                  : select(COMPARE_ALL)
-              }
-            >
-              <IconTable size={16} aria-hidden />
-              Compare all ({households.length})
-            </Button>
+          (addSavedButton || households.length > 1) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+              {addSavedButton}
+              {households.length > 1 && (
+                <Button
+                  size="sm"
+                  variant={comparing ? 'default' : 'outline'}
+                  aria-pressed={comparing}
+                  onClick={() =>
+                    comparing
+                      ? select(
+                          households.some((household) => household.key === lastHousehold)
+                            ? lastHousehold
+                            : households[0].key
+                        )
+                      : select(COMPARE_ALL)
+                  }
+                >
+                  <IconTable size={16} aria-hidden />
+                  Compare all ({households.length})
+                </Button>
+              )}
+            </div>
           )
         }
       />
+      {savedChoice}
+      {saveNotice}
       <HouseholdSwitcher
         households={tiles}
         selected={selected}
@@ -376,12 +732,75 @@ export default function HouseholdImpactSection({
           region={region}
           baselinePolicyId={baselinePolicyId}
           reformPolicyId={reformPolicyId}
+          dynamicId={dynamicId}
+          entry={household.entry}
+          placeReport={placeFor(household.key)}
+          saveToAccount={!savedHouseholds?.shared}
           suggestedVariables={suggestedVariables}
           householdCount={households.length}
           onRemove={() => remove(household.key)}
         />
       ))}
     </Stack>
+  );
+}
+
+/**
+ * The owner's saved households set up for the tab's year, to add one to
+ * the report. One set up for another year would be calculated as a copy
+ * in the year, which waits for the user to confirm it (D2 · 4c), so it is
+ * not listed.
+ */
+function SavedHouseholdChoice({
+  Picker,
+  countryId,
+  year,
+  onSelect,
+  onClose,
+}: {
+  Picker: SavedHouseholdPickerComponent;
+  countryId: AssociationCountryId;
+  /** The year the tab shows: the report's, or the year a budget window shows. */
+  year: string;
+  onSelect: (saved: PickedSavedHousehold) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: spacing.sm,
+        padding: spacing.md,
+        border: `1px solid ${colors.border.light}`,
+        borderRadius: spacing.radius.container,
+        background: colors.background.primary,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          style={{
+            margin: 0,
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.medium,
+            color: colors.text.primary,
+          }}
+        >
+          Choose a saved household
+        </Text>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <Picker countryId={countryId} year={year} onSelect={onSelect} />
+    </div>
   );
 }
 
@@ -455,6 +874,10 @@ function HouseholdCard({
   region,
   baselinePolicyId,
   reformPolicyId,
+  dynamicId,
+  entry,
+  placeReport,
+  saveToAccount,
   suggestedVariables,
   householdCount,
   onRemove,
@@ -476,6 +899,21 @@ function HouseholdCard({
   region?: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  /** On API v2, the dynamic both sides run with: the economy report's. */
+  dynamicId?: string | null;
+  /**
+   * The household as saved on the report, or listed on its shared link.
+   * One the report listed when the tab opened opens with its stored inputs
+   * and its report's run, read rather than run again.
+   */
+  entry?: ReportHousehold;
+  /** On API v2, how the owner's household is saved as it runs; absent, it is not saved to the report. */
+  placeReport?: PlaceRequestedHouseholdReport;
+  /**
+   * Whether a household calculated here, and not saved to the report, is
+   * saved to the reader's own account; not for a reader of a shared link.
+   */
+  saveToAccount: boolean;
   suggestedVariables: string[];
   onRemove: () => void;
 }) {
@@ -515,7 +953,27 @@ function HouseholdCard({
   // one on screen in that form, so the roles never make a result read as
   // out of date.
   const { requested, run, running, failed, result, request, retry, shows } =
-    useRequestedHouseholdRun({ year, baselinePolicyId, reformPolicyId, onCreated: startVariation });
+    useRequestedHouseholdRun({
+      year,
+      baselinePolicyId,
+      reformPolicyId,
+      onCreated: startVariation,
+      dynamicId,
+      placeReport,
+    });
+  // The household the report listed when the tab opened, which opens with
+  // its stored inputs. One saved here later keeps the inputs on screen.
+  const [opening] = useState(entry);
+  const [opened, setOpened] = useState(false);
+  const storedEntry = useQuery({
+    queryKey: v2StoredHouseholdKeys.byId(countryId, opening?.householdId ?? ''),
+    queryFn: () => fetchV2Household(countryId, opening!.householdId),
+    enabled: !!opening && !opened,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const openingNow = !!opening && !opened && !storedEntry.isError;
+  const openFailed = !!opening && !opened && storedEntry.isError;
   // Whether the household can run, as the household builder checks it.
   const validation = useMemo(
     () => HouseholdValidation.isReadyForSimulation(household, countryId, year, metadata),
@@ -565,8 +1023,27 @@ function HouseholdCard({
     };
   };
 
-  // Inputs until the household first runs; its results from then on.
-  const [view, setView] = useState<'inputs' | 'results'>('inputs');
+  // Inputs until the household first runs; its results from then on, and
+  // for a household the report lists.
+  const [view, setView] = useState<'inputs' | 'results'>(entry ? 'results' : 'inputs');
+
+  // Once its stored household is read, a listed household's inputs fill
+  // the builder and its report's run is read.
+  const storedData = storedEntry.data;
+  useEffect(() => {
+    if (!opening || opened || !storedData) {
+      return;
+    }
+    setOpened(true);
+    const loaded = householdFromV2Item(storedData);
+    setHousehold(loaded);
+    setRunStartedAt(Date.now());
+    request(loaded, {
+      reportId: opening.reportId,
+      runId: opening.runId,
+      householdId: opening.householdId,
+    });
+  }, [opening, opened, storedData, request]);
 
   const calculate = () => {
     startRun();
@@ -623,11 +1100,15 @@ function HouseholdCard({
   }, [resultId, requestedPayload, resultReport, startVariation]);
 
   // A calculated household is saved to the user in the background; nothing
-  // here shows it.
+  // here shows it. Not one the owner saves on the report, which is saved
+  // as it runs, nor one only read from the report, nor a shared link
+  // reader's, which is calculated but not saved.
   useSaveCalculatedHousehold({
     countryId,
     household:
-      result && requestedSummary ? { id: result.householdId, name: requestedSummary } : undefined,
+      result && requestedSummary && saveToAccount && !placeReport && !requested?.existing
+        ? { id: result.householdId, name: requestedSummary }
+        : undefined,
   });
 
   // A run's end, sent once: a failure only after the run was seen running
@@ -670,13 +1151,8 @@ function HouseholdCard({
   // A result for inputs the reader has since changed.
   const stale = !!result && !sameAsShown;
 
-  const state: HouseholdStatus['state'] = running
-    ? 'running'
-    : failed
-      ? 'failed'
-      : result
-        ? 'done'
-        : 'draft';
+  const state: HouseholdStatus['state'] =
+    running || openingNow ? 'running' : failed || openFailed ? 'failed' : result ? 'done' : 'draft';
   const netIncome = result?.netIncome;
   useEffect(() => {
     onStatus(householdKey, {
@@ -790,7 +1266,7 @@ function HouseholdCard({
                 countryId={countryId}
                 year={year}
                 onChange={setHousehold}
-                disabled={running}
+                disabled={running || openingNow}
                 suggestedVariables={suggestedVariables}
                 onVariablePickerOpen={(entity) => trackHouseholdPickerOpened({ countryId, entity })}
                 onVariableAdd={({ variable, source, entity }) =>
@@ -801,7 +1277,7 @@ function HouseholdCard({
             </Stack>
           ) : (
             <Stack style={{ gap: spacing.lg, minWidth: 0 }}>
-              {!requested && (
+              {!requested && !opening && (
                 <div
                   style={{
                     display: 'flex',
@@ -827,7 +1303,14 @@ function HouseholdCard({
                 </div>
               )}
 
-              {running && <HouseholdRunProgress startedAt={runStartedAt} />}
+              {(running || openingNow) && <HouseholdRunProgress startedAt={runStartedAt} />}
+
+              {openFailed && (
+                <HouseholdRunFailure
+                  error={storedEntry.error}
+                  onRetry={() => void storedEntry.refetch()}
+                />
+              )}
 
               {failed && <HouseholdRunFailure error={run.error} onRetry={tryAgain} />}
 

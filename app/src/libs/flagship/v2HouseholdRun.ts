@@ -7,11 +7,12 @@ import {
   completeV2HouseholdReport,
   submitV2HouseholdReport,
   V2HouseholdReportNotRunError,
+  V2HouseholdReportOutOfDateError,
   waitForV2HouseholdReport,
   type V2HouseholdReportItem,
   type V2HouseholdReportSideOutput,
 } from '@/api/v2HouseholdReports';
-import { storeV2HouseholdBody } from '@/api/v2Households';
+import { fetchV2Household, storeV2HouseholdBody } from '@/api/v2Households';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { isV2ApiError, type V2UserClient } from '@/api/v2UserClient';
 import {
@@ -39,23 +40,37 @@ export interface V2HouseholdRunArgs {
   /** A v2 policy (`/v2/policies`); null for current law. */
   baselinePolicyId: string | null;
   reformPolicyId: string | null;
+  /** The dynamic both sides run with: the economy report's, on its Household tab; none for the model's defaults. */
+  dynamicId?: string | null;
   /** The variables the report calculates under each policy: what the Household tab reads (householdTabVariables). */
   variables: readonly string[];
 }
 
 /**
+ * Whether a policy ID app v3 holds names current law on the API v2 routes,
+ * where current law has no `/v2/policies` record: no ID, the model
+ * catalog's current-law ID, or `V2_CURRENT_LAW_POLICY_ID`, the name an API
+ * v2 report's page gives a current-law side.
+ */
+export function isV2CurrentLawPolicy(
+  policyId: string | null | undefined,
+  currentLawId: string | number
+): boolean {
+  return !policyId || policyId === String(currentLawId) || policyId === V2_CURRENT_LAW_POLICY_ID;
+}
+
+/**
  * The policy an API v2 household calculation names, for a policy ID app v3
- * holds: none for current law (no ID, the model catalog's current-law ID,
- * or `V2_CURRENT_LAW_POLICY_ID`, the name an API v2 report's page gives a
- * current-law side), and an API v2 policy (`/v2/policies`) by its own ID. A
- * policy known only by its API v1 number cannot be calculated on the `/v2/`
- * routes, so it is refused rather than calculated as current law.
+ * holds: none for current law (isV2CurrentLawPolicy), and an API v2 policy
+ * (`/v2/policies`) by its own ID. A policy known only by its API v1 number
+ * cannot be calculated on the `/v2/` routes, so it is refused rather than
+ * calculated as current law.
  */
 export function v2PolicyIdFor(
   policyId: string | null | undefined,
   currentLawId: string | number
 ): string | null {
-  if (!policyId || policyId === String(currentLawId) || policyId === V2_CURRENT_LAW_POLICY_ID) {
+  if (isV2CurrentLawPolicy(policyId, currentLawId)) {
     return null;
   }
   if (isAccountId(policyId)) {
@@ -181,6 +196,19 @@ export interface V2HouseholdReportRun {
   runId: string;
 }
 
+/**
+ * Where a household's report comes from when it is not `POST /v2/reports`
+ * (submitV2HouseholdReport): the report and the run of it to read, the
+ * run null when the report has none yet.
+ */
+export interface PlacedV2HouseholdReport {
+  reportId: string;
+  runId: string | null;
+}
+
+/** Creates a stored household's report in place of `POST /v2/reports` (V2HouseholdRunOptions.placeReport). */
+export type PlaceV2HouseholdReport = (stored: V2HouseholdItem) => Promise<PlacedV2HouseholdReport>;
+
 /** How the run waits for its report, the client the household is stored with, and who hears of each step. */
 export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
   householdClient?: V2UserClient;
@@ -192,6 +220,14 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
    * calculation) names, so it can start beside the run.
    */
   onReportCreated?: (report: V2HouseholdReportRun) => void;
+  /**
+   * Creates the household's report in place of `POST /v2/reports`, once
+   * the household is stored: how a saved economy report's owner adds a
+   * household to it (`POST /v2/user-reports/{id}/households`), where API
+   * v2 creates or joins the report under the economy report's policies and
+   * dynamic. The run's own policies and dynamic are then not sent.
+   */
+  placeReport?: PlaceV2HouseholdReport;
 }
 
 /**
@@ -206,8 +242,22 @@ export interface V2HouseholdRunOptions extends CalculateV2HouseholdOptions {
  * report and run it is, which saving stores.
  */
 export async function runV2FlagshipHousehold(
-  { year, household, payload, baselinePolicyId, reformPolicyId, variables }: V2HouseholdRunArgs,
-  { householdClient, onStored, onReportCreated, ...options }: V2HouseholdRunOptions = {}
+  {
+    year,
+    household,
+    payload,
+    baselinePolicyId,
+    reformPolicyId,
+    dynamicId,
+    variables,
+  }: V2HouseholdRunArgs,
+  {
+    householdClient,
+    onStored,
+    onReportCreated,
+    placeReport,
+    ...options
+  }: V2HouseholdRunOptions = {}
 ): Promise<FlagshipHouseholdRun> {
   if (household.year !== null && String(household.year) !== year) {
     throw new Error(`The household is set up for ${household.year}, not ${year}.`);
@@ -218,27 +268,95 @@ export async function runV2FlagshipHousehold(
       householdClient
     );
     onStored?.(stored);
-    const created = await submitV2HouseholdReport(
-      {
-        countryId: stored.country_id,
-        householdId: stored.id,
-        baselinePolicyId,
-        reformPolicyId,
-        variables,
-      },
-      options.client
-    );
-    if (created.run) {
-      onReportCreated?.({ reportId: created.id, runId: created.run.id });
+    const placed: PlacedV2HouseholdReport = placeReport
+      ? await placeReport(stored)
+      : await submitV2HouseholdReport(
+          {
+            countryId: stored.country_id,
+            householdId: stored.id,
+            baselinePolicyId,
+            reformPolicyId,
+            ...(dynamicId ? { dynamicId } : {}),
+            variables,
+          },
+          options.client
+        ).then((created) => ({ reportId: created.id, runId: created.run?.id ?? null }));
+    if (placed.runId) {
+      onReportCreated?.({ reportId: placed.reportId, runId: placed.runId });
     }
     const report = await waitForV2HouseholdReport(
       stored.country_id,
-      created.id,
-      created.run?.id ?? null,
+      placed.reportId,
+      placed.runId,
       options
     );
     // A joined run may have calculated fewer variables than the tab reads.
-    const completed = await completeV2HouseholdReport(report, variables, options);
+    // A saved report's link may name a run on older versions, read as the
+    // opening of a listed household reads it (completedAsCalculated).
+    const completed = placeReport
+      ? await completedAsCalculated(report, variables, options)
+      : await completeV2HouseholdReport(report, variables, options);
+    return householdRunFromV2Report(completed, stored);
+  } catch (error) {
+    throw plainV2HouseholdError(error);
+  }
+}
+
+/**
+ * A succeeded household report with the variables the tab reads, as
+ * completeV2HouseholdReport completes it; one whose run is on older
+ * versions, so that the variables it lacks can't be calculated for it, as
+ * it was calculated, the variables it lacks read as missing.
+ */
+async function completedAsCalculated(
+  report: V2HouseholdReportItem,
+  variables: readonly string[],
+  options: CalculateV2HouseholdOptions
+): Promise<V2HouseholdReportItem> {
+  try {
+    return await completeV2HouseholdReport(report, variables, options);
+  } catch (error) {
+    if (error instanceof V2HouseholdReportOutOfDateError) {
+      return error.report;
+    }
+    throw error;
+  }
+}
+
+/** A household report already created, and the stored household it calculates. */
+export interface V2HouseholdReportReadArgs {
+  countryId: string;
+  /** The stored household (`/v2/households`) the report calculates. */
+  householdId: string;
+  reportId: string;
+  /** The run to read; null for the one API v2 chooses. */
+  runId: string | null;
+  /** The variables the Household tab reads (householdTabVariables). */
+  variables: readonly string[];
+  /** The stored household, when the caller has it already: it is not read again. */
+  stored?: V2HouseholdItem;
+}
+
+/**
+ * A household report already created, read as a household run: how the
+ * Household tab opens a household saved on its report, or listed on its
+ * shared link. The run is read until it finishes and, when it lacks a
+ * variable the tab reads, calculated for it; a run on older versions than
+ * API v2 runs now keeps what it holds, as a saved household report's page
+ * shows it, and the tab reads what it lacks as missing.
+ */
+export async function readV2FlagshipHousehold(
+  { countryId, householdId, reportId, runId, variables, stored: known }: V2HouseholdReportReadArgs,
+  { householdClient, onStored, onReportCreated, ...options }: V2HouseholdRunOptions = {}
+): Promise<FlagshipHouseholdRun> {
+  try {
+    const stored = known ?? (await fetchV2Household(countryId, householdId, householdClient));
+    onStored?.(stored);
+    if (runId) {
+      onReportCreated?.({ reportId, runId });
+    }
+    const report = await waitForV2HouseholdReport(countryId, reportId, runId, options);
+    const completed = await completedAsCalculated(report, variables, options);
     return householdRunFromV2Report(completed, stored);
   } catch (error) {
     throw plainV2HouseholdError(error);

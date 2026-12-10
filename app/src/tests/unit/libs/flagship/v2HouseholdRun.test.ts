@@ -6,6 +6,7 @@ import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { V2ApiError } from '@/api/v2UserClient';
 import {
   plainV2HouseholdError,
+  readV2FlagshipHousehold,
   runV2FlagshipHousehold,
   spmOfV2Calculation,
   v2PolicyIdFor,
@@ -45,6 +46,10 @@ import {
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
 const STORE = 'POST /v2/households';
+const READ_STORED_HOUSEHOLD = `GET /v2/households/${STORED_V2_HOUSEHOLD_ID}`;
+
+/** A stored dynamic (`/v2/dynamics`) the economy report ran with. */
+const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
 
 /** The variables the run is asked to calculate, as the Household tab lists them. */
 const TAB_VARIABLES = ['household_net_income', 'employment_income', 'eitc', 'marginal_tax_rate'];
@@ -354,6 +359,132 @@ describe('runV2FlagshipHousehold', () => {
     // Then
     await expect(run).rejects.toThrow('The household is set up for 2026, not 2027.');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('runV2FlagshipHousehold on a saved report', () => {
+  test("given the economy report's dynamic then both sides of the household report run with it", async () => {
+    // Given
+    const { client, householdClient, fetchMock } = clientForSingleParent();
+
+    // When
+    await runV2FlagshipHousehold(
+      { ...SINGLE_PARENT_UNDER_REFORM, dynamicId: V2_DYNAMIC_ID },
+      { client, householdClient, wait: noWait }
+    );
+
+    // Then
+    const [submission] = requestsFor(fetchMock, SUBMIT_REPORT);
+    const body = (await submission.json()) as { baseline: unknown; reform: unknown };
+    expect(body.baseline).toEqual({ policy_id: null, dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
+  });
+
+  test('given a placement then the stored household is handed to it in place of creating a report, and the report it places is read', async () => {
+    // Given
+    const { client, householdClient, fetchMock } = clientForSingleParent();
+    const placeReport = vi.fn(async () => ({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    }));
+
+    // When
+    const run = await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+      placeReport,
+    });
+
+    // Then
+    expect(placeReport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: STORED_V2_HOUSEHOLD_ID })
+    );
+    expect(requestsFor(fetchMock, SUBMIT_REPORT)).toHaveLength(0);
+    expect(run.report).toEqual({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
+  });
+});
+
+describe('runV2FlagshipHousehold on a saved report, at a run on older versions', () => {
+  test('given a placement whose run is on older versions and lacks a variable the tab reads then the run is shown as it was calculated', async () => {
+    // Given: the link's run calculated net income only, and its versions
+    // are too old for the rest to be calculated for it
+    const older = {
+      ...householdReportItem(),
+      calculated_variables: {
+        baseline: ['household_net_income'],
+        reform: ['household_net_income'],
+      },
+    };
+    const { client, householdClient } = routedClient({
+      [STORE]: storedSingleParentAnswer,
+      [READ_HOUSEHOLD_REPORT]: () => householdReportResponse(older),
+      [REQUEST_RUN_CALCULATIONS]: () =>
+        new Response(JSON.stringify({ status: 'error', message: 'Re-run the report first.' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const placeReport = vi.fn(async () => ({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    }));
+
+    // When
+    const outcome = await runV2FlagshipHousehold(SINGLE_PARENT_UNDER_REFORM, {
+      client,
+      householdClient,
+      wait: noWait,
+      placeReport,
+    }).catch((error: unknown) => error);
+
+    // Then
+    expect(outcome).toEqual(
+      expect.objectContaining({
+        householdId: STORED_V2_HOUSEHOLD_ID,
+        report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
+      })
+    );
+  });
+});
+
+describe('readV2FlagshipHousehold', () => {
+  test('given a household report already created then its stored household and run are read, and nothing is stored or created', async () => {
+    // Given
+    const { client, householdClient, fetchMock } = routedClient({
+      [READ_STORED_HOUSEHOLD]: () =>
+        itemResponse(storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)),
+      ...householdReportRoutes(),
+    });
+
+    // When
+    const run = await readV2FlagshipHousehold(
+      {
+        countryId: 'us',
+        householdId: STORED_V2_HOUSEHOLD_ID,
+        reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        variables: [],
+      },
+      { client, householdClient, wait: noWait }
+    );
+
+    // Then
+    expect(requestsFor(fetchMock, STORE)).toHaveLength(0);
+    expect(requestsFor(fetchMock, SUBMIT_REPORT)).toHaveLength(0);
+    const reads = requestsFor(fetchMock, READ_HOUSEHOLD_REPORT);
+    // Read until it succeeds, always at the run the link names.
+    expect([...new Set(reads.map((read) => new URL(read.url).searchParams.get('run_id')))]).toEqual(
+      [V2_HOUSEHOLD_REPORT_IDS.RUN]
+    );
+    expect(run.householdId).toBe(STORED_V2_HOUSEHOLD_ID);
+    expect(run.report).toEqual({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
   });
 });
 

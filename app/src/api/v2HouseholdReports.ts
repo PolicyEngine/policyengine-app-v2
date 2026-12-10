@@ -54,6 +54,11 @@ export interface V2HouseholdReportRequest {
   /** The reform's v2 policy; the baseline's for a report of the baseline alone. */
   reformPolicyId: string | null;
   /**
+   * The dynamic (`/v2/dynamics`) both sides run with: an economy report's,
+   * for the households on its Household tab; none for the model's defaults.
+   */
+  dynamicId?: string | null;
+  /**
    * The variables each side calculates for the household as entered; every
    * variable when absent or empty (an empty list is not sent: API v2
    * refuses one). A request that joins an
@@ -112,6 +117,44 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
 }
 
 /**
+ * Runs a household report again (`POST /v2/reports/{report_id}/runs`):
+ * both sides are calculated again as a new run, the report's earlier runs
+ * kept. Answers the report with that run. Sent with a user's credential,
+ * API v2 records the run as that user's. The variables listed are the ones
+ * the new run calculates; a page whose model catalog is older than the
+ * model API v2 runs may list some that model no longer has, which are
+ * dropped and the re-run sent again, as submitV2HouseholdReport does. An
+ * empty list is not sent, since API v2 refuses one.
+ */
+export async function rerunV2HouseholdReport(
+  countryId: string,
+  reportId: string,
+  variables: readonly string[],
+  client: PublicApiClient = createPublicApiClient()
+): Promise<V2HouseholdReportItem> {
+  const rerun = (listed: readonly string[]) =>
+    client.POST('/v2/reports/{report_id}/runs', {
+      params: {
+        path: { report_id: reportId },
+        query: { country_id: publicApiCountryId(countryId) },
+      },
+      // API v2's own defaults, written out: a household report's sides are
+      // always calculated again, and it has no cliffs.
+      body: {
+        force: false,
+        include_cliffs: false,
+        ...(listed.length ? { variables: [...listed] } : {}),
+      },
+    });
+  const firstRerun = rerun(variables);
+  const known = variables.length
+    ? withoutUnknownVariables(variables, await unknownVariablesOf(firstRerun))
+    : null;
+  const result = await requireResult(known ? rerun(known) : firstRerun);
+  return asHouseholdReport(result.item);
+}
+
+/**
  * Creates a household report for a stored household and starts its run,
  * or joins the run an identical request started. Answers the report with
  * that run. API v2 refuses, before anything is created, a household or
@@ -126,10 +169,22 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
  * calculate every one.
  */
 export async function submitV2HouseholdReport(
-  { countryId, householdId, baselinePolicyId, reformPolicyId, variables }: V2HouseholdReportRequest,
+  {
+    countryId,
+    householdId,
+    baselinePolicyId,
+    reformPolicyId,
+    dynamicId,
+    variables,
+  }: V2HouseholdReportRequest,
   client: PublicApiClient = createPublicApiClient()
 ): Promise<V2HouseholdReportItem> {
   const country = publicApiCountryId(countryId);
+  // Both sides run with the dynamic, as an economy report's simulations do.
+  const side = (policyId: string | null) => ({
+    policy_id: policyId,
+    ...(dynamicId ? { dynamic_id: dynamicId } : {}),
+  });
   const submit = (listed: readonly string[] | undefined) =>
     client.POST('/v2/reports', {
       params: { query: { country_id: country } },
@@ -137,8 +192,8 @@ export async function submitV2HouseholdReport(
         kind: 'household',
         country_id: country,
         household_id: householdId,
-        baseline: { policy_id: baselinePolicyId },
-        reform: reformPolicyId === baselinePolicyId ? null : { policy_id: reformPolicyId },
+        baseline: side(baselinePolicyId),
+        reform: reformPolicyId === baselinePolicyId ? null : side(reformPolicyId),
         ...(listed?.length ? { variables: [...listed] } : {}),
       },
     });
