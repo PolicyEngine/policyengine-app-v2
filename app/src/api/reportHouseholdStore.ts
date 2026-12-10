@@ -68,9 +68,10 @@ export interface ReportHouseholdStore {
     variables: readonly string[];
   }) => Promise<OwnedReportHousehold>;
   /**
-   * Adds one of the owner's saved households to the report in `year`. It
-   * must be set up for `year`: API v2 refuses one set up for another year
-   * until app v3 asks the user to confirm a copy into the year (D2 · 4c).
+   * Adds one of the owner's saved households to the report in `year`. One
+   * set up for another year is added as a copy moved into `year`, which
+   * the owner confirms first (`copyIntoYear`): without it, API v2 refuses
+   * it (409). API v2 refuses one it can't copy (422), with the reason.
    */
   addSaved: (args: {
     savedHouseholdId: string;
@@ -78,13 +79,16 @@ export interface ReportHouseholdStore {
     name: string | null;
     year: number;
     variables: readonly string[];
+    /** The owner confirmed adding a copy of the household moved into `year` (`copy_into_year`). */
+    copyIntoYear?: boolean;
   }) => Promise<OwnedReportHousehold>;
   /** Renames the saved household: the tab's title for it. */
   rename: (entry: OwnedReportHousehold, name: string) => Promise<void>;
   /**
    * Points the saved household at edited content, stored as `householdId`.
-   * API v2 moves each of its links to the new content, creating each
-   * one's household report; answers this link as moved.
+   * API v2 moves each of its links to the new content, or to its copy into
+   * the link's year, creating each one's household report; answers this
+   * link as moved.
    */
   saveEdit: (entry: OwnedReportHousehold, householdId: string) => Promise<OwnedReportHousehold>;
   /** Removes the household from the report; the saved household stays. */
@@ -207,11 +211,13 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     name,
     year,
     variables,
+    copyIntoYear = false,
   }: {
     savedHouseholdId: string;
     name: string | null;
     year: number;
     variables: readonly string[];
+    copyIntoYear?: boolean;
   }): Promise<OwnedReportHousehold> {
     const link = (listed: readonly string[]) => {
       const body: UserReportHouseholdCreateBody = {
@@ -219,6 +225,8 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
         year,
         // An empty list is not sent: API v2 refuses one.
         ...(listed.length ? { variables: [...listed] } : {}),
+        // Sent only once the owner has confirmed the copy.
+        ...(copyIntoYear ? { copy_into_year: true } : {}),
       };
       // The country goes only in the query: the body holds no `country_id`.
       return this.context.client.request<V2ItemResult<UserReportHouseholdItem>>(
@@ -266,8 +274,14 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     if (!pointed && link.householdId !== householdId) {
       // An earlier edit moved it without the tab hearing (its answer, or
       // the read after it, was lost): it is pointed back at these inputs.
-      // The links D2 · 4a makes name the saved household's own household;
-      // a copy in another year (copy_into_year, D2 · 4c) would not.
+      // A link added as a copy into its year (copy_into_year) names the
+      // copy, not the saved household's own household, and so do these
+      // inputs, which the tab opened from the link: the two are compared
+      // as for any link. API v2's user-household PATCH moves each link to
+      // the household pointed at, or to its copy into the link's year
+      // (policyengine_api/fastapi_routes/v2/user_households/routes.py in
+      // PolicyEngine/policyengine-api), so pointing the saved household at
+      // these inputs also sets it to the link's year.
       await point();
       link = await this.linkOf(entry);
     }
