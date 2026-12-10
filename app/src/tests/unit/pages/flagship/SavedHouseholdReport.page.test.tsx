@@ -695,6 +695,28 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
     });
 
+    test("given the owner's report whose run failed and the model's variables could not be loaded then it says both, with the variables' Try again", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockVariablesStatus = 'error';
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError(
+          'The model has no input named eitc_bonus.',
+          householdReportItem('failed')
+        )
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText("This household report's calculation failed")
+      ).toBeInTheDocument();
+      expect(screen.getByText("The model's variables could not be loaded")).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: /Try again/ })).toHaveLength(1);
+    });
+
     test("given the owner's saved report with no current run and the model's variables could not be loaded then it says so, and starts no run", async () => {
       // Given
       mockSharedReport.mockReturnValue(sharedReport(null));

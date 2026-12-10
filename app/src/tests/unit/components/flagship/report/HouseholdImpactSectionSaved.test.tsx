@@ -249,6 +249,11 @@ function renderSection(savedHouseholds: ReportHouseholdsSource) {
 
 const routeOf = (request: { method: string; path: string }) => `${request.method} ${request.path}`;
 
+/** A re-run of the report that moved its household report from the links' run to a new one. */
+const MOVED_TO_RERUN = {
+  [V2_HOUSEHOLD_REPORT_IDS.REPORT]: { from: [V2_HOUSEHOLD_REPORT_IDS.RUN], to: RERUN_ID },
+};
+
 const tabVariables = () => householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata);
 
 describe('HouseholdImpactSection on a saved report', () => {
@@ -520,7 +525,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     expect(screen.getByDisplayValue('Household 2')).toBeInTheDocument();
 
     // When
-    showWith({ ...source, movedRuns: { [V2_HOUSEHOLD_REPORT_IDS.REPORT]: RERUN_ID } });
+    showWith({ ...source, movedRuns: MOVED_TO_RERUN });
 
     // Then
     await waitFor(() =>
@@ -534,6 +539,61 @@ describe('HouseholdImpactSection on a saved report', () => {
     expect(screen.getByDisplayValue('Household 2')).toBeInTheDocument();
     expect(mockSubmitReport).not.toHaveBeenCalled();
     expect(mockRerunReport).not.toHaveBeenCalled();
+  });
+
+  test('given a household calculated on the tab whose run failed then a re-run of the report that moved its link shows the new run', async () => {
+    // Given: the household's first run failed
+    const user = userEvent.setup();
+    const succeededRead = mockWaitForReport.getMockImplementation()!;
+    mockWaitForReport.mockImplementation(
+      async (countryId: string, reportId: string, runId: string, options: unknown) => {
+        if (runId === RERUN_ID) {
+          return succeededRead(countryId, reportId, runId, options);
+        }
+        throw new V2HouseholdReportFailedError(
+          'The household function failed.',
+          householdReportItem('failed')
+        );
+      }
+    );
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+    });
+    const { showWith } = renderSection(source);
+    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+    // When
+    showWith({ ...source, movedRuns: MOVED_TO_RERUN });
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockWaitForReport).toHaveBeenLastCalledWith(
+      'us',
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      RERUN_ID,
+      expect.anything()
+    );
+    expect(mockRerunReport).not.toHaveBeenCalled();
+  });
+
+  test('given the tab opens after a re-run of the report moved a household, listing its earlier run, then it opens at the new run', async () => {
+    // Given: the list was read before the move was saved
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+    });
+
+    // When
+    renderSection({ ...source, movedRuns: MOVED_TO_RERUN });
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(mockWaitForReport.mock.calls.map((call) => call[2])).toEqual([RERUN_ID]);
   });
 
   test("given a household on the report whose read failed but whose run did not then Try again reads the link's run again, with no re-run", async () => {
