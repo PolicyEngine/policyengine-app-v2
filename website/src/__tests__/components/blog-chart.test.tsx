@@ -513,6 +513,7 @@ describe("BlogChart select", () => {
       series: [
         { key: "zero", name: "Zero" },
         { key: "some", name: "Some" },
+        { key: "none", name: "None" },
       ],
       data: [
         { group: "A", zero: 0, some: 4 },
@@ -530,6 +531,15 @@ describe("BlogChart select", () => {
     expect(Math.max(...first)).toBeGreaterThanOrEqual(9);
     fireEvent.click(screen.getByRole("radio", { name: "Some" }));
     expect(ticks(container)).toEqual(first);
+    // A series with no values keeps the axis and prints no zero totals.
+    const barLabels = () =>
+      [...container.querySelectorAll("svg text")].filter(
+        (el) => !el.closest(".recharts-cartesian-axis-tick-label"),
+      );
+    expect(barLabels().length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("radio", { name: "None" }));
+    expect(ticks(container)).toEqual(first);
+    expect(barLabels().map((el) => el.textContent)).toEqual([]);
   });
 
   test("rejects a select without a label or with an unknown default", () => {

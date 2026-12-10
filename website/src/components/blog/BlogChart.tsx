@@ -359,6 +359,9 @@ function BarBody({
       .filter((v): v is number => typeof v === "number");
   const rowTotal = (row: BlogChartRow) =>
     rowValues(row).reduce((sum, v) => sum + v, 0);
+  // A row with no values gets no total label, rather than a zero.
+  const stackLabel = (row: BlogChartRow) =>
+    rowValues(row).length > 0 ? rowTotal(row) : undefined;
   // A stack reaches its row's total, so the axis must cover the totals too.
   const values = spec.data.flatMap((row) =>
     spec.stacked ? [...rowValues(row), rowTotal(row)] : rowValues(row),
@@ -494,7 +497,7 @@ function BarBody({
                       {...props}
                       value={
                         spec.stacked && typeof props.index === "number"
-                          ? rowTotal(spec.data[props.index])
+                          ? stackLabel(spec.data[props.index])
                           : props.value
                       }
                       format={format}
