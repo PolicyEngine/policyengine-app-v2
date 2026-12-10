@@ -237,10 +237,14 @@ describe('FlagshipReportPage: Save to my reports', () => {
 
     // Then
     const saveButton = await screen.findByRole('button', SAVE_BUTTON);
-    const titleAndActions = screen.getByRole('heading', { level: 1 }).parentElement;
+    const title = screen.getByRole('heading', { level: 1 });
+    const titleAndActions = title.parentElement;
     expect(titleAndActions).toContainElement(saveButton);
-    expect(titleAndActions).toHaveStyle({ flexDirection: 'column', alignItems: 'flex-start' });
-    expect(saveButton.parentElement).toHaveStyle({ alignItems: 'flex-start' });
+    expect(
+      title.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(titleAndActions).toHaveStyle('flex-direction: column; align-items: flex-start');
+    expect(saveButton.parentElement).toHaveStyle('align-items: flex-start');
   });
 
   test('given the owner opens their own report then it offers no Save to my reports', async () => {
