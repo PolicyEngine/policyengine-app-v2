@@ -64,6 +64,7 @@ const SAVED_REPORTS_PATH = '/v2/user-reports';
 const SAVED_REFORMS_PATH = '/v2/user-policies';
 const SAVE_BUTTON = { name: /save to my reports/i };
 const OPEN_COPY_BUTTON = { name: /in your reports/i };
+const SAVE_FAILED_MESSAGE = 'Could not save the report. Try again.';
 
 /** A user-report association of the reader's naming the economy report at `runId`. */
 const readerReportOf = (id: string, runId: string) =>
@@ -79,9 +80,13 @@ const readerReportOf = (id: string, runId: string) =>
  * report at its current run: its shared read, the reader's row by the
  * link's ID (not found: it isn't theirs), the reader's lists
  * (`readerReports`), and the creation of the reader's user-policy and
- * user-report associations, whose bodies `created` collects.
+ * user-report associations, whose bodies `created` collects. With
+ * `reportSaveFails`, creating the reader's user-report association fails.
  */
-function stubSharedReportRoutes(readerReports: unknown[] = []) {
+function stubSharedReportRoutes(
+  readerReports: unknown[] = [],
+  { reportSaveFails = false }: { reportSaveFails?: boolean } = {}
+) {
   const created: Record<string, Array<Record<string, unknown>>> = { reforms: [], reports: [] };
   const fetchStub = stubPublicApiFetch({
     ...V2_REPORT_PAGE_ROUTES,
@@ -101,6 +106,9 @@ function stubSharedReportRoutes(readerReports: unknown[] = []) {
     [`${SAVED_REPORTS_PATH}/${OWNER_LINK}`]: () => errorResponse(404, 'Not found'),
     [SAVED_REPORTS_PATH]: async (_url, request) => {
       if (request.method === 'POST') {
+        if (reportSaveFails) {
+          return errorResponse(500, 'Server error');
+        }
         const body = await request.json();
         created.reports.push(body);
         return itemResponse(
@@ -134,12 +142,17 @@ function stubSharedReportRoutes(readerReports: unknown[] = []) {
   return { fetchStub, created };
 }
 
+/**
+ * Renders the page signed in at `link` and `search`. `openSearch` shows the
+ * same page at another query string without unmounting it, as following a
+ * link to another of the report's runs (`?run=`) does.
+ */
 function renderSignedIn(link: string, search = '') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const pageAt = (pageSearch: string) => (
     <AuthTestProvider value={signedInAuthValue()}>
       <QueryClientProvider client={queryClient}>
-        <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
+        <LocationProvider value={{ pathname: `/us/report/${link}`, search: pageSearch }}>
           <NavigationProvider value={{ push: mockPush, replace: vi.fn(), back: vi.fn() }}>
             <FlagshipReportPage userReportId={link} />
           </NavigationProvider>
@@ -147,6 +160,8 @@ function renderSignedIn(link: string, search = '') {
       </QueryClientProvider>
     </AuthTestProvider>
   );
+  const { rerender } = render(pageAt(search));
+  return { openSearch: (nextSearch: string) => rerender(pageAt(nextSearch)) };
 }
 
 describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
@@ -246,5 +261,21 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
     expect(mockPush).toHaveBeenCalledWith(`/us/report/${COPY_ASSOCIATION_IDS.EARLIER_COPY}`);
     expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
     expect(created.reports).toHaveLength(0);
+  });
+
+  test("given the reader's save of one run failed then another run of the report offers Save to my reports without that failure", async () => {
+    // Given
+    const user = userEvent.setup();
+    stubSharedReportRoutes([], { reportSaveFails: true });
+    const page = renderSignedIn(OWNER_LINK);
+    await user.click(await screen.findByRole('button', SAVE_BUTTON));
+    expect(await screen.findByText(SAVE_FAILED_MESSAGE)).toBeInTheDocument();
+
+    // When: the reader follows a link to another of the report's runs
+    page.openSearch(`?run=${V2_OTHER_REPORT_RUN_ID}`);
+
+    // Then
+    expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
+    expect(screen.queryByText(SAVE_FAILED_MESSAGE)).not.toBeInTheDocument();
   });
 });
