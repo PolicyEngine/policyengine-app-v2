@@ -24,7 +24,7 @@ The statutory text specifies:
   ],
   "data": [
     {
-      "netWorth": 0.99,
+      "netWorth": 0.996,
       "rate": 0
     },
     {
@@ -432,7 +432,7 @@ The statutory text specifies:
       "rate": 5
     },
     {
-      "netWorth": 1.11,
+      "netWorth": 1.104,
       "rate": 5
     }
   ],
@@ -953,12 +953,12 @@ Multiplying wealth by the tax rate yields total tax liability. For example, at $
   ],
   "markers": [
     {
-      "x": 1,
-      "label": "$1.0B: phase-in starts"
-    },
-    {
       "x": 1.1,
       "label": "$1.1B: full 5% rate"
+    },
+    {
+      "x": 1,
+      "label": "$1.0B: phase-in starts"
     }
   ],
   "yLabel": "Total tax liability",
@@ -1363,12 +1363,12 @@ Because the tax applies to total wealth rather than only wealth above $1 billion
   ],
   "markers": [
     {
-      "x": 1,
-      "label": "$1.0B: phase-in starts"
-    },
-    {
       "x": 1.1,
       "label": "$1.1B: full 5% rate"
+    },
+    {
+      "x": 1,
+      "label": "$1.0B: phase-in starts"
     }
   ],
   "yLabel": "Marginal tax rate",

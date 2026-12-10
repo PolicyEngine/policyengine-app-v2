@@ -118,16 +118,46 @@ describe("California billionaire tax post figures", () => {
     spec?.type === "line"
       ? spec.data.map((r) => r as Record<string, number>)
       : [];
-  /** The value a linear series draws at net worth `x`. */
-  const at = (spec: typeof phaseIn, key: string, x: number) => {
+  /** The value a series draws at net worth `x`: a step series holds the last
+   * row at or before `x` (Recharts' stepAfter), others join rows linearly. */
+  const drawn = (spec: typeof phaseIn, key: string, x: number) => {
     const data = rows(spec);
-    const i = data.findIndex((r) => r.netWorth >= x);
-    const [a, b] = [data[i - 1], data[i]];
-    if (b.netWorth === x) return b[key];
+    const step =
+      spec?.type === "line" && spec.series.find((s) => s.key === key)?.step;
+    const next = data.findIndex((r) => r.netWorth > x);
+    const a = data[(next === -1 ? data.length : next) - 1];
+    const b = data[next];
+    if (step || !b || a.netWorth === x) return a[key];
     return (
       a[key] +
       ((x - a.netWorth) / (b.netWorth - a.netWorth)) * (b[key] - a[key])
     );
+  };
+  /** Every $100,000 of net worth the chart spans where it draws something
+   * other than `rule`. A dropped or moved row shows up here. */
+  const misses = (
+    spec: typeof phaseIn,
+    key: string,
+    rule: (billions: number) => number,
+  ) => {
+    const data = rows(spec);
+    const [lo, hi] = [data[0].netWorth, data[data.length - 1].netWorth].map(
+      (v) => Math.round(v * 10_000),
+    );
+    const out: string[] = [];
+    for (let u = lo; u <= hi; u++) {
+      const x = u / 10_000;
+      const [got, want] = [drawn(spec, key, x), rule(x)];
+      if (Math.abs(got - want) > 1e-9) out.push(`$${x}B: ${got} vs ${want}`);
+    }
+    return out;
+  };
+  /** The marginal rate over the $2 million step, counted from $1.0 billion,
+   * that net worth falls in: the change in tax over the step divided by it. */
+  const stepRatePct = (billions: number) => {
+    const units = Math.round(billions * 10_000);
+    const start = (10_000 + 20 * Math.floor((units - 10_000) / 20)) / 10_000;
+    return ((taxM(start + 0.002) - taxM(start)) / 2) * 100;
   };
 
   test("draws its three figures as line charts, not iframes", () => {
@@ -139,37 +169,26 @@ describe("California billionaire tax post figures", () => {
     expect(markdown).not.toMatch(/<iframe|\/charts\//);
   });
 
-  test("the phase-in rate follows the initiative at every point", () => {
-    expect(rows(phaseIn).length).toBeGreaterThan(100);
-    for (const row of rows(phaseIn)) {
-      expect(row.rate, `$${row.netWorth}B`).toBeCloseTo(
-        ratePct(row.netWorth),
-        10,
-      );
-    }
+  test("the phase-in chart draws the initiative's rate at every $100,000", () => {
+    expect(misses(phaseIn, "rate", ratePct)).toEqual([]);
   });
 
-  test("tax liability is net worth times the rate at every point", () => {
-    for (const row of rows(liability)) {
-      expect(row.tax, `$${row.netWorth}B`).toBeCloseTo(taxM(row.netWorth), 9);
-    }
+  test("the liability chart draws net worth times the rate at every $100,000", () => {
+    expect(misses(liability, "tax", taxM)).toEqual([]);
   });
 
-  test("the marginal rate is the tax on the next $2 million over $2 million", () => {
-    for (const row of rows(marginal)) {
-      const next = (taxM(row.netWorth + 0.002) - taxM(row.netWorth)) / 2;
-      expect(row.marginal, `$${row.netWorth}B`).toBeCloseTo(next * 100, 9);
-      expect(row.statutory).toBe(5);
-    }
+  test("the marginal rate chart draws each $2 million step's rate", () => {
+    expect(misses(marginal, "marginal", stepRatePct)).toEqual([]);
+    expect(misses(marginal, "statutory", () => 5)).toEqual([]);
   });
 
   test("matches the table and text beside the charts", () => {
-    expect([1, 1.002, 1.098, 1.1].map((x) => at(phaseIn, "rate", x))).toEqual([
-      0, 0.1, 4.9, 5,
-    ]);
+    expect(
+      [1, 1.002, 1.098, 1.1].map((x) => drawn(phaseIn, "rate", x)),
+    ).toEqual([0, 0.1, 4.9, 5]);
     expect(
       [1, 1.002, 1.098, 1.1, 1.102, 2].map((x) =>
-        at(liability, "tax", x).toFixed(1),
+        drawn(liability, "tax", x).toFixed(1),
       ),
     ).toEqual(["0.0", "1.0", "53.8", "55.0", "55.1", "100.0"]);
     const steps = rows(marginal).filter(
@@ -180,7 +199,7 @@ describe("California billionaire tax post figures", () => {
     expect(Math.round(steps[49].marginal)).toBe(60);
     const mean = steps.reduce((sum, r) => sum + r.marginal, 0) / steps.length;
     expect(mean).toBeCloseTo(55, 9);
-    expect(at(marginal, "marginal", 1.1)).toBe(5);
+    expect(drawn(marginal, "marginal", 1.1)).toBe(5);
   });
 });
 
