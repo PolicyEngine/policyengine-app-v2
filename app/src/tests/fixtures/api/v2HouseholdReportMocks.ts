@@ -241,3 +241,10 @@ export function unknownVariablesResponse(names: string[]): Response {
     { status: 422, headers: { 'Content-Type': 'application/json' } }
   );
 }
+
+/**
+ * API v2's reason for refusing to link a household's copy into a report's
+ * year (422), as `copy_household_into_year` words it.
+ */
+export const HOUSEHOLD_COPY_REFUSED_MESSAGE =
+  "The household has inputs for more than one year (2026, 2027): changing the year can't choose which values to copy";
