@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useV2PageRerun } from '@/hooks/useV2PageRerun';
+import { useV2PageRerun, type LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
 import {
@@ -78,7 +78,13 @@ const postedItem = (item: unknown) => () => jsonResponse(resultEnvelope({ item }
 function renderRerun(
   reportIds: string[],
   onRerunSucceeded = vi.fn(),
-  { householdVariables }: { householdVariables?: Record<string, readonly string[]> } = {}
+  {
+    householdVariables,
+    linkedHouseholds,
+  }: {
+    householdVariables?: Record<string, readonly string[]>;
+    linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
+  } = {}
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
@@ -88,6 +94,7 @@ function renderRerun(
         countryId: 'us',
         reportIds,
         householdVariables,
+        linkedHouseholds,
         currentVersions: currentVersions(),
         onRerunSucceeded,
         pollIntervalMs: POLL_MS,
@@ -589,5 +596,115 @@ describe('useV2PageRerun with household reports', () => {
         detail: '1 of 2 calculations complete',
       })
     );
+  });
+});
+
+describe('useV2PageRerun with linked household reports', () => {
+  const HOUSEHOLD_REPORT_ID = V2_HOUSEHOLD_REPORT_IDS.REPORT;
+  const SUMMARY_VARIABLES = ['household_net_income'];
+  /** The household reports an economy report's Household tab links, as read when a re-run starts. */
+  const linkedHousehold = (): LinkedHouseholdReport[] => [
+    { reportId: HOUSEHOLD_REPORT_ID, variables: SUMMARY_VARIABLES },
+  ];
+
+  test('given household reports linked to the report then each re-run reads them and runs them again with it, and the page is told every new run once all succeed', async () => {
+    // Given
+    let householdRead = rerunHouseholdReportItem('running');
+    const fetchStub = stubReports(
+      {
+        [RERUN_REPORT_ID]: postedItem(pendingEconomy()),
+        [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')),
+      },
+      {
+        [RERUN_REPORT_ID]: () => succeededEconomyReport(),
+        [HOUSEHOLD_REPORT_ID]: () => householdRead,
+      }
+    );
+    const readLinked = vi.fn(async () => linkedHousehold());
+    const { result, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID], vi.fn(), {
+      linkedHouseholds: readLinked,
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    expect(readLinked).toHaveBeenCalledTimes(1);
+    const posted = requestsTo(fetchStub, runsPath(HOUSEHOLD_REPORT_ID));
+    expect(posted).toHaveLength(1);
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        status: 'running',
+        detail: '1 of 2 calculations complete',
+      })
+    );
+    expect(onRerunSucceeded).not.toHaveBeenCalled();
+
+    // When
+    householdRead = rerunHouseholdReportItem('succeeded');
+
+    // Then
+    await waitFor(() =>
+      expect(onRerunSucceeded).toHaveBeenCalledWith(
+        { [RERUN_REPORT_ID]: CURRENT_RUN_ID, [HOUSEHOLD_REPORT_ID]: V2_HOUSEHOLD_RERUN_ID },
+        expect.anything(),
+        expect.objectContaining({ force: false })
+      )
+    );
+  });
+
+  test("given a linked household report whose new run fails then the whole re-run fails with its side's error, though the report's own run succeeded", async () => {
+    // Given
+    stubReports(
+      {
+        [RERUN_REPORT_ID]: postedItem(pendingEconomy()),
+        [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')),
+      },
+      {
+        [RERUN_REPORT_ID]: () => succeededEconomyReport(),
+        [HOUSEHOLD_REPORT_ID]: () => rerunHouseholdReportItem('failed'),
+      }
+    );
+    const { result, onRerunSucceeded } = renderRerun([RERUN_REPORT_ID], vi.fn(), {
+      linkedHouseholds: async () => linkedHousehold(),
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: 'failed',
+        force: false,
+        message: 'The model has no input named eitc_bonus.',
+      })
+    );
+    expect(onRerunSucceeded).not.toHaveBeenCalled();
+  });
+
+  test('given the linked household reports cannot be read then the re-run fails with why, and nothing is run again', async () => {
+    // Given
+    const fetchStub = stubReports({
+      [RERUN_REPORT_ID]: postedItem(pendingEconomy()),
+      [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')),
+    });
+    const { result } = renderRerun([RERUN_REPORT_ID], vi.fn(), {
+      linkedHouseholds: async () => {
+        throw new Error("Could not load the report's households.");
+      },
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }).catch(() => undefined));
+
+    // Then
+    expect(result.current.state).toEqual({
+      status: 'failed',
+      force: false,
+      message: "Could not load the report's households.",
+    });
+    expect(requestsTo(fetchStub, runsPath(RERUN_REPORT_ID))).toHaveLength(0);
+    expect(requestsTo(fetchStub, runsPath(HOUSEHOLD_REPORT_ID))).toHaveLength(0);
   });
 });
