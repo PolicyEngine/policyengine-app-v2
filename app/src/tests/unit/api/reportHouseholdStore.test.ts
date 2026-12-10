@@ -1,0 +1,361 @@
+import { describe, expect, test } from 'vitest';
+import { ApiReportHouseholdStore, ReportHouseholdMissingError } from '@/api/reportHouseholdStore';
+import {
+  FAMILY_LABEL,
+  routeRequests,
+  SAVED_HOUSEHOLD_IDS,
+  userHouseholdItem,
+  V2_HOUSEHOLD_IDS,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
+import { unknownVariablesResponse } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  createTestApiContext,
+  errorResponse,
+  itemResponse,
+  listResponse,
+  noContentResponse,
+  pageResponse,
+} from '@/tests/fixtures/api/v2UserMocks';
+import type { UserReportHouseholdItem } from '@/types/v2User';
+
+/** The saved economy report: the ID in the report page's URL. */
+const USER_REPORT_ID = '11111111-1111-4111-8111-111111111111';
+/** Links between the saved report and a saved household. */
+const LINK_IDS = {
+  FAMILY: '33333333-3333-4333-8333-333333333333',
+  RETIRED: '44444444-4444-4444-8444-444444444444',
+} as const;
+/** Household reports API v2 created for the links, and their runs. */
+const HOUSEHOLD_REPORT_IDS = {
+  FAMILY: '55555555-5555-4555-8555-555555555555',
+  EDITED_FAMILY: '99999999-9999-4999-8999-999999999999',
+} as const;
+const RUN_IDS = {
+  FAMILY: 'abababab-abab-4bab-8bab-abababababab',
+  EDITED_FAMILY: 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',
+} as const;
+/** A new saved household the tab created for a household built on it. */
+const NEW_SAVED_HOUSEHOLD_ID = 'efefefef-efef-4fef-8fef-efefefefefef';
+
+const LINKS_PATH = `/v2/user-reports/${USER_REPORT_ID}/households`;
+/** The owner's saved households, which hold the names the links do not. */
+const SAVED_HOUSEHOLDS_ROUTE = 'GET /v2/user-households';
+const VARIABLES = ['household_net_income', 'employment_income'];
+
+function reportHouseholdLink(
+  overrides: Partial<UserReportHouseholdItem> = {}
+): UserReportHouseholdItem {
+  return {
+    id: LINK_IDS.FAMILY,
+    user_report_id: USER_REPORT_ID,
+    user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+    year: 2026,
+    report_id: HOUSEHOLD_REPORT_IDS.FAMILY,
+    current_run_id: RUN_IDS.FAMILY,
+    household_id: V2_HOUSEHOLD_IDS.FAMILY,
+    created_at: '2026-12-01T10:00:00Z',
+    updated_at: '2026-12-01T10:00:00Z',
+    ...overrides,
+  };
+}
+
+function reportHouseholdStore() {
+  const { fetchMock, context } = createTestApiContext('us');
+  return { store: new ApiReportHouseholdStore(context, USER_REPORT_ID), fetchMock };
+}
+
+describe('ApiReportHouseholdStore', () => {
+  test("given the saved report's households then they are listed in API v2's order, each with its saved household's name, from one request naming only the country", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const familyLink = reportHouseholdLink();
+    const retiredLink = reportHouseholdLink({
+      id: LINK_IDS.RETIRED,
+      user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+      created_at: '2026-11-30T10:00:00Z',
+    });
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () => listResponse([retiredLink, familyLink]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([
+          userHouseholdItem(),
+          userHouseholdItem({ id: SAVED_HOUSEHOLD_IDS.RETIRED, name: null }),
+        ]),
+    });
+
+    const listed = await store.list();
+
+    // The route refuses paging parameters: it answers every link at once.
+    expect(requests.find((request) => request.path === LINKS_PATH)?.query).toEqual({
+      country_id: 'us',
+    });
+    expect(listed.map((entry) => [entry.id, entry.name])).toEqual([
+      [LINK_IDS.RETIRED, null],
+      [LINK_IDS.FAMILY, FAMILY_LABEL],
+    ]);
+    expect(listed[1]).toEqual({
+      id: LINK_IDS.FAMILY,
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      name: FAMILY_LABEL,
+      year: 2026,
+      householdId: V2_HOUSEHOLD_IDS.FAMILY,
+      reportId: HOUSEHOLD_REPORT_IDS.FAMILY,
+      runId: RUN_IDS.FAMILY,
+    });
+  });
+
+  test('given a household built on the tab then a new saved household named with the tab title is added to the report', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_ID, name: 'Household 1' }), 201),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_ID }), 201),
+    });
+
+    const added = await store.addBuilt({
+      householdId: V2_HOUSEHOLD_IDS.FAMILY,
+      name: 'Household 1',
+      year: 2026,
+      variables: VARIABLES,
+    });
+
+    // Never an existing saved household: two built alike are two saved households.
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /v2/user-households',
+      `POST ${LINKS_PATH}`,
+    ]);
+    expect(requests[0].body).toEqual({
+      country_id: 'us',
+      household_id: V2_HOUSEHOLD_IDS.FAMILY,
+      name: 'Household 1',
+    });
+    expect(requests[1].query.country_id).toBe('us');
+    expect(requests[1].body).toEqual({
+      user_household_id: NEW_SAVED_HOUSEHOLD_ID,
+      year: 2026,
+      variables: VARIABLES,
+    });
+    expect(added.savedHouseholdId).toBe(NEW_SAVED_HOUSEHOLD_ID);
+    expect(added.name).toBe('Household 1');
+    expect(added.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
+    expect(added.runId).toBe(RUN_IDS.FAMILY);
+  });
+
+  test('given a saved household added with no variables then the link names none, and the country goes only in the query', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink(), 201),
+    });
+
+    const added = await store.addSaved({
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      name: FAMILY_LABEL,
+      year: 2027,
+      variables: [],
+    });
+
+    expect(requests[0]?.query.country_id).toBe('us');
+    expect(requests[0]?.body).toEqual({
+      user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      year: 2027,
+    });
+    expect(added.name).toBe(FAMILY_LABEL);
+  });
+
+  test("given variables API v2's model no longer has then they are dropped and the household is linked with the rest", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    let linkPosts = 0;
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => {
+        linkPosts += 1;
+        return linkPosts === 1
+          ? unknownVariablesResponse(['employment_income'])
+          : itemResponse(reportHouseholdLink(), 201);
+      },
+    });
+
+    await expect(
+      store.addSaved({
+        savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+        name: FAMILY_LABEL,
+        year: 2026,
+        variables: VARIABLES,
+      })
+    ).resolves.toEqual(expect.objectContaining({ id: LINK_IDS.FAMILY }));
+
+    expect(requests.map((request) => request.body)).toEqual([
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026, variables: VARIABLES },
+      {
+        user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+        year: 2026,
+        variables: ['household_net_income'],
+      },
+    ]);
+  });
+
+  test('given the link fails after a new saved household is created then that saved household is deleted and the failure is passed on', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_ID, name: 'Household 1' }), 201),
+      [`POST ${LINKS_PATH}`]: () => errorResponse(503, 'The simulation service is unavailable.'),
+      [`DELETE /v2/user-households/${NEW_SAVED_HOUSEHOLD_ID}`]: () => noContentResponse(),
+    });
+
+    await expect(
+      store.addBuilt({
+        householdId: V2_HOUSEHOLD_IDS.FAMILY,
+        name: 'Household 1',
+        year: 2026,
+        variables: VARIABLES,
+      })
+    ).rejects.toThrow('The simulation service is unavailable.');
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      'POST /v2/user-households',
+      `POST ${LINKS_PATH}`,
+      `DELETE /v2/user-households/${NEW_SAVED_HOUSEHOLD_ID}`,
+    ]);
+  });
+
+  test("given a new run of the link's household report then the link shows that run", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () =>
+        itemResponse(reportHouseholdLink({ current_run_id: RUN_IDS.EDITED_FAMILY })),
+    });
+
+    const shown = await store.setCurrentRun(ownedEntry(), RUN_IDS.EDITED_FAMILY);
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `PATCH ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
+    ]);
+    expect(requests[0]?.body).toEqual({ current_run_id: RUN_IDS.EDITED_FAMILY });
+    expect(shown).toEqual({ ...ownedEntry(), runId: RUN_IDS.EDITED_FAMILY });
+  });
+
+  test('given a rename then the saved household is renamed', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ name: 'The Smiths' })),
+    });
+    await store.rename(ownedEntry(), '  The Smiths  ');
+
+    expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+      name: 'The Smiths',
+    });
+  });
+
+  test('given edited inputs then the saved household is pointed at them and the moved link is answered', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const movedLink = reportHouseholdLink({
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+      report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+      current_run_id: RUN_IDS.EDITED_FAMILY,
+    });
+    const requests = routeRequests(fetchMock, {
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })),
+      [`GET ${LINKS_PATH}`]: () => listResponse([movedLink]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
+    });
+
+    const moved = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY);
+
+    expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+    });
+    expect(moved.householdId).toBe(V2_HOUSEHOLD_IDS.EDITED_FAMILY);
+    expect(moved.reportId).toBe(HOUSEHOLD_REPORT_IDS.EDITED_FAMILY);
+    expect(moved.runId).toBe(RUN_IDS.EDITED_FAMILY);
+  });
+
+  test('given the same inputs again then the saved household is not changed and its link is read again', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
+    });
+
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY);
+
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
+    expect(read.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
+  });
+
+  test('given an earlier edit moved the saved household without the tab hearing then asking for the earlier inputs points it back at them', async () => {
+    // Given: the tab still holds the family's household, but its link has
+    // moved to the edited one (the edit's answer was lost)
+    const { store, fetchMock } = reportHouseholdStore();
+    let linkReads = 0;
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () => {
+        linkReads += 1;
+        return listResponse([
+          linkReads === 1
+            ? reportHouseholdLink({
+                household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+                report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+                current_run_id: RUN_IDS.EDITED_FAMILY,
+              })
+            : reportHouseholdLink(),
+        ]);
+      },
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem()),
+      [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
+    });
+
+    // When
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+      household_id: V2_HOUSEHOLD_IDS.FAMILY,
+    });
+    expect(read.householdId).toBe(V2_HOUSEHOLD_IDS.FAMILY);
+    expect(read.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
+  });
+
+  test('given an edit whose link is no longer on the report then it rejects with ReportHouseholdMissingError', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    routeRequests(fetchMock, {
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
+        itemResponse(userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })),
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
+    });
+
+    await expect(
+      store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY)
+    ).rejects.toBeInstanceOf(ReportHouseholdMissingError);
+  });
+
+  test('given Remove then only the link is deleted and the saved household stays', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () => noContentResponse(),
+    });
+
+    await store.remove(ownedEntry());
+
+    expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      `DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
+    ]);
+  });
+});
+
+function ownedEntry() {
+  return {
+    id: LINK_IDS.FAMILY,
+    savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+    name: FAMILY_LABEL,
+    year: 2026,
+    householdId: V2_HOUSEHOLD_IDS.FAMILY,
+    reportId: HOUSEHOLD_REPORT_IDS.FAMILY,
+    runId: RUN_IDS.FAMILY,
+  };
+}

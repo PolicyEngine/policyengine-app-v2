@@ -1,6 +1,6 @@
 import { IconHome } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import type { SavedHousehold } from '@/api/savedHouseholdStore';
+import type { ListedSavedHousehold, SavedHousehold } from '@/api/savedHouseholdStore';
 import {
   savedHouseholdDescription,
   savedHouseholdName,
@@ -8,6 +8,7 @@ import {
 } from '@/components/flagship/household/savedHouseholdDisplay';
 import { colors, spacing, typography } from '@/designTokens';
 import { useSavedHouseholds } from '@/hooks/useSavedHouseholds';
+import { householdMatchesReportYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
 import type { AssociationCountryId } from '@/types/v2User';
 
@@ -15,15 +16,20 @@ import type { AssociationCountryId } from '@/types/v2User';
  * The session's saved households in a country, to open one: each by its
  * label, with who it describes. One that cannot open (saved before
  * households moved to API v1's v2 routes, or failing to load) is
- * listed but cannot be chosen.
+ * listed but cannot be chosen. Given a year, only the saved households
+ * set up for that year are listed: those a calculation in the year uses
+ * as they are, without a copy into the year.
  */
 export default function SavedHouseholdPicker({
   countryId,
+  year,
   selectedId,
   onSelect,
   disabled = false,
 }: {
   countryId: AssociationCountryId;
+  /** Lists only the saved households set up for this year (four digits). */
+  year?: string;
   /** The saved household the builder holds, marked as chosen. */
   selectedId?: string;
   onSelect: (saved: SavedHousehold) => void;
@@ -32,12 +38,15 @@ export default function SavedHouseholdPicker({
 }) {
   const variables = useSelector((state: RootState) => state.metadata?.variables);
   const { available, savedHouseholds, isLoading, error } = useSavedHouseholds();
-  const households = savedHouseholds.filter((saved) => saved.countryId === countryId);
+  const households = savedHouseholds.filter(
+    (saved) => saved.countryId === countryId && (year === undefined || isSetUpFor(saved, year))
+  );
   const notice = savedHouseholdsNotice({
     available,
     isLoading,
     error,
     count: households.length,
+    ...(year === undefined ? {} : { year }),
   });
   if (notice) {
     return notice;
@@ -104,4 +113,12 @@ export default function SavedHouseholdPicker({
       })}
     </ul>
   );
+}
+
+/**
+ * Whether a saved household is set up for the year: it opens, its year is
+ * the year, and every input it dates is dated in the year.
+ */
+function isSetUpFor(saved: ListedSavedHousehold, year: string): boolean {
+  return !saved.unavailable && householdMatchesReportYear(saved.household, year);
 }
