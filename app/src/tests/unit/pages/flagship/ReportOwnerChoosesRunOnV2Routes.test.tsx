@@ -393,6 +393,26 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     expect(screen.queryByText(/opens on its earlier results/)).not.toBeInTheDocument();
   });
 
+  test('given saving a chosen run fails and the owner opens another run then the page says the chosen results are not on the link', async () => {
+    // Given
+    const { succeed } = ownerChoosesRunRoutes({ failFirstUpdate: true });
+    succeed();
+    const page = renderPage({ search: `?run=${EARLIER_RUN_ID}` });
+    await userEvent.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+    await screen.findByText('Could not show these results on the link');
+
+    // When
+    page.openAt(`?run=${NEW_RUN_ID}`);
+
+    // Then
+    expect(
+      await screen.findByText('Could not show the chosen results on the link')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('The report’s link still shows its current results.')
+    ).toBeInTheDocument();
+  });
+
   test('given no current run then the owner’s page starts the first run and saves it as the current run without asking', async () => {
     // Given
     const fetchStub = stubPublicApiFetch({

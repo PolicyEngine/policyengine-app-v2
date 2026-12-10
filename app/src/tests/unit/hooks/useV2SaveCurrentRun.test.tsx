@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@test-utils';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -40,6 +40,11 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe('useV2SaveCurrentRun', () => {
+  beforeEach(() => {
+    updateSavedReport.mockReset();
+    updateSavedReport.mockImplementation(() => new Promise<never>(() => undefined));
+  });
+
   test('given a save of the run the saved report already shows follows an unfinished save then nothing shows as saving', () => {
     // Given
     const { result } = renderHook(
@@ -54,5 +59,24 @@ describe('useV2SaveCurrentRun', () => {
 
     // Then
     expect(result.current.savingRunId).toBeNull();
+  });
+
+  test('given a run saved before the saved report is read again then saving its earlier current run sends that save', async () => {
+    // Given: the record the page holds still names the earlier current run
+    updateSavedReport.mockImplementation(() => Promise.resolve(savedReport as never));
+    const { result } = renderHook(
+      () => useV2SaveCurrentRun({ countryId: 'us', link: ROW_ID, record: savedReport }),
+      { wrapper }
+    );
+    await act(async () => result.current.save(CHOSEN_RUN_ID));
+
+    // When
+    await act(async () => result.current.save(CURRENT_RUN_ID));
+
+    // Then
+    expect(updateSavedReport.mock.calls).toEqual([
+      [ROW_ID, { reportRunId: CHOSEN_RUN_ID }],
+      [ROW_ID, { reportRunId: CURRENT_RUN_ID }],
+    ]);
   });
 });
