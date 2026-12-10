@@ -228,6 +228,21 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
+  test("given a reader of someone else's report then Save to my reports sits under the title, at its left", async () => {
+    // Given
+    stubSharedReportRoutes();
+
+    // When
+    renderPage(OWNER_LINK, signedInAuthValue());
+
+    // Then
+    const saveButton = await screen.findByRole('button', SAVE_BUTTON);
+    const titleAndActions = screen.getByRole('heading', { level: 1 }).parentElement;
+    expect(titleAndActions).toContainElement(saveButton);
+    expect(titleAndActions).toHaveStyle({ flexDirection: 'column', alignItems: 'flex-start' });
+    expect(saveButton.parentElement).toHaveStyle({ alignItems: 'flex-start' });
+  });
+
   test('given the owner opens their own report then it offers no Save to my reports', async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
