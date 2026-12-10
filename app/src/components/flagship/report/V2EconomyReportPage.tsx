@@ -411,7 +411,12 @@ export default function V2EconomyReportPage({
     [householdStore]
   );
   const householdRunMoves = useMemo(
-    () => householdRunMovesShown(movedHouseholdRuns, heldHouseholdRuns, shownRunId),
+    () =>
+      householdRunMovesShown(
+        movedHouseholdRuns,
+        heldHouseholdRuns ? [heldHouseholdRuns] : [],
+        shownRunId
+      ),
     [movedHouseholdRuns, heldHouseholdRuns, shownRunId]
   );
   // With an account in this country, the Household tab waits until the

@@ -12,6 +12,7 @@ const SECOND_HOUSEHOLD_RUN = 'household-run-2';
 const THIRD_HOUSEHOLD_RUN = 'household-run-3';
 const CURRENT_REPORT_RUN = 'report-run-1';
 const NEW_REPORT_RUN = 'report-run-2';
+const LATER_REPORT_RUN = 'report-run-3';
 
 /** A re-run that made the economy report's new run and the household's second run. */
 const HELD: HeldHouseholdRuns = {
@@ -74,9 +75,22 @@ describe('withHouseholdRunMoves', () => {
 });
 
 describe('householdRunMovesShown', () => {
+  test('given nothing held then the tab reads the saved moves', () => {
+    // Given
+    const saved = {
+      [HOUSEHOLD_REPORT_ID]: { from: [FIRST_HOUSEHOLD_RUN], to: SECOND_HOUSEHOLD_RUN },
+    };
+
+    // When
+    const moves = householdRunMovesShown(saved, [], NEW_REPORT_RUN);
+
+    // Then
+    expect(moves).toBe(saved);
+  });
+
   test('given held household runs then the tab reads them while the page shows the economy run from the same re-run', () => {
     // When
-    const moves = householdRunMovesShown(undefined, HELD, NEW_REPORT_RUN);
+    const moves = householdRunMovesShown(undefined, [HELD], NEW_REPORT_RUN);
 
     // Then
     expect(moves).toEqual({
@@ -84,16 +98,39 @@ describe('householdRunMovesShown', () => {
     });
   });
 
-  test('given held household runs then the tab reads only the saved moves while the page shows another economy run', () => {
+  test('given held household runs then on another economy run the tab moves a household showing a held run back to its saved run', () => {
     // Given
     const saved = {
       [OTHER_HOUSEHOLD_REPORT_ID]: { from: [FIRST_HOUSEHOLD_RUN], to: SECOND_HOUSEHOLD_RUN },
     };
 
     // When
-    const moves = householdRunMovesShown(saved, HELD, CURRENT_REPORT_RUN);
+    const moves = householdRunMovesShown(saved, [HELD], CURRENT_REPORT_RUN);
 
     // Then
-    expect(moves).toBe(saved);
+    expect(moves).toEqual({
+      ...saved,
+      [HOUSEHOLD_REPORT_ID]: { from: [SECOND_HOUSEHOLD_RUN], to: FIRST_HOUSEHOLD_RUN },
+    });
+  });
+
+  test('given two re-runs held then the tab moves a household from either one’s run to the run of the economy run shown', () => {
+    // Given: a later re-run made another economy run and the household's third run
+    const later: HeldHouseholdRuns = {
+      reportRunId: LATER_REPORT_RUN,
+      households: [{ reportId: HOUSEHOLD_REPORT_ID, runId: FIRST_HOUSEHOLD_RUN }],
+      runs: { [HOUSEHOLD_REPORT_ID]: THIRD_HOUSEHOLD_RUN },
+    };
+
+    // When
+    const moves = householdRunMovesShown(undefined, [HELD, later], LATER_REPORT_RUN);
+
+    // Then
+    expect(moves).toEqual({
+      [HOUSEHOLD_REPORT_ID]: {
+        from: [FIRST_HOUSEHOLD_RUN, SECOND_HOUSEHOLD_RUN],
+        to: THIRD_HOUSEHOLD_RUN,
+      },
+    });
   });
 });

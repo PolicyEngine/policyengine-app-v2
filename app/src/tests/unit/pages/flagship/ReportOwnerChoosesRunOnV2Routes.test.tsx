@@ -197,9 +197,13 @@ const householdUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
       .map((request) => request.clone().json())
   );
 
-/** The owner re-runs the report with a household on its tab, and both runs succeed. */
-async function rerunWithHousehold() {
-  const routes = ownerChoosesRunRoutes({ withHousehold: true });
+/**
+ * The owner re-runs the report with a household on its tab, and both runs
+ * succeed. With `failFirstUpdate`, the first save of a run as the report's
+ * current run is refused.
+ */
+async function rerunWithHousehold({ failFirstUpdate = false }: { failFirstUpdate?: boolean } = {}) {
+  const routes = ownerChoosesRunRoutes({ withHousehold: true, failFirstUpdate });
   const page = renderPage();
   await clickRerun();
   await waitFor(async () =>
@@ -417,6 +421,43 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
         { current_run_id: NEW_RUN_ID, validation: null },
       ])
     );
+  }, 20_000);
+
+  test('given a household on its Household tab and saving the new run as the current run fails then the household is not saved, and Try again saves both', async () => {
+    // Given: the re-run has succeeded, and the page asks about its new run
+    const { fetchStub } = await rerunWithHousehold({ failFirstUpdate: true });
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+    // Then
+    const failure = await screen.findByText('Could not show these results on the link');
+    expect(failure).toBeInTheDocument();
+    expect(await householdUpdates(fetchStub)).toEqual([]);
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(async () =>
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID, validation: null },
+        { current_run_id: NEW_RUN_ID, validation: null },
+      ])
+    );
+    await waitFor(async () =>
+      expect(await householdUpdates(fetchStub)).toEqual([
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+      ])
+    );
+  }, 20_000);
+
+  test('given a household on its Household tab then the page holds its new run from the household list the re-run read, reading the list no second time', async () => {
+    // When: the re-run has succeeded, and the page asks about its new run
+    const { fetchStub } = await rerunWithHousehold();
+
+    // Then
+    expect(requestsTo(fetchStub, reportHouseholdsPath(ROW_ID))).toHaveLength(1);
   }, 20_000);
 
   test('given the owner opens an earlier run by its link then the page offers to show it on the link, which saves it as the current run', async () => {

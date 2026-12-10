@@ -60,11 +60,13 @@ export function withHouseholdRunMoves(
  */
 export function householdRunMovesShown(
   saved: HouseholdRunMoves | undefined,
-  held: HeldHouseholdRuns | null,
+  held: readonly HeldHouseholdRuns[],
   shownRunId: string | undefined
 ): HouseholdRunMoves | undefined {
-  if (!held || held.reportRunId !== shownRunId) {
+  // Placeholder until the change that follows: one re-run's runs, at its run only.
+  const shownHeld = held.find((heldRuns) => heldRuns.reportRunId === shownRunId);
+  if (!shownHeld) {
     return saved;
   }
-  return withHouseholdRunMoves(saved, held.households, held.runs);
+  return withHouseholdRunMoves(saved, shownHeld.households, shownHeld.runs);
 }
