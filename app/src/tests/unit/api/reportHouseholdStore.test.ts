@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
   ApiReportHouseholdStore,
+  ReportHouseholdChangedElsewhereError,
   ReportHouseholdCopyNotRemovedError,
   ReportHouseholdMissingError,
 } from '@/api/reportHouseholdStore';
+import { HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE } from '@/tests/fixtures/api/reportHouseholdStoreMocks';
 import {
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
@@ -42,6 +44,8 @@ const LINK_IDS = {
 const COPY_YEAR = Number(LATER_REPORT_YEAR);
 /** The family's household copied into COPY_YEAR, which the copy's link calculates. */
 const COPIED_FAMILY_HOUSEHOLD_ID = '12341234-1234-4234-8234-123412341234';
+/** The edited family's household copied into COPY_YEAR: where an edit made elsewhere moves the copy's link. */
+const COPIED_EDITED_FAMILY_HOUSEHOLD_ID = '56785678-5678-4678-8678-567856785678';
 /** Household reports API v2 created for the links, and their runs. */
 const HOUSEHOLD_REPORT_IDS = {
   FAMILY: '55555555-5555-4555-8555-555555555555',
@@ -623,7 +627,8 @@ describe('ApiReportHouseholdStore', () => {
   });
 
   test('given a copy calculated again with the same inputs then nothing is changed and its link is answered as read', async () => {
-    // Given: an edit made elsewhere moved the copy's link to a new household report
+    // Given: the copy's link was moved elsewhere to a new household report
+    // of the same household
     const { store, fetchMock } = reportHouseholdStore();
     const requests = routeRequests(fetchMock, {
       [`GET ${LINKS_PATH}`]: () =>
@@ -664,7 +669,7 @@ describe('ApiReportHouseholdStore', () => {
     });
   });
 
-  test('given the same inputs again and the link became a copy elsewhere then the saved household is not pointed back and the link is answered as read', async () => {
+  test('given the same inputs again and the link became a copy elsewhere then it rejects with ReportHouseholdChangedElsewhereError, and the saved household is not pointed back', async () => {
     // Given: the saved household was moved into another year elsewhere, so
     // API v2 moved this link to its copy into the link's year
     const { store, fetchMock } = reportHouseholdStore();
@@ -676,15 +681,42 @@ describe('ApiReportHouseholdStore', () => {
     });
 
     // When
-    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY, EDIT);
+    const failure = await store
+      .saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY, EDIT)
+      .catch((error: unknown) => error);
 
     // Then
+    expect(failure).toBeInstanceOf(ReportHouseholdChangedElsewhereError);
+    expect((failure as Error).message).toBe(HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE);
     expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
-    expect(read).toEqual({
-      ...ownedEntry(),
-      householdId: COPIED_FAMILY_HOUSEHOLD_ID,
-      isCopy: true,
+  });
+
+  test('given a copy calculated again with the same inputs and its link moved elsewhere to another household then it rejects with ReportHouseholdChangedElsewhereError and sends nothing', async () => {
+    // Given: the family was edited elsewhere, so API v2 moved the copy's
+    // link to the edited household's copy into the link's year
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([
+          copyLink({
+            household_id: COPIED_EDITED_FAMILY_HOUSEHOLD_ID,
+            report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+            current_run_id: RUN_IDS.EDITED_FAMILY,
+          }),
+        ]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
     });
+
+    // When
+    const failure = await store
+      .saveEdit(copiedEntry(), COPIED_FAMILY_HOUSEHOLD_ID, EDIT)
+      .catch((error: unknown) => error);
+
+    // Then
+    expect(failure).toBeInstanceOf(ReportHouseholdChangedElsewhereError);
+    expect((failure as Error).message).toBe(HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE);
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
   });
 
   test('given an edit whose link is no longer on the report then it rejects with ReportHouseholdMissingError', async () => {

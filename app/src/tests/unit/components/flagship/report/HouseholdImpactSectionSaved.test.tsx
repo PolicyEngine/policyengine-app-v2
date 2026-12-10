@@ -12,6 +12,7 @@ import HouseholdImpactSection, {
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { Household } from '@/models/Household';
 import { store } from '@/store';
+import { HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE } from '@/tests/fixtures/api/reportHouseholdStoreMocks';
 import {
   FAMILY_LABEL,
   routeRequests,
@@ -148,9 +149,25 @@ const NEW_SAVED_HOUSEHOLD_IDS = [
 const V2_DYNAMIC_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3';
 /** A new run of a household report on the tab, after its run failed. */
 const RERUN_ID = 'd4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4';
-/** The household report and run a copy's link names after an edit made elsewhere moved it. */
+/** The household report and run a link names after it was moved elsewhere. */
 const MOVED_REPORT_ID = 'e5e5e5e5-e5e5-4e5e-8e5e-e5e5e5e5e5e5';
 const MOVED_RUN_ID = 'f6f6f6f6-f6f6-4f6f-8f6f-f6f6f6f6f6f6';
+/**
+ * Households a change made elsewhere, after the tab opened, moves a saved
+ * household and its link to: the saved household's new household, set up
+ * for another year, and its copy into the report's year, which the link
+ * then calculates. Each has inputs for one year, so API v2 can copy it.
+ */
+const EDITED_ELSEWHERE_HOUSEHOLD_IDS = {
+  SAVED: 'a7a7a7a7-a7a7-4a7a-8a7a-a7a7a7a7a7a7',
+  COPY: 'b8b8b8b8-b8b8-4b8b-8b8b-b8b8b8b8b8b8',
+} as const;
+/** A link's fields once API v2 has moved it to that copy and the copy's household report. */
+const MOVED_TO_ANOTHER_HOUSEHOLD = {
+  household_id: EDITED_ELSEWHERE_HOUSEHOLD_IDS.COPY,
+  report_id: MOVED_REPORT_ID,
+  current_run_id: MOVED_RUN_ID,
+} as const;
 
 /** A promise the test settles itself, to hold a request open. */
 function heldOpen() {
@@ -823,41 +840,94 @@ describe('HouseholdImpactSection on a saved report', () => {
     );
   });
 
-  test('given a household added as a copy whose link was moved elsewhere and whose read failed then Try again changes no saved household', async () => {
-    // Given: the original saved household was edited elsewhere after the
-    // tab opened, so API v2 moved the link to a copy of the new content;
-    // reading the link's run failed, though the run itself did not
+  test("given a household added as a copy whose read failed and whose link was then moved elsewhere to another household then Try again sends nothing, shows no other household's results, and asks the owner to reopen the report", async () => {
+    // Given: reading the copy's run failed, though the run itself did not
     const user = userEvent.setup();
     mockWaitForReport.mockRejectedValueOnce(new Error('Internal server error'));
-    let linkReads = 0;
+    let editedElsewhere = false;
     const { requests, source } = ownerAccount({
       ...copiedHouseholdRoutes(),
-      [`GET ${LINKS_PATH}`]: () => {
-        linkReads += 1;
-        return listResponse([
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([
           reportHouseholdLink({
             id: LINK_IDS.NEXT_YEAR,
             user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
-            ...(linkReads === 1 ? {} : { household_id: V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY }),
+            ...(editedElsewhere ? MOVED_TO_ANOTHER_HOUSEHOLD : {}),
           }),
-        ]);
-      },
+        ]),
+      'GET /v2/user-households': () =>
+        pageResponse([
+          savedNextYearItem(
+            editedElsewhere ? { household_id: EDITED_ELSEWHERE_HOUSEHOLD_IDS.SAVED } : {}
+          ),
+        ]),
     });
     renderSection(source);
     const retry = await screen.findByRole('button', { name: 'Try again' });
 
-    // When
+    // When: the next-year family is edited elsewhere, so API v2 moves the
+    // link to the edited household's copy into the report's year and that
+    // copy's household report; then Try again
+    editedElsewhere = true;
     await user.click(retry);
 
     // Then
-    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE)
+    );
     expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
-    expect(mockWaitForReport).toHaveBeenLastCalledWith(
+    expect(mockWaitForReport).not.toHaveBeenCalledWith(
       'us',
-      V2_HOUSEHOLD_REPORT_IDS.REPORT,
-      V2_HOUSEHOLD_REPORT_IDS.RUN,
+      MOVED_REPORT_ID,
+      MOVED_RUN_ID,
       expect.anything()
     );
+    expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue(NEXT_YEAR_LABEL)).toBeInTheDocument();
+  });
+
+  test("given a household on the report whose run failed and whose saved household was then moved into another year elsewhere then Try again sends nothing, runs nothing again, shows no other household's results, and asks the owner to reopen the report", async () => {
+    // Given
+    const user = userEvent.setup();
+    mockWaitForReport.mockRejectedValueOnce(
+      new V2HouseholdReportFailedError('The household function failed.')
+    );
+    let movedElsewhere = false;
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([reportHouseholdLink(movedElsewhere ? MOVED_TO_ANOTHER_HOUSEHOLD : {})]),
+      'GET /v2/user-households': () =>
+        pageResponse([
+          userHouseholdItem({
+            household_id: movedElsewhere
+              ? EDITED_ELSEWHERE_HOUSEHOLD_IDS.SAVED
+              : STORED_V2_HOUSEHOLD_ID,
+          }),
+        ]),
+    });
+    renderSection(source);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+
+    // When: the family's saved household is moved into another year
+    // elsewhere, so API v2 moves its link to that household's copy into the
+    // report's year; then Try again
+    movedElsewhere = true;
+    await user.click(retry);
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE)
+    );
+    expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
+    expect(mockRerunReport).not.toHaveBeenCalled();
+    expect(mockWaitForReport).not.toHaveBeenCalledWith(
+      'us',
+      MOVED_REPORT_ID,
+      MOVED_RUN_ID,
+      expect.anything()
+    );
+    expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
   });
 
   test('given the owner edits a household on the report that is not a copy then its saved household is pointed at the edited household, with no new saved household', async () => {
@@ -960,9 +1030,53 @@ describe('HouseholdImpactSection on a saved report', () => {
     );
   });
 
-  test('given a household added as a copy whose run failed and whose link was moved elsewhere then Try again runs again the household report the link names now', async () => {
-    // Given: the copy's run failed; meanwhile an edit made elsewhere moved
-    // the link to a new household report
+  test('given the owner removes a household added as a copy while its edit is being saved and both answers arrive together then the new link leaves the report too', async () => {
+    // Given: the remove's DELETE of the copy's link reaches API v2 first, and
+    // its answer arrives with the answer to the save's DELETE, which finds
+    // the link gone, so the tab handles both before it renders again
+    const user = userEvent.setup();
+    const heldSave = heldOpen();
+    const heldRemove = heldOpen();
+    const routes = copiedHouseholdRoutes();
+    const savedEdit = routes['POST /v2/user-households'];
+    let copyLinkDeletes = 0;
+    const { requests, source } = ownerAccount({
+      ...routes,
+      'POST /v2/user-households': (request) => heldSave.opened.then(() => savedEdit(request)),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () => {
+        copyLinkDeletes += 1;
+        if (copyLinkDeletes === 1) {
+          return heldRemove.opened.then(() => noContentResponse());
+        }
+        heldRemove.release();
+        return errorResponse(404, 'Household on the report not found');
+      },
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`]: () => noContentResponse(),
+    });
+    renderSection(source);
+    await screen.findByRole('region', { name: 'Household impact' });
+    await editAndCalculate(user);
+    await waitFor(() =>
+      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
+    );
+
+    // When: the remove is clicked, then the save finishes
+    await user.click(screen.getByRole('button', { name: `Remove ${NEXT_YEAR_LABEL}` }));
+    await waitFor(() => expect(copyLinkDeletes).toBe(1));
+    heldSave.release();
+
+    // Then
+    await waitFor(() =>
+      expect(requests.map(routeOf)).toContain(`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`)
+    );
+    await waitFor(() =>
+      expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument()
+    );
+  });
+
+  test('given a household added as a copy whose run failed and whose link was moved elsewhere to a new household report of the same household then Try again runs again the household report the link names now', async () => {
+    // Given: the copy's run failed; meanwhile its link was moved elsewhere
+    // to a new household report, still of the copy's household
     const user = userEvent.setup();
     mockWaitForReport.mockRejectedValueOnce(
       new V2HouseholdReportFailedError('The household function failed.')
@@ -975,7 +1089,6 @@ describe('HouseholdImpactSection on a saved report', () => {
       reportHouseholdLink({
         id: LINK_IDS.NEXT_YEAR,
         user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
-        household_id: V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY,
         report_id: MOVED_REPORT_ID,
         current_run_id: runId,
       });
