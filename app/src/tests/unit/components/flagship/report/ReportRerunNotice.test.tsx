@@ -34,7 +34,7 @@ describe('ReportRerunNotice', () => {
     expect(rerun).toHaveBeenCalledWith({ force: false });
   });
 
-  test('given an admin and a run on the current versions then a forced recalculation is offered', async () => {
+  test('given an admin and a run on the current versions then a forced recalculation is offered, with no sentence beside it', async () => {
     // Given
     const user = userEvent.setup();
     const rerun = vi.fn();
@@ -54,7 +54,7 @@ describe('ReportRerunNotice', () => {
 
     // Then
     expect(screen.queryByRole('region', { name: OUT_OF_DATE_TITLE })).not.toBeInTheDocument();
-    expect(screen.getByText(/Admin users only/)).toBeInTheDocument();
+    expect(screen.queryByText(/Admin users only/)).not.toBeInTheDocument();
     expect(rerun).toHaveBeenCalledWith({ force: true });
   });
 
