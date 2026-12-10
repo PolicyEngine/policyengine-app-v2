@@ -6,8 +6,10 @@ import {
 } from '@/api/reportHouseholdStore';
 import {
   FAMILY_LABEL,
+  LATER_REPORT_YEAR,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
   userHouseholdItem,
   V2_HOUSEHOLD_IDS,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
@@ -37,7 +39,7 @@ const LINK_IDS = {
   EDITED_COPY: '77777777-7777-4777-8777-777777777777',
 } as const;
 /** The year the family's copy is linked in: the year after the family's own. */
-const COPY_YEAR = 2027;
+const COPY_YEAR = Number(LATER_REPORT_YEAR);
 /** The family's household copied into COPY_YEAR, which the copy's link calculates. */
 const COPIED_FAMILY_HOUSEHOLD_ID = '12341234-1234-4234-8234-123412341234';
 /** Household reports API v2 created for the links, and their runs. */
@@ -58,6 +60,8 @@ const SAVED_HOUSEHOLDS_ROUTE = 'GET /v2/user-households';
 /** The family's saved household, read to tell whether its new link calculates a copy. */
 const SAVED_FAMILY_ROUTE = `GET /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`;
 const VARIABLES = ['household_net_income', 'employment_income'];
+/** What saveEdit saves an edited copy with: the tab's title and its variables. */
+const EDIT = { name: FAMILY_LABEL, variables: VARIABLES } as const;
 
 function reportHouseholdLink(
   overrides: Partial<UserReportHouseholdItem> = {}
@@ -325,7 +329,7 @@ describe('ApiReportHouseholdStore', () => {
     const added = await store.addSaved({
       savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
       name: FAMILY_LABEL,
-      year: 2026,
+      year: Number(SAVED_HOUSEHOLD_YEAR),
       variables: [],
       copyIntoYear: false,
     });
@@ -333,7 +337,7 @@ describe('ApiReportHouseholdStore', () => {
     // Without copy_into_year API v2 links only the saved household's own
     // household, so nothing more is read.
     expect(requests.map((request) => request.body)).toEqual([
-      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026 },
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: Number(SAVED_HOUSEHOLD_YEAR) },
     ]);
     expect(added.isCopy).toBe(false);
   });
@@ -385,7 +389,7 @@ describe('ApiReportHouseholdStore', () => {
       store.addSaved({
         savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
         name: FAMILY_LABEL,
-        year: 2027,
+        year: COPY_YEAR,
         variables: VARIABLES,
         copyIntoYear: true,
       })
@@ -475,7 +479,7 @@ describe('ApiReportHouseholdStore', () => {
         pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
     });
 
-    const moved = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY);
+    const moved = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT);
 
     expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
       household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
@@ -492,7 +496,7 @@ describe('ApiReportHouseholdStore', () => {
       [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
     });
 
-    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY);
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY, EDIT);
 
     expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
     expect(read.reportId).toBe(HOUSEHOLD_REPORT_IDS.FAMILY);
@@ -522,7 +526,7 @@ describe('ApiReportHouseholdStore', () => {
     });
 
     // When
-    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY);
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY, EDIT);
 
     // Then
     expect(requests.find((request) => request.method === 'PATCH')?.body).toEqual({
@@ -538,7 +542,7 @@ describe('ApiReportHouseholdStore', () => {
     const requests = routeRequests(fetchMock, editedCopyRoutes());
 
     // When
-    const saved = await store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, VARIABLES);
+    const saved = await store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT);
 
     // Then: nothing is sent to the original saved household
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
@@ -570,7 +574,7 @@ describe('ApiReportHouseholdStore', () => {
 
     // When
     await expect(
-      store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, VARIABLES)
+      store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT)
     ).rejects.toThrow('The simulation service is unavailable.');
 
     // Then
@@ -612,18 +616,73 @@ describe('ApiReportHouseholdStore', () => {
     });
 
     await expect(
-      store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, VARIABLES)
+      store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT)
     ).resolves.toEqual(editedCopyEntry());
   });
 
-  test('given a copy calculated again with the same inputs then nothing is sent and its link is answered as the tab holds it', async () => {
+  test('given a copy calculated again with the same inputs then nothing is changed and its link is answered as read', async () => {
+    // Given: an edit made elsewhere moved the copy's link to a new household report
     const { store, fetchMock } = reportHouseholdStore();
-    const requests = routeRequests(fetchMock, {});
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([
+          copyLink({
+            report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+            current_run_id: RUN_IDS.EDITED_FAMILY,
+          }),
+        ]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
+    });
 
-    const saved = await store.saveEdit(copiedEntry(), COPIED_FAMILY_HOUSEHOLD_ID, VARIABLES);
+    // When
+    const saved = await store.saveEdit(copiedEntry(), COPIED_FAMILY_HOUSEHOLD_ID, EDIT);
 
-    expect(requests).toEqual([]);
-    expect(saved).toEqual(copiedEntry());
+    // Then
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
+    expect(saved).toEqual({
+      ...copiedEntry(),
+      reportId: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
+      runId: RUN_IDS.EDITED_FAMILY,
+    });
+  });
+
+  test("given an edited copy then its new saved household takes the tab's title, not the copy's name", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, editedCopyRoutes());
+
+    await store.saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, {
+      name: 'The Smiths',
+      variables: VARIABLES,
+    });
+
+    expect(requests[0]?.body).toEqual({
+      country_id: 'us',
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
+      name: 'The Smiths',
+    });
+  });
+
+  test('given the same inputs again and the link became a copy elsewhere then the saved household is not pointed back and the link is answered as read', async () => {
+    // Given: the saved household was moved into another year elsewhere, so
+    // API v2 moved this link to its copy into the link's year
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([reportHouseholdLink({ household_id: COPIED_FAMILY_HOUSEHOLD_ID })]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
+    });
+
+    // When
+    const read = await store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.FAMILY, EDIT);
+
+    // Then
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'GET']);
+    expect(read).toEqual({
+      ...ownedEntry(),
+      householdId: COPIED_FAMILY_HOUSEHOLD_ID,
+      isCopy: true,
+    });
   });
 
   test('given an edit whose link is no longer on the report then it rejects with ReportHouseholdMissingError', async () => {
@@ -637,7 +696,7 @@ describe('ApiReportHouseholdStore', () => {
     });
 
     await expect(
-      store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY)
+      store.saveEdit(ownedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT)
     ).rejects.toBeInstanceOf(ReportHouseholdMissingError);
   });
 

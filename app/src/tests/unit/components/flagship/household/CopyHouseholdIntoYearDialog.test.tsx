@@ -6,11 +6,12 @@ import {
   LATER_REPORT_YEAR,
   SAVED_HOUSEHOLD_YEAR,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household/copyHouseholdIntoYearDialogMocks';
 
-/** The dialog's text, word for word, for the family saved in one year and a report in the next. */
-const TITLE = `Use this household in ${LATER_REPORT_YEAR}?`;
-const BODY = `"${FAMILY_LABEL}" is set up for ${SAVED_HOUSEHOLD_YEAR}. This report calculates ${LATER_REPORT_YEAR}, so PolicyEngine will create a duplicate household, copying the household's values from ${SAVED_HOUSEHOLD_YEAR} to ${LATER_REPORT_YEAR}.`;
-const CONFIRM_LABEL = `Add a copy for ${LATER_REPORT_YEAR}`;
+/** The dialog's text for the family saved in one year and a report in the next. */
+const TITLE = COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR);
+const BODY = COPY_DIALOG_TEXT.BODY(FAMILY_LABEL, SAVED_HOUSEHOLD_YEAR, LATER_REPORT_YEAR);
+const CONFIRM_LABEL = COPY_DIALOG_TEXT.CONFIRM(LATER_REPORT_YEAR);
 
 function renderDialog(overrides: Partial<Parameters<typeof CopyHouseholdIntoYearDialog>[0]> = {}) {
   const props = {
