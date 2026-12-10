@@ -216,6 +216,11 @@ export interface ReportHouseholdsSource {
    * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
    */
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
+  /**
+   * Changes each time a re-run of the report has moved the owner's
+   * households to new runs: the tab opens again, listing them at those runs.
+   */
+  reloadKey?: number;
 }
 
 /** A household on the tab: built here, or saved or listed on the report. */

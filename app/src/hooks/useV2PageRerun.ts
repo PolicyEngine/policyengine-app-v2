@@ -143,6 +143,16 @@ interface PendingRerun {
   automatic: boolean;
 }
 
+/**
+ * A household report linked to the page's economy report (a household on
+ * its Household tab), which the report's re-run runs again with it.
+ */
+export interface LinkedHouseholdReport {
+  reportId: string;
+  /** The variables its new run calculates (none listed: every variable). */
+  variables: readonly string[];
+}
+
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
@@ -158,6 +168,13 @@ export interface UseV2PageRerunInput {
    * every variable). The other reports are economy reports or budget windows.
    */
   householdVariables?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Reads the household reports linked to the page's report, as each
+   * re-run starts, so each is run again with it, in the same re-run: one
+   * that fails fails the re-run, as any of its runs does. A read that
+   * fails fails the re-run with its message, and runs nothing.
+   */
+  linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
   /**
    * The versions API v2 runs now, as the page's report says, until a
    * re-run answers them; unknown before the report is read.
@@ -189,7 +206,8 @@ export interface UseV2PageRerunInput {
 
 /**
  * The re-run behind a report page's action. It posts a re-run of every
- * report the page shows, as the reader, so API v2 records each run as
+ * report the page shows, and of the household reports linked to it
+ * (`linkedHouseholds`), as the reader, so API v2 records each run as
  * theirs; each request ends on a new run, or joins the one already on the
  * current versions. It follows those runs, and once every one has
  * succeeded tells the page each report's new run, so the page switches
@@ -202,6 +220,7 @@ export function useV2PageRerun({
   countryId,
   reportIds,
   householdVariables,
+  linkedHouseholds,
   currentVersions,
   onRerunSucceeded,
   onRerunStarted,
@@ -229,6 +248,8 @@ export function useV2PageRerun({
   started.current = onRerunStarted;
   const refused = useRef(onRerunRefused);
   refused.current = onRerunRefused;
+  const readLinkedHouseholds = useRef(linkedHouseholds);
+  readLinkedHouseholds.current = linkedHouseholds;
   // One re-run at a time: a second call while one starts or calculates
   // would post again, and its outcome could outrank the first's.
   const inFlight = useRef(false);
@@ -252,10 +273,21 @@ export function useV2PageRerun({
       setFailure(null);
       setPending(null);
       setStarting({ force, automatic });
+      // The reports this re-run runs: the page's, and the household reports
+      // linked to it, once read.
+      let rerunReportIds = reportIds;
       try {
+        const linked = (await readLinkedHouseholds.current?.()) ?? [];
+        const linkedVariables = Object.fromEntries(
+          linked
+            .filter((household) => !reportIds.includes(household.reportId))
+            .map((household) => [household.reportId, household.variables])
+        );
+        rerunReportIds = [...reportIds, ...Object.keys(linkedVariables)];
+        const variablesById = { ...householdVariables, ...linkedVariables };
         const settled = await Promise.allSettled(
-          reportIds.map((reportId): Promise<V2ReportItem> => {
-            const variables = householdVariables?.[reportId];
+          rerunReportIds.map((reportId): Promise<V2ReportItem> => {
+            const variables = variablesById[reportId];
             return variables
               ? rerunV2HouseholdReport(countryId, reportId, { force, variables }, client)
               : rerunV2Report(countryId, reportId, { force }, client);
@@ -273,7 +305,7 @@ export function useV2PageRerun({
         const runs: Record<string, string> = {};
         let firstAnswer: V2ReportItem | undefined;
         settled.forEach((outcome, index) => {
-          const reportId = reportIds[index];
+          const reportId = rerunReportIds[index];
           if (outcome.status === 'rejected') {
             runs[reportId] = (outcome.reason as RerunNamedRunError).runId;
             return;
@@ -300,11 +332,11 @@ export function useV2PageRerun({
           automatic,
         });
         started.current?.({ runs, force, startedAt, automatic });
-        refreshRunLists(reportIds);
+        refreshRunLists(rerunReportIds);
       } catch (error) {
         inFlight.current = false;
         // Some requests may have started runs before one was refused.
-        refreshRunLists(reportIds);
+        refreshRunLists(rerunReportIds);
         const message = error instanceof Error ? error.message : 'The re-run could not start.';
         setFailure({ force, message });
         refused.current?.({ force, message });

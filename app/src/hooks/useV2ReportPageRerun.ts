@@ -12,7 +12,11 @@ import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import { fetchV2WindowYear } from '@/api/v2Reports';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
-import { useV2PageRerun, type ReportRerunState } from '@/hooks/useV2PageRerun';
+import {
+  useV2PageRerun,
+  type LinkedHouseholdReport,
+  type ReportRerunState,
+} from '@/hooks/useV2PageRerun';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import { v2ReportQueryKeys, type V2PageReport } from '@/hooks/useV2Reports';
 import {
@@ -34,6 +38,19 @@ export interface UseV2ReportPageRerunInput {
    * report's or a budget window's page.
    */
   householdVariables?: readonly string[];
+  /**
+   * An economy report's page, for its owner: reads the household reports
+   * linked to the report (its Household tab's), as each re-run starts, so
+   * they run again with it (useV2PageRerun's `linkedHouseholds`).
+   */
+  linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
+  /**
+   * Given the linked household reports' new runs, by report ID, once a
+   * re-run that ran them has succeeded, to save each as its household's
+   * current run. The page switches to the re-run's results once it
+   * settles, so they switch together.
+   */
+  saveLinkedRuns?: (runs: Record<string, string>) => Promise<void>;
   /**
    * The years a budget window's page reads, which are read at a re-run's
    * new run before the page switches to it, so they show at once.
@@ -101,7 +118,11 @@ export interface V2ReportPageRerun {
   openedOtherRun: boolean;
 }
 
-/** Under a budget window's re-run, between its success and the switch. */
+/**
+ * Under a re-run between its success and the switch, while a budget
+ * window's years are read at its new run, or the linked households are
+ * saved at theirs.
+ */
 const READING_NEW_RESULTS = 'Loading the new results';
 const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it again.';
 
@@ -109,13 +130,15 @@ const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it ag
  * Everything an API v2 report page needs to run its report again: the
  * report's run list, what it offers about the run it shows (a re-run when
  * that run is out of date, or, for an admin, a forced recalculation), and
- * the re-run, of the page's one report (an economy report, a budget
- * window, whose years are its own, or a household report, whose new run
- * calculates the variables its page reads). Only a reader who may run the report
- * again gets a re-run (`canRerun`). Once the re-run's new run has
- * succeeded, the page's reads switch to it, a budget window's years read
- * at the new run first, and the page is told the run (`onSwitched`) to
- * save it as the saved report's current run. The page shows the run its
+ * the re-run, of the page's one report (an economy report, with the
+ * household reports linked to it, a budget window, whose years are its
+ * own, or a household report, whose new run calculates the variables its
+ * page reads). Only a reader who may run the report again gets a re-run
+ * (`canRerun`). Once the re-run's new runs have succeeded, the page's
+ * reads switch to them, a budget window's years read at the new run
+ * first and the linked households saved at theirs (`saveLinkedRuns`), and
+ * the page is told its report's run (`onSwitched`) to save it as the
+ * saved report's current run. The page shows the run its
  * link or saved report names until then, and a failed re-run leaves it
  * there, with the failure. A saved report with no current run starts its
  * first run when its owner opens it (`startFirstRun`), shown at once. A
@@ -127,6 +150,8 @@ export function useV2ReportPageRerun({
   reportId,
   report,
   householdVariables,
+  linkedHouseholds,
+  saveLinkedRuns,
   readYears,
   setShownRuns,
   canRerun,
@@ -142,8 +167,9 @@ export function useV2ReportPageRerun({
     () => (householdVariables ? { [reportId]: householdVariables } : undefined),
     [reportId, householdVariables]
   );
-  // A budget window's re-run between its success and the switch: its years
-  // are being read at the new run, and the re-run still shows as running.
+  // A re-run between its success and the switch: a budget window's years
+  // are being read at the new run, or the linked households saved at
+  // theirs, and the re-run still shows as running.
   const [switching, setSwitching] = useState<{
     runs: Record<string, string>;
     versions: V2PackageVersions | undefined;
@@ -180,6 +206,8 @@ export function useV2ReportPageRerun({
   );
   const switched = useRef(onSwitched);
   switched.current = onSwitched;
+  const saveLinked = useRef(saveLinkedRuns);
+  saveLinked.current = saveLinkedRuns;
   // What this session kept of the page's re-run when it was last open, or
   // heard since from a re-run started before the page opened again: looked
   // up once the owner's saved report is known (`keptFor`).
@@ -215,6 +243,7 @@ export function useV2ReportPageRerun({
     countryId,
     reportIds,
     householdVariables: householdVariablesById,
+    linkedHouseholds,
     currentVersions: report?.current_versions,
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
@@ -233,6 +262,13 @@ export function useV2ReportPageRerun({
       // The run succeeded: nothing kept from before it still describes the page.
       kept.current = undefined;
       setKeptFailure(null);
+      // The linked households' new runs are saved as theirs whatever run
+      // the page then shows, as the report's own is.
+      const linkedRuns = Object.fromEntries(
+        Object.entries(runs).filter(([runReportId]) => runReportId !== reportId)
+      );
+      const linkedSaved =
+        Object.keys(linkedRuns).length > 0 ? saveLinked.current?.(linkedRuns) : undefined;
       // The reader opened another run by its link meanwhile (also while a
       // window's years are read): the page stays on it, and the new run is
       // saved as current, leaving the link alone.
@@ -257,7 +293,22 @@ export function useV2ReportPageRerun({
           switched.current(newRunId);
         }
       };
-      if (!isWindow || !newRunId) {
+      // A window's years are read at the new run first, as its views read
+      // them (useV2WindowYearEconomies), so none shows as calculating; and
+      // the linked households are saved at their new runs first, so they
+      // show with the report's.
+      const windowYearReads =
+        isWindow && newRunId
+          ? readYears.map((year) =>
+              queryClient.prefetchQuery({
+                queryKey: v2ReportQueryKeys.windowYear(countryId, reportId, newRunId, Number(year)),
+                queryFn: () => fetchV2WindowYear(countryId, reportId, Number(year), newRunId),
+                staleTime: Infinity,
+              })
+            )
+          : [];
+      const beforeSwitch = [...windowYearReads, ...(linkedSaved ? [linkedSaved] : [])];
+      if (beforeSwitch.length === 0) {
         switchRuns();
         return;
       }
@@ -268,17 +319,7 @@ export function useV2ReportPageRerun({
         startedAt,
         automatic,
       });
-      // A window's years are read at the new run first, as its views read
-      // them (useV2WindowYearEconomies), so none shows as calculating.
-      void Promise.allSettled(
-        readYears.map((year) =>
-          queryClient.prefetchQuery({
-            queryKey: v2ReportQueryKeys.windowYear(countryId, reportId, newRunId, Number(year)),
-            queryFn: () => fetchV2WindowYear(countryId, reportId, Number(year), newRunId),
-            staleTime: Infinity,
-          })
-        )
-      ).then(switchRuns);
+      void Promise.allSettled(beforeSwitch).then(switchRuns);
     },
   });
   // A re-run still calculating when the page was last open is followed

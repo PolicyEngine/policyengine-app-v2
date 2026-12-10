@@ -21,6 +21,11 @@ interface ReportRunNoticesProps {
   onRetryOwner: () => void;
   /** The save of a re-run's run as the saved report's current one. */
   saveCurrentRun: V2SaveCurrentRun;
+  /**
+   * An economy report's page: a re-run's new runs of the households on its
+   * Household tab could not all be saved as theirs; `retry` saves them.
+   */
+  unsavedHouseholdRuns?: { retry: () => void } | null;
   /** The run whose results the page shows. */
   shownRunId: string | undefined;
   /** Parameters the report's policies set that the current model no longer has. */
@@ -41,7 +46,8 @@ interface ReportRunNoticesProps {
  * Above an API v2 report's results, on an economy, budget-window or
  * household report page: a link back to the current results when the page
  * shows another run, whether the reader's ownership is unknown, a re-run
- * whose new run could not be saved as current, parameters the current
+ * whose new run could not be saved as current (or, on an economy report's
+ * page, whose households' new runs could not be), parameters the current
  * model no longer has, and the re-run notice (ReportRerunNotice).
  */
 export default function ReportRunNotices({
@@ -51,6 +57,7 @@ export default function ReportRunNotices({
   ownerUnknown,
   onRetryOwner,
   saveCurrentRun,
+  unsavedHouseholdRuns,
   shownRunId,
   missingParameters,
   mayRerun,
@@ -90,6 +97,14 @@ export default function ReportRunNotices({
             onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
           />
         ))}
+      {unsavedHouseholdRuns && (
+        <ErrorState
+          compact
+          title="Could not save the households' new results"
+          description="The households on the Household tab open on their earlier results until their new results are saved."
+          onRetry={unsavedHouseholdRuns.retry}
+        />
+      )}
       {/* Beside the out-of-date notice, on every tab, as it says why that
           notice offers no re-run (app v3's API v1 page shows it on the
           overview only, with no re-run to explain). */}

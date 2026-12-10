@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
+import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -40,6 +41,7 @@ import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
@@ -56,6 +58,7 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
@@ -257,6 +260,88 @@ export default function V2EconomyReportPage({
       ? ownRecord.id
       : null;
   const sharedHouseholds = shared?.households;
+  // The owner's households run again with the report, in its re-run (the
+  // manual one, an admin's recalculation and the one on opening), as one
+  // set: each re-run reads them as it starts, so it runs those on the
+  // report then, and saves each at its new run once every run has
+  // succeeded (Anthony's decision of 2026-12-10).
+  const householdStore = useMemo(
+    () =>
+      account && householdOwnerReportId
+        ? new ApiReportHouseholdStore(account, householdOwnerReportId)
+        : null,
+    [account, householdOwnerReportId]
+  );
+  const appStore = useStore<RootState>();
+  const readLinkedHouseholds = useMemo(
+    () =>
+      householdStore
+        ? async (): Promise<LinkedHouseholdReport[]> => {
+            let entries: OwnedReportHousehold[];
+            try {
+              entries = await householdStore.list();
+            } catch (error) {
+              throw new Error(
+                `Could not load the report's households, which run again with it: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error }
+              );
+            }
+            // Each new run calculates what the Household tab reads, in the
+            // household's year; with the model's variables not loaded yet,
+            // it calculates every variable. Households sharing a household
+            // report run it once.
+            const metadata = appStore.getState().metadata;
+            const variablesByReport = new Map<string, readonly string[]>();
+            for (const entry of entries) {
+              if (!variablesByReport.has(entry.reportId)) {
+                variablesByReport.set(
+                  entry.reportId,
+                  householdTabVariables(countryId, String(entry.year), metadata)
+                );
+              }
+            }
+            return [...variablesByReport].map(([linkedReportId, variables]) => ({
+              reportId: linkedReportId,
+              variables,
+            }));
+          }
+        : undefined,
+    [householdStore, appStore, countryId]
+  );
+  // How many times a re-run has moved the households to new runs: the
+  // Household tab then opens again, listing them at those runs.
+  const [householdRunsMoved, setHouseholdRunsMoved] = useState(0);
+  // A re-run's new household runs that could not all be saved, which Try
+  // again saves.
+  const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
+    null
+  );
+  const saveHouseholdRuns = useCallback(
+    async (runs: Record<string, string>) => {
+      // Read again, so a household added since the re-run started is
+      // saved too when its household report ran.
+      let entries: OwnedReportHousehold[];
+      try {
+        if (!householdStore) {
+          throw new Error('Only the owner of the saved report saves its households.');
+        }
+        entries = await householdStore.list();
+      } catch {
+        setUnsavedHouseholdRuns(runs);
+        return;
+      }
+      const moves = await Promise.allSettled(
+        entries
+          .filter((entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId)
+          .map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
+      );
+      setUnsavedHouseholdRuns(moves.some((move) => move.status === 'rejected') ? runs : null);
+      if (moves.some((move) => move.status === 'fulfilled')) {
+        setHouseholdRunsMoved((count) => count + 1);
+      }
+    },
+    [householdStore]
+  );
   // With an account in this country, the Household tab waits until the
   // page knows whether the reader owns the saved report (its saved report
   // read, or `ownerUnknown` when that failed), so an owner's households are
@@ -268,6 +353,7 @@ export default function V2EconomyReportPage({
     () => ({
       dynamicId: reportDynamicId,
       SavedHouseholdPicker,
+      reloadKey: householdRunsMoved,
       ...(account && householdOwnerReportId
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),
@@ -280,6 +366,7 @@ export default function V2EconomyReportPage({
     }),
     [
       reportDynamicId,
+      householdRunsMoved,
       account,
       householdOwnerReportId,
       sharedHouseholds,
@@ -352,6 +439,8 @@ export default function V2EconomyReportPage({
     countryId,
     reportId,
     report,
+    linkedHouseholds: readLinkedHouseholds,
+    saveLinkedRuns: saveHouseholdRuns,
     readYears,
     setShownRuns,
     canRerun: mayRerun,
@@ -797,6 +886,11 @@ export default function V2EconomyReportPage({
                     ownerUnknown={ownerUnknown}
                     onRetryOwner={() => void recordQuery.refetch()}
                     saveCurrentRun={saveCurrentRun}
+                    unsavedHouseholdRuns={
+                      unsavedHouseholdRuns
+                        ? { retry: () => void saveHouseholdRuns(unsavedHouseholdRuns) }
+                        : null
+                    }
                     shownRunId={shownRunId}
                     missingParameters={missingParameters}
                     mayRerun={mayRerun}
