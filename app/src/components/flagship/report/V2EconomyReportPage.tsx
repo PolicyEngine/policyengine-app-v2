@@ -172,6 +172,8 @@ export default function V2EconomyReportPage({
   );
   // Opened at a run other than the current one (its link's `?run=`), and
   // not moved since by a re-run: the page links back to the current results.
+  // It also links back while it asks about a re-run's new run
+  // (`questionRunId`), even before the address has moved to that run.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
   const nav = useAppNavigate();
   const saveCurrentRun = useV2SaveCurrentRun({

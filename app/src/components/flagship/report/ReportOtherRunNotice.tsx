@@ -18,7 +18,8 @@ interface ReportOtherRunNoticeProps {
 
 /**
  * Above a report opened at a run (`?run=`) other than the one its saved
- * report shows as current: a link back to the current results. A standard
+ * report shows as current, and above the question about a re-run's new run
+ * while the page asks it: a link back to the current results. A standard
  * saved report offers nothing else, as its current run follows its
  * re-runs (Anthony's decision of 2026-12-02 kept making another run
  * current from it). The owner of a saved report whose owner chooses its

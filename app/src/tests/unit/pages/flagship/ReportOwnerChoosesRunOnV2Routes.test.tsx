@@ -216,6 +216,14 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     expect(await screen.findByText(NEW_RUN_QUESTION)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument();
+    // Before the address has moved to the new run, the notice above the
+    // question already links back to the current results
+    const currentResultsLink = screen.getByRole('link', { name: CURRENT_RESULTS_LINK });
+    expect(currentResultsLink).toHaveAttribute('href', LINK_PATH);
+    expect(
+      currentResultsLink.compareDocumentPosition(screen.getByText(NEW_RUN_QUESTION)) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
   });
 
