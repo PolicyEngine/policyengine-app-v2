@@ -22,6 +22,7 @@ import {
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
   itemResponse,
@@ -105,6 +106,8 @@ const pageRoutes = (rerun: () => Response): Record<string, RouteHandler> => ({
     jsonResponse(v2ItemEnvelope(sharedReportItem({ ...savedReport }))),
   [`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`]: () =>
     itemResponse(reportItem({ ...savedReport })),
+  // The households on its Household tab, read as a re-run starts: none.
+  ...reportHouseholdRoutes({ userReportId: ASSOCIATION_IDS.REPORT }),
   [reportPath]: () =>
     jsonResponse(v2ItemEnvelope(v2EconomyReport({ current_versions: { ...NEW_VERSIONS } }))),
   [runsPath]: (_url, request) =>

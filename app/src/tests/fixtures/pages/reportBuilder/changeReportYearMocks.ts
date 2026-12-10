@@ -105,6 +105,12 @@ export function mixedYearCopyHousehold(): Household {
   return yearCopyHousehold().setPersonVariableAtYear('you', 'employment_income', '2024', 47000);
 }
 
+/** The reason `householdCopyRefusal` gives, for a copy into `year`. */
+export const COPY_REFUSAL_REASONS = {
+  MORE_THAN_ONE_YEAR: (year: string) =>
+    `Has inputs for more than one year, so it can't be copied into ${year}`,
+} as const;
+
 export function yearCopyHouseholdWithoutYearAnchor(
   kind: 'renamed person' | 'missing age' | 'null age'
 ): Household {

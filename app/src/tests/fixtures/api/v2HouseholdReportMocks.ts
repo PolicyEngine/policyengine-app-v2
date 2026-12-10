@@ -135,6 +135,48 @@ export function householdReportRoutes({ reform = true }: { reform?: boolean } = 
   };
 }
 
+/** The run of the household report a re-run starts (`POST /v2/reports/{id}/runs`). */
+export const V2_HOUSEHOLD_RERUN_ID = 'd4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4';
+/** When the re-run's run was created, started and finished: midday UTC, the same date anywhere. */
+const RERUN_AT = '2026-12-10T12:00:00Z';
+/** Versions older than the ones API v2 runs now (`current_versions`). */
+export const V2_OLDER_HOUSEHOLD_VERSIONS = {
+  country_package_version: '1.650.0',
+  policyengine_version: '9.2.0',
+} as const;
+
+/**
+ * The single parent's household report at its run, calculated on versions
+ * older than the ones API v2 runs now: out of date.
+ */
+export function outOfDateHouseholdReportItem(
+  status: V2HouseholdReportItem['status'] = 'succeeded'
+): V2HouseholdReportItem {
+  const item = householdReportItem(status);
+  return { ...item, run: item.run && { ...item.run, ...V2_OLDER_HOUSEHOLD_VERSIONS } };
+}
+
+/**
+ * The single parent's household report at the run a re-run started, on
+ * the versions API v2 runs now, in `status`.
+ */
+export function rerunHouseholdReportItem(
+  status: V2HouseholdReportItem['status'] = 'pending'
+): V2HouseholdReportItem {
+  const item = householdReportItem(status);
+  const finished = status === 'succeeded' || status === 'failed';
+  return {
+    ...item,
+    run: item.run && {
+      ...item.run,
+      id: V2_HOUSEHOLD_RERUN_ID,
+      created_at: RERUN_AT,
+      started_at: status === 'pending' ? null : RERUN_AT,
+      completed_at: finished ? RERUN_AT : null,
+    },
+  };
+}
+
 /** The two sides' stored extra calculations of the household report's run. */
 export const V2_RUN_CALCULATION_IDS = {
   BASELINE: 'c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1',
@@ -199,3 +241,10 @@ export function unknownVariablesResponse(names: string[]): Response {
     { status: 422, headers: { 'Content-Type': 'application/json' } }
   );
 }
+
+/**
+ * API v2's reason for refusing to link a household's copy into a report's
+ * year (422), as `copy_household_into_year` words it.
+ */
+export const HOUSEHOLD_COPY_REFUSED_MESSAGE =
+  "The household has inputs for more than one year (2026, 2027): changing the year can't choose which values to copy";

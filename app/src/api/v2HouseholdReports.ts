@@ -87,11 +87,17 @@ export class V2NotHouseholdReportError extends Error {
 export class V2HouseholdReportFailedError extends Error {
   /** Why it failed: a side's error, else the run's, when API v2 gave one. */
   readonly reason: string | null;
+  /**
+   * The report as read at the failed run, when it was read: a page shows
+   * the run's versions and offers a re-run from it.
+   */
+  readonly report: V2HouseholdReportItem | undefined;
 
-  constructor(reason: string | null) {
+  constructor(reason: string | null, report?: V2HouseholdReportItem) {
     super(reason || "This household report's calculation failed.");
     this.name = 'V2HouseholdReportFailedError';
     this.reason = reason;
+    this.report = report;
   }
 }
 
@@ -108,44 +114,6 @@ function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
     throw new V2NotHouseholdReportError();
   }
   return item;
-}
-
-/**
- * Runs a household report again (`POST /v2/reports/{report_id}/runs`):
- * both sides are calculated again as a new run, the report's earlier runs
- * kept. Answers the report with that run. Sent with a user's credential,
- * API v2 records the run as that user's. The variables listed are the ones
- * the new run calculates; a page whose model catalog is older than the
- * model API v2 runs may list some that model no longer has, which are
- * dropped and the re-run sent again, as submitV2HouseholdReport does. An
- * empty list is not sent, since API v2 refuses one.
- */
-export async function rerunV2HouseholdReport(
-  countryId: string,
-  reportId: string,
-  variables: readonly string[],
-  client: PublicApiClient = createPublicApiClient()
-): Promise<V2HouseholdReportItem> {
-  const rerun = (listed: readonly string[]) =>
-    client.POST('/v2/reports/{report_id}/runs', {
-      params: {
-        path: { report_id: reportId },
-        query: { country_id: publicApiCountryId(countryId) },
-      },
-      // API v2's own defaults, written out: a household report's sides are
-      // always calculated again, and it has no cliffs.
-      body: {
-        force: false,
-        include_cliffs: false,
-        ...(listed.length ? { variables: [...listed] } : {}),
-      },
-    });
-  const firstRerun = rerun(variables);
-  const known = variables.length
-    ? withoutUnknownVariables(variables, await unknownVariablesOf(firstRerun))
-    : null;
-  const result = await requireResult(known ? rerun(known) : firstRerun);
-  return asHouseholdReport(result.item);
 }
 
 /**
@@ -232,10 +200,13 @@ export async function fetchV2HouseholdReport(
   return asHouseholdReport(result.item);
 }
 
-/** A failed run's reason: the first side's error, else the run's own. */
-function failureOf(item: V2HouseholdReportItem): V2HouseholdReportFailedError {
+/**
+ * A household report read at a failed run, as an error: its reason is the
+ * first side's error, else the run's own.
+ */
+export function householdRunFailure(item: V2HouseholdReportItem): V2HouseholdReportFailedError {
   const side = item.failure?.baseline ?? item.failure?.reform;
-  return new V2HouseholdReportFailedError(side?.message || item.run?.error_message || null);
+  return new V2HouseholdReportFailedError(side?.message || item.run?.error_message || null, item);
 }
 
 /**
@@ -261,7 +232,7 @@ export async function waitForV2HouseholdReport(
     throw new V2HouseholdReportNotRunError();
   }
   if (item.status === 'failed') {
-    throw failureOf(item);
+    throw householdRunFailure(item);
   }
   return item;
 }
@@ -325,7 +296,10 @@ export async function saveV2HouseholdReport(
  * a run joined from another request, or a saved report's older run, may
  * have calculated fewer.
  */
-function missingVariables(report: V2HouseholdReportItem, variables: readonly string[]): string[] {
+export function uncalculatedVariables(
+  report: V2HouseholdReportItem,
+  variables: readonly string[]
+): string[] {
   const calculated = report.calculated_variables;
   if (!calculated) {
     return [];
@@ -399,7 +373,7 @@ export async function completeV2HouseholdReport(
   variables: readonly string[],
   options: CalculateV2HouseholdOptions = {}
 ): Promise<V2HouseholdReportItem> {
-  const missing = missingVariables(report, variables);
+  const missing = uncalculatedVariables(report, variables);
   if (missing.length === 0 || !report.run || !report.result) {
     return report;
   }

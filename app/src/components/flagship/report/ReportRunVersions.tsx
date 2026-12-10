@@ -14,6 +14,11 @@ export type ShownRun = RunVersions & {
 interface ReportRunVersionsProps {
   countryId: string;
   shownRun: ShownRun;
+  /**
+   * What it is drawn on: an economy report's dark cover (the default), or
+   * the page itself, under a household report's heading.
+   */
+  tone?: 'cover' | 'page';
 }
 
 /**
@@ -21,11 +26,21 @@ interface ReportRunVersionsProps {
  * results shown, and when. A report's other runs are listed in its "Run
  * history" tab (ReportRunHistory), which a report with more than one run has.
  */
-export default function ReportRunVersions({ countryId, shownRun }: ReportRunVersionsProps) {
+export default function ReportRunVersions({
+  countryId,
+  shownRun,
+  tone = 'cover',
+}: ReportRunVersionsProps) {
   const versions = runVersionsText(shownRun, countryId);
   const calculatedOn = runDateText(shownRun.completed_at ?? shownRun.created_at, countryId);
   return (
-    <Text style={{ margin: 0, color: colors.primary[100], fontSize: typography.fontSize.xs }}>
+    <Text
+      style={{
+        margin: 0,
+        color: tone === 'cover' ? colors.primary[100] : colors.text.secondary,
+        fontSize: typography.fontSize.xs,
+      }}
+    >
       {versions
         ? `Calculated with ${versions} on ${calculatedOn}`
         : `Calculated on ${calculatedOn}`}
