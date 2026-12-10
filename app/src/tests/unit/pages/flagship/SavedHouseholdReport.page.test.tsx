@@ -390,7 +390,8 @@ describe('SavedHouseholdReportPage', () => {
     );
     expect(within(missing).getByText(REMOVED_PARAMETER)).toBeInTheDocument();
     expect(missing).toHaveTextContent('Its stored results are shown as they were calculated.');
-    expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    const result = screen.getByRole('region', { name: 'Household impact' });
+    expect(missing.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test('given an older run whose policy sets a parameter the model no longer has then the older-version notice does not ask for a re-run', async () => {
@@ -412,6 +413,30 @@ describe('SavedHouseholdReportPage', () => {
       screen.getByText(/calculated on an older version of the model, so some of its figures/)
     ).toBeInTheDocument();
     expect(screen.queryByText(/Re-run it/)).not.toBeInTheDocument();
+  });
+
+  test("given an older run whose policy hasn't been read yet then the older-version notice asks for a re-run only once the policy shows none missing", async () => {
+    // Given: the policy is read only after the run's extra calculation has been refused
+    mockCompleteReport.mockRejectedValue(
+      new V2HouseholdReportOutOfDateError(householdReportItem(), ['eitc'])
+    );
+    let answerPolicyRead: (policy: typeof reformPolicyItem) => void = () => {};
+    mockFetchPolicy.mockReturnValue(
+      new Promise((resolve) => {
+        answerPolicyRead = resolve;
+      })
+    );
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const olderVersionText = /calculated on an older version of the model, so some of its figures/;
+    expect(await screen.findByText(olderVersionText)).not.toHaveTextContent('Re-run it');
+    await act(async () => answerPolicyRead({ ...reformPolicyItem, missing_parameters: [] }));
+    await waitFor(() =>
+      expect(screen.getByText(olderVersionText)).toHaveTextContent('Re-run it to see every figure.')
+    );
   });
 
   test('given a policy whose parameters API v2 could not check then no missing-parameters notice shows', async () => {
