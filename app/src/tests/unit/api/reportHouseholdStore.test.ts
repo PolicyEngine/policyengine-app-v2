@@ -7,7 +7,10 @@ import {
   userHouseholdItem,
   V2_HOUSEHOLD_IDS,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
-import { unknownVariablesResponse } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  HOUSEHOLD_COPY_REFUSED_MESSAGE,
+  unknownVariablesResponse,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   createTestApiContext,
   errorResponse,
@@ -191,6 +194,99 @@ describe('ApiReportHouseholdStore', () => {
         variables: ['household_net_income'],
       },
     ]);
+  });
+
+  test('given a copy into the year asked for then the link confirms the copy with copy_into_year', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink({ year: 2027 }), 201),
+    });
+
+    await store.addSaved({
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      name: FAMILY_LABEL,
+      year: 2027,
+      variables: [],
+      copyIntoYear: true,
+    });
+
+    expect(requests.map((request) => request.body)).toEqual([
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2027, copy_into_year: true },
+    ]);
+  });
+
+  test('given no copy into the year asked for then the link sends no copy_into_year', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink(), 201),
+    });
+
+    await store.addSaved({
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      name: FAMILY_LABEL,
+      year: 2026,
+      variables: [],
+      copyIntoYear: false,
+    });
+
+    expect(requests.map((request) => request.body)).toEqual([
+      { user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY, year: 2026 },
+    ]);
+  });
+
+  test("given a copy into the year asked for and variables API v2's model no longer has then the link sent again confirms the copy too", async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    let linkPosts = 0;
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => {
+        linkPosts += 1;
+        return linkPosts === 1
+          ? unknownVariablesResponse(['employment_income'])
+          : itemResponse(reportHouseholdLink({ year: 2027 }), 201);
+      },
+    });
+
+    await store.addSaved({
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      name: FAMILY_LABEL,
+      year: 2027,
+      variables: VARIABLES,
+      copyIntoYear: true,
+    });
+
+    expect(requests.map((request) => request.body)).toEqual([
+      {
+        user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+        year: 2027,
+        variables: VARIABLES,
+        copy_into_year: true,
+      },
+      {
+        user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
+        year: 2027,
+        variables: ['household_net_income'],
+        copy_into_year: true,
+      },
+    ]);
+  });
+
+  test('given API v2 refuses the copy into the year then its reason is passed on and the link is not sent again', async () => {
+    const { store, fetchMock } = reportHouseholdStore();
+    const requests = routeRequests(fetchMock, {
+      [`POST ${LINKS_PATH}`]: () => errorResponse(422, HOUSEHOLD_COPY_REFUSED_MESSAGE),
+    });
+
+    await expect(
+      store.addSaved({
+        savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+        name: FAMILY_LABEL,
+        year: 2027,
+        variables: VARIABLES,
+        copyIntoYear: true,
+      })
+    ).rejects.toThrow(HOUSEHOLD_COPY_REFUSED_MESSAGE);
+
+    expect(requests).toHaveLength(1);
   });
 
   test('given the link fails after a new saved household is created then that saved household is deleted and the failure is passed on', async () => {

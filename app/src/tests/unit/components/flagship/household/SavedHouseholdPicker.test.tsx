@@ -10,6 +10,7 @@ import {
   RETIRED_LABEL,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
   TWO_YEAR_FAMILY_HOUSEHOLD,
   userHouseholdItem,
   V1_ONLY_LABEL,
@@ -156,15 +157,10 @@ describe('SavedHouseholdPicker', () => {
     renderPicker({ year: LATER_REPORT_YEAR });
 
     const list = await screen.findByRole('list', { name: 'Saved households' });
-    expect(
-      within(list)
-        .getAllByRole('button')
-        .map((option) => option.textContent)
-    ).toEqual([
-      expect.stringContaining(FAMILY_LABEL),
-      expect.stringContaining(TWO_YEAR_FAMILY_LABEL),
-      expect.stringContaining(RETIRED_LABEL),
-    ]);
+    expect(within(list).getAllByRole('button')).toHaveLength(3);
+    for (const label of [FAMILY_LABEL, TWO_YEAR_FAMILY_LABEL, RETIRED_LABEL]) {
+      expect(within(list).getByText(label, { exact: true })).toBeInTheDocument();
+    }
   });
 
   test('given a year a saved household cannot be copied into then it is listed with why, but cannot be chosen', async () => {
@@ -190,6 +186,46 @@ describe('SavedHouseholdPicker', () => {
     expect(onSelect.mock.calls[0][0]).toMatchObject({
       id: SAVED_HOUSEHOLD_IDS.FAMILY,
       householdId: V2_HOUSEHOLD_IDS.FAMILY,
+    });
+  });
+
+  test('given a year a saved household of another year is chosen then it is handed on as needing a copy into the year, with the name the picker shows', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    const { onSelect } = renderPicker({ year: LATER_REPORT_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      displayName: FAMILY_LABEL,
+      needsCopyIntoYear: true,
+    });
+  });
+
+  test('given a year a saved household set up for it is chosen then it is handed on as needing no copy', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    const { onSelect } = renderPicker({ year: SAVED_HOUSEHOLD_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      needsCopyIntoYear: false,
+    });
+  });
+
+  test('given a saved household without a label is chosen then it is handed on with the name the picker shows for it', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem({ name: null })]);
+    const { onSelect } = renderPicker({ year: LATER_REPORT_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: /Untitled household/ }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      label: null,
+      displayName: 'Untitled household',
     });
   });
 

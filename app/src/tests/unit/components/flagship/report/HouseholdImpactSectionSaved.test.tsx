@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   V2HouseholdReportFailedError,
@@ -24,6 +24,7 @@ import {
   V2_REFORM_POLICY_ID,
 } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
+  HOUSEHOLD_COPY_REFUSED_MESSAGE,
   householdReportItem,
   runCalculationItem,
   V2_HOUSEHOLD_REPORT_IDS,
@@ -93,12 +94,15 @@ vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
 
 /** The label of a saved household set up for the year after the report's. */
 const NEXT_YEAR_LABEL = "Next year's family";
+/** The year after the report's. */
+const NEXT_YEAR = String(Number(HOUSEHOLD_YEAR) + 1);
 
-// The owner's saved households, which the picker lists.
+/** The owner's saved households, which the picker lists: a test may change them. */
+let offeredSavedHouseholds: () => unknown[] = () => [SAVED_FAMILY, savedNextYearFamily()];
 vi.mock('@/hooks/useSavedHouseholds', () => ({
   useSavedHouseholds: () => ({
     available: true,
-    savedHouseholds: [SAVED_FAMILY, savedNextYearFamily()],
+    savedHouseholds: offeredSavedHouseholds(),
     isLoading: false,
     error: null,
     refetch: vi.fn(),
@@ -175,13 +179,26 @@ function calculatedSituation(document: V2HouseholdDocument, netIncome: number) {
 
 /** One of the owner's saved households, set up for the year after the report's. */
 function savedNextYearFamily() {
-  const nextYear = String(Number(HOUSEHOLD_YEAR) + 1);
   return {
     ...SAVED_FAMILY,
     id: SAVED_HOUSEHOLD_IDS.RETIRED,
     label: NEXT_YEAR_LABEL,
-    household: Household.starter('us', nextYear).withBuilderMaritalStatus(nextYear, 'married'),
+    household: Household.starter('us', NEXT_YEAR).withBuilderMaritalStatus(NEXT_YEAR, 'married'),
   };
+}
+
+/** The copy dialog's text, word for word, for a household of `householdYear` named `name`. */
+const COPY_DIALOG = {
+  TITLE: `Use this household in ${HOUSEHOLD_YEAR}?`,
+  BODY: (name: string, householdYear: string) =>
+    `"${name}" is set up for ${householdYear}. This report calculates ${HOUSEHOLD_YEAR}, so PolicyEngine will create a duplicate household, copying the household's values from ${householdYear} to ${HOUSEHOLD_YEAR}.`,
+  CONFIRM: `Add a copy for ${HOUSEHOLD_YEAR}`,
+} as const;
+
+/** Opens "Add a saved household" and picks the saved household whose name matches. */
+async function pickSavedHousehold(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole('button', { name: 'Add a saved household' }));
+  await user.click(screen.getByRole('button', { name: new RegExp(name) }));
 }
 
 /** The household the report's run calculated: the one stored, or the one listed. */
@@ -244,6 +261,7 @@ const tabVariables = () => householdTabVariables('us', HOUSEHOLD_YEAR, store.get
 describe('HouseholdImpactSection on a saved report', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    offeredSavedHouseholds = () => [SAVED_FAMILY, savedNextYearFamily()];
     calculatedDocument = US_SINGLE_PARENT_V2_BODY.household_data;
     mockStoreHousehold.mockImplementation(async (body: V2HouseholdCreateBody) => {
       calculatedDocument = body.household_data;
@@ -448,12 +466,128 @@ describe('HouseholdImpactSection on a saved report', () => {
 
     // Then
     expect(await screen.findByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     // No variables: the tab's list is empty with the test store's metadata.
     expect(requests.find((request) => request.method === 'POST')?.body).toEqual({
       user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY,
       year: Number(HOUSEHOLD_YEAR),
     });
     expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(false);
+  });
+
+  test('given the owner picks a saved household set up for another year then a dialog asks before a copy is added, and nothing is linked yet', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({ [`GET ${LINKS_PATH}`]: () => listResponse([]) });
+    renderSection({ ...source, SavedHouseholdPicker });
+
+    // When
+    await pickSavedHousehold(user, NEXT_YEAR_LABEL);
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG.TITLE })
+    ).toHaveAccessibleDescription(COPY_DIALOG.BODY(NEXT_YEAR_LABEL, NEXT_YEAR));
+    expect(screen.queryByRole('list', { name: 'Saved households' })).not.toBeInTheDocument();
+    expect(requests.some((request) => request.method === 'POST')).toBe(false);
+  });
+
+  test('given a saved household without a name set up for another year then the dialog names it as the picker does', async () => {
+    // Given
+    const user = userEvent.setup();
+    offeredSavedHouseholds = () => [{ ...savedNextYearFamily(), label: null }];
+    const { source } = ownerAccount({ [`GET ${LINKS_PATH}`]: () => listResponse([]) });
+    renderSection({ ...source, SavedHouseholdPicker });
+
+    // When
+    await pickSavedHousehold(user, 'Untitled household');
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG.TITLE })
+    ).toHaveAccessibleDescription(COPY_DIALOG.BODY('Untitled household', NEXT_YEAR));
+  });
+
+  test('given the owner cancels the copy then nothing is linked or added', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, source } = ownerAccount({ [`GET ${LINKS_PATH}`]: () => listResponse([]) });
+    renderSection({ ...source, SavedHouseholdPicker });
+    await pickSavedHousehold(user, NEXT_YEAR_LABEL);
+    const dialog = await screen.findByRole('dialog', { name: COPY_DIALOG.TITLE });
+
+    // When
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    // Then
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(requests.some((request) => request.method === 'POST')).toBe(false);
+    expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+  });
+
+  test('given the owner confirms the copy then the household is linked with copy_into_year and opens with its name', async () => {
+    // Given: the link is held until the dialog is checked
+    const user = userEvent.setup();
+    const held = heldOpen();
+    const { requests, source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      [`POST ${LINKS_PATH}`]: () =>
+        held.opened.then(() =>
+          itemResponse(
+            reportHouseholdLink({
+              id: LINK_IDS.NEXT_YEAR,
+              user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+            }),
+            201
+          )
+        ),
+    });
+    renderSection({ ...source, SavedHouseholdPicker });
+    await pickSavedHousehold(user, NEXT_YEAR_LABEL);
+    await screen.findByRole('dialog', { name: COPY_DIALOG.TITLE });
+
+    // When
+    await user.click(screen.getByRole('button', { name: COPY_DIALOG.CONFIRM }));
+
+    // Then: the dialog waits for the link, which confirms the copy
+    expect(screen.getByRole('button', { name: COPY_DIALOG.CONFIRM })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    held.release();
+    expect(await screen.findByDisplayValue(NEXT_YEAR_LABEL)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // No variables: the tab's list is empty with the test store's metadata.
+    expect(
+      requests.filter((request) => request.method === 'POST').map((request) => request.body)
+    ).toEqual([
+      {
+        user_household_id: SAVED_HOUSEHOLD_IDS.RETIRED,
+        year: Number(HOUSEHOLD_YEAR),
+        copy_into_year: true,
+      },
+    ]);
+  });
+
+  test("given API v2 refuses the copy after it is confirmed then the tab shows API v2's reason and adds nothing", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      [`POST ${LINKS_PATH}`]: () => errorResponse(422, HOUSEHOLD_COPY_REFUSED_MESSAGE),
+    });
+    renderSection({ ...source, SavedHouseholdPicker });
+    await pickSavedHousehold(user, NEXT_YEAR_LABEL);
+    await screen.findByRole('dialog', { name: COPY_DIALOG.TITLE });
+
+    // When
+    await user.click(screen.getByRole('button', { name: COPY_DIALOG.CONFIRM }));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `The change was not saved: ${HOUSEHOLD_COPY_REFUSED_MESSAGE}`
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
   });
 
   test('given a household on the report whose run failed then Try again runs its household report again and the link shows the new run', async () => {

@@ -113,7 +113,13 @@ describe('householdCopyRefusal', () => {
     );
   });
 
-  test('given no age for "you" then it can still be copied, as API v1 copies it', () => {
+  test('given a household with no dated inputs set up for another year then it can be copied', () => {
+    expect(
+      householdCopyRefusal(scalarYearCopyHousehold(YEAR_COPY_SOURCE), YEAR_COPY_TARGET)
+    ).toBeNull();
+  });
+
+  test('given no age for "you" then it can still be copied, as API v2 copies it', () => {
     expect(
       householdCopyRefusal(yearCopyHouseholdWithoutYearAnchor('missing age'), YEAR_COPY_TARGET)
     ).toBeNull();

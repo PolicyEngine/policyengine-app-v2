@@ -81,4 +81,30 @@ describe('CopyHouseholdIntoYearDialog', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: CONFIRM_LABEL })).toBeDisabled();
   });
+
+  test('given Escape pressed then it cancels without a copy', async () => {
+    // Given
+    const user = userEvent.setup();
+    const props = renderDialog();
+
+    // When
+    await user.keyboard('{Escape}');
+
+    // Then
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onConfirm).not.toHaveBeenCalled();
+  });
+
+  test('given Escape pressed while the copy is being added then it does not cancel', async () => {
+    // Given
+    const user = userEvent.setup();
+    const props = renderDialog({ isAdding: true });
+
+    // When
+    await user.keyboard('{Escape}');
+
+    // Then
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeInTheDocument();
+  });
 });
