@@ -204,6 +204,19 @@ async function settledAfterOwnerCheck(fetchStub: ReturnType<typeof stubPublicApi
 }
 
 describe('FlagshipReportPage: Save to my reports', () => {
+  /**
+   * The cover action is the cover's last item, keeps its own width, and sits
+   * as far from the cover's bottom edge as from its left edge.
+   */
+  function expectInCoverCorner(button: HTMLElement) {
+    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
+    const coverAction = cover?.lastElementChild;
+    expect(coverAction).toContainElement(button);
+    expect(coverAction).toHaveStyle('align-self: flex-start');
+    expect(cover?.style.paddingLeft).not.toBe('');
+    expect(cover?.style.paddingBottom).toBe(cover?.style.paddingLeft);
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -228,7 +241,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
-  test("given a reader of someone else's report then Save to my reports sits at the bottom left of the cover, under its details", async () => {
+  test("given a reader of someone else's report then Save to my reports sits in the cover's bottom left corner, under its details, as far from the bottom edge as from the left", async () => {
     // Given
     stubSharedReportRoutes();
 
@@ -237,16 +250,15 @@ describe('FlagshipReportPage: Save to my reports', () => {
 
     // Then
     const saveButton = await screen.findByRole('button', SAVE_BUTTON);
-    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
     const populationAndYear = screen.getByText(/ · 2028$/);
-    expect(cover?.lastElementChild).toContainElement(saveButton);
+    expectInCoverCorner(saveButton);
     expect(
       populationAndYear.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(saveButton.parentElement).toHaveStyle('align-self: flex-start; align-items: flex-start');
+    expect(saveButton.parentElement).toHaveStyle('align-items: flex-start');
   });
 
-  test('given the reader already has a copy then In your reports sits at the bottom left of the cover without stretching across it', async () => {
+  test("given the reader already has a copy then In your reports sits in the cover's bottom left corner, as far from the bottom edge as from the left", async () => {
     // Given
     stubSharedReportRoutes({
       readerReports: [
@@ -261,13 +273,10 @@ describe('FlagshipReportPage: Save to my reports', () => {
     renderPage(OWNER_LINK, signedInAuthValue());
 
     // Then
-    const openCopyButton = await screen.findByRole('button', OPEN_COPY_BUTTON);
-    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
-    expect(cover?.lastElementChild).toContainElement(openCopyButton);
-    expect(openCopyButton.parentElement).toHaveStyle('align-self: flex-start');
+    expectInCoverCorner(await screen.findByRole('button', OPEN_COPY_BUTTON));
   });
 
-  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details', async () => {
+  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, padded as before', async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
 
@@ -278,7 +287,9 @@ describe('FlagshipReportPage: Save to my reports', () => {
     const title = await screen.findByRole('heading', { name: SHARED_TITLE });
     await settledAfterOwnerCheck(fetchStub);
     expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
-    expect(title.closest('header')?.children).toHaveLength(2);
+    const cover = title.closest('header');
+    expect(cover?.children).toHaveLength(2);
+    expect(cover?.style.paddingBottom).toBe(cover?.style.paddingTop);
   });
 
   test("given the reader saves then their own user-policy and user-report associations name the same reform and report, and the page moves to the copy's link", async () => {
