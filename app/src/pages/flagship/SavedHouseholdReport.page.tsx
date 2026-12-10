@@ -16,6 +16,7 @@ import { fetchV2Household } from '@/api/v2Households';
 import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
@@ -446,6 +447,13 @@ export default function SavedHouseholdReportPage({
   // opens no household report, nor for a failed run with nothing running,
   // whose error offers the re-run itself.
   let showNotices = linkResolved;
+  const variablesError = variablesStatus.status === 'error' && (
+    <ErrorState
+      title="The model's variables could not be loaded"
+      description={variablesStatus.message ?? undefined}
+      onRetry={() => variablesStatus.retry()}
+    />
+  );
   let body: ReactNode;
   if ((isAccount && shared.data === null) || (!isAccount && isV2ApiError(newestRun.error, 404))) {
     showNotices = false;
@@ -456,10 +464,14 @@ export default function SavedHouseholdReportPage({
     body = NOT_HOUSEHOLD;
   } else if (failedRun) {
     // Reading the same run again cannot calculate it: only a new run can,
-    // which its owner starts here, its progress showing above.
+    // which its owner starts here, its progress showing above. A report
+    // that can't be run again names the parameters that stop it instead,
+    // as the economy report page does.
     showNotices = rerunRunning;
     const reason = rerunState.status === 'failed' ? rerunState.message : failedRun.reason;
-    body = rerunRunning ? null : (
+    body = rerunRunning ? null : missingParameters.length > 0 ? (
+      <MissingParametersNotice subject="This household report" parameterPaths={missingParameters} />
+    ) : (
       <ErrorState
         title="This household report's calculation failed"
         description={
@@ -487,9 +499,11 @@ export default function SavedHouseholdReportPage({
   } else if (!reportRunId) {
     // A saved report with no current run, or a report with no run at all.
     // Its owner's page starts the first run, whose progress or failure
-    // shows in the notices above.
+    // shows in the notices above, once the variables it lists have loaded.
     body = !canRerun ? (
       NOT_CALCULATED
+    ) : variablesError ? (
+      variablesError
     ) : rerunState.status === 'idle' ? (
       <LoadingStatus>Starting the calculation</LoadingStatus>
     ) : null;
@@ -502,14 +516,8 @@ export default function SavedHouseholdReportPage({
           expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
         />
       );
-  } else if (variablesStatus.status === 'error') {
-    body = (
-      <ErrorState
-        title="The model's variables could not be loaded"
-        description={variablesStatus.message ?? undefined}
-        onRetry={() => variablesStatus.retry()}
-      />
-    );
+  } else if (variablesError) {
+    body = variablesError;
   } else if (!opened?.run || !opened.household) {
     body = <LoadingStatus>Reading the household</LoadingStatus>;
   } else {

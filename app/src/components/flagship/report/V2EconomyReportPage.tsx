@@ -308,9 +308,9 @@ export default function V2EconomyReportPage({
         : undefined,
     [householdStore, appStore, countryId]
   );
-  // How many times a re-run has moved the households to new runs: the
-  // Household tab then opens again, listing them at those runs.
-  const [householdRunsMoved, setHouseholdRunsMoved] = useState(0);
+  // The runs the last re-run moved the households to, by household report
+  // ID: the Household tab reads each one's new run in place.
+  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, string>>();
   // A re-run's new household runs that could not all be saved, which Try
   // again saves.
   const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
@@ -336,8 +336,11 @@ export default function V2EconomyReportPage({
           .map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
       );
       setUnsavedHouseholdRuns(moves.some((move) => move.status === 'rejected') ? runs : null);
-      if (moves.some((move) => move.status === 'fulfilled')) {
-        setHouseholdRunsMoved((count) => count + 1);
+      const moved = moves.flatMap((move) => (move.status === 'fulfilled' ? [move.value] : []));
+      if (moved.length) {
+        setMovedHouseholdRuns(
+          Object.fromEntries(moved.map((entry) => [entry.reportId, entry.runId]))
+        );
       }
     },
     [householdStore]
@@ -353,7 +356,7 @@ export default function V2EconomyReportPage({
     () => ({
       dynamicId: reportDynamicId,
       SavedHouseholdPicker,
-      reloadKey: householdRunsMoved,
+      ...(movedHouseholdRuns ? { movedRuns: movedHouseholdRuns } : {}),
       ...(account && householdOwnerReportId
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),
@@ -366,7 +369,7 @@ export default function V2EconomyReportPage({
     }),
     [
       reportDynamicId,
-      householdRunsMoved,
+      movedHouseholdRuns,
       account,
       householdOwnerReportId,
       sharedHouseholds,

@@ -217,10 +217,12 @@ export interface ReportHouseholdsSource {
    */
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
   /**
-   * Changes each time a re-run of the report has moved the owner's
-   * households to new runs: the tab opens again, listing them at those runs.
+   * The runs the report's last re-run moved the owner's households to, by
+   * household report ID; a new object for each re-run. Each household on
+   * the tab showing one of those reports reads its new run; the tab keeps
+   * everything else, households not saved yet included.
    */
-  reloadKey?: number;
+  movedRuns?: Readonly<Record<string, string>>;
 }
 
 /** A household on the tab: built here, or saved or listed on the report. */
@@ -439,6 +441,22 @@ function HouseholdTab({
   // The list as it is now, for saves that finish after a later render.
   const currentHouseholds = useRef(households);
   currentHouseholds.current = households;
+  // A re-run of the report moved its households' links to new runs: each
+  // household on the tab keeps its link's new run.
+  const movedRuns = savedHouseholds?.movedRuns;
+  useEffect(() => {
+    if (!movedRuns) {
+      return;
+    }
+    setHouseholds((current) =>
+      current.map((household) => {
+        const movedRunId = household.entry && movedRuns[household.entry.reportId];
+        return household.entry && movedRunId && movedRunId !== household.entry.runId
+          ? { ...household, entry: { ...household.entry, runId: movedRunId } }
+          : household;
+      })
+    );
+  }, [movedRuns]);
   const nextKey = useRef(listed.length + 1);
   const firstKey = listed.length ? 1 : null;
   const [selected, setSelected] = useState<HouseholdSelection | null>(firstKey);
@@ -741,6 +759,7 @@ function HouseholdTab({
           entry={household.entry}
           placeReport={placeFor(household.key)}
           saveToAccount={!savedHouseholds?.shared}
+          movedRuns={movedRuns}
           suggestedVariables={suggestedVariables}
           householdCount={households.length}
           onRemove={() => remove(household.key)}
@@ -883,6 +902,7 @@ function HouseholdCard({
   entry,
   placeReport,
   saveToAccount,
+  movedRuns,
   suggestedVariables,
   householdCount,
   onRemove,
@@ -919,6 +939,8 @@ function HouseholdCard({
    * saved to the reader's own account; not for a reader of a shared link.
    */
   saveToAccount: boolean;
+  /** The runs the report's last re-run moved its households to, by household report ID. */
+  movedRuns?: Readonly<Record<string, string>>;
   suggestedVariables: string[];
   onRemove: () => void;
 }) {
@@ -1049,6 +1071,36 @@ function HouseholdCard({
       householdId: opening.householdId,
     });
   }, [opening, opened, storedData, request]);
+
+  // A re-run of the report moved the household report the card shows to a
+  // new run: the card reads that run, for the household it calculated, and
+  // the builder keeps any change made since. A card opening or running
+  // waits; each re-run's runs apply once.
+  const appliedMoves = useRef(movedRuns);
+  useEffect(() => {
+    if (movedRuns === appliedMoves.current || openingNow || running) {
+      return;
+    }
+    appliedMoves.current = movedRuns;
+    const shownReport = run.data?.report ?? requested?.existing;
+    const movedRunId = shownReport && movedRuns?.[shownReport.reportId];
+    const householdId = requested?.existing?.householdId ?? run.data?.householdId;
+    if (
+      !requested ||
+      !shownReport ||
+      !householdId ||
+      !movedRunId ||
+      movedRunId === shownReport.runId
+    ) {
+      return;
+    }
+    setRunStartedAt(Date.now());
+    request(requested.household, {
+      reportId: shownReport.reportId,
+      runId: movedRunId,
+      householdId,
+    });
+  }, [movedRuns, openingNow, running, run.data, requested, request]);
 
   const calculate = () => {
     startRun();

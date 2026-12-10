@@ -60,12 +60,6 @@ const SECTIONS = [
   { id: 'validation', label: 'Validation' },
 ];
 
-/**
- * The tab listing a report's runs, after the other sections (or after the
- * Overview holding a view in place of them), on a report given its run
- * history: an API v2 report with more than one run.
- */
-
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
 const UK_DISTRICTS_HEADING = 'Constituencies and local authorities';
@@ -640,7 +634,7 @@ export default function ReportView({
                           heading={householdHeading}
                           // New policies, year or region start a new form, with nothing run;
                           // households a re-run moved to new runs are listed again.
-                          key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}:${savedHouseholds?.reloadKey ?? 0}`}
+                          key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}`}
                           countryId={countryId}
                           year={year}
                           region={region}
