@@ -171,11 +171,6 @@ interface HouseholdImpactSectionProps {
 }
 
 /**
- * Where the Household tab's households are saved and listed, on API v2
- * (V3_API_ROUTES): the economy report's saved report. Without its owner's
- * account, the tab's households are calculated and nothing is saved.
- */
-/**
  * A saved household picked to add: its user-household association's ID
  * and name, and what the picker says adding it in the tab's year needs.
  * The picker fills it, since the tab imports none of the saved household
@@ -207,6 +202,11 @@ export type SavedHouseholdPickerComponent = ComponentType<{
   onSelect: (saved: PickedSavedHousehold) => void;
 }>;
 
+/**
+ * Where the Household tab's households are saved and listed, on API v2
+ * (V3_API_ROUTES): the economy report's saved report. Without its owner's
+ * account, the tab's households are calculated and nothing is saved.
+ */
 export interface ReportHouseholdsSource {
   /** The dynamic both sides of each household report run with: the economy report's; none for the model's defaults. */
   dynamicId?: string | null;
@@ -569,23 +569,21 @@ function HouseholdTab({
       return;
     }
     setSaveError(null);
-    store.remove(entry).then(() => removeFromTab(key), failedSave);
+    store.remove(entry).then(() => {
+      // An edit of a copy, saved while the link was removed, may have put a
+      // new link in the copy's place: that leaves the report too.
+      const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
+      if (isOwned(kept) && kept.id !== entry.id) {
+        store.remove(kept).catch(failedSave);
+      }
+      removeFromTab(key);
+    }, failedSave);
   };
   // The tab's title is the saved household's name: the owner's renames it.
-  // The link keeps the name too, since an edit of a copy names its new
-  // saved household with it.
   const rename = (key: number, name: string) => {
     const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
     setHouseholds((current) =>
-      current.map((household) =>
-        household.key === key
-          ? {
-              ...household,
-              name,
-              ...(isOwned(household.entry) ? { entry: { ...household.entry, name } } : {}),
-            }
-          : household
-      )
+      current.map((household) => (household.key === key ? { ...household, name } : household))
     );
     if (store && isOwned(entry)) {
       setSaveError(null);
@@ -620,15 +618,17 @@ function HouseholdTab({
           }
           const owned = isOwned(household.entry) ? household.entry : null;
           let saved = owned
-            ? await store.saveEdit(owned, stored.id, calculated).catch((error: unknown) => {
-                if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
-                  throw error;
-                }
-                // The edit is saved and linked: the tab keeps the new link,
-                // and says the copy's link is still on the report.
-                setSaveError(error.message);
-                return error.entry;
-              })
+            ? await store
+                .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
+                .catch((error: unknown) => {
+                  if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                    throw error;
+                  }
+                  // The edit is saved and linked: the tab keeps the new link,
+                  // and says the copy's link is still on the report.
+                  setSaveError(error.message);
+                  return error.entry;
+                })
             : await store.addBuilt({
                 householdId: stored.id,
                 name: household.name,

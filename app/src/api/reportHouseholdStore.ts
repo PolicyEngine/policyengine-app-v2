@@ -63,6 +63,14 @@ export interface OwnedReportHousehold extends ReportHousehold {
   isCopy: boolean;
 }
 
+/** What an edit of a copy is saved with, as a new saved household. */
+export interface HouseholdEdit {
+  /** The tab's title for the household: the new saved household's name. */
+  name: string;
+  /** The variables its new link calculates (none: every one). */
+  variables: readonly string[];
+}
+
 export interface ReportHouseholdStore {
   /** The report's households, in the order they were added. */
   list: () => Promise<OwnedReportHousehold[]>;
@@ -100,16 +108,18 @@ export interface ReportHouseholdStore {
    * pointed at the content: API v2 moves each of its links to the new
    * content, or to its copy into the link's year, creating each one's
    * household report; answers this link as moved. For a copy (`isCopy`),
-   * the content becomes a new saved household under the same name, linked
-   * in the copy's year with `variables` (none: every one) in place of the
-   * copy's link; the saved household the copy was made from is not
-   * changed. Rejects with ReportHouseholdCopyNotRemovedError, carrying the
-   * new link, when the copy's link can't be deleted.
+   * the content becomes a new saved household named `edit.name`, linked in
+   * the copy's year with `edit.variables` in place of the copy's link; the
+   * saved household the copy was made from is not changed. Rejects with
+   * ReportHouseholdCopyNotRemovedError, carrying the new link, when the
+   * copy's link can't be deleted. Unchanged content of a copy, or of a link
+   * that has become one, sends nothing but reads: the link is answered as
+   * read.
    */
   saveEdit: (
     entry: OwnedReportHousehold,
     householdId: string,
-    variables?: readonly string[]
+    edit: HouseholdEdit
   ) => Promise<OwnedReportHousehold>;
   /** Removes the household from the report; the saved household stays. */
   remove: (entry: OwnedReportHousehold) => Promise<void>;
@@ -308,8 +318,13 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
       }
       result = await link(known);
     }
-    // Without copy_into_year, API v2 refuses (409) a saved household that
-    // would need a copy, so the link calculates its own household.
+    // Without copy_into_year, a new link calculates the saved household's own
+    // household: API v2 refuses (409) one that would need a copy. A link
+    // already stored for the saved household and year is answered (200)
+    // before that check, and may be a copy; the tab keeps the entry it
+    // lists for such a link, as list() marked it, so only one stored
+    // elsewhere after the tab read the list is taken as no copy until the
+    // report next opens.
     const isCopy = copyIntoYear && (await this.linksACopy(result.item));
     return ownedReportHouseholdOf(result.item, name, isCopy);
   }
@@ -337,7 +352,7 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
   async saveEdit(
     entry: OwnedReportHousehold,
     householdId: string,
-    variables: readonly string[] = []
+    { name, variables }: HouseholdEdit
   ): Promise<OwnedReportHousehold> {
     if (entry.isCopy) {
       if (householdId === entry.householdId) {
@@ -347,12 +362,12 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
         // user-household PATCH moves every link of the saved household
         // (policyengine_api/fastapi_routes/v2/user_households/routes.py in
         // PolicyEngine/policyengine-api), so it would move the household
-        // the copy was made from into this year. The link is answered as
-        // the tab holds it; a change made to it elsewhere shows when the
-        // report next opens.
-        return entry;
+        // the copy was made from into this year. The link is read again and
+        // answered as read, so a re-run runs the household report it names
+        // now, even after an edit made elsewhere moved it.
+        return this.linkOf(entry);
       }
-      return this.saveCopyEdit(entry, householdId, variables);
+      return this.saveCopyEdit(entry, householdId, { name, variables });
     }
     const point = async () => {
       const body: UserHouseholdPatchBody = { household_id: householdId };
@@ -364,10 +379,16 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     }
     let link = await this.linkOf(entry);
     if (!pointed && link.householdId !== householdId) {
+      if (link.isCopy) {
+        // The saved household was moved into another year elsewhere, and
+        // API v2 moved this link to its copy into the link's year. Pointing
+        // it back at these inputs would move it into this year again,
+        // undoing that change, so the link is answered as read.
+        return link;
+      }
       // An earlier edit moved it without the tab hearing (its answer, or
-      // the read after it, was lost): it is pointed back at these inputs.
-      // Only a link that calculates the saved household's own household
-      // gets here, so the saved household stays in the link's year.
+      // the read after it, was lost): it is pointed back at these inputs,
+      // which are in the link's year, as the saved household still is.
       await point();
       link = await this.linkOf(entry);
     }
@@ -375,7 +396,7 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
   }
 
   /**
-   * Saves an edit of a copy as a new saved household under the copy's name,
+   * Saves an edit of a copy as a new saved household named `edit.name`,
    * linked in the copy's year, then deletes the copy's link; the saved
    * household the copy was made from is not changed. If the new link fails,
    * addBuilt deletes the new saved household and the copy's link stays.
@@ -383,14 +404,9 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
   private async saveCopyEdit(
     entry: OwnedReportHousehold,
     householdId: string,
-    variables: readonly string[]
+    { name, variables }: HouseholdEdit
   ): Promise<OwnedReportHousehold> {
-    const edited = await this.addBuilt({
-      householdId,
-      name: entry.name ?? '',
-      year: entry.year,
-      variables,
-    });
+    const edited = await this.addBuilt({ householdId, name, year: entry.year, variables });
     try {
       await this.links.delete(entry.id);
     } catch (error) {
