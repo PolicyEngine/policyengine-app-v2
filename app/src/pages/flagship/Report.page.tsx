@@ -38,6 +38,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
+import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
@@ -467,6 +468,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     baselinePolicy,
     title,
   ]);
+  const reportCopy = useReportCopy(sharedLink ? userReportId : undefined, copySource);
 
   // Until the results are in, the page is the wait (or what went wrong):
   // adjusting a reform that has no results yet has nothing to adjust
@@ -711,9 +713,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <ReportView
       title={title}
       heading={coverTitle}
-      coverActions={
-        sharedLink ? <ReportCopyButton link={userReportId} source={copySource} /> : undefined
-      }
+      coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
       notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}

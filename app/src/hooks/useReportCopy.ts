@@ -25,6 +25,13 @@ export interface ReportCopyState {
    */
   offered: boolean;
   /**
+   * Whether the cover shows ReportCopyButton: offered, and the reader's
+   * user-report associations read, or failed to be read ("Try again").
+   * Pages pass the button to ReportView only then, so the cover's layout
+   * changes only when there's something in it.
+   */
+  shown: boolean;
+  /**
    * The reader's copy of the report: their user-report association naming
    * the same report (on the API v2 routes at any run; see findReportCopy);
    * null when they have none, or until their list is read.
@@ -92,10 +99,13 @@ export function useReportCopy(
     },
   });
 
+  const checking = offered && readerReports.isPending;
+
   return {
     offered,
+    shown: offered && !checking,
     existingCopy,
-    checking: offered && readerReports.isPending,
+    checking,
     checkFailed: offered && readerReports.isError && !readerReports.data,
     checkAgain: () => {
       void readerReports.refetch();

@@ -60,6 +60,11 @@ const SECTIONS = [
  */
 const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
+/** The cover's padding above and below its content. */
+const COVER_PADDING_Y = spacing['4xl'];
+/** The cover's padding at each side, and under its actions when it has any. */
+const COVER_PADDING_X = spacing['2xl'];
+
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
 const UK_DISTRICTS_HEADING = 'Constituencies and local authorities';
@@ -219,11 +224,11 @@ export interface ReportViewProps {
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   /**
-   * The cover's last item, at its bottom left under every detail, e.g. a
-   * reader's "Save to my reports". Rendered as given, with no wrapper, so a
-   * component that renders nothing leaves the cover as it was. The cover
-   * stretches its items across, so each action sets `alignSelf: 'flex-start'`
-   * itself to keep its own width, as `ReportCopyButton` does.
+   * In the cover's bottom left corner, under every detail, e.g. a reader's
+   * "Save to my reports". The cover's bottom padding then matches its side
+   * padding, so the actions sit as far from the bottom edge as from the left.
+   * Pass it only when there's something to show: given at all, it changes
+   * the cover's padding.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
@@ -445,7 +450,9 @@ export default function ReportView({
                 flexDirection: 'column',
                 gap: spacing.xl,
                 borderRadius: spacing.radius.feature,
-                padding: `${spacing['4xl']} ${spacing['2xl']}`,
+                padding: coverActions
+                  ? `${COVER_PADDING_Y} ${COVER_PADDING_X} ${COVER_PADDING_X}`
+                  : `${COVER_PADDING_Y} ${COVER_PADDING_X}`,
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
               }}
             >
@@ -494,7 +501,7 @@ export default function ReportView({
                 )}
                 {coverDetails}
               </Stack>
-              {coverActions}
+              {coverActions && <div style={{ alignSelf: 'flex-start' }}>{coverActions}</div>}
             </header>
 
             {notice}

@@ -38,6 +38,7 @@ import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
@@ -441,6 +442,7 @@ export default function V2EconomyReportPage({
     baselinePolicy,
     title,
   ]);
+  const reportCopy = useReportCopy(shared ? link : undefined, copySource);
 
   const scopeLabel = regionLabel
     ? `for ${regionLabel}`
@@ -668,7 +670,7 @@ export default function V2EconomyReportPage({
               <ReportView
                 title={title}
                 coverActions={
-                  shared ? <ReportCopyButton link={link} source={copySource} /> : undefined
+                  reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined
                 }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
