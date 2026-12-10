@@ -11,6 +11,8 @@ import {
   V2NotHouseholdReportError,
 } from '@/api/v2HouseholdReports';
 import { V2ApiError } from '@/api/v2UserClient';
+import { LocationProvider } from '@/contexts/LocationContext';
+import { NavigationProvider } from '@/contexts/NavigationContext';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -169,7 +171,20 @@ const summaryModelVariables = {
   },
 };
 
-function renderSavedReport({ link, runId = null }: { link: string; runId?: string | null }) {
+/**
+ * The page at its link's path with the query string `search`. Returns the
+ * navigation it was given, and `openAt`, which shows it at another query
+ * string, as following an address the page pushed does.
+ */
+function renderSavedReport({
+  link,
+  runId = null,
+  search = '',
+}: {
+  link: string;
+  runId?: string | null;
+  search?: string;
+}) {
   const store = configureStore({
     reducer: { metadata: metadataReducer },
     preloadedState: {
@@ -180,13 +195,21 @@ function renderSavedReport({ link, runId = null }: { link: string; runId?: strin
       },
     },
   });
-  render(
+  const queryClient = testQueryClient();
+  const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
+  const pageAt = (pageSearch: string) => (
     <Provider store={store}>
-      <QueryClientProvider client={testQueryClient()}>
-        <SavedHouseholdReportPage countryId="us" link={link} runId={runId} />
+      <QueryClientProvider client={queryClient}>
+        <NavigationProvider value={navigation}>
+          <LocationProvider value={{ pathname: `/us/report/${link}`, search: pageSearch }}>
+            <SavedHouseholdReportPage countryId="us" link={link} runId={runId} />
+          </LocationProvider>
+        </NavigationProvider>
       </QueryClientProvider>
     </Provider>
   );
+  const view = render(pageAt(search));
+  return { navigation, openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)) };
 }
 
 /** The run each read of the report asked for. */
@@ -674,5 +697,98 @@ describe('SavedHouseholdReportPage', () => {
         FOLLOW_TIMEOUT
       );
     }, 10_000);
+  });
+
+  describe('page tabs', () => {
+    /** The `?tab=` value of the Run history tab. */
+    const RUN_HISTORY_TAB = 'runs';
+    const SHOWN_RUN_ENTRY = `December 3, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · Shown · Current`;
+    const OTHER_RUN_ENTRY = `December 10, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · View`;
+
+    /** The report's runs, newest first: a later run, then the one the saved report shows. */
+    function listTwoRuns() {
+      mockListRuns.mockResolvedValue({
+        report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        kind: 'household',
+        items: [rerunHouseholdReportItem('succeeded').run, householdReportItem().run],
+        current_versions: householdReportItem().current_versions,
+      });
+    }
+
+    test('given a report with more than one run then it has Overview and Run history tabs, and opening Run history adds it to the address', async () => {
+      // Given
+      listTwoRuns();
+      const user = userEvent.setup();
+      const { navigation } = renderSavedReport({ link: SAVED_REPORT_ID });
+      expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('tab', { name: 'Run history' }));
+
+      // Then
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/us/report/${SAVED_REPORT_ID}?tab=${RUN_HISTORY_TAB}`
+      );
+    });
+
+    test("given the Run history tab's address then it lists the runs, marking the shown and current one, and links another by ?run= to its Overview", async () => {
+      // Given
+      listTwoRuns();
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${RUN_HISTORY_TAB}` });
+
+      // Then
+      const history = await screen.findByRole('list', { name: 'Run history' });
+      expect(
+        within(history)
+          .getAllByRole('listitem')
+          .map((entry) => entry.textContent)
+      ).toEqual([OTHER_RUN_ENTRY, SHOWN_RUN_ENTRY]);
+      expect(
+        within(history)
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('href'))
+      ).toEqual([`/us/report/${SAVED_REPORT_ID}?run=${V2_HOUSEHOLD_RERUN_ID}`]);
+      expect(screen.getByRole('tab', { name: 'Run history' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+    });
+
+    test('given the Run history tab then going back to Overview shows the results again', async () => {
+      // Given
+      listTwoRuns();
+      const { openAt } = renderSavedReport({
+        link: SAVED_REPORT_ID,
+        search: `?tab=${RUN_HISTORY_TAB}`,
+      });
+      await screen.findByRole('list', { name: 'Run history' });
+
+      // When
+      openAt('');
+
+      // Then
+      expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    test('given a report with one run then it has no page tabs, and shows its results under its heading', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Run history' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+    });
   });
 });
