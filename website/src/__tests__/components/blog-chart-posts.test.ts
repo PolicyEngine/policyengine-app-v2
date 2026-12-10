@@ -96,6 +96,94 @@ describe("SPM post figures", () => {
   });
 });
 
+describe("California billionaire tax post figures", () => {
+  const markdown =
+    posts.find((p) => p.file === "california-billionaire-tax-marginal-rates.md")
+      ?.markdown ?? "";
+  const [phaseIn, liability, marginal] =
+    chartFences(markdown).map(parseBlogChartSpec);
+
+  // Initiative 25-0024, Section 50301(b), as the post reads it: the 5% rate
+  // falls 0.1 point for each full $2 million by which net worth is below
+  // $1.1 billion, not below zero. Counting net worth in $100,000 units keeps
+  // the $2 million breakpoints exact. Net worth is in $ billions, tax in
+  // $ millions, rates in percent.
+  const ratePct = (billions: number) => {
+    const shortfall = 11_000 - Math.round(billions * 10_000);
+    if (shortfall <= 0) return 5;
+    return Math.max(0, 50 - Math.floor(shortfall / 20)) / 10;
+  };
+  const taxM = (billions: number) => billions * 10 * ratePct(billions);
+  const rows = (spec: typeof phaseIn) =>
+    spec?.type === "line"
+      ? spec.data.map((r) => r as Record<string, number>)
+      : [];
+  /** The value a linear series draws at net worth `x`. */
+  const at = (spec: typeof phaseIn, key: string, x: number) => {
+    const data = rows(spec);
+    const i = data.findIndex((r) => r.netWorth >= x);
+    const [a, b] = [data[i - 1], data[i]];
+    if (b.netWorth === x) return b[key];
+    return (
+      a[key] +
+      ((x - a.netWorth) / (b.netWorth - a.netWorth)) * (b[key] - a[key])
+    );
+  };
+
+  test("draws its three figures as line charts, not iframes", () => {
+    expect([phaseIn, liability, marginal].map((s) => s?.type)).toEqual([
+      "line",
+      "line",
+      "line",
+    ]);
+    expect(markdown).not.toMatch(/<iframe|\/charts\//);
+  });
+
+  test("the phase-in rate follows the initiative at every point", () => {
+    expect(rows(phaseIn).length).toBeGreaterThan(100);
+    for (const row of rows(phaseIn)) {
+      expect(row.rate, `$${row.netWorth}B`).toBeCloseTo(
+        ratePct(row.netWorth),
+        10,
+      );
+    }
+  });
+
+  test("tax liability is net worth times the rate at every point", () => {
+    for (const row of rows(liability)) {
+      expect(row.tax, `$${row.netWorth}B`).toBeCloseTo(taxM(row.netWorth), 9);
+    }
+  });
+
+  test("the marginal rate is the tax on the next $2 million over $2 million", () => {
+    for (const row of rows(marginal)) {
+      const next = (taxM(row.netWorth + 0.002) - taxM(row.netWorth)) / 2;
+      expect(row.marginal, `$${row.netWorth}B`).toBeCloseTo(next * 100, 9);
+      expect(row.statutory).toBe(5);
+    }
+  });
+
+  test("matches the table and text beside the charts", () => {
+    expect([1, 1.002, 1.098, 1.1].map((x) => at(phaseIn, "rate", x))).toEqual([
+      0, 0.1, 4.9, 5,
+    ]);
+    expect(
+      [1, 1.002, 1.098, 1.1, 1.102, 2].map((x) =>
+        at(liability, "tax", x).toFixed(1),
+      ),
+    ).toEqual(["0.0", "1.0", "53.8", "55.0", "55.1", "100.0"]);
+    const steps = rows(marginal).filter(
+      (r) => r.netWorth >= 1 && r.netWorth < 1.1,
+    );
+    expect(steps).toHaveLength(50);
+    expect(Math.round(steps[0].marginal)).toBe(50);
+    expect(Math.round(steps[49].marginal)).toBe(60);
+    const mean = steps.reduce((sum, r) => sum + r.marginal, 0) / steps.length;
+    expect(mean).toBeCloseTo(55, 9);
+    expect(at(marginal, "marginal", 1.1)).toBe(5);
+  });
+});
+
 describe("reading time", () => {
   test("counts a chart block as its title, subtitle, note and source", () => {
     const block =
