@@ -1,10 +1,10 @@
-We estimate that a dollar given to charity in 2026 saves 7.3 cents of state income tax under Oregon's rules and 7.0 cents under California's. Under the rules of 19 states, eight of them without a wage income tax, the saving rounds to zero. To compare states, we place the same US tax units in each state in turn. Across households in their own states, giving saves 2.7 cents of state income tax and 17.6 cents of federal income tax per dollar, down from 2.8 and 18.7 cents in 2025.
+We estimate that donors save 7.3 cents of state income tax for each dollar they give to charity under Oregon's 2026 rules, and 7.0 cents under California's. Under the rules of 19 states, eight of them without a wage income tax, the saving rounds to zero. We apply each state's rules to the same US households. Across households in their own states, donors save 2.7 cents of state income tax and 17.6 cents of federal income tax per dollar given, down from 2.8 and 18.7 cents in 2025.
 
 ```chart
 {
   "type": "stateMap",
   "title": "State income tax saved per $1 given to charity, 2026",
-  "subtitle": "Each state's 2026 rules applied to every US household",
+  "subtitle": "We apply each state's 2026 rules to every US household",
   "stateKey": "state",
   "valueKey": "cents",
   "data": [
@@ -246,13 +246,13 @@ We estimate that a dollar given to charity in 2026 saves 7.3 cents of state inco
     "decimals": 1,
     "suffix": "¢"
   },
-  "source": "PolicyEngine US 2.191.0 on Microcosm microdata"
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
 }
 ```
 
 ## Every state
 
-| State | State tax saved per $1 given | Federal and state | Federal standard deduction | Federal itemizers |
+| State | State tax saved per $1 given | Federal and state tax saved | Federal standard-deduction filers | Federal itemizers |
 | --- | --- | --- | --- | --- |
 | Oregon | 7.3¢ | 26.5¢ | Federal deduction; can itemize for state | Deduction, 0.5% floor |
 | California | 7.0¢ | 25.5¢ | Can itemize for state | Deduction, no floor |
@@ -291,7 +291,7 @@ We estimate that a dollar given to charity in 2026 saves 7.3 cents of state inco
 
 ## Who gives
 
-We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represents 165.4 million US tax units in 2026. We estimate those tax units gave $385 billion in 2025, near the [$394 billion](https://givingusa.org/giving-usa-charitable-giving-rose-to-617-20-billion-in-2025-surpassing-the-600-billion-mark-for-the-first-time/) Giving USA estimates individuals gave that year, and give $406 billion in 2026. Tax units with adjusted gross income of $300,000 or more make up 7% of the total and give 63% of the money.
+We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represents 165.4 million US tax units in 2026. We estimate those tax units give $406 billion in 2026. For 2025, we estimate $385 billion, near the [$394 billion](https://givingusa.org/giving-usa-charitable-giving-rose-to-617-20-billion-in-2025-surpassing-the-600-billion-mark-for-the-first-time/) that Giving USA estimates individuals gave. We estimate that tax units with adjusted gross income of $300,000 or more make up 7% of all tax units and give 63% of the money.
 
 ```chart
 {
@@ -376,7 +376,7 @@ We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represe
     "prefix": "$",
     "suffix": "B"
   },
-  "source": "PolicyEngine US 2.191.0 on Microcosm microdata"
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
 }
 ```
 
@@ -384,9 +384,9 @@ We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represe
 
 In 2026, we estimate the 11% of tax units that itemize on their federal return give 79% of all gifts and receive 91% of the state income tax savings.
 
-Oregon, California and Hawaii let itemizers deduct gifts against top rates of 9.9% to 13.3%. Arkansas, California, Massachusetts and Wisconsin don't apply the federal 0.5% floor to their charitable deductions or credits. Under Proposition MM, which Colorado voters approved in 2025, filers with adjusted gross income of $300,000 or more add back their federal itemized or standard deduction above $1,000 ($2,000 on a joint return). Those filers give most of the money, so we estimate Colorado's rules cut state income tax by 1.3 cents per dollar given. New York lets filers with income above $1 million deduct half of their federal charitable deduction, and above $10 million a quarter. Maine caps itemized deductions and phases them out entirely over $75,000 of income for single filers, and Vermont gives a credit of 5% of gifts, up to $1,000.
+Oregon, California and Hawaii set top rates of 9.9% to 13.3% and let itemizers deduct their gifts. Under Proposition MM, which Colorado voters approved in 2025, filers with adjusted gross income of $300,000 or more add back their federal itemized or standard deduction above $1,000 ($2,000 on a joint return). Those filers give most of the money, so we estimate that donors save 1.3 cents per dollar given under Colorado's rules, and less than half a cent at those incomes. Maine caps itemized deductions and phases them out as income rises, and we estimate donors save 0.2 cents per dollar given under its rules.
 
-In the One Big Beautiful Bill Act, Congress let filers who take the standard deduction deduct up to $1,000 of eligible cash gifts ($2,000 on a joint return) on their federal return from 2026. Colorado, Hawaii, Idaho, Iowa, Montana, North Dakota and Oregon carry that deduction to their own returns, while Arizona, Colorado, Massachusetts, Minnesota, Vermont and Wisconsin give these filers a deduction or credit of their own. For example, a 40-year-old single filer earning $75,000 in wages saves $220 of federal income tax on a $1,000 gift in 2026, and saves this much state income tax:
+In the One Big Beautiful Bill Act, Congress let filers who take the standard deduction deduct up to $1,000 of eligible cash gifts ($2,000 on a joint return) on their federal return from 2026. Seven states carry that deduction to their own returns, and six give these filers a deduction or credit of their own. For example, a 40-year-old single filer earning $75,000 in wages saves $220 of federal income tax on a $1,000 gift in 2026, and saves this much state income tax:
 
 | State | 2025 | 2026 |
 | --- | --- | --- |
@@ -405,11 +405,11 @@ In the One Big Beautiful Bill Act, Congress let filers who take the standard ded
 | Missouri | $0 | -$1.55 |
 | Every other state and DC | $0 | $0 |
 
-Alabama and Missouri let filers deduct their federal income tax, so when the gift cuts this filer's federal tax by $220, their deduction shrinks. Minnesota's legislature raised the threshold for the state's own deduction in 2026, to $500 plus 1% of income, so this filer's $1,000 gift falls below it.
+Alabama, Missouri and Oregon let filers deduct all or part of their federal income tax, so when this filer's federal tax falls by $220, that deduction shrinks. Alabama also applies the 0.5% floor when this filer itemizes on the state return. For 2026, Minnesota's legislature raised the threshold for the state's own deduction to $500 plus 1% of income, so this filer's $1,000 gift falls below it.
 
 ## By income
 
-Federal savings per dollar given rose at middle incomes and fell at the top. For tax units with adjusted gross income of $50,000 to $75,000, we estimate federal income tax falls by 3.5 cents per dollar given in 2026, up from 1.8 cents in 2025. Without the new deduction for filers who don't itemize, it would fall by 1.3 cents. For tax units with income of $1 million or more, federal savings drop from 32.3 to 28.6 cents per dollar given. Federal itemizers can no longer deduct gifts up to 0.5% of their adjusted gross income, and Congress trimmed itemized deductions in the 37% bracket so each dollar deducted there saves about 35 cents.
+We estimate that federal and state income tax together fall by 4.5 cents per dollar given for tax units with adjusted gross income of $50,000 to $75,000, and by 35.0 cents for those with $2 million or more. From 2025 to 2026, federal savings per dollar given rose at middle incomes and fell at the top. For tax units with adjusted gross income of $50,000 to $75,000, we estimate federal income tax falls by 3.5 cents per dollar given in 2026, up from 1.8 cents in 2025. Without the new deduction for filers who don't itemize, federal income tax would fall by 1.3 cents per dollar given. For tax units with income of $1 million or more, federal savings drop from 32.3 to 28.6 cents per dollar given. Congress now bars federal itemizers from deducting gifts up to 0.5% of their adjusted gross income, and limits each dollar of itemized deductions in the 37% bracket to about 35 cents of tax saved.
 
 ```chart
 {
@@ -512,7 +512,7 @@ Federal savings per dollar given rose at middle incomes and fell at the top. For
     "decimals": 1,
     "suffix": "¢"
   },
-  "source": "PolicyEngine US 2.191.0 on Microcosm microdata"
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
 }
 ```
 
@@ -617,11 +617,11 @@ Federal savings per dollar given rose at middle incomes and fell at the top. For
     "decimals": 1,
     "suffix": "¢"
   },
-  "source": "PolicyEngine US 2.191.0 on Microcosm microdata"
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
 }
 ```
 
-We estimate larger federal savings per dollar given under the rules of states that tax wages, where more households itemize after deducting state income tax. Under New Hampshire's rules, 4.2% of tax units itemize before giving anything; under Oregon's, 14.1% do. Federal and state savings together range from 15.7 cents per dollar given under Alaska's and New Hampshire's rules to 26.5 cents under Oregon's.
+We estimate larger federal savings per dollar given under the rules of states that tax wages, since deducting state income tax lifts more households there past the standard deduction. Under New Hampshire's rules, 4.2% of tax units itemize before giving anything; under Oregon's, 14.1% do. Federal and state savings together range from 15.7 cents per dollar given under Alaska's and New Hampshire's rules to 26.5 cents under Oregon's. Under Oregon's rules, tax units with adjusted gross income of $50,000 to $75,000 save 5.9 cents of state income tax per dollar given, more than three times the 1.8 cents under California's. Above $300,000, they save 7.4 cents or more under either state's rules.
 
 ```chart
 {
@@ -1709,7 +1709,7 @@ We estimate larger federal savings per dollar given under the rules of states th
     "decimals": 1,
     "suffix": "¢"
   },
-  "source": "PolicyEngine US 2.191.0 on Microcosm microdata"
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
 }
 ```
 
