@@ -81,11 +81,12 @@ const readerReportOf = (id: string, runId: string) =>
  * link's ID (not found: it isn't theirs), the reader's lists
  * (`readerReports`), and the creation of the reader's user-policy and
  * user-report associations, whose bodies `created` collects. With
- * `reportSaveFails`, creating the reader's user-report association fails.
+ * `reportSaveAnswer`, creating the reader's user-report association gets
+ * that answer instead (a failure, or one the test holds back).
  */
 function stubSharedReportRoutes(
   readerReports: unknown[] = [],
-  { reportSaveFails = false }: { reportSaveFails?: boolean } = {}
+  { reportSaveAnswer }: { reportSaveAnswer?: () => Response | Promise<Response> } = {}
 ) {
   const created: Record<string, Array<Record<string, unknown>>> = { reforms: [], reports: [] };
   const fetchStub = stubPublicApiFetch({
@@ -106,8 +107,8 @@ function stubSharedReportRoutes(
     [`${SAVED_REPORTS_PATH}/${OWNER_LINK}`]: () => errorResponse(404, 'Not found'),
     [SAVED_REPORTS_PATH]: async (_url, request) => {
       if (request.method === 'POST') {
-        if (reportSaveFails) {
-          return errorResponse(500, 'Server error');
+        if (reportSaveAnswer) {
+          return reportSaveAnswer();
         }
         const body = await request.json();
         created.reports.push(body);
@@ -266,7 +267,7 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
   test("given the reader's save of one run failed then another run of the report offers Save to my reports without that failure", async () => {
     // Given
     const user = userEvent.setup();
-    stubSharedReportRoutes([], { reportSaveFails: true });
+    stubSharedReportRoutes([], { reportSaveAnswer: () => errorResponse(500, 'Server error') });
     const page = renderSignedIn(OWNER_LINK);
     await user.click(await screen.findByRole('button', SAVE_BUTTON));
     expect(await screen.findByText(SAVE_FAILED_MESSAGE)).toBeInTheDocument();
@@ -276,6 +277,34 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
 
     // Then
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
+    expect(screen.queryByText(SAVE_FAILED_MESSAGE)).not.toBeInTheDocument();
+
+    // And back at the run whose save failed, the failure shows again
+    page.openSearch('');
+    expect(await screen.findByText(SAVE_FAILED_MESSAGE)).toBeInTheDocument();
+  });
+
+  test("given a save of one run still pending then another run of the report doesn't read Saving…, can't save until it ends, and doesn't show its failure", async () => {
+    // Given
+    const user = userEvent.setup();
+    let answerSave: (answer: Response) => void = () => undefined;
+    stubSharedReportRoutes([], {
+      reportSaveAnswer: () =>
+        new Promise<Response>((resolve) => {
+          answerSave = resolve;
+        }),
+    });
+    const page = renderSignedIn(OWNER_LINK);
+    await user.click(await screen.findByRole('button', SAVE_BUTTON));
+    expect(await screen.findByRole('button', { name: /saving/i })).toBeDisabled();
+
+    // When: the reader follows a link to another of the report's runs
+    page.openSearch(`?run=${V2_OTHER_REPORT_RUN_ID}`);
+
+    // Then
+    expect(await screen.findByRole('button', SAVE_BUTTON)).toBeDisabled();
+    answerSave(errorResponse(500, 'Server error'));
+    await waitFor(() => expect(screen.getByRole('button', SAVE_BUTTON)).toBeEnabled());
     expect(screen.queryByText(SAVE_FAILED_MESSAGE)).not.toBeInTheDocument();
   });
 });
