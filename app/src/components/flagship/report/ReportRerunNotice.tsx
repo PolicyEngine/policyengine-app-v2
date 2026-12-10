@@ -198,12 +198,7 @@ export default function ReportRerunNotice({
       );
     case 'recalculate':
       return !canRerun ? null : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
-          <Text
-            style={{ margin: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
-          >
-            Admin users only: calculate both simulations again on the same version.
-          </Text>
+        <div style={{ display: 'flex' }}>
           <Button size="sm" variant="outline" onClick={() => onRerun({ force: true })}>
             Recalculate on the same version
           </Button>
