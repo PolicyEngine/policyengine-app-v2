@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
+  ReportHouseholdCopyNotRemovedError,
   type OwnedReportHousehold,
   type ReportHousehold,
   type ReportHouseholdStore,
@@ -19,6 +20,7 @@ import {
 import type { ApiStoreContext } from '@/api/v2Associations';
 import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
+import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
   HouseholdVariationKeeper,
@@ -169,24 +171,42 @@ interface HouseholdImpactSectionProps {
 }
 
 /**
- * Where the Household tab's households are saved and listed, on API v2
- * (V3_API_ROUTES): the economy report's saved report. Without its owner's
- * account, the tab's households are calculated and nothing is saved.
+ * A saved household picked to add: its user-household association's ID
+ * and name, and what the picker says adding it in the tab's year needs.
+ * The picker fills it, since the tab imports none of the saved household
+ * modules (`ReportHouseholdsSource.SavedHouseholdPicker`).
  */
-/** A saved household picked to add: its user-household association's ID and name. */
 export interface PickedSavedHousehold {
   id: string;
   label: string | null;
+  /** The name the picker showed for it: "Untitled household" without a label. */
+  displayName: string;
+  /**
+   * Calculating it in the tab's year needs a copy moved into that year
+   * (`householdMatchesReportYear`, the rule API v2 applies), which the
+   * owner confirms before it is added.
+   */
+  needsCopyIntoYear: boolean;
+  /** The year it is set up for; null when it names none. */
+  householdYear: string | null;
 }
 
 /** The saved household picker the tab shows to add one: `SavedHouseholdPicker`. */
 export type SavedHouseholdPickerComponent = ComponentType<{
   countryId: AssociationCountryId;
-  /** The year the tab shows: only saved households set up for it are offered. */
+  /**
+   * The year the tab shows. Saved households of every year are offered;
+   * one API v2 can't copy into it is listed but cannot be chosen.
+   */
   year: string;
   onSelect: (saved: PickedSavedHousehold) => void;
 }>;
 
+/**
+ * Where the Household tab's households are saved and listed, on API v2
+ * (V3_API_ROUTES): the economy report's saved report. Without its owner's
+ * account, the tab's households are calculated and nothing is saved.
+ */
 export interface ReportHouseholdsSource {
   /** The dynamic both sides of each household report run with: the economy report's; none for the model's defaults. */
   dynamicId?: string | null;
@@ -431,9 +451,16 @@ function HouseholdTab({
       entry,
     }))
   );
-  // The list as it is now, for saves that finish after a later render.
+  // The list with every change made to it, rendered or not, for answers
+  // handled between renders. Every change goes through changeHouseholds,
+  // which applies the same update to it at once and to the state, so an
+  // add, save or remove answered before the next render reads what the
+  // others changed.
   const currentHouseholds = useRef(households);
-  currentHouseholds.current = households;
+  const changeHouseholds = (change: (list: TabHousehold[]) => TabHousehold[]) => {
+    currentHouseholds.current = change(currentHouseholds.current);
+    setHouseholds(change);
+  };
   const nextKey = useRef(listed.length + 1);
   const firstKey = listed.length ? 1 : null;
   const [selected, setSelected] = useState<HouseholdSelection | null>(firstKey);
@@ -465,6 +492,9 @@ function HouseholdTab({
   // The owner's saved households, offered to add to the report.
   const [picking, setPicking] = useState(false);
   const [addingSaved, setAddingSaved] = useState(false);
+  // A saved household set up for another year, picked: the dialog asks
+  // whether to add a copy of it moved into the tab's year.
+  const [copyOffered, setCopyOffered] = useState<PickedSavedHousehold | null>(null);
 
   // Counted from the list on screen, outside the updaters: strict mode
   // runs an updater twice, and an event in one would be sent twice.
@@ -472,22 +502,29 @@ function HouseholdTab({
     const key = nextKey.current;
     nextKey.current += 1;
     trackHouseholdAdded({ countryId, householdCount: currentHouseholds.current.length + 1 });
-    setHouseholds((current) => [
+    changeHouseholds((current) => [
       ...current,
       { key, name: name || defaultName(key), ...(entry ? { entry } : {}) },
     ]);
     select(key);
   };
   const add = () => append();
-  const addSaved = (saved: PickedSavedHousehold) => {
+  // Links the saved household to the report in the tab's year, or a copy
+  // of it moved into the year once the owner has confirmed one.
+  const linkSaved = (saved: PickedSavedHousehold, copyIntoYear: boolean) => {
     if (!store) {
       return;
     }
-    setPicking(false);
     setAddingSaved(true);
     setSaveError(null);
     store
-      .addSaved({ savedHouseholdId: saved.id, name: saved.label, year: Number(year), variables })
+      .addSaved({
+        savedHouseholdId: saved.id,
+        name: saved.label,
+        year: Number(year),
+        variables,
+        copyIntoYear,
+      })
       .then((entry) => {
         // A saved household already on the report in this year opens, rather than showing twice.
         const shown = currentHouseholds.current.find(
@@ -499,14 +536,30 @@ function HouseholdTab({
           append(entry, entry.name);
         }
       }, failedSave)
-      .finally(() => setAddingSaved(false));
+      .finally(() => {
+        setAddingSaved(false);
+        setCopyOffered(null);
+      });
+  };
+  // One set up for the tab's year is added at once; for another year, the
+  // dialog asks first, and nothing is sent until the owner confirms.
+  const addSaved = (saved: PickedSavedHousehold) => {
+    if (!store) {
+      return;
+    }
+    setPicking(false);
+    if (saved.needsCopyIntoYear) {
+      setCopyOffered(saved);
+    } else {
+      linkSaved(saved, false);
+    }
   };
   const removeFromTab = (key: number) => {
     const current = currentHouseholds.current;
     trackHouseholdRemoved({ countryId, householdCount: current.length - 1 });
     const index = current.findIndex((household) => household.key === key);
-    const rest = current.filter((household) => household.key !== key);
-    setHouseholds(rest);
+    changeHouseholds((list) => list.filter((household) => household.key !== key));
+    const rest = currentHouseholds.current;
     setStatuses(({ [key]: _removed, ...others }) => others);
     // The neighbour before it opens, or the first one; none when none are left.
     const shown = currentSelection.current;
@@ -523,12 +576,20 @@ function HouseholdTab({
       return;
     }
     setSaveError(null);
-    store.remove(entry).then(() => removeFromTab(key), failedSave);
+    store.remove(entry).then(() => {
+      // An edit of a copy, saved while the link was removed, may have put a
+      // new link in the copy's place: that leaves the report too.
+      const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
+      if (isOwned(kept) && kept.id !== entry.id) {
+        store.remove(kept).catch(failedSave);
+      }
+      removeFromTab(key);
+    }, failedSave);
   };
   // The tab's title is the saved household's name: the owner's renames it.
   const rename = (key: number, name: string) => {
     const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
-    setHouseholds((current) =>
+    changeHouseholds((current) =>
       current.map((household) => (household.key === key ? { ...household, name } : household))
     );
     if (store && isOwned(entry)) {
@@ -539,12 +600,19 @@ function HouseholdTab({
   /**
    * How the owner's household is saved as it runs: at its first
    * calculation, a new saved household added to the report; after an
-   * edit, its saved household pointed at the new inputs. API v2 creates
-   * or joins its household report either way. Asked again after its run
-   * failed, the household's report runs again and the link shows the new
-   * run. Each link is kept on the tab as soon as it is saved, so asking
-   * again never saves the household twice. A household removed or renamed
-   * while it was first saved stays removed or renamed.
+   * edit, its saved household pointed at the new inputs, or, for a copy
+   * from another year, a new saved household in the copy's place. API v2
+   * creates or joins its household report either way. Asked again after
+   * its run failed, the household's report runs again and the link shows
+   * the new run. If a change made elsewhere since the tab read the list
+   * has moved the link to another household, nothing is run when the
+   * household is a copy or the link has become one: the run's alert asks
+   * the owner to reopen the report (ReportHouseholdChangedElsewhereError).
+   * A link that is not a copy, moved within its year, is pointed back at
+   * the inputs on screen (saveEdit), which undoes an edit made elsewhere in
+   * that year. Each link is kept on the tab as soon as it is saved, so
+   * asking again never saves the household twice. A household removed or
+   * renamed while it was saved as a new link stays removed or renamed.
    */
   const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
     store
@@ -552,7 +620,7 @@ function HouseholdTab({
           const onTab = () =>
             currentHouseholds.current.find((tabHousehold) => tabHousehold.key === key);
           const keep = (entry: OwnedReportHousehold) =>
-            setHouseholds((current) =>
+            changeHouseholds((current) =>
               current.map((tabHousehold) =>
                 tabHousehold.key === key ? { ...tabHousehold, entry } : tabHousehold
               )
@@ -563,29 +631,43 @@ function HouseholdTab({
           }
           const owned = isOwned(household.entry) ? household.entry : null;
           let saved = owned
-            ? await store.saveEdit(owned, stored.id)
+            ? await store
+                .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
+                .catch((error: unknown) => {
+                  if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                    throw error;
+                  }
+                  // The edit is saved and linked: the tab keeps the new link,
+                  // and says the copy's link is still on the report.
+                  setSaveError(error.message);
+                  return error.entry;
+                })
             : await store.addBuilt({
                 householdId: stored.id,
                 name: household.name,
                 year: Number(year),
                 variables: calculated,
               });
+          // Its first save, or an edit of a copy saved as a new saved household.
+          const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
           if (!now) {
-            // Removed while it was first saved: it leaves the report too.
-            if (!owned) {
+            // Removed while it was saved as a new link: that leaves the report too.
+            if (newLink) {
               await store.remove(saved).catch(failedSave);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }
-          if (!owned && now.name !== household.name) {
-            // Renamed while it was first saved: only the tab had the new name.
+          if (newLink && now.name !== household.name) {
+            // Renamed while it was saved as a new link: the rename reached
+            // only the tab, or, for a copy, the saved household it was
+            // copied from, so the new saved household takes the name too.
             store.rename(saved, now.name).catch(failedSave);
           }
           keep(saved);
           // Only a household already on the report has a failed run to run
           // again: a link just saved has a run of its own.
-          if (rerun && owned) {
+          if (rerun && !newLink) {
             const report = await rerunV2HouseholdReport(
               countryId,
               saved.reportId,
@@ -621,6 +703,19 @@ function HouseholdTab({
       year={year}
       onSelect={addSaved}
       onClose={() => setPicking(false)}
+    />
+  );
+  const copyDialog = copyOffered && (
+    <CopyHouseholdIntoYearDialog
+      open
+      householdName={copyOffered.displayName}
+      // Null only for a household with no default year and no inputs by
+      // year, which app v3 never saves.
+      householdYear={copyOffered.householdYear ?? 'another year'}
+      reportYear={year}
+      isAdding={addingSaved}
+      onConfirm={() => linkSaved(copyOffered, true)}
+      onCancel={() => setCopyOffered(null)}
     />
   );
   const saveNotice = saveError && (
@@ -660,6 +755,7 @@ function HouseholdTab({
           </div>
         </div>
         {savedChoice}
+        {copyDialog}
         {saveNotice}
       </Stack>
     );
@@ -702,6 +798,7 @@ function HouseholdTab({
         }
       />
       {savedChoice}
+      {copyDialog}
       {saveNotice}
       <HouseholdSwitcher
         households={tiles}
@@ -746,10 +843,9 @@ function HouseholdTab({
 }
 
 /**
- * The owner's saved households set up for the tab's year, to add one to
- * the report. One set up for another year would be calculated as a copy
- * in the year, which waits for the user to confirm it (D2 · 4c), so it is
- * not listed.
+ * The owner's saved households, to add one to the report. One set up for
+ * another year is added as a copy moved into the tab's year, once the
+ * owner confirms it in `CopyHouseholdIntoYearDialog`.
  */
 function SavedHouseholdChoice({
   Picker,
