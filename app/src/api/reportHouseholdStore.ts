@@ -26,9 +26,12 @@ import type {
  * is a saved household of its own, even when another holds the same
  * content: each stored household (`/v2/households`) has no name, and two
  * saved households can name one. Removing a household from the report keeps
- * the saved household. Only the report's owner, in their account, saves
- * here; a shared link lists the households (SharedReportItem.households),
- * and nothing its reader changes is saved.
+ * the saved household. A saved household set up for another year is linked
+ * as a copy moved into the year (`copy_into_year`): an edit of it on the tab
+ * is saved as a new saved household, so the one it was copied from keeps its
+ * year. Only the report's owner, in their account, saves here; a shared link
+ * lists the households (SharedReportItem.households), and nothing its reader
+ * changes is saved.
  */
 
 /** A household on a saved report's tab, as every reader of the report lists it. */
@@ -51,6 +54,13 @@ export interface ReportHousehold {
 export interface OwnedReportHousehold extends ReportHousehold {
   /** The saved household (`/v2/user-households`). */
   savedHouseholdId: string;
+  /**
+   * The link calculates a copy of its saved household moved into `year`
+   * (`householdId` is not the saved household's own household), so an
+   * edit is saved as a new saved household rather than changing that one.
+   * Also true when the saved household's own household isn't known.
+   */
+  isCopy: boolean;
 }
 
 export interface ReportHouseholdStore {
@@ -85,12 +95,22 @@ export interface ReportHouseholdStore {
   /** Renames the saved household: the tab's title for it. */
   rename: (entry: OwnedReportHousehold, name: string) => Promise<void>;
   /**
-   * Points the saved household at edited content, stored as `householdId`.
-   * API v2 moves each of its links to the new content, or to its copy into
-   * the link's year, creating each one's household report; answers this
-   * link as moved.
+   * Saves edited content, stored as `householdId`. For a link that
+   * calculates the saved household's own household, the saved household is
+   * pointed at the content: API v2 moves each of its links to the new
+   * content, or to its copy into the link's year, creating each one's
+   * household report; answers this link as moved. For a copy (`isCopy`),
+   * the content becomes a new saved household under the same name, linked
+   * in the copy's year with `variables` (none: every one) in place of the
+   * copy's link; the saved household the copy was made from is not
+   * changed. Rejects with ReportHouseholdCopyNotRemovedError, carrying the
+   * new link, when the copy's link can't be deleted.
    */
-  saveEdit: (entry: OwnedReportHousehold, householdId: string) => Promise<OwnedReportHousehold>;
+  saveEdit: (
+    entry: OwnedReportHousehold,
+    householdId: string,
+    variables?: readonly string[]
+  ) => Promise<OwnedReportHousehold>;
   /** Removes the household from the report; the saved household stays. */
   remove: (entry: OwnedReportHousehold) => Promise<void>;
   /** Shows a new run of the household's report on the link: one this owner started. */
@@ -106,6 +126,26 @@ export class ReportHouseholdMissingError extends Error {
   constructor() {
     super('This household is no longer on the report.');
     this.name = 'ReportHouseholdMissingError';
+  }
+}
+
+/**
+ * saveEdit's answer when an edited copy was saved as a new saved household
+ * and linked in the copy's place, but the copy's link could not be deleted.
+ * `entry` is the new link, which the tab keeps; the report lists both the
+ * copy and the new link the next time it opens, until the copy is removed.
+ */
+export class ReportHouseholdCopyNotRemovedError extends Error {
+  readonly entry: OwnedReportHousehold;
+
+  constructor(entry: OwnedReportHousehold, cause: unknown) {
+    super(
+      `The edited household was saved, but the copy it replaces could not be taken off the report, so the report lists both when it next opens: ${
+        cause instanceof Error ? cause.message : String(cause)
+      }`
+    );
+    this.name = 'ReportHouseholdCopyNotRemovedError';
+    this.entry = entry;
   }
 }
 
@@ -128,9 +168,23 @@ export function reportHouseholdOf(item: SharedReportHouseholdItem): ReportHouseh
 
 function ownedReportHouseholdOf(
   item: UserReportHouseholdItem,
-  name: string | null
+  name: string | null,
+  isCopy: boolean
 ): OwnedReportHousehold {
-  return { ...reportHouseholdOf({ ...item, name }), savedHouseholdId: item.user_household_id };
+  return {
+    ...reportHouseholdOf({ ...item, name }),
+    savedHouseholdId: item.user_household_id,
+    isCopy,
+  };
+}
+
+/**
+ * Whether a link calculates a copy of its saved household: true unless the
+ * saved household is known to name the link's household. An edit then
+ * never changes a saved household that may be set up for another year.
+ */
+function calculatesACopy(item: UserReportHouseholdItem, saved: UserHouseholdItem | null): boolean {
+  return saved?.household_id !== item.household_id;
 }
 
 export class ApiReportHouseholdStore implements ReportHouseholdStore {
@@ -158,10 +212,11 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
       this.listLinks(),
       this.savedHouseholds.list(),
     ]);
-    const names = new Map(savedHouseholds.map((saved) => [saved.id, saved.name]));
-    return links.map((link) =>
-      ownedReportHouseholdOf(link, names.get(link.user_household_id) ?? null)
-    );
+    const savedById = new Map(savedHouseholds.map((saved) => [saved.id, saved]));
+    return links.map((link) => {
+      const saved = savedById.get(link.user_household_id) ?? null;
+      return ownedReportHouseholdOf(link, saved?.name ?? null, calculatesACopy(link, saved));
+    });
   }
 
   /**
@@ -253,7 +308,25 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
       }
       result = await link(known);
     }
-    return ownedReportHouseholdOf(result.item, name);
+    // Without copy_into_year, API v2 refuses (409) a saved household that
+    // would need a copy, so the link calculates its own household.
+    const isCopy = copyIntoYear && (await this.linksACopy(result.item));
+    return ownedReportHouseholdOf(result.item, name, isCopy);
+  }
+
+  /**
+   * Whether a link made with `copy_into_year` calculates a copy. Asking for
+   * a copy is not enough to know: API v2 links the saved household's own
+   * household when it needs none (as when it was changed into the year after
+   * the caller read it), and answers a link already stored as it is. Taken
+   * as a copy when the saved household can't be read.
+   */
+  private async linksACopy(item: UserReportHouseholdItem): Promise<boolean> {
+    try {
+      return calculatesACopy(item, await this.savedHouseholds.get(item.user_household_id));
+    } catch {
+      return true;
+    }
   }
 
   async rename(entry: OwnedReportHousehold, name: string): Promise<void> {
@@ -261,7 +334,26 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     await this.savedHouseholds.patch(entry.savedHouseholdId, body);
   }
 
-  async saveEdit(entry: OwnedReportHousehold, householdId: string): Promise<OwnedReportHousehold> {
+  async saveEdit(
+    entry: OwnedReportHousehold,
+    householdId: string,
+    variables: readonly string[] = []
+  ): Promise<OwnedReportHousehold> {
+    if (entry.isCopy) {
+      if (householdId === entry.householdId) {
+        // The inputs the tab opened from the copy's link, unchanged. Its
+        // saved household is never pointed at them, as the branch below
+        // does for a link that moved without the tab hearing: API v2's
+        // user-household PATCH moves every link of the saved household
+        // (policyengine_api/fastapi_routes/v2/user_households/routes.py in
+        // PolicyEngine/policyengine-api), so it would move the household
+        // the copy was made from into this year. The link is answered as
+        // the tab holds it; a change made to it elsewhere shows when the
+        // report next opens.
+        return entry;
+      }
+      return this.saveCopyEdit(entry, householdId, variables);
+    }
     const point = async () => {
       const body: UserHouseholdPatchBody = { household_id: householdId };
       await this.savedHouseholds.patch(entry.savedHouseholdId, body);
@@ -274,18 +366,40 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
     if (!pointed && link.householdId !== householdId) {
       // An earlier edit moved it without the tab hearing (its answer, or
       // the read after it, was lost): it is pointed back at these inputs.
-      // A link added as a copy into its year (copy_into_year) names the
-      // copy, not the saved household's own household, and so do these
-      // inputs, which the tab opened from the link: the two are compared
-      // as for any link. API v2's user-household PATCH moves each link to
-      // the household pointed at, or to its copy into the link's year
-      // (policyengine_api/fastapi_routes/v2/user_households/routes.py in
-      // PolicyEngine/policyengine-api), so pointing the saved household at
-      // these inputs also sets it to the link's year.
+      // Only a link that calculates the saved household's own household
+      // gets here, so the saved household stays in the link's year.
       await point();
       link = await this.linkOf(entry);
     }
     return link;
+  }
+
+  /**
+   * Saves an edit of a copy as a new saved household under the copy's name,
+   * linked in the copy's year, then deletes the copy's link; the saved
+   * household the copy was made from is not changed. If the new link fails,
+   * addBuilt deletes the new saved household and the copy's link stays.
+   */
+  private async saveCopyEdit(
+    entry: OwnedReportHousehold,
+    householdId: string,
+    variables: readonly string[]
+  ): Promise<OwnedReportHousehold> {
+    const edited = await this.addBuilt({
+      householdId,
+      name: entry.name ?? '',
+      year: entry.year,
+      variables,
+    });
+    try {
+      await this.links.delete(entry.id);
+    } catch (error) {
+      // A copy's link already deleted (removed meanwhile) is gone, as asked.
+      if (!isV2ApiError(error, 404)) {
+        throw new ReportHouseholdCopyNotRemovedError(edited, error);
+      }
+    }
+    return edited;
   }
 
   /** The saved household's link in the entry's year: a saved household is on a report once in each year. */
@@ -306,6 +420,7 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
   async setCurrentRun(entry: OwnedReportHousehold, runId: string): Promise<OwnedReportHousehold> {
     const body: UserReportHouseholdPatchBody = { current_run_id: runId };
     const link = await this.links.patch(entry.id, body);
-    return ownedReportHouseholdOf(link, entry.name);
+    // A new run of the same household report: the link calculates the same household.
+    return ownedReportHouseholdOf(link, entry.name, entry.isCopy);
   }
 }

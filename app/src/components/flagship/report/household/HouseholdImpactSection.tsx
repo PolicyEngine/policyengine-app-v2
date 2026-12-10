@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
+  ReportHouseholdCopyNotRemovedError,
   type OwnedReportHousehold,
   type ReportHousehold,
   type ReportHouseholdStore,
@@ -571,10 +572,20 @@ function HouseholdTab({
     store.remove(entry).then(() => removeFromTab(key), failedSave);
   };
   // The tab's title is the saved household's name: the owner's renames it.
+  // The link keeps the name too, since an edit of a copy names its new
+  // saved household with it.
   const rename = (key: number, name: string) => {
     const entry = currentHouseholds.current.find((household) => household.key === key)?.entry;
     setHouseholds((current) =>
-      current.map((household) => (household.key === key ? { ...household, name } : household))
+      current.map((household) =>
+        household.key === key
+          ? {
+              ...household,
+              name,
+              ...(isOwned(household.entry) ? { entry: { ...household.entry, name } } : {}),
+            }
+          : household
+      )
     );
     if (store && isOwned(entry)) {
       setSaveError(null);
@@ -584,12 +595,13 @@ function HouseholdTab({
   /**
    * How the owner's household is saved as it runs: at its first
    * calculation, a new saved household added to the report; after an
-   * edit, its saved household pointed at the new inputs. API v2 creates
-   * or joins its household report either way. Asked again after its run
-   * failed, the household's report runs again and the link shows the new
-   * run. Each link is kept on the tab as soon as it is saved, so asking
-   * again never saves the household twice. A household removed or renamed
-   * while it was first saved stays removed or renamed.
+   * edit, its saved household pointed at the new inputs, or, for a copy
+   * from another year, a new saved household in the copy's place. API v2
+   * creates or joins its household report either way. Asked again after
+   * its run failed, the household's report runs again and the link shows
+   * the new run. Each link is kept on the tab as soon as it is saved, so
+   * asking again never saves the household twice. A household removed or
+   * renamed while it was saved as a new link stays removed or renamed.
    */
   const placeFor = (key: number): PlaceRequestedHouseholdReport | undefined =>
     store
@@ -608,29 +620,41 @@ function HouseholdTab({
           }
           const owned = isOwned(household.entry) ? household.entry : null;
           let saved = owned
-            ? await store.saveEdit(owned, stored.id)
+            ? await store.saveEdit(owned, stored.id, calculated).catch((error: unknown) => {
+                if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                  throw error;
+                }
+                // The edit is saved and linked: the tab keeps the new link,
+                // and says the copy's link is still on the report.
+                setSaveError(error.message);
+                return error.entry;
+              })
             : await store.addBuilt({
                 householdId: stored.id,
                 name: household.name,
                 year: Number(year),
                 variables: calculated,
               });
+          // Its first save, or an edit of a copy saved as a new saved household.
+          const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
           if (!now) {
-            // Removed while it was first saved: it leaves the report too.
-            if (!owned) {
+            // Removed while it was saved as a new link: that leaves the report too.
+            if (newLink) {
               await store.remove(saved).catch(failedSave);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }
-          if (!owned && now.name !== household.name) {
-            // Renamed while it was first saved: only the tab had the new name.
+          if (newLink && now.name !== household.name) {
+            // Renamed while it was saved as a new link: the rename reached
+            // only the tab, or, for a copy, the saved household it was
+            // copied from, so the new saved household takes the name too.
             store.rename(saved, now.name).catch(failedSave);
           }
           keep(saved);
           // Only a household already on the report has a failed run to run
           // again: a link just saved has a run of its own.
-          if (rerun && owned) {
+          if (rerun && !newLink) {
             const report = await rerunV2HouseholdReport(
               countryId,
               saved.reportId,
