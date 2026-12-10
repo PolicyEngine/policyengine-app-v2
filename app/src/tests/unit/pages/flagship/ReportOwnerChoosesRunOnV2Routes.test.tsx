@@ -266,6 +266,29 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
   });
 
+  test('given the page asks about the new run then it also says these are not the current results and links back to them, with no second button', async () => {
+    // Given
+    const { fetchStub, succeed } = ownerChoosesRunRoutes();
+    const page = renderPage();
+    await clickRerun();
+    await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([OWNERS_RERUN]));
+    succeed();
+    await waitFor(() => expect(page.navigation.replace).toHaveBeenCalledWith(NEW_RUN_PATH), {
+      timeout: FOLLOW_TIMEOUT.timeout,
+    });
+
+    // When
+    page.openAt(`?run=${NEW_RUN_ID}`);
+
+    // Then
+    expect(await screen.findByText(NEW_RUN_QUESTION)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: CURRENT_RESULTS_LINK })).toHaveAttribute(
+      'href',
+      LINK_PATH
+    );
+    expect(screen.queryByRole('button', { name: SHOW_ON_LINK })).not.toBeInTheDocument();
+  });
+
   test('given the owner opens an earlier run by its link then the page offers to show it on the link, which saves it as the current run', async () => {
     // Given
     const { fetchStub } = ownerChoosesRunRoutes();
