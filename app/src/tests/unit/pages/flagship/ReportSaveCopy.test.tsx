@@ -243,9 +243,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(
       populationAndYear.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(saveButton.parentElement).toHaveStyle(
-      'align-self: flex-start; align-items: flex-start'
-    );
+    expect(saveButton.parentElement).toHaveStyle('align-self: flex-start; align-items: flex-start');
   });
 
   test('given the reader already has a copy then In your reports sits at the bottom left of the cover without stretching across it', async () => {

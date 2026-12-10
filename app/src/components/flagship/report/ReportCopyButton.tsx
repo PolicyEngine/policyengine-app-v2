@@ -11,9 +11,11 @@ interface ReportCopyButtonProps {
   source: ReportCopySource | null;
 }
 
+/** At the cover's bottom left, as wide as its content rather than the cover. */
 const COLUMN_STYLE: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
+  alignSelf: 'flex-start',
   alignItems: 'flex-start',
   gap: spacing.xs,
 };
@@ -51,10 +53,12 @@ export default function ReportCopyButton({ link, source }: ReportCopyButtonProps
   }
   if (reportCopy.existingCopy) {
     return (
-      <Button variant="secondary" size="sm" onClick={reportCopy.openExisting}>
-        <IconBookmarkFilled aria-hidden />
-        In your reports
-      </Button>
+      <div style={COLUMN_STYLE}>
+        <Button variant="secondary" size="sm" onClick={reportCopy.openExisting}>
+          <IconBookmarkFilled aria-hidden />
+          In your reports
+        </Button>
+      </div>
     );
   }
   return (
