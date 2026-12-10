@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { RerunNamedRunError, rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
+import { householdRunFailure } from '@/api/v2HouseholdReports';
+import {
+  RerunNamedRunError,
+  rerunV2HouseholdReport,
+  rerunV2Report,
+  type V2PackageVersions,
+} from '@/api/v2ReportRuns';
 import {
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
+  NOT_RUN_MESSAGE,
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
@@ -25,9 +32,11 @@ type RunProgress =
   | { status: 'succeeded' }
   | { status: 'failed'; message: string };
 
-const HOUSEHOLD_MESSAGE = 'API v2 answered a household report for an economy report page.';
-
-/** A report read by its new run, as the re-run follows it: a budget window's with its years. */
+/**
+ * A report read by its new run, as the re-run follows it: a budget
+ * window's with its years, a household report's failure with its side's
+ * error.
+ */
 function runProgress(report: V2ReportItem): RunProgress {
   if (report.kind === 'economy') {
     const state = economyReportState(report);
@@ -53,7 +62,17 @@ function runProgress(report: V2ReportItem): RunProgress {
       },
     };
   }
-  return { status: 'failed', message: HOUSEHOLD_MESSAGE };
+  switch (report.status) {
+    case 'succeeded':
+      return { status: 'succeeded' };
+    case 'failed':
+      return { status: 'failed', message: householdRunFailure(report).message };
+    case 'not_run':
+      // Read by its run, a report always has one: nothing would end the wait.
+      return { status: 'failed', message: NOT_RUN_MESSAGE };
+    default:
+      return { status: 'pending' };
+  }
 }
 
 /** "1 of 3 calculations complete · Budget window: 4 of 10 years complete". */
@@ -127,11 +146,18 @@ interface PendingRerun {
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
-   * The API v2 reports the page shows, which it runs again together. A
-   * report page passes its one report: an economy report, or a budget
-   * window (whose years are its own).
+   * The API v2 reports the page shows, which it runs again together: an
+   * economy report, a budget window (whose years are its own), or a
+   * household report, and with an economy report the household reports
+   * linked to it.
    */
   reportIds: readonly string[];
+  /**
+   * The household reports among `reportIds`, by report ID, each with the
+   * variables its page reads, which its new run calculates (none listed:
+   * every variable). The other reports are economy reports or budget windows.
+   */
+  householdVariables?: Readonly<Record<string, readonly string[]>>;
   /**
    * The versions API v2 runs now, as the page's report says, until a
    * re-run answers them; unknown before the report is read.
@@ -175,6 +201,7 @@ export interface UseV2PageRerunInput {
 export function useV2PageRerun({
   countryId,
   reportIds,
+  householdVariables,
   currentVersions,
   onRerunSucceeded,
   onRerunStarted,
@@ -227,7 +254,12 @@ export function useV2PageRerun({
       setStarting({ force, automatic });
       try {
         const settled = await Promise.allSettled(
-          reportIds.map((reportId) => rerunV2Report(countryId, reportId, { force }, client))
+          reportIds.map((reportId): Promise<V2ReportItem> => {
+            const variables = householdVariables?.[reportId];
+            return variables
+              ? rerunV2HouseholdReport(countryId, reportId, { force, variables }, client)
+              : rerunV2Report(countryId, reportId, { force }, client);
+          })
         );
         // A refusal that names no run fails the re-run; one that names a
         // run (under way, or started but not answered) is followed.
@@ -239,7 +271,7 @@ export function useV2PageRerun({
           throw refusal.reason;
         }
         const runs: Record<string, string> = {};
-        let firstAnswer: Awaited<ReturnType<typeof rerunV2Report>> | undefined;
+        let firstAnswer: V2ReportItem | undefined;
         settled.forEach((outcome, index) => {
           const reportId = reportIds[index];
           if (outcome.status === 'rejected') {
@@ -281,7 +313,15 @@ export function useV2PageRerun({
         setStarting(null);
       }
     },
-    [reportIds, countryId, client, queryClient, refreshRunLists, currentVersions]
+    [
+      reportIds,
+      householdVariables,
+      countryId,
+      client,
+      queryClient,
+      refreshRunLists,
+      currentVersions,
+    ]
   );
 
   const follow = useCallback(

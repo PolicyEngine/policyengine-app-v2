@@ -17,9 +17,8 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
-import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
-import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
+import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
@@ -745,61 +744,22 @@ export default function V2EconomyReportPage({
                   ) : undefined
                 }
                 notice={
-                  <Stack style={{ gap: spacing.sm }}>
-                    {atOtherRun && (
-                      <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
-                    )}
-                    {ownerUnknown && (
-                      <ErrorState
-                        compact
-                        title="Could not check whether this saved report is yours"
-                        description="Running it again waits until that is known."
-                        onRetry={() => void recordQuery.refetch()}
-                      />
-                    )}
-                    {saveCurrentRun.failedRunId &&
-                      (saveCurrentRun.failedRunId === shownRunId ? (
-                        <ErrorState
-                          compact
-                          title="Could not save these results to the report"
-                          description="They show here, but the report opens on its earlier results until they are saved."
-                          onRetry={() => saveCurrentRun.retry()}
-                        />
-                      ) : (
-                        // The reader opened another run since: the unsaved
-                        // results aren't the ones shown, and saving them
-                        // again leaves the link on the run shown.
-                        <ErrorState
-                          compact
-                          title="Could not save the new results to the report"
-                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
-                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
-                        />
-                      ))}
-                    {/* Beside the out-of-date notice, on every tab, as it says why
-                        that notice offers no re-run (app v3's API v1 page shows it on
-                        the overview only, with no re-run to explain). */}
-                    {runsBlocked && (
-                      <MissingParametersNotice
-                        subject="This report"
-                        parameterPaths={missingParameters}
-                      >
-                        Its stored results are shown as they were calculated.
-                      </MissingParametersNotice>
-                    )}
-                    <ReportRerunNotice
-                      countryId={countryId}
-                      canRerun={mayRerun}
-                      firstRun={firstRunShown}
-                      shownRunId={shownRunId}
-                      openedOtherRun={openedOtherRun}
-                      offer={offer}
-                      rerun={rerunState}
-                      expectedMs={getDurationForRegion(countryId, region)}
-                      // A refusal shows in the notice, from the re-run's state.
-                      onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
-                    />
-                  </Stack>
+                  <ReportRunNotices
+                    countryId={countryId}
+                    currentRunHref={atOtherRun ? currentHref : null}
+                    onOpenRun={nav.push}
+                    ownerUnknown={ownerUnknown}
+                    onRetryOwner={() => void recordQuery.refetch()}
+                    saveCurrentRun={saveCurrentRun}
+                    shownRunId={shownRunId}
+                    missingParameters={missingParameters}
+                    mayRerun={mayRerun}
+                    firstRun={firstRunShown}
+                    openedOtherRun={openedOtherRun}
+                    offer={offer}
+                    reportRerun={reportRerun}
+                    expectedMs={getDurationForRegion(countryId, region)}
+                  />
                 }
               />
             </V2ShownReportContext.Provider>

@@ -11,6 +11,7 @@ import {
   V2NotHouseholdReportError,
 } from '@/api/v2HouseholdReports';
 import { V2ApiError } from '@/api/v2UserClient';
+import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
@@ -476,6 +477,8 @@ describe('SavedHouseholdReportPage', () => {
 
     beforeEach(() => {
       modelVariables = summaryModelVariables;
+      // Each test's re-run is kept for the session under the saved report.
+      forgetReportPageSessions();
     });
 
     /** Each run read as it is: the re-run's new run succeeded, any other on older versions. */

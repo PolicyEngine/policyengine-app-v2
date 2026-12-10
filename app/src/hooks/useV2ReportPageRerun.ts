@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import { fetchV2WindowYear } from '@/api/v2Reports';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
@@ -23,10 +24,16 @@ import { rerunOffer, type RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 export interface UseV2ReportPageRerunInput {
   countryId: string;
-  /** The page's report: an economy report, or a budget window's. */
+  /** The page's report: an economy report, a budget window's, or a household report. */
   reportId: string;
   /** That report as the page read it at the run it shows, once read. */
-  report: V2PageReport | undefined;
+  report: V2PageReport | V2HouseholdReportItem | undefined;
+  /**
+   * A household report's page: the variables it reads, which a re-run's
+   * new run calculates (none listed: every variable). None for an economy
+   * report's or a budget window's page.
+   */
+  householdVariables?: readonly string[];
   /**
    * The years a budget window's page reads, which are read at a re-run's
    * new run before the page switches to it, so they show at once.
@@ -102,8 +109,9 @@ const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it ag
  * Everything an API v2 report page needs to run its report again: the
  * report's run list, what it offers about the run it shows (a re-run when
  * that run is out of date, or, for an admin, a forced recalculation), and
- * the re-run, of the page's one report (an economy report, or a budget
- * window, whose years are its own). Only a reader who may run the report
+ * the re-run, of the page's one report (an economy report, a budget
+ * window, whose years are its own, or a household report, whose new run
+ * calculates the variables its page reads). Only a reader who may run the report
  * again gets a re-run (`canRerun`). Once the re-run's new run has
  * succeeded, the page's reads switch to it, a budget window's years read
  * at the new run first, and the page is told the run (`onSwitched`) to
@@ -118,6 +126,7 @@ export function useV2ReportPageRerun({
   countryId,
   reportId,
   report,
+  householdVariables,
   readYears,
   setShownRuns,
   canRerun,
@@ -129,6 +138,10 @@ export function useV2ReportPageRerun({
 }: UseV2ReportPageRerunInput): V2ReportPageRerun {
   const queryClient = useQueryClient();
   const reportIds = useMemo(() => [reportId], [reportId]);
+  const householdVariablesById = useMemo(
+    () => (householdVariables ? { [reportId]: householdVariables } : undefined),
+    [reportId, householdVariables]
+  );
   // A budget window's re-run between its success and the switch: its years
   // are being read at the new run, and the re-run still shows as running.
   const [switching, setSwitching] = useState<{
@@ -201,6 +214,7 @@ export function useV2ReportPageRerun({
   const pageRerun = useV2PageRerun({
     countryId,
     reportIds,
+    householdVariables: householdVariablesById,
     currentVersions: report?.current_versions,
     // Kept for the session as soon as API v2 answers, even if the page
     // closed meanwhile: opened again, it follows these runs or shows this.
