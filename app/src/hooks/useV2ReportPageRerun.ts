@@ -66,9 +66,12 @@ export interface UseV2ReportPageRerunInput {
    */
   automaticRerun: boolean;
   /**
-   * The run the page's link names (`?run=`), if any. A reader who opens
-   * another run by its link while a re-run calculates stays on it when the
-   * re-run succeeds.
+   * The run the page's link names (`?run=`), if any, compared when a
+   * re-run succeeds: a reader who opens another run by its link while a
+   * re-run calculates stays on it when the re-run succeeds. A saved report
+   * whose owner chooses its current run passes the run its link shows
+   * (its `?run=`, else its current run), so making another run current
+   * also counts as moving on.
    */
   linkRunId: string | null;
   /**

@@ -56,7 +56,8 @@ export interface V2SaveCurrentRun {
  * so the row's link opens on it: a `?run=` in the URL is dropped. Without
  * one, this browser's record names it, and so does the link's `?run=`,
  * as nothing outside this browser stores it. A run the saved report
- * already shows is not saved again; only the link moves. A save that
+ * already shows (the one last saved here, until its record is read again)
+ * is not saved again; only the link moves. A save that
  * fails is kept until `retry` saves it. One that ends after the page has
  * closed, or after the reader opened another run, still saves the run,
  * but leaves the URL alone: the reader has moved on. Other parameters the
@@ -79,6 +80,10 @@ export function useV2SaveCurrentRun({
   // Only the newest save's outcome counts: an older one answering later
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
+  // The run this page last saved, with the run its record named then. Until
+  // the record is read again (and names another run), the saved report
+  // shows the saved run, whatever the record still says.
+  const lastSaved = useRef<{ recordRunId: string | null | undefined; runId: string } | null>(null);
   const pageOpen = useRef(true);
   // Where the page is now: a save that ends after the reader went elsewhere
   // (another run, another tab) leaves their choice alone.
@@ -114,7 +119,11 @@ export function useV2SaveCurrentRun({
           nav.replace(pathWithReportRun(now.pathname, now.search, wantedRunId));
         }
       };
-      if (record.reportRunId === reportRunId) {
+      const savedRunId =
+        lastSaved.current && lastSaved.current.recordRunId === record.reportRunId
+          ? lastSaved.current.runId
+          : record.reportRunId;
+      if (savedRunId === reportRunId) {
         setSavingRunId(null);
         moveLink();
         return;
@@ -123,6 +132,7 @@ export function useV2SaveCurrentRun({
       void store
         .update(record.id, { reportRunId })
         .then(() => {
+          lastSaved.current = { recordRunId: record.reportRunId, runId: reportRunId };
           if (isAccount) {
             setSharedReportRun(queryClient, countryId, link, reportRunId);
           }

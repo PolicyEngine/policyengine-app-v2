@@ -14,7 +14,9 @@ export type SessionPageRerun =
    * Runs still calculating that the page follows, by report ID; `automatic`
    * when the page started the re-run by itself, as its owner opened it, and
    * `fromLink` the run the page's link named (`?run=`) when the re-run
-   * was sent, null when it named none.
+   * was sent, null when it named none. For a saved report whose owner
+   * chooses its current run it is the run the link showed (its `?run=`,
+   * else its current run).
    */
   | {
       kind: 'followed';
