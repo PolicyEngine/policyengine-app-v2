@@ -19,7 +19,8 @@ interface ReportNewRunQuestionProps {
  * whose owner chooses its current run has succeeded: the page shows the
  * new run (`?run=`), while the report's link still shows its earlier
  * results until the owner makes the new run current (Anthony's decision
- * of 2026-12-10).
+ * of 2026-12-10). It goes below the notice that links back to the current
+ * results (Anthony's decision of 2026-12-10, 1A).
  */
 export default function ReportNewRunQuestion({
   onYes,

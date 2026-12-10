@@ -868,25 +868,28 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <Stack style={{ gap: spacing.sm }}>
-                    {questionRunId ? (
+                    {/* While the page asks about the new run, the notice
+                        keeps its link back to the current results, and the
+                        question's Yes takes the place of its button
+                        (Anthony's decision of 2026-12-10). */}
+                    {(atOtherRun || questionRunId) && (
+                      <ReportOtherRunNotice
+                        currentHref={currentHref}
+                        onOpen={nav.push}
+                        onShowOnLink={
+                          showOnLinkRunId && !questionRunId
+                            ? () => saveCurrentRun.save(showOnLinkRunId)
+                            : undefined
+                        }
+                        saving={!!showOnLinkRunId && saveCurrentRun.savingRunId === showOnLinkRunId}
+                      />
+                    )}
+                    {questionRunId && (
                       <ReportNewRunQuestion
                         saving={saveCurrentRun.savingRunId === questionRunId}
                         onYes={() => saveCurrentRun.save(questionRunId)}
                         onNotNow={() => setNewRunQuestion(null)}
                       />
-                    ) : (
-                      atOtherRun && (
-                        <ReportOtherRunNotice
-                          currentHref={currentHref}
-                          onOpen={nav.push}
-                          onShowOnLink={
-                            showOnLinkRunId ? () => saveCurrentRun.save(showOnLinkRunId) : undefined
-                          }
-                          saving={
-                            !!showOnLinkRunId && saveCurrentRun.savingRunId === showOnLinkRunId
-                          }
-                        />
-                      )
                     )}
                     {ownerUnknown && (
                       <ErrorState

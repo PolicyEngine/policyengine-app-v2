@@ -24,7 +24,9 @@ interface ReportOtherRunNoticeProps {
  * current from it). The owner of a saved report whose owner chooses its
  * current run (an author's or admin's user-report association, a team
  * report, or a reader's copy of one of those) also gets a button that
- * makes this run the one the link shows (Anthony's decision of 2026-12-10).
+ * makes this run the one the link shows (Anthony's decision of 2026-12-10),
+ * except while the page asks whether to show a new run on the link, whose
+ * Yes does the same.
  */
 export default function ReportOtherRunNotice({
   currentHref,
