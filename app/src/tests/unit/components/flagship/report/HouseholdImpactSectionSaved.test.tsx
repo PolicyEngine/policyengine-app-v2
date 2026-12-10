@@ -225,19 +225,26 @@ function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
   return { requests, source };
 }
 
+/**
+ * The section on the owner's saved report. Returns `showWith`, which
+ * renders it again with another source, as the report page does when a
+ * re-run of the report has moved its households to new runs.
+ */
 function renderSection(savedHouseholds: ReportHouseholdsSource) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const sectionWith = (source: ReportHouseholdsSource) => (
     <QueryClientProvider client={queryClient}>
       <HouseholdImpactSection
         countryId="us"
         year={HOUSEHOLD_YEAR}
         baselinePolicyId={String(store.getState().metadata.currentLawId)}
         reformPolicyId={V2_REFORM_POLICY_ID}
-        savedHouseholds={savedHouseholds}
+        savedHouseholds={source}
       />
     </QueryClientProvider>
   );
+  const view = render(sectionWith(savedHouseholds));
+  return { showWith: (source: ReportHouseholdsSource) => view.rerender(sectionWith(source)) };
 }
 
 const routeOf = (request: { method: string; path: string }) => `${request.method} ${request.path}`;
@@ -499,6 +506,34 @@ describe('HouseholdImpactSection on a saved report', () => {
       RERUN_ID,
       expect.anything()
     );
+  });
+
+  test('given a re-run of the report moved a listed household to a new run then it shows that run, and a household built on the tab and not yet calculated stays', async () => {
+    // Given: the listed household open, and a new one added but not calculated
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+    });
+    const { showWith } = renderSection(source);
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+    expect(screen.getByDisplayValue('Household 2')).toBeInTheDocument();
+
+    // When
+    showWith({ ...source, movedRuns: { [V2_HOUSEHOLD_REPORT_IDS.REPORT]: RERUN_ID } });
+
+    // Then
+    await waitFor(() =>
+      expect(mockWaitForReport).toHaveBeenLastCalledWith(
+        'us',
+        V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        RERUN_ID,
+        expect.anything()
+      )
+    );
+    expect(screen.getByDisplayValue('Household 2')).toBeInTheDocument();
+    expect(mockSubmitReport).not.toHaveBeenCalled();
+    expect(mockRerunReport).not.toHaveBeenCalled();
   });
 
   test("given a household on the report whose read failed but whose run did not then Try again reads the link's run again, with no re-run", async () => {

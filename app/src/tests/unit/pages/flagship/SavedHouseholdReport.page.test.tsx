@@ -113,7 +113,7 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
   fetchV2PolicyItem: (...args: unknown[]) => mockFetchPolicy(...args),
 }));
-let mockVariablesStatus: 'ready' | 'loading' = 'ready';
+let mockVariablesStatus: 'ready' | 'loading' | 'error' = 'ready';
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
   useV3Variables: () => ({ status: mockVariablesStatus, message: null, retry: vi.fn() }),
@@ -667,6 +667,49 @@ describe('SavedHouseholdReportPage', () => {
         { force: false, variables: SUMMARY_VARIABLES },
         expect.anything()
       );
+    });
+
+    test("given the owner's report whose run failed and whose policy changes a parameter the model no longer has then it names the parameter, and offers no Try again", async () => {
+      // Given
+      const REMOVED_PARAMETER = 'gov.irs.credits.removed_credit.amount';
+      mockOwnRecord = savedReportRecord();
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError(
+          'The model has no input named eitc_bonus.',
+          householdReportItem('failed')
+        )
+      );
+      mockFetchPolicy.mockResolvedValue({
+        ...reformPolicyItem,
+        missing_parameters: [REMOVED_PARAMETER],
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText(/This household report cannot be run, because it changes/)
+      ).toBeInTheDocument();
+      expect(screen.getByText(REMOVED_PARAMETER)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
+    });
+
+    test("given the owner's saved report with no current run and the model's variables could not be loaded then it says so, and starts no run", async () => {
+      // Given
+      mockSharedReport.mockReturnValue(sharedReport(null));
+      mockOwnRecord = savedReportRecord(null);
+      mockVariablesStatus = 'error';
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText("The model's variables could not be loaded")
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Starting the calculation')).not.toBeInTheDocument();
+      expect(mockRerunReport).not.toHaveBeenCalled();
     });
 
     test("given the owner's saved report with no current run then its first run starts, and shows once it succeeds", async () => {
