@@ -45,12 +45,14 @@ export interface UseV2ReportPageRerunInput {
    */
   linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
   /**
-   * Given the linked household reports' new runs, by report ID, once a
-   * re-run that ran them has succeeded, to save each as its household's
-   * current run. The page switches to the re-run's results once it
-   * settles, so they switch together.
+   * Given the linked household reports' new runs, by report ID, and the
+   * report's own new run, once a re-run that ran them has succeeded, to
+   * save each as its household's current run (or, for a saved report
+   * whose owner chooses its current run, to hold them until that new run
+   * is shown on the link). The page switches to the re-run's results once
+   * it settles, so they switch together.
    */
-  saveLinkedRuns?: (runs: Record<string, string>) => Promise<void>;
+  saveLinkedRuns?: (runs: Record<string, string>, reportRunId: string | undefined) => Promise<void>;
   /**
    * The years a budget window's page reads, which are read at a re-run's
    * new run before the page switches to it, so they show at once.
@@ -266,12 +268,13 @@ export function useV2ReportPageRerun({
       kept.current = undefined;
       setKeptFailure(null);
       // The linked households' new runs are saved as theirs whatever run
-      // the page then shows, as the report's own is.
+      // the page then shows, as the report's own is (or held with it, for
+      // a saved report whose owner chooses its current run).
       const linkedRuns = Object.fromEntries(
         Object.entries(runs).filter(([runReportId]) => runReportId !== reportId)
       );
       const linkedSaved =
-        Object.keys(linkedRuns).length > 0 ? saveLinked.current?.(linkedRuns) : undefined;
+        Object.keys(linkedRuns).length > 0 ? saveLinked.current?.(linkedRuns, newRunId) : undefined;
       // The reader opened another run by its link meanwhile (also while a
       // window's years are read): the page stays on it, and the new run is
       // saved as current, leaving the link alone.

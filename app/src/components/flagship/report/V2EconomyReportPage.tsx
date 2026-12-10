@@ -65,6 +65,11 @@ import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
+import {
+  householdRunMovesShown,
+  withHouseholdRunMoves,
+  type HeldHouseholdRuns,
+} from '@/libs/flagship/reportHouseholdRunMoves';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
@@ -375,21 +380,39 @@ export default function V2EconomyReportPage({
       if (moved.length) {
         // Each move replaces the runs its links held, and any run an earlier
         // move replaced or moved to, so a tab still showing one reads the newest.
-        setMovedHouseholdRuns((earlier) => {
-          const next = { ...earlier };
-          for (const entry of moved) {
-            const to = runs[entry.reportId];
-            const before = next[entry.reportId];
-            const from = new Set([...(before?.from ?? []), ...(before ? [before.to] : [])]);
-            from.add(entry.runId);
-            from.delete(to);
-            next[entry.reportId] = { from: [...from], to };
-          }
-          return next;
-        });
+        setMovedHouseholdRuns((earlier) => withHouseholdRunMoves(earlier, moved, runs));
       }
     },
     [householdStore]
+  );
+  // A saved report whose owner chooses its current run: a re-run's new
+  // household runs are held, unsaved, until the report's new run from the
+  // same re-run is shown on the link, and are saved with it. Meanwhile the
+  // Household tab shows them while the page shows that run, and the
+  // households' saved runs elsewhere (Anthony's decision of 2026-12-11).
+  const [heldHouseholdRuns, setHeldHouseholdRuns] = useState<HeldHouseholdRuns | null>(null);
+  const holdHouseholdRuns = useCallback(
+    async (runs: Record<string, string>, reportRunId: string) => {
+      // The households' runs now, which the tab shows the new runs in place
+      // of. Unread, the tab shows their saved runs; the held runs are still
+      // saved with the report's run.
+      let entries: readonly OwnedReportHousehold[] = [];
+      try {
+        entries = householdStore ? await householdStore.list() : [];
+      } catch {
+        entries = [];
+      }
+      setHeldHouseholdRuns({
+        reportRunId,
+        households: entries.map((entry) => ({ reportId: entry.reportId, runId: entry.runId })),
+        runs,
+      });
+    },
+    [householdStore]
+  );
+  const householdRunMoves = useMemo(
+    () => householdRunMovesShown(movedHouseholdRuns, heldHouseholdRuns, shownRunId),
+    [movedHouseholdRuns, heldHouseholdRuns, shownRunId]
   );
   // With an account in this country, the Household tab waits until the
   // page knows whether the reader owns the saved report (its saved report
@@ -402,7 +425,7 @@ export default function V2EconomyReportPage({
     () => ({
       dynamicId: reportDynamicId,
       SavedHouseholdPicker,
-      ...(movedHouseholdRuns ? { movedRuns: movedHouseholdRuns } : {}),
+      ...(householdRunMoves ? { movedRuns: householdRunMoves } : {}),
       ...(account && householdOwnerReportId
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),
@@ -415,7 +438,7 @@ export default function V2EconomyReportPage({
     }),
     [
       reportDynamicId,
-      movedHouseholdRuns,
+      householdRunMoves,
       account,
       householdOwnerReportId,
       sharedHouseholds,
@@ -504,6 +527,20 @@ export default function V2EconomyReportPage({
     setNewRunQuestion(newRunId);
     saveCurrentRun.showRun(newRunId);
   };
+  // Shows a run on the report's link, from the question's Yes or the
+  // "Show this run on the link" button: saves it as the current run, and
+  // the household runs held from the re-run that made it as theirs, so the
+  // link shows them together. The held runs stay shown on the Household
+  // tab until they are saved.
+  const showRunOnLink = (reportRunId: string) => {
+    const held = heldHouseholdRuns;
+    if (held?.reportRunId === reportRunId) {
+      void saveHouseholdRuns(held.runs).finally(() =>
+        setHeldHouseholdRuns((current) => (current === held ? null : current))
+      );
+    }
+    saveCurrentRun.save(reportRunId);
+  };
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
@@ -512,7 +549,12 @@ export default function V2EconomyReportPage({
     reportId,
     report,
     linkedHouseholds: readLinkedHouseholds,
-    saveLinkedRuns: saveHouseholdRuns,
+    // Held for a saved report whose owner chooses its current run, as its
+    // own new run is not saved when the re-run succeeds (onRerunSwitched).
+    saveLinkedRuns: (runs, reportRunId) =>
+      ownerChoosesRun && currentRunId && reportRunId && reportRunId !== currentRunId
+        ? holdHouseholdRuns(runs, reportRunId)
+        : saveHouseholdRuns(runs),
     readYears,
     setShownRuns,
     canRerun: mayRerun,
@@ -1004,7 +1046,7 @@ export default function V2EconomyReportPage({
                       questionRunId
                         ? {
                             saving: saveCurrentRun.savingRunId === questionRunId,
-                            onYes: () => saveCurrentRun.save(questionRunId),
+                            onYes: () => showRunOnLink(questionRunId),
                             onNotNow: () => setNewRunQuestion(null),
                           }
                         : null
@@ -1013,7 +1055,7 @@ export default function V2EconomyReportPage({
                       showOnLinkRunId && !questionRunId
                         ? {
                             saving: saveCurrentRun.savingRunId === showOnLinkRunId,
-                            onShowOnLink: () => saveCurrentRun.save(showOnLinkRunId),
+                            onShowOnLink: () => showRunOnLink(showOnLinkRunId),
                           }
                         : null
                     }

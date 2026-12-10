@@ -26,25 +26,45 @@ export interface HeldHouseholdRuns {
 }
 
 /**
- * `earlier` with each of `households` moved to its new run in `runs`.
- * Placeholder until the change that follows: it moves nothing.
+ * `earlier` with each of `households` moved to its new run in `runs`: each
+ * move replaces the run its link showed, and any run an earlier move
+ * replaced or moved to, so a tab still showing one reads the newest. A
+ * household with no new run, or already at it, doesn't move.
  */
 export function withHouseholdRunMoves(
   earlier: HouseholdRunMoves | undefined,
-  _households: readonly HouseholdAtRun[],
-  _runs: Record<string, string>
+  households: readonly HouseholdAtRun[],
+  runs: Record<string, string>
 ): HouseholdRunMoves {
-  return { ...earlier };
+  const next: HouseholdRunMoves = { ...earlier };
+  for (const household of households) {
+    const to = runs[household.reportId];
+    if (!to || to === household.runId) {
+      continue;
+    }
+    const before = next[household.reportId];
+    const from = new Set([...(before?.from ?? []), ...(before ? [before.to] : [])]);
+    from.add(household.runId);
+    from.delete(to);
+    next[household.reportId] = { from: [...from], to };
+  }
+  return next;
 }
 
 /**
- * The household runs the Household tab reads. Placeholder until the
- * change that follows: only the saved moves.
+ * The household runs the Household tab reads: the moves saved so far,
+ * and, while the page shows the economy report's new run from a re-run
+ * whose household runs are held, those runs too. On any other run the
+ * held runs don't show, as the report's link shows its households' saved
+ * runs.
  */
 export function householdRunMovesShown(
   saved: HouseholdRunMoves | undefined,
-  _held: HeldHouseholdRuns | null,
-  _shownRunId: string | undefined
+  held: HeldHouseholdRuns | null,
+  shownRunId: string | undefined
 ): HouseholdRunMoves | undefined {
-  return saved;
+  if (!held || held.reportRunId !== shownRunId) {
+    return saved;
+  }
+  return withHouseholdRunMoves(saved, held.households, held.runs);
 }
