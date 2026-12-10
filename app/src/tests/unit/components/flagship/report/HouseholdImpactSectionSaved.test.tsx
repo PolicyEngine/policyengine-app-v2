@@ -1210,7 +1210,7 @@ describe('HouseholdImpactSection on a saved report', () => {
       expect(mockRerunReport).toHaveBeenCalledWith(
         'us',
         MOVED_REPORT_ID,
-        tabVariables(),
+        { variables: tabVariables() },
         REPORT_CLIENT
       )
     );
