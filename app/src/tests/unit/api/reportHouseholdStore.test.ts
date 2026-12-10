@@ -5,7 +5,10 @@ import {
   ReportHouseholdCopyNotRemovedError,
   ReportHouseholdMissingError,
 } from '@/api/reportHouseholdStore';
-import { HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE } from '@/tests/fixtures/api/reportHouseholdStoreMocks';
+import {
+  HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE,
+  HOUSEHOLDS_CHANGED_ELSEWHERE,
+} from '@/tests/fixtures/api/reportHouseholdStoreMocks';
 import {
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
@@ -44,8 +47,6 @@ const LINK_IDS = {
 const COPY_YEAR = Number(LATER_REPORT_YEAR);
 /** The family's household copied into COPY_YEAR, which the copy's link calculates. */
 const COPIED_FAMILY_HOUSEHOLD_ID = '12341234-1234-4234-8234-123412341234';
-/** The edited family's household copied into COPY_YEAR: where an edit made elsewhere moves the copy's link. */
-const COPIED_EDITED_FAMILY_HOUSEHOLD_ID = '56785678-5678-4678-8678-567856785678';
 /** Household reports API v2 created for the links, and their runs. */
 const HOUSEHOLD_REPORT_IDS = {
   FAMILY: '55555555-5555-4555-8555-555555555555',
@@ -699,13 +700,13 @@ describe('ApiReportHouseholdStore', () => {
       [`GET ${LINKS_PATH}`]: () =>
         listResponse([
           copyLink({
-            household_id: COPIED_EDITED_FAMILY_HOUSEHOLD_ID,
+            household_id: HOUSEHOLDS_CHANGED_ELSEWHERE.COPY,
             report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
             current_run_id: RUN_IDS.EDITED_FAMILY,
           }),
         ]),
       [SAVED_HOUSEHOLDS_ROUTE]: () =>
-        pageResponse([userHouseholdItem({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })]),
+        pageResponse([userHouseholdItem({ household_id: HOUSEHOLDS_CHANGED_ELSEWHERE.SAVED })]),
     });
 
     // When

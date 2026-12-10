@@ -12,7 +12,10 @@ import HouseholdImpactSection, {
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { Household } from '@/models/Household';
 import { store } from '@/store';
-import { HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE } from '@/tests/fixtures/api/reportHouseholdStoreMocks';
+import {
+  HOUSEHOLD_CHANGED_ELSEWHERE_MESSAGE,
+  HOUSEHOLDS_CHANGED_ELSEWHERE,
+} from '@/tests/fixtures/api/reportHouseholdStoreMocks';
 import {
   FAMILY_LABEL,
   routeRequests,
@@ -88,6 +91,16 @@ vi.mock('@/hooks/useV2Reports', async (importOriginal) => ({
   useV2ReportClient: () => REPORT_CLIENT,
 }));
 
+// The tab counts each household it adds and removes: a test can run a step
+// at that moment, so another answer is handled before the tab renders again.
+const mockTrackHouseholdAdded = vi.fn();
+const mockTrackHouseholdRemoved = vi.fn();
+vi.mock('@/utils/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/analytics')>()),
+  trackHouseholdAdded: (...args: unknown[]) => mockTrackHouseholdAdded(...args),
+  trackHouseholdRemoved: (...args: unknown[]) => mockTrackHouseholdRemoved(...args),
+}));
+
 // Saving a calculated household to the user is tested on its own.
 const mockSaveCalculatedHousehold = vi.fn();
 vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
@@ -153,18 +166,11 @@ const RERUN_ID = 'd4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4';
 const MOVED_REPORT_ID = 'e5e5e5e5-e5e5-4e5e-8e5e-e5e5e5e5e5e5';
 const MOVED_RUN_ID = 'f6f6f6f6-f6f6-4f6f-8f6f-f6f6f6f6f6f6';
 /**
- * Households a change made elsewhere, after the tab opened, moves a saved
- * household and its link to: the saved household's new household, set up
- * for another year, and its copy into the report's year, which the link
- * then calculates. Each has inputs for one year, so API v2 can copy it.
+ * A link's fields once a change made elsewhere has moved it to another
+ * household (HOUSEHOLDS_CHANGED_ELSEWHERE.COPY) and that household's report.
  */
-const EDITED_ELSEWHERE_HOUSEHOLD_IDS = {
-  SAVED: 'a7a7a7a7-a7a7-4a7a-8a7a-a7a7a7a7a7a7',
-  COPY: 'b8b8b8b8-b8b8-4b8b-8b8b-b8b8b8b8b8b8',
-} as const;
-/** A link's fields once API v2 has moved it to that copy and the copy's household report. */
 const MOVED_TO_ANOTHER_HOUSEHOLD = {
-  household_id: EDITED_ELSEWHERE_HOUSEHOLD_IDS.COPY,
+  household_id: HOUSEHOLDS_CHANGED_ELSEWHERE.COPY,
   report_id: MOVED_REPORT_ID,
   current_run_id: MOVED_RUN_ID,
 } as const;
@@ -349,6 +355,45 @@ async function editAndCalculate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('tab', { name: 'Inputs' }));
   await user.click(screen.getByRole('button', { name: 'Married' }));
   await user.click(screen.getByRole('button', { name: 'Calculate again' }));
+}
+
+/**
+ * Saves an edit of the next-year family's copy, and removes the household
+ * while the save is under way. The remove's DELETE of the copy's link
+ * reaches API v2 first, so the save's DELETE of it finds it gone (404).
+ * The answers to both DELETEs are held until the test gives them.
+ */
+async function removeWhileCopyEditIsSaved(user: ReturnType<typeof userEvent.setup>) {
+  const newSavedHouseholdHeld = heldOpen();
+  const removeAnswer = heldOpen();
+  const saveAnswer = heldOpen();
+  const routes = copiedHouseholdRoutes();
+  const savedEdit = routes['POST /v2/user-households'];
+  let copyLinkDeletes = 0;
+  const { requests, source } = ownerAccount({
+    ...routes,
+    // Held until the remove is sent, so the remove's DELETE comes first.
+    'POST /v2/user-households': (request) =>
+      newSavedHouseholdHeld.opened.then(() => savedEdit(request)),
+    [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () => {
+      copyLinkDeletes += 1;
+      return copyLinkDeletes === 1
+        ? removeAnswer.opened.then(() => noContentResponse())
+        : saveAnswer.opened.then(() => errorResponse(404, 'Household on the report not found'));
+    },
+    [`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`]: () => noContentResponse(),
+  });
+  renderSection(source);
+  await screen.findByRole('region', { name: 'Household impact' });
+  await editAndCalculate(user);
+  await waitFor(() =>
+    expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
+  );
+  await user.click(screen.getByRole('button', { name: `Remove ${NEXT_YEAR_LABEL}` }));
+  await waitFor(() => expect(copyLinkDeletes).toBe(1));
+  newSavedHouseholdHeld.release();
+  await waitFor(() => expect(copyLinkDeletes).toBe(2));
+  return { requests, answerRemove: removeAnswer.release, answerSave: saveAnswer.release };
 }
 
 const tabVariables = () => householdTabVariables('us', HOUSEHOLD_YEAR, store.getState().metadata);
@@ -858,7 +903,7 @@ describe('HouseholdImpactSection on a saved report', () => {
       'GET /v2/user-households': () =>
         pageResponse([
           savedNextYearItem(
-            editedElsewhere ? { household_id: EDITED_ELSEWHERE_HOUSEHOLD_IDS.SAVED } : {}
+            editedElsewhere ? { household_id: HOUSEHOLDS_CHANGED_ELSEWHERE.SAVED } : {}
           ),
         ]),
     });
@@ -900,7 +945,7 @@ describe('HouseholdImpactSection on a saved report', () => {
         pageResponse([
           userHouseholdItem({
             household_id: movedElsewhere
-              ? EDITED_ELSEWHERE_HOUSEHOLD_IDS.SAVED
+              ? HOUSEHOLDS_CHANGED_ELSEWHERE.SAVED
               : STORED_V2_HOUSEHOLD_ID,
           }),
         ]),
@@ -1030,40 +1075,19 @@ describe('HouseholdImpactSection on a saved report', () => {
     );
   });
 
-  test('given the owner removes a household added as a copy while its edit is being saved and both answers arrive together then the new link leaves the report too', async () => {
-    // Given: the remove's DELETE of the copy's link reaches API v2 first, and
-    // its answer arrives with the answer to the save's DELETE, which finds
-    // the link gone, so the tab handles both before it renders again
+  test("given the owner removes a household added as a copy while its edit is being saved and both answers arrive together with the save's handled first then the new link leaves the report too", async () => {
+    // Given
     const user = userEvent.setup();
-    const heldSave = heldOpen();
-    const heldRemove = heldOpen();
-    const routes = copiedHouseholdRoutes();
-    const savedEdit = routes['POST /v2/user-households'];
-    let copyLinkDeletes = 0;
-    const { requests, source } = ownerAccount({
-      ...routes,
-      'POST /v2/user-households': (request) => heldSave.opened.then(() => savedEdit(request)),
-      [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () => {
-        copyLinkDeletes += 1;
-        if (copyLinkDeletes === 1) {
-          return heldRemove.opened.then(() => noContentResponse());
-        }
-        heldRemove.release();
-        return errorResponse(404, 'Household on the report not found');
-      },
-      [`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`]: () => noContentResponse(),
-    });
-    renderSection(source);
-    await screen.findByRole('region', { name: 'Household impact' });
-    await editAndCalculate(user);
-    await waitFor(() =>
-      expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
-    );
+    const { requests, answerRemove, answerSave } = await removeWhileCopyEditIsSaved(user);
+    const readReport = mockWaitForReport.getMockImplementation()!;
 
-    // When: the remove is clicked, then the save finishes
-    await user.click(screen.getByRole('button', { name: `Remove ${NEXT_YEAR_LABEL}` }));
-    await waitFor(() => expect(copyLinkDeletes).toBe(1));
-    heldSave.release();
+    // When: the save's answer is handled, and the remove's arrives as the
+    // tab reads the new link's run, before the tab renders again
+    mockWaitForReport.mockImplementationOnce((...args: unknown[]) => {
+      answerRemove();
+      return readReport(...args);
+    });
+    answerSave();
 
     // Then
     await waitFor(() =>
@@ -1072,6 +1096,58 @@ describe('HouseholdImpactSection on a saved report', () => {
     await waitFor(() =>
       expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument()
     );
+  });
+
+  test("given the owner removes a household added as a copy while its edit is being saved and both answers arrive together with the remove's handled first then the new link leaves the report too", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { requests, answerRemove, answerSave } = await removeWhileCopyEditIsSaved(user);
+
+    // When: the remove's answer is handled, and the save's arrives as the
+    // tab takes the household off, before the tab renders again
+    mockTrackHouseholdRemoved.mockImplementationOnce(() => answerSave());
+    answerRemove();
+
+    // Then
+    await waitFor(() =>
+      expect(requests.map(routeOf)).toContain(`DELETE ${LINKS_PATH}/${LINK_IDS.EDITED_COPY}`)
+    );
+    await waitFor(() =>
+      expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument()
+    );
+  });
+
+  test('given the owner removes a household and adds a saved household and both answers arrive together with the add handled first then the added household stays on the tab and opens', async () => {
+    // Given: the next-year family's copy is on the report; its remove and
+    // the family's add are each held until the test answers them
+    const user = userEvent.setup();
+    const removeAnswer = heldOpen();
+    const addAnswer = heldOpen();
+    const { requests, source } = ownerAccount({
+      ...copiedHouseholdRoutes(),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`]: () =>
+        removeAnswer.opened.then(() => noContentResponse()),
+      [`POST ${LINKS_PATH}`]: () =>
+        addAnswer.opened.then(() => itemResponse(reportHouseholdLink(), 201)),
+    });
+    renderSection({ ...source, SavedHouseholdPicker });
+    await screen.findByDisplayValue(NEXT_YEAR_LABEL);
+    await user.click(screen.getByRole('button', { name: `Remove ${NEXT_YEAR_LABEL}` }));
+    await pickSavedHousehold(user, FAMILY_LABEL);
+    await waitFor(() => expect(requests.map(routeOf)).toContain(`POST ${LINKS_PATH}`));
+
+    // When: the add's answer is handled, and the remove's arrives as the tab
+    // adds the household, before the tab renders again
+    mockTrackHouseholdAdded.mockImplementationOnce(() => removeAnswer.release());
+    addAnswer.release();
+
+    // Then
+    expect(await screen.findByRole('region', { name: FAMILY_LABEL })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
+    expect(requests.filter((request) => request.method !== 'GET').map(routeOf)).toEqual([
+      `DELETE ${LINKS_PATH}/${LINK_IDS.NEXT_YEAR}`,
+      `POST ${LINKS_PATH}`,
+    ]);
   });
 
   test('given a household added as a copy whose run failed and whose link was moved elsewhere to a new household report of the same household then Try again runs again the household report the link names now', async () => {
