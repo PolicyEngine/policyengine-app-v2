@@ -503,26 +503,28 @@ describe('ApiReportHouseholdStore', () => {
   });
 
   test('given an earlier edit moved the saved household without the tab hearing then asking for the earlier inputs points it back at them', async () => {
-    // Given: the tab still holds the family's household, but its link has
-    // moved to the edited one (the edit's answer was lost)
+    // Given: the tab still holds the family's household, but the saved
+    // household, and so its link, has moved to the edited one (the edit's
+    // answer was lost)
     const { store, fetchMock } = reportHouseholdStore();
-    let linkReads = 0;
+    let familyHouseholdId: string = V2_HOUSEHOLD_IDS.EDITED_FAMILY;
     const requests = routeRequests(fetchMock, {
-      [`GET ${LINKS_PATH}`]: () => {
-        linkReads += 1;
-        return listResponse([
-          linkReads === 1
+      [`GET ${LINKS_PATH}`]: () =>
+        listResponse([
+          familyHouseholdId === V2_HOUSEHOLD_IDS.EDITED_FAMILY
             ? reportHouseholdLink({
                 household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
                 report_id: HOUSEHOLD_REPORT_IDS.EDITED_FAMILY,
                 current_run_id: RUN_IDS.EDITED_FAMILY,
               })
             : reportHouseholdLink(),
-        ]);
+        ]),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: (request) => {
+        familyHouseholdId = request.body.household_id;
+        return itemResponse(userHouseholdItem({ household_id: familyHouseholdId }));
       },
-      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
-        itemResponse(userHouseholdItem()),
-      [SAVED_HOUSEHOLDS_ROUTE]: () => pageResponse([userHouseholdItem()]),
+      [SAVED_HOUSEHOLDS_ROUTE]: () =>
+        pageResponse([userHouseholdItem({ household_id: familyHouseholdId })]),
     });
 
     // When
@@ -596,7 +598,7 @@ describe('ApiReportHouseholdStore', () => {
 
     // When
     const failure = await store
-      .saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, VARIABLES)
+      .saveEdit(copiedEntry(), V2_HOUSEHOLD_IDS.EDITED_FAMILY, EDIT)
       .catch((error: unknown) => error);
 
     // Then
