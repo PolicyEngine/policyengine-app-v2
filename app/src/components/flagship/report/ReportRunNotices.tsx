@@ -13,7 +13,9 @@ interface ReportRunNoticesProps {
   countryId: string;
   /**
    * The page path of the saved report's current results, when the page
-   * shows another of its runs (`?run=`); none when it shows the current one.
+   * shows another of its runs (`?run=`, or a re-run's new run it asks
+   * about before its address has moved there); none when it shows the
+   * current one.
    */
   currentRunHref: string | null;
   onOpenRun: (href: string) => void;

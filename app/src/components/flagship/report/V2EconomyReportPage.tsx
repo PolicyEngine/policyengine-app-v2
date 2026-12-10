@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
@@ -16,10 +16,7 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
-import type {
-  HouseholdRunMove,
-  ReportHouseholdsSource,
-} from '@/components/flagship/report/household/HouseholdImpactSection';
+import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -69,6 +66,8 @@ import {
   householdRunMovesShown,
   withHouseholdRunMoves,
   type HeldHouseholdRuns,
+  type HouseholdAtRun,
+  type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -302,7 +301,9 @@ export default function V2EconomyReportPage({
   // manual one, an admin's recalculation and the one on opening), as one
   // set: each re-run reads them as it starts, so it runs those on the
   // report then, and saves each at its new run once every run has
-  // succeeded (Anthony's decision of 2026-12-10).
+  // succeeded (Anthony's decision of 2026-12-10). For a saved report whose
+  // owner chooses its current run, their new runs are held instead, and
+  // saved once the report's new run is (Anthony's decision of 2026-12-11).
   const householdStore = useMemo(
     () =>
       account && householdOwnerReportId
@@ -311,6 +312,9 @@ export default function V2EconomyReportPage({
     [account, householdOwnerReportId]
   );
   const appStore = useStore<RootState>();
+  // The households the latest re-run read as it started, at their saved
+  // runs then: a held re-run's households (holdHouseholdRuns).
+  const householdsAtRerunStart = useRef<readonly HouseholdAtRun[]>([]);
   const readLinkedHouseholds = useMemo(
     () =>
       householdStore
@@ -324,6 +328,10 @@ export default function V2EconomyReportPage({
                 { cause: error }
               );
             }
+            householdsAtRerunStart.current = entries.map((entry) => ({
+              reportId: entry.reportId,
+              runId: entry.runId,
+            }));
             // Each new run calculates what the Household tab reads, in the
             // household's year; with the model's variables not loaded yet,
             // it calculates every variable. Households sharing a household
@@ -349,7 +357,7 @@ export default function V2EconomyReportPage({
   // The runs re-runs moved the households to, and the runs they replaced,
   // by household report ID: the Household tab reads each one's new run in
   // place.
-  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, HouseholdRunMove>>();
+  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<HouseholdRunMoves>();
   // A re-run's new household runs that could not all be saved, which Try
   // again saves.
   const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
@@ -385,38 +393,25 @@ export default function V2EconomyReportPage({
     },
     [householdStore]
   );
-  // A saved report whose owner chooses its current run: a re-run's new
-  // household runs are held, unsaved, until the report's new run from the
-  // same re-run is shown on the link, and are saved with it. Meanwhile the
+  // A saved report whose owner chooses its current run: each re-run's new
+  // household runs are held, unsaved, with the report's new run from the
+  // same re-run, until the owner shows that run on the link. Meanwhile the
   // Household tab shows them while the page shows that run, and the
-  // households' saved runs elsewhere (Anthony's decision of 2026-12-11).
-  const [heldHouseholdRuns, setHeldHouseholdRuns] = useState<HeldHouseholdRuns | null>(null);
-  const holdHouseholdRuns = useCallback(
-    async (runs: Record<string, string>, reportRunId: string) => {
-      // The households' runs now, which the tab shows the new runs in place
-      // of. Unread, the tab shows their saved runs; the held runs are still
-      // saved with the report's run.
-      let entries: readonly OwnedReportHousehold[] = [];
-      try {
-        entries = householdStore ? await householdStore.list() : [];
-      } catch {
-        entries = [];
-      }
-      setHeldHouseholdRuns({
-        reportRunId,
-        households: entries.map((entry) => ({ reportId: entry.reportId, runId: entry.runId })),
-        runs,
-      });
-    },
-    [householdStore]
-  );
+  // households' saved runs at any other run (Anthony's decision of
+  // 2026-12-11). They are gone once the page is opened again.
+  const [heldHouseholdRuns, setHeldHouseholdRuns] = useState<readonly HeldHouseholdRuns[]>([]);
+  const holdHouseholdRuns = useCallback((runs: Record<string, string>, reportRunId: string) => {
+    const households = householdsAtRerunStart.current.filter(
+      (household) => runs[household.reportId]
+    );
+    setHeldHouseholdRuns((held) => [
+      ...held.filter((heldRuns) => heldRuns.reportRunId !== reportRunId),
+      { reportRunId, households, runs },
+    ]);
+    return Promise.resolve();
+  }, []);
   const householdRunMoves = useMemo(
-    () =>
-      householdRunMovesShown(
-        movedHouseholdRuns,
-        heldHouseholdRuns ? [heldHouseholdRuns] : [],
-        shownRunId
-      ),
+    () => householdRunMovesShown(movedHouseholdRuns, heldHouseholdRuns, shownRunId),
     [movedHouseholdRuns, heldHouseholdRuns, shownRunId]
   );
   // With an account in this country, the Household tab waits until the
@@ -532,20 +527,28 @@ export default function V2EconomyReportPage({
     setNewRunQuestion(newRunId);
     saveCurrentRun.showRun(newRunId);
   };
-  // Shows a run on the report's link, from the question's Yes or the
-  // "Show this run on the link" button: saves it as the current run, and
-  // the household runs held from the re-run that made it as theirs, so the
-  // link shows them together. The held runs stay shown on the Household
-  // tab until they are saved.
-  const showRunOnLink = (reportRunId: string) => {
-    const held = heldHouseholdRuns;
-    if (held?.reportRunId === reportRunId) {
-      void saveHouseholdRuns(held.runs).finally(() =>
-        setHeldHouseholdRuns((current) => (current === held ? null : current))
-      );
+  // Once the report's current run is one whose re-run's household runs
+  // are held (the owner showed it on the link, from the question's Yes or
+  // the "Show this run on the link" button, and its save succeeded), they
+  // are saved as the households' current runs too, so the link shows them
+  // together. Until the report's run is saved, none of theirs is: a failed
+  // save leaves the link as it was. The held runs stay shown on the
+  // Household tab until they are saved.
+  const savingHeldFor = useRef<string | null>(null);
+  useEffect(() => {
+    const reportRunId = currentRunId;
+    const held = heldHouseholdRuns.find((heldRuns) => heldRuns.reportRunId === reportRunId);
+    if (!reportRunId || !held || savingHeldFor.current === reportRunId) {
+      return;
     }
-    saveCurrentRun.save(reportRunId);
-  };
+    savingHeldFor.current = reportRunId;
+    void saveHouseholdRuns(held.runs).finally(() => {
+      savingHeldFor.current = null;
+      setHeldHouseholdRuns((current) =>
+        current.filter((heldRuns) => heldRuns.reportRunId !== reportRunId)
+      );
+    });
+  }, [currentRunId, heldHouseholdRuns, saveHouseholdRuns]);
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
@@ -1051,7 +1054,7 @@ export default function V2EconomyReportPage({
                       questionRunId
                         ? {
                             saving: saveCurrentRun.savingRunId === questionRunId,
-                            onYes: () => showRunOnLink(questionRunId),
+                            onYes: () => saveCurrentRun.save(questionRunId),
                             onNotNow: () => setNewRunQuestion(null),
                           }
                         : null
@@ -1060,7 +1063,7 @@ export default function V2EconomyReportPage({
                       showOnLinkRunId && !questionRunId
                         ? {
                             saving: saveCurrentRun.savingRunId === showOnLinkRunId,
-                            onShowOnLink: () => showRunOnLink(showOnLinkRunId),
+                            onShowOnLink: () => saveCurrentRun.save(showOnLinkRunId),
                           }
                         : null
                     }

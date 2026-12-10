@@ -1,11 +1,19 @@
-import type { HouseholdRunMove } from '@/components/flagship/report/household/HouseholdImpactSection';
-
 /** A household on a saved economy report's Household tab, at the run its link shows. */
 export interface HouseholdAtRun {
   /** The household's household report. */
   reportId: string;
   /** The run of that household report the household's link shows. */
   runId: string;
+}
+
+/**
+ * A household report's links moved by re-runs of the economy report: from
+ * those runs, to this one. The Household tab reads `to` for a household
+ * showing, or opening, any run in `from`.
+ */
+export interface HouseholdRunMove {
+  from: readonly string[];
+  to: string;
 }
 
 /** The household runs moved by re-runs of the economy report, by household report ID. */
@@ -19,7 +27,7 @@ export type HouseholdRunMoves = Record<string, HouseholdRunMove>;
 export interface HeldHouseholdRuns {
   /** The economy report's new run, from the same re-run. */
   reportRunId: string;
-  /** The households on the tab when the re-run succeeded, at their runs then. */
+  /** The households the re-run ran, at their saved runs as it started. */
   households: readonly HouseholdAtRun[];
   /** The re-run's new household runs, by household report ID. */
   runs: Record<string, string>;
@@ -52,21 +60,46 @@ export function withHouseholdRunMoves(
 }
 
 /**
- * The household runs the Household tab reads: the moves saved so far,
- * and, while the page shows the economy report's new run from a re-run
- * whose household runs are held, those runs too. On any other run the
- * held runs don't show, as the report's link shows its households' saved
- * runs.
+ * The household runs the Household tab reads: the moves saved so far, with
+ * each household that has a held run moved to the run that goes with the
+ * economy run the page shows. At an economy run whose re-run's household
+ * runs are held, that is the held run; at any other economy run, the
+ * household's saved run, so a household still showing a held run moves
+ * back to it. Each move replaces every other run of the household's that
+ * the tab may be showing: its saved runs and every held run.
  */
 export function householdRunMovesShown(
   saved: HouseholdRunMoves | undefined,
   held: readonly HeldHouseholdRuns[],
   shownRunId: string | undefined
 ): HouseholdRunMoves | undefined {
-  // Placeholder until the change that follows: one re-run's runs, at its run only.
-  const shownHeld = held.find((heldRuns) => heldRuns.reportRunId === shownRunId);
-  if (!shownHeld) {
+  if (held.length === 0) {
     return saved;
   }
-  return withHouseholdRunMoves(saved, shownHeld.households, shownHeld.runs);
+  const shownHeld = held.find((heldRuns) => heldRuns.reportRunId === shownRunId);
+  const next: HouseholdRunMoves = { ...saved };
+  const householdReportIds = new Set(held.flatMap((heldRuns) => Object.keys(heldRuns.runs)));
+  for (const householdReportId of householdReportIds) {
+    const savedMove = saved?.[householdReportId];
+    const runsAtRerunStart = held.flatMap((heldRuns) =>
+      heldRuns.households
+        .filter((household) => household.reportId === householdReportId)
+        .map((household) => household.runId)
+    );
+    const savedRunId = savedMove?.to ?? runsAtRerunStart[0];
+    const to = shownHeld?.runs[householdReportId] ?? savedRunId;
+    if (!to) {
+      continue;
+    }
+    const from = new Set([
+      ...(savedMove ? [...savedMove.from, savedMove.to] : []),
+      ...runsAtRerunStart,
+      ...held.flatMap((heldRuns) => heldRuns.runs[householdReportId] ?? []),
+    ]);
+    from.delete(to);
+    if (from.size > 0) {
+      next[householdReportId] = { from: [...from], to };
+    }
+  }
+  return next;
 }

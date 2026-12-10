@@ -63,6 +63,7 @@ import {
   hasParameterDependencies,
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
+import type { HouseholdRunMove, HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -239,18 +240,16 @@ export interface ReportHouseholdsSource {
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
   /**
    * The runs re-runs of the report moved the owner's households to, by
-   * household report ID. Each household on the tab showing, or opening, a
-   * run a move replaced reads the run it moved to; the tab keeps everything
-   * else, households not saved yet included.
+   * household report ID: saved as their current runs, or, for a saved
+   * report whose owner chooses its current run, held unsaved while the
+   * page shows the economy run from the same re-run. Each household on the
+   * tab showing, or opening, a run a move replaced reads the run it moved
+   * to; the tab keeps everything else, households not saved yet included.
    */
-  movedRuns?: Readonly<Record<string, HouseholdRunMove>>;
+  movedRuns?: Readonly<HouseholdRunMoves>;
 }
 
-/** A household report's links moved by re-runs of the economy report: from those runs, to this one. */
-export interface HouseholdRunMove {
-  from: readonly string[];
-  to: string;
-}
+export type { HouseholdRunMove };
 
 /** The run a household report's links moved to, when `runId` is one a move replaced. */
 const movedRunOf = (
@@ -1036,7 +1035,10 @@ function HouseholdCard({
    * saved to the reader's own account; not for a reader of a shared link.
    */
   saveToAccount: boolean;
-  /** The runs re-runs of the report moved its households to, by household report ID. */
+  /**
+   * The runs re-runs of the report moved its households to, saved or held
+   * unsaved, by household report ID (ReportHouseholdsSource's `movedRuns`).
+   */
   movedRuns?: ReportHouseholdsSource['movedRuns'];
   suggestedVariables: string[];
   onRemove: () => void;
