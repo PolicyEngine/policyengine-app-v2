@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
+import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -15,7 +16,11 @@ import {
   EXISTING_REPORT,
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
-import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  AuthTestProvider,
+  makeAuthValue,
+  signedInAuthValue,
+} from '@/tests/fixtures/libs/auth/authMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const mockUseFlagshipReport = vi.fn();
@@ -31,14 +36,17 @@ vi.mock('@/hooks/useFlagshipReport', async (importOriginal) => ({
   useFlagshipReport: (apiReportId: string) => mockUseFlagshipReport(apiReportId),
 }));
 
-/** The v1 report's run has finished: the page shows it, with its year switcher. */
+/** A v1 report the page reads has finished its run; with none read, nothing has run. */
 vi.mock('@/hooks/useCalculationStatus', () => ({
-  useCalculationStatus: () => ({
-    status: 'complete',
-    isComplete: true,
-    isError: false,
-    result: createMockSocietyWideOutput(),
-  }),
+  useCalculationStatus: (reportId: string) =>
+    reportId
+      ? {
+          status: 'complete',
+          isComplete: true,
+          isError: false,
+          result: createMockSocietyWideOutput(),
+        }
+      : { status: 'initializing', isComplete: false, isError: false, result: null },
 }));
 
 vi.mock('@/api/metadata', async (importOriginal) => ({
@@ -177,5 +185,75 @@ describe('FlagshipReportPage on the v2 routes, a numbered link not yet migrated'
     expect(
       screen.queryByRole('dialog', { name: 'This report uses parameters the model no longer has' })
     ).not.toBeInTheDocument();
+  });
+});
+
+/** What the report page says of a link that no longer opens. */
+const OLD_LINK_MESSAGE = /This is an old report link, which no longer opens/;
+
+function renderNumberedLink(authValue: AuthContextValue) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <AuthTestProvider value={authValue}>
+      <QueryClientProvider client={queryClient}>
+        <LocationProvider value={{ pathname: `/us/report/${NUMBERED_LINK}`, search: '' }}>
+          <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
+            <FlagshipReportPage userReportId={NUMBERED_LINK} />
+          </NavigationProvider>
+        </LocationProvider>
+      </QueryClientProvider>
+    </AuthTestProvider>
+  );
+}
+
+describe('FlagshipReportPage on the v2 routes, a numbered link where accounts exist', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    store.dispatch(clearMetadata());
+    mockUseFlagshipReport.mockImplementation((apiReportId: string) =>
+      apiReportId
+        ? reportData({ report: EXISTING_REPORT, simulations: EXISTING_SIMULATIONS })
+        : reportData()
+    );
+    stubPublicApiFetch();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a signed-in reader then the page says the old link no longer opens', async () => {
+    // When
+    renderNumberedLink(signedInAuthValue());
+
+    // Then
+    expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
+  });
+
+  test('given a signed-in reader then the API v1 report the link names is never read', async () => {
+    // When
+    renderNumberedLink(signedInAuthValue());
+    await screen.findByText(OLD_LINK_MESSAGE);
+
+    // Then
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(NUMBERED_LINK);
+  });
+
+  test('given a signed-out reader then the page says the old link no longer opens', async () => {
+    // When: signed out in the US, saved work still goes to the account of this browser's user
+    renderNumberedLink(makeAuthValue());
+
+    // Then
+    expect(await screen.findByText(OLD_LINK_MESSAGE)).toBeInTheDocument();
+  });
+
+  test('given sign-in turned off then the link opens the API v1 report it names', async () => {
+    // When: without accounts a report is saved only in this browser, and its link is its number
+    renderNumberedLink(makeAuthValue({ status: 'disabled' }));
+
+    // Then
+    await waitFor(() => expect(mockUseFlagshipReport).toHaveBeenCalledWith(NUMBERED_LINK));
+    expect(screen.queryByText(OLD_LINK_MESSAGE)).not.toBeInTheDocument();
   });
 });
