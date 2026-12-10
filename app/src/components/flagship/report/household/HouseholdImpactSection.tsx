@@ -18,8 +18,9 @@ import {
   type ReportHouseholdStore,
 } from '@/api/reportHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
-import { rerunV2HouseholdReport } from '@/api/v2HouseholdReports';
+import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
+import { rerunV2HouseholdReport } from '@/api/v2ReportRuns';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
@@ -236,7 +237,30 @@ export interface ReportHouseholdsSource {
    * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
    */
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
+  /**
+   * The runs re-runs of the report moved the owner's households to, by
+   * household report ID. Each household on the tab showing, or opening, a
+   * run a move replaced reads the run it moved to; the tab keeps everything
+   * else, households not saved yet included.
+   */
+  movedRuns?: Readonly<Record<string, HouseholdRunMove>>;
 }
+
+/** A household report's links moved by re-runs of the economy report: from those runs, to this one. */
+export interface HouseholdRunMove {
+  from: readonly string[];
+  to: string;
+}
+
+/** The run a household report's links moved to, when `runId` is one a move replaced. */
+const movedRunOf = (
+  movedRuns: ReportHouseholdsSource['movedRuns'],
+  reportId: string,
+  runId: string | null | undefined
+): string | undefined => {
+  const move = movedRuns?.[reportId];
+  return move && runId && move.from.includes(runId) ? move.to : undefined;
+};
 
 /** A household on the tab: built here, or saved or listed on the report. */
 interface TabHousehold {
@@ -671,7 +695,7 @@ function HouseholdTab({
             const report = await rerunV2HouseholdReport(
               countryId,
               saved.reportId,
-              calculated,
+              { variables: calculated },
               reportClient
             );
             if (report.run) {
@@ -833,6 +857,7 @@ function HouseholdTab({
           entry={household.entry}
           placeReport={placeFor(household.key)}
           saveToAccount={!savedHouseholds?.shared}
+          movedRuns={savedHouseholds?.movedRuns}
           suggestedVariables={suggestedVariables}
           householdCount={households.length}
           onRemove={() => remove(household.key)}
@@ -974,6 +999,7 @@ function HouseholdCard({
   entry,
   placeReport,
   saveToAccount,
+  movedRuns,
   suggestedVariables,
   householdCount,
   onRemove,
@@ -1010,6 +1036,8 @@ function HouseholdCard({
    * saved to the reader's own account; not for a reader of a shared link.
    */
   saveToAccount: boolean;
+  /** The runs re-runs of the report moved its households to, by household report ID. */
+  movedRuns?: ReportHouseholdsSource['movedRuns'];
   suggestedVariables: string[];
   onRemove: () => void;
 }) {
@@ -1134,12 +1162,51 @@ function HouseholdCard({
     const loaded = householdFromV2Item(storedData);
     setHousehold(loaded);
     setRunStartedAt(Date.now());
+    // A re-run of the report may have moved the link since the tab listed it.
     request(loaded, {
       reportId: opening.reportId,
-      runId: opening.runId,
+      runId: movedRunOf(movedRuns, opening.reportId, opening.runId) ?? opening.runId,
       householdId: opening.householdId,
     });
-  }, [opening, opened, storedData, request]);
+  }, [opening, opened, storedData, request, movedRuns]);
+
+  // The household report and run the card shows: its result's, its failed
+  // run's, or the one it read.
+  const failedReport =
+    failed && run.error instanceof V2HouseholdReportFailedError ? run.error.report : undefined;
+  const shownReport = failedReport
+    ? {
+        reportId: failedReport.id,
+        runId: failedReport.run?.id ?? null,
+        householdId: failedReport.household_id,
+      }
+    : run.data?.report
+      ? { ...run.data.report, householdId: run.data.householdId }
+      : requested?.existing;
+  // A re-run of the report moved the household report's links from the run
+  // the card shows to a new one: the card reads the new run, for the
+  // household it calculated, and the builder keeps any change made since.
+  // A card opening or running waits until it shows a run, and a run
+  // already asked for is not asked for again, whatever run its answer names.
+  const movedRunId = shownReport && movedRunOf(movedRuns, shownReport.reportId, shownReport.runId);
+  useEffect(() => {
+    if (
+      !requested ||
+      !shownReport ||
+      !movedRunId ||
+      requested.existing?.runId === movedRunId ||
+      openingNow ||
+      running
+    ) {
+      return;
+    }
+    setRunStartedAt(Date.now());
+    request(requested.household, {
+      reportId: shownReport.reportId,
+      runId: movedRunId,
+      householdId: shownReport.householdId,
+    });
+  }, [requested, shownReport, movedRunId, openingNow, running, request]);
 
   const calculate = () => {
     startRun();
