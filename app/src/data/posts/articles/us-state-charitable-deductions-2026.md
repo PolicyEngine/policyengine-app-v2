@@ -1,4 +1,4 @@
-We estimate that a dollar given to charity in 2026 saves 7.3 cents of state income tax under Oregon's rules and 7.0 cents under California's. Under the rules of 19 states, eight of them without a wage income tax, it saves nothing. To compare the rules on the same households, we apply each state's 2026 rules to every US household. Across households in their own states, giving saves 2.7 cents of state income tax and 17.6 cents of federal income tax per dollar, down from 2.8 and 18.7 cents in 2025.
+We estimate that a dollar given to charity in 2026 saves 7.3 cents of state income tax under Oregon's rules and 7.0 cents under California's. Under the rules of 19 states, eight of them without a wage income tax, the saving rounds to zero. To compare states, we place the same US tax units in each state in turn. Across households in their own states, giving saves 2.7 cents of state income tax and 17.6 cents of federal income tax per dollar, down from 2.8 and 18.7 cents in 2025.
 
 ```chart
 {
@@ -220,22 +220,22 @@ We estimate that a dollar given to charity in 2026 saves 7.3 cents of state inco
     },
     {
       "below": 2,
-      "label": "Under 2¢"
+      "label": "0.1¢ to 1.9¢"
     },
     {
       "below": 3,
-      "label": "2¢ to 3¢"
+      "label": "2.0¢ to 2.9¢"
     },
     {
       "below": 4,
-      "label": "3¢ to 4¢"
+      "label": "3.0¢ to 3.9¢"
     },
     {
       "below": 5,
-      "label": "4¢ to 5¢"
+      "label": "4.0¢ to 4.9¢"
     },
     {
-      "label": "5¢ and up"
+      "label": "5.0¢ and up"
     }
   ],
   "summary": {
@@ -281,7 +281,7 @@ We estimate that a dollar given to charity in 2026 saves 7.3 cents of state inco
 | Iowa | 2.2¢ | 19.4¢ | Federal deduction | Deduction, 0.5% floor |
 | North Carolina | 2.1¢ | 19.4¢ | Can itemize for state | Deduction, 0.5% floor |
 | Arizona | 1.6¢ | 18.3¢ | State deduction; can itemize for state | Deduction, 0.5% floor |
-| Colorado | 1.3¢ | 18.7¢ | Federal deduction; state deduction | Deduction, 0.5% floor; none at income of $300,000+ |
+| Colorado | 1.3¢ | 18.7¢ | Federal deduction; state deduction | Deduction, 0.5% floor; capped at income of $300,000+ |
 | North Dakota | 1.2¢ | 17.5¢ | Federal deduction | Deduction, 0.5% floor |
 | Utah | 0.9¢ | 18.4¢ | None | Credit, 0.5% floor; phased out by income |
 | Maine | 0.2¢ | 18.6¢ | None | Deduction, 0.5% floor; capped, phased out by income |
@@ -382,7 +382,7 @@ We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represe
 
 ## Why states differ
 
-In 2026, we estimate the 11% of tax units that itemize on their federal return give 79% of all gifts and receive 91% of the state income tax savings. So each state's figure turns on how it treats itemized gifts at higher incomes.
+In 2026, we estimate the 11% of tax units that itemize on their federal return give 79% of all gifts and receive 91% of the state income tax savings.
 
 Oregon, California and Hawaii let itemizers deduct gifts against top rates of 9.9% to 13.3%. Arkansas, California, Massachusetts and Wisconsin don't apply the federal 0.5% floor to their charitable deductions or credits. Under Proposition MM, which Colorado voters approved in 2025, filers with adjusted gross income of $300,000 or more add back their federal itemized or standard deduction above $1,000 ($2,000 on a joint return). Those filers give most of the money, so we estimate Colorado's rules cut state income tax by 1.3 cents per dollar given. New York lets filers with income above $1 million deduct half of their federal charitable deduction, and above $10 million a quarter. Maine caps itemized deductions and phases them out entirely over $75,000 of income for single filers, and Vermont gives a credit of 5% of gifts, up to $1,000.
 
@@ -409,7 +409,7 @@ Alabama and Missouri let filers deduct their federal income tax, so when the gif
 
 ## By income
 
-Federal savings per dollar given rose at middle incomes and fell at the top. For tax units with adjusted gross income of $50,000 to $75,000, we estimate federal income tax falls by 3.5 cents per dollar given in 2026, up from 1.8 cents in 2025. Without the new deduction for filers who don't itemize, it would fall by 1.3 cents. For tax units with income of $1 million or more, federal savings drop from 32.3 to 28.6 cents per dollar given. Federal itemizers can no longer deduct gifts up to 0.5% of their adjusted gross income, and Congress capped the tax value of itemized deductions in the 37% bracket at 35 cents per dollar.
+Federal savings per dollar given rose at middle incomes and fell at the top. For tax units with adjusted gross income of $50,000 to $75,000, we estimate federal income tax falls by 3.5 cents per dollar given in 2026, up from 1.8 cents in 2025. Without the new deduction for filers who don't itemize, it would fall by 1.3 cents. For tax units with income of $1 million or more, federal savings drop from 32.3 to 28.6 cents per dollar given. Federal itemizers can no longer deduct gifts up to 0.5% of their adjusted gross income, and Congress trimmed itemized deductions in the 37% bracket so each dollar deducted there saves about 35 cents.
 
 ```chart
 {
@@ -433,74 +433,79 @@ Federal savings per dollar given rose at middle incomes and fell at the top. For
   ],
   "data": [
     {
+      "income": "Below $0",
+      "federal": 0.0,
+      "state": 0.0
+    },
+    {
       "income": "$0-10k",
       "federal": 0.0,
       "state": 0.0
     },
     {
       "income": "$10-20k",
-      "federal": 0.1,
-      "state": 0.0
+      "federal": 0.11,
+      "state": 0.03
     },
     {
       "income": "$20-30k",
-      "federal": 0.7,
-      "state": 0.3
+      "federal": 0.67,
+      "state": 0.34
     },
     {
       "income": "$30-40k",
-      "federal": 3.2,
-      "state": 1.0
+      "federal": 3.18,
+      "state": 0.96
     },
     {
       "income": "$40-50k",
-      "federal": 2.2,
-      "state": 0.6
+      "federal": 2.25,
+      "state": 0.63
     },
     {
       "income": "$50-75k",
-      "federal": 3.5,
-      "state": 1.0
+      "federal": 3.52,
+      "state": 0.97
     },
     {
       "income": "$75-100k",
-      "federal": 5.2,
-      "state": 1.1
+      "federal": 5.18,
+      "state": 1.15
     },
     {
       "income": "$100-150k",
-      "federal": 7.4,
+      "federal": 7.36,
       "state": 2.3
     },
     {
       "income": "$150-200k",
-      "federal": 11.6,
-      "state": 2.3
+      "federal": 11.61,
+      "state": 2.28
     },
     {
       "income": "$200-300k",
-      "federal": 11.9,
-      "state": 2.8
+      "federal": 11.89,
+      "state": 2.81
     },
     {
       "income": "$300-500k",
-      "federal": 16.1,
-      "state": 2.4
+      "federal": 16.08,
+      "state": 2.39
     },
     {
       "income": "$500k-1M",
-      "federal": 21.1,
-      "state": 2.5
+      "federal": 21.14,
+      "state": 2.52
     },
     {
       "income": "$1-2M",
-      "federal": 26.8,
-      "state": 3.7
+      "federal": 26.75,
+      "state": 3.71
     },
     {
       "income": "$2M+",
-      "federal": 31.3,
-      "state": 3.8
+      "federal": 31.28,
+      "state": 3.75
     }
   ],
   "format": {
@@ -532,6 +537,11 @@ Federal savings per dollar given rose at middle incomes and fell at the top. For
     }
   ],
   "data": [
+    {
+      "income": "Below $0",
+      "y2025": 0.0,
+      "y2026": 0.0
+    },
     {
       "income": "$0-10k",
       "y2025": 0.0,
@@ -611,7 +621,7 @@ Federal savings per dollar given rose at middle incomes and fell at the top. For
 }
 ```
 
-We estimate larger federal savings per dollar given under the rules of states that tax wages, where more households itemize after deducting state income tax. Under New Hampshire's rules, 4.2% of tax units itemize before giving anything; under Oregon's, 14.1% do. Federal and state savings together range from 15.7 cents per dollar given under Alaska's and New Hampshire's rules to 26.5 cents under Oregon's. Pick a state to see its state income tax savings by income:
+We estimate larger federal savings per dollar given under the rules of states that tax wages, where more households itemize after deducting state income tax. Under New Hampshire's rules, 4.2% of tax units itemize before giving anything; under Oregon's, 14.1% do. Federal and state savings together range from 15.7 cents per dollar given under Alaska's and New Hampshire's rules to 26.5 cents under Oregon's.
 
 ```chart
 {
@@ -619,7 +629,7 @@ We estimate larger federal savings per dollar given under the rules of states th
   "orientation": "horizontal",
   "legend": false,
   "title": "State income tax saved per $1 given to charity, by income, 2026",
-  "subtitle": "One state's 2026 rules applied to every US household",
+  "subtitle": "US tax units under the selected state's 2026 rules, by adjusted gross income",
   "xKey": "income",
   "series": [
     {
@@ -883,6 +893,60 @@ We estimate larger federal savings per dollar given under the rules of states th
     "default": "OR"
   },
   "data": [
+    {
+      "income": "Below $0",
+      "AL": 0.0,
+      "AK": 0.0,
+      "AZ": 0.0,
+      "AR": 0.0,
+      "CA": 0.0,
+      "CO": 0.0,
+      "CT": 0.0,
+      "DE": 0.0,
+      "DC": 0.0,
+      "FL": 0.0,
+      "GA": 0.0,
+      "HI": 0.0,
+      "ID": 0.0,
+      "IL": 0.0,
+      "IN": 0.0,
+      "IA": 0.0,
+      "KS": 0.0,
+      "KY": 0.0,
+      "LA": 0.0,
+      "ME": 0.0,
+      "MD": 0.0,
+      "MA": 0.0,
+      "MI": 0.0,
+      "MN": 0.0,
+      "MS": 0.0,
+      "MO": 0.0,
+      "MT": 0.0,
+      "NE": 0.0,
+      "NV": 0.0,
+      "NH": 0.0,
+      "NJ": 0.0,
+      "NM": 0.0,
+      "NY": 0.0,
+      "NC": 0.0,
+      "ND": 0.0,
+      "OH": 0.0,
+      "OK": 0.0,
+      "OR": 0.0,
+      "PA": 0.0,
+      "RI": 0.0,
+      "SC": 0.0,
+      "SD": 0.0,
+      "TN": 0.0,
+      "TX": 0.0,
+      "UT": 0.0,
+      "VT": 0.0,
+      "VA": 0.0,
+      "WA": 0.0,
+      "WV": 0.0,
+      "WI": 0.0,
+      "WY": 0.0
+    },
     {
       "income": "$0-10k",
       "AL": 0.0,
@@ -1651,6 +1715,6 @@ We estimate larger federal savings per dollar given under the rules of states th
 
 ## How we estimated this
 
-We used [policyengine-us 2.191.0](https://github.com/PolicyEngine/policyengine-us), PolicyEngine's open-source model of federal and state taxes, on Microcosm release populace-us-2024-spm-20260915, whose 79,729 tax-unit records represent all US tax units. We calculate each tax unit's income tax with and without its imputed gifts, then divide total tax savings by total gifts, weighting each record to represent the population. For the map and the state table, we place every tax unit in each state in turn. We include Washington's capital gains tax and exclude local income taxes and state credits for gifts to particular organizations. Mississippi and Vermont haven't said whether the federal 0.5% floor applies to their deduction and credit; we apply it in Mississippi but not in Vermont. We calculate DC and Nebraska deductions without the federal limit in the 37% bracket.
+We use [policyengine-us 2.191.0](https://github.com/PolicyEngine/policyengine-us), PolicyEngine's open-source model of federal and state taxes, to calculate each tax unit's income tax with and without the gifts we impute in Microcosm. We then divide total tax savings by total gifts, weighting each record to represent the population. We include Washington's capital gains tax and exclude local income taxes and state credits for gifts to particular organizations. Mississippi and Vermont haven't said whether the federal 0.5% floor applies to their deduction and credit; we apply it in Mississippi but not in Vermont. We calculate DC and Nebraska deductions without the federal limit in the 37% bracket.
 
 [The study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026) contains our calculation code, results and state law summaries with sources. Try [GiveCalc](https://givecalc.org) with your own household.
