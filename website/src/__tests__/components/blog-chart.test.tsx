@@ -542,6 +542,41 @@ describe("BlogChart select", () => {
     expect(barLabels().map((el) => el.textContent)).toEqual([]);
   });
 
+  test("only a shared axis drops the total of a stacked row with no values", () => {
+    const spec = {
+      type: "bar",
+      xKey: "group",
+      stacked: true,
+      series: [
+        { key: "a", name: "A" },
+        { key: "b", name: "B" },
+      ],
+      data: [
+        { group: "Some", a: 2, b: 3 },
+        { group: "Zero", a: 0 },
+        { group: "Missing" },
+      ],
+      select: { label: "Measure", default: "a", sharedAxis: true },
+    };
+    const barLabels = (container: HTMLElement) =>
+      [...container.querySelectorAll("svg text")]
+        .filter((el) => !el.closest(".recharts-cartesian-axis-tick-label"))
+        .map((el) => el.textContent);
+    const shared = render(<BlogChart data={JSON.stringify(spec)} />);
+    // The explicit zero keeps its label; the missing row gets none.
+    expect(barLabels(shared.container)).toEqual(["2.0", "0.0"]);
+    shared.unmount();
+    const own = render(
+      <BlogChart
+        data={JSON.stringify({
+          ...spec,
+          select: { label: "Measure", default: "a" },
+        })}
+      />,
+    );
+    expect(barLabels(own.container)).toEqual(["2.0", "0.0", "0.0"]);
+  });
+
   test("rejects a select without a label or with an unknown default", () => {
     for (const select of [
       { default: "y2029" },
