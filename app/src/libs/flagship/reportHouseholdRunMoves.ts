@@ -27,7 +27,11 @@ export type HouseholdRunMoves = Record<string, HouseholdRunMove>;
 export interface HeldHouseholdRuns {
   /** The economy report's new run, from the same re-run. */
   reportRunId: string;
-  /** The households the re-run ran, at their saved runs as it started. */
+  /**
+   * The households the re-run ran, at their saved runs as it started: as
+   * the page that started it read them, kept for the session even when the
+   * page was opened again while it calculated (useV2HeldHouseholdRuns).
+   */
   households: readonly HouseholdAtRun[];
   /** The re-run's new household runs, by household report ID. */
   runs: Record<string, string>;

@@ -8,6 +8,8 @@
  * messages are held, never what a report contains.
  */
 
+import type { HouseholdAtRun } from '@/libs/flagship/reportHouseholdRunMoves';
+
 /** A report page's re-run as this session last saw it. */
 export type SessionPageRerun =
   /**
@@ -118,9 +120,25 @@ export const sessionAutomaticReruns = {
   },
 };
 
+// The households each page's latest re-run read as it started, at their
+// saved runs then, by the page's saved report: a page opened again while
+// the re-run calculates holds its household runs with them.
+const rerunHouseholdsByPage = new Map<string, readonly HouseholdAtRun[]>();
+
+/** The households a page's latest re-run read as it started (useV2HeldHouseholdRuns). */
+export const sessionRerunHouseholds = {
+  get(pageReportId: string): readonly HouseholdAtRun[] {
+    return rerunHouseholdsByPage.get(pageReportId) ?? [];
+  },
+  set(pageReportId: string, households: readonly HouseholdAtRun[]): void {
+    rerunHouseholdsByPage.set(pageReportId, households);
+  },
+};
+
 /** Forgets every page's re-runs: when a signed-in session ends, and between tests. */
 export function forgetReportPageSessions(): void {
   pageRerunsByPage.clear();
+  rerunHouseholdsByPage.clear();
   newestRequestByPage.clear();
   automaticRerunsSent.clear();
 }

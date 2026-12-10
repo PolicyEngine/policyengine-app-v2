@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { HeldHouseholdRuns, HouseholdAtRun } from '@/libs/flagship/reportHouseholdRunMoves';
+import { sessionRerunHouseholds } from '@/libs/flagship/reportPageSession';
 
 export interface UseV2HeldHouseholdRunsInput {
   /**
@@ -26,42 +27,64 @@ export interface V2HeldHouseholdRuns {
 }
 
 /**
- * For a saved report whose owner chooses its current run: a re-run's new
- * household runs, held unsaved until the report's new run from the same
- * re-run is saved as current (Anthony's decision of 2026-12-11).
- * Placeholder until the change that follows: it keeps the page's earlier
- * behaviour.
+ * For a saved report whose owner chooses its current run: each re-run's
+ * new household runs, held unsaved with the report's new run from the same
+ * re-run until that run is saved as current, and then saved as the
+ * households' current runs (Anthony's decision of 2026-12-11).
+ *
+ * The households a re-run read as it started are kept for this session by
+ * the page's saved report, so a page opened again while the re-run
+ * calculates holds its runs with them. Held runs are saved one re-run at a
+ * time, in the order their report runs were saved, so the last one saved
+ * is the one the households keep. Runs whose save failed stay held, so the
+ * Household tab keeps showing the households' saved runs at any other
+ * economy run; the page's failure notice saves them again.
  */
 export function useV2HeldHouseholdRuns({
+  sessionKey,
   saveHouseholdRuns,
 }: UseV2HeldHouseholdRunsInput): V2HeldHouseholdRuns {
   const [held, setHeld] = useState<readonly HeldHouseholdRuns[]>([]);
+  // The latest held runs and save, for a save that ends after the page closed.
   const heldNow = useRef(held);
   heldNow.current = held;
-  const householdsAtRerunStart = useRef<readonly HouseholdAtRun[]>([]);
-  const rememberRerunHouseholds = useCallback((households: readonly HouseholdAtRun[]) => {
-    householdsAtRerunStart.current = households;
-  }, []);
-  const hold = useCallback((runs: Record<string, string>, reportRunId: string) => {
-    const households = householdsAtRerunStart.current.filter(
-      (household) => runs[household.reportId]
-    );
-    setHeld((current) => [
-      ...current.filter((heldRuns) => heldRuns.reportRunId !== reportRunId),
-      { reportRunId, households, runs },
-    ]);
-  }, []);
-  const saveHeld = useCallback(
-    (reportRunId: string) => {
-      const heldRuns = heldNow.current.find((candidate) => candidate.reportRunId === reportRunId);
-      if (!heldRuns) {
-        return;
+  const save = useRef(saveHouseholdRuns);
+  save.current = saveHouseholdRuns;
+  const savesInOrder = useRef<Promise<unknown>>(Promise.resolve());
+  const rememberRerunHouseholds = useCallback(
+    (households: readonly HouseholdAtRun[]) => {
+      if (sessionKey) {
+        sessionRerunHouseholds.set(sessionKey, households);
       }
-      void saveHouseholdRuns(heldRuns.runs).finally(() =>
-        setHeld((current) => current.filter((candidate) => candidate.reportRunId !== reportRunId))
-      );
     },
-    [saveHouseholdRuns]
+    [sessionKey]
   );
+  const hold = useCallback(
+    (runs: Record<string, string>, reportRunId: string) => {
+      const households = (sessionKey ? sessionRerunHouseholds.get(sessionKey) : []).filter(
+        (household) => runs[household.reportId]
+      );
+      setHeld((current) => [
+        ...current.filter((heldRuns) => heldRuns.reportRunId !== reportRunId),
+        { reportRunId, households, runs },
+      ]);
+    },
+    [sessionKey]
+  );
+  const saveHeld = useCallback((reportRunId: string) => {
+    const heldRuns = heldNow.current.find((candidate) => candidate.reportRunId === reportRunId);
+    if (!heldRuns) {
+      return;
+    }
+    const saved = savesInOrder.current.then(() => save.current(heldRuns.runs));
+    savesInOrder.current = saved.catch(() => false);
+    void saved
+      .then((allSaved) => {
+        if (allSaved) {
+          setHeld((current) => current.filter((candidate) => candidate !== heldRuns));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
   return { held, rememberRerunHouseholds, hold, saveHeld };
 }

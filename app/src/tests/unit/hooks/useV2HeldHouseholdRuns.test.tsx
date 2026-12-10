@@ -121,6 +121,7 @@ describe('useV2HeldHouseholdRuns', () => {
     // When
     act(() => page.result.current.saveHeld(NEW_REPORT_RUN));
     act(() => page.result.current.saveHeld(LATER_REPORT_RUN));
+    await settle();
 
     // Then
     expect(saveHouseholdRuns).toHaveBeenCalledTimes(1);

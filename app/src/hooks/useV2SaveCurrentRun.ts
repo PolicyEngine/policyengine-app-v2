@@ -29,6 +29,12 @@ export interface UseV2SaveCurrentRunInput {
    * record's; the record's when absent. A save of any other run is sent.
    */
   currentRunId?: string | null;
+  /**
+   * Told each run saved as the saved report's current run, once its save
+   * has succeeded, even when the page has closed since: the page saves the
+   * household runs held with it (useV2HeldHouseholdRuns).
+   */
+  onSaved?: (reportRunId: string) => void;
 }
 
 export interface V2SaveCurrentRun {
@@ -77,6 +83,7 @@ export function useV2SaveCurrentRun({
   link,
   record,
   currentRunId,
+  onSaved,
 }: UseV2SaveCurrentRunInput): V2SaveCurrentRun {
   const queryClient = useQueryClient();
   const { store, isAccount } = useFlagshipReportStore();
@@ -92,6 +99,8 @@ export function useV2SaveCurrentRun({
   // (another run, another tab) leaves their choice alone.
   const location = useRef({ pathname, search });
   location.current = { pathname, search };
+  const saved = useRef(onSaved);
+  saved.current = onSaved;
   useEffect(() => {
     pageOpen.current = true;
     return () => {
@@ -135,6 +144,7 @@ export function useV2SaveCurrentRun({
           if (isAccount) {
             setSharedReportRun(queryClient, countryId, link, reportRunId);
           }
+          saved.current?.(reportRunId);
           void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
           void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
           moveLink();

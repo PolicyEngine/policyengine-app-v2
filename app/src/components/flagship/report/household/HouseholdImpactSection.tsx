@@ -63,7 +63,7 @@ import {
   hasParameterDependencies,
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
-import type { HouseholdRunMove, HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
+import type { HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -248,8 +248,6 @@ export interface ReportHouseholdsSource {
    */
   movedRuns?: Readonly<HouseholdRunMoves>;
 }
-
-export type { HouseholdRunMove };
 
 /** The run a household report's links moved to, when `runId` is one a move replaced. */
 const movedRunOf = (
