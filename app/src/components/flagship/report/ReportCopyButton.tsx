@@ -58,7 +58,12 @@ export default function ReportCopyButton({ reportCopy }: ReportCopyButtonProps) 
   }
   return (
     <div style={COLUMN_STYLE}>
-      <Button variant="secondary" size="sm" onClick={reportCopy.save} disabled={reportCopy.saving}>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={reportCopy.save}
+        disabled={reportCopy.savePending}
+      >
         <IconBookmark aria-hidden />
         {reportCopy.saving ? 'Saving…' : 'Save to my reports'}
       </Button>

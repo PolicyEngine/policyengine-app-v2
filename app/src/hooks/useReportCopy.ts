@@ -46,11 +46,20 @@ export interface ReportCopyState {
   checkFailed: boolean;
   /** Reads the reader's user-report associations again, after checkFailed. */
   checkAgain: () => void;
+  /**
+   * A save of this same copy is being made ("Saving…"). The page stays
+   * mounted when only `?run=` changes, so a save of another run, or of
+   * another link, doesn't count here; see savePending.
+   */
   saving: boolean;
   /**
+   * Any save is being made, perhaps of another run: nothing else can be
+   * saved until it ends.
+   */
+  savePending: boolean;
+  /**
    * The last save, of this same copy, failed; another click tries again.
-   * The page stays mounted when only `?run=` changes, so a failed save of
-   * another run, or of another link, doesn't count.
+   * A failed save of another run, or of another link, doesn't count.
    */
   failed: boolean;
   /** Saves the reader's copy, then opens it. */
@@ -118,6 +127,9 @@ export function useReportCopy(
   });
 
   const checking = offered && readerReports.isPending;
+  /** Whether a save's source (its mutation variables) names the copy the page offers now. */
+  const isThisCopy = (saved: ReportCopySource | undefined) =>
+    !!source && !!saved && isSameCopy(saved, source);
 
   return {
     offered,
@@ -128,9 +140,9 @@ export function useReportCopy(
     checkAgain: () => {
       void readerReports.refetch();
     },
-    saving: saving.isPending,
-    failed:
-      saving.isError && !!source && !!saving.variables && isSameCopy(saving.variables, source),
+    saving: saving.isPending && isThisCopy(saving.variables),
+    savePending: saving.isPending,
+    failed: saving.isError && isThisCopy(saving.variables),
     save: () => {
       if (source && !saving.isPending) {
         saving.mutate(source);
