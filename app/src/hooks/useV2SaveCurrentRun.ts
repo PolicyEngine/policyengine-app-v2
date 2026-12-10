@@ -39,6 +39,14 @@ export interface V2SaveCurrentRun {
    * or leaving the link alone (`leaveLink`) when the page no longer shows it.
    */
   retry: (options?: { leaveLink?: boolean }) => void;
+  /** The run being saved now, until its save ends; none otherwise. */
+  savingRunId: string | null;
+  /**
+   * Moves the link to a run without saving it (`?run=`): the re-run of a
+   * saved report whose owner chooses its current run, which stays as it
+   * is. Left alone once the page has closed or the reader has moved on.
+   */
+  showRun: (reportRunId: string) => void;
 }
 
 /**
@@ -52,7 +60,10 @@ export interface V2SaveCurrentRun {
  * fails is kept until `retry` saves it. One that ends after the page has
  * closed, or after the reader opened another run, still saves the run,
  * but leaves the URL alone: the reader has moved on. Other parameters the
- * reader changed meanwhile, such as `?tab=`, are kept.
+ * reader changed meanwhile, such as `?tab=`, are kept. A saved report whose
+ * owner chooses its current run keeps it through a re-run: `showRun` moves
+ * the link to the new run (`?run=`) and saves nothing, until the owner
+ * saves it.
  */
 export function useV2SaveCurrentRun({
   countryId,
@@ -64,6 +75,7 @@ export function useV2SaveCurrentRun({
   const { pathname, search } = useAppLocation();
   const nav = useAppNavigate();
   const [failedSave, setFailedSave] = useState<{ runId: string; leaveLink: boolean } | null>(null);
+  const [savingRunId, setSavingRunId] = useState<string | null>(null);
   // Only the newest save's outcome counts: an older one answering later
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
@@ -106,6 +118,7 @@ export function useV2SaveCurrentRun({
         moveLink();
         return;
       }
+      setSavingRunId(reportRunId);
       void store
         .update(record.id, { reportRunId })
         .then(() => {
@@ -119,6 +132,11 @@ export function useV2SaveCurrentRun({
         .catch(() => {
           if (saveNumber === latestSave.current) {
             setFailedSave({ runId: reportRunId, leaveLink });
+          }
+        })
+        .finally(() => {
+          if (saveNumber === latestSave.current && pageOpen.current) {
+            setSavingRunId(null);
           }
         });
     },
@@ -135,9 +153,23 @@ export function useV2SaveCurrentRun({
     [failedSave, save]
   );
 
+  const showRun = useCallback(
+    (reportRunId: string) => {
+      const now = location.current;
+      const moved = now.pathname !== pathname || linkRunOf(now.search) !== linkRunOf(search);
+      if (!pageOpen.current || moved || linkRunOf(now.search) === reportRunId) {
+        return;
+      }
+      nav.replace(pathWithReportRun(now.pathname, now.search, reportRunId));
+    },
+    [pathname, search, nav]
+  );
+
   return {
     save,
     failedRunId: failedSave?.runId ?? null,
     retry,
+    savingRunId,
+    showRun,
   };
 }

@@ -188,8 +188,11 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
     // When
     renderPage();
 
-    // Then
-    await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([OWNERS_RERUN]));
+    // Then: sent once the page has read the report's policy and the owner's saved report
+    await waitFor(
+      async () => expect(await rerunRequests(fetchStub)).toEqual([OWNERS_RERUN]),
+      FOLLOW_TIMEOUT
+    );
   });
 
   test('given the owner re-runs it then the new run opens at its own link, nothing is saved, and the page asks whether to show it on the link', async () => {

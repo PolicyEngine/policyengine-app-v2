@@ -48,7 +48,10 @@
  *      the stored copy is dropped on read. The record keeps the growth
  *      settings of its indexed changes instead (`growthSettings`); a
  *      record that has none but kept a copy reads them from the copy, and
- *      a damaged setting is left out.
+ *      a damaged setting is left out. Since 2026-12 an account row also
+ *      says whether its current run changes only when its owner chooses
+ *      (`ownerChoosesRun`, from API v2 task D8 · 6); a record without it
+ *      reads as one whose current run follows its re-runs.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -179,6 +182,9 @@ function text(fallback: string): Rule<string> {
 
 const nullableText: Rule<string | null> = (value, field) =>
   isAbsent(value) ? null : typeof value === 'string' ? value : fail(field, 'a string or null');
+
+const flag: Rule<boolean> = (value, field) =>
+  typeof value === 'boolean' ? value : fail(field, 'true or false');
 
 const integer: Rule<number> = (value, field) =>
   Number.isInteger(value) ? (value as number) : fail(field, 'an integer');
@@ -387,7 +393,9 @@ const recordFields = shape<FlagshipReportRecord>({
   ),
   baselineReformId: nullableText,
   growthSettings: growthSettingsRule,
-  ownerChoosesRun: () => undefined,
+  // Whether an account row's current run changes only when its owner
+  // chooses; absent, it doesn't.
+  ownerChoosesRun: optional(flag),
 });
 
 /**

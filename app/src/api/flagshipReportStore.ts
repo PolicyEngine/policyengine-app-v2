@@ -188,6 +188,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
+      ownerChoosesRun: item.owner_chooses_run,
     })
   );
 }
@@ -215,6 +216,7 @@ export function parseSharedReportItem(
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
+      ownerChoosesRun: item.owner_chooses_run,
     })
   );
 }
@@ -313,6 +315,18 @@ const accountLink = (reformId: string | null | undefined) =>
   isAccountId(reformId) ? reformId : null;
 
 /**
+ * A reader's copy's source (`source_user_report_id`): the user-report
+ * association it is made from, whose `owner_chooses_run` API v2 copies to
+ * it. Only an account row's ID is sent; a new row that is no copy, or one
+ * copied from a record kept in a browser, names none.
+ */
+function copySourceBody(
+  copiedFrom: string | null | undefined
+): Pick<UserReportCreateBody, 'source_user_report_id'> {
+  return isAccountId(copiedFrom) ? { source_user_report_id: copiedFrom } : {};
+}
+
+/**
  * A new row's growth settings (`provisions`): only when a change is
  * indexed, so a report with none sends what it always has.
  */
@@ -352,6 +366,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
       ...growthSettingsBody(report.growthSettings),
+      ...copySourceBody(report.copiedFrom),
       last_run_at: new Date().toISOString(),
     };
   }
@@ -463,6 +478,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
       ...growthSettingsBody(report.growthSettings),
+      ...copySourceBody(report.copiedFrom),
       last_run_at: new Date().toISOString(),
     };
   }
