@@ -47,12 +47,30 @@ export interface ReportCopyState {
   /** Reads the reader's user-report associations again, after checkFailed. */
   checkAgain: () => void;
   saving: boolean;
-  /** The last save failed; another click tries again. */
+  /**
+   * The last save, of this same copy, failed; another click tries again.
+   * The page stays mounted when only `?run=` changes, so a failed save of
+   * another run, or of another link, doesn't count.
+   */
   failed: boolean;
   /** Saves the reader's copy, then opens it. */
   save: () => void;
   /** Opens the reader's copy they already have. */
   openExisting: () => void;
+}
+
+/**
+ * Whether a save made from `saved` was for the copy `source` would make: the
+ * same shared user-report association, report, run and budget window.
+ */
+function isSameCopy(saved: ReportCopySource, source: ReportCopySource): boolean {
+  return (
+    saved.shared.id === source.shared.id &&
+    saved.target.apiReportId === source.target.apiReportId &&
+    saved.target.reportId === source.target.reportId &&
+    saved.target.reportRunId === source.target.reportRunId &&
+    saved.target.budgetWindowYears === source.target.budgetWindowYears
+  );
 }
 
 /**
@@ -111,7 +129,8 @@ export function useReportCopy(
       void readerReports.refetch();
     },
     saving: saving.isPending,
-    failed: saving.isError,
+    failed:
+      saving.isError && !!source && !!saving.variables && isSameCopy(saving.variables, source),
     save: () => {
       if (source && !saving.isPending) {
         saving.mutate(source);

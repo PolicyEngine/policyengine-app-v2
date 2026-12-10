@@ -60,7 +60,7 @@ const SECTIONS = [
  */
 const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
-/** The cover's padding above and below its content. */
+/** The cover's padding above its content, and below it when it has no actions. */
 const COVER_PADDING_Y = spacing['4xl'];
 /** The cover's padding at each side, and under its actions when it has any. */
 const COVER_PADDING_X = spacing['2xl'];
