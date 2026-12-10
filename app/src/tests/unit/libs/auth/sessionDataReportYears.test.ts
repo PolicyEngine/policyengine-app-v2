@@ -5,7 +5,7 @@ import {
   signedInRequestedYears,
 } from '@/libs/flagship/signedInRequestedYears';
 
-/** A v1 report's numbered link, which the report page opens until the report is migrated. */
+/** A report link the years were asked on: here an API v1 report's number. */
 const NUMBERED_LINK = '615';
 
 describe('session data and the budget-window years a signed-in session asked for', () => {
