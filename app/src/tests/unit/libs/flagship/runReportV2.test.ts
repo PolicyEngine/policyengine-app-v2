@@ -47,6 +47,7 @@ import {
   loadedUsModelAssumptions,
   US_INCOME_ELASTICITY_SET,
 } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { SAVED_REFORM_V2_POLICY_ID } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import type { MetadataRegionEntry } from '@/types/metadata';
 
@@ -202,6 +203,25 @@ describe('runFlagshipReport on the v2 routes', () => {
       expect.objectContaining({ apiReportId: null, reportId: V2_ECONOMY_REPORT_ID })
     );
     expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC to $2,500');
+  });
+
+  test('given a draft whose change is indexed then the row keeps its growth settings', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      provisions: [{ ...PROVISION, ...CPI_U_GROWTH }],
+      accountReportStore: store,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ growthSettings: { [PROVISION.path]: CPI_U_GROWTH } })
+    );
   });
 
   test('given a dynamic then both sides of the report name it', async () => {
@@ -962,6 +982,32 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     expect(store.update).toHaveBeenCalledWith(
       REPORT_ROW_ID,
       expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID, budgetWindowYears: null })
+    );
+  });
+
+  test('given a saved row moved onto a run whose change is indexed then the update keeps its growth settings', async () => {
+    // Given
+    stubRunRoutes();
+    const store = accountStore();
+    vi.mocked(store.update).mockImplementation(async (rowId, updates) => ({
+      ...SAVED_V1_ROW,
+      ...updates,
+      id: rowId,
+    }));
+
+    // When
+    await runFlagshipReport({
+      ...baseArgs,
+      provisions: [{ ...PROVISION, ...CPI_U_GROWTH }],
+      accountReportStore: store,
+      savedReportId: REPORT_ROW_ID,
+      v2: v2Context(),
+    });
+
+    // Then
+    expect(store.update).toHaveBeenCalledWith(
+      REPORT_ROW_ID,
+      expect.objectContaining({ growthSettings: { [PROVISION.path]: CPI_U_GROWTH } })
     );
   });
 

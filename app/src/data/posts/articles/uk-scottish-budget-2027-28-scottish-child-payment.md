@@ -105,7 +105,7 @@ The Scottish Government and the Scottish Fiscal Commission publish the cost and 
     {"source": "Fiscal Commission", "children": 12000, "cost": 3.4},
     {"source": "PolicyEngine", "children": 15000, "cost": 4.3}
   ],
-  "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine 6.22.0 (policyengine-uk 2.179.2, Microcosm UK build 6608c43f)",
+  "source": "Scottish Budget 2027-28; Scottish Fiscal Commission, December 2026, Figures S5.5 and S5.9; PolicyEngine estimates, policyengine 6.22.0 (policyengine-uk 2.179.2)",
   "select": {"label": "Measure", "default": "children"}
 }
 ```
@@ -120,5 +120,5 @@ The household figures come from PolicyEngine UK household simulations: policyeng
 
 - **Families.** We construct the two households; they are not survey households. Each claims every benefit it is eligible for and keeps the same circumstances all year. Both rent privately, the lone parent for £550 a month and the couple for £650, in the model's default rental market area, Lothian. We enter no council tax bill, so net income is before council tax and Council Tax Reduction.
 - **Part year.** The model pays a yearly amount and treats the baby as under one all year. For 2027-28 we enter a child under one's rate as £34.60 a week, the average of £29.20 for 26 weeks and £40 for 26. The Budget gives the start as October 2027, and we count October to March as 26 weeks.
-- **Population.** We ran the measure on the certified dataset, Microcosm UK build 6608c43f, which policyengine 6.22.0 certifies, for 2027-28, and took 26/52 of the full-year cost. The model treats every child under one who receives the payment as under one for all 26 weeks. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. The estimate of children and cost rests on 10 to 29 survey households in Scotland with a child under one who receive the payment, out of 30 or more with a child under one, so it is imprecise.
+- **Population.** We ran the measure on the Microcosm UK dataset that policyengine 6.22.0 certifies, for 2027-28, and took 26/52 of the full-year cost. The model treats every child under one who receives the payment as under one for all 26 weeks. We publish an estimate only when it rests on at least 3 survey households, as our dashboard does. The estimate of children and cost rests on 10 to 29 survey households in Scotland with a child under one who receive the payment, out of 30 or more with a child under one, so it is imprecise.
 - **Static.** People work, earn and claim the same with and without the higher rate.

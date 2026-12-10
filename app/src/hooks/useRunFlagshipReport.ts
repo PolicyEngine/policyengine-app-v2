@@ -34,16 +34,25 @@ import type { Reform } from '@/types/ingredients/Reform';
  * opens on the run's own answers rather than reading the saved report,
  * the report and its simulations back one after another. Whatever cannot
  * be put in place, the page reads as before: this never fails a run.
+ * `savedReportMoved` is whether the run moved an existing saved report onto
+ * itself (a transfer) rather than creating one: a created one has no
+ * households on it yet, and a moved one's aren't known here.
  */
 function cacheRunRecords(
   queryClient: QueryClient,
   countryId: string,
-  records: FlagshipRunRecords
+  records: FlagshipRunRecords,
+  savedReportMoved: boolean
 ): void {
   try {
     cacheCreatedReport(queryClient, records);
     if (records.savedReport) {
-      cacheSharedReport(queryClient, countryId, records.savedReport);
+      cacheSharedReport(
+        queryClient,
+        countryId,
+        records.savedReport,
+        savedReportMoved ? undefined : []
+      );
     }
   } catch {
     // The page reads them itself.
@@ -63,11 +72,17 @@ function cacheV2RunRecords(
   countryId: string,
   scope: string,
   link: string,
-  records: V2FlagshipRunRecords
+  records: V2FlagshipRunRecords,
+  savedReportMoved: boolean
 ): void {
   try {
     if (records.savedReport) {
-      cacheSharedReport(queryClient, countryId, records.savedReport);
+      cacheSharedReport(
+        queryClient,
+        countryId,
+        records.savedReport,
+        savedReportMoved ? undefined : []
+      );
       queryClient.setQueryData([...savedReportQueryKeys.record, scope, link], records.savedReport);
     }
     for (const policy of records.policies) {
@@ -232,7 +247,7 @@ export function useRunFlagshipReport() {
       // After the resets above, which would drop the saved report put in
       // place here: its page then shows this run at once.
       if (created.records) {
-        cacheRunRecords(queryClient, countryId, created.records);
+        cacheRunRecords(queryClient, countryId, created.records, !!savedReportId);
       }
       if (created.v2Records) {
         cacheV2RunRecords(
@@ -240,7 +255,8 @@ export function useRunFlagshipReport() {
           countryId,
           reportStore.scope,
           userReportId,
-          created.v2Records
+          created.v2Records,
+          !!savedReportId
         );
       }
       // Opened again, the page the run started from would add a second

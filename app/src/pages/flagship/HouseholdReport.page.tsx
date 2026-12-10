@@ -5,6 +5,7 @@ import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuil
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import SaveHouseholdForm from '@/components/flagship/household/SaveHouseholdForm';
+import SaveHouseholdReportForm from '@/components/flagship/household/SaveHouseholdReportForm';
 import {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
@@ -62,6 +63,13 @@ export interface HouseholdReportPageProps {
   reformPolicyId?: string;
   /** What the reform is called, for the heading. */
   reformLabel?: string;
+  /**
+   * The saved reforms (`/v2/user-policies` rows) the reform and the
+   * baseline are, when they are saved ones: a saved report records them,
+   * and the report list shows it under its reform.
+   */
+  reformId?: string;
+  baselineReformId?: string;
   title?: string;
 }
 
@@ -150,9 +158,10 @@ function ReportSection({ label, children }: { label: string; children: ReactNode
  * can be opened, and the household saved or its changes saved.
  *
  * It calculates as the report section does: through API v1's
- * `/{country}/household` routes, and through `/v2/household-calculations`
- * once V3_API_ROUTES is 'v2'. No route renders it yet: see
- * `pages/flagship/householdEntryPoints.ts`.
+ * `/{country}/household` routes, and as an API v2 household report
+ * (`/v2/reports`) once V3_API_ROUTES is 'v2', which "Save this report"
+ * then keeps at the run it calculated, without calculating it again. No
+ * route renders it yet: see `pages/flagship/householdEntryPoints.ts`.
  */
 export default function HouseholdReportPage({
   countryId,
@@ -163,6 +172,8 @@ export default function HouseholdReportPage({
   baselineLabel = 'current law',
   reformPolicyId,
   reformLabel,
+  reformId,
+  baselineReformId,
   title = 'Household report',
 }: HouseholdReportPageProps) {
   const yearId = useId();
@@ -219,6 +230,7 @@ export default function HouseholdReportPage({
               baselinePolicyId,
               reformPolicyId: runReformPolicyId,
               household: requested.payload.data as unknown as HouseholdCalculationData,
+              report: result?.report,
             },
             startedAt: Date.now(),
           }
@@ -231,6 +243,7 @@ export default function HouseholdReportPage({
     year,
     baselinePolicyId,
     runReformPolicyId,
+    result?.report,
   ]);
   // Only the shown result's run: another request's is let go.
   const shownVariation = isKeptFor(variationRun, requested, variationKey) ? variationRun : null;
@@ -306,6 +319,7 @@ export default function HouseholdReportPage({
         reform: runsReform ? result.reform : result.baseline,
         gains: runsReform && Math.round(result.netIncome.change) > 0,
         householdInputs,
+        report: result.report,
       }
     : null;
 
@@ -446,6 +460,21 @@ export default function HouseholdReportPage({
               />
             )}
             {shownVariation && <HouseholdVariationKeeper source={shownVariation.source} />}
+
+            {result.report && (
+              // Only an API v2 household report can be saved; a save keeps the
+              // run it calculated, so each run is a report of its own to save.
+              <ReportSection label="Save this report">
+                <SaveHouseholdReportForm
+                  key={`${result.report.reportId}:${result.report.runId}`}
+                  countryId={countryId}
+                  year={year}
+                  report={result.report}
+                  reformId={runsReform ? (reformId ?? null) : null}
+                  baselineReformId={baselineReformId ?? null}
+                />
+              </ReportSection>
+            )}
 
             <ReportSection label="Household inputs">
               <HouseholdSubPage baselineHousehold={requested.household} />
