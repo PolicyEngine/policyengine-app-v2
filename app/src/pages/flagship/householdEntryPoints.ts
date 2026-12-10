@@ -7,9 +7,11 @@
  * `/v2/user-households`, and household reports on `/v2/reports`. So until
  * app v3 moves to API v2, no route or control reaches anything exported
  * here. Nothing routed imports this module or the modules behind it
- * (`householdEntryPoints.test.tsx` checks both), with one exception: API
- * v2's report link page, itself shown only once app v3 is on API v2,
- * opens a household report's link on the saved household report page.
+ * (`householdEntryPoints.test.tsx` checks both), with two exceptions, each
+ * shown only once app v3 is on API v2: API v2's report link page opens a
+ * household report's link on the saved household report page, and the
+ * economy report page it opens gives the Household tab
+ * `SavedHouseholdPicker`, to add a saved household to the saved report.
  *
  * What the change that moves v3 to the v2 routes does to reach them:
  *

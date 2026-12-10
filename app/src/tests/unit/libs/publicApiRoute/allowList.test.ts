@@ -56,6 +56,18 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['POST', '/v2/user-reports', 'saved reports'],
   ['GET', `/v2/user-reports/${SAVED_RECORD_ID}`, 'saved report'],
   ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}`, 'saved report'],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
+  ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
+  [
+    'PATCH',
+    `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
+    'saved report household',
+  ],
+  [
+    'DELETE',
+    `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
+    'saved report household',
+  ],
   ['GET', '/v2/user-households', 'saved households'],
   ['POST', '/v2/user-households', 'saved households'],
   ['GET', `/v2/user-households/${SAVED_RECORD_ID}`, 'saved household'],

@@ -9,6 +9,8 @@ import {
   RETIRED_LABEL,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
+  TWO_YEAR_FAMILY_HOUSEHOLD,
   userHouseholdItem,
   V1_ONLY_LABEL,
   V2_HOUSEHOLD_IDS,
@@ -43,7 +45,16 @@ const retiredRow = userHouseholdItem({
   name: RETIRED_LABEL,
 });
 
-/** A session whose account lists these saved rows, and holds the family and the retired couple. */
+/** The family with next year's earnings also set: a calculation in either year would need a copy. */
+const TWO_YEAR_FAMILY_LABEL = 'Our family, two years';
+const TWO_YEAR_FAMILY_SAVED_ID = '12121212-1212-4212-8212-121212121212';
+const twoYearFamilyRow = userHouseholdItem({
+  id: TWO_YEAR_FAMILY_SAVED_ID,
+  household_id: V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY,
+  name: TWO_YEAR_FAMILY_LABEL,
+});
+
+/** A session whose account lists these saved rows, and holds the family, the retired couple and the two-year family. */
 function signedInWith(rows: unknown[]) {
   const { fetchMock, context } = createTestApiContext('us');
   mockSavedWork.mockReturnValue({ account: context, scope: 'account:test' });
@@ -53,6 +64,8 @@ function signedInWith(rows: unknown[]) {
       itemResponse(v2HouseholdItem(FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.FAMILY)),
     [`GET /v2/households/${V2_HOUSEHOLD_IDS.RETIRED}`]: () =>
       itemResponse(v2HouseholdItem(RETIRED_HOUSEHOLD, V2_HOUSEHOLD_IDS.RETIRED)),
+    [`GET /v2/households/${V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY}`]: () =>
+      itemResponse(v2HouseholdItem(TWO_YEAR_FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY)),
   });
 }
 
@@ -135,6 +148,28 @@ describe('SavedHouseholdPicker', () => {
     renderPicker();
 
     expect(await screen.findByRole('button', { name: /Untitled household/ })).toBeInTheDocument();
+  });
+
+  test('given a year then only the saved households set up for that year are offered', async () => {
+    signedInWith([userHouseholdItem(), twoYearFamilyRow, retiredRow]);
+    renderPicker({ year: SAVED_HOUSEHOLD_YEAR });
+
+    const list = await screen.findByRole('list', { name: 'Saved households' });
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((option) => option.textContent)
+    ).toEqual([expect.stringContaining(FAMILY_LABEL), expect.stringContaining(RETIRED_LABEL)]);
+    expect(screen.queryByText(TWO_YEAR_FAMILY_LABEL)).not.toBeInTheDocument();
+  });
+
+  test('given a year none of the saved households is set up for then it says so', async () => {
+    const nextYear = String(Number(SAVED_HOUSEHOLD_YEAR) + 1);
+    signedInWith([userHouseholdItem(), twoYearFamilyRow, retiredRow]);
+    renderPicker({ year: nextYear });
+
+    expect(await screen.findByText(`No saved households for ${nextYear}.`)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   test('given none saved then it says so', async () => {
