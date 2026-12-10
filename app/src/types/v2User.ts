@@ -264,12 +264,20 @@ export interface SharedReportHouseholdItem extends Pick<
  * The same saved household in the same year answers the row it already
  * has. A saved household set up for another year is refused (409) unless
  * the body also confirms a copy into the year (`copy_into_year`), which
- * app v3 sends only once the user confirms it (D2 · 4c).
+ * app v3 sends only once the owner confirms it. One that can't be copied
+ * (inputs for more than one year, or a value set by a period other than a
+ * year or ETERNITY) is refused (422) with the reason, whether or not the
+ * copy is confirmed.
  */
 export interface UserReportHouseholdCreateBody {
   user_household_id: string;
   year: number;
   variables?: string[];
+  /**
+   * Links a copy of the household moved into `year` (each value by year
+   * moved, nothing aged or uprated); the saved household keeps its own.
+   */
+  copy_into_year?: boolean;
 }
 
 /**

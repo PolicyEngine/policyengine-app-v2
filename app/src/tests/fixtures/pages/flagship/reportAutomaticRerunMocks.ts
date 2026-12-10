@@ -22,6 +22,7 @@ import {
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
   errorResponse,
@@ -213,6 +214,8 @@ function savedReportRoutes({
   let updatesToRefuse = failFirstUpdate ? 1 : 0;
   const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
   return {
+    // The households on its Household tab, read as a re-run starts: none.
+    ...reportHouseholdRoutes({ userReportId: rowId }),
     [sharedReportPath(rowId)]: () =>
       jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
     [savedReportPath(rowId)]: async (_url, request) => {

@@ -10,6 +10,9 @@ import type {
 
 export const SAVED_HOUSEHOLD_YEAR = '2026';
 
+/** A report year after the saved households' year: calculating one in it needs a copy. */
+export const LATER_REPORT_YEAR = String(Number(SAVED_HOUSEHOLD_YEAR) + 1);
+
 /** The user's saved-household rows. */
 export const SAVED_HOUSEHOLD_IDS = {
   FAMILY: '22222222-2222-4222-8222-222222222222',
