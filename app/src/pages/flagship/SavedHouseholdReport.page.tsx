@@ -20,12 +20,21 @@ import type { HouseholdBreakdownSource } from '@/components/flagship/report/hous
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
+import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
+import {
+  OVERVIEW_SECTION,
+  ReportRunHistorySection,
+  ReportTabList,
+  ReportTabPanel,
+  RUN_HISTORY_SECTION,
+  useReportTabs,
+} from '@/components/flagship/report/ReportTabs';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
-import { Spinner, Stack, Text, Title } from '@/components/ui';
+import { Spinner, Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
@@ -35,6 +44,7 @@ import {
   useReportRecordQuery,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
+import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
@@ -108,6 +118,13 @@ const NOT_FOUND = (
 
 /** A household report has no years of its own to read before a re-run switches. */
 const NO_YEARS: readonly string[] = [];
+
+/**
+ * The page's tabs for a report with more than one run: everything else it
+ * shows under Overview, its runs under Run history.
+ */
+const TABS_WITH_RUN_HISTORY = [OVERVIEW_SECTION, RUN_HISTORY_SECTION];
+const OVERVIEW_ONLY = [OVERVIEW_SECTION];
 
 /**
  * The household report at a run that has succeeded, as already read under
@@ -357,7 +374,7 @@ export default function SavedHouseholdReportPage({
     missingParameters.length === 0 &&
     !reportPolicies.firstAnswerPending;
   const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
-  const { offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
+  const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId: reportId ?? '',
     report: shownReport,
@@ -386,6 +403,26 @@ export default function SavedHouseholdReportPage({
   // A refusal shows in the page's notices, from the re-run's state.
   const runAgain = () => void reportRerun.rerun({ force: false }).catch(() => undefined);
 
+  // A report with more than one run has "Overview" and "Run history" tabs,
+  // as an economy report's page does. Until its runs are read, or when
+  // they could not be, only an address opening Run history keeps the tabs,
+  // so the tab says so rather than the Overview opening.
+  const listedRuns = runList.data?.items;
+  const shownRun = shownReport?.run;
+  const hasRunHistory =
+    !!shownRun &&
+    (listedRuns
+      ? listedRuns.length > 1
+      : new URLSearchParams(search).get(REPORT_TAB_PARAM) === REPORT_RUN_HISTORY_TAB);
+  const reportTabs = useReportTabs(hasRunHistory ? TABS_WITH_RUN_HISTORY : OVERVIEW_ONLY);
+  // The run history's links open each run on its Overview: they keep the
+  // page's other parameters, but not the open tab.
+  const overviewSearch = useMemo(() => {
+    const parameters = new URLSearchParams(search);
+    parameters.delete(REPORT_TAB_PARAM);
+    return parameters.toString();
+  }, [search]);
+
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
   const name = (isAccount ? sharedRecord?.title : reportRecord?.title) || 'Household report';
   const heading = (
@@ -393,9 +430,7 @@ export default function SavedHouseholdReportPage({
       <Title order={1} style={{ margin: 0 }}>
         {name}
       </Title>
-      {shownReport?.run && (
-        <ReportRunVersions countryId={countryId} shownRun={shownReport.run} tone="page" />
-      )}
+      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} tone="page" />}
     </Stack>
   );
 
@@ -609,7 +644,45 @@ export default function SavedHouseholdReportPage({
           />
         )}
       </Stack>
-      {body}
+      {shownRun && hasRunHistory ? (
+        <Tabs
+          value={reportTabs.activeTab}
+          onValueChange={reportTabs.selectTab}
+          style={{ gap: spacing.xl }}
+        >
+          <ReportTabList sections={TABS_WITH_RUN_HISTORY} onTabFocus={reportTabs.markTabFocused} />
+          <ReportTabPanel id={OVERVIEW_SECTION.id} tabs={reportTabs}>
+            <Stack style={{ gap: spacing.xl }}>{body}</Stack>
+          </ReportTabPanel>
+          <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
+            <ReportRunHistorySection>
+              <ReportRunHistory
+                countryId={countryId}
+                shownRunId={shownRun.id}
+                runs={listedRuns}
+                runsFailed={runList.isError}
+                onRetryRuns={() => void runList.refetch()}
+                currentRunId={currentRunId}
+                // Each other run that succeeded opens on its Overview by its
+                // link: the current one at the saved report's own, any other
+                // by `?run=`.
+                runHref={(run) =>
+                  run.status !== 'succeeded' || run.id === shownRun.id
+                    ? undefined
+                    : pathWithReportRun(
+                        linkPath,
+                        overviewSearch,
+                        run.id === currentRunId && isAccount ? null : run.id
+                      )
+                }
+                onOpenRun={nav.push}
+              />
+            </ReportRunHistorySection>
+          </ReportTabPanel>
+        </Tabs>
+      ) : (
+        body
+      )}
     </Stack>
   );
 }
