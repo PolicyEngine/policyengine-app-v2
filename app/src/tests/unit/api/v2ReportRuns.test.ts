@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createPublicApiClient } from '@/api/publicApi/client';
-import { listV2ReportRuns, rerunV2Report } from '@/api/v2ReportRuns';
+import {
+  listV2ReportRuns,
+  RerunNamedRunError,
+  rerunV2HouseholdReport,
+  rerunV2Report,
+} from '@/api/v2ReportRuns';
 import { isV2ApiError, UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import {
   jsonResponse,
@@ -21,6 +26,11 @@ import {
   rerunEconomyReport,
   resultEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
+import {
+  rerunHouseholdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+  V2_HOUSEHOLD_RERUN_ID,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 
 const runsPath = (reportId: string) => `/v2/reports/${reportId}/runs`;
 
@@ -127,6 +137,148 @@ describe('rerunV2Report', () => {
 
     // Then
     await expect(rerun).rejects.toThrow(/household/);
+  });
+});
+
+describe('rerunV2HouseholdReport', () => {
+  const HOUSEHOLD_RUNS_PATH = runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT);
+  const PAGE_VARIABLES = ['household_net_income', 'eitc', 'snap'];
+
+  /** Each request body the stub received, in order. */
+  async function requestBodies(fetchStub: ReturnType<typeof stubPublicApiFetch>) {
+    return Promise.all(
+      fetchStub.mock.calls.map(([request]) => ((request as Request).clone() as Request).json())
+    );
+  }
+
+  test('given a household report and the variables its page reads then it posts a re-run listing them and answers the run it ended on', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse(resultEnvelope({ item: rerunHouseholdReportItem('pending') }), 201),
+    });
+
+    // When
+    const report = await rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    expect(requestsTo(fetchStub, HOUSEHOLD_RUNS_PATH)[0].searchParams.get('country_id')).toBe('us');
+    expect(await onlyRequestBody(fetchStub)).toEqual({
+      force: false,
+      include_cliffs: false,
+      variables: PAGE_VARIABLES,
+    });
+    expect(report.kind).toBe('household');
+    expect(report.run?.id).toBe(V2_HOUSEHOLD_RERUN_ID);
+  });
+
+  test('given force then the re-run asks API v2 to calculate it again as an admin', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse(resultEnvelope({ item: rerunHouseholdReportItem('pending') }), 201),
+    });
+
+    // When
+    await rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      force: true,
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    expect(await onlyRequestBody(fetchStub)).toMatchObject({ force: true });
+  });
+
+  test('given no variables then the re-run lists none, so API v2 calculates every variable', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse(resultEnvelope({ item: rerunHouseholdReportItem('pending') }), 201),
+    });
+
+    // When
+    await rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, { variables: [] });
+
+    // Then
+    expect(await onlyRequestBody(fetchStub)).toEqual({ force: false, include_cliffs: false });
+  });
+
+  test('given variables the model API v2 runs lacks then they are dropped and the re-run is posted again', async () => {
+    // Given
+    let posts = 0;
+    const fetchStub = stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () => {
+        posts += 1;
+        return posts === 1
+          ? jsonResponse(
+              {
+                status: 'error',
+                message: 'Unknown variables.',
+                code: 'unknown_variables',
+                unknown_variables: ['snap'],
+              },
+              422
+            )
+          : jsonResponse(resultEnvelope({ item: rerunHouseholdReportItem('pending') }), 201);
+      },
+    });
+
+    // When
+    const report = await rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    const bodies = await requestBodies(fetchStub);
+    expect(bodies.map((body) => body.variables)).toEqual([
+      PAGE_VARIABLES,
+      ['household_net_income', 'eitc'],
+    ]);
+    expect(report.run?.id).toBe(V2_HOUSEHOLD_RERUN_ID);
+  });
+
+  test('given a refusal naming a run already under way then it throws that run, to be followed', async () => {
+    // Given
+    stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse(
+          {
+            status: 'error',
+            message: 'A run of this report is already under way.',
+            run_id: V2_HOUSEHOLD_RERUN_ID,
+          },
+          409
+        ),
+    });
+
+    // When
+    const rerun = rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    await expect(rerun).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof RerunNamedRunError && error.runId === V2_HOUSEHOLD_RERUN_ID
+    );
+  });
+
+  test('given an economy report in the answer then it throws rather than show it', async () => {
+    // Given
+    stubPublicApiFetch({
+      [HOUSEHOLD_RUNS_PATH]: () =>
+        jsonResponse(resultEnvelope({ item: rerunEconomyReport() }), 201),
+    });
+
+    // When
+    const rerun = rerunV2HouseholdReport('us', V2_HOUSEHOLD_REPORT_IDS.REPORT, {
+      variables: PAGE_VARIABLES,
+    });
+
+    // Then
+    await expect(rerun).rejects.toThrow(/not of the household kind/);
   });
 });
 

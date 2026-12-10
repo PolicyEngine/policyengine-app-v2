@@ -26,6 +26,12 @@ import {
   succeededBudgetWindowReport,
   succeededEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import {
+  rerunHouseholdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+  V2_HOUSEHOLD_RERUN_ID,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 
 const POLL_MS = 20;
@@ -69,7 +75,11 @@ function stubReports(
 
 const postedItem = (item: unknown) => () => jsonResponse(resultEnvelope({ item }), 201);
 
-function renderRerun(reportIds: string[], onRerunSucceeded = vi.fn()) {
+function renderRerun(
+  reportIds: string[],
+  onRerunSucceeded = vi.fn(),
+  { householdVariables }: { householdVariables?: Record<string, readonly string[]> } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
   const view = renderHook(
@@ -77,6 +87,7 @@ function renderRerun(reportIds: string[], onRerunSucceeded = vi.fn()) {
       useV2PageRerun({
         countryId: 'us',
         reportIds,
+        householdVariables,
         currentVersions: currentVersions(),
         onRerunSucceeded,
         pollIntervalMs: POLL_MS,
@@ -464,5 +475,119 @@ describe('useV2PageRerun', () => {
 
     // Then
     await waitFor(() => expect(result.current.state.status).toBe('running'));
+  });
+});
+
+describe('useV2PageRerun with household reports', () => {
+  const HOUSEHOLD_REPORT_ID = V2_HOUSEHOLD_REPORT_IDS.REPORT;
+  const SUMMARY_VARIABLES = ['household_net_income', 'eitc'];
+
+  /** The JSON body of each POST the stub received, by the path it was sent to. */
+  async function postedBodies(fetchStub: ReturnType<typeof stubPublicApiFetch>) {
+    const posts = fetchStub.mock.calls
+      .map(([input]) => input as Request)
+      .filter((request) => request.method === 'POST');
+    return Object.fromEntries(
+      await Promise.all(
+        posts.map(
+          async (request) =>
+            [publicApiPathOf(new URL(request.url)), await request.clone().json()] as [
+              string,
+              unknown,
+            ]
+        )
+      )
+    );
+  }
+
+  test('given a household report and its variables then its re-run lists them, and the page is told its new run once it succeeds', async () => {
+    // Given
+    let householdRead = rerunHouseholdReportItem('running');
+    const fetchStub = stubReports(
+      { [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')) },
+      { [HOUSEHOLD_REPORT_ID]: () => householdRead }
+    );
+    const { result, onRerunSucceeded } = renderRerun([HOUSEHOLD_REPORT_ID], vi.fn(), {
+      householdVariables: { [HOUSEHOLD_REPORT_ID]: SUMMARY_VARIABLES },
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'running' }));
+    householdRead = rerunHouseholdReportItem('succeeded');
+
+    // Then
+    const [body] = Object.values(await postedBodies(fetchStub));
+    expect(body).toEqual({ force: false, include_cliffs: false, variables: SUMMARY_VARIABLES });
+    await waitFor(() =>
+      expect(onRerunSucceeded).toHaveBeenCalledWith(
+        { [HOUSEHOLD_REPORT_ID]: V2_HOUSEHOLD_RERUN_ID },
+        { [HOUSEHOLD_REPORT_ID]: rerunHouseholdReportItem('succeeded') },
+        expect.objectContaining({ force: false })
+      )
+    );
+    expect(result.current.state).toEqual({ status: 'idle' });
+  });
+
+  test("given a household report whose new run fails then the re-run fails with its side's error", async () => {
+    // Given
+    stubReports(
+      { [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')) },
+      { [HOUSEHOLD_REPORT_ID]: () => rerunHouseholdReportItem('failed') }
+    );
+    const { result, onRerunSucceeded } = renderRerun([HOUSEHOLD_REPORT_ID], vi.fn(), {
+      householdVariables: { [HOUSEHOLD_REPORT_ID]: SUMMARY_VARIABLES },
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.state).toEqual({
+        status: 'failed',
+        force: false,
+        message: 'The model has no input named eitc_bonus.',
+      })
+    );
+    expect(onRerunSucceeded).not.toHaveBeenCalled();
+  });
+
+  test('given an economy report and a household report run together then only the household report lists variables, and one count covers both', async () => {
+    // Given
+    const fetchStub = stubReports(
+      {
+        [RERUN_REPORT_ID]: postedItem(pendingEconomy()),
+        [HOUSEHOLD_REPORT_ID]: postedItem(rerunHouseholdReportItem('pending')),
+      },
+      {
+        [RERUN_REPORT_ID]: pendingEconomy,
+        [HOUSEHOLD_REPORT_ID]: () => rerunHouseholdReportItem('succeeded'),
+      }
+    );
+    const { result } = renderRerun([RERUN_REPORT_ID, HOUSEHOLD_REPORT_ID], vi.fn(), {
+      householdVariables: { [HOUSEHOLD_REPORT_ID]: SUMMARY_VARIABLES },
+    });
+
+    // When
+    await act(() => result.current.rerun({ force: false }));
+
+    // Then
+    const bodies = await postedBodies(fetchStub);
+    expect(bodies[`/v2/reports/${RERUN_REPORT_ID}/runs`]).toEqual({
+      force: false,
+      include_cliffs: false,
+    });
+    expect(bodies[`/v2/reports/${HOUSEHOLD_REPORT_ID}/runs`]).toEqual({
+      force: false,
+      include_cliffs: false,
+      variables: SUMMARY_VARIABLES,
+    });
+    await waitFor(() =>
+      expect(result.current.state).toMatchObject({
+        status: 'running',
+        detail: '1 of 2 calculations complete',
+      })
+    );
   });
 });

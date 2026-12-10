@@ -15,13 +15,22 @@ import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
+  V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
+  V2_CALCULATION_POLICYENGINE_VERSION,
+} from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import {
   householdReportItem,
+  outOfDateHouseholdReportItem,
+  rerunHouseholdReportItem,
   V2_HOUSEHOLD_REPORT_IDS,
+  V2_HOUSEHOLD_RERUN_ID,
+  V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   storedV2Household,
   US_SINGLE_PARENT_V2_BODY,
+  V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import {
   CTC_AMOUNT,
@@ -46,16 +55,42 @@ const REFORM_POLICY_ID = householdReportItem().reform_simulation?.policy_id as s
 const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
 
 let mockIsAccount = true;
+/** The reader's own saved report the link names; null for a reader who isn't its owner. */
+let mockOwnRecord: FlagshipReportRecord | null = null;
+let mockIsAdmin = false;
 const mockSharedReport = vi.fn();
+const mockUpdateRecord = vi.fn();
 const mockWaitForReport = vi.fn();
 const mockCompleteReport = vi.fn();
 const mockFetchNewestRun = vi.fn();
+const mockFetchReport = vi.fn();
+const mockRerunReport = vi.fn();
+const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
-vi.mock('@/hooks/useFlagshipStores', () => ({
-  useFlagshipReportStore: () => ({ store: {}, isAccount: mockIsAccount, scope: 'test' }),
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+  useFlagshipReportStore: () => ({
+    store: { update: mockUpdateRecord },
+    isAccount: mockIsAccount,
+    scope: 'test',
+  }),
   useSharedReport: (link: string | undefined) => mockSharedReport(link),
-  useReportRecordQuery: () => ({ data: null, isLoading: false }),
+  useReportRecordQuery: () => ({
+    data: mockOwnRecord,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock('@/api/v2ReportRuns', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2ReportRuns')>()),
+  rerunV2HouseholdReport: (...args: unknown[]) => mockRerunReport(...args),
+  listV2ReportRuns: (...args: unknown[]) => mockListRuns(...args),
+}));
+vi.mock('@/hooks/useV2ReportRuns', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV2ReportRuns')>()),
+  useIsAdminUser: () => mockIsAdmin,
 }));
 vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
@@ -65,6 +100,7 @@ vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
 vi.mock('@/api/v2Reports', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Reports')>()),
   fetchNewestV2ReportRun: (...args: unknown[]) => mockFetchNewestRun(...args),
+  fetchV2Report: (...args: unknown[]) => mockFetchReport(...args),
 }));
 vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
@@ -89,9 +125,11 @@ vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (imp
   ),
 }));
 
-/** The saved report as anyone holding its link reads it, naming the report and its current run. */
-function sharedReport(reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) {
-  const record: FlagshipReportRecord = {
+/** The saved report, naming the household report and its current run. */
+function savedReportRecord(
+  reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN
+): FlagshipReportRecord {
+  return {
     id: SAVED_REPORT_ID,
     countryId: 'us',
     apiReportId: null,
@@ -99,10 +137,36 @@ function sharedReport(reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) 
     reportRunId,
     title: SAVED_REPORT_NAME,
     sourceNote: null,
+    year: V2_CODEC_YEAR,
     createdAt: '2026-12-03T10:00:00Z',
   };
-  return { data: { record, baselineReform: null }, isLoading: false, isError: false };
 }
+
+/** The saved report as anyone holding its link reads it, naming the report and its current run. */
+function sharedReport(reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) {
+  return {
+    data: { record: savedReportRecord(reportRunId), baselineReform: null },
+    isLoading: false,
+    isError: false,
+  };
+}
+
+/**
+ * The re-run tests' model has one variable: net income, the Summary's
+ * headline, whose tree has no parts here, so it is all the Summary reads.
+ * The other tests' model has none.
+ */
+const SUMMARY_VARIABLES = ['household_net_income'];
+let modelVariables: Record<string, unknown> = {};
+const summaryModelVariables = {
+  household_net_income: {
+    name: 'household_net_income',
+    entity: 'household',
+    label: 'Net income',
+    adds: [],
+    subtracts: [],
+  },
+};
 
 function renderSavedReport({ link, runId = null }: { link: string; runId?: string | null }) {
   const store = configureStore({
@@ -111,6 +175,7 @@ function renderSavedReport({ link, runId = null }: { link: string; runId?: strin
       metadata: {
         ...metadataReducer(undefined, { type: 'test/init' }),
         currentLawId: TEST_CURRENT_LAW_ID,
+        variables: modelVariables,
       },
     },
   });
@@ -132,9 +197,22 @@ describe('SavedHouseholdReportPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsAccount = true;
+    mockOwnRecord = null;
+    mockIsAdmin = false;
+    modelVariables = {};
     mockVariablesStatus = 'ready';
     mockSharedReport.mockReturnValue(sharedReport());
+    mockUpdateRecord.mockResolvedValue(undefined);
     mockWaitForReport.mockResolvedValue(householdReportItem());
+    mockRerunReport.mockResolvedValue(rerunHouseholdReportItem('pending'));
+    // The re-run's new run, read while it calculates: still running unless a test says.
+    mockFetchReport.mockResolvedValue(rerunHouseholdReportItem('running'));
+    mockListRuns.mockResolvedValue({
+      report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      kind: 'household',
+      items: [householdReportItem().run],
+      current_versions: householdReportItem().current_versions,
+    });
     mockCompleteReport.mockImplementation(async (report: unknown) => report);
     mockFetchNewestRun.mockResolvedValue({ kind: 'household', runId: OTHER_RUN_ID });
     mockFetchStoredHousehold.mockResolvedValue(
@@ -232,7 +310,7 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockWaitForReport).not.toHaveBeenCalled();
   });
 
-  test('given a report whose run failed then it says so, with the reason, and offers no Try again', async () => {
+  test("given a report whose run failed, opened by a reader who isn't its owner, then it says so, with the reason, and offers no Try again", async () => {
     // Given
     mockWaitForReport.mockRejectedValue(
       new V2HouseholdReportFailedError('The model has no input named eitc_bonus.')
@@ -384,5 +462,214 @@ describe('SavedHouseholdReportPage', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(mockCompleteReport).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+  });
+
+  describe('re-running', () => {
+    const OUT_OF_DATE = 'These results are out of date';
+    const RERUN_BUTTON = 'Re-run on the new version';
+    const RECALCULATE_BUTTON = 'Recalculate on the same version';
+    const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
+    const OLDER_VERSIONS_LINE = `Calculated with PolicyEngine.py ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version}, policyengine-us ${V2_OLDER_HOUSEHOLD_VERSIONS.country_package_version} on December 3, 2026`;
+    const RERUN_VERSIONS_LINE = `Calculated with ${CURRENT_VERSIONS_TEXT} on December 10, 2026`;
+    /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
+    const FOLLOW_TIMEOUT = { timeout: 6000 };
+
+    beforeEach(() => {
+      modelVariables = summaryModelVariables;
+    });
+
+    /** Each run read as it is: the re-run's new run succeeded, any other on older versions. */
+    function readOutOfDateRuns() {
+      mockWaitForReport.mockImplementation(
+        async (_countryId: string, _reportId: string, runId: string | null) =>
+          runId === V2_HOUSEHOLD_RERUN_ID
+            ? rerunHouseholdReportItem('succeeded')
+            : outOfDateHouseholdReportItem()
+      );
+    }
+
+    test('given a calculated report then the versions and date its run was calculated with show under its heading', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText(`Calculated with ${CURRENT_VERSIONS_TEXT} on December 3, 2026`)
+      ).toBeInTheDocument();
+    });
+
+    test("given the owner's report calculated on older versions then it is out of date, and its re-run sends the Summary's variables and shows its progress over the stored results", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      readOutOfDateRuns();
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+      expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: RERUN_BUTTON }));
+
+      // Then
+      expect(mockRerunReport).toHaveBeenCalledWith(
+        'us',
+        V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        { force: false, variables: SUMMARY_VARIABLES },
+        expect.anything()
+      );
+      expect(
+        await screen.findByText(`Recalculating on ${CURRENT_VERSIONS_TEXT}`)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('The results below are from the earlier run until the new one finishes.')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
+    });
+
+    test("given the owner's re-run that succeeds then the page shows its new run and saves it as the saved report's current run", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      readOutOfDateRuns();
+      mockFetchReport.mockResolvedValue(rerunHouseholdReportItem('succeeded'));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // When
+      await user.click(await screen.findByRole('button', { name: RERUN_BUTTON }));
+
+      // Then
+      expect(await screen.findByText(RERUN_VERSIONS_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.queryByText(OUT_OF_DATE)).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, {
+          reportRunId: V2_HOUSEHOLD_RERUN_ID,
+        })
+      );
+    }, 10_000);
+
+    test("given the owner's re-run that is refused then the stored results stay, with the error and Try again", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      readOutOfDateRuns();
+      mockRerunReport.mockRejectedValue(
+        new V2ApiError(503, 'The simulation service is unavailable.')
+      );
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await user.click(await screen.findByRole('button', { name: RERUN_BUTTON }));
+
+      // When
+      await user.click(await screen.findByRole('button', { name: /Try again/ }));
+
+      // Then
+      expect(screen.getByText('The re-run failed')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /The simulation service is unavailable\. The results below are from the earlier run\./
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(mockRerunReport).toHaveBeenCalledTimes(2);
+    });
+
+    test("given someone else's shared report calculated on older versions then it is out of date, with no re-run", async () => {
+      // Given
+      readOutOfDateRuns();
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
+    });
+
+    test("given an admin owner's report on the current versions then it offers a recalculation, sent with force", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockIsAdmin = true;
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // When
+      await user.click(await screen.findByRole('button', { name: RECALCULATE_BUTTON }));
+
+      // Then
+      expect(mockRerunReport).toHaveBeenCalledWith(
+        'us',
+        V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        { force: true, variables: SUMMARY_VARIABLES },
+        expect.anything()
+      );
+    });
+
+    test("given an owner who isn't an admin with a report on the current versions then nothing is offered", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(screen.queryByRole('button', { name: RECALCULATE_BUTTON })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
+      expect(screen.queryByText(OUT_OF_DATE)).not.toBeInTheDocument();
+    });
+
+    test("given the owner's report whose run failed then Try again runs it again", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError(
+          'The model has no input named eitc_bonus.',
+          householdReportItem('failed')
+        )
+      );
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // When
+      await user.click(await screen.findByRole('button', { name: /Try again/ }));
+
+      // Then
+      expect(mockRerunReport).toHaveBeenCalledWith(
+        'us',
+        V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        { force: false, variables: SUMMARY_VARIABLES },
+        expect.anything()
+      );
+    });
+
+    test("given the owner's saved report with no current run then its first run starts, and shows once it succeeds", async () => {
+      // Given
+      mockSharedReport.mockReturnValue(sharedReport(null));
+      mockOwnRecord = savedReportRecord(null);
+      readOutOfDateRuns();
+      mockFetchReport.mockResolvedValue(rerunHouseholdReportItem('succeeded'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText(RERUN_VERSIONS_LINE)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(mockRerunReport).toHaveBeenCalledTimes(1);
+      expect(mockRerunReport).toHaveBeenCalledWith(
+        'us',
+        V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        { force: false, variables: SUMMARY_VARIABLES },
+        expect.anything()
+      );
+      await waitFor(
+        () =>
+          expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, {
+            reportRunId: V2_HOUSEHOLD_RERUN_ID,
+          }),
+        FOLLOW_TIMEOUT
+      );
+    }, 10_000);
   });
 });
