@@ -38,7 +38,12 @@ import type {
 export interface ReportHousehold {
   /** The link between the saved report and the saved household. */
   id: string;
-  /** The tab's title for it: the saved household's name; null when it has none. */
+  /**
+   * The saved household's name; null when it has none. The tab's title
+   * starts from it. On the owner's tab it is a snapshot from the last read,
+   * not the tab's title: a rename on the tab does not change it, so a save
+   * takes the title from the tab (HouseholdEdit.name).
+   */
   name: string | null;
   /** The year the household report calculates: the economy report's, or the year a budget window shows. */
   year: number;
@@ -114,7 +119,8 @@ export interface ReportHouseholdStore {
    * ReportHouseholdCopyNotRemovedError, carrying the new link, when the
    * copy's link can't be deleted. Unchanged content of a copy, or of a link
    * that has become one, sends nothing but reads: the link is answered as
-   * read.
+   * read while it still calculates `householdId`; one moved elsewhere to
+   * another household rejects with ReportHouseholdChangedElsewhereError.
    */
   saveEdit: (
     entry: OwnedReportHousehold,
@@ -136,6 +142,23 @@ export class ReportHouseholdMissingError extends Error {
   constructor() {
     super('This household is no longer on the report.');
     this.name = 'ReportHouseholdMissingError';
+  }
+}
+
+/**
+ * saveEdit's answer when the inputs on the tab are unchanged but the link,
+ * read again, calculates another household: the saved household was edited,
+ * or moved into another year, elsewhere after the tab read the list. The
+ * link is not answered, so the tab never shows that household's results as
+ * those of the inputs on screen, and nothing is sent, so no change made
+ * elsewhere is undone. Reopening the report shows the household as it is.
+ */
+export class ReportHouseholdChangedElsewhereError extends Error {
+  constructor() {
+    super(
+      'This household was changed elsewhere after the report opened. Reopen the report to see it as it is now.'
+    );
+    this.name = 'ReportHouseholdChangedElsewhereError';
   }
 }
 
@@ -364,8 +387,13 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
         // PolicyEngine/policyengine-api), so it would move the household
         // the copy was made from into this year. The link is read again and
         // answered as read, so a re-run runs the household report it names
-        // now, even after an edit made elsewhere moved it.
-        return this.linkOf(entry);
+        // now, while it still calculates these inputs.
+        const link = await this.linkOf(entry);
+        if (link.householdId !== householdId) {
+          // An edit made elsewhere moved it to another household.
+          throw new ReportHouseholdChangedElsewhereError();
+        }
+        return link;
       }
       return this.saveCopyEdit(entry, householdId, { name, variables });
     }
@@ -383,8 +411,8 @@ export class ApiReportHouseholdStore implements ReportHouseholdStore {
         // The saved household was moved into another year elsewhere, and
         // API v2 moved this link to its copy into the link's year. Pointing
         // it back at these inputs would move it into this year again,
-        // undoing that change, so the link is answered as read.
-        return link;
+        // undoing that change, and the copy is not these inputs.
+        throw new ReportHouseholdChangedElsewhereError();
       }
       // An earlier edit moved it without the tab hearing (its answer, or
       // the read after it, was lost): it is pointed back at these inputs,
