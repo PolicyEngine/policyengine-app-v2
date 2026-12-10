@@ -23,7 +23,11 @@ export interface UseV2SaveCurrentRunInput {
   link: string;
   /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
   record: FlagshipReportRecord | null;
-  /** The run the page shows as the saved report's current run; the record's when absent. */
+  /**
+   * The run the page shows as the saved report's current run (its shared
+   * read's, which a save updates at once), when it differs from the
+   * record's; the record's when absent. A save of any other run is sent.
+   */
   currentRunId?: string | null;
 }
 
@@ -57,9 +61,9 @@ export interface V2SaveCurrentRun {
  * owner's row stores it (`current_run_id`, through the store's update),
  * so the row's link opens on it: a `?run=` in the URL is dropped. Without
  * one, this browser's record names it, and so does the link's `?run=`,
- * as nothing outside this browser stores it. A run the saved report
- * already shows (the one last saved here, until its record is read again)
- * is not saved again; only the link moves. A save that
+ * as nothing outside this browser stores it. A run the page already
+ * shows as the saved report's current run is not saved again; only the
+ * link moves. A save that
  * fails is kept until `retry` saves it. One that ends after the page has
  * closed, or after the reader opened another run, still saves the run,
  * but leaves the URL alone: the reader has moved on. Other parameters the
@@ -72,6 +76,7 @@ export function useV2SaveCurrentRun({
   countryId,
   link,
   record,
+  currentRunId,
 }: UseV2SaveCurrentRunInput): V2SaveCurrentRun {
   const queryClient = useQueryClient();
   const { store, isAccount } = useFlagshipReportStore();
@@ -82,10 +87,6 @@ export function useV2SaveCurrentRun({
   // Only the newest save's outcome counts: an older one answering later
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
-  // The run this page last saved, with the run its record named then. Until
-  // the record is read again (and names another run), the saved report
-  // shows the saved run, whatever the record still says.
-  const lastSaved = useRef<{ recordRunId: string | null | undefined; runId: string } | null>(null);
   const pageOpen = useRef(true);
   // Where the page is now: a save that ends after the reader went elsewhere
   // (another run, another tab) leaves their choice alone.
@@ -121,11 +122,8 @@ export function useV2SaveCurrentRun({
           nav.replace(pathWithReportRun(now.pathname, now.search, wantedRunId));
         }
       };
-      const savedRunId =
-        lastSaved.current && lastSaved.current.recordRunId === record.reportRunId
-          ? lastSaved.current.runId
-          : record.reportRunId;
-      if (savedRunId === reportRunId) {
+      const shownAsCurrent = currentRunId === undefined ? record.reportRunId : currentRunId;
+      if (shownAsCurrent === reportRunId) {
         setSavingRunId(null);
         moveLink();
         return;
@@ -134,7 +132,6 @@ export function useV2SaveCurrentRun({
       void store
         .update(record.id, { reportRunId })
         .then(() => {
-          lastSaved.current = { recordRunId: record.reportRunId, runId: reportRunId };
           if (isAccount) {
             setSharedReportRun(queryClient, countryId, link, reportRunId);
           }
@@ -153,7 +150,7 @@ export function useV2SaveCurrentRun({
           }
         });
     },
-    [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
+    [record, currentRunId, store, isAccount, queryClient, countryId, link, search, pathname, nav]
   );
 
   // Saved again as it was first, unless the page says to leave the link.

@@ -174,7 +174,12 @@ export default function V2EconomyReportPage({
   // not moved since by a re-run: the page links back to the current results.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
   const nav = useAppNavigate();
-  const saveCurrentRun = useV2SaveCurrentRun({ countryId, link, record: ownRecord });
+  const saveCurrentRun = useV2SaveCurrentRun({
+    countryId,
+    link,
+    record: ownRecord,
+    currentRunId,
+  });
   // The new run a re-run of a saved report whose owner chooses its current
   // run moved the page to, which the page asks about once: whether to show
   // it on the link. "Not now" forgets it.
