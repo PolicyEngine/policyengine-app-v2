@@ -23,6 +23,7 @@ import {
   storedV2Household,
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import { REMOVED_PARAMETER } from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
 import {
   CTC_AMOUNT,
   V2_REFORM_POLICY,
@@ -370,6 +371,60 @@ describe('SavedHouseholdReportPage', () => {
     expect(
       screen.getByText(/calculated on an older version of the model, so some of its figures/)
     ).toBeInTheDocument();
+  });
+
+  test('given a policy that sets a parameter the model no longer has then a notice names it, above the stored result', async () => {
+    // Given
+    mockFetchPolicy.mockResolvedValue({
+      ...reformPolicyItem,
+      missing_parameters: [REMOVED_PARAMETER],
+    });
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const missing = await screen.findByRole('alert');
+    expect(missing).toHaveTextContent(
+      'This report cannot be run, because it changes a parameter that PolicyEngine’s model no longer has:'
+    );
+    expect(within(missing).getByText(REMOVED_PARAMETER)).toBeInTheDocument();
+    expect(missing).toHaveTextContent('Its stored results are shown as they were calculated.');
+    expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+  });
+
+  test('given an older run whose policy sets a parameter the model no longer has then the older-version notice does not ask for a re-run', async () => {
+    // Given
+    mockCompleteReport.mockRejectedValue(
+      new V2HouseholdReportOutOfDateError(householdReportItem(), ['eitc'])
+    );
+    mockFetchPolicy.mockResolvedValue({
+      ...reformPolicyItem,
+      missing_parameters: [REMOVED_PARAMETER],
+    });
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(REMOVED_PARAMETER);
+    expect(
+      screen.getByText(/calculated on an older version of the model, so some of its figures/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Re-run it/)).not.toBeInTheDocument();
+  });
+
+  test('given a policy whose parameters API v2 could not check then no missing-parameters notice shows', async () => {
+    // Given: the model's catalog is unpublished, so nothing was checked
+    mockFetchPolicy.mockResolvedValue({ ...reformPolicyItem, missing_parameters: null });
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be run/)).not.toBeInTheDocument();
   });
 
   test("given the model's variables still loading then the run read is not completed yet", async () => {
