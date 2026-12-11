@@ -446,10 +446,11 @@ export default function ReportView({
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
             {/*
-              The title and details clustered together, then the actions, if
-              any, in a row of their own height in the bottom left corner.
-              Without actions there's no second row, so the gap between rows
-              adds nothing under the details.
+              The title and each detail clustered 8px apart in one column, then
+              the actions, if any, in a row of their own height in the bottom
+              left corner. A detail that's missing leaves no gap, and without
+              actions there's no second row, so the gap between rows adds
+              nothing under the details.
             */}
             <header
               style={{
@@ -482,38 +483,36 @@ export default function ReportView({
                 >
                   {heading}
                 </Title>
-                <Stack style={{ gap: spacing.sm }}>
-                  {customBaselineLabel && (
-                    <Text style={{ margin: 0, color: colors.primary[100] }}>
-                      Compared with {customBaselineLabel}
-                    </Text>
-                  )}
-                  {populationLabel && (
-                    <Text
-                      style={{
-                        margin: 0,
-                        color: colors.primary[100],
-                        fontSize: typography.fontSize.sm,
-                      }}
-                    >
-                      {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </Text>
-                  )}
-                  {isUK && (
-                    <Text
-                      style={{
-                        margin: 0,
-                        color: colors.primary[100],
-                        fontSize: typography.fontSize.xs,
-                      }}
-                    >
-                      {UK_FISCAL_YEAR_NOTE}
-                    </Text>
-                  )}
-                  {coverDetails}
-                </Stack>
+                {customBaselineLabel && (
+                  <Text style={{ margin: 0, color: colors.primary[100] }}>
+                    Compared with {customBaselineLabel}
+                  </Text>
+                )}
+                {populationLabel && (
+                  <Text
+                    style={{
+                      margin: 0,
+                      color: colors.primary[100],
+                      fontSize: typography.fontSize.sm,
+                    }}
+                  >
+                    {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                )}
+                {isUK && (
+                  <Text
+                    style={{
+                      margin: 0,
+                      color: colors.primary[100],
+                      fontSize: typography.fontSize.xs,
+                    }}
+                  >
+                    {UK_FISCAL_YEAR_NOTE}
+                  </Text>
+                )}
+                {coverDetails}
               </div>
               {coverActions && <div>{coverActions}</div>}
             </header>
