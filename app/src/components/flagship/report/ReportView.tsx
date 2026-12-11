@@ -69,9 +69,10 @@ const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' }
 const COVER_PADDING = spacing['2xl'];
 /**
  * The least height of the cover's actions' row: a small Button's (its
- * `tw:h-8`), as every cover action is. The row keeps it when empty, so a
- * cover is as tall without its actions as with them, and nothing under it
- * moves when they appear.
+ * `tw:h-8`), as every state of ReportCopyButton is (its tests check the
+ * size). The row keeps it when empty, so a cover is as tall without its
+ * actions as with a button alone, and nothing under it moves when the
+ * button appears. A message under the button makes the row taller.
  */
 const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 
@@ -241,8 +242,9 @@ export interface ReportViewProps {
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its buttons, such as a message under a button, should
-   * be trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own is.
+   * a small button's height, with or without them. Text in it outside its
+   * buttons, such as a message under a button, should be trimmed to its
+   * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;

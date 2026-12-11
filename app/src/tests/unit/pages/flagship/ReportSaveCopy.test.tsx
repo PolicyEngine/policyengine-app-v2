@@ -225,7 +225,8 @@ describe('FlagshipReportPage: Save to my reports', () => {
   /**
    * The cover is a grid of two rows: its title and details clustered 8px
    * apart in a column in the first, and the cover action alone in the
-   * second, whose height is the action's own. The gap between the rows and
+   * second, as tall as the action and never less than a small button. The
+   * gap between the rows and
    * the cover's padding are the same, so the action sits as far from the
    * details as from the bottom and left edges.
    */

@@ -2,6 +2,7 @@ import { render, screen } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import type { ReportCopyState } from '@/hooks/useReportCopy';
+import { currentRecord } from '@/tests/fixtures/libs/flagship/reportSchemaMocks';
 
 /** A shown button offering "Save to my reports", with any state overridden. */
 function reportCopyState(overrides: Partial<ReportCopyState> = {}): ReportCopyState {
@@ -35,6 +36,22 @@ describe('ReportCopyButton', () => {
       expect(screen.getByRole('alert').style.getPropertyValue('text-box')).toBe(
         'trim-both cap alphabetic'
       );
+    }
+  );
+
+  test.each([
+    ['Save to my reports', {}],
+    ['Saving…', { saving: true, savePending: true }],
+    ['In your reports', { existingCopy: currentRecord }],
+    ['Try again', { checkFailed: true }],
+  ])(
+    'given the button reads %s then it is a small button, 32px tall, the least height the cover keeps for its actions',
+    (label, overrides) => {
+      // When
+      render(<ReportCopyButton reportCopy={reportCopyState(overrides)} />);
+
+      // Then
+      expect(screen.getByRole('button', { name: label })).toHaveClass('tw:h-8');
     }
   );
 });
