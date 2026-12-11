@@ -338,7 +338,7 @@ describe('ApiFlagshipReportStore', () => {
     // Then
     expect(fetchCall(fetchMock).body).toMatchObject({
       legacy_report_id: Number(API_REPORT_ID),
-      source_user_report_id: SHARED_ASSOCIATION_ID,
+      copied_from_user_report_id: SHARED_ASSOCIATION_ID,
     });
     expect(record.ownerChoosesRun).toBe(true);
   });
@@ -353,7 +353,7 @@ describe('ApiFlagshipReportStore', () => {
     await store.create({ ...newReport, copiedFrom: 'lfr-browser-record' });
 
     // Then
-    expect(fetchCall(fetchMock).body).not.toHaveProperty('source_user_report_id');
+    expect(fetchCall(fetchMock).body).not.toHaveProperty('copied_from_user_report_id');
   });
 
   test('given a one-year run then the row has no budget window', async () => {

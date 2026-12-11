@@ -292,7 +292,7 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(fetchCall(fetchMock).body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
       current_run_id: V2_REPORT_RUN_ID,
-      source_user_report_id: SHARED_ASSOCIATION_ID,
+      copied_from_user_report_id: SHARED_ASSOCIATION_ID,
     });
     expect(record.ownerChoosesRun).toBe(true);
   });
@@ -307,7 +307,7 @@ describe('ApiV2FlagshipReportStore', () => {
     await store.create({ ...newV2Report, copiedFrom: null });
 
     // Then
-    expect(fetchCall(fetchMock).body).not.toHaveProperty('source_user_report_id');
+    expect(fetchCall(fetchMock).body).not.toHaveProperty('copied_from_user_report_id');
   });
 
   test('given a report holding no parameter values then the new row sends none', async () => {
