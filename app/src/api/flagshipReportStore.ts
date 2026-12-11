@@ -106,7 +106,7 @@ export interface FlagshipReportRecord {
  * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
  * shared report names the user-report association it is made from
  * (`copiedFrom`, the shared link's ID), which an account row sends as
- * `source_user_report_id` and a browser record does not keep.
+ * `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
@@ -315,15 +315,15 @@ const accountLink = (reformId: string | null | undefined) =>
   isAccountId(reformId) ? reformId : null;
 
 /**
- * A reader's copy's source (`source_user_report_id`): the user-report
+ * A reader's copy's source (`copied_from_user_report_id`): the user-report
  * association it is made from, whose `owner_chooses_run` API v2 copies to
  * it. Only an account row's ID is sent; a new row that is no copy, or one
  * copied from a record kept in a browser, names none.
  */
 function copySourceBody(
   copiedFrom: string | null | undefined
-): Pick<UserReportCreateBody, 'source_user_report_id'> {
-  return isAccountId(copiedFrom) ? { source_user_report_id: copiedFrom } : {};
+): Pick<UserReportCreateBody, 'copied_from_user_report_id'> {
+  return isAccountId(copiedFrom) ? { copied_from_user_report_id: copiedFrom } : {};
 }
 
 /**

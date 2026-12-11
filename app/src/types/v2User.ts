@@ -329,7 +329,7 @@ export interface UserReportCreateBody {
    * link's ID), as API v2 task D8 · 6 adds it: the copy takes its
    * `owner_chooses_run` from it. It must name the same report.
    */
-  source_user_report_id?: string;
+  copied_from_user_report_id?: string;
 }
 
 /**
