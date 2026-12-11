@@ -216,24 +216,27 @@ describe('FlagshipReportPage: Save to my reports', () => {
   }
 
   /**
-   * The cover is a grid of two rows: its title and details clustered in a
-   * column in the first, and the cover action alone in the second, whose
-   * height is the action's own. With the cover's padding the same on every
-   * side, the action sits as far from the bottom edge as from the left.
+   * The cover is a grid of two rows: its title and details clustered 8px
+   * apart in a column in the first, and the cover action alone in the
+   * second, whose height is the action's own. The gap between the rows and
+   * the cover's padding are the same, so the action sits as far from the
+   * details as from the bottom and left edges.
    */
   function expectInCoverCorner(button: HTMLElement) {
     const title = screen.getByRole('heading', { level: 1 });
     const cover = title.closest('header');
     expect(cover).toHaveStyle({ display: 'grid', gridTemplateRows: '1fr min-content' });
     expectEvenCoverPadding(cover);
+    expect(cover?.style.rowGap).toBe(cover?.style.paddingLeft);
     expect(cover?.children).toHaveLength(2);
-    const [titleAndDetails, coverAction] = Array.from(cover?.children ?? []);
+    const [titleAndDetails, coverAction] = Array.from(cover?.children ?? []) as HTMLElement[];
     expect(titleAndDetails).toContainElement(title);
     expect(titleAndDetails).toHaveStyle({
       display: 'flex',
       flexDirection: 'column',
       alignContent: 'space-around',
     });
+    expect(titleAndDetails.style.gap).toBe('8px');
     expect(coverAction).toContainElement(button);
   }
 
@@ -296,7 +299,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expectInCoverCorner(await screen.findByRole('button', OPEN_COPY_BUTTON));
   });
 
-  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, padded the same on every side', async () => {
+  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, in a single row padded the same on every side', async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
 
@@ -310,6 +313,8 @@ describe('FlagshipReportPage: Save to my reports', () => {
     const cover = title.closest('header');
     expect(cover?.children).toHaveLength(1);
     expect(cover?.firstElementChild).toContainElement(title);
+    // No empty second row, so the gap between rows adds no space at the bottom.
+    expect(cover).toHaveStyle({ gridTemplateRows: '1fr' });
     expectEvenCoverPadding(cover);
   });
 
