@@ -78,7 +78,7 @@ function hasFinished(status: CalculationStatus): boolean {
  * `unknown_variables`); null for an answer that is not that refusal, or no
  * answer.
  */
-async function unknownVariablesOf(
+export async function unknownVariablesOf(
   submission: Promise<{ error?: unknown; response: Response }>
 ): Promise<string[] | null> {
   try {
@@ -93,6 +93,22 @@ async function unknownVariablesOf(
   } catch {
     return null;
   }
+}
+
+/**
+ * The listed variables without those API v2 refused as ones its model
+ * lacks, when some of the list are left to submit again; null when there
+ * was no such refusal, none of the list was refused, or nothing is left.
+ */
+export function withoutUnknownVariables(
+  listed: readonly string[],
+  unknown: readonly string[] | null
+): string[] | null {
+  if (!unknown?.length) {
+    return null;
+  }
+  const known = listed.filter((name) => !unknown.includes(name));
+  return known.length > 0 && known.length < listed.length ? known : null;
 }
 
 /**

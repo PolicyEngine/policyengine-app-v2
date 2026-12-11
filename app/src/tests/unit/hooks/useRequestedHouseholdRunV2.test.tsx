@@ -4,6 +4,7 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
 import { useRequestedHouseholdRun } from '@/hooks/useFlagshipHousehold';
 import type { V2HouseholdRunOptions } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -71,12 +72,16 @@ const TAB_METADATA_VARIABLES = {
   marginal_tax_rate: { entity: 'person' },
 };
 
-/** What the run is asked to calculate from those: net income's tree first, then the marginal tax rate. */
-const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap', 'marginal_tax_rate'];
+/** What the run is asked to calculate from those: net income's tree; the marginal tax rate is the chart's own calculation. */
+const TAB_VARIABLES = ['household_net_income', 'employment_income', 'snap'];
 
-/** The v2 run stores the household, says so, then answers. */
+/** The household report and run the v2 run creates. */
+const REPORT_RUN = { reportId: 'report-uuid', runId: 'run-uuid' };
+
+/** The v2 run stores the household and creates its report, saying so each time, then answers. */
 async function storeThenAnswer(_args: unknown, options: V2HouseholdRunOptions) {
   options.onStored?.(STORED_SINGLE_PARENT);
+  options.onReportCreated?.(REPORT_RUN);
   return V2_RUN;
 }
 
@@ -143,6 +148,8 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
         baselinePolicyId: null,
         reformPolicyId: V2_REFORM_POLICY_ID,
         variables: TAB_VARIABLES,
+        // No dynamic given: the model's defaults.
+        dynamicId: null,
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
@@ -195,7 +202,7 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     expect(mockRunV2Household).not.toHaveBeenCalled();
   });
 
-  test('given the household stored then the caller hears its stored ID and the household sent', async () => {
+  test('given the household report created then the caller hears the stored household, the household sent, and the report and run', async () => {
     // Given
     const onCreated = vi.fn();
     const { result } = renderRunHook(V2_REFORM_POLICY_ID, onCreated);
@@ -205,9 +212,11 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
 
     // Then
     await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(onCreated).toHaveBeenCalledOnce();
     expect(onCreated).toHaveBeenCalledWith(
       STORED_V2_HOUSEHOLD_ID,
-      US_SINGLE_PARENT.toV1CreationPayload()
+      US_SINGLE_PARENT.toV1CreationPayload(),
+      REPORT_RUN
     );
   });
 
@@ -224,4 +233,108 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
       queryClient.getQueryData(v2StoredHouseholdKeys.byId('us', STORED_V2_HOUSEHOLD_ID))
     ).toEqual(STORED_SINGLE_PARENT);
   });
+
+  test('given a placement then every request runs and places its household, even inputs asked for before', async () => {
+    // Given
+    const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
+    const { result } = renderPlacingHook(placeReport);
+    const edited = US_SINGLE_PARENT.setPersonVariableAtYear(
+      'you',
+      'employment_income',
+      V2_CODEC_YEAR,
+      65000
+    );
+
+    // When: the household, an edit of it, then the household again
+    for (const household of [US_SINGLE_PARENT, edited, US_SINGLE_PARENT]) {
+      const runsBefore = mockRunV2Household.mock.calls.length;
+      act(() => result.current.request(household));
+      await waitFor(() => expect(mockRunV2Household).toHaveBeenCalledTimes(runsBefore + 1));
+      await waitFor(() => expect(result.current.running).toBe(false));
+    }
+
+    // Then: each was run, so each was placed (saved) again
+    expect(
+      mockRunV2Household.mock.calls.map(([args]) => (args as { household: unknown }).household)
+    ).toEqual([US_SINGLE_PARENT, edited, US_SINGLE_PARENT]);
+  });
+
+  test('given a placement and a failed run then asking again for the same household places it as a re-run', async () => {
+    // Given: the run places the household, then fails the first time
+    const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
+    let runs = 0;
+    mockRunV2Household.mockImplementation(
+      async (_args: unknown, options: V2HouseholdRunOptions) => {
+        await options.placeReport?.(STORED_SINGLE_PARENT);
+        runs += 1;
+        if (runs === 1) {
+          throw new V2HouseholdReportFailedError('The household function failed.');
+        }
+        return V2_RUN;
+      }
+    );
+    const { result } = renderPlacingHook(placeReport);
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+
+    // When
+    act(() => result.current.request(US_SINGLE_PARENT));
+
+    // Then
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(placeReport.mock.calls).toEqual([
+      [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
+      [STORED_SINGLE_PARENT, { rerun: true, variables: TAB_VARIABLES }],
+    ]);
+  });
 });
+
+describe('useRequestedHouseholdRun with a placement, after a failure that is not a failed run', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHouseholdAsSent.mockImplementation((household: unknown) => household);
+  });
+
+  test('given a request that failed without its household report run failing then asking again for the same household is not a re-run', async () => {
+    // Given: the run places the household, then the API fails the first time
+    const placeReport = vi.fn().mockResolvedValue(REPORT_RUN);
+    let runs = 0;
+    mockRunV2Household.mockImplementation(
+      async (_args: unknown, options: V2HouseholdRunOptions) => {
+        await options.placeReport?.(STORED_SINGLE_PARENT);
+        runs += 1;
+        if (runs === 1) {
+          throw new Error('Internal server error');
+        }
+        return V2_RUN;
+      }
+    );
+    const { result } = renderPlacingHook(placeReport);
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+
+    // When
+    act(() => result.current.request(US_SINGLE_PARENT));
+
+    // Then
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(placeReport.mock.calls).toEqual([
+      [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
+      [STORED_SINGLE_PARENT, { rerun: false, variables: TAB_VARIABLES }],
+    ]);
+  });
+});
+
+/** The hook for current law against a reform, placing each household's report as a saved report's owner does. */
+function renderPlacingHook(placeReport: (...args: never[]) => unknown) {
+  return renderHook(
+    () =>
+      useRequestedHouseholdRun({
+        year: V2_CODEC_YEAR,
+        baselinePolicyId: String(TEST_CURRENT_LAW_ID),
+        reformPolicyId: V2_REFORM_POLICY_ID,
+        placeReport: placeReport as Parameters<typeof useRequestedHouseholdRun>[0]['placeReport'],
+      }),
+    { wrapper: wrapperWith(testQueryClient()) }
+  );
+}
