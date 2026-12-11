@@ -114,6 +114,20 @@ describe('householdRunMovesShown', () => {
     });
   });
 
+  test('given held household runs whose save failed then the tab reads the saved run even at the economy run from the same re-run', () => {
+    // When
+    const moves = householdRunMovesShown(
+      undefined,
+      [{ ...HELD, saveFailed: true }],
+      NEW_REPORT_RUN
+    );
+
+    // Then
+    expect(moves).toEqual({
+      [HOUSEHOLD_REPORT_ID]: { from: [SECOND_HOUSEHOLD_RUN], to: FIRST_HOUSEHOLD_RUN },
+    });
+  });
+
   test('given two re-runs held then the tab moves a household from either one’s run to the run of the economy run shown', () => {
     // Given: a later re-run made another economy run and the household's third run
     const later: HeldHouseholdRuns = {

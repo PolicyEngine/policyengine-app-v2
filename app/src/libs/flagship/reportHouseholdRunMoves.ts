@@ -35,6 +35,12 @@ export interface HeldHouseholdRuns {
   households: readonly HouseholdAtRun[];
   /** The re-run's new household runs, by household report ID. */
   runs: Record<string, string>;
+  /**
+   * Their save failed after the report's run from the same re-run was saved
+   * as current, which the link still shows: the tab shows the households'
+   * saved runs, as the households' failure notice says, until it saves them.
+   */
+  saveFailed?: boolean;
 }
 
 /**

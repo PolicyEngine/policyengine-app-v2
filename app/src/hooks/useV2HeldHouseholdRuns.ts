@@ -24,6 +24,13 @@ export interface V2HeldHouseholdRuns {
   hold: (runs: Record<string, string>, reportRunId: string) => void;
   /** Saves the household runs held with a report run, once that run is saved as current. */
   saveHeld: (reportRunId: string) => void;
+  /**
+   * The report run, saved as current and still the last one saved, whose
+   * held household runs could not all be saved; the households' failure
+   * notice saves them again with `saveHeld`. Placeholder until the change
+   * that follows: always none.
+   */
+  failedReportRunId: string | null;
 }
 
 /**
@@ -86,5 +93,5 @@ export function useV2HeldHouseholdRuns({
       })
       .catch(() => undefined);
   }, []);
-  return { held, rememberRerunHouseholds, hold, saveHeld };
+  return { held, rememberRerunHouseholds, hold, saveHeld, failedReportRunId: null };
 }

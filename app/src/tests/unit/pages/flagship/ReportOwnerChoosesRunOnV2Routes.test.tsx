@@ -83,6 +83,8 @@ const NEW_RUN_QUESTION = 'Show the new results on the link?';
 const SHOW_ON_LINK = 'Show this run on the link';
 /** The link back to the run the report's link shows. */
 const CURRENT_RESULTS_LINK = 'View the current results';
+/** The households' failure notice: their new runs could not be saved. */
+const HOUSEHOLDS_NOT_SAVED = "Could not save the households' new results";
 /** The report's link, without `?run=`: it shows the saved report's current run. */
 const LINK_PATH = `/us/report/${ROW_ID}`;
 /** The report's link at the new run. */
@@ -137,11 +139,16 @@ async function waitForTheDecision(fetchStub: ReturnType<typeof stubPublicApiFetc
 /**
  * The household on the saved report's Household tab (`withHousehold`):
  * its link, at its household report's first run, and that household
- * report, whose re-run calculates until the test lets it succeed.
+ * report, whose re-run calculates until the test lets it succeed. The
+ * first `householdUpdateFailures` saves of the link's current run fail.
  */
-function householdOnTabRoutes(householdRead: () => unknown) {
+function householdOnTabRoutes(householdRead: () => unknown, householdUpdateFailures = 0) {
   return {
-    ...reportHouseholdRoutes({ userReportId: ROW_ID, links: [reportHouseholdLinkItem(ROW_ID)] }),
+    ...reportHouseholdRoutes({
+      userReportId: ROW_ID,
+      links: [reportHouseholdLinkItem(ROW_ID)],
+      failUpdates: householdUpdateFailures,
+    }),
     [runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT)]: (_url: URL, request: Request) =>
       request.method === 'POST'
         ? jsonResponse(v2ItemEnvelope(rerunHouseholdReportItem('pending')), 201)
@@ -156,13 +163,20 @@ function householdOnTabRoutes(householdRead: () => unknown) {
  * date at its current run, and its re-run, which calculates until the
  * test lets it succeed. With `failFirstUpdate`, the first save of a run
  * as the current run is refused. With `withHousehold`, a household is on
- * its Household tab, and runs again with it.
+ * its Household tab, and runs again with it; the first
+ * `householdUpdateFailures` saves of its current run fail.
  */
 function ownerChoosesRunRoutes({
   rerun = pendingNewReport,
   failFirstUpdate = false,
   withHousehold = false,
-}: { rerun?: () => unknown; failFirstUpdate?: boolean; withHousehold?: boolean } = {}) {
+  householdUpdateFailures = 0,
+}: {
+  rerun?: () => unknown;
+  failFirstUpdate?: boolean;
+  withHousehold?: boolean;
+  householdUpdateFailures?: number;
+} = {}) {
   let newRunRead = pendingNewReport;
   let householdRead = () => rerunHouseholdReportItem('running');
   const fetchStub = stubPublicApiFetch({
@@ -174,7 +188,7 @@ function ownerChoosesRunRoutes({
       ownerChoosesRun: true,
       failFirstUpdate,
     }),
-    ...(withHousehold ? householdOnTabRoutes(() => householdRead()) : {}),
+    ...(withHousehold ? householdOnTabRoutes(() => householdRead(), householdUpdateFailures) : {}),
   });
   return {
     fetchStub,
@@ -200,10 +214,18 @@ const householdUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
 /**
  * The owner re-runs the report with a household on its tab, and both runs
  * succeed. With `failFirstUpdate`, the first save of a run as the report's
- * current run is refused.
+ * current run is refused; the first `householdUpdateFailures` saves of the
+ * household's current run fail.
  */
-async function rerunWithHousehold({ failFirstUpdate = false }: { failFirstUpdate?: boolean } = {}) {
-  const routes = ownerChoosesRunRoutes({ withHousehold: true, failFirstUpdate });
+async function rerunWithHousehold({
+  failFirstUpdate = false,
+  householdUpdateFailures = 0,
+}: { failFirstUpdate?: boolean; householdUpdateFailures?: number } = {}) {
+  const routes = ownerChoosesRunRoutes({
+    withHousehold: true,
+    failFirstUpdate,
+    householdUpdateFailures,
+  });
   const page = renderPage();
   await clickRerun();
   await waitFor(async () =>
@@ -479,6 +501,29 @@ describe('FlagshipReportPage on the API v2 routes, for a saved report whose owne
         { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
       ])
     );
+  }, 20_000);
+
+  test('given the household’s new run could not be saved and the owner shows an earlier run on the link then the page no longer offers to save it', async () => {
+    // Given: Yes saved the report's new run as current, but not the household's
+    const { fetchStub, page } = await rerunWithHousehold({ householdUpdateFailures: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(await screen.findByText(HOUSEHOLDS_NOT_SAVED)).toBeInTheDocument();
+
+    // When
+    page.openAt(`?run=${EARLIER_RUN_ID}`);
+    await userEvent.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+
+    // Then
+    await waitFor(async () =>
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+        { current_run_id: NEW_RUN_ID, validation: null },
+        { current_run_id: EARLIER_RUN_ID, validation: null },
+      ])
+    );
+    await waitFor(() => expect(screen.queryByText(HOUSEHOLDS_NOT_SAVED)).not.toBeInTheDocument());
+    expect(await householdUpdates(fetchStub)).toEqual([
+      { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+    ]);
   }, 20_000);
 
   test('given the owner opens an earlier run by its link then the page offers to show it on the link, which saves it as the current run', async () => {

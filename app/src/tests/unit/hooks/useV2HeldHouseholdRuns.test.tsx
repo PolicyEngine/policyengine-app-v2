@@ -8,6 +8,7 @@ const HOUSEHOLD_REPORT_ID = 'household-report';
 const SAVED_HOUSEHOLD_RUN = 'household-run-1';
 const NEW_HOUSEHOLD_RUN = 'household-run-2';
 const LATER_HOUSEHOLD_RUN = 'household-run-3';
+const EARLIER_REPORT_RUN = 'report-run-1';
 const NEW_REPORT_RUN = 'report-run-2';
 const LATER_REPORT_RUN = 'report-run-3';
 
@@ -99,6 +100,45 @@ describe('useV2HeldHouseholdRuns', () => {
     expect(page.result.current.held.map((heldRuns) => heldRuns.reportRunId)).toEqual([
       NEW_REPORT_RUN,
     ]);
+  });
+
+  test('given saving the held household runs fails then they are marked not saved, and their report run is the one to save again', async () => {
+    // Given
+    const page = renderHeldRuns(vi.fn(async () => false));
+    act(() => page.result.current.rememberRerunHouseholds([HOUSEHOLD_AT_START]));
+    act(() =>
+      page.result.current.hold({ [HOUSEHOLD_REPORT_ID]: NEW_HOUSEHOLD_RUN }, NEW_REPORT_RUN)
+    );
+
+    // When
+    act(() => page.result.current.saveHeld(NEW_REPORT_RUN));
+    await settle();
+
+    // Then
+    expect(page.result.current.held.map((heldRuns) => heldRuns.saveFailed)).toEqual([true]);
+    expect(page.result.current.failedReportRunId).toBe(NEW_REPORT_RUN);
+  });
+
+  test('given held household runs not saved and another run saved as current then they wait again and are not saved', async () => {
+    // Given: the held runs' save failed
+    const saveHouseholdRuns = vi.fn(async () => false);
+    const page = renderHeldRuns(saveHouseholdRuns);
+    act(() => page.result.current.rememberRerunHouseholds([HOUSEHOLD_AT_START]));
+    act(() =>
+      page.result.current.hold({ [HOUSEHOLD_REPORT_ID]: NEW_HOUSEHOLD_RUN }, NEW_REPORT_RUN)
+    );
+    act(() => page.result.current.saveHeld(NEW_REPORT_RUN));
+    await settle();
+    expect(page.result.current.failedReportRunId).toBe(NEW_REPORT_RUN);
+
+    // When: the owner shows an earlier run on the link
+    act(() => page.result.current.saveHeld(EARLIER_REPORT_RUN));
+    await settle();
+
+    // Then
+    expect(page.result.current.failedReportRunId).toBeNull();
+    expect(page.result.current.held.map((heldRuns) => heldRuns.saveFailed)).toEqual([false]);
+    expect(saveHouseholdRuns).toHaveBeenCalledTimes(1);
   });
 
   test('given a second held run saved while the first one’s household runs still save then its household runs save once the first’s have', async () => {
