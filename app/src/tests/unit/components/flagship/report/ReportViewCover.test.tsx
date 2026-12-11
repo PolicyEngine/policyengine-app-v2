@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
@@ -14,9 +15,16 @@ function textBoxOf(element: Element) {
 
 /**
  * A report's cover: with nothing under its title, as a tracked bill's has,
- * or with every detail ReportView writes itself, in a UK report.
+ * or with every detail ReportView writes itself, in a UK report; with
+ * actions or without.
  */
-function renderCover({ withDetails }: { withDetails: boolean }) {
+function renderCover({
+  withDetails,
+  coverActions,
+}: {
+  withDetails: boolean;
+  coverActions?: ReactNode;
+}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -30,6 +38,7 @@ function renderCover({ withDetails }: { withDetails: boolean }) {
         trackRecord={null}
         populationLabel={withDetails ? 'Nationwide' : undefined}
         customBaselineLabel={withDetails ? 'Prior law' : undefined}
+        coverActions={coverActions}
       />
     </QueryClientProvider>,
     withDetails ? 'uk' : 'us'
@@ -58,5 +67,26 @@ describe('ReportView cover', () => {
     // The title, "Compared with Prior law", "Nationwide · 2026–27" and the UK fiscal year note.
     expect(lines).toHaveLength(4);
     expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
+  });
+
+  test("given no actions then the cover keeps their row, at a small button's height, so it is as tall as a cover with them", () => {
+    // Given
+    const { unmount } = renderCover({
+      withDetails: true,
+      coverActions: <button type="button">Save to my reports</button>,
+    });
+    const withActions = screen.getByRole('heading', { level: 1 }).closest('header');
+    const rowsWithActions = withActions?.style.gridTemplateRows;
+    const gapWithActions = withActions?.style.rowGap;
+    unmount();
+
+    // When
+    renderCover({ withDetails: true });
+
+    // Then
+    const withoutActions = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(rowsWithActions).toBe('1fr minmax(32px, min-content)');
+    expect(withoutActions?.style.gridTemplateRows).toBe(rowsWithActions);
+    expect(withoutActions?.style.rowGap).toBe(gapWithActions);
   });
 });

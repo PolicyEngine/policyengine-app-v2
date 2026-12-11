@@ -204,6 +204,12 @@ async function settledAfterOwnerCheck(fetchStub: ReturnType<typeof stubPublicApi
 }
 
 describe('FlagshipReportPage: Save to my reports', () => {
+  /**
+   * The cover's rows: its title and details, then its actions' row, at least
+   * as tall as a small button (32px) whether or not it holds one.
+   */
+  const COVER_ROWS = '1fr minmax(32px, min-content)';
+
   /** The cover's padding is the same on every side, and set. */
   function expectEvenCoverPadding(cover: HTMLElement | null) {
     expect(cover).not.toBeNull();
@@ -226,7 +232,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
   function expectInCoverCorner(button: HTMLElement) {
     const title = screen.getByRole('heading', { level: 1 });
     const cover = title.closest('header');
-    expect(cover).toHaveStyle({ display: 'grid', gridTemplateRows: '1fr min-content' });
+    expect(cover).toHaveStyle({ display: 'grid', gridTemplateRows: COVER_ROWS });
     expectEvenCoverPadding(cover);
     expect(cover?.style.rowGap).toBe(cover?.style.paddingLeft);
     expect(cover?.children).toHaveLength(2);
@@ -300,7 +306,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expectInCoverCorner(await screen.findByRole('button', OPEN_COPY_BUTTON));
   });
 
-  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, in a single row padded the same on every side', async () => {
+  test("given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, padded the same on every side, keeping the button's row empty at its height", async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
 
@@ -314,8 +320,10 @@ describe('FlagshipReportPage: Save to my reports', () => {
     const cover = title.closest('header');
     expect(cover?.children).toHaveLength(1);
     expect(cover?.firstElementChild).toContainElement(title);
-    // No empty second row, so the gap between rows adds no space at the bottom.
-    expect(cover).toHaveStyle({ gridTemplateRows: '1fr' });
+    // The button's row stays, empty, at the button's height, so the owner's
+    // cover is as tall as a reader's.
+    expect(cover).toHaveStyle({ gridTemplateRows: COVER_ROWS });
+    expect(cover?.style.rowGap).toBe(cover?.style.paddingLeft);
     expectEvenCoverPadding(cover);
   });
 
