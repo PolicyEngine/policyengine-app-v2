@@ -235,6 +235,8 @@ export interface ReportViewProps {
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. Pass it only when there's
    * something to show: given at all, it adds that row and the gap above it.
+   * Text in it outside its buttons, such as a message under a button, should
+   * be trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
