@@ -205,11 +205,12 @@ function HouseholdBuilderForYear({
       return;
     }
 
-    const householdToSave = withSupportedBuilderClaimantRoles(household, metadata, reportYear);
-    const payload = householdToSave.toV1CreationPayload();
-
     setSaveError(null);
     try {
+      // Building the payload can throw (for example, a geography id that names no code).
+      // Show that as a save error too.
+      const householdToSave = withSupportedBuilderClaimantRoles(household, metadata, reportYear);
+      const payload = householdToSave.toV1CreationPayload();
       const result = await createHousehold(payload);
 
       const householdId = result.result.household_id;
