@@ -51,6 +51,7 @@ import {
   errorResponse,
   itemResponse,
   mockMeItem,
+  pageResponse,
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
@@ -116,7 +117,8 @@ const WINDOW_ROW_ID = '77777777-7777-4777-8777-777777777777';
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 const runsPath = (reportId: string) => `/v2/reports/${reportId}/runs`;
 const sharedReportPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
-const savedReportPath = (rowId: string) => `/v2/user-reports/${rowId}`;
+const SAVED_REPORTS_PATH = '/v2/user-reports';
+const savedReportPath = (rowId: string) => `${SAVED_REPORTS_PATH}/${rowId}`;
 
 const reformPolicy = {
   id: V2_REFORM_POLICY_ID,
@@ -231,6 +233,9 @@ function savedReportRoutes({
     ...reportHouseholdRoutes({ userReportId: rowId }),
     [sharedReportPath(rowId)]: () =>
       jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
+    // A reader who doesn't own the row has none of their own user-report
+    // associations, so the cover offers to save a copy.
+    ...(owner ? {} : { [SAVED_REPORTS_PATH]: () => pageResponse([]) }),
     [savedReportPath(rowId)]: async (_url, request) => {
       if (!owner) {
         return errorResponse(404, 'Not found');

@@ -106,8 +106,8 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(0);
   });
 
-  test("given someone else's saved report link then the reader's saved reports are not listed", async () => {
-    // Given: the link is another user's saved row naming a v2 report
+  test("given a link to someone else's user-report association then the reader's user-report associations are listed once, to find their own copy, and the link's row is read only by its ID", async () => {
+    // Given: the link is another user's user-report association naming an API v2 report
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
@@ -128,7 +128,10 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
-    // Then: a saved row's ID is never a report's, so only that row is read
+    // Then: a user-report association's ID is never a report's, so the
+    // link's row is read by its ID only, and the reader's list is read
+    // once: for Save to my reports, which looks there for their own copy
+    // of the same report
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     await waitFor(() =>
       expect(
@@ -136,7 +139,7 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
       ).toBeGreaterThan(0)
     );
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(0);
+    expect(requestsTo(fetchStub, SAVED_REPORTS_PATH)).toHaveLength(1);
   });
 
   test("given a saved report's link then its report is read at the saved report's current run", async () => {

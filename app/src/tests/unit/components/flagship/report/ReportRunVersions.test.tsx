@@ -30,6 +30,15 @@ describe('ReportRunVersions', () => {
     ).toBeInTheDocument();
   });
 
+  test("given a shown run then the sentence is trimmed to its letters, as every line of a report's cover is", () => {
+    // When
+    render(<ReportRunVersions countryId="us" shownRun={SHOWN_RUN} />);
+
+    // Then
+    const sentence = screen.getByText(/^Calculated with/);
+    expect(sentence.style.getPropertyValue('text-box')).toBe('trim-both cap alphabetic');
+  });
+
   test('given a shown run then the sentence offers no list of runs, which the Run history tab holds', () => {
     // When
     render(<ReportRunVersions countryId="us" shownRun={SHOWN_RUN} />);

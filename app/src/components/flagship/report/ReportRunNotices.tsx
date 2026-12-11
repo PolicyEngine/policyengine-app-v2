@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import ReportNewRunQuestion from '@/components/flagship/report/ReportNewRunQuestion';
 import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
@@ -10,6 +11,11 @@ import type { V2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import type { RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 interface ReportRunNoticesProps {
+  /**
+   * First, above the run notices, e.g. a reader's "Saved to your reports"
+   * (ReportCopySavedNotice), so it sits 8px from them like the others.
+   */
+  leadingNotice?: ReactNode;
   countryId: string;
   /**
    * The page path of the saved report's current results, when the page
@@ -75,6 +81,7 @@ interface ReportRunNoticesProps {
  * re-run notice (ReportRerunNotice).
  */
 export default function ReportRunNotices({
+  leadingNotice,
   countryId,
   currentRunHref,
   onOpenRun,
@@ -96,6 +103,7 @@ export default function ReportRunNotices({
 }: ReportRunNoticesProps) {
   return (
     <Stack style={{ gap: spacing.sm }}>
+      {leadingNotice}
       {currentRunHref && (
         <ReportOtherRunNotice
           currentHref={currentRunHref}
