@@ -47,6 +47,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
+import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
@@ -179,10 +180,13 @@ function succeededHouseholdRead(
  * While it calculates, the stored results stay, with its progress above
  * them, and the page suggests no other re-run; once it succeeds, the page
  * switches to it, and it is saved as the saved report's current run
- * (useV2SaveCurrentRun). A re-run that
- * fails keeps the stored results, with its error and Try again. The
- * owner's saved report with no current run starts its first run when
- * opened, and a run that failed is run again by the owner's Try again.
+ * (useV2SaveCurrentRun). A saved report whose owner chooses its current
+ * run never runs again by itself, and its re-run's new run opens at its
+ * own link until the owner makes it current (useV2OwnerChoosesRun). A
+ * re-run that fails keeps the stored results, with its error and Try
+ * again. The owner's saved report with no current run starts its first
+ * run when opened, and a run that failed is run again by the owner's Try
+ * again.
  * No route renders it until the switch: see
  * `pages/flagship/householdEntryPoints.ts`.
  */
@@ -253,7 +257,7 @@ export default function SavedHouseholdReportPage({
   // re-run: the page links back to the current results.
   const atOtherRun =
     !!currentRunId && !!openedRunId && openedRunId !== currentRunId && !switchedRunId;
-  const saveCurrentRun = useV2SaveCurrentRun({ countryId, link, record: ownRecord });
+  const saveCurrentRun = useV2SaveCurrentRun({ countryId, link, record: ownRecord, currentRunId });
 
   const report = useQuery({
     queryKey: ['v2-household-report', countryId, reportId, reportRunId] as const,
@@ -385,6 +389,20 @@ export default function SavedHouseholdReportPage({
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
+  // The owner's saved report whose current run changes only when they
+  // choose, as on an economy report's page: it never runs again by itself,
+  // and a re-run's new run opens at its own link until the owner makes it
+  // current.
+  const ownerRunChoice = useV2OwnerChoosesRun({
+    ownRecord,
+    currentRunId,
+    openedRunId,
+    linkRunId,
+    shownRunId: reportRunId,
+    shownRun: shownReport?.run,
+    atOtherRun,
+    saveCurrentRun,
+  });
   const { runList, offer, reportRerun, openedOtherRun } = useV2ReportPageRerun({
     countryId,
     reportId: reportId ?? '',
@@ -400,10 +418,15 @@ export default function SavedHouseholdReportPage({
     // Out of date, it runs again by itself once API v2 has checked that its
     // policies run on the current model, as an economy report's page does
     // (Anthony's decisions of 2026-12-03); while that can't be known, its
-    // owner can still re-run it.
-    automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
-    linkRunId,
-    onSwitched: saveCurrentRun.save,
+    // owner can still re-run it. One whose owner chooses its current run
+    // never does.
+    automaticRerun:
+      mayRerun &&
+      atCurrentRunOfAccount &&
+      reportPolicies.missingParametersChecked &&
+      !ownerRunChoice.ownerChoosesRun,
+    linkRunId: ownerRunChoice.rerunLinkRunId,
+    onSwitched: ownerRunChoice.onRerunSwitched,
   });
   const rerunState = reportRerun.state;
   // A saved report with no current run whose first run the page shows:
@@ -649,7 +672,7 @@ export default function SavedHouseholdReportPage({
           <ReportRunNotices
             countryId={countryId}
             currentRunHref={
-              atOtherRun
+              ownerRunChoice.notices.linksBack
                 ? pathWithReportRun(linkPath, search, isAccount ? null : currentRunId)
                 : null
             }
@@ -667,6 +690,9 @@ export default function SavedHouseholdReportPage({
             offer={offer}
             reportRerun={reportRerun}
             expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
+            ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
+            newRunQuestion={ownerRunChoice.notices.newRunQuestion}
+            showOnLink={ownerRunChoice.notices.showOnLink}
           />
         )}
       </Stack>

@@ -227,6 +227,30 @@ describe('parseReportRecord and the account fields', () => {
     }
   );
 
+  test.each([true, false])(
+    'given a row whose owner chooses its current run (%s) then it reads back unchanged',
+    (ownerChoosesRun) => {
+      const withFlag = { ...currentRecord, ownerChoosesRun };
+
+      expect(parseReportRecord(stampReportRecord(withFlag))).toEqual({
+        ok: true,
+        value: withFlag,
+      });
+    }
+  );
+
+  test.each(['yes', 1])(
+    'given a damaged ownerChoosesRun (%s) then it reads as a typed error on that field',
+    (ownerChoosesRun) => {
+      const result = parseReportRecord({ ...currentRecord, ownerChoosesRun });
+
+      expect(result.ok ? null : [result.error.code, result.error.field]).toEqual([
+        'invalid-field',
+        'ownerChoosesRun',
+      ]);
+    }
+  );
+
   test('given a record without a year then it reads, as account rows leave the year to the report', () => {
     const { year: _year, ...withoutYear } = currentRecord;
 

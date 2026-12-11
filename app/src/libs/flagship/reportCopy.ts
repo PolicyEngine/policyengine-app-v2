@@ -139,7 +139,9 @@ const COPY_PROVENANCE: ReformProvenance = { source: 'manual', ref: 'shared-repor
  * Whether a user-report association is a copy of the report the page
  * shows (Anthony's decisions of 2026-12-09). On the API v2 routes: one
  * naming the same `/v2/reports` record, whatever its run, since a copy
- * re-runs by itself when its run is out of date. On the API v1 routes: one
+ * moves to other runs: by itself when its run is out of date, or, for a
+ * copy whose owner chooses its current run, when the reader makes another
+ * run current. On the API v1 routes: one
  * naming the same API v1 report with a budget window of the same size, as
  * API v1 reuses a base report with the same simulations, year and cache
  * version, so a single year and a budget window from that year can name
@@ -221,7 +223,8 @@ async function associationFor(
  * associations for its reform and its baseline (reused, else created),
  * then a new user-report association naming the same report and run, with
  * the shared report's title, source note, budget window, growth settings
- * and validation pin. A pin that cannot be saved is left for the copy's
+ * and validation pin, and naming the owner's user-report association it
+ * is made from. A pin that cannot be saved is left for the copy's
  * page to pin, as it pins any report of its owner's without one.
  */
 export async function saveReportCopy(
@@ -247,6 +250,9 @@ export async function saveReportCopy(
     baselineReformId: baseline?.id ?? null,
     budgetWindowYears: shared.budgetWindowYears ?? null,
     ...(shared.growthSettings && { growthSettings: shared.growthSettings }),
+    // The owner's user-report association, from which API v2 copies whether
+    // the owner chooses the report's runs.
+    copiedFrom: shared.id,
   };
   const copy = await reportStore.create(report);
   if (!shared.validation) {

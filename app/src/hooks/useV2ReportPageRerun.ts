@@ -45,12 +45,14 @@ export interface UseV2ReportPageRerunInput {
    */
   linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
   /**
-   * Given the linked household reports' new runs, by report ID, once a
-   * re-run that ran them has succeeded, to save each as its household's
-   * current run. The page switches to the re-run's results once it
-   * settles, so they switch together.
+   * Given the linked household reports' new runs, by report ID, and the
+   * report's own new run, once a re-run that ran them has succeeded, to
+   * save each as its household's current run (or, for a saved report
+   * whose owner chooses its current run, to hold them until that new run
+   * is shown on the link). The page switches to the re-run's results once
+   * it settles, so they switch together.
    */
-  saveLinkedRuns?: (runs: Record<string, string>) => Promise<void>;
+  saveLinkedRuns?: (runs: Record<string, string>, reportRunId: string | undefined) => Promise<void>;
   /**
    * The years a budget window's page reads, which are read at a re-run's
    * new run before the page switches to it, so they show at once.
@@ -90,9 +92,12 @@ export interface UseV2ReportPageRerunInput {
    */
   automaticRerun: boolean;
   /**
-   * The run the page's link names (`?run=`), if any. A reader who opens
-   * another run by its link while a re-run calculates stays on it when the
-   * re-run succeeds.
+   * The run the page's link names (`?run=`), if any, compared when a
+   * re-run succeeds: a reader who opens another run by its link while a
+   * re-run calculates stays on it when the re-run succeeds. A saved report
+   * whose owner chooses its current run passes the run its link shows
+   * (its `?run=`, else its current run), so making another run current
+   * also counts as moving on.
    */
   linkRunId: string | null;
   /**
@@ -136,9 +141,11 @@ const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it ag
  * page reads). Only a reader who may run the report again gets a re-run
  * (`canRerun`). Once the re-run's new runs have succeeded, the page's
  * reads switch to them, a budget window's years read at the new run
- * first and the linked households saved at theirs (`saveLinkedRuns`), and
- * the page is told its report's run (`onSwitched`) to save it as the
- * saved report's current run. The page shows the run its
+ * first and the linked households saved at theirs (`saveLinkedRuns`, which
+ * holds them unsaved instead for a saved report whose owner chooses its
+ * current run), and the page is told its report's run (`onSwitched`) to
+ * save it as the saved report's current run, or, for such a report, to
+ * show it at its own link and ask. The page shows the run its
  * link or saved report names until then, and a failed re-run leaves it
  * there, with the failure. A saved report with no current run starts its
  * first run when its owner opens it (`startFirstRun`), shown at once. A
@@ -263,12 +270,13 @@ export function useV2ReportPageRerun({
       kept.current = undefined;
       setKeptFailure(null);
       // The linked households' new runs are saved as theirs whatever run
-      // the page then shows, as the report's own is.
+      // the page then shows, as the report's own is (or held with it, for
+      // a saved report whose owner chooses its current run).
       const linkedRuns = Object.fromEntries(
         Object.entries(runs).filter(([runReportId]) => runReportId !== reportId)
       );
       const linkedSaved =
-        Object.keys(linkedRuns).length > 0 ? saveLinked.current?.(linkedRuns) : undefined;
+        Object.keys(linkedRuns).length > 0 ? saveLinked.current?.(linkedRuns, newRunId) : undefined;
       // The reader opened another run by its link meanwhile (also while a
       // window's years are read): the page stays on it, and the new run is
       // saved as current, leaving the link alone.
@@ -295,8 +303,8 @@ export function useV2ReportPageRerun({
       };
       // A window's years are read at the new run first, as its views read
       // them (useV2WindowYearEconomies), so none shows as calculating; and
-      // the linked households are saved at their new runs first, so they
-      // show with the report's.
+      // the linked households are saved (or held) at their new runs first,
+      // so they show with the report's.
       const windowYearReads =
         isWindow && newRunId
           ? readYears.map((year) =>

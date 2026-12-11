@@ -23,6 +23,18 @@ export interface UseV2SaveCurrentRunInput {
   link: string;
   /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
   record: FlagshipReportRecord | null;
+  /**
+   * The run the page shows as the saved report's current run (its shared
+   * read's, which a save updates at once), when it differs from the
+   * record's; the record's when absent. A save of any other run is sent.
+   */
+  currentRunId?: string | null;
+  /**
+   * Told each run saved as the saved report's current run, once its save
+   * has succeeded, even when the page has closed since: the page saves the
+   * household runs held with it (useV2HeldHouseholdRuns).
+   */
+  onSaved?: (reportRunId: string) => void;
 }
 
 export interface V2SaveCurrentRun {
@@ -39,6 +51,14 @@ export interface V2SaveCurrentRun {
    * or leaving the link alone (`leaveLink`) when the page no longer shows it.
    */
   retry: (options?: { leaveLink?: boolean }) => void;
+  /** The run being saved now, until its save ends; none otherwise. */
+  savingRunId: string | null;
+  /**
+   * Moves the link to a run without saving it (`?run=`): the re-run of a
+   * saved report whose owner chooses its current run, which stays as it
+   * is. Left alone once the page has closed or the reader has moved on.
+   */
+  showRun: (reportRunId: string) => void;
 }
 
 /**
@@ -47,23 +67,30 @@ export interface V2SaveCurrentRun {
  * owner's row stores it (`current_run_id`, through the store's update),
  * so the row's link opens on it: a `?run=` in the URL is dropped. Without
  * one, this browser's record names it, and so does the link's `?run=`,
- * as nothing outside this browser stores it. A run the saved report
- * already shows is not saved again; only the link moves. A save that
+ * as nothing outside this browser stores it. A run the page already
+ * shows as the saved report's current run is not saved again; only the
+ * link moves. A save that
  * fails is kept until `retry` saves it. One that ends after the page has
  * closed, or after the reader opened another run, still saves the run,
  * but leaves the URL alone: the reader has moved on. Other parameters the
- * reader changed meanwhile, such as `?tab=`, are kept.
+ * reader changed meanwhile, such as `?tab=`, are kept. A saved report whose
+ * owner chooses its current run keeps it through a re-run: `showRun` moves
+ * the link to the new run (`?run=`) and saves nothing, until the owner
+ * saves it.
  */
 export function useV2SaveCurrentRun({
   countryId,
   link,
   record,
+  currentRunId,
+  onSaved,
 }: UseV2SaveCurrentRunInput): V2SaveCurrentRun {
   const queryClient = useQueryClient();
   const { store, isAccount } = useFlagshipReportStore();
   const { pathname, search } = useAppLocation();
   const nav = useAppNavigate();
   const [failedSave, setFailedSave] = useState<{ runId: string; leaveLink: boolean } | null>(null);
+  const [savingRunId, setSavingRunId] = useState<string | null>(null);
   // Only the newest save's outcome counts: an older one answering later
   // must not show a failure for a run the report no longer shows.
   const latestSave = useRef(0);
@@ -72,6 +99,8 @@ export function useV2SaveCurrentRun({
   // (another run, another tab) leaves their choice alone.
   const location = useRef({ pathname, search });
   location.current = { pathname, search };
+  const saved = useRef(onSaved);
+  saved.current = onSaved;
   useEffect(() => {
     pageOpen.current = true;
     return () => {
@@ -102,16 +131,20 @@ export function useV2SaveCurrentRun({
           nav.replace(pathWithReportRun(now.pathname, now.search, wantedRunId));
         }
       };
-      if (record.reportRunId === reportRunId) {
+      const shownAsCurrent = currentRunId === undefined ? record.reportRunId : currentRunId;
+      if (shownAsCurrent === reportRunId) {
+        setSavingRunId(null);
         moveLink();
         return;
       }
+      setSavingRunId(reportRunId);
       void store
         .update(record.id, { reportRunId })
         .then(() => {
           if (isAccount) {
             setSharedReportRun(queryClient, countryId, link, reportRunId);
           }
+          saved.current?.(reportRunId);
           void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
           void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
           moveLink();
@@ -120,9 +153,14 @@ export function useV2SaveCurrentRun({
           if (saveNumber === latestSave.current) {
             setFailedSave({ runId: reportRunId, leaveLink });
           }
+        })
+        .finally(() => {
+          if (saveNumber === latestSave.current && pageOpen.current) {
+            setSavingRunId(null);
+          }
         });
     },
-    [record, store, isAccount, queryClient, countryId, link, search, pathname, nav]
+    [record, currentRunId, store, isAccount, queryClient, countryId, link, search, pathname, nav]
   );
 
   // Saved again as it was first, unless the page says to leave the link.
@@ -135,9 +173,23 @@ export function useV2SaveCurrentRun({
     [failedSave, save]
   );
 
+  const showRun = useCallback(
+    (reportRunId: string) => {
+      const now = location.current;
+      const moved = now.pathname !== pathname || linkRunOf(now.search) !== linkRunOf(search);
+      if (!pageOpen.current || moved || linkRunOf(now.search) === reportRunId) {
+        return;
+      }
+      nav.replace(pathWithReportRun(now.pathname, now.search, reportRunId));
+    },
+    [pathname, search, nav]
+  );
+
   return {
     save,
     failedRunId: failedSave?.runId ?? null,
     retry,
+    savingRunId,
+    showRun,
   };
 }

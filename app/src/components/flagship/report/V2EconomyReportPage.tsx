@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
@@ -16,10 +16,7 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
-import type {
-  HouseholdRunMove,
-  ReportHouseholdsSource,
-} from '@/components/flagship/report/household/HouseholdImpactSection';
+import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
@@ -47,6 +44,8 @@ import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import { useV2HeldHouseholdRuns } from '@/hooks/useV2HeldHouseholdRuns';
+import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
 import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
@@ -69,6 +68,11 @@ import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
+import {
+  householdRunMovesShown,
+  withHouseholdRunMoves,
+  type HouseholdRunMoves,
+} from '@/libs/flagship/reportHouseholdRunMoves';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   readReportMeta,
@@ -173,9 +177,20 @@ export default function V2EconomyReportPage({
   );
   // Opened at a run other than the current one (its link's `?run=`), and
   // not moved since by a re-run: the page links back to the current results.
+  // It also links back while it asks about a re-run's new run
+  // (useV2OwnerChoosesRun), even before the address has moved to that run.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
   const nav = useAppNavigate();
-  const saveCurrentRun = useV2SaveCurrentRun({ countryId, link, record: ownRecord });
+  // Saves the household runs held with a run once it is saved as current
+  // (useV2HeldHouseholdRuns, below), even after the page has closed.
+  const saveHeldHouseholdRuns = useRef<(reportRunId: string) => void>(() => undefined);
+  const saveCurrentRun = useV2SaveCurrentRun({
+    countryId,
+    link,
+    record: ownRecord,
+    currentRunId,
+    onSaved: (reportRunId) => saveHeldHouseholdRuns.current(reportRunId),
+  });
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
@@ -271,7 +286,9 @@ export default function V2EconomyReportPage({
   // manual one, an admin's recalculation and the one on opening), as one
   // set: each re-run reads them as it starts, so it runs those on the
   // report then, and saves each at its new run once every run has
-  // succeeded (Anthony's decision of 2026-12-10).
+  // succeeded (Anthony's decision of 2026-12-10). For a saved report whose
+  // owner chooses its current run, their new runs are held instead, and
+  // saved once the report's new run is (Anthony's decision of 2026-12-11).
   const householdStore = useMemo(
     () =>
       account && householdOwnerReportId
@@ -280,6 +297,76 @@ export default function V2EconomyReportPage({
     [account, householdOwnerReportId]
   );
   const appStore = useStore<RootState>();
+  // The runs re-runs moved the households to, and the runs they replaced,
+  // by household report ID: the Household tab reads each one's new run in
+  // place.
+  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<HouseholdRunMoves>();
+  // A re-run's new household runs that could not all be saved, which Try
+  // again saves.
+  const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
+    null
+  );
+  // Saves household runs as the households' current runs; true once every
+  // one is saved. The caller says when they could not all be saved.
+  const writeHouseholdRuns = useCallback(
+    async (runs: Record<string, string>): Promise<boolean> => {
+      // Read again, so a household added since the re-run started is
+      // saved too when its household report ran.
+      let entries: OwnedReportHousehold[];
+      try {
+        if (!householdStore) {
+          throw new Error('Only the owner of the saved report saves its households.');
+        }
+        entries = await householdStore.list();
+      } catch {
+        return false;
+      }
+      const toMove = entries.filter(
+        (entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId
+      );
+      const moves = await Promise.allSettled(
+        toMove.map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
+      );
+      const allSaved = !moves.some((move) => move.status === 'rejected');
+      const moved = toMove.filter((_, index) => moves[index].status === 'fulfilled');
+      if (moved.length) {
+        // Each move replaces the runs its links held, and any run an earlier
+        // move replaced or moved to, so a tab still showing one reads the newest.
+        setMovedHouseholdRuns((earlier) => withHouseholdRunMoves(earlier, moved, runs));
+      }
+      return allSaved;
+    },
+    [householdStore]
+  );
+  // Saves a re-run's household runs at once (any report but one whose owner
+  // chooses its current run), with the households' failure notice when they
+  // could not all be saved.
+  const saveHouseholdRuns = useCallback(
+    async (runs: Record<string, string>) => {
+      const allSaved = await writeHouseholdRuns(runs);
+      setUnsavedHouseholdRuns(allSaved ? null : runs);
+    },
+    [writeHouseholdRuns]
+  );
+  // A saved report whose owner chooses its current run: each re-run's new
+  // household runs are held, unsaved, with the report's new run from the
+  // same re-run, and saved once the owner has saved that run as current
+  // (from the question's Yes or the "Show this run on the link" button),
+  // so the link shows them together; a failed save of the report's run
+  // saves none of theirs. Meanwhile the Household tab shows them while the
+  // page shows that run, and the households' saved runs at any other run
+  // (Anthony's decision of 2026-12-11). Runs whose save failed show the
+  // households' failure notice, whose Try again saves them again. Held runs
+  // last only while the page is open: for a re-run that succeeded before it
+  // closed (a reload, or another page and back), choosing its new run later
+  // moves only the report's run, a gap Anthony accepted.
+  const heldHouseholds = useV2HeldHouseholdRuns({
+    sessionKey: ownRecord?.id,
+    saveHouseholdRuns: writeHouseholdRuns,
+  });
+  const failedHeldReportRun = heldHouseholds.failedReportRunId;
+  saveHeldHouseholdRuns.current = heldHouseholds.saveHeld;
+  const rememberRerunHouseholds = heldHouseholds.rememberRerunHouseholds;
   const readLinkedHouseholds = useMemo(
     () =>
       householdStore
@@ -293,6 +380,11 @@ export default function V2EconomyReportPage({
                 { cause: error }
               );
             }
+            // At their saved runs as the re-run starts: the runs a held
+            // re-run's household runs replace on the Household tab.
+            rememberRerunHouseholds(
+              entries.map((entry) => ({ reportId: entry.reportId, runId: entry.runId }))
+            );
             // Each new run calculates what the Household tab reads, in the
             // household's year; with the model's variables not loaded yet,
             // it calculates every variable. Households sharing a household
@@ -313,57 +405,11 @@ export default function V2EconomyReportPage({
             }));
           }
         : undefined,
-    [householdStore, appStore, countryId]
+    [householdStore, appStore, countryId, rememberRerunHouseholds]
   );
-  // The runs re-runs moved the households to, and the runs they replaced,
-  // by household report ID: the Household tab reads each one's new run in
-  // place.
-  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, HouseholdRunMove>>();
-  // A re-run's new household runs that could not all be saved, which Try
-  // again saves.
-  const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
-    null
-  );
-  const saveHouseholdRuns = useCallback(
-    async (runs: Record<string, string>) => {
-      // Read again, so a household added since the re-run started is
-      // saved too when its household report ran.
-      let entries: OwnedReportHousehold[];
-      try {
-        if (!householdStore) {
-          throw new Error('Only the owner of the saved report saves its households.');
-        }
-        entries = await householdStore.list();
-      } catch {
-        setUnsavedHouseholdRuns(runs);
-        return;
-      }
-      const toMove = entries.filter(
-        (entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId
-      );
-      const moves = await Promise.allSettled(
-        toMove.map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
-      );
-      setUnsavedHouseholdRuns(moves.some((move) => move.status === 'rejected') ? runs : null);
-      const moved = toMove.filter((_, index) => moves[index].status === 'fulfilled');
-      if (moved.length) {
-        // Each move replaces the runs its links held, and any run an earlier
-        // move replaced or moved to, so a tab still showing one reads the newest.
-        setMovedHouseholdRuns((earlier) => {
-          const next = { ...earlier };
-          for (const entry of moved) {
-            const to = runs[entry.reportId];
-            const before = next[entry.reportId];
-            const from = new Set([...(before?.from ?? []), ...(before ? [before.to] : [])]);
-            from.add(entry.runId);
-            from.delete(to);
-            next[entry.reportId] = { from: [...from], to };
-          }
-          return next;
-        });
-      }
-    },
-    [householdStore]
+  const householdRunMoves = useMemo(
+    () => householdRunMovesShown(movedHouseholdRuns, heldHouseholds.held, shownRunId),
+    [movedHouseholdRuns, heldHouseholds.held, shownRunId]
   );
   // With an account in this country, the Household tab waits until the
   // page knows whether the reader owns the saved report (its saved report
@@ -376,7 +422,7 @@ export default function V2EconomyReportPage({
     () => ({
       dynamicId: reportDynamicId,
       SavedHouseholdPicker,
-      ...(movedHouseholdRuns ? { movedRuns: movedHouseholdRuns } : {}),
+      ...(householdRunMoves ? { movedRuns: householdRunMoves } : {}),
       ...(account && householdOwnerReportId
         ? { owner: { account, userReportId: householdOwnerReportId } }
         : {}),
@@ -389,7 +435,7 @@ export default function V2EconomyReportPage({
     }),
     [
       reportDynamicId,
-      movedHouseholdRuns,
+      householdRunMoves,
       account,
       householdOwnerReportId,
       sharedHouseholds,
@@ -455,6 +501,21 @@ export default function V2EconomyReportPage({
   // browser has no current run to bring up to date.
   const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
+  // The owner's saved report in their account whose current run changes
+  // only when they choose (API v2 task D8 · 6): it never runs again by
+  // itself, and a re-run opens at its own run (`?run=`), leaving the
+  // current run alone until the owner makes the new run current.
+  const ownerRunChoice = useV2OwnerChoosesRun({
+    ownRecord,
+    currentRunId,
+    openedRunId: runId ?? null,
+    linkRunId,
+    shownRunId,
+    shownRun: report?.run,
+    atOtherRun,
+    saveCurrentRun,
+  });
+  const { ownerChoosesRun } = ownerRunChoice;
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
@@ -463,7 +524,15 @@ export default function V2EconomyReportPage({
     reportId,
     report,
     linkedHouseholds: readLinkedHouseholds,
-    saveLinkedRuns: saveHouseholdRuns,
+    // Held for a saved report whose owner chooses its current run, as its
+    // own new run is not saved when the re-run succeeds (onRerunSwitched).
+    saveLinkedRuns: async (runs, reportRunId) => {
+      if (ownerChoosesRun && currentRunId && reportRunId && reportRunId !== currentRunId) {
+        heldHouseholds.hold(runs, reportRunId);
+        return;
+      }
+      await saveHouseholdRuns(runs);
+    },
     readYears,
     setShownRuns,
     canRerun: mayRerun,
@@ -474,9 +543,14 @@ export default function V2EconomyReportPage({
     // Out of date, it runs again by itself once API v2 has checked that
     // its policies run on the current model (Anthony's decisions of
     // 2026-12-03); while that can't be known, its owner can still re-run it.
-    automaticRerun: mayRerun && atCurrentRunOfAccount && reportPolicies.missingParametersChecked,
-    linkRunId,
-    onSwitched: saveCurrentRun.save,
+    // One whose owner chooses its current run never does.
+    automaticRerun:
+      mayRerun &&
+      atCurrentRunOfAccount &&
+      reportPolicies.missingParametersChecked &&
+      !ownerChoosesRun,
+    linkRunId: ownerRunChoice.rerunLinkRunId,
+    onSwitched: ownerRunChoice.onRerunSwitched,
   });
   const rerunState = reportRerun.state;
   // A report with more than one run has a "Run history" tab. Until its
@@ -956,7 +1030,11 @@ export default function V2EconomyReportPage({
                   <ReportRunNotices
                     leadingNotice={<ReportCopySavedNotice link={link} />}
                     countryId={countryId}
-                    currentRunHref={atOtherRun ? currentHref : null}
+                    // While the page asks about a re-run's new run, it also
+                    // links back to the current results, and the question's
+                    // Yes takes the place of the button that shows a run on
+                    // the link (Anthony's decision of 2026-12-10, 1A).
+                    currentRunHref={ownerRunChoice.notices.linksBack ? currentHref : null}
                     onOpenRun={nav.push}
                     ownerUnknown={ownerUnknown}
                     onRetryOwner={() => void recordQuery.refetch()}
@@ -964,7 +1042,9 @@ export default function V2EconomyReportPage({
                     unsavedHouseholdRuns={
                       unsavedHouseholdRuns
                         ? { retry: () => void saveHouseholdRuns(unsavedHouseholdRuns) }
-                        : null
+                        : failedHeldReportRun
+                          ? { retry: () => heldHouseholds.saveHeld(failedHeldReportRun) }
+                          : null
                     }
                     shownRunId={shownRunId}
                     missingParameters={missingParameters}
@@ -974,6 +1054,9 @@ export default function V2EconomyReportPage({
                     offer={offer}
                     reportRerun={reportRerun}
                     expectedMs={getDurationForRegion(countryId, region)}
+                    ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
+                    newRunQuestion={ownerRunChoice.notices.newRunQuestion}
+                    showOnLink={ownerRunChoice.notices.showOnLink}
                   />
                 }
               />

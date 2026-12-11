@@ -177,8 +177,9 @@ const summaryModelVariables = {
 
 /**
  * The page at its link's path with the query string `search`. Returns the
- * navigation it was given, and `openAt`, which shows it at another query
- * string, as following an address the page pushed does.
+ * navigation it was given, `openAt`, which shows it at another query
+ * string, as following an address the page pushed does, and `openAtRun`,
+ * which shows it at a run's own link.
  */
 function renderSavedReport({
   link,
@@ -201,19 +202,25 @@ function renderSavedReport({
   });
   const queryClient = testQueryClient();
   const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
-  const pageAt = (pageSearch: string) => (
+  const pageAtRun = (pageSearch: string, pageRunId: string | null) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <NavigationProvider value={navigation}>
           <LocationProvider value={{ pathname: `/us/report/${link}`, search: pageSearch }}>
-            <SavedHouseholdReportPage countryId="us" link={link} runId={runId} />
+            <SavedHouseholdReportPage countryId="us" link={link} runId={pageRunId} />
           </LocationProvider>
         </NavigationProvider>
       </QueryClientProvider>
     </Provider>
   );
+  const pageAt = (pageSearch: string) => pageAtRun(pageSearch, runId);
   const view = render(pageAt(search));
-  return { navigation, openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)) };
+  return {
+    navigation,
+    openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)),
+    /** Shows the page at a run's own link (`?run=`), as following the page's move there does. */
+    openAtRun: (nextRunId: string) => view.rerender(pageAtRun(`?run=${nextRunId}`, nextRunId)),
+  };
 }
 
 /** The run each read of the report asked for. */
@@ -1110,6 +1117,135 @@ describe('SavedHouseholdReportPage', () => {
         expect(await screen.findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
         await settle();
         expect(mockRerunReport).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('a saved report whose owner chooses its current run', () => {
+      /** What the page asks once a re-run of such a report has succeeded. */
+      const NEW_RUN_QUESTION = 'Show the new results on the link?';
+      /** The button that makes the run the page shows the one the report's link shows. */
+      const SHOW_ON_LINK = 'Show this run on the link';
+      /** The link back to the run the report's link shows. */
+      const CURRENT_RESULTS_LINK = 'View the current results';
+      /** The report's link at the re-run's new run. */
+      const NEW_RUN_PATH = `/us/report/${SAVED_REPORT_ID}?run=${V2_HOUSEHOLD_RERUN_ID}`;
+      /** How long to wait to see that nothing more is sent or shown. */
+      const SETTLE_MS = 150;
+
+      async function settle() {
+        await act(() => new Promise((resolve) => setTimeout(resolve, SETTLE_MS)));
+      }
+
+      /** The owner's saved report, flagged by API v2 (`owner_chooses_run`). */
+      function ownerChoosesRunRecord(): FlagshipReportRecord {
+        return { ...savedReportRecord(), ownerChoosesRun: true };
+      }
+
+      /**
+       * The owner re-runs the out-of-date report, whose new run succeeds, and
+       * the page is shown at the new run's own link, where it moved.
+       */
+      async function rerunToNewRun() {
+        mockFetchReport.mockResolvedValue(rerunHouseholdReportItem('succeeded'));
+        const user = userEvent.setup();
+        const page = renderSavedReport({ link: SAVED_REPORT_ID });
+        await user.click(await screen.findByRole('button', { name: RERUN_BUTTON }));
+        await waitFor(() => expect(page.navigation.replace).toHaveBeenCalledWith(NEW_RUN_PATH), {
+          timeout: 6000,
+        });
+        page.openAtRun(V2_HOUSEHOLD_RERUN_ID);
+        return { user, page };
+      }
+
+      beforeEach(() => {
+        mockFetchPolicy.mockResolvedValue({ ...reformPolicyItem, missing_parameters: [] });
+        readOutOfDateRuns();
+        mockOwnRecord = ownerChoosesRunRecord();
+      });
+
+      test('given its current run is out of date then the page runs nothing by itself and offers the re-run', async () => {
+        // When
+        renderSavedReport({ link: SAVED_REPORT_ID });
+
+        // Then
+        expect(await screen.findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
+        await settle();
+        expect(mockRerunReport).not.toHaveBeenCalled();
+      });
+
+      test("given the owner's re-run succeeds then the page moves to the new run's own link, saves nothing, and asks whether to show the new results on the link", async () => {
+        // When
+        await rerunToNewRun();
+
+        // Then
+        expect(await screen.findByText(NEW_RUN_QUESTION)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: CURRENT_RESULTS_LINK })).toBeInTheDocument();
+        expect(screen.getByText(RERUN_VERSIONS_LINE)).toBeInTheDocument();
+        expect(mockUpdateRecord).not.toHaveBeenCalled();
+      }, 10_000);
+
+      test("given the new-run question then Yes saves the new run as the saved report's current run", async () => {
+        // Given
+        const { user } = await rerunToNewRun();
+
+        // When
+        await user.click(await screen.findByRole('button', { name: 'Yes' }));
+
+        // Then
+        await waitFor(() =>
+          expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, {
+            reportRunId: V2_HOUSEHOLD_RERUN_ID,
+          })
+        );
+      }, 10_000);
+
+      test('given the new-run question then Not now saves nothing and offers the button that shows the run on the link', async () => {
+        // Given
+        const { user } = await rerunToNewRun();
+
+        // When
+        await user.click(await screen.findByRole('button', { name: 'Not now' }));
+
+        // Then
+        expect(screen.queryByText(NEW_RUN_QUESTION)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: SHOW_ON_LINK })).toBeInTheDocument();
+        expect(mockUpdateRecord).not.toHaveBeenCalled();
+      }, 10_000);
+
+      test("given the owner opens another run that succeeded then Show this run on the link saves it as the saved report's current run", async () => {
+        // Given
+        const user = userEvent.setup();
+        renderSavedReport({
+          link: SAVED_REPORT_ID,
+          runId: V2_HOUSEHOLD_RERUN_ID,
+          search: `?run=${V2_HOUSEHOLD_RERUN_ID}`,
+        });
+
+        // When
+        await user.click(await screen.findByRole('button', { name: SHOW_ON_LINK }));
+
+        // Then
+        await waitFor(() =>
+          expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, {
+            reportRunId: V2_HOUSEHOLD_RERUN_ID,
+          })
+        );
+      });
+
+      test('given a standard saved report opened at another run then the page offers no button that shows the run on the link', async () => {
+        // Given
+        mockOwnRecord = savedReportRecord();
+
+        // When
+        renderSavedReport({
+          link: SAVED_REPORT_ID,
+          runId: V2_HOUSEHOLD_RERUN_ID,
+          search: `?run=${V2_HOUSEHOLD_RERUN_ID}`,
+        });
+
+        // Then
+        expect(await screen.findByRole('link', { name: CURRENT_RESULTS_LINK })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: SHOW_ON_LINK })).not.toBeInTheDocument();
       });
     });
   });

@@ -154,6 +154,17 @@ type CurrentRunIdWire = string | null;
 export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettingsItem'];
 
 /**
+ * Whether a saved report's current run changes only when its owner
+ * chooses, as API v2 task D8 · 6 adds it to `/v2/user-reports` and
+ * `/v2/shared-reports`: true for an author's or admin's user-report
+ * association, a team report, or a reader's copy of one of those; false
+ * for every other. Such a report never runs again by itself, and a re-run
+ * leaves its current run alone until its owner makes the new run current.
+ * An API v2 without D8 · 6 leaves it out, which reads as false.
+ */
+type OwnerChoosesRunWire = boolean;
+
+/**
  * One indexed change's growth settings as a save sends them in
  * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
  * and keeps only an indexed change's `path` and growth keys, so the app
@@ -180,6 +191,8 @@ export interface UserReportItem extends AssociationItemBase {
   /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
   provisions?: ReportGrowthSettingsWire[] | null;
   last_run_at: string | null;
+  /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
+  owner_chooses_run?: OwnerChoosesRunWire;
 }
 
 /** A household saved to the user: a v2 household, a v1 one, or both. */
@@ -213,6 +226,8 @@ export interface SharedReportItem {
   last_run_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
+  owner_chooses_run?: OwnerChoosesRunWire;
   /**
    * The households on the report's Household tab, in the order the owner
    * added them; absent from an API v2 that predates them (D2 · 3d).
@@ -309,6 +324,12 @@ export interface UserReportCreateBody {
   /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsBody). */
   provisions?: ReportGrowthSettingsBody[] | null;
   last_run_at?: string | null;
+  /**
+   * The user-report association a reader's copy is made from (the shared
+   * link's ID), as API v2 task D8 · 6 adds it: the copy takes its
+   * `owner_chooses_run` from it. It must name the same report.
+   */
+  copied_from_user_report_id?: string;
 }
 
 /**

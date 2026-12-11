@@ -64,6 +64,23 @@ describe('saveReportCopy', () => {
     expect(saved.reform?.id).toBe(COPY_ASSOCIATION_IDS.READER_REFORM);
   });
 
+  test("given a shared report then the copy names the owner's user-report association it is made from", async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore();
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then: API v2 copies whether the owner chooses its runs from that association
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ copiedFrom: COPY_ASSOCIATION_IDS.OWNER_REPORT })
+    );
+  });
+
   test('given an API v1 report then the copy names its report number, linked to a user-policy association for its API v1 policy', async () => {
     // Given
     const reports = fakeReportStore();
