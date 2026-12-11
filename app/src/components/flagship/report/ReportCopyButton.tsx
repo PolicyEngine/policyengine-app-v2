@@ -1,4 +1,5 @@
 import { IconBookmark, IconBookmarkFilled } from '@tabler/icons-react';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { ReportCopyState } from '@/hooks/useReportCopy';
@@ -17,6 +18,7 @@ const COLUMN_STYLE: React.CSSProperties = {
 };
 
 const ERROR_STYLE: React.CSSProperties = {
+  ...TRIMMED_TO_LETTERS,
   margin: 0,
   fontSize: typography.fontSize.sm,
   color: colors.text.inverse,

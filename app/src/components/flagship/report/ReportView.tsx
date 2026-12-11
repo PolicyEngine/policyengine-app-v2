@@ -216,7 +216,11 @@ export interface ReportViewProps {
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
-  /** Under the cover's heading and population, e.g. the versions of the model that ran. */
+  /**
+   * Under the cover's heading and population, e.g. the versions of the
+   * model that ran (ReportRunVersions). Each line of text in it should be
+   * trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own are.
+   */
   coverDetails?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
