@@ -204,17 +204,37 @@ async function settledAfterOwnerCheck(fetchStub: ReturnType<typeof stubPublicApi
 }
 
 describe('FlagshipReportPage: Save to my reports', () => {
+  /** The cover's padding is the same on every side, and set. */
+  function expectEvenCoverPadding(cover: HTMLElement | null) {
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = cover?.style ?? {};
+    expect(paddingLeft).not.toBe('');
+    expect([paddingTop, paddingRight, paddingBottom]).toEqual([
+      paddingLeft,
+      paddingLeft,
+      paddingLeft,
+    ]);
+  }
+
   /**
-   * The cover action is the cover's last item, keeps its own width, and sits
-   * as far from the cover's bottom edge as from its left edge.
+   * The cover is a grid of two rows: its title and details clustered in a
+   * column in the first, and the cover action alone in the second, whose
+   * height is the action's own. With the cover's padding the same on every
+   * side, the action sits as far from the bottom edge as from the left.
    */
   function expectInCoverCorner(button: HTMLElement) {
-    const cover = screen.getByRole('heading', { level: 1 }).closest('header');
-    const coverAction = cover?.lastElementChild;
+    const title = screen.getByRole('heading', { level: 1 });
+    const cover = title.closest('header');
+    expect(cover).toHaveStyle({ display: 'grid', gridTemplateRows: '1fr min-content' });
+    expectEvenCoverPadding(cover);
+    expect(cover?.children).toHaveLength(2);
+    const [titleAndDetails, coverAction] = Array.from(cover?.children ?? []);
+    expect(titleAndDetails).toContainElement(title);
+    expect(titleAndDetails).toHaveStyle({
+      display: 'flex',
+      flexDirection: 'column',
+      alignContent: 'space-around',
+    });
     expect(coverAction).toContainElement(button);
-    expect(coverAction).toHaveStyle('align-self: flex-start');
-    expect(cover?.style.paddingLeft).not.toBe('');
-    expect(cover?.style.paddingBottom).toBe(cover?.style.paddingLeft);
   }
 
   beforeEach(() => {
@@ -276,7 +296,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expectInCoverCorner(await screen.findByRole('button', OPEN_COPY_BUTTON));
   });
 
-  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, padded as before', async () => {
+  test('given the owner opens their own report then it offers no Save to my reports, and the cover holds only its title and details, padded the same on every side', async () => {
     // Given
     const { fetchStub } = stubSharedReportRoutes({ owner: true });
 
@@ -288,8 +308,9 @@ describe('FlagshipReportPage: Save to my reports', () => {
     await settledAfterOwnerCheck(fetchStub);
     expect(screen.queryByRole('button', SAVE_BUTTON)).not.toBeInTheDocument();
     const cover = title.closest('header');
-    expect(cover?.children).toHaveLength(2);
-    expect(cover?.style.paddingBottom).toBe(cover?.style.paddingTop);
+    expect(cover?.children).toHaveLength(1);
+    expect(cover?.firstElementChild).toContainElement(title);
+    expectEvenCoverPadding(cover);
   });
 
   test("given the reader saves then their own user-policy and user-report associations name the same reform and report, and the page moves to the copy's link", async () => {
