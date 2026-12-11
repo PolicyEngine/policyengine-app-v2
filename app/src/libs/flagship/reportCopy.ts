@@ -221,7 +221,8 @@ async function associationFor(
  * associations for its reform and its baseline (reused, else created),
  * then a new user-report association naming the same report and run, with
  * the shared report's title, source note, budget window, growth settings
- * and validation pin. A pin that cannot be saved is left for the copy's
+ * and validation pin, and naming the owner's user-report association it
+ * is made from. A pin that cannot be saved is left for the copy's
  * page to pin, as it pins any report of its owner's without one.
  */
 export async function saveReportCopy(
@@ -247,6 +248,9 @@ export async function saveReportCopy(
     baselineReformId: baseline?.id ?? null,
     budgetWindowYears: shared.budgetWindowYears ?? null,
     ...(shared.growthSettings && { growthSettings: shared.growthSettings }),
+    // The owner's user-report association, from which API v2 copies whether
+    // the owner chooses the report's runs.
+    copiedFrom: shared.id,
   };
   const copy = await reportStore.create(report);
   if (!shared.validation) {
