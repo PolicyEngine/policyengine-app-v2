@@ -7,6 +7,7 @@ import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
@@ -59,6 +60,21 @@ const SECTIONS = [
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
+
+/**
+ * The cover's padding, the same on every side, and the gap between its title
+ * and details and its actions: the actions sit as far from the details as
+ * from the bottom and left edges.
+ */
+const COVER_PADDING = spacing['2xl'];
+/**
+ * The least height of the cover's actions' row: a small Button's (its
+ * `tw:h-8`), as every state of ReportCopyButton is (its tests check the
+ * size). The row keeps it when empty, so a cover is as tall without its
+ * actions as with a button alone, and nothing under it moves when the
+ * button appears. A message under the button makes the row taller.
+ */
+const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -197,7 +213,11 @@ export interface ReportViewProps {
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
-  /** Under the cover's heading and population, e.g. the versions of the model that ran. */
+  /**
+   * Under the cover's heading and population, e.g. the versions of the
+   * model that ran (ReportRunVersions). Each line of text in it should be
+   * trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own are.
+   */
   coverDetails?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
@@ -207,6 +227,15 @@ export interface ReportViewProps {
   runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
+  /**
+   * In the cover's bottom row, under its title and every detail, e.g. a
+   * reader's "Save to my reports": in the bottom left corner, as far from
+   * the details as from the bottom and left edges. The row is there, at least
+   * a small button's height, with or without them. Text in it outside its
+   * buttons, such as a message under a button, should be trimmed to its
+   * letters (TRIMMED_TO_LETTERS), as the cover's own is.
+   */
+  coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
   trackRecord: ModelTrackRecord;
@@ -260,6 +289,7 @@ export default function ReportView({
   coverDetails,
   runHistory,
   notice,
+  coverActions,
   calibration,
   calibrationPin,
   trackRecord,
@@ -390,38 +420,55 @@ export default function ReportView({
       >
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+            {/*
+              The title and each detail clustered 8px apart in one column, each
+              trimmed to its letters so the 8px is the space between them, then
+              the actions' row in the bottom left corner: as tall as the
+              actions, and never less than a small button, so the row keeps
+              that height when it's empty. A detail that's missing leaves no
+              gap.
+            */}
             <header
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xl,
+                display: 'grid',
+                gridTemplateRows: `1fr minmax(${COVER_ACTIONS_MIN_HEIGHT}, min-content)`,
+                rowGap: COVER_PADDING,
                 borderRadius: spacing.radius.feature,
-                padding: `${spacing['4xl']} ${spacing['2xl']}`,
+                padding: COVER_PADDING,
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
               }}
             >
-              <Title
-                order={1}
+              <div
                 style={{
-                  margin: 0,
-                  maxWidth: '32ch',
-                  color: colors.text.inverse,
-                  fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                  lineHeight: typography.lineHeight.tight,
-                  letterSpacing: '-0.035em',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignContent: 'space-around',
+                  gap: spacing.sm,
                 }}
               >
-                {heading}
-              </Title>
-              <Stack style={{ gap: spacing.sm }}>
+                <Title
+                  order={1}
+                  style={{
+                    ...TRIMMED_TO_LETTERS,
+                    margin: 0,
+                    maxWidth: '32ch',
+                    color: colors.text.inverse,
+                    fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
+                    lineHeight: typography.lineHeight.tight,
+                    letterSpacing: '-0.035em',
+                  }}
+                >
+                  {heading}
+                </Title>
                 {customBaselineLabel && (
-                  <Text style={{ margin: 0, color: colors.primary[100] }}>
+                  <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
                     Compared with {customBaselineLabel}
                   </Text>
                 )}
                 {populationLabel && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.sm,
@@ -435,6 +482,7 @@ export default function ReportView({
                 {isUK && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.xs,
@@ -444,7 +492,8 @@ export default function ReportView({
                   </Text>
                 )}
                 {coverDetails}
-              </Stack>
+              </div>
+              {coverActions && <div>{coverActions}</div>}
             </header>
 
             {notice}

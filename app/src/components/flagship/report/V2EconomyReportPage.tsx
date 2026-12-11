@@ -22,6 +22,8 @@ import type {
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
+import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
@@ -41,6 +43,7 @@ import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
@@ -64,6 +67,7 @@ import {
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -544,6 +548,54 @@ export default function V2EconomyReportPage({
   );
 
   const title = meta?.title || 'Impact report';
+
+  // What a reader's copy of a shared report (Save to my reports) is made
+  // from: the same report at the run shown, with user-policy associations
+  // of their own for its reform and for a baseline that isn't current law.
+  // Known once the report's policies are read.
+  const copyRunId = shownRunId ?? null;
+  const copySource = useMemo((): ReportCopySource | null => {
+    if (
+      !shared ||
+      !copyRunId ||
+      !reformPolicyId ||
+      !baselinePolicyId ||
+      reportPolicies.firstAnswerPending
+    ) {
+      return null;
+    }
+    return {
+      countryId,
+      target: {
+        apiReportId: null,
+        reportId,
+        reportRunId: copyRunId,
+        budgetWindowYears: shared.record.budgetWindowYears ?? null,
+      },
+      shared: shared.record,
+      ...reportCopyPolicies(shared, {
+        reformPolicyId,
+        baselinePolicyId,
+        currentLawId: V2_CURRENT_LAW_POLICY_ID,
+        reformPolicy,
+        baselinePolicy,
+        title,
+      }),
+    };
+  }, [
+    shared,
+    copyRunId,
+    reformPolicyId,
+    baselinePolicyId,
+    reportPolicies.firstAnswerPending,
+    countryId,
+    reportId,
+    reformPolicy,
+    baselinePolicy,
+    title,
+  ]);
+  const reportCopy = useReportCopy(shared ? link : undefined, copySource);
+
   const scopeLabel = regionLabel
     ? `for ${regionLabel}`
     : countryId === 'uk'
@@ -769,6 +821,9 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
                 title={title}
+                coverActions={
+                  reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined
+                }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}
                 budgetWindow={budgetWindow}
@@ -899,6 +954,7 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <ReportRunNotices
+                    leadingNotice={<ReportCopySavedNotice link={link} />}
                     countryId={countryId}
                     currentRunHref={atOtherRun ? currentHref : null}
                     onOpenRun={nav.push}

@@ -1,4 +1,5 @@
 import type { V2ListedRun } from '@/api/v2ReportRuns';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import { Text } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import { runDateText, runVersionsText, type RunVersions } from '@/libs/flagship/reportRunVersions';
@@ -36,6 +37,8 @@ export default function ReportRunVersions({
   return (
     <Text
       style={{
+        // Trimmed to its letters in a cover, as every line of a cover is.
+        ...(tone === 'cover' ? TRIMMED_TO_LETTERS : {}),
         margin: 0,
         color: tone === 'cover' ? colors.primary[100] : colors.text.secondary,
         fontSize: typography.fontSize.xs,
