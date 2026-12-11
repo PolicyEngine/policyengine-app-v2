@@ -4,8 +4,19 @@ import { describe, expect, test } from 'vitest';
 import ReportView from '@/components/flagship/report/ReportView';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
-/** A report whose cover has nothing under its title, as a tracked bill's has. */
-function renderWithTitleOnly() {
+/** Each line of text in a cover: its box runs from the top of its capitals to its baseline. */
+const TRIMMED_TO_LETTERS = 'trim-both cap alphabetic';
+
+/** The `text-box` an element's own style sets (jsdom keeps the value as set). */
+function textBoxOf(element: Element) {
+  return (element as HTMLElement).style.getPropertyValue('text-box');
+}
+
+/**
+ * A report's cover: with nothing under its title, as a tracked bill's has,
+ * or with every detail ReportView writes itself, in a UK report.
+ */
+function renderCover({ withDetails }: { withDetails: boolean }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -17,20 +28,35 @@ function renderWithTitleOnly() {
         output={createMockSocietyWideOutput()}
         calibration={null}
         trackRecord={null}
+        populationLabel={withDetails ? 'Nationwide' : undefined}
+        customBaselineLabel={withDetails ? 'Prior law' : undefined}
       />
-    </QueryClientProvider>
+    </QueryClientProvider>,
+    withDetails ? 'uk' : 'us'
   );
 }
 
 describe('ReportView cover', () => {
   test('given nothing to show under the title then the cover holds the title alone, with no empty details under it', () => {
     // When
-    renderWithTitleOnly();
+    renderCover({ withDetails: false });
 
     // Then
     const title = screen.getByRole('heading', { level: 1, name: 'Bigger CTC' });
     const titleAndDetails = title.closest('header')?.firstElementChild;
     expect(titleAndDetails?.children).toHaveLength(1);
     expect(titleAndDetails?.firstElementChild).toBe(title);
+  });
+
+  test('given a title and details then each is trimmed to its letters, so the gaps between them are the space between the letters', () => {
+    // When
+    renderCover({ withDetails: true });
+
+    // Then
+    const title = screen.getByRole('heading', { level: 1, name: 'Bigger CTC' });
+    const lines = Array.from(title.closest('header')?.firstElementChild?.children ?? []);
+    // The title, "Compared with Prior law", "Nationwide · 2026–27" and the UK fiscal year note.
+    expect(lines).toHaveLength(4);
+    expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
   });
 });
