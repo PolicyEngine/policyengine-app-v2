@@ -10,7 +10,7 @@ Key results for a flat £150 levy that keeps today's free licence for people age
 
 - 21.4 million households that pay for a licence today would pay £30 less.
 - 6.7 million households would pay £150 for the first time. They pay for no licence today and do not hold a free one.
-- 40% of households in the lowest income decile have no licence, we estimate, against 16% in the highest. The average household in the lowest decile would pay £40 a year more. That figure runs from £26 to £44 depending on how many households have no licence. In the top three deciles the average would stay about the same.
+- 40% of households in the lowest income decile have no licence, we estimate, against 16% in the highest. The average household in the lowest decile would pay £40 a year more. That figure runs from £17 to £45 across our tests of how many households have no licence. In the top three deciles the average would stay about the same.
 - The levy would bill £4.20 billion, against £3.85 billion from the licence. A flat rate of about £138 would bill the same amount as the licence raises.
 - Exempting households on Universal Credit or Pension Credit would change the lowest decile's average from paying £40 more to paying £18 less. At £150, that design bills £0.6 billion less than the licence. Matching the licence would take a rate of about £178, and the lowest decile's average would then stay about the same.
 
@@ -85,15 +85,15 @@ We rank people by household net income, adjusted for household size, and split t
 | Income decile | No licence today | Would pay more | Average change in budget, flat | Sampling interval (90%) | Exemption at £150 | Exemption at £178 | By band |
 | - | -: | -: | -: | -: | -: | -: | -: |
 | 1 (lowest) | 40% | 38% | −£40 | −£46 to −£32 | +£18 | +£2 | −£23 |
-| 2 | 25% | 25% | −£16 | −£23 to −£8 | +£35 | +£18 | +£3 |
+| 2 | 25% | 24% | −£16 | −£23 to −£8 | +£35 | +£18 | +£3 |
 | 3 | 26% | 26% | −£17 | −£22 to −£12 | +£28 | +£9 | +£1 |
 | 4 | 24% | 24% | −£13 | −£17 to −£9 | +£28 | +£9 | +£2 |
 | 5 | 23% | 22% | −£12 | −£15 to −£9 | +£21 | +£1 | +£2 |
 | 6 | 21% | 21% | −£8 | −£12 to −£6 | +£20 | −£1 | +£2 |
 | 7 | 19% | 19% | −£5 | −£8 to −£2 | +£16 | −£7 | +£2 |
-| 8 | 16% | 16% | +£2 | −£1 to +£4 | +£18 | −£6 | +£3 |
-| 9 | 15% | 15% | +£1 | −£2 to +£5 | +£11 | −£14 | −£2 |
-| 10 (highest) | 16% | 16% | +£2 | −£2 to +£6 | +£10 | −£17 | −£22 |
+| 8 | 16% | 16% | +£1 | −£1 to +£4 | +£18 | −£7 | +£3 |
+| 9 | 16% | 15% | +£1 | −£2 to +£5 | +£11 | −£14 | −£3 |
+| 10 (highest) | 16% | 16% | +£2 | −£2 to +£6 | +£9 | −£17 | −£22 |
 
 _Note: Averages whose interval includes zero are not distinguishable from no change. "No licence" leaves out free licences. Student-only homes have no levy, so slightly fewer households pay more than have no licence._
 
@@ -162,7 +162,7 @@ The share without a licence falls from 40% in the lowest decile to 16% in the hi
     },
     {
       "decile": "8",
-      "flat": 2,
+      "flat": 1,
       "exempt": 18
     },
     {
@@ -173,7 +173,7 @@ The share without a licence falls from 40% in the lowest decile to 16% in the hi
     {
       "decile": "10",
       "flat": 2,
-      "exempt": 10
+      "exempt": 9
     }
   ],
   "source": "PolicyEngine estimates (policyengine 6.25.0, policyengine-uk 2.179.2, Microcosm UK build 6608c43f) and the Living Costs and Food Survey 2024-25"
@@ -220,11 +220,11 @@ The share of households without a licence drives the flat levy's results. Figure
       "v": 42
     },
     {
-      "group": "Lone parent",
+      "group": "Social renters",
       "v": 33
     },
     {
-      "group": "Social renters",
+      "group": "Lone parent",
       "v": 33
     },
     {
@@ -303,7 +303,7 @@ We estimate that 47% of private renters and 42% of single working-age adults hav
     },
     {
       "group": "Other, no children",
-      "flat": -10,
+      "flat": -9,
       "exempt": 15,
       "band": -5
     },
@@ -321,7 +321,7 @@ We estimate that 47% of private renters and 42% of single working-age adults hav
     },
     {
       "group": "Pensioner couple",
-      "flat": 15,
+      "flat": 14,
       "exempt": 15,
       "band": 9
     }
@@ -330,7 +330,7 @@ We estimate that 47% of private renters and 42% of single working-age adults hav
 }
 ```
 
-Single working-age adults have the largest average loss from the flat levy, at £44 a year (sampling interval −£49 to −£38). Pensioner couples gain £15. The exemption moves lone parents most, from a £26 loss to a £112 gain, because 94% of lone-parent households receive Universal Credit in our model. We have not checked that share against official statistics. Figure 4 repeats the comparison by tenure.
+Single working-age adults have the largest average loss from the flat levy, at £44 a year (sampling interval −£49 to −£38). Pensioner couples gain £14. The exemption moves lone parents most, from a £26 loss to a £112 gain, because 94% of lone-parent households receive Universal Credit in our model. Treat that gain as an upper estimate, because the model puts more lone parents on Universal Credit than survey data does (see Methodology and limits). Figure 4 repeats the comparison by tenure.
 
 ```chart
 {
@@ -367,7 +367,7 @@ Single working-age adults have the largest average loss from the flat levy, at �
       "group": "Private renters",
       "flat": -53,
       "exempt": -4,
-      "band": -34
+      "band": -33
     },
     {
       "group": "Social renters",
@@ -377,7 +377,7 @@ Single working-age adults have the largest average loss from the flat levy, at �
     },
     {
       "group": "Owners with a mortgage",
-      "flat": -4,
+      "flat": -5,
       "exempt": 10,
       "band": -2
     },
@@ -441,7 +441,7 @@ Private renters lose £53 on average from the flat levy and social renters lose 
       "group": "Wales",
       "flat": -8,
       "exempt": 29,
-      "band": -8
+      "band": -7
     },
     {
       "group": "Northern Ireland",
@@ -458,7 +458,7 @@ The average household loses £17 in Scotland, £12 in England, £9 in Northern I
 
 ## How the estimates compare with other research
 
-Other researchers have estimated the rate a household levy would need. Their figures differ partly because each raises a different sum from a different number of homes. Table 5 lists each published rate, then divides the same £3.9 billion by each source's number of homes, with every bill paid.
+Other researchers have estimated the rate a household levy would need. Their figures differ partly because each raises a different sum from a different number of homes. Table 5 lists each published rate, then divides the same £3.9 billion by the number of homes each source would bill, assuming every bill is paid.
 
 **Table 5: Flat levy needed to replace the licence fee, on a common basis**
 
@@ -466,12 +466,12 @@ Other researchers have estimated the rate a household levy would need. Their fig
 | - | -: | -: | -: | -: |
 | PolicyEngine | £3.85bn | 28.0m | £138 | £139 |
 | [Tax Policy Associates](https://taxpolicy.org.uk/2026/12/10/bbc-levy-council-tax-winners-losers/), December 2026 | £3.90bn | 29.4m | £139 | £133 |
-| [Social Market Foundation](https://www.smf.co.uk/publications/valuing-the-bbc-the-potential-economic-and-social-consequences-of-withdrawing-the-bbc-licence-fee/), September 2026 | £3.88bn | 29.0m | £134 | £134 |
-| [Peter Kellner](https://kellnerp.substack.com/p/a-progressive-way-to-pay-for-the), December 2026 | £4.0bn | About 28m | £143 | £139 |
+| [Social Market Foundation](https://www.smf.co.uk/publications/valuing-the-bbc-the-potential-economic-and-social-consequences-of-withdrawing-the-bbc-licence-fee/), household levy or council tax option, September 2026 | £3.88bn | 29.0m | £134 | £134 |
+| [Peter Kellner](https://kellnerp.substack.com/p/a-progressive-way-to-pay-for-the), December 2026 | £4.0bn | 29.2m | £143 | £134 |
 
-_Note: The Tax Policy Associates homes are its 30.2 million less 827,000 free licences. The Social Market Foundation rate is its £11.15 a month times 12, and the sum raised is that rate times its homes. Peter Kellner's homes are those he counts as paying council tax, after exemptions and 4% non-payment._
+_Note: The Tax Policy Associates homes are its 30.2 million less 827,000 free licences. The Social Market Foundation gives the same £11.15 a month for a household levy and for a charge added to council tax, and we multiply it by 12. The sum raised is that rate times its homes; its report rounds the licence fee to £3.8 billion. Its main proposal is a different one, a home internet levy of about £11 a month on 29.4 million connections. Peter Kellner divides £4 billion by the almost 28 million households that he says pay council tax, after exemptions and 4% non-payment. We add the 4% back to get the homes billed._
 
-On the common basis, the four rates run from £133 to £139, and the number of homes billed accounts for all of the difference. Tax Policy Associates includes empty and second homes, which we leave out. The Social Market Foundation bills every household. Tax Policy Associates publishes £139 because it also allows for unpaid bills.
+On the common basis, the other three rates are £133 to £134, against our £139. Our rate is higher because we bill 28.0 million homes, 1.0 to 1.3 million fewer than the other sources. We leave out 0.97 million households with a free licence and 0.14 million student-only homes, and we count main homes only. Tax Policy Associates also leaves out free licences, but it includes empty and second homes. The Social Market Foundation bills every household. Tax Policy Associates publishes £139 because it also allows for unpaid bills.
 
 Table 6 checks our totals against official figures and Tax Policy Associates.
 
@@ -481,13 +481,13 @@ Table 6 checks our totals against official figures and Tax Policy Associates.
 | - | -: | -: | -: |
 | Licence fee revenue | £3.85bn | £3.88bn in 2025-26 ([BBC](https://assets.publishing.service.gov.uk/media/6a578e479e63154454413739/Licence_Fee_Trust_Statement_Accessible.pdf)); £3.9bn forecast for 2026-27 ([OBR](https://www.gov.uk/government/publications/october-2026-economic-and-fiscal-outlook/economic-and-fiscal-outlook-october-2026)) | £3.90bn |
 | Paid licences, and households that gain | 21.4m | 22.0m sold in 2025-26, including businesses (BBC) | 22.0m |
-| Free licences, aged 75 or over on Pension Credit | 0.97m | 0.83m in 2025-26 (BBC) | 0.83m |
+| Free licences, aged 75 or over on Pension Credit (ours: eligible households; others: licences issued) | 0.97m | 0.83m in 2025-26 (BBC) | 0.83m |
 | Households that newly pay | 6.7m | None published | 6.7m |
 | Revenue from a flat £150 | £4.20bn | None published | About £4.2bn |
 
-_Note: The BBC's 22.0 million is 22.834 million licences sold less 827,000 free ones._
+_Note: The BBC's 22.0 million is 22.834 million licences sold less 827,000 free ones. Tax Policy Associates does not publish the 6.7 million. It is the sum of three groups in its chart: 3.3 million households that do not need a licence, 2.7 million that should have one but do not, and 0.7 million on Council Tax Reduction with no licence._
 
-Our revenue is within 1.2% of the BBC and OBR figures. We count 0.15 million more free licences than the BBC figure. That figure leaves out 282,000 free licences issued under a separate scheme for residential care accommodation. The counts are not independent evidence on who pays, because we and Tax Policy Associates both scale to the BBC's licence statistics.
+Our revenue is within 1.2% of the BBC and OBR figures. Our free-licence count is 0.15 million higher than the BBC's. Ours counts households that are eligible, and the BBC's counts licences issued. The BBC figure also leaves out 282,000 free licences issued under a separate scheme for residential care accommodation. The counts are not independent evidence on who pays, because we and Tax Policy Associates both scale to the BBC's licence statistics.
 
 Two other designs are harder to compare. For a levy by council tax band, Peter Kellner estimates that £150 in band D would raise £4 billion, against £3.97 billion in our model. Tax Policy Associates estimates £157 in band D to raise £3.90 billion, after Council Tax Reduction. For a flat levy with relief for low incomes, it estimates £151 with Council Tax Reduction. Our £178 is higher because the Universal Credit and Pension Credit exemption covers more households. We found no other published estimate by income decile.
 
@@ -497,15 +497,19 @@ The code, results and this post's text are in the [uk-bbc-levy repository](https
 
 We run PolicyEngine UK for 2026-27 (policyengine 6.25.0, policyengine-uk 2.179.2, Microcosm UK build 6608c43f). Nothing else in the model depends on the licence, so each household's change is the licence it pays today less the levy. We assume no behavioural response and full payment of the levy.
 
-**Who has no licence.** Our main dataset assigns TV ownership and evasion at random, so it cannot show how licences vary with income. We estimate it from the Living Costs and Food Survey 2024-25 (4,995 households), which asks whether the household paid for a licence in the last 12 months. A statistical model relates the answer to income, age, tenure, household type, and living in London or Scotland. We then scale to the BBC's 2025/26 [accounts](https://assets.publishing.service.gov.uk/media/6a578e479e63154454413739/Licence_Fee_Trust_Statement_Accessible.pdf): 87.22% of homes need a licence and 11.93% of those do not have one, so 76.8% hold one.
+**Who has no licence.** Our main dataset assigns TV ownership and evasion at random, so it cannot show how licences vary with income. We estimate it from the Living Costs and Food Survey 2024-25 (4,995 households). The survey records a weekly licence cost at a standard rate, at a reduced rate or at zero. We read a cost above zero as having a licence; it does not show what the household paid or when. A statistical model relates having a licence to income, age, tenure, household type, living in London or Scotland, and being a student-only home. We then scale to the BBC's 2025/26 [accounts](https://assets.publishing.service.gov.uk/media/6a578e479e63154454413739/Licence_Fee_Trust_Statement_Accessible.pdf): 87.22% of homes need a licence and 11.93% of those do not have one, so 76.8% hold one.
 
-- The survey reports more licence holding than the BBC's figures: 17% of its households paid for none, including those with free licences. Scaling to the survey's own level cuts the lowest decile's average loss from £40 to £26. Moving the BBC-based share by two points either way gives £35 to £44.
+- The survey reports more licence holding than the BBC's figures: 17% of its households paid for none, including those with free licences. We use the BBC's level because it matches licence revenue. It gives £3.85 billion, against £3.88 billion in the BBC's 2025-26 accounts and the £3.9 billion the OBR forecasts for 2026-27. The survey's level would give £4.3 billion. It would also cut the lowest decile's average loss from £40 to £17, and the number of households that newly pay from 6.7 million to 4.0 million.
+- Moving the BBC-based share by two points either way gives a loss of £35 to £44 for the lowest decile. Licence holding could fall by more than that. The share of homes that need a licence fell from 89.96% to 87.22% in the latest year. The same fall again would lower licence holding by 2.4 points by 2026-27, and the lowest decile's loss would be £45.
+- Student-only homes do not explain the lowest decile's result. 59% of them have no licence in the survey, but there are only 47 in the sample. The lowest decile's average loss is £40 with or without a separate term for them.
 - The survey cannot separate households that need no licence from those that evade it.
-- The survey counts a household as having no licence if someone outside it pays, and a licence paid through the rent may be missed. Both could overstate the share without one, most plausibly among renters.
-- The survey identifies free licences imperfectly. Leaving out households with anyone aged 75 or over when we fit the model changes the deciles' averages by up to £3.18 (the second decile), and lowers pensioner couples' average gain from £15 to £13.
+- We have read the survey's 2020-21 questionnaire, not the 2024-25 one. It counts a household as having no licence if someone outside it pays, and a licence paid through the rent may be missed. Both could overstate the share without one, most plausibly among renters.
+- The survey identifies free licences imperfectly. Leaving out households with anyone aged 75 or over when we fit the model changes the deciles' averages by up to £3.20 (the second decile), and lowers pensioner couples' average gain from £14 to £13.
 - The intervals reflect sampling in both surveys. They leave out uncertainty in the BBC's totals and in the model's form.
 
-**Council Tax Reduction.** We do not model it as an exemption. Our data gives an award to 2.7 million households, against about 4.4 million recipients in Great Britain on the official counts Tax Policy Associates cites, and working-age schemes differ by council in England. The benefit exemption covers a different and larger group: 7.4 million households receive Universal Credit or Pension Credit in our model. It should not be read as an estimate of Council Tax Reduction.
+**Council Tax Reduction.** We do not model it as an exemption. Our data gives an award to 2.7 million households, against about 4.4 million recipients in Great Britain. That total is [458,950 in Scotland](https://www.gov.scot/publications/council-tax-reduction-scotland-2025-2026/) and [257,306 households in Wales](https://www.gov.wales/sites/default/files/publications/2026-08/council-tax-reduction-scheme-annual-report-2025-to-2026.pdf), both in March 2026, plus 3.65 million in England, which Tax Policy Associates takes from the [government's table for 30 September 2026](https://www.gov.uk/government/statistics/announcements/local-council-tax-support-claimants-as-at-30-september-2026-live-table). Working-age schemes differ by council in England. The benefit exemption covers a different and larger group: 7.4 million households receive Universal Credit or Pension Credit in our model. It should not be read as an estimate of Council Tax Reduction.
+
+**Lone parents on Universal Credit.** In our model 94% of lone-parent households receive Universal Credit. In the Family Resources Survey 2024-25, 71% of one-adult households with children report it. Our data is weighted to the Department for Work and Pensions' count of 2.14 million Universal Credit households made up of a single person with children ([Stat-Xplore](https://stat-xplore.dwp.gov.uk/), Great Britain, December 2025). That is more than the 1.92 million lone-parent families the survey finds in Great Britain in total, so the model puts nearly every lone parent on Universal Credit. The £112 average gain from the benefit exemption is therefore an upper estimate.
 
 **Coverage.** We count households in their main homes, so second and empty homes are left out. We bill 0.7 million households in Great Britain whose survey record shows no council tax. Leaving them out would cut the lowest decile's average loss to £34. Northern Ireland has no council tax; we charge its households £150 in every design. The banded design uses England's band ratios in all of Great Britain. We leave out the half-price licence for blind people.
 
