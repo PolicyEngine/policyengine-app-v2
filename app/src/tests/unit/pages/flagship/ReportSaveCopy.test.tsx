@@ -206,6 +206,7 @@ async function settledAfterOwnerCheck(fetchStub: ReturnType<typeof stubPublicApi
 describe('FlagshipReportPage: Save to my reports', () => {
   /** The cover's padding is the same on every side, and set. */
   function expectEvenCoverPadding(cover: HTMLElement | null) {
+    expect(cover).not.toBeNull();
     const { paddingTop, paddingRight, paddingBottom, paddingLeft } = cover?.style ?? {};
     expect(paddingLeft).not.toBe('');
     expect([paddingTop, paddingRight, paddingBottom]).toEqual([
@@ -264,7 +265,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
-  test("given a reader of someone else's report then Save to my reports sits in the cover's bottom left corner, under its details, as far from the bottom edge as from the left", async () => {
+  test("given a reader of someone else's report then Save to my reports sits alone in the cover's bottom row, in its bottom left corner, as far from the details as from the bottom and left edges, with the title and details 8px apart", async () => {
     // Given
     stubSharedReportRoutes();
 
@@ -281,7 +282,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(saveButton.parentElement).toHaveStyle('align-items: flex-start');
   });
 
-  test("given the reader already has a copy then In your reports sits in the cover's bottom left corner, as far from the bottom edge as from the left", async () => {
+  test("given the reader already has a copy then In your reports sits alone in the cover's bottom row, in its bottom left corner, as far from the details as from the bottom and left edges", async () => {
     // Given
     stubSharedReportRoutes({
       readerReports: [
