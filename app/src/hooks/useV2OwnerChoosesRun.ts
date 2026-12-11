@@ -18,7 +18,10 @@ export interface UseV2OwnerChoosesRunInput {
   /** The run whose results the page shows. */
   shownRunId: string | null | undefined;
   /** The report's run as read at the run shown, once read. */
-  shownRun: { id: string; status: string } | null | undefined;
+  shownRun:
+    | { id: string; status: 'pending' | 'running' | 'succeeded' | 'failed' }
+    | null
+    | undefined;
   /**
    * Opened at a run other than the current one, and not moved since by a
    * re-run: the page links back to the current results.
@@ -60,8 +63,9 @@ export interface V2OwnerChoosesRun {
  * reader's copy of one of those (Anthony's decisions of 2026-12-09 and
  * 2026-12-10). The economy and household report pages share it.
  *
- * Such a report never runs again by itself (the page leaves it out of its
- * automatic re-run). A run a re-run (or a first run) ends on is saved as
+ * Such a report never runs again by itself: each page leaves it out of its
+ * automatic re-run (useV2ReportPageRerun's `automaticRerun`, with
+ * `ownerChoosesRun`). A run a re-run (or a first run) ends on is saved as
  * the current run only when the report has none; otherwise the page moves
  * to the new run's own link (`?run=`) and asks once whether to show it on
  * the report's link. When the owner opened another run meanwhile, the

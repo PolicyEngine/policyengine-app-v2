@@ -184,9 +184,9 @@ function succeededHouseholdRead(
  * run never runs again by itself, and its re-run's new run opens at its
  * own link until the owner makes it current (useV2OwnerChoosesRun). A
  * re-run that fails keeps the stored results, with its error and Try
- * again. The
- * owner's saved report with no current run starts its first run when
- * opened, and a run that failed is run again by the owner's Try again.
+ * again. The owner's saved report with no current run starts its first
+ * run when opened, and a run that failed is run again by the owner's Try
+ * again.
  * No route renders it until the switch: see
  * `pages/flagship/householdEntryPoints.ts`.
  */
