@@ -27,8 +27,8 @@ export interface ReportCopyState {
   /**
    * Whether the cover shows ReportCopyButton: offered, and the reader's
    * user-report associations read, or failed to be read ("Try again").
-   * Pages pass the button to ReportView only then, so the cover's layout
-   * changes only when there's something in it.
+   * Pages pass the button to ReportView only then; the cover keeps the
+   * button's row at its height either way.
    */
   shown: boolean;
   /**

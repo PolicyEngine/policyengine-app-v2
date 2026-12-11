@@ -67,6 +67,13 @@ const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' }
  * from the bottom and left edges.
  */
 const COVER_PADDING = spacing['2xl'];
+/**
+ * The least height of the cover's actions' row: a small Button's (its
+ * `tw:h-8`), as every cover action is. The row keeps it when empty, so a
+ * cover is as tall without its actions as with them, and nothing under it
+ * moves when they appear.
+ */
+const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -233,9 +240,8 @@ export interface ReportViewProps {
   /**
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
-   * the details as from the bottom and left edges. Pass it only when there's
-   * something to show: given at all, it adds that row and the gap above it.
-   * Text in it outside its buttons, such as a message under a button, should
+   * the details as from the bottom and left edges. The row is there, at least
+   * a small button's height, with or without them. Text in it outside its buttons, such as a message under a button, should
    * be trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   coverActions?: ReactNode;
@@ -455,15 +461,15 @@ export default function ReportView({
             {/*
               The title and each detail clustered 8px apart in one column, each
               trimmed to its letters so the 8px is the space between them, then
-              the actions, if any, in a row of their own height in the bottom
-              left corner. A detail that's missing leaves no gap, and without
-              actions there's no second row, so the gap between rows adds
-              nothing under the details.
+              the actions' row in the bottom left corner: as tall as the
+              actions, and never less than a small button, so the row keeps
+              that height when it's empty. A detail that's missing leaves no
+              gap.
             */}
             <header
               style={{
                 display: 'grid',
-                gridTemplateRows: coverActions ? '1fr min-content' : '1fr',
+                gridTemplateRows: `1fr minmax(${COVER_ACTIONS_MIN_HEIGHT}, min-content)`,
                 rowGap: COVER_PADDING,
                 borderRadius: spacing.radius.feature,
                 padding: COVER_PADDING,
