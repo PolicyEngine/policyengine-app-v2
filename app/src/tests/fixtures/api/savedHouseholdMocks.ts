@@ -186,6 +186,24 @@ export const SAVED_FAMILY_WITH_NUMERIC_TRACT = {
   household: FAMILY_WITH_NUMERIC_TRACT_HOUSEHOLD.withId(V2_HOUSEHOLD_IDS.FAMILY),
 };
 
+/** The family with its tract GEOID as 0, the value datasets use for "no value". */
+const FAMILY_WITH_ZERO_TRACT_HOUSEHOLD = FAMILY_HOUSEHOLD.setGroupVariableAtYear(
+  'households',
+  'your household',
+  'tract_geoid',
+  SAVED_HOUSEHOLD_YEAR,
+  0
+);
+
+/**
+ * The family saved with its tract GEOID as 0, as the store opens it. The
+ * geography id codec refuses to send 0, so saving cannot send it as it is.
+ */
+export const SAVED_FAMILY_WITH_ZERO_TRACT = {
+  ...SAVED_FAMILY,
+  household: FAMILY_WITH_ZERO_TRACT_HOUSEHOLD.withId(V2_HOUSEHOLD_IDS.FAMILY),
+};
+
 export const UK_HOME_LABEL = 'Our flat in Leeds';
 
 /** A UK household saved by the same user. */

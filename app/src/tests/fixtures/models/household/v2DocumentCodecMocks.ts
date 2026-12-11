@@ -88,6 +88,22 @@ export const US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT: V2HouseholdDocument =
   ],
 };
 
+/**
+ * The single parent's document with the household's tract GEOID stored as 0,
+ * the value datasets use for "no value". The geography id codec refuses to
+ * send 0, so saving cannot send this household as it is.
+ */
+export const US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT: V2HouseholdDocument = {
+  ...US_SINGLE_PARENT_V2_BODY.household_data,
+  household: [
+    {
+      id: 'household-1',
+      source_name: 'your household',
+      values: { state_name: { 2026: 'CA' }, tract_geoid: { 2026: 0 } },
+    },
+  ],
+};
+
 /** The single parent with the household's tract GEOID set to its code. */
 export const US_SINGLE_PARENT_WITH_TRACT_GEOID = US_SINGLE_PARENT.setGroupVariableAtYear(
   'households',
