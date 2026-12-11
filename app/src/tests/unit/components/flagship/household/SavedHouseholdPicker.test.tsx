@@ -5,10 +5,13 @@ import SavedHouseholdPicker from '@/components/flagship/household/SavedHousehold
 import {
   FAMILY_HOUSEHOLD,
   FAMILY_LABEL,
+  LATER_REPORT_YEAR,
   RETIRED_HOUSEHOLD,
   RETIRED_LABEL,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
+  TWO_YEAR_FAMILY_HOUSEHOLD,
   userHouseholdItem,
   V1_ONLY_LABEL,
   V2_HOUSEHOLD_IDS,
@@ -20,6 +23,7 @@ import {
   itemResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { COPY_REFUSAL_REASONS } from '@/tests/fixtures/pages/reportBuilder/changeReportYearMocks';
 
 const mockSavedWork = vi.fn();
 vi.mock('@/hooks/useFlagshipStores', () => ({
@@ -43,7 +47,16 @@ const retiredRow = userHouseholdItem({
   name: RETIRED_LABEL,
 });
 
-/** A session whose account lists these saved rows, and holds the family and the retired couple. */
+/** The family with next year's earnings also set: a calculation in either year would need a copy. */
+const TWO_YEAR_FAMILY_LABEL = 'Our family, two years';
+const TWO_YEAR_FAMILY_SAVED_ID = '12121212-1212-4212-8212-121212121212';
+const twoYearFamilyRow = userHouseholdItem({
+  id: TWO_YEAR_FAMILY_SAVED_ID,
+  household_id: V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY,
+  name: TWO_YEAR_FAMILY_LABEL,
+});
+
+/** A session whose account lists these saved rows, and holds the family, the retired couple and the two-year family. */
 function signedInWith(rows: unknown[]) {
   const { fetchMock, context } = createTestApiContext('us');
   mockSavedWork.mockReturnValue({ account: context, scope: 'account:test' });
@@ -53,6 +66,8 @@ function signedInWith(rows: unknown[]) {
       itemResponse(v2HouseholdItem(FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.FAMILY)),
     [`GET /v2/households/${V2_HOUSEHOLD_IDS.RETIRED}`]: () =>
       itemResponse(v2HouseholdItem(RETIRED_HOUSEHOLD, V2_HOUSEHOLD_IDS.RETIRED)),
+    [`GET /v2/households/${V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY}`]: () =>
+      itemResponse(v2HouseholdItem(TWO_YEAR_FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.TWO_YEAR_FAMILY)),
   });
 }
 
@@ -135,6 +150,100 @@ describe('SavedHouseholdPicker', () => {
     renderPicker();
 
     expect(await screen.findByRole('button', { name: /Untitled household/ })).toBeInTheDocument();
+  });
+
+  test('given a year then every saved household is listed, whatever year it is set up for', async () => {
+    signedInWith([userHouseholdItem(), twoYearFamilyRow, retiredRow]);
+    renderPicker({ year: LATER_REPORT_YEAR });
+
+    const list = await screen.findByRole('list', { name: 'Saved households' });
+    expect(within(list).getAllByRole('button')).toHaveLength(3);
+    for (const label of [FAMILY_LABEL, TWO_YEAR_FAMILY_LABEL, RETIRED_LABEL]) {
+      expect(within(list).getByText(label, { exact: true })).toBeInTheDocument();
+    }
+  });
+
+  test('given a year a saved household cannot be copied into then it is listed with why, but cannot be chosen', async () => {
+    signedInWith([twoYearFamilyRow]);
+    renderPicker({ year: LATER_REPORT_YEAR });
+
+    const option = await screen.findByRole('button', { name: new RegExp(TWO_YEAR_FAMILY_LABEL) });
+    expect(option).toBeDisabled();
+    expect(option).toHaveTextContent(COPY_REFUSAL_REASONS.MORE_THAN_ONE_YEAR(LATER_REPORT_YEAR));
+    expect(option).not.toHaveTextContent('Married · 2 children');
+  });
+
+  test('given a year a saved household of another year can be copied into then it can be chosen', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    const { onSelect } = renderPicker({ year: LATER_REPORT_YEAR });
+
+    const option = await screen.findByRole('button', { name: new RegExp(FAMILY_LABEL) });
+    expect(option).toHaveTextContent('Married · 2 children');
+    await user.click(option);
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      householdId: V2_HOUSEHOLD_IDS.FAMILY,
+    });
+  });
+
+  test('given a year a saved household of another year is chosen then it is handed on as needing a copy into the year, with the name the picker shows', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    const { onSelect } = renderPicker({ year: LATER_REPORT_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      displayName: FAMILY_LABEL,
+      needsCopyIntoYear: true,
+    });
+  });
+
+  test('given a year a saved household set up for it is chosen then it is handed on as needing no copy', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    const { onSelect } = renderPicker({ year: SAVED_HOUSEHOLD_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      id: SAVED_HOUSEHOLD_IDS.FAMILY,
+      needsCopyIntoYear: false,
+    });
+  });
+
+  test('given a saved household without a label is chosen then it is handed on with the name the picker shows for it', async () => {
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem({ name: null })]);
+    const { onSelect } = renderPicker({ year: LATER_REPORT_YEAR });
+
+    await user.click(await screen.findByRole('button', { name: /Untitled household/ }));
+
+    expect(onSelect.mock.calls[0][0]).toMatchObject({
+      label: null,
+      displayName: 'Untitled household',
+    });
+  });
+
+  test('given no year then a saved household with inputs in two years can be chosen, with who it describes', async () => {
+    signedInWith([twoYearFamilyRow]);
+    renderPicker();
+
+    const option = await screen.findByRole('button', { name: new RegExp(TWO_YEAR_FAMILY_LABEL) });
+    expect(option).toBeEnabled();
+    expect(option).toHaveTextContent('Married · 2 children');
+  });
+
+  test('given a year and no saved households then it says none are saved', async () => {
+    signedInWith([]);
+    renderPicker({ year: LATER_REPORT_YEAR });
+
+    expect(await screen.findByText('No saved households yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   test('given none saved then it says so', async () => {

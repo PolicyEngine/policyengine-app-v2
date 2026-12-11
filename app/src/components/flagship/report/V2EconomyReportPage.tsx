@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
+import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
@@ -8,20 +9,24 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
+import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import {
   nationalPopulationLabel,
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import type {
+  HouseholdRunMove,
+  ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
-import ReportOtherRunNotice from '@/components/flagship/report/ReportOtherRunNotice';
-import ReportRerunNotice from '@/components/flagship/report/ReportRerunNotice';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
+import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
@@ -37,11 +42,12 @@ import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2Bu
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useReportRecordQuery, type SharedReport } from '@/hooks/useFlagshipStores';
+import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
+import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
@@ -58,6 +64,7 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
+import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
@@ -248,6 +255,149 @@ export default function V2EconomyReportPage({
   // The dynamic both sides ran with, read from its record: the report
   // stores no values of its own. The reform side names the run's dynamic.
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  // The Household tab's households: saved to the owner's saved report in
+  // their account, and listed from the shared read for anyone else holding
+  // its link. Each household report runs with the report's dynamic. The
+  // owner adds saved households with the picker given here, as only pages
+  // shown on API v2 import it.
+  const { account } = useV3SavedWork();
+  const reportDynamicId = report?.reform_simulation?.dynamic_id ?? null;
+  const householdOwnerReportId =
+    ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId
+      ? ownRecord.id
+      : null;
+  const sharedHouseholds = shared?.households;
+  // The owner's households run again with the report, in its re-run (the
+  // manual one, an admin's recalculation and the one on opening), as one
+  // set: each re-run reads them as it starts, so it runs those on the
+  // report then, and saves each at its new run once every run has
+  // succeeded (Anthony's decision of 2026-12-10).
+  const householdStore = useMemo(
+    () =>
+      account && householdOwnerReportId
+        ? new ApiReportHouseholdStore(account, householdOwnerReportId)
+        : null,
+    [account, householdOwnerReportId]
+  );
+  const appStore = useStore<RootState>();
+  const readLinkedHouseholds = useMemo(
+    () =>
+      householdStore
+        ? async (): Promise<LinkedHouseholdReport[]> => {
+            let entries: OwnedReportHousehold[];
+            try {
+              entries = await householdStore.list();
+            } catch (error) {
+              throw new Error(
+                `Could not load the report's households, which run again with it: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error }
+              );
+            }
+            // Each new run calculates what the Household tab reads, in the
+            // household's year; with the model's variables not loaded yet,
+            // it calculates every variable. Households sharing a household
+            // report run it once.
+            const metadata = appStore.getState().metadata;
+            const variablesByReport = new Map<string, readonly string[]>();
+            for (const entry of entries) {
+              if (!variablesByReport.has(entry.reportId)) {
+                variablesByReport.set(
+                  entry.reportId,
+                  householdTabVariables(countryId, String(entry.year), metadata)
+                );
+              }
+            }
+            return [...variablesByReport].map(([linkedReportId, variables]) => ({
+              reportId: linkedReportId,
+              variables,
+            }));
+          }
+        : undefined,
+    [householdStore, appStore, countryId]
+  );
+  // The runs re-runs moved the households to, and the runs they replaced,
+  // by household report ID: the Household tab reads each one's new run in
+  // place.
+  const [movedHouseholdRuns, setMovedHouseholdRuns] = useState<Record<string, HouseholdRunMove>>();
+  // A re-run's new household runs that could not all be saved, which Try
+  // again saves.
+  const [unsavedHouseholdRuns, setUnsavedHouseholdRuns] = useState<Record<string, string> | null>(
+    null
+  );
+  const saveHouseholdRuns = useCallback(
+    async (runs: Record<string, string>) => {
+      // Read again, so a household added since the re-run started is
+      // saved too when its household report ran.
+      let entries: OwnedReportHousehold[];
+      try {
+        if (!householdStore) {
+          throw new Error('Only the owner of the saved report saves its households.');
+        }
+        entries = await householdStore.list();
+      } catch {
+        setUnsavedHouseholdRuns(runs);
+        return;
+      }
+      const toMove = entries.filter(
+        (entry) => runs[entry.reportId] && runs[entry.reportId] !== entry.runId
+      );
+      const moves = await Promise.allSettled(
+        toMove.map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
+      );
+      setUnsavedHouseholdRuns(moves.some((move) => move.status === 'rejected') ? runs : null);
+      const moved = toMove.filter((_, index) => moves[index].status === 'fulfilled');
+      if (moved.length) {
+        // Each move replaces the runs its links held, and any run an earlier
+        // move replaced or moved to, so a tab still showing one reads the newest.
+        setMovedHouseholdRuns((earlier) => {
+          const next = { ...earlier };
+          for (const entry of moved) {
+            const to = runs[entry.reportId];
+            const before = next[entry.reportId];
+            const from = new Set([...(before?.from ?? []), ...(before ? [before.to] : [])]);
+            from.add(entry.runId);
+            from.delete(to);
+            next[entry.reportId] = { from: [...from], to };
+          }
+          return next;
+        });
+      }
+    },
+    [householdStore]
+  );
+  // With an account in this country, the Household tab waits until the
+  // page knows whether the reader owns the saved report (its saved report
+  // read, or `ownerUnknown` when that failed), so an owner's households are
+  // never taken for a reader's.
+  const checkingOwner = account?.countryId === countryId && recordQuery.isLoading;
+  const ownerCheckFailed = account?.countryId === countryId && ownerUnknown;
+  const refetchRecord = recordQuery.refetch;
+  const savedHouseholds = useMemo<ReportHouseholdsSource>(
+    () => ({
+      dynamicId: reportDynamicId,
+      SavedHouseholdPicker,
+      ...(movedHouseholdRuns ? { movedRuns: movedHouseholdRuns } : {}),
+      ...(account && householdOwnerReportId
+        ? { owner: { account, userReportId: householdOwnerReportId } }
+        : {}),
+      ...(sharedHouseholds ? { shared: sharedHouseholds } : {}),
+      ...(ownerCheckFailed
+        ? { ownerCheck: { state: 'unknown' as const, retry: () => void refetchRecord() } }
+        : checkingOwner
+          ? { ownerCheck: { state: 'checking' as const } }
+          : {}),
+    }),
+    [
+      reportDynamicId,
+      movedHouseholdRuns,
+      account,
+      householdOwnerReportId,
+      sharedHouseholds,
+      ownerCheckFailed,
+      checkingOwner,
+      refetchRecord,
+    ]
+  );
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
@@ -312,6 +462,8 @@ export default function V2EconomyReportPage({
     countryId,
     reportId,
     report,
+    linkedHouseholds: readLinkedHouseholds,
+    saveLinkedRuns: saveHouseholdRuns,
     readYears,
     setShownRuns,
     canRerun: mayRerun,
@@ -727,6 +879,7 @@ export default function V2EconomyReportPage({
                 region={region}
                 reformPolicyId={reformPolicyId}
                 baselinePolicyId={baselinePolicyId}
+                savedHouseholds={savedHouseholds}
                 output={shownOutput}
                 pending={yearPending}
                 coverYear={
@@ -800,62 +953,28 @@ export default function V2EconomyReportPage({
                   ) : undefined
                 }
                 notice={
-                  <Stack style={{ gap: spacing.sm }}>
-                    <ReportCopySavedNotice link={link} />
-                    {atOtherRun && (
-                      <ReportOtherRunNotice currentHref={currentHref} onOpen={nav.push} />
-                    )}
-                    {ownerUnknown && (
-                      <ErrorState
-                        compact
-                        title="Could not check whether this saved report is yours"
-                        description="Running it again waits until that is known."
-                        onRetry={() => void recordQuery.refetch()}
-                      />
-                    )}
-                    {saveCurrentRun.failedRunId &&
-                      (saveCurrentRun.failedRunId === shownRunId ? (
-                        <ErrorState
-                          compact
-                          title="Could not save these results to the report"
-                          description="They show here, but the report opens on its earlier results until they are saved."
-                          onRetry={() => saveCurrentRun.retry()}
-                        />
-                      ) : (
-                        // The reader opened another run since: the unsaved
-                        // results aren't the ones shown, and saving them
-                        // again leaves the link on the run shown.
-                        <ErrorState
-                          compact
-                          title="Could not save the new results to the report"
-                          description="The re-run finished, but the report opens on its earlier results until its new results are saved."
-                          onRetry={() => saveCurrentRun.retry({ leaveLink: true })}
-                        />
-                      ))}
-                    {/* Beside the out-of-date notice, on every tab, as it says why
-                        that notice offers no re-run (app v3's API v1 page shows it on
-                        the overview only, with no re-run to explain). */}
-                    {runsBlocked && (
-                      <MissingParametersNotice
-                        subject="This report"
-                        parameterPaths={missingParameters}
-                      >
-                        Its stored results are shown as they were calculated.
-                      </MissingParametersNotice>
-                    )}
-                    <ReportRerunNotice
-                      countryId={countryId}
-                      canRerun={mayRerun}
-                      firstRun={firstRunShown}
-                      shownRunId={shownRunId}
-                      openedOtherRun={openedOtherRun}
-                      offer={offer}
-                      rerun={rerunState}
-                      expectedMs={getDurationForRegion(countryId, region)}
-                      // A refusal shows in the notice, from the re-run's state.
-                      onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
-                    />
-                  </Stack>
+                  <ReportRunNotices
+                    leadingNotice={<ReportCopySavedNotice link={link} />}
+                    countryId={countryId}
+                    currentRunHref={atOtherRun ? currentHref : null}
+                    onOpenRun={nav.push}
+                    ownerUnknown={ownerUnknown}
+                    onRetryOwner={() => void recordQuery.refetch()}
+                    saveCurrentRun={saveCurrentRun}
+                    unsavedHouseholdRuns={
+                      unsavedHouseholdRuns
+                        ? { retry: () => void saveHouseholdRuns(unsavedHouseholdRuns) }
+                        : null
+                    }
+                    shownRunId={shownRunId}
+                    missingParameters={missingParameters}
+                    mayRerun={mayRerun}
+                    firstRun={firstRunShown}
+                    openedOtherRun={openedOtherRun}
+                    offer={offer}
+                    reportRerun={reportRerun}
+                    expectedMs={getDurationForRegion(countryId, region)}
+                  />
                 }
               />
             </V2ShownReportContext.Provider>

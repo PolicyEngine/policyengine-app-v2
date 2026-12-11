@@ -36,6 +36,17 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
+  LINKED_HOUSEHOLD_RERUN_ID,
+  REPORT_HOUSEHOLD_LINK_ID,
+  reportHouseholdLinkItem,
+  reportHouseholdRoutes,
+  reportHouseholdsPath,
+} from '@/tests/fixtures/api/reportHouseholdRouteMocks';
+import {
+  rerunHouseholdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
   ASSOCIATION_IDS,
   errorResponse,
   itemResponse,
@@ -218,6 +229,8 @@ function savedReportRoutes({
   let readsAnswered = 0;
   const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
   return {
+    // The households on its Household tab, read as a re-run starts: none.
+    ...reportHouseholdRoutes({ userReportId: rowId }),
     [sharedReportPath(rowId)]: () =>
       jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
     // A reader who doesn't own the row has none of their own user-report
@@ -485,6 +498,33 @@ const requestsWithMethod = (fetchStub: ReturnType<typeof stubPublicApiFetch>, me
 /** The API paths of the POST requests the stub received, in order. */
 const posts = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
   requestsWithMethod(fetchStub, 'POST').map((request) => publicApiPathOf(new URL(request.url)));
+
+/** The bodies of the updates of the household on the saved report's Household tab, in order. */
+const linkUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+  Promise.all(
+    requestsWithMethod(fetchStub, 'PATCH')
+      .filter(
+        (request) =>
+          publicApiPathOf(new URL(request.url)) ===
+          `${reportHouseholdsPath(ROW_ID)}/${REPORT_HOUSEHOLD_LINK_ID}`
+      )
+      .map((request) => request.clone().json())
+  );
+
+/**
+ * The household report the saved report's Household tab links: its
+ * re-run, answered with a new run, and its reads by run, which answer
+ * whatever `newRunRead` gives at the time.
+ */
+function linkedHouseholdReportRoutes(newRunRead: () => unknown): Record<string, RouteHandler> {
+  return {
+    [runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT)]: (_url, request) =>
+      request.method === 'POST'
+        ? jsonResponse(v2ItemEnvelope(rerunHouseholdReportItem('pending')), 201)
+        : jsonResponse(v2ErrorBody('Not expected'), 500),
+    [reportPath(V2_HOUSEHOLD_REPORT_IDS.REPORT)]: () => jsonResponse(v2ItemEnvelope(newRunRead())),
+  };
+}
 
 /** The bodies of the updates of a saved report, in order. */
 const savedReportUpdates = (fetchStub: ReturnType<typeof stubPublicApiFetch>, rowId: string) =>
@@ -1417,6 +1457,165 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         screen.queryByRole('button', { name: 'Recalculate on the same version' })
       ).not.toBeInTheDocument();
     });
+  });
+
+  describe("the owner's saved report with a household on its Household tab", () => {
+    /** The household on the tab, at its household report's first run. */
+    const householdRoutes = (options: { failListReads?: number; failUpdates?: number } = {}) =>
+      reportHouseholdRoutes({
+        userReportId: ROW_ID,
+        links: [reportHouseholdLinkItem(ROW_ID)],
+        ...options,
+      });
+
+    test('when the owner re-runs it then the household runs again with it, and once both succeed the household is saved at its new run and the page switches', async () => {
+      // Given
+      const user = userEvent.setup();
+      let newRunRead = pendingNewReport;
+      let householdRead = () => rerunHouseholdReportItem('running');
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
+        ...householdRoutes(),
+        ...linkedHouseholdReportRoutes(() => householdRead()),
+      });
+      renderPage();
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      expect(await screen.findByText(`Recalculating on ${NEW_VERSIONS_TEXT}`)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(posts(fetchStub)).toEqual([
+          runsPath(V2_ECONOMY_REPORT_ID),
+          runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT),
+        ])
+      );
+
+      // When: the report's own run succeeds first
+      newRunRead = succeededNewReport;
+
+      // Then
+      expect(
+        await screen.findByText('1 of 2 calculations complete', {}, FOLLOW_TIMEOUT)
+      ).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(await linkUpdates(fetchStub)).toEqual([]);
+
+      // When
+      householdRead = () => rerunHouseholdReportItem('succeeded');
+
+      // Then: the household is saved at its new run before the page switches
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      expect(await linkUpdates(fetchStub)).toEqual([{ current_run_id: LINKED_HOUSEHOLD_RERUN_ID }]);
+      await waitFor(async () =>
+        expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([
+          { current_run_id: NEW_RUN_ID, validation: null },
+        ])
+      );
+    }, 15_000);
+
+    test("when the household's new run fails then the whole re-run fails, though the report's own run succeeded, and the page keeps its earlier results", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: pendingNewReport,
+        }),
+        ...householdRoutes(),
+        ...linkedHouseholdReportRoutes(() => rerunHouseholdReportItem('failed')),
+      });
+      renderPage();
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      const failure = await screen.findByRole('alert', {}, FOLLOW_TIMEOUT);
+      expect(failure).toHaveTextContent('The re-run failed');
+      expect(failure).toHaveTextContent('The model has no input named eitc_bonus.');
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(await linkUpdates(fetchStub)).toEqual([]);
+      expect(await savedReportUpdates(fetchStub, ROW_ID)).toEqual([]);
+    }, 10_000);
+
+    test("given the report's households can't be read then the re-run fails, saying so, runs nothing, and Try again reads them and runs everything", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
+        }),
+        ...householdRoutes({ failListReads: 1 }),
+        ...linkedHouseholdReportRoutes(() => rerunHouseholdReportItem('running')),
+      });
+      renderPage();
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      const failure = await screen.findByRole('alert');
+      expect(failure).toHaveTextContent('The re-run failed');
+      expect(failure).toHaveTextContent("Could not load the report's households");
+      expect(posts(fetchStub)).toEqual([]);
+
+      // When
+      await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(() =>
+        expect(posts(fetchStub)).toEqual([
+          runsPath(V2_ECONOMY_REPORT_ID),
+          runsPath(V2_HOUSEHOLD_REPORT_IDS.REPORT),
+        ])
+      );
+    });
+
+    test("given the household's new run could not be saved then the page switches and says so, and Try again saves it", async () => {
+      // Given
+      const user = userEvent.setup();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: succeededNewReport },
+          rerun: succeededNewReport,
+        }),
+        ...householdRoutes({ failUpdates: 1 }),
+        ...linkedHouseholdReportRoutes(() => rerunHouseholdReportItem('succeeded')),
+      });
+      renderPage();
+
+      // When
+      await rerunFromNotice(user);
+
+      // Then
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      const failure = await screen.findByRole('alert');
+      expect(failure).toHaveTextContent("Could not save the households' new results");
+
+      // When
+      await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(await linkUpdates(fetchStub)).toEqual([
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+        { current_run_id: LINKED_HOUSEHOLD_RERUN_ID },
+      ]);
+    }, 10_000);
   });
 
   describe("the owner's saved report, kept for the session and read again", () => {

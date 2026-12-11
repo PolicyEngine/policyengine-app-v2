@@ -6,6 +6,7 @@ import {
   householdToV2CreateBody,
   v2CreateBodyFromV1Payload,
   V2HouseholdDocumentError,
+  wouldStoreSameContent,
 } from '@/models/household/v2DocumentCodec';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -21,6 +22,9 @@ import {
   US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES,
   US_SINGLE_PARENT_CALCULATED_SITUATION,
   US_SINGLE_PARENT_V2_BODY,
+  US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT,
+  US_SINGLE_PARENT_WITH_TRACT_GEOID,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
@@ -160,6 +164,80 @@ describe('haveSameStoredContent', () => {
   test('given a household that cannot be stored then it is compared as changed', () => {
     expect(
       haveSameStoredContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
+    ).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number and the household with it corrected to its code then they differ', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number then unedited it is the same, as on main', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(stored, stored)).toBe(true);
+  });
+
+  test('given a draft that holds a tract GEOID as a number and the household stored with its code then they are the same, since saving the draft stores that code', () => {
+    const draft = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(draft, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+  });
+
+  test('given a stored household that holds a tract GEOID of 0 then unedited it is the same, though saving could not send it', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(stored, stored)).toBe(true);
+  });
+
+  test('given a stored household that holds a tract GEOID of 0 and the household with a changed input then they differ', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+    const edited = stored.setPersonVariableAtYear('you', 'employment_income', V2_CODEC_YEAR, 40000);
+
+    expect(haveSameStoredContent(edited, stored)).toBe(false);
+  });
+
+  test('given a household with a tract GEOID and the same household read back from API v1 then they are the same', () => {
+    const body = householdToV2CreateBody(US_SINGLE_PARENT_WITH_TRACT_GEOID);
+    const readBack = householdFromV2Item(storedV2Household(body.country_id, body.household_data));
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, readBack)).toBe(true);
+  });
+});
+
+describe('wouldStoreSameContent', () => {
+  test('given a stored household that keeps a tract GEOID as a number and the same household with its code then saving either stores the same content', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(wouldStoreSameContent(stored, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+    // The other order fails under haveSameStoredContent, which reads its second side as held.
+    expect(wouldStoreSameContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(true);
+  });
+
+  test('given the same household holding a tract GEOID of 0 twice then saving either stores the same content', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+
+    expect(wouldStoreSameContent(stored, stored)).toBe(true);
+  });
+
+  test('given a household that cannot be stored then saving it is compared as storing something else', () => {
+    expect(
+      wouldStoreSameContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
     ).toBe(false);
   });
 });

@@ -17,6 +17,7 @@ import {
   v2EconomyReport,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
   errorResponse,
@@ -208,6 +209,8 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
         }
         return itemResponse(ownRow);
       },
+      // The households on its Household tab, read as its first run starts: none.
+      ...reportHouseholdRoutes({ userReportId: ASSOCIATION_IDS.REPORT }),
       [`${reportPath(V2_ECONOMY_REPORT_ID)}/runs`]: () => new Promise<Response>(() => {}),
     });
 
