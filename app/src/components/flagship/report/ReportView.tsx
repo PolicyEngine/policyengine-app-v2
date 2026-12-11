@@ -60,10 +60,11 @@ const SECTIONS = [
  */
 const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
-/** The cover's padding above its content, and below it when it has no actions. */
-const COVER_PADDING_Y = spacing['4xl'];
-/** The cover's padding at each side, and under its actions when it has any. */
-const COVER_PADDING_X = spacing['2xl'];
+/**
+ * The cover's padding, the same on every side, so its actions sit as far
+ * from the bottom edge as from the left.
+ */
+const COVER_PADDING = spacing['2xl'];
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -224,11 +225,9 @@ export interface ReportViewProps {
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   /**
-   * In the cover's bottom left corner, under every detail, e.g. a reader's
-   * "Save to my reports". The cover's bottom padding then matches its side
-   * padding, so the actions sit as far from the bottom edge as from the left.
-   * Pass it only when there's something to show: given at all, it changes
-   * the cover's padding.
+   * In the cover's bottom row, under its title and every detail, e.g. a
+   * reader's "Save to my reports": in the bottom left corner, as far from
+   * the bottom edge as from the left.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
@@ -444,64 +443,74 @@ export default function ReportView({
       >
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+            {/*
+              Two rows: the title and details clustered together, then the
+              actions, as tall as they are, in the bottom left corner.
+            */}
             <header
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xl,
+                display: 'grid',
+                gridTemplateRows: '1fr min-content',
                 borderRadius: spacing.radius.feature,
-                padding: coverActions
-                  ? `${COVER_PADDING_Y} ${COVER_PADDING_X} ${COVER_PADDING_X}`
-                  : `${COVER_PADDING_Y} ${COVER_PADDING_X}`,
+                padding: COVER_PADDING,
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
               }}
             >
-              <Title
-                order={1}
+              <div
                 style={{
-                  margin: 0,
-                  maxWidth: '32ch',
-                  color: colors.text.inverse,
-                  fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                  lineHeight: typography.lineHeight.tight,
-                  letterSpacing: '-0.035em',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignContent: 'space-around',
+                  gap: spacing.md,
                 }}
               >
-                {heading}
-              </Title>
-              <Stack style={{ gap: spacing.sm }}>
-                {customBaselineLabel && (
-                  <Text style={{ margin: 0, color: colors.primary[100] }}>
-                    Compared with {customBaselineLabel}
-                  </Text>
-                )}
-                {populationLabel && (
-                  <Text
-                    style={{
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.sm,
-                    }}
-                  >
-                    {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                )}
-                {isUK && (
-                  <Text
-                    style={{
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.xs,
-                    }}
-                  >
-                    {UK_FISCAL_YEAR_NOTE}
-                  </Text>
-                )}
-                {coverDetails}
-              </Stack>
-              {coverActions && <div style={{ alignSelf: 'flex-start' }}>{coverActions}</div>}
+                <Title
+                  order={1}
+                  style={{
+                    margin: 0,
+                    maxWidth: '32ch',
+                    color: colors.text.inverse,
+                    fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
+                    lineHeight: typography.lineHeight.tight,
+                    letterSpacing: '-0.035em',
+                  }}
+                >
+                  {heading}
+                </Title>
+                <Stack style={{ gap: spacing.sm }}>
+                  {customBaselineLabel && (
+                    <Text style={{ margin: 0, color: colors.primary[100] }}>
+                      Compared with {customBaselineLabel}
+                    </Text>
+                  )}
+                  {populationLabel && (
+                    <Text
+                      style={{
+                        margin: 0,
+                        color: colors.primary[100],
+                        fontSize: typography.fontSize.sm,
+                      }}
+                    >
+                      {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  )}
+                  {isUK && (
+                    <Text
+                      style={{
+                        margin: 0,
+                        color: colors.primary[100],
+                        fontSize: typography.fontSize.xs,
+                      }}
+                    >
+                      {UK_FISCAL_YEAR_NOTE}
+                    </Text>
+                  )}
+                  {coverDetails}
+                </Stack>
+              </div>
+              {coverActions && <div>{coverActions}</div>}
             </header>
 
             {notice}
