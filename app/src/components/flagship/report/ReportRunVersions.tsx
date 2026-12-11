@@ -1,4 +1,5 @@
 import type { V2ListedRun } from '@/api/v2ReportRuns';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import { Text } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import { runDateText, runVersionsText, type RunVersions } from '@/libs/flagship/reportRunVersions';
@@ -25,7 +26,14 @@ export default function ReportRunVersions({ countryId, shownRun }: ReportRunVers
   const versions = runVersionsText(shownRun, countryId);
   const calculatedOn = runDateText(shownRun.completed_at ?? shownRun.created_at, countryId);
   return (
-    <Text style={{ margin: 0, color: colors.primary[100], fontSize: typography.fontSize.xs }}>
+    <Text
+      style={{
+        ...TRIMMED_TO_LETTERS,
+        margin: 0,
+        color: colors.primary[100],
+        fontSize: typography.fontSize.xs,
+      }}
+    >
       {versions
         ? `Calculated with ${versions} on ${calculatedOn}`
         : `Calculated on ${calculatedOn}`}

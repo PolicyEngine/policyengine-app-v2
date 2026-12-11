@@ -7,6 +7,7 @@ import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
@@ -446,7 +447,8 @@ export default function ReportView({
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
             {/*
-              The title and each detail clustered 8px apart in one column, then
+              The title and each detail clustered 8px apart in one column, each
+              trimmed to its letters so the 8px is the space between them, then
               the actions, if any, in a row of their own height in the bottom
               left corner. A detail that's missing leaves no gap, and without
               actions there's no second row, so the gap between rows adds
@@ -473,6 +475,7 @@ export default function ReportView({
                 <Title
                   order={1}
                   style={{
+                    ...TRIMMED_TO_LETTERS,
                     margin: 0,
                     maxWidth: '32ch',
                     color: colors.text.inverse,
@@ -484,13 +487,14 @@ export default function ReportView({
                   {heading}
                 </Title>
                 {customBaselineLabel && (
-                  <Text style={{ margin: 0, color: colors.primary[100] }}>
+                  <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
                     Compared with {customBaselineLabel}
                   </Text>
                 )}
                 {populationLabel && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.sm,
@@ -504,6 +508,7 @@ export default function ReportView({
                 {isUK && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.xs,
