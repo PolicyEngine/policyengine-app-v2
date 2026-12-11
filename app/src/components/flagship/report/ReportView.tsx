@@ -61,8 +61,9 @@ const SECTIONS = [
 const RUN_HISTORY_SECTION = { id: REPORT_RUN_HISTORY_TAB, label: 'Run history' };
 
 /**
- * The cover's padding, the same on every side, so its actions sit as far
- * from the bottom edge as from the left.
+ * The cover's padding, the same on every side, and the gap between its title
+ * and details and its actions: the actions sit as far from the details as
+ * from the bottom and left edges.
  */
 const COVER_PADDING = spacing['2xl'];
 
@@ -227,7 +228,8 @@ export interface ReportViewProps {
   /**
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
-   * the bottom edge as from the left.
+   * the details as from the bottom and left edges. Pass it only when there's
+   * something to show: given at all, it adds that row and the gap above it.
    */
   coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
@@ -444,13 +446,16 @@ export default function ReportView({
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
             {/*
-              Two rows: the title and details clustered together, then the
-              actions, as tall as they are, in the bottom left corner.
+              The title and details clustered together, then the actions, if
+              any, in a row of their own height in the bottom left corner.
+              Without actions there's no second row, so the gap between rows
+              adds nothing under the details.
             */}
             <header
               style={{
                 display: 'grid',
-                gridTemplateRows: '1fr min-content',
+                gridTemplateRows: coverActions ? '1fr min-content' : '1fr',
+                rowGap: COVER_PADDING,
                 borderRadius: spacing.radius.feature,
                 padding: COVER_PADDING,
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
@@ -461,7 +466,7 @@ export default function ReportView({
                   display: 'flex',
                   flexDirection: 'column',
                   alignContent: 'space-around',
-                  gap: spacing.md,
+                  gap: spacing.sm,
                 }}
               >
                 <Title
