@@ -108,10 +108,11 @@ export default function SaveHouseholdForm({
   const labelChanged = !editing || label.trim() !== (editing.label ?? '');
   const nothingToSave = !!editing && !contentChanged && !labelChanged;
   // The two comparisons differ. contentChanged compares the draft with a
-  // stored household as it holds its values, so a geography id stored as a
-  // number is a change that saving corrects. "Saved" compares the draft with
-  // the draft the last save was given, which that save sent as codes, so it
-  // puts both drafts through the codec.
+  // stored household as it holds its values, so correcting a geography id
+  // stored as a number to its code is a change to save, while an unedited
+  // draft that v2 can store is not. "Saved" compares the draft with the
+  // draft the last save was given, as held or as the codec would send both,
+  // so a draft that a save sent as codes still shows as saved.
   const showsSaved =
     !!lastSaved &&
     lastSaved.label === label.trim() &&
