@@ -27,8 +27,7 @@ export interface V2HeldHouseholdRuns {
   /**
    * The report run, saved as current and still the last one saved, whose
    * held household runs could not all be saved; the households' failure
-   * notice saves them again with `saveHeld`. Placeholder until the change
-   * that follows: always none.
+   * notice saves them again with `saveHeld`.
    */
   failedReportRunId: string | null;
 }
@@ -43,9 +42,12 @@ export interface V2HeldHouseholdRuns {
  * the page's saved report, so a page opened again while the re-run
  * calculates holds its runs with them. Held runs are saved one re-run at a
  * time, in the order their report runs were saved, so the last one saved
- * is the one the households keep. Runs whose save failed stay held, so the
- * Household tab keeps showing the households' saved runs at any other
- * economy run; the page's failure notice saves them again.
+ * is the one the households keep. Runs whose save failed stay held, marked
+ * not saved: the Household tab shows the households' saved runs at every
+ * economy run, and the households' failure notice saves them again
+ * (`failedReportRunId`). Once another run is saved as current, they wait
+ * again, unmarked, as the link no longer shows the report run they go
+ * with.
  */
 export function useV2HeldHouseholdRuns({
   sessionKey,
@@ -58,6 +60,9 @@ export function useV2HeldHouseholdRuns({
   const save = useRef(saveHouseholdRuns);
   save.current = saveHouseholdRuns;
   const savesInOrder = useRef<Promise<unknown>>(Promise.resolve());
+  // The report run last saved as current: a failed save of another's held
+  // runs, answered later, leaves them waiting rather than not saved.
+  const lastSavedReportRun = useRef<string | null>(null);
   const rememberRerunHouseholds = useCallback(
     (households: readonly HouseholdAtRun[]) => {
       if (sessionKey) {
@@ -79,19 +84,34 @@ export function useV2HeldHouseholdRuns({
     [sessionKey]
   );
   const saveHeld = useCallback((reportRunId: string) => {
+    lastSavedReportRun.current = reportRunId;
+    setHeld((current) =>
+      current.some((candidate) => candidate.saveFailed && candidate.reportRunId !== reportRunId)
+        ? current.map((candidate) =>
+            candidate.saveFailed && candidate.reportRunId !== reportRunId
+              ? { ...candidate, saveFailed: false }
+              : candidate
+          )
+        : current
+    );
     const heldRuns = heldNow.current.find((candidate) => candidate.reportRunId === reportRunId);
     if (!heldRuns) {
       return;
     }
-    const saved = savesInOrder.current.then(() => save.current(heldRuns.runs));
-    savesInOrder.current = saved.catch(() => false);
-    void saved
-      .then((allSaved) => {
-        if (allSaved) {
-          setHeld((current) => current.filter((candidate) => candidate !== heldRuns));
-        }
-      })
-      .catch(() => undefined);
+    const saved = savesInOrder.current.then(() => save.current(heldRuns.runs)).catch(() => false);
+    savesInOrder.current = saved;
+    void saved.then((allSaved) =>
+      setHeld((current) =>
+        allSaved
+          ? current.filter((candidate) => candidate.reportRunId !== reportRunId)
+          : current.map((candidate) =>
+              candidate.reportRunId === reportRunId
+                ? { ...candidate, saveFailed: lastSavedReportRun.current === reportRunId }
+                : candidate
+            )
+      )
+    );
   }, []);
-  return { held, rememberRerunHouseholds, hold, saveHeld, failedReportRunId: null };
+  const failedReportRunId = held.find((candidate) => candidate.saveFailed)?.reportRunId ?? null;
+  return { held, rememberRerunHouseholds, hold, saveHeld, failedReportRunId };
 }

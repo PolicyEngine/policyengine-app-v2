@@ -325,8 +325,8 @@ export default function V2EconomyReportPage({
     null
   );
   // Saves household runs as the households' current runs; true once every
-  // one is saved.
-  const saveHouseholdRuns = useCallback(
+  // one is saved. The caller says when they could not all be saved.
+  const writeHouseholdRuns = useCallback(
     async (runs: Record<string, string>): Promise<boolean> => {
       // Read again, so a household added since the re-run started is
       // saved too when its household report ran.
@@ -337,7 +337,6 @@ export default function V2EconomyReportPage({
         }
         entries = await householdStore.list();
       } catch {
-        setUnsavedHouseholdRuns(runs);
         return false;
       }
       const toMove = entries.filter(
@@ -347,7 +346,6 @@ export default function V2EconomyReportPage({
         toMove.map((entry) => householdStore.setCurrentRun(entry, runs[entry.reportId]))
       );
       const allSaved = !moves.some((move) => move.status === 'rejected');
-      setUnsavedHouseholdRuns(allSaved ? null : runs);
       const moved = toMove.filter((_, index) => moves[index].status === 'fulfilled');
       if (moved.length) {
         // Each move replaces the runs its links held, and any run an earlier
@@ -358,6 +356,16 @@ export default function V2EconomyReportPage({
     },
     [householdStore]
   );
+  // Saves a re-run's household runs at once (any report but one whose owner
+  // chooses its current run), with the households' failure notice when they
+  // could not all be saved.
+  const saveHouseholdRuns = useCallback(
+    async (runs: Record<string, string>) => {
+      const allSaved = await writeHouseholdRuns(runs);
+      setUnsavedHouseholdRuns(allSaved ? null : runs);
+    },
+    [writeHouseholdRuns]
+  );
   // A saved report whose owner chooses its current run: each re-run's new
   // household runs are held, unsaved, with the report's new run from the
   // same re-run, and saved once the owner has saved that run as current
@@ -365,9 +373,16 @@ export default function V2EconomyReportPage({
   // so the link shows them together; a failed save of the report's run
   // saves none of theirs. Meanwhile the Household tab shows them while the
   // page shows that run, and the households' saved runs at any other run
-  // (Anthony's decision of 2026-12-11). They are gone once the page is
-  // opened again in a new session.
-  const heldHouseholds = useV2HeldHouseholdRuns({ sessionKey: ownRecord?.id, saveHouseholdRuns });
+  // (Anthony's decision of 2026-12-11). Runs whose save failed show the
+  // households' failure notice, whose Try again saves them again. Held runs
+  // last only while the page is open: for a re-run that succeeded before it
+  // closed (a reload, or another page and back), choosing its new run later
+  // moves only the report's run, a gap Anthony accepted.
+  const heldHouseholds = useV2HeldHouseholdRuns({
+    sessionKey: ownRecord?.id,
+    saveHouseholdRuns: writeHouseholdRuns,
+  });
+  const failedHeldReportRun = heldHouseholds.failedReportRunId;
   saveHeldHouseholdRuns.current = heldHouseholds.saveHeld;
   const rememberRerunHouseholds = heldHouseholds.rememberRerunHouseholds;
   const readLinkedHouseholds = useMemo(
@@ -1020,7 +1035,9 @@ export default function V2EconomyReportPage({
                     unsavedHouseholdRuns={
                       unsavedHouseholdRuns
                         ? { retry: () => void saveHouseholdRuns(unsavedHouseholdRuns) }
-                        : null
+                        : failedHeldReportRun
+                          ? { retry: () => heldHouseholds.saveHeld(failedHeldReportRun) }
+                          : null
                     }
                     shownRunId={shownRunId}
                     missingParameters={missingParameters}

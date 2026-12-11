@@ -73,9 +73,9 @@ export function withHouseholdRunMoves(
  * The household runs the Household tab reads: the moves saved so far, with
  * each household that has a held run moved to the run that goes with the
  * economy run the page shows. At an economy run whose re-run's household
- * runs are held, that is the held run; at any other economy run, the
- * household's saved run, so a household still showing a held run moves
- * back to it. Each move replaces every other run of the household's that
+ * runs are held, that is the held run; at any other economy run, or while
+ * the held runs' save has failed, the household's saved run, so a
+ * household still showing a held run moves back to it. Each move replaces every other run of the household's that
  * the tab may be showing: its saved runs and every held run.
  */
 export function householdRunMovesShown(
@@ -86,7 +86,9 @@ export function householdRunMovesShown(
   if (held.length === 0) {
     return saved;
   }
-  const shownHeld = held.find((heldRuns) => heldRuns.reportRunId === shownRunId);
+  const shownHeld = held.find(
+    (heldRuns) => heldRuns.reportRunId === shownRunId && !heldRuns.saveFailed
+  );
   const next: HouseholdRunMoves = { ...saved };
   const householdReportIds = new Set(held.flatMap((heldRuns) => Object.keys(heldRuns.runs)));
   for (const householdReportId of householdReportIds) {
