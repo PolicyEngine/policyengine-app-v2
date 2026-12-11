@@ -1,5 +1,5 @@
 import { render, screen, userEvent, waitFor } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
 import {
   DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS,
@@ -7,6 +7,7 @@ import {
   EXPECTED_TEXT,
   MOCK_POLICYENGINE_VERSION,
   MOCK_REPORT_YEAR,
+  REFUSED_GEOGRAPHY_REPRODUCIBILITY_PROPS,
   UK_HOUSEHOLD_REPRODUCIBILITY_PROPS,
 } from '@/tests/fixtures/pages/report-output/reproduce-in-python/reproducibilityMocks';
 
@@ -14,8 +15,34 @@ describe('HouseholdReproducibility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   describe('rendering', () => {
+    test('given a refused tract id then shows the generation error and keeps the Python view usable without sending code', async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const clipboardWrite = vi.spyOn(navigator.clipboard, 'writeText');
+
+      render(<HouseholdReproducibility {...REFUSED_GEOGRAPHY_REPRODUCIBILITY_PROPS} />);
+
+      expect(screen.getByRole('status')).toHaveTextContent('Unable to generate Python code');
+      expect(screen.getByRole('status')).toHaveTextContent('tract_geoid');
+      expect(screen.getByRole('status')).toHaveTextContent('2024');
+      expect(screen.getByRole('status')).toHaveTextContent('0');
+      expect(screen.getByRole('heading', { name: EXPECTED_TEXT.TITLE })).toBeVisible();
+      await user.click(screen.getByRole('switch', { name: 'Include earning variation' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Unable to generate Python code');
+      expect(screen.getByRole('heading', { name: 'Reform simulation' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Copy code to clipboard/i })).toBeNull();
+      expect(screen.queryByText(/situation =/)).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(clipboardWrite).not.toHaveBeenCalled();
+    });
+
     test('given valid props then renders title and instructions', () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);

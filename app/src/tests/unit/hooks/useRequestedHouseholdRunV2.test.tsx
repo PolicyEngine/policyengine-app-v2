@@ -10,6 +10,7 @@ import type { V2HouseholdRunOptions } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import { SAVED_FAMILY_WITH_ZERO_TRACT } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -153,6 +154,31 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
+    expect(mockRunV1Household).not.toHaveBeenCalled();
+  });
+
+  test('given a request set then rendering shows for a refused tract GEOID returns false without throwing or sending another request', async () => {
+    const { result, rerender } = renderHook(
+      ({ household }) => {
+        const run = useRequestedHouseholdRun({
+          year: V2_CODEC_YEAR,
+          baselinePolicyId: String(TEST_CURRENT_LAW_ID),
+          reformPolicyId: V2_REFORM_POLICY_ID,
+        });
+        return { ...run, isShown: run.shows(household) };
+      },
+      { wrapper: wrapperWith(testQueryClient()), initialProps: { household: US_SINGLE_PARENT } }
+    );
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(result.current.isShown).toBe(true);
+
+    expect(() => rerender({ household: SAVED_FAMILY_WITH_ZERO_TRACT.household })).not.toThrow();
+
+    expect(result.current.isShown).toBe(false);
+    expect(result.current.requested?.household).toBe(US_SINGLE_PARENT);
+    expect(result.current.result).toEqual(V2_RUN);
+    expect(mockRunV2Household).toHaveBeenCalledOnce();
     expect(mockRunV1Household).not.toHaveBeenCalled();
   });
 

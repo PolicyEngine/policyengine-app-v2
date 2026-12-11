@@ -4,9 +4,11 @@ import { render, screen, userEvent } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
+import type { Household } from '@/models/Household';
 import HouseholdReportPage from '@/pages/flagship/HouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import { SAVED_FAMILY_WITH_ZERO_TRACT } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -80,7 +82,10 @@ const V2_RUN: FlagshipHouseholdRun = {
 /** The saved reform (`/v2/user-policies` row) Build ran the household report from. */
 const SAVED_REFORM_ID = 'efefefef-efef-4fef-8fef-efefefefefef';
 
-function renderReport({ reformId }: { reformId?: string } = {}) {
+function renderReport({
+  reformId,
+  household = US_SINGLE_PARENT,
+}: { reformId?: string; household?: Household } = {}) {
   const store = configureStore({
     reducer: { metadata: metadataReducer },
     preloadedState: {
@@ -96,7 +101,7 @@ function renderReport({ reformId }: { reformId?: string } = {}) {
         <HouseholdReportPage
           countryId="us"
           year={V2_CODEC_YEAR}
-          household={US_SINGLE_PARENT}
+          household={household}
           reformPolicyId={V2_REFORM_POLICY_ID}
           reformLabel="EITC expansion"
           reformId={reformId}
@@ -110,6 +115,24 @@ describe('HouseholdReportPage with app v3 on API v2', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRunV2Household.mockResolvedValue(V2_RUN);
+  });
+
+  test('given a refused tract GEOID then Calculate shows the error without sending or blanking the page', async () => {
+    const user = userEvent.setup();
+    renderReport({ household: SAVED_FAMILY_WITH_ZERO_TRACT.household });
+
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('This household could not be calculated');
+    expect(error).toHaveTextContent('tract_geoid');
+    expect(error).toHaveTextContent(V2_CODEC_YEAR);
+    expect(error).toHaveTextContent('0');
+    expect(mockRunV2Household).not.toHaveBeenCalled();
+    expect(mockCreateRecord).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Household builder')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Calculate' })).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Year' })).toBeEnabled();
   });
 
   test('given a household calculated as a household report then the page offers to save that report', async () => {
