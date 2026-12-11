@@ -45,6 +45,7 @@ import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLi
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2HeldHouseholdRuns } from '@/hooks/useV2HeldHouseholdRuns';
+import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
 import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
@@ -149,13 +150,6 @@ export default function V2EconomyReportPage({
   // link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
-  // The owner's saved report in their account whose current run changes
-  // only when they choose (API v2 task D8 · 6): an author's or admin's
-  // user-report association, a team report, or a reader's copy of one of
-  // those. It never runs again by itself, and a re-run opens at its own
-  // run (`?run=`), leaving the current run alone until the owner makes the
-  // new run current (Anthony's decisions of 2026-12-09 and 2026-12-10).
-  const ownerChoosesRun = !!ownRecord?.ownerChoosesRun && isAccountId(ownRecord.id);
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it. (A failed re-read keeps the record.)
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
@@ -184,7 +178,7 @@ export default function V2EconomyReportPage({
   // Opened at a run other than the current one (its link's `?run=`), and
   // not moved since by a re-run: the page links back to the current results.
   // It also links back while it asks about a re-run's new run
-  // (`questionRunId`), even before the address has moved to that run.
+  // (useV2OwnerChoosesRun), even before the address has moved to that run.
   const atOtherRun = !!currentRunId && !!runId && runId !== currentRunId && !shownRuns[reportId];
   const nav = useAppNavigate();
   // Saves the household runs held with a run once it is saved as current
@@ -197,22 +191,6 @@ export default function V2EconomyReportPage({
     currentRunId,
     onSaved: (reportRunId) => saveHeldHouseholdRuns.current(reportRunId),
   });
-  // The new run a re-run of a saved report whose owner chooses its current
-  // run moved the page to, which the page asks about once: whether to show
-  // it on the link. "Not now" forgets it.
-  const [newRunQuestion, setNewRunQuestion] = useState<string | null>(null);
-  // Asked once: forgotten once its run is current, and once the page is
-  // opened at another run (the move to the new run's own link keeps it).
-  const [questionOpenedAt, setQuestionOpenedAt] = useState(runId);
-  if (questionOpenedAt !== runId) {
-    setQuestionOpenedAt(runId);
-    if (newRunQuestion && runId !== newRunQuestion) {
-      setNewRunQuestion(null);
-    }
-  }
-  if (newRunQuestion && newRunQuestion === currentRunId) {
-    setNewRunQuestion(null);
-  }
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
   const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
@@ -523,29 +501,21 @@ export default function V2EconomyReportPage({
   // browser has no current run to bring up to date.
   const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
-  // The run the re-run compares when it succeeds, to tell whether the owner
-  // moved on meanwhile. A saved report whose owner chooses its current run
-  // compares the run its link shows (its `?run=`, else its current run),
-  // so an owner who makes another run current during a re-run stays on it,
-  // as one who opens another run does.
-  const rerunLinkRunId = ownerChoosesRun ? (linkRunId ?? currentRunId) : linkRunId;
-  // A run a re-run (or a first run) ended on, once it has succeeded: saved
-  // as the saved report's current run, unless the owner chooses its
-  // current run and it has one. Then the page moves to the new run's own
-  // link (`?run=`) and asks whether to show it on the report's link; when
-  // the owner opened another run meanwhile, it stays there and asks
-  // nothing, and the new run is in the run history.
-  const onRerunSwitched = (newRunId: string, options?: { leaveLink?: boolean }) => {
-    if (!ownerChoosesRun || !currentRunId || newRunId === currentRunId) {
-      saveCurrentRun.save(newRunId, options);
-      return;
-    }
-    if (options?.leaveLink) {
-      return;
-    }
-    setNewRunQuestion(newRunId);
-    saveCurrentRun.showRun(newRunId);
-  };
+  // The owner's saved report in their account whose current run changes
+  // only when they choose (API v2 task D8 · 6): it never runs again by
+  // itself, and a re-run opens at its own run (`?run=`), leaving the
+  // current run alone until the owner makes the new run current.
+  const ownerRunChoice = useV2OwnerChoosesRun({
+    ownRecord,
+    currentRunId,
+    openedRunId: runId ?? null,
+    linkRunId,
+    shownRunId,
+    shownRun: report?.run,
+    atOtherRun,
+    saveCurrentRun,
+  });
+  const { ownerChoosesRun } = ownerRunChoice;
   // One re-run runs the page's report again: the economy report, or the
   // whole budget window (a year is not run again on its own). The page
   // keeps showing its earlier run until the new one has succeeded.
@@ -579,29 +549,10 @@ export default function V2EconomyReportPage({
       atCurrentRunOfAccount &&
       reportPolicies.missingParametersChecked &&
       !ownerChoosesRun,
-    linkRunId: rerunLinkRunId,
-    onSwitched: onRerunSwitched,
+    linkRunId: ownerRunChoice.rerunLinkRunId,
+    onSwitched: ownerRunChoice.onRerunSwitched,
   });
   const rerunState = reportRerun.state;
-  // The new run the page asks about: while it shows that run, the run isn't
-  // current yet, and saving it hasn't failed (the failure says so instead).
-  const questionRunId =
-    ownerChoosesRun &&
-    newRunQuestion &&
-    shownRunId === newRunQuestion &&
-    newRunQuestion !== currentRunId &&
-    saveCurrentRun.failedRunId !== newRunQuestion
-      ? newRunQuestion
-      : null;
-  // The run, opened by its link, that the owner of a saved report whose
-  // owner chooses its current run can make current: one that succeeded.
-  const showOnLinkRunId =
-    ownerChoosesRun &&
-    atOtherRun &&
-    report?.run?.id === runId &&
-    report?.run?.status === 'succeeded'
-      ? runId
-      : null;
   // A report with more than one run has a "Run history" tab. Until its
   // runs are read, or when they could not be, only an address opening the
   // tab keeps it, so the tab says so rather than the Overview opening.
@@ -1083,7 +1034,7 @@ export default function V2EconomyReportPage({
                     // links back to the current results, and the question's
                     // Yes takes the place of the button that shows a run on
                     // the link (Anthony's decision of 2026-12-10, 1A).
-                    currentRunHref={atOtherRun || questionRunId ? currentHref : null}
+                    currentRunHref={ownerRunChoice.notices.linksBack ? currentHref : null}
                     onOpenRun={nav.push}
                     ownerUnknown={ownerUnknown}
                     onRetryOwner={() => void recordQuery.refetch()}
@@ -1103,24 +1054,9 @@ export default function V2EconomyReportPage({
                     offer={offer}
                     reportRerun={reportRerun}
                     expectedMs={getDurationForRegion(countryId, region)}
-                    ownerChoosesCurrentRun={ownerChoosesRun && !!currentRunId}
-                    newRunQuestion={
-                      questionRunId
-                        ? {
-                            saving: saveCurrentRun.savingRunId === questionRunId,
-                            onYes: () => saveCurrentRun.save(questionRunId),
-                            onNotNow: () => setNewRunQuestion(null),
-                          }
-                        : null
-                    }
-                    showOnLink={
-                      showOnLinkRunId && !questionRunId
-                        ? {
-                            saving: saveCurrentRun.savingRunId === showOnLinkRunId,
-                            onShowOnLink: () => saveCurrentRun.save(showOnLinkRunId),
-                          }
-                        : null
-                    }
+                    ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
+                    newRunQuestion={ownerRunChoice.notices.newRunQuestion}
+                    showOnLink={ownerRunChoice.notices.showOnLink}
                   />
                 }
               />
