@@ -52,7 +52,10 @@
  * names, else a drop-down); "default" is the key shown first (the first series without it). A
  * series may then carry its own "format" and "yLabel", which replace the
  * chart's while it is shown. Without "select" every series is drawn, as
- * before, and per-series formats are not used.
+ * before, and per-series formats are not used. "sharedAxis": true in
+ * "select" keeps one value axis across every series, so switching series
+ * keeps bar lengths comparable and a series of near-zero values doesn't
+ * stretch across the whole chart; use it when the series share a unit.
  */
 
 import { type ReactNode, useId, useState } from "react";
@@ -119,6 +122,8 @@ export interface BlogChartSelect {
   label: string;
   /** The key of the series shown first; the first series without it. */
   default?: string;
+  /** Keep one value axis across every series. */
+  sharedAxis?: boolean;
 }
 
 export interface BlogBarChartSpec {
@@ -181,7 +186,11 @@ function parseBarSpec(s: Record<string, unknown>): BlogBarChartSpec | null {
       typeof select.label !== "string" ||
       select.label.trim() === "" ||
       (select.default !== undefined &&
-        !(typeof select.default === "string" && keys.includes(select.default)))
+        !(
+          typeof select.default === "string" && keys.includes(select.default)
+        )) ||
+      (select.sharedAxis !== undefined &&
+        typeof select.sharedAxis !== "boolean")
     ) {
       return null;
     }
@@ -306,6 +315,13 @@ function SelectableBarBody({
     legend: false,
     select: undefined,
   };
+  const axisValues = select.sharedAxis
+    ? spec.data.flatMap((row) =>
+        spec.series
+          .map((s) => row[s.key])
+          .filter((v): v is number => typeof v === "number"),
+      )
+    : undefined;
   return (
     <>
       <BlogOptionControl
@@ -315,7 +331,7 @@ function SelectableBarBody({
         onChange={setChosen}
         className="tw:mb-3 tw:sm:max-w-[28rem]"
       />
-      <BarBody spec={shown} colorIndex={index} />
+      <BarBody spec={shown} colorIndex={index} axisValues={axisValues} />
     </>
   );
 }
@@ -323,10 +339,13 @@ function SelectableBarBody({
 function BarBody({
   spec,
   colorIndex,
+  axisValues = [],
 }: {
   spec: BlogBarChartSpec;
   /** The palette index of a lone series chosen with "select". */
   colorIndex?: number;
+  /** Values the value axis must also cover, such as other series'. */
+  axisValues?: number[];
 }) {
   const format = spec.format ?? {};
   const hasNegative = spec.data.some((row) =>
@@ -340,11 +359,19 @@ function BarBody({
       .filter((v): v is number => typeof v === "number");
   const rowTotal = (row: BlogChartRow) =>
     rowValues(row).reduce((sum, v) => sum + v, 0);
+
   // A stack reaches its row's total, so the axis must cover the totals too.
   const values = spec.data.flatMap((row) =>
     spec.stacked ? [...rowValues(row), rowTotal(row)] : rowValues(row),
   );
-  const axis = niceTicks(values);
+  const axis = niceTicks([...values, ...axisValues]);
+  const sharedAxis = axisValues.length > 0;
+  // On a shared axis a row with no values stays drawn, so it gets no total
+  // label rather than a zero.
+  const stackLabel = (row: BlogChartRow) =>
+    sharedAxis && rowValues(row).length === 0 ? undefined : rowTotal(row);
+  // On a shared axis, zero stays marked whenever the axis crosses it.
+  const zeroLine = hasNegative || (sharedAxis && axis.domain[0] < 0);
   const tickFormat = (v: number) =>
     formatChartValue(v, { ...format, decimals: axis.decimals });
   const horizontal = spec.orientation === "horizontal";
@@ -355,6 +382,8 @@ function BarBody({
     tickFormatter: tickFormat,
     domain: axis.domain,
     ticks: axis.ticks,
+    // Keep the shared domain even when the shown series has no values.
+    ...(sharedAxis ? { allowDataOverflow: true } : {}),
   };
   const categoryAxis = {
     dataKey: spec.xKey,
@@ -422,7 +451,7 @@ function BarBody({
             }
           />
         )}
-        {hasNegative &&
+        {zeroLine &&
           (horizontal ? (
             <ReferenceLine x={0} stroke="var(--border-dark)" />
           ) : (
@@ -470,7 +499,7 @@ function BarBody({
                       {...props}
                       value={
                         spec.stacked && typeof props.index === "number"
-                          ? rowTotal(spec.data[props.index])
+                          ? stackLabel(spec.data[props.index])
                           : props.value
                       }
                       format={format}

@@ -447,6 +447,136 @@ describe("BlogChart select", () => {
     expect(labels(container)).toContain("Change (£ a year)");
   });
 
+  test("sharedAxis keeps one value axis across every series", () => {
+    const spec = {
+      type: "bar",
+      xKey: "income",
+      orientation: "horizontal",
+      series: [
+        { key: "OR", name: "Oregon" },
+        { key: "NJ", name: "New Jersey" },
+        { key: "XX", name: "No data" },
+      ],
+      data: [
+        { income: "Low", OR: 3, NJ: 0 },
+        { income: "High", OR: 8.6, NJ: -0.1 },
+      ],
+      select: { label: "State", default: "OR", sharedAxis: true },
+    };
+    const ticks = (container: HTMLElement) =>
+      [...container.querySelectorAll(".recharts-xAxis-tick-labels text")].map(
+        (el) => Number((el.textContent ?? "").replace("−", "-")),
+      );
+    const zeroLines = (container: HTMLElement) =>
+      container.querySelectorAll(".recharts-reference-line").length;
+    const shared = render(<BlogChart data={JSON.stringify(spec)} />);
+    const first = ticks(shared.container);
+    expect(first.length).toBeGreaterThan(1);
+    expect(Math.min(...first)).toBeLessThan(0);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(8.6);
+    expect(zeroLines(shared.container)).toBe(1);
+    // New Jersey's −0.1 and a series with no values keep Oregon's axis and
+    // its zero line, rather than each getting a scale of its own.
+    for (const name of ["New Jersey", "No data", "Oregon"]) {
+      fireEvent.click(screen.getByRole("radio", { name }));
+      expect(ticks(shared.container)).toEqual(first);
+      expect(zeroLines(shared.container)).toBe(1);
+    }
+    shared.unmount();
+    const own = render(
+      <BlogChart
+        data={JSON.stringify({
+          ...spec,
+          select: { label: "State", default: "NJ" },
+        })}
+      />,
+    );
+    const ownTicks = ticks(own.container);
+    expect(ownTicks.length).toBeGreaterThan(1);
+    expect(Math.max(...ownTicks)).toBeLessThan(1);
+    own.unmount();
+    expect(
+      parseBlogChartSpec(
+        JSON.stringify({
+          ...spec,
+          select: { label: "State", sharedAxis: "yes" },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("sharedAxis holds for a stacked chart whose shown series is all zero", () => {
+    const spec = {
+      type: "bar",
+      xKey: "group",
+      stacked: true,
+      series: [
+        { key: "zero", name: "Zero" },
+        { key: "some", name: "Some" },
+        { key: "none", name: "None" },
+      ],
+      data: [
+        { group: "A", zero: 0, some: 4 },
+        { group: "B", zero: 0, some: 9 },
+      ],
+      select: { label: "Measure", default: "zero", sharedAxis: true },
+    };
+    const ticks = (container: HTMLElement) =>
+      [...container.querySelectorAll(".recharts-yAxis-tick-labels text")].map(
+        (el) => Number((el.textContent ?? "").replace("−", "-")),
+      );
+    const { container } = render(<BlogChart data={JSON.stringify(spec)} />);
+    const first = ticks(container);
+    expect(first.length).toBeGreaterThan(1);
+    expect(Math.max(...first)).toBeGreaterThanOrEqual(9);
+    fireEvent.click(screen.getByRole("radio", { name: "Some" }));
+    expect(ticks(container)).toEqual(first);
+    // A series with no values keeps the axis and prints no zero totals.
+    const barLabels = () =>
+      [...container.querySelectorAll("svg text")].filter(
+        (el) => !el.closest(".recharts-cartesian-axis-tick-label"),
+      );
+    expect(barLabels().length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("radio", { name: "None" }));
+    expect(ticks(container)).toEqual(first);
+    expect(barLabels().map((el) => el.textContent)).toEqual([]);
+  });
+
+  test("only a shared axis drops the total of a stacked row with no values", () => {
+    const spec = {
+      type: "bar",
+      xKey: "group",
+      stacked: true,
+      series: [
+        { key: "a", name: "A" },
+        { key: "b", name: "B" },
+      ],
+      data: [
+        { group: "Some", a: 2, b: 3 },
+        { group: "Zero", a: 0 },
+        { group: "Missing" },
+      ],
+      select: { label: "Measure", default: "a", sharedAxis: true },
+    };
+    const barLabels = (container: HTMLElement) =>
+      [...container.querySelectorAll("svg text")]
+        .filter((el) => !el.closest(".recharts-cartesian-axis-tick-label"))
+        .map((el) => el.textContent);
+    const shared = render(<BlogChart data={JSON.stringify(spec)} />);
+    // The explicit zero keeps its label; the missing row gets none.
+    expect(barLabels(shared.container)).toEqual(["2.0", "0.0"]);
+    shared.unmount();
+    const own = render(
+      <BlogChart
+        data={JSON.stringify({
+          ...spec,
+          select: { label: "Measure", default: "a" },
+        })}
+      />,
+    );
+    expect(barLabels(own.container)).toEqual(["2.0", "0.0", "0.0"]);
+  });
+
   test("rejects a select without a label or with an unknown default", () => {
     for (const select of [
       { default: "y2029" },
