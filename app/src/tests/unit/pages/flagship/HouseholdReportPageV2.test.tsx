@@ -8,7 +8,6 @@ import type { Household } from '@/models/Household';
 import HouseholdReportPage from '@/pages/flagship/HouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
-import { SAVED_FAMILY_WITH_ZERO_TRACT } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -119,7 +118,14 @@ describe('HouseholdReportPage with app v3 on API v2', () => {
 
   test('given a refused tract GEOID then Calculate shows the error without sending or blanking the page', async () => {
     const user = userEvent.setup();
-    renderReport({ household: SAVED_FAMILY_WITH_ZERO_TRACT.household });
+    const refused = US_SINGLE_PARENT.setGroupVariableAtYear(
+      'households',
+      'your household',
+      'tract_geoid',
+      V2_CODEC_YEAR,
+      0
+    );
+    renderReport({ household: refused });
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
@@ -127,7 +133,13 @@ describe('HouseholdReportPage with app v3 on API v2', () => {
     expect(error).toHaveTextContent('This household could not be calculated');
     expect(error).toHaveTextContent('tract_geoid');
     expect(error).toHaveTextContent(V2_CODEC_YEAR);
-    expect(error).toHaveTextContent('0');
+    expect(error).toHaveTextContent(/\bnot 0(?=Try again|\s|$)/);
+    expect(mockRunV2Household).not.toHaveBeenCalled();
+    expect(mockCreateRecord).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/\bnot 0(?=Try again|\s|$)/);
     expect(mockRunV2Household).not.toHaveBeenCalled();
     expect(mockCreateRecord).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Household builder')).toBeVisible();

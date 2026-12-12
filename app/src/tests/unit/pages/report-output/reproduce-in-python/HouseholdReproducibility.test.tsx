@@ -32,7 +32,7 @@ describe('HouseholdReproducibility', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Unable to generate Python code');
       expect(screen.getByRole('status')).toHaveTextContent('tract_geoid');
       expect(screen.getByRole('status')).toHaveTextContent('2024');
-      expect(screen.getByRole('status')).toHaveTextContent('0');
+      expect(screen.getByRole('status')).toHaveTextContent(/\bnot 0\b/);
       expect(screen.getByRole('heading', { name: EXPECTED_TEXT.TITLE })).toBeVisible();
       await user.click(screen.getByRole('switch', { name: 'Include earning variation' }));
       expect(screen.getByRole('status')).toHaveTextContent('Unable to generate Python code');

@@ -267,7 +267,7 @@ describe('HouseholdReportPage', () => {
     expect(error).toHaveTextContent('This household could not be calculated');
     expect(error).toHaveTextContent('tract_geoid');
     expect(error).toHaveTextContent(HOUSEHOLD_YEAR);
-    expect(error).toHaveTextContent('0');
+    expect(error).toHaveTextContent(/\bnot 0(?=Try again|\s|$)/);
     expect(mockCreateHousehold).not.toHaveBeenCalled();
     expect(mockFetchHouseholdCalculation).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Household builder')).toBeVisible();
