@@ -9,7 +9,7 @@ import type { RootState } from '@/store';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
-import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
 
 /** A saved reform's parameter rows: name, current law, the reform's value, when it starts. */
 export const PARAMETER_ROW: React.CSSProperties = {
@@ -147,6 +147,11 @@ export default function ReformParameterTable({
           // One row per period the reform sets, each read against
           // current law in its own first year.
           const periods = parameter.values.length > 0 ? parameter.values : [];
+          // A list of names runs long and has words too long for the column: it wraps.
+          const wrap: React.CSSProperties =
+            isNameList(baseline) || periods.some((period) => isNameList(period.value))
+              ? { whiteSpace: 'normal', overflowWrap: 'anywhere' }
+              : {};
           const breadcrumb = parameterBreadcrumb(parameter.name, parameters);
           // Without a label the name is the dotted path, which has no spaces.
           const unlabelled = !parameters?.[parameter.name];
@@ -187,7 +192,7 @@ export default function ReformParameterTable({
             return (
               <div key={parameter.name} role="row" style={PARAMETER_ROW}>
                 {nameCell}
-                <span role="cell" style={PARAMETER_MUTED}>
+                <span role="cell" style={{ ...PARAMETER_MUTED, ...wrap }}>
                   {displayValue(baseline, unit)}
                 </span>
                 <span role="cell" style={PARAMETER_VALUE} />
@@ -226,9 +231,12 @@ export default function ReformParameterTable({
                     currentLawAt(parameter.name, Number(period.startDate.slice(0, 4))),
                     unit
                   ),
-                PARAMETER_MUTED
+                { ...PARAMETER_MUTED, ...wrap }
               )}
-              {column((period) => displayValue(period.value, unit), PARAMETER_VALUE)}
+              {column((period) => displayValue(period.value, unit), {
+                ...PARAMETER_VALUE,
+                ...wrap,
+              })}
               {column((period) => periodLabel(period, countryId), PARAMETER_MUTED)}
             </div>
           );

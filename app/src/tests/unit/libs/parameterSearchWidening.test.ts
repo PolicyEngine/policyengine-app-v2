@@ -67,11 +67,17 @@ describe('searchParametersWidening', () => {
 });
 
 describe('isDraftableValue', () => {
-  test('given numbers and switches then they can be changed; lists and text cannot', () => {
+  test('given numbers, switches and lists of names then they can be changed; text cannot', () => {
     expect(isDraftableValue(2200)).toBe(true);
     expect(isDraftableValue('Infinity')).toBe(true);
     expect(isDraftableValue(false)).toBe(true);
-    expect(isDraftableValue(['employee_medicare_tax'])).toBe(false);
+    expect(isDraftableValue(['ssi', 'is_tanf_non_cash_eligible', 'tanf'])).toBe(true);
     expect(isDraftableValue('CITIZEN')).toBe(false);
+  });
+
+  test('given an empty list or a list of numbers then search leaves it out', () => {
+    // An empty list offers no names to keep or drop; numbers are a schedule.
+    expect(isDraftableValue([])).toBe(false);
+    expect(isDraftableValue([0, 1.33, 1.5])).toBe(false);
   });
 });

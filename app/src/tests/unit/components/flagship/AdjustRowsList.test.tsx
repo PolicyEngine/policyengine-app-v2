@@ -1,0 +1,68 @@
+import { render, screen, userEvent } from '@test-utils';
+import { describe, expect, test } from 'vitest';
+import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
+
+/** SNAP's categorical eligibility programs, as current law lists them. */
+const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
+
+/** A report's reform that drops TANF non-cash eligibility, as USDA's proposed rule does. */
+const NO_BBCE: RunReportProvision = {
+  path: 'gov.usda.snap.categorical_eligibility',
+  breadcrumb: 'USDA → SNAP → Categorical eligibility',
+  unit: null,
+  baselineValue: SNAP_PROGRAMS,
+  value: ['ssi', 'tanf'],
+  intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf'] }],
+};
+
+/** The Adjust panel's rows, with whether the row reads as edited and the value a run would send. */
+function Harness() {
+  const rows = useAdjustRows([NO_BBCE]);
+  return (
+    <>
+      <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      <output data-testid="edited">{String(rows.edited(NO_BBCE))}</output>
+      <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
+    </>
+  );
+}
+
+describe('Adjust panel rows for a list of names', () => {
+  test("given a report's list then it is Build's checklist, not a number box", () => {
+    render(<Harness />);
+
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByRole('checkbox', { name: 'ssi' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'is_tanf_non_cash_eligible' })).not.toBeChecked();
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+  });
+
+  test('given a name is unticked then the row is edited and the run sends the shorter list', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    // For SNAP categorical eligibility, tanf stays locked when it is the only
+    // non-SSI program left (leaving ["ssi"] alone crashes the model).
+    expect(screen.getByRole('checkbox', { name: 'tanf' })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: 'ssi' }));
+
+    expect(screen.getByTestId('edited')).toHaveTextContent('true');
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["tanf"]');
+  });
+
+  test("given a name is ticked back to the report's list then the row reads as unedited", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    const ssi = screen.getByRole('checkbox', { name: 'ssi' });
+    await user.click(ssi);
+    await user.click(ssi);
+
+    // A new array with the same names: compared by content, not identity.
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf"]');
+  });
+});

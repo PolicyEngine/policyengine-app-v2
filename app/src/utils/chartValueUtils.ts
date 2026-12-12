@@ -2,6 +2,8 @@
  * Utility functions for formatting parameter values and chart axes
  */
 
+import { formatNameList, isNameList } from './parameterValues';
+
 export interface FormatValueOptions {
   decimalPlaces?: number;
   includeSymbol?: boolean;
@@ -34,6 +36,11 @@ export function formatParameterValue(
   // Handle null/undefined
   if (value === null || value === undefined) {
     return 'N/A';
+  }
+
+  // Handle a list of names (such as SNAP's categorical eligibility programs)
+  if (isNameList(value)) {
+    return formatNameList(value);
   }
 
   // Handle boolean

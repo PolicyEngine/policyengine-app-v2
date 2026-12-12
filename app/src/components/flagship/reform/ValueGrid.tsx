@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-import { formatCurrentLaw } from '@/utils/parameterValues';
+import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
 import ValueInput, { ValueDisplay } from './ValueInput';
 
@@ -319,6 +319,9 @@ export default function ValueGrid({
     const baseline = baselineAt(member.path, year);
     const changed = !sameValue(value, baseline);
     const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+    // A list of names is a checklist, taller than a box: its fields line
+    // up at the top, and current law wraps.
+    const list = isNameList(baseline) || isNameList(value);
     // Three fields of one height, each labeled above: when it starts,
     // current law (read-only, a quiet box), and the new value.
     const field = (label: string, content: React.ReactNode) => (
@@ -340,7 +343,7 @@ export default function ValueGrid({
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          alignItems: 'flex-end',
+          alignItems: list ? 'flex-start' : 'flex-end',
           gap: `${spacing.md} ${spacing.lg}`,
           fontFamily: typography.fontFamily.primary,
           fontSize: typography.fontSize.sm,
@@ -353,13 +356,15 @@ export default function ValueGrid({
             style={{
               display: 'flex',
               alignItems: 'center',
-              height: 36,
+              height: list ? undefined : 36,
+              minHeight: 36,
               minWidth: 96,
-              padding: '0 12px',
+              maxWidth: list ? 320 : undefined,
+              padding: list ? `${spacing.sm} ${spacing.md}` : `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
               background: colors.gray[100],
               color: colors.text.secondary,
-              whiteSpace: 'nowrap',
+              whiteSpace: list ? 'normal' : 'nowrap',
               fontVariantNumeric: 'tabular-nums',
             }}
           >
@@ -376,7 +381,9 @@ export default function ValueGrid({
             // Current law reads quieter, so a change stands out.
             className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
             style={{
-              width: 180,
+              width: list ? undefined : 180,
+              minWidth: list ? 220 : undefined,
+              maxWidth: list ? 420 : undefined,
               borderRadius: spacing.radius.container,
               boxShadow: changed ? `0 0 0 2px ${colors.primary[200]}` : undefined,
               background: changed ? colors.primary[50] : undefined,
@@ -386,6 +393,7 @@ export default function ValueGrid({
               <ValueInput
                 param={param}
                 value={value}
+                baseline={baseline}
                 onChange={(next) => onChange(member.path, year, next)}
               />
             ) : (
@@ -637,6 +645,7 @@ export default function ValueGrid({
                           <ValueInput
                             param={param}
                             value={value}
+                            baseline={baseline}
                             onChange={(next) => onChange(member.path, year, next)}
                           />
                         ) : (
@@ -837,6 +846,7 @@ function MemberValueCards({
                       <ValueInput
                         param={param}
                         value={value}
+                        baseline={baseline}
                         onChange={(next) => onChange(member.path, year, next)}
                       />
                     ) : (

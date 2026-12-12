@@ -9,11 +9,14 @@ import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,
   formatValue,
+  getCurrentValue,
+  isNameList,
   isPercentageUnit,
   moneyDigits,
   SET_BY_FORMULA_SHORT,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
+import ListValueInput from './ListValueInput';
 
 interface ValueInputProps {
   param: ParameterMetadata;
@@ -21,6 +24,8 @@ interface ValueInputProps {
   onChange: (value: any) => void;
   /** The box's name, where no labelled wrapper names it. */
   ariaLabel?: string;
+  /** Current law for the value's year, which a list's checklist leads with. */
+  baseline?: unknown;
 }
 
 /** What a value with no limit reads as, in place of "Infinity". */
@@ -45,9 +50,26 @@ function displayText(value: unknown, percentage: boolean, money: boolean): strin
  * refuses an empty field, so the last digit can't be deleted — and an
  * empty field left behind means 0. Finishing an edit (leaving the box,
  * or Enter) shows a check that the new value is kept. Yes/no values keep
- * the editor's switch.
+ * the editor's switch, and a list of names gets a checklist.
  */
-export default function ValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
+export default function ValueInput({
+  param,
+  value,
+  onChange,
+  ariaLabel,
+  baseline,
+}: ValueInputProps) {
+  if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
+    return (
+      <ListValueInput
+        param={param}
+        value={value}
+        onChange={onChange}
+        baseline={baseline}
+        ariaLabel={ariaLabel}
+      />
+    );
+  }
   if (param.unit === 'bool') {
     return <ValueInputBox param={param} value={value} onChange={onChange} />;
   }

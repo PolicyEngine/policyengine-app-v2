@@ -21,7 +21,7 @@ import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
-import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
+import { formatCurrentLaw, formatValue, isNameList } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
@@ -254,9 +254,10 @@ export default function DraftTable({
     if (!path) {
       return;
     }
-    const control = tableRef.current?.querySelector<HTMLInputElement | HTMLButtonElement>(
-      `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"])`
+    const controls = tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
     );
+    const control = controls ? Array.from(controls).find((el) => !el.disabled) : undefined;
     if (!control) {
       return;
     }
@@ -436,8 +437,8 @@ export default function DraftTable({
                         {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
                       </SummaryButton>
                     ) : !isEditableValue(lone.baselineValue) ? (
-                      // Only numbers and switches can be offered; this one came
-                      // from an older saved reform.
+                      // Only numbers, switches and lists of names can be offered;
+                      // this one came from an older saved reform.
                       <span
                         title={baselineText}
                         style={{
@@ -450,10 +451,12 @@ export default function DraftTable({
                         Can&apos;t be changed here
                       </span>
                     ) : // A value that grows still edits in place: the box sets
-                    // where it starts — unless it starts in another year.
+                    // where it starts — unless it starts in another year. A
+                    // list's checklist is too tall for the row: its details edit it.
                     (!provisionVariesOverTime(lone) ||
                         growthPhrase(lone.growth, draft.countryId)) &&
                       !startsInOtherYear(lone, year) &&
+                      !isNameList(lone.baselineValue) &&
                       param ? (
                       <div
                         data-path={lone.path}

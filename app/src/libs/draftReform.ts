@@ -5,7 +5,7 @@ import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { getCurrentValue } from '@/utils/parameterValues';
+import { getCurrentValue, isNameList } from '@/utils/parameterValues';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -209,16 +209,23 @@ export function isUnlimitedValue(value: unknown): boolean {
 }
 
 /**
- * Numbers and yes/no switches: the values a number box or switch sets.
- * No limit counts as a number: its box sets a limit in its place.
+ * Numbers, yes/no switches and lists of names: the values a number box,
+ * switch or checklist sets. No limit counts as a number: its box sets a
+ * limit in its place.
  */
 export function isEditableValue(value: unknown): boolean {
-  return typeof value === 'number' || typeof value === 'boolean' || isUnlimitedValue(value);
+  return (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    isUnlimitedValue(value) ||
+    isNameList(value)
+  );
 }
 
 /**
  * Whether a box can edit a parameter whose current law is `value`: a
- * number or a switch, or an amount current law leaves to a formula (null).
+ * number, a switch or a list of names, or an amount current law leaves to
+ * a formula (null).
  */
 export function isEditableCurrentLaw(value: unknown): boolean {
   return value === null || isEditableValue(value);
