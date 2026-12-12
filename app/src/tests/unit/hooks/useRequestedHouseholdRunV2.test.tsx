@@ -156,6 +156,47 @@ describe('useRequestedHouseholdRun with v3 on the v2 routes', () => {
     expect(mockRunV1Household).not.toHaveBeenCalled();
   });
 
+  test('given a request set then rendering shows for a refused tract GEOID returns false without throwing or sending another request', async () => {
+    const { result, rerender } = renderHook(
+      ({ household }) => {
+        const run = useRequestedHouseholdRun({
+          year: V2_CODEC_YEAR,
+          baselinePolicyId: String(TEST_CURRENT_LAW_ID),
+          reformPolicyId: V2_REFORM_POLICY_ID,
+        });
+        return { ...run, isShown: run.shows(household) };
+      },
+      { wrapper: wrapperWith(testQueryClient()), initialProps: { household: US_SINGLE_PARENT } }
+    );
+    act(() => result.current.request(US_SINGLE_PARENT));
+    await waitFor(() => expect(result.current.result).toEqual(V2_RUN));
+    expect(result.current.isShown).toBe(true);
+
+    const refused = US_SINGLE_PARENT.setGroupVariableAtYear(
+      'households',
+      'your household',
+      'tract_geoid',
+      V2_CODEC_YEAR,
+      0
+    );
+    expect(() => rerender({ household: refused })).not.toThrow();
+
+    expect(result.current.isShown).toBe(false);
+    expect(result.current.requested?.household).toBe(US_SINGLE_PARENT);
+    expect(result.current.result).toEqual(V2_RUN);
+    expect(mockRunV2Household).toHaveBeenCalledOnce();
+
+    act(() => result.current.request(refused));
+
+    expect(result.current.failed).toBe(true);
+    expect(result.current.requested).toBeNull();
+    expect(result.current.run.error?.message).toContain('tract_geoid');
+    expect(result.current.run.error?.message).toContain(V2_CODEC_YEAR);
+    expect(result.current.run.error?.message).toMatch(/\bnot 0\b/);
+    expect(mockRunV2Household).toHaveBeenCalledOnce();
+    expect(mockRunV1Household).not.toHaveBeenCalled();
+  });
+
   test('given the household as it is sent then the v2 run is given that household and its payload', async () => {
     // Given: the household as sent carries more than the one described, as
     // a UK household's claimant and partner roles make it

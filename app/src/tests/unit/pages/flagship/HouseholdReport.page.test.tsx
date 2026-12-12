@@ -15,6 +15,7 @@ import {
   RETIRED_LABEL,
   routeRequests,
   SAVED_FAMILY,
+  SAVED_FAMILY_WITH_ZERO_TRACT,
   SAVED_HOUSEHOLD_IDS,
   storedV2HouseholdItem,
   TWO_YEAR_FAMILY_HOUSEHOLD,
@@ -255,6 +256,23 @@ describe('HouseholdReportPage', () => {
       BASELINE_POLICY_ID,
       REFORM_POLICY_ID,
     ]);
+  });
+
+  test('given a refused tract GEOID then Calculate shows the error without sending or blanking the page', async () => {
+    renderReport({ household: SAVED_FAMILY_WITH_ZERO_TRACT.household });
+
+    await calculate();
+
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('This household could not be calculated');
+    expect(error).toHaveTextContent('tract_geoid');
+    expect(error).toHaveTextContent(HOUSEHOLD_YEAR);
+    expect(error).toHaveTextContent(/\bnot 0(?=Try again|\s|$)/);
+    expect(mockCreateHousehold).not.toHaveBeenCalled();
+    expect(mockFetchHouseholdCalculation).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Household builder')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Calculate' })).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Year' })).toBeEnabled();
   });
 
   test('given a household and a reform then its result has the heading "Household impact"', async () => {

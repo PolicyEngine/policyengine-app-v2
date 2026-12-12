@@ -322,6 +322,7 @@ export function useRequestedHouseholdRun({
   const metadata = useSelector((state: RootState) => state.metadata);
   const sentFor = (household: Household) => householdAsSent(household, metadata, year);
   const [requested, setRequested] = useState<RequestedHousehold | null>(null);
+  const [requestError, setRequestError] = useState<Error | null>(null);
   const ownKey = useId();
   const placements = useRef(0);
   const run = useHouseholdRunQuery({
@@ -335,7 +336,7 @@ export function useRequestedHouseholdRun({
     saveKey: placeReport ? ownKey : null,
   });
   const running = !!requested && run.isFetching;
-  const failed = !!requested && !running && run.isError;
+  const failed = !!requestError || (!!requested && !running && run.isError);
 
   /**
    * Asks for a household's run, or, given `existing`, reads the household
@@ -345,8 +346,17 @@ export function useRequestedHouseholdRun({
    * the same household asked for again after its run failed is a re-run.
    */
   const request = (household: Household, existing?: ExistingHouseholdReport) => {
-    const sent = sentFor(household);
-    const payload = sent.toV1CreationPayload();
+    let sent: Household;
+    let payload: V1HouseholdCreateEnvelope;
+    try {
+      sent = sentFor(household);
+      payload = sent.toV1CreationPayload();
+    } catch (error) {
+      setRequested(null);
+      setRequestError(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
+    setRequestError(null);
     if (placeReport) {
       placements.current += 1;
       const rerun =
@@ -378,8 +388,8 @@ export function useRequestedHouseholdRun({
   return {
     /** The household asked for; null until Calculate. */
     requested,
-    /** The run's query, for its data and error. */
-    run,
+    /** The run's query, including a failure to prepare its payload. */
+    run: requestError ? { ...run, error: requestError } : run,
     running,
     failed,
     /** The run's result, once it has one and is not running again. */
@@ -395,17 +405,27 @@ export function useRequestedHouseholdRun({
         request(household);
       } else if (placeReport && requested) {
         request(requested.household);
-      } else {
+      } else if (requested) {
         void run.refetch();
       }
     },
     /** Forgets the request and its result: the next result waits for Calculate. */
-    clear: () => setRequested(null),
+    clear: () => {
+      setRequested(null);
+      setRequestError(null);
+    },
     /** Whether the household on screen, or on its way, is this one. */
-    shows: (household: Household) =>
-      !!requested &&
-      !failed &&
-      samePayload(requested.payload, sentFor(household).toV1CreationPayload()),
+    shows: (household: Household) => {
+      try {
+        return (
+          !!requested &&
+          !failed &&
+          samePayload(requested.payload, sentFor(household).toV1CreationPayload())
+        );
+      } catch {
+        return false;
+      }
+    },
   };
 }
 
