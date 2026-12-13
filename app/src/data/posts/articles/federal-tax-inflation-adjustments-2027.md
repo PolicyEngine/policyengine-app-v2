@@ -23,12 +23,16 @@ As it did for [tax year 2025](/us/research/federal-tax-inflation-adjustments-202
 
 The IRS raised both indexed amounts of the Child Tax Credit (CTC) for 2027, each to the amount we had projected: the maximum refundable portion from $1,700 to $1,800, and the maximum credit from $2,200 to $2,300. Congress set the refundable portion at $1,400 per child in the [Tax Cuts and Jobs Act of 2017](https://www.congress.gov/115/plaws/publ97/PLAW-115publ97.pdf#page=21) (Public Law 115-97, section 11022) and indexed it for inflation. Congress raised the maximum credit to $2,200 in [H.R. 1, the One Big Beautiful Bill Act](https://www.congress.gov/119/plaws/publ21/PLAW-119publ21.pdf#page=90) (Public Law 119-21, section 70104) and indexed it for inflation after 2025. For both, the IRS rounds each increase down to a multiple of $100 ([26 U.S.C. § 24(i)(3)](https://www.law.cornell.edu/uscode/text/26/24#i_3)).
 
-The IRS also set the [minimum standard deduction for dependents](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/standard/dependent/amount.yaml) at $1,400 for 2027, the amount we had projected.
+The IRS also set these 2027 amounts at the values we had projected:
+
+- [Minimum standard deduction for dependents](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/standard/dependent/amount.yaml) ($1,400)
+- [Earned income addition](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/standard/dependent/additional_earned_income.yaml) to the standard deduction for dependents ($500)
+- [Educator expense deduction cap](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/ald/educator_expense/cap.yaml) ($350)
+- [Excess business loss threshold](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/ald/loss/max.yaml) ($264,000, or $528,000 for joint returns)
 
 In addition to the standard deduction, we updated the following provisions to their 2027 values:
 
 - [Additional standard deduction for the aged or blind](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/standard/aged_or_blind/amount.yaml) ($1,700, or $2,100 for unmarried filers other than surviving spouses)
-- [Earned income addition](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/standard/dependent/additional_earned_income.yaml) to the standard deduction for dependents ($500)
 - [Income tax bracket thresholds](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/income/bracket.yaml)
 - [Capital gains bracket thresholds](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/capital_gains/thresholds.yaml)
 - [EITC maximum amounts](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/credits/eitc/max.yaml)
@@ -42,14 +46,12 @@ In addition to the standard deduction, we updated the following provisions to th
 - [AMT separate limit](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/income/amt/exemption/separate_limit.yaml)
 - [Qualified business income deduction threshold](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/qbi/phase_out/start.yaml) and [minimum deduction](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/qbi/deduction_floor/amount.yaml) ($415 for filers with at least $1,030 of qualified business income from businesses in which they materially participate)
 - [Student loan interest deduction phase-out start](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/ald/student_loan_interest/reduction/start.yaml)
-- [Educator expense deduction cap](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/ald/educator_expense/cap.yaml) ($350)
-- [Excess business loss threshold](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/ald/loss/max.yaml)
 - [Long-term care premium limits](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/deductions/itemized/medical/long_term_care_premium_limit.yaml) for the medical expense deduction
 - [Qualifying relative gross income limit](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/income/exemption/amount.yaml) ($5,500)
 - [Estate tax basic exclusion amount](https://github.com/PolicyEngine/policyengine-us/blob/main/policyengine_us/parameters/gov/irs/credits/estate/base.yaml) ($15,480,000)
 
 Arizona's Department of Revenue adjusts the state's standard deduction for inflation the same way the IRS adjusts the federal one, so we updated Arizona's 2027 amounts to match. From 2027, Maine sets its standard deduction equal to the federal one, subject to Maine's own phase-out.
 
-Versions 2.116.3 and later of our [policyengine-us](https://pypi.org/project/policyengine-us/) Python package include the 2027 values. As of November 29, 2026, our [parameter explorer](/us/model/rules/parameters) and [web app](https://app.policyengine.org/us) run an earlier version of the model, which holds our projections for 2027.
+Versions 2.116.3 and later of our [policyengine-us](https://pypi.org/project/policyengine-us/) Python package include the 2027 values. As of December 13, 2026, our [parameter explorer](/us/model/rules/parameters) and [web app](https://app.policyengine.org/us) run an earlier version of the model, which holds our projections for 2027.
 
-_Correction, November 29, 2026: An earlier version of this post gave the C-CPI-U's average for the 12 months ending August 31, 2025 as 177.11, from the values BLS had published as of September 2025. BLS has since revised those values, which now average 177.21. The earlier version also listed the CTC and the minimum standard deduction for dependents among the amounts we updated, though our projections already matched the IRS's 2027 values for both. It left out the material participation condition for the QBI minimum deduction._
+_Correction, December 13, 2026: An earlier version of this post gave the C-CPI-U's average for the 12 months ending August 31, 2025 as 177.11, from the values BLS had published as of September 2025. BLS has since revised those values, which now average 177.21. The earlier version also listed the CTC, the minimum standard deduction for dependents and its earned income addition, the educator expense deduction cap, and the excess business loss threshold among the amounts we updated. Our projections already matched the IRS's 2027 values for all of them. That version left out the material participation condition for the QBI minimum deduction._
