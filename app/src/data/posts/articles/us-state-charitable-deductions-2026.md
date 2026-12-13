@@ -621,6 +621,94 @@ We estimate that federal and state income tax together fall by 4.5 cents per dol
 }
 ```
 
+We estimate that in 2026, federal and state income tax together fall by 11.8 cents on the next dollar given by tax units with adjusted gross income of $50,000 to $75,000, against 4.5 cents per dollar they give now. In Microcosm, 88% of those tax units give nothing, and from 2026 they can deduct their first gifts without itemizing; without that deduction, their federal income tax would fall by 0.1 cents on the next dollar. From $10,000 to $1 million of income, the next dollar saves more than the dollars tax units give now. Above $1 million, it saves less: 30.7 cents at $2 million or more, against 35.0 cents per dollar given.
+
+```chart
+{
+  "type": "bar",
+  "orientation": "horizontal",
+  "legend": false,
+  "title": "Income tax saved on the next $1 given to charity, by income, 2026",
+  "subtitle": "Federal and state income tax, averaged over all US tax units in their own states, by adjusted gross income",
+  "xKey": "income",
+  "series": [
+    {
+      "key": "saved",
+      "name": "Federal and state income tax",
+      "color": "primary"
+    }
+  ],
+  "data": [
+    {
+      "income": "Below $0",
+      "saved": 0.0
+    },
+    {
+      "income": "$0-10k",
+      "saved": 0.0
+    },
+    {
+      "income": "$10-20k",
+      "saved": 2.0
+    },
+    {
+      "income": "$20-30k",
+      "saved": 6.1
+    },
+    {
+      "income": "$30-40k",
+      "saved": 8.0
+    },
+    {
+      "income": "$40-50k",
+      "saved": 9.5
+    },
+    {
+      "income": "$50-75k",
+      "saved": 11.8
+    },
+    {
+      "income": "$75-100k",
+      "saved": 14.5
+    },
+    {
+      "income": "$100-150k",
+      "saved": 15.5
+    },
+    {
+      "income": "$150-200k",
+      "saved": 18.0
+    },
+    {
+      "income": "$200-300k",
+      "saved": 19.2
+    },
+    {
+      "income": "$300-500k",
+      "saved": 20.0
+    },
+    {
+      "income": "$500k-1M",
+      "saved": 27.1
+    },
+    {
+      "income": "$1-2M",
+      "saved": 28.0
+    },
+    {
+      "income": "$2M+",
+      "saved": 30.7
+    }
+  ],
+  "yLabel": "Cents saved on the next $1 given",
+  "format": {
+    "decimals": 1,
+    "suffix": "¢"
+  },
+  "source": "policyengine-us 2.191.0 on Microcosm microdata"
+}
+```
+
 We estimate larger federal savings per dollar given under the rules of states that tax wages, since deducting state income tax lifts more households there past the standard deduction. Under New Hampshire's rules, 4.2% of tax units itemize before giving anything; under Oregon's, 14.1% do. Federal and state savings together range from 15.7 cents per dollar given under Alaska's and New Hampshire's rules to 26.5 cents under Oregon's. Under Oregon's rules, tax units with adjusted gross income of $50,000 to $75,000 save 5.9 cents of state income tax per dollar given, more than three times the 1.8 cents under California's. Above $300,000, they save 7.4 cents or more under either state's rules.
 
 ```chart
@@ -1716,6 +1804,6 @@ We estimate larger federal savings per dollar given under the rules of states th
 
 ## How we estimated this
 
-We use [policyengine-us 2.191.0](https://github.com/PolicyEngine/policyengine-us), PolicyEngine's open-source model of federal and state taxes, to calculate each tax unit's income tax with and without the gifts we impute in Microcosm. We then divide total tax savings by total gifts, weighting each record to represent the population. We include Washington's capital gains tax and exclude local income taxes and state credits for gifts to particular organizations. Mississippi and Vermont haven't said whether the federal 0.5% floor applies to their deduction and credit; we apply it in Mississippi but not in Vermont. We calculate DC and Nebraska deductions without the federal limit in the 37% bracket.
+We use [policyengine-us 2.191.0](https://github.com/PolicyEngine/policyengine-us), PolicyEngine's open-source model of federal and state taxes, to calculate each tax unit's income tax with and without the gifts we impute in Microcosm. We then divide total tax savings by total gifts, weighting each record to represent the population. For the next dollar, we add $100 to each tax unit's cash gifts and average the tax saved per dollar over all tax units. We include Washington's capital gains tax and exclude local income taxes and state credits for gifts to particular organizations. Mississippi and Vermont haven't said whether the federal 0.5% floor applies to their deduction and credit; we apply it in Mississippi but not in Vermont. We calculate DC and Nebraska deductions without the federal limit in the 37% bracket.
 
 [The study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/d604bf72b9cc994097781a17980e9fcf18bfddf7) contains our calculation code, results and state law summaries with sources. Try [GiveCalc](https://www.policyengine.org/us/givecalc) with your own household.
