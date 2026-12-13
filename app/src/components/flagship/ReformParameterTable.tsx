@@ -158,8 +158,16 @@ export default function ReformParameterTable({
           const parts = breadcrumb.split(' → ');
           const name = parts[parts.length - 1] ?? parameter.name;
           const context = parts.slice(0, -1).join(' → ');
+          // The name spans every period's line.
           const nameCell = (
-            <div role="cell" style={{ minWidth: 0 }} title={breadcrumb}>
+            <div
+              role="cell"
+              style={{
+                minWidth: 0,
+                gridRow: periods.length > 0 ? `1 / span ${periods.length}` : undefined,
+              }}
+              title={breadcrumb}
+            >
               <Text
                 style={{
                   margin: 0,
@@ -200,8 +208,9 @@ export default function ReformParameterTable({
               </div>
             );
           }
-          // Each column lists the periods, one line each, so a period
-          // reads straight across; the name sits at the top.
+          // Each column lists the periods, one line each, on the row's
+          // shared grid lines (subgrid), so a period reads straight across
+          // even when a list wraps onto more lines in one column.
           const column = (
             render: (period: (typeof periods)[number]) => React.ReactNode,
             style: React.CSSProperties
@@ -210,9 +219,9 @@ export default function ReformParameterTable({
               role="cell"
               style={{
                 ...style,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xs,
+                display: 'grid',
+                gridRow: `1 / span ${periods.length}`,
+                gridTemplateRows: 'subgrid',
               }}
             >
               {periods.map((period) => (
@@ -223,7 +232,16 @@ export default function ReformParameterTable({
             </span>
           );
           return (
-            <div key={parameter.name} role="row" style={{ ...PARAMETER_ROW, alignItems: 'start' }}>
+            <div
+              key={parameter.name}
+              role="row"
+              style={{
+                ...PARAMETER_ROW,
+                alignItems: 'start',
+                gridTemplateRows: `repeat(${periods.length}, auto)`,
+                rowGap: spacing.xs,
+              }}
+            >
               {nameCell}
               {column(
                 (period) =>

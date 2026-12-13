@@ -159,4 +159,31 @@ describe('SavedReformView', () => {
     // Then
     expect(screen.getByRole('heading', { level: 1 }).style.overflowWrap).toBe('anywhere');
   });
+
+  test("given a list over two periods then each period's cells share a line across the columns", () => {
+    renderView({
+      changes: {
+        ...READ_CHANGES,
+        parameters: [
+          {
+            name: 'gov.usda.snap.categorical_eligibility',
+            values: [
+              { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+              { startDate: '2028-01-01', endDate: '2100-12-31', value: ['ssi', 'state_program'] },
+            ],
+          },
+        ],
+      },
+    });
+
+    const row = screen.getByText('ssi, tanf').closest('[role="row"]') as HTMLElement;
+    expect(row).toHaveStyle({ gridTemplateRows: 'repeat(2, auto)' });
+    // A list wraps: on a shared grid line, a later period stays beside its date.
+    const [name, ...periodColumns] = within(row).getAllByRole('cell');
+    expect(name).toHaveStyle({ gridRow: '1 / span 2' });
+    for (const column of periodColumns) {
+      expect(column).toHaveStyle({ gridRow: '1 / span 2', gridTemplateRows: 'subgrid' });
+      expect(column.children).toHaveLength(2);
+    }
+  });
 });
