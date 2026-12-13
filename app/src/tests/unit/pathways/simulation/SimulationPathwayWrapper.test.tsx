@@ -8,6 +8,12 @@ import { useUserGeographics } from '@/hooks/useUserGeographic';
 import { useUserHouseholds } from '@/hooks/useUserHousehold';
 import { useUserPolicies } from '@/hooks/useUserPolicy';
 import SimulationPathwayWrapper from '@/pathways/simulation/SimulationPathwayWrapper';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import {
+  mockPoliciesWithRemovedParameter,
+  selectedSavedPolicy,
+} from '@/tests/fixtures/pages/policiesMocks';
+import { mockSimulationStateConfigured } from '@/tests/fixtures/pathways/report/views/SimulationViewMocks';
 import {
   mockMetadata,
   mockNavigate,
@@ -163,6 +169,22 @@ describe('SimulationPathwayWrapper', () => {
       // Then
       expect(container).toBeInTheDocument();
     });
+  });
+
+  test('given a selected policy now sets a removed parameter then standalone submission is disabled', () => {
+    vi.spyOn(simulationStateInitializer, 'initializeSimulationState').mockReturnValue({
+      ...mockSimulationStateConfigured,
+      policy: selectedSavedPolicy,
+    });
+    vi.mocked(useUserPolicies).mockReturnValue(mockPoliciesWithRemovedParameter);
+    mockUsePathwayNavigation.mockReturnValue({ currentMode: SimulationViewMode.SUBMIT });
+
+    render(<SimulationPathwayWrapper />);
+
+    expect(screen.getByRole('button', { name: /create simulation/i })).toBeDisabled();
+    expect(screen.getByLabelText(`The model no longer has ${REMOVED_US_PARAMETER}`)).toBeVisible();
+    expect(screen.queryByText('Failed to load')).not.toBeInTheDocument();
+    expect(mockUseCreateSimulation.createSimulation).not.toHaveBeenCalled();
   });
 
   test('given a selected policy later errors then blocks submission with the shared error icon', () => {

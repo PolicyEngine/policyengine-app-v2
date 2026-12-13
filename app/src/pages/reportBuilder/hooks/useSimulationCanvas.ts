@@ -27,6 +27,7 @@ import {
   getUserHouseholdAvailability,
   getUserPolicyAvailability,
   isUserHouseholdSelectable,
+  missingPolicyParametersMessage,
 } from '@/utils/ingredientAvailability';
 import { initializePolicyState } from '@/utils/pathwayState/initializePolicyState';
 import { initializePopulationState } from '@/utils/pathwayState/initializePopulationState';
@@ -279,7 +280,9 @@ export function useSimulationCanvas({ reportState, setReportState }: UseSimulati
   // ---------------------------------------------------------------------------
 
   const getPolicyErrorMessage = useCallback(
-    (policyId?: string | null) => getPolicyLoadErrorMessage(policies, policyId),
+    (policy?: PolicyStateProps) =>
+      missingPolicyParametersMessage(policy?.missingParameters) ??
+      getPolicyLoadErrorMessage(policies, policy?.id),
     [policies]
   );
 

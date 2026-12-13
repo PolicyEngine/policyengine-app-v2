@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Household } from '@/models/Household';
 import { useSimulationCanvas } from '@/pages/reportBuilder/hooks/useSimulationCanvas';
 import type { ReportBuilderState } from '@/pages/reportBuilder/types';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import { savedPolicyWithRemovedParameter } from '@/tests/fixtures/pages/policiesMocks';
 import { ownershipReportState } from '@/tests/fixtures/spm/reportBuilderOwnershipMocks';
 import { initializeSimulationState } from '@/utils/pathwayState/initializeSimulationState';
 
@@ -283,6 +285,16 @@ describe('useSimulationCanvas', () => {
         id: 'policy-replacement',
       },
     });
+  });
+
+  test('given a shared policy outside the saved list then the canvas names its removed parameter', () => {
+    const { result } = renderHook(() => useSimulationCanvas({ reportState, setReportState }));
+
+    const policy = {
+      ...savedPolicyWithRemovedParameter.policy,
+      label: savedPolicyWithRemovedParameter.association.label,
+    };
+    expect(result.current.getPolicyErrorMessage(policy)).toContain(REMOVED_US_PARAMETER);
   });
 
   test('given a saved policy detail error then exposes it as disabled with the shared error message', () => {

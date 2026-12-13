@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import {
+  mockPoliciesWithRemovedParameter,
+  selectedSavedPolicy,
+} from '@/tests/fixtures/pages/policiesMocks';
 import { mixedPopulationReportState } from '@/tests/fixtures/pages/reportBuilder/useReportSubmissionMocks';
+import { mockSimulationStateConfigured } from '@/tests/fixtures/pathways/report/views/SimulationViewMocks';
 import {
   getHouseholdLoadErrorMessage,
   getPolicyLoadErrorMessage,
@@ -57,6 +63,17 @@ describe('ingredientAvailability', () => {
     const state = mixedPopulationReportState(true);
     state.simulations[0].population.type = 'geography';
     expect(hasRequiredSimulationIngredients([state.simulations[0]])).toBe(false);
+  });
+
+  test('given a loaded policy with a removed parameter then it blocks a simulation using its ID', () => {
+    const policies = mockPoliciesWithRemovedParameter.data;
+    const selected = { ...mockSimulationStateConfigured, policy: selectedSavedPolicy };
+
+    expect(hasUnavailableSimulationIngredients([selected], policies, [])).toBe(true);
+    expect(getPolicyLoadErrorMessage(policies, selected.policy.id)).toContain(REMOVED_US_PARAMETER);
+    expect(hasUnavailableSimulationIngredients([mockSimulationStateConfigured], policies, [])).toBe(
+      false
+    );
   });
 
   test('blocks a simulation when its selected policy has errored', () => {

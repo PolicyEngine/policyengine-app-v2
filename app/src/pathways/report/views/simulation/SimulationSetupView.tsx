@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import PathwayView from '@/components/common/PathwayView';
 import { SimulationStateProps } from '@/types/pathwayState';
+import { unavailableIngredientDescription } from '@/utils/ingredientAvailability';
 import {
   isPolicyConfigured,
   isPopulationConfigured,
@@ -136,7 +137,7 @@ export default function SimulationSetupView({
 
   function generatePolicyCardDescription() {
     if (isPolicyUnavailable) {
-      return policyErrorMessage ? 'Failed to load' : 'Policy unavailable';
+      return unavailableIngredientDescription(policyErrorMessage);
     }
 
     if (!isPolicyConfigured(policy)) {

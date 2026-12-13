@@ -126,7 +126,7 @@ export function SimulationCanvas({
             canRemove={false}
             savedPolicies={canvas.savedPolicies}
             recentPopulations={canvas.recentPopulations}
-            policyErrorMessage={canvas.getPolicyErrorMessage(reportState.simulations[0]?.policy.id)}
+            policyErrorMessage={canvas.getPolicyErrorMessage(reportState.simulations[0]?.policy)}
             populationErrorMessage={canvas.getPopulationErrorMessage(
               reportState.simulations[0]?.population.household?.id
             )}
@@ -168,9 +168,7 @@ export function SimulationCanvas({
               inheritedPopulation={reportState.simulations[0].population}
               savedPolicies={canvas.savedPolicies}
               recentPopulations={canvas.recentPopulations}
-              policyErrorMessage={canvas.getPolicyErrorMessage(
-                reportState.simulations[1]?.policy.id
-              )}
+              policyErrorMessage={canvas.getPolicyErrorMessage(reportState.simulations[1]?.policy)}
               populationErrorMessage={canvas.getPopulationErrorMessage(
                 reportState.simulations[1]?.population.household?.id
               )}

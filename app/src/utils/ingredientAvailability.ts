@@ -21,7 +21,7 @@ type SelectableUserHousehold = UserHouseholdMetadataWithAssociation & {
 export function isUserPolicySelectable(
   item: UserPolicyWithAssociation
 ): item is SelectableUserPolicy {
-  return !item.isLoading && !item.error && !!item.policy;
+  return !item.isLoading && !item.error && !!item.policy && !item.policy.missingParameters?.length;
 }
 
 export function isUserHouseholdSelectable(
@@ -35,8 +35,22 @@ export function getUserPolicyAvailability(
 ): IngredientAvailabilityPresentation {
   return {
     isDisabled: !isUserPolicySelectable(item),
-    errorMessage: item.error ? POLICY_LOAD_ERROR_MESSAGE : undefined,
+    errorMessage: item.error
+      ? POLICY_LOAD_ERROR_MESSAGE
+      : missingPolicyParametersMessage(item.policy?.missingParameters),
   };
+}
+
+export function missingPolicyParametersMessage(paths?: string[]): string | undefined {
+  return paths?.length ? `The model no longer has ${paths.join(', ')}` : undefined;
+}
+
+/** The warning icon carries the full reason, including any removed parameter paths. */
+export function unavailableIngredientDescription(errorMessage?: string): string {
+  return errorMessage === POLICY_LOAD_ERROR_MESSAGE ||
+    errorMessage === POPULATION_LOAD_ERROR_MESSAGE
+    ? 'Failed to load'
+    : 'Unavailable';
 }
 
 export function getUserHouseholdAvailability(
@@ -102,6 +116,10 @@ export function hasUnavailableSimulationIngredients(
   households: UserHouseholdMetadataWithAssociation[] | undefined
 ): boolean {
   return simulations.some((simulation) => {
+    // Shared reports can use policies outside the user's saved policies.
+    if (simulation.policy.missingParameters?.length) {
+      return true;
+    }
     const selectedPolicy = findUserPolicyByPolicyId(policies, simulation.policy.id);
     const selectedHousehold = findUserHouseholdByHouseholdId(
       households,

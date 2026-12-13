@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import { UserPolicyWithAssociation } from '@/hooks/useUserPolicy';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 
 export const ERROR_MESSAGES = {
   FETCH_FAILED: 'Failed to fetch policies',
@@ -87,6 +88,35 @@ export const mockDefaultHookReturn = {
   isError: false,
   error: null,
   associations: mockPolicyData.map((item) => item.association),
+};
+
+export const savedPolicyWithRemovedParameter = {
+  ...mockPolicyData[0],
+  association: { ...mockPolicyData[0].association, label: 'Saved tax reform' },
+  policy: {
+    ...mockPolicyData[0].policy,
+    parameters: [
+      mockPolicyData[0].policy!.parameters![0],
+      {
+        name: REMOVED_US_PARAMETER,
+        values: [{ startDate: '2024-01-01', endDate: '2024-12-31', value: 60000 }],
+      },
+    ],
+    missingParameters: [REMOVED_US_PARAMETER],
+  },
+};
+
+export const mockPoliciesWithRemovedParameter = {
+  ...mockDefaultHookReturn,
+  data: [savedPolicyWithRemovedParameter],
+  associations: [savedPolicyWithRemovedParameter.association],
+  refetchAssociations: vi.fn(),
+};
+
+export const selectedSavedPolicy = {
+  id: savedPolicyWithRemovedParameter.association.policyId,
+  label: savedPolicyWithRemovedParameter.association.label,
+  parameters: savedPolicyWithRemovedParameter.policy.parameters,
 };
 
 export const mockLoadingHookReturn = {

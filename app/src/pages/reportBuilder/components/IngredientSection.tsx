@@ -14,6 +14,7 @@ import {
 import { IngredientErrorIcon } from '@/components/common/IngredientErrorIcon';
 import { Group, Text } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
+import { unavailableIngredientDescription } from '@/utils/ingredientAvailability';
 import { COUNTRY_CONFIG, FONT_SIZES, INGREDIENT_COLORS } from '../constants';
 import { isCurrentLaw } from '../currentLaw';
 import { styles } from '../styles';
@@ -129,7 +130,7 @@ export function IngredientSection({
                 label={policy.label}
                 description={
                   policy.isDisabled
-                    ? 'Failed to load'
+                    ? unavailableIngredientDescription(policy.errorMessage)
                     : `${policy.paramCount} param${policy.paramCount !== 1 ? 's' : ''} changed`
                 }
                 isSelected={currentId === policy.id}

@@ -1,14 +1,17 @@
 import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import IngredientReadView from '@/components/IngredientReadView';
 import { MOCK_USER_ID } from '@/constants';
 import { useUserPolicies } from '@/hooks/useUserPolicy';
 import PoliciesPage from '@/pages/Policies.page';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import {
   ERROR_MESSAGES,
   mockDefaultHookReturn,
   mockEmptyHookReturn,
   mockErrorHookReturn,
   mockLoadingHookReturn,
+  mockPoliciesWithRemovedParameter,
 } from '@/tests/fixtures/pages/policiesMocks';
 
 const { mockUpdatePolicyAssociation } = vi.hoisted(() => ({
@@ -214,6 +217,21 @@ describe('PoliciesPage', () => {
     // Then
     const parameterChanges = screen.getByTestId('parameter-changes');
     expect(parameterChanges).toHaveTextContent('3 parameter changes'); // 2 + 1 from mock data
+  });
+
+  test('given a removed parameter then the disabled row names it and counts all stored changes', async () => {
+    const view = await vi.importActual<typeof import('@/components/IngredientReadView')>(
+      '@/components/IngredientReadView'
+    );
+    vi.mocked(IngredientReadView).mockImplementationOnce(view.default);
+    vi.mocked(useUserPolicies).mockReturnValue(mockPoliciesWithRemovedParameter);
+
+    render(<PoliciesPage />);
+
+    const row = screen.getByRole('row', { name: /Saved tax reform/i });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(row).toHaveTextContent('3 parameter changes');
+    expect(screen.getByLabelText(`The model no longer has ${REMOVED_US_PARAMETER}`)).toBeVisible();
   });
 
   test('given policy with single parameter change then displays singular form', () => {

@@ -14,4 +14,5 @@ export interface PolicyStateProps {
   id?: string; // Populated after API creation, current law selection, or loading existing
   label: string | null; // Required field, can be null
   parameters: Parameter[]; // Always present, empty array if no params
+  missingParameters?: string[]; // A saved report can retain changes the current model cannot run.
 }
