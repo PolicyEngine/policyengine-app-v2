@@ -1,7 +1,7 @@
 # Research Content Structure Guide
 
 ## Purpose
-This skill orientates contributors to how PolicyEngine structures articles and interactive applications for the Research page.
+This skill orientates contributors to how PolicyEngine structures articles and interactive applications for the Research page. Tools (apps that work for any household under current law) list under Tools instead; see "Tools stay off the Research page" below.
 
 ## Overview
 
@@ -50,6 +50,9 @@ Interactive applications and calculators that can be embedded on the site. Each 
 - `tags` - Array of tags (location and topic)
 - `countryId` - Country code (`us`, `uk`, etc.) - used for routing
 
+**Optional field (for tools):**
+- `toolsMenu` - `{ "label": "..." }` marks the entry as a tool and lists it in the header Tools menus and the homepage Tools grid under that label. Never combine it with `displayWithResearch`.
+
 **Optional fields (for Research page display):**
 - `displayWithResearch` - Boolean flag to show on Research page alongside articles
 - `image` - Image filename from `/public/images/posts/` (required if `displayWithResearch` is true)
@@ -58,16 +61,17 @@ Interactive applications and calculators that can be embedded on the site. Each 
 
 **Important:** If `displayWithResearch: true` is set but required fields (`image`, `date`, `authors`) are missing, a console error will be logged.
 
-**Example (basic standalone app):**
+**Example (tool, listed under Tools):**
 ```json
 {
-  "type": "streamlit",
+  "type": "iframe",
   "slug": "aca-calc",
-  "title": "ACA-Calc",
-  "description": "Calculate your household's premium tax credits under the Affordable Care Act",
-  "source": "https://policyengine-aca-calc.streamlit.app",
-  "tags": ["us", "featured", "healthcare", "policy"],
-  "countryId": "us"
+  "title": "ACA calculator",
+  "description": "See what a household would pay for its benchmark marketplace plan in 2026 and 2027 under current law, and in 2027 under H.R. 1834, which would revive the enhanced premium tax credits.",
+  "source": "https://aca-calc.vercel.app/?embedded=true",
+  "tags": ["us", "healthcare", "policy", "interactives"],
+  "countryId": "us",
+  "toolsMenu": { "label": "ACA calculator" }
 }
 ```
 

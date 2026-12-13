@@ -1067,7 +1067,7 @@ export default function ResearchClient({ countryId }: { countryId: string }) {
     <>
       <HeroSection
         title="Research and analysis"
-        description="Explore our research on tax and benefit policy, including technical reports, policy analyses, and interactive tools."
+        description="Explore our research on tax and benefit policy, including technical reports, policy analyses, and interactive explorers of specific policies, bills, and events."
       />
 
       {/* Content */}
