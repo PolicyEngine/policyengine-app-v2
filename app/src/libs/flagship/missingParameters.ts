@@ -4,7 +4,7 @@ import type { ParameterMetadataCollection } from '@/types/metadata/parameterMeta
 import type { V1PolicyContent } from '@/types/metadata/policyMetadata';
 
 /**
- * The parameters a v1 policy sets that the current model no longer has, as
+ * The parameters a policy sets that the current model no longer has, as
  * the API reports them. Empty when there are none, and when the API did not
  * check (an older API, or a check it could not run): the API's answer blocks
  * a run only with a list. The browser's own check of a draft's or a

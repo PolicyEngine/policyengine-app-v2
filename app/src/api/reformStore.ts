@@ -82,8 +82,11 @@ export class ReformNotFoundError extends Error {
   }
 }
 
-/** The reform with the parameters its v1 policy sets that the model no longer has, if any. */
-function withMissingParameters(reform: Reform, policy: V1PolicyContent): Reform {
+/** The reform with any missing parameter names reported by either API. */
+function withMissingParameters(
+  reform: Reform,
+  policy: Pick<V1PolicyContent, 'missing_parameters'>
+): Reform {
   const missingParameters = policyMissingParameters(policy);
   return missingParameters.length > 0 ? { ...reform, missingParameters } : reform;
 }
@@ -772,9 +775,10 @@ export class ApiV2ReformStore implements ReformStore {
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {
     if (item.policy_id) {
-      return this.reformFromItem(
-        item,
-        parametersFromV2Policy(await this.fetchV2Policy(item.country_id, item.policy_id))
+      const policy = await this.fetchV2Policy(item.country_id, item.policy_id);
+      return withMissingParameters(
+        this.reformFromItem(item, parametersFromV2Policy(policy)),
+        policy
       );
     }
     const policy = await this.fetchPolicy(item.country_id, String(item.legacy_policy_id));

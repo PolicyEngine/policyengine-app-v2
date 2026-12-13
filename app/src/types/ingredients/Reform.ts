@@ -61,7 +61,7 @@ export interface Reform {
    */
   parametersUnavailable?: boolean;
   /**
-   * The parameters the reform's v1 policy sets that the current model no
+   * The parameters the reform's policy sets that the current model no
    * longer has, as the API reports them. Set only when there are some: the
    * reform must not be run.
    */
