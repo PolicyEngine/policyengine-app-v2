@@ -64,14 +64,16 @@ export function useCongressionalDistrictImpacts(
   output: SocietyWideReportOutput | null | undefined,
   { open = true }: CongressionalDistrictImpactsOptions = {}
 ): CongressionalDistrictImpacts {
-  const { scope, reformPolicyId, baselinePolicyId, year } = useCongressionalDistrictData();
+  const { scope, reformPolicyId, baselinePolicyId, year, runsBlocked } =
+    useCongressionalDistrictData();
   const routes = useReportCalculationRoutes();
   const shownReport = useV2ShownReport()?.report ?? null;
   const reportRerun = useReportRerun();
   // Only a nationwide report asks for its states: API v1 reports on the
   // API v1 routes, API v2 reports on an API v2 report page.
-  const runsV1States = scope === 'nationwide' && routes === 'v1';
-  const runsV2States = scope === 'nationwide' && routes === 'v2' && !!shownReport;
+  const canRunStates = scope === 'nationwide' && !runsBlocked;
+  const runsV1States = canRunStates && routes === 'v1';
+  const runsV2States = canRunStates && routes === 'v2' && !!shownReport;
   const v1Runs = useStateDistrictRuns(
     runsV1States ? { reformPolicyId, baselinePolicyId, year } : {}
   );

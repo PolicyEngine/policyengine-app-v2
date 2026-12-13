@@ -9,6 +9,8 @@ import type { CongressionalDistrictScope } from './utils';
  * What the provider gives a report's congressional district views
  */
 export interface CongressionalDistrictDataContextValue {
+  /** A policy names removed parameters. Only the report's stored results can be shown. */
+  runsBlocked?: boolean;
   /** Reform policy ID, for a nationwide report's state runs */
   reformPolicyId: string;
   /** Baseline policy ID, for a nationwide report's state runs */
@@ -28,6 +30,7 @@ export interface CongressionalDistrictDataContextValue {
  */
 export interface CongressionalDistrictDataProviderProps {
   children: React.ReactNode;
+  runsBlocked?: boolean;
   reformPolicyId: string;
   baselinePolicyId: string;
   year: string;

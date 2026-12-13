@@ -30,7 +30,8 @@ let api: FakeStateApi;
 
 function renderImpacts(
   output: Parameters<typeof useCongressionalDistrictImpacts>[0],
-  region?: string
+  region?: string,
+  runsBlocked = false
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderHook(() => useCongressionalDistrictImpacts(output), {
@@ -41,6 +42,7 @@ function renderImpacts(
           baselinePolicyId={STATE_RUNS_BASELINE_POLICY_ID}
           year={STATE_RUNS_YEAR}
           region={region}
+          runsBlocked={runsBlocked}
         >
           {children}
         </CongressionalDistrictDataProvider>
@@ -84,6 +86,14 @@ describe('useCongressionalDistrictImpacts', () => {
 
     // Then
     expect(result.current.districts).toBeNull();
+  });
+
+  test('given a blocked nationwide report then it shows stored districts without starting state runs', () => {
+    const { result } = renderImpacts(NATIONWIDE_OUTPUT_WITH_DISTRICTS, 'us', true);
+
+    expect(result.current.runs).toBeNull();
+    expect(result.current.districts?.length).toBeGreaterThan(0);
+    expect(api.requests()).toHaveLength(0);
   });
 
   test('given a nationwide report then it maps the state runs and ignores the result’s own districts', async () => {
