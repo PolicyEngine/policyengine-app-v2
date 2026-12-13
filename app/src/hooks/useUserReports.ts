@@ -24,6 +24,7 @@ import { usePolicyAssociationsByUser } from './useUserPolicy';
 import { useReportAssociationById, useReportAssociationsByUser } from './useUserReportAssociations';
 import { useSimulationAssociationsByUser } from './useUserSimulationAssociations';
 import { combineLoadingStates, extractUniqueIds, useParallelQueries } from './utils/queryUtils';
+import { useReportPolicies } from './utils/useFetchReportIngredients';
 
 /**
  * Enhanced result type that includes all relationships
@@ -362,8 +363,6 @@ export const useUserReports = (userId: string) => {
 export const useUserReportById = (userReportId: string, options?: { enabled?: boolean }) => {
   const queryClient = useQueryClient();
   const country = useCurrentCountry();
-  const { parameters: parameterMetadata, isReady: isParameterMetadataReady } =
-    useParameterMetadata(country);
   const isEnabled = options?.enabled !== false;
 
   // Step 1: Fetch UserReport by userReportId to get the base reportId
@@ -423,20 +422,7 @@ export const useUserReportById = (userReportId: string, options?: { enabled?: bo
     .filter((s): s is Simulation => !!s);
 
   // Step 4: Extract policy IDs from simulations and fetch policies
-  const policyIds = extractUniqueIds(simulations, 'policyId');
-
-  const policyResults = useParallelQueries<Policy>(policyIds, {
-    queryKey: policyKeys.byId,
-    queryFn: async (id) => {
-      const metadata = await fetchPolicyById(country, id);
-      return PolicyAdapter.fromMetadata(metadata, parameterMetadata);
-    },
-    enabled: isEnabled && isParameterMetadataReady && policyIds.length > 0,
-    staleTime: 5 * 60 * 1000,
-    structuralSharing: false,
-  });
-
-  const policies = policyResults.queries.map((q) => q.data).filter((p): p is Policy => !!p);
+  const { policies, ...policyStatus } = useReportPolicies(country, simulations, isEnabled);
 
   // Step 5: Get user associations (only if we have userId)
   const { data: simulationAssociations } = useSimulationAssociationsByUser(userId || '');
@@ -520,13 +506,13 @@ export const useUserReportById = (userReportId: string, options?: { enabled?: bo
       userReportLoading ||
       repLoading ||
       simulationResults.isLoading ||
-      policyResults.isLoading ||
+      policyStatus.isLoading ||
       householdResults.isLoading,
     error:
       userReportError ||
       repError ||
       simulationResults.error ||
-      policyResults.error ||
+      policyStatus.error ||
       householdResults.error,
   };
 };

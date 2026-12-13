@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchHouseholdById } from '@/api/household';
 import { fetchPolicyById } from '@/api/policy';
@@ -195,7 +195,7 @@ describe('useSharedReportData', () => {
 
     // When
     const { result } = renderHook(() => useSharedReportData(MOCK_HOUSEHOLD_SHARE_DATA), {
-      wrapper,
+      wrapper: createWrapper(queryClient, createMockStore('uk')),
     });
 
     // Then

@@ -6,6 +6,7 @@ import type { ParameterMetadataCollection } from '@/types/metadata/parameterMeta
 export interface ParameterMetadataState {
   parameters: ParameterMetadataCollection;
   isReady: boolean;
+  error?: string;
 }
 
 /** Return parameter metadata only after the requested country's fetch has completed. */
@@ -15,6 +16,7 @@ export function getParameterMetadataState(
 ): ParameterMetadataState {
   return {
     parameters: metadata.parameters,
+    ...(metadata.error && !metadata.loading ? { error: metadata.error } : {}),
     isReady:
       metadata.currentCountry === countryId &&
       metadata.loading === false &&
