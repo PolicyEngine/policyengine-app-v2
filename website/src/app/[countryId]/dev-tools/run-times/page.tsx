@@ -3,10 +3,12 @@ import HeroSection from "@/components/static/HeroSection";
 import { colors, spacing } from "@/designTokens";
 import RunTimesClient from "./RunTimesClient";
 
+const DESCRIPTION =
+  "How long API v1's simulation workers take to run economy-wide reports.";
+
 export const metadata: Metadata = {
   title: "Run times",
-  description:
-    "How long API v1's simulation workers take to run economy-wide reports, by week, month and .py version.",
+  description: DESCRIPTION,
 };
 
 // The same six report rows under every country.
@@ -20,10 +22,7 @@ export default function RunTimesPage() {
         backgroundColor: colors.background.tertiary,
       }}
     >
-      <HeroSection
-        title="Run times"
-        description="How long API v1's simulation workers take to run economy-wide reports, by week, month and .py version."
-      />
+      <HeroSection title="Run times" description={DESCRIPTION} />
       <div
         style={{
           flex: 1,

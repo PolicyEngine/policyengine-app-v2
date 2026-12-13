@@ -28,10 +28,17 @@ export interface V2Envelope<R> {
   message: string | null;
   result?: R;
   code?: unknown;
+  /** On a 422 `unknown_variables` refusal: the variables the model lacks. */
+  unknown_variables?: unknown;
 }
 
 export interface V2ItemResult<T> {
   item: T;
+}
+
+/** A list a route answers whole, without pages. */
+export interface V2ListResult<T> {
+  items: T[];
 }
 
 export interface V2PageResult<T> {
@@ -147,6 +154,17 @@ type CurrentRunIdWire = string | null;
 export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettingsItem'];
 
 /**
+ * Whether a saved report's current run changes only when its owner
+ * chooses, as API v2 task D8 · 6 adds it to `/v2/user-reports` and
+ * `/v2/shared-reports`: true for an author's or admin's user-report
+ * association, a team report, or a reader's copy of one of those; false
+ * for every other. Such a report never runs again by itself, and a re-run
+ * leaves its current run alone until its owner makes the new run current.
+ * An API v2 without D8 · 6 leaves it out, which reads as false.
+ */
+type OwnerChoosesRunWire = boolean;
+
+/**
  * One indexed change's growth settings as a save sends them in
  * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
  * and keeps only an indexed change's `path` and growth keys, so the app
@@ -173,6 +191,8 @@ export interface UserReportItem extends AssociationItemBase {
   /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsWire). */
   provisions?: ReportGrowthSettingsWire[] | null;
   last_run_at: string | null;
+  /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
+  owner_chooses_run?: OwnerChoosesRunWire;
 }
 
 /** A household saved to the user: a v2 household, a v1 one, or both. */
@@ -206,9 +226,83 @@ export interface SharedReportItem {
   last_run_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
+  owner_chooses_run?: OwnerChoosesRunWire;
+  /**
+   * The households on the report's Household tab, in the order the owner
+   * added them; absent from an API v2 that predates them (D2 · 3d).
+   */
+  households?: SharedReportHouseholdItem[];
+}
+
+/**
+ * One household on a saved economy report's Household tab
+ * (`/v2/user-reports/{id}/households`, D2 · 3d): one of the owner's saved
+ * households (`/v2/user-households`) on the saved report in one of its
+ * years, with that household's household report under the report's
+ * policies and dynamic, and the run of it the tab shows. A saved household
+ * may be on many saved reports, and on one budget window's report in
+ * several years. The saved household's name is not part of the row.
+ * `household_id` is the stored household the household report calculates:
+ * the saved household's own, or its copy in `year`. API v2's
+ * `UserReportHouseholdItem` and `SharedReportHouseholdItem` (D2 · 3d).
+ */
+export interface UserReportHouseholdItem {
+  id: string;
+  user_report_id: string;
+  user_household_id: string;
+  year: number;
+  report_id: string;
+  /** The run of the household report the tab shows: always set, from the first run on. */
+  current_run_id: string;
+  household_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A household on a saved report's tab as anyone holding the report's link reads it. */
+export interface SharedReportHouseholdItem extends Pick<
+  UserReportHouseholdItem,
+  'id' | 'year' | 'report_id' | 'current_run_id' | 'household_id'
+> {
+  /** The saved household's name: the tab's title for it. */
+  name: string | null;
 }
 
 /* Create and patch bodies (strict on the server: unknown keys are a 400). */
+
+/**
+ * `POST /v2/user-reports/{id}/households` (the country goes in the query):
+ * puts one of the owner's saved households on the saved report in `year`.
+ * API v2 creates or joins its household report under the report's policies
+ * and dynamic, calculating the variables listed (every one when none are).
+ * The same saved household in the same year answers the row it already
+ * has. A saved household set up for another year is refused (409) unless
+ * the body also confirms a copy into the year (`copy_into_year`), which
+ * app v3 sends only once the owner confirms it. One that can't be copied
+ * (inputs for more than one year, or a value set by a period other than a
+ * year or ETERNITY) is refused (422) with the reason, whether or not the
+ * copy is confirmed.
+ */
+export interface UserReportHouseholdCreateBody {
+  user_household_id: string;
+  year: number;
+  variables?: string[];
+  /**
+   * Links a copy of the household moved into `year` (each value by year
+   * moved, nothing aged or uprated); the saved household keeps its own.
+   */
+  copy_into_year?: boolean;
+}
+
+/**
+ * `PATCH /v2/user-reports/{id}/households/{link_id}`: the run of the link's
+ * household report that the link shows, which must be one of that
+ * report's runs (409 otherwise).
+ */
+export interface UserReportHouseholdPatchBody {
+  current_run_id: string;
+}
 
 // The `/v2/user-policies` bodies are the generated UserPolicyCreateRequest
 // and UserPolicyPatchRequest (see api/reformStore.ts).
@@ -230,6 +324,12 @@ export interface UserReportCreateBody {
   /** The growth settings of its reform's indexed changes (see ReportGrowthSettingsBody). */
   provisions?: ReportGrowthSettingsBody[] | null;
   last_run_at?: string | null;
+  /**
+   * The user-report association a reader's copy is made from (the shared
+   * link's ID), as API v2 task D8 · 6 adds it: the copy takes its
+   * `owner_chooses_run` from it. It must name the same report.
+   */
+  copied_from_user_report_id?: string;
 }
 
 /**

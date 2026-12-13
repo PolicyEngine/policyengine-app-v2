@@ -8,7 +8,8 @@ import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { useFlagshipReportStore, useSharedReport } from '@/hooks/useFlagshipStores';
-import { useNewestV2ReportRun } from '@/hooks/useV2Reports';
+import { useNewestV2ReportRun, useV2Report } from '@/hooks/useV2Reports';
+import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 
 interface V2ReportLinkPageProps {
   link: string;
@@ -53,6 +54,13 @@ function NotFound() {
  *   newest run, whatever its status, where the v2 routes serve the
  *   country (elsewhere it is not found).
  * - Anything else is an old link the v1 page says no longer opens.
+ *
+ * A v2 report that is a household report opens on the household report
+ * page (SavedHouseholdReportPage), with the same link and `?run=`. Its kind
+ * comes from the newest run's read for a link that names no run, and
+ * otherwise from the economy report page's own read of the report at the
+ * run it shows, which this page shares, so an economy report link sends
+ * nothing more; until that read answers, the economy report page shows.
  */
 export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2ReportLinkPageProps) {
   // The same condition that decides where a run saves its report.
@@ -64,6 +72,19 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     countryId,
     uuidLink && !isAccount && !runId ? link : undefined
   );
+  // The report and run the economy report page would read, read here too
+  // (the same query, sent once) for the report's kind.
+  const sharedRecord = sharedQuery.data?.record;
+  const readReportId = !uuidLink
+    ? undefined
+    : isAccount
+      ? (sharedRecord?.reportId ?? undefined)
+      : link;
+  const readRunId = runId ?? (isAccount ? (sharedRecord?.reportRunId ?? null) : null);
+  const reportRead = useV2Report(countryId, readRunId ? readReportId : undefined, {
+    runId: readRunId,
+  });
+  const isHousehold = reportRead.kind === 'household';
 
   if (isApiReportId(link)) {
     return renderV1Report({ userReportId: link, openNumberedLink: true });
@@ -73,7 +94,11 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   }
   if (!isAccount) {
     if (runId) {
-      return <V2EconomyReportPage link={link} reportId={link} runId={runId} shared={null} />;
+      return isHousehold ? (
+        <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />
+      ) : (
+        <V2EconomyReportPage link={link} reportId={link} runId={runId} shared={null} />
+      );
     }
     if (newestRun.isLoading) {
       return <Loading />;
@@ -83,6 +108,9 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     }
     if (newestRun.error) {
       return <ReportLoadError notFound={false} onRetry={() => newestRun.refetch()} />;
+    }
+    if (newestRun.kind === 'household') {
+      return <SavedHouseholdReportPage countryId={countryId} link={link} runId={newestRun.runId} />;
     }
     return (
       <V2EconomyReportPage link={link} reportId={link} runId={newestRun.runId} shared={null} />
@@ -100,6 +128,9 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   }
   if (!shared.record.reportId) {
     return renderV1Report({ userReportId: link, openNumberedLink: false });
+  }
+  if (isHousehold) {
+    return <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />;
   }
   return (
     <V2EconomyReportPage

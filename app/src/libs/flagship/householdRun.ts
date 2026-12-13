@@ -354,6 +354,12 @@ export interface FlagshipHouseholdRun extends FlagshipHouseholdImpact {
    * that calculated it and reproduces its SPM settings.
    */
   provenance: { baseline: HouseholdCalculationProvenance; reform: HouseholdCalculationProvenance };
+  /**
+   * The API v2 household report (`/v2/reports`) and its run that this run
+   * is, when it is one: what saving it stores, so a saved report shows
+   * this run without calculating it again.
+   */
+  report?: { reportId: string; runId: string };
 }
 
 /** What one calculation response says about how it was made. */

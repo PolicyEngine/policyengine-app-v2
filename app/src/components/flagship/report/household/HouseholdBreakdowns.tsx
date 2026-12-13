@@ -10,9 +10,10 @@ import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
-import { useV2HouseholdVariation } from '@/hooks/useV2HouseholdVariation';
+import { useV2HouseholdRunVariation } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
 import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
+import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
 import type { RootState } from '@/store';
@@ -65,6 +66,11 @@ export interface HouseholdBreakdownSource {
    * beside its calculated variables (issue #1096); none unless given.
    */
   householdInputs?: string[];
+  /**
+   * On API v2, the household report and run the result is: the variations
+   * are stored extra calculations of that run.
+   */
+  report?: V2HouseholdReportRun;
 }
 
 /**
@@ -133,6 +139,8 @@ export interface HouseholdVariationSource {
   reformPolicyId: string;
   /** The household's people and groups, as sent to the API. */
   household: HouseholdCalculationData;
+  /** On API v2, the household report and run the variation calculates. */
+  report?: V2HouseholdReportRun;
 }
 
 /**
@@ -198,31 +206,21 @@ function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
 }
 
 /**
- * On the v2 routes: each policy's variation is a calculation of the stored
- * household across earnings (`/v2/household-calculations`) with the
- * variables the charts read, which needs the policy's ID only, so both
- * start at once.
+ * On API v2: the variation is a stored extra calculation of the household
+ * report's run, both sides at once, with the variables the charts read; it
+ * needs the report's run, so it starts once the report is created.
  */
 function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
-  const { countryId, year, householdId, baselinePolicyId, reformPolicyId } = source;
+  const { countryId, year, householdId, report } = source;
   const personName = useMemo(() => variationPersonName(source), [source]);
-  useV2HouseholdVariation({
+  useV2HouseholdRunVariation({
     countryId,
     year,
     householdId,
-    policyId: baselinePolicyId,
+    report,
     personName,
     variables: HOUSEHOLD_VARIATION_VARIABLES,
     enabled: true,
-  });
-  useV2HouseholdVariation({
-    countryId,
-    year,
-    householdId,
-    policyId: reformPolicyId,
-    personName,
-    variables: HOUSEHOLD_VARIATION_VARIABLES,
-    enabled: baselinePolicyId !== reformPolicyId,
   });
   return null;
 }
@@ -231,11 +229,11 @@ function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
  * Runs a household's variation (Varying earnings, Marginal tax rates) in
  * the background, beside its own run: either output then opens on the
  * chart, or on the bar already running. The v2 outputs ask for the same
- * two variations (the same query keys), so they read this run rather than
- * start one; and while its caller renders it, the run carries on with
- * neither output open. The Household tab's card starts it once the
- * household is stored and keeps it while another household or tab is
- * open; the standalone household report starts it when either output
+ * variation (the same query key), so they read this run rather than start
+ * one; and while its caller renders it, the run carries on with neither
+ * output open. The Household tab's card starts it once the household is
+ * stored (on API v2, once its household report is created) and keeps it
+ * while another household or tab is open; the standalone household report starts it when either output
  * first opens and keeps it while that result shows. It shows nothing. The
  * routes v3 uses (V3_API_ROUTES, a constant) pick how the variation is
  * calculated.

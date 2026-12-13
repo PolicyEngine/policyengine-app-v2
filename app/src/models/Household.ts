@@ -1575,13 +1575,14 @@ export class Household extends BaseModel<HouseholdModelData> {
     };
   }
 
-  toV1CreationPayload(): V1HouseholdCreateEnvelope {
+  toV1CreationPayload({ geographyIdsAsHeld = false } = {}): V1HouseholdCreateEnvelope {
     return buildV1CreateEnvelopeFromAppInput({
       countryId: this.countryId,
       ...(this.spm ? { spm: this.spm } : {}),
       householdData: this.appInputData,
       label: this.label,
       year: this.year ?? inferYearFromData(this.appInputData),
+      geographyIdsAsHeld,
     });
   }
 

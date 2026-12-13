@@ -14,6 +14,7 @@ import {
   getReformStore,
   type ReformStore,
 } from '@/api/reformStore';
+import { reportHouseholdOf, type ReportHousehold } from '@/api/reportHouseholdStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import { isAccountId, type ApiStoreContext } from '@/api/v2Associations';
 import { useCountryContext } from '@/contexts/CountryContext';
@@ -213,6 +214,13 @@ export interface SharedReport {
   record: FlagshipReportRecord;
   /** The owner's saved reform the report was compared with; null for current law. */
   baselineReform: { name: string | null } | null;
+  /**
+   * The households the owner saved on the report's Household tab, in the
+   * order they were added: empty when the shared read lists none. Absent
+   * when a run's write put the report here (cacheSharedReport) after moving
+   * an existing saved report onto the run, whose households it didn't read.
+   */
+  households?: ReportHousehold[];
 }
 
 const sharedReportKey = (countryId: string, link: string) =>
@@ -224,11 +232,15 @@ const sharedReportKey = (countryId: string, link: string) =>
  * gives: the row without the links to its owner's saved reforms. A report
  * compared with a saved reform is left for the page to read, since the
  * shared read names that reform as stored and the row does not carry it.
+ * `households` are those on the saved report, as the shared read lists
+ * them: none for one the run created. Left out for one it moved onto the
+ * run, whose households it didn't read.
  */
 export function cacheSharedReport(
   queryClient: QueryClient,
   countryId: string,
-  record: FlagshipReportRecord
+  record: FlagshipReportRecord,
+  households?: ReportHousehold[]
 ): void {
   if (!isAccountId(record.id) || record.baselineReformId) {
     return;
@@ -236,6 +248,7 @@ export function cacheSharedReport(
   const shared: SharedReport = {
     record: { ...record, reformId: null, baselineReformId: null },
     baselineReform: null,
+    ...(households ? { households } : {}),
   };
   queryClient.setQueryData(sharedReportKey(countryId, record.id), shared);
 }
@@ -273,6 +286,7 @@ export function useSharedReport(link: string | undefined) {
         ? {
             record: unwrapReport(parseSharedReportItem(item)),
             baselineReform: item.baseline_reform,
+            households: (item.households ?? []).map(reportHouseholdOf),
           }
         : null;
     },

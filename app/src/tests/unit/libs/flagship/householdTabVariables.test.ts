@@ -103,8 +103,8 @@ describe('householdTabVariables', () => {
     expect(variables).toEqual(expect.arrayContaining(['state_income_tax', 'ctc_value']));
   });
 
-  test("given the marginal tax rate chart then the household's own marginal tax rate is asked for", () => {
-    expect(householdTabVariables('us', YEAR, US_METADATA)).toContain('marginal_tax_rate');
+  test("given the marginal tax rate chart then the household's own marginal tax rate is left to that chart's own calculation", () => {
+    expect(householdTabVariables('us', YEAR, US_METADATA)).not.toContain('marginal_tax_rate');
   });
 
   test('given a part or a row the model does not have then it is not asked for, and nothing twice', () => {

@@ -18,6 +18,7 @@ import {
   V2_REPORT_RUN_ID,
   V2_SECOND_YEAR_REPORT_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   ASSOCIATION_IDS,
   createTestApiContext,
@@ -80,6 +81,24 @@ const STORED_CHANGES_COPY = [
  */
 const STORED_CHANGES_COPY_COLUMN = {
   provisions: STORED_CHANGES_COPY as unknown as UserReportItem['provisions'],
+};
+
+/** Someone else's user-report association, shared by its link, that a reader copies. */
+const SHARED_ASSOCIATION_ID = '88888888-8888-4888-8888-888888888888';
+/**
+ * A household report saved at its run: it holds no parameter values, as its
+ * page reads the report's policies.
+ */
+const householdReport: NewFlagshipReport = {
+  countryId: 'us',
+  apiReportId: null,
+  reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+  reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+  title: 'Our household',
+  sourceNote: null,
+  year: '2026',
+  reformId: null,
+  budgetWindowYears: null,
 };
 
 /** A saved report row naming the v2 economy report. */
@@ -212,6 +231,110 @@ describe('ApiV2FlagshipReportStore', () => {
       current_run_id: V2_REPORT_RUN_ID,
     });
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
+  });
+
+  test.each([
+    [true, true],
+    [false, false],
+    [undefined, undefined],
+  ])(
+    'given a row whose owner_chooses_run is %s then its record says ownerChoosesRun %s',
+    async (ownerChoosesRunWire, expected) => {
+      // Given
+      const { fetchMock, context } = createTestApiContext();
+      fetchMock.mockResolvedValue(
+        itemResponse(
+          v2ReportRow({ current_run_id: V2_REPORT_RUN_ID, owner_chooses_run: ownerChoosesRunWire })
+        )
+      );
+      const store = new ApiV2FlagshipReportStore(context);
+
+      // When
+      const record = await store.findById(ASSOCIATION_IDS.REPORT);
+
+      // Then
+      expect(record?.ownerChoosesRun).toBe(expected);
+    }
+  );
+
+  test('given a shared read whose owner chooses its current run then its record says so', () => {
+    // Given
+    const item = sharedReportItem({
+      report_id: V2_ECONOMY_REPORT_ID,
+      legacy_report_id: null,
+      current_run_id: V2_REPORT_RUN_ID,
+      owner_chooses_run: true,
+    });
+
+    // When
+    const record = unwrapReport(parseSharedReportItem(item));
+
+    // Then
+    expect(record.ownerChoosesRun).toBe(true);
+  });
+
+  test('given a reader’s copy of a shared report then the new row names the user-report association it is made from', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(v2ReportRow({ current_run_id: V2_REPORT_RUN_ID, owner_chooses_run: true }), 201)
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.create({
+      ...newV2Report,
+      reportRunId: V2_REPORT_RUN_ID,
+      copiedFrom: SHARED_ASSOCIATION_ID,
+    });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      report_id: V2_ECONOMY_REPORT_ID,
+      current_run_id: V2_REPORT_RUN_ID,
+      copied_from_user_report_id: SHARED_ASSOCIATION_ID,
+    });
+    expect(record.ownerChoosesRun).toBe(true);
+  });
+
+  test('given a new row that is no copy then it names no source', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow(), 201));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.create({ ...newV2Report, copiedFrom: null });
+
+    // Then
+    expect(fetchCall(fetchMock).body).not.toHaveProperty('copied_from_user_report_id');
+  });
+
+  test('given a report holding no parameter values then the new row sends none', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+          current_run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
+          legacy_report_id: null,
+        }),
+        201
+      )
+    );
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.create(householdReport);
+
+    // Then
+    const body = fetchCall(fetchMock).body;
+    expect(body).toMatchObject({
+      report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      current_run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    });
+    expect(body).not.toHaveProperty('provisions');
   });
 
   test("given a saved report moved onto a v2 report's run then the update names the report and that run", async () => {
@@ -413,6 +536,25 @@ describe('LocalStorageFlagshipReportStore on the v2 routes', () => {
       apiReportId: null,
       reportId: V2_BUDGET_WINDOW_REPORT_ID,
       budgetWindowYears: 3,
+    });
+  });
+
+  test('given a report holding no parameter values then this browser keeps it, found by its report and run', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+
+    // When
+    const created = await store.create(householdReport);
+
+    // Then
+    const found = await new LocalStorageFlagshipReportStore().findByReportId(
+      V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      V2_HOUSEHOLD_REPORT_IDS.RUN
+    );
+    expect(found).toEqual(created);
+    expect(found).toMatchObject({
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
     });
   });
 });

@@ -91,9 +91,27 @@ export interface FlagshipReportRecord {
    * row keeps them in `provisions`.
    */
   growthSettings?: ReportGrowthSettings;
+  /**
+   * An account row whose current run changes only when its owner chooses
+   * (`owner_chooses_run`): an author's or admin's user-report association,
+   * a team report, or a reader's copy of one of those. Its page never runs
+   * it again by itself, and a re-run leaves its current run alone until
+   * the owner makes the new run current. Absent, or false, for every
+   * other row and for a record kept in this browser.
+   */
+  ownerChoosesRun?: boolean;
 }
 
-export type NewFlagshipReport = Omit<FlagshipReportRecord, 'id' | 'createdAt' | 'validation'>;
+/**
+ * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
+ * shared report names the user-report association it is made from
+ * (`copiedFrom`, the shared link's ID), which an account row sends as
+ * `copied_from_user_report_id` and a browser record does not keep.
+ */
+export type NewFlagshipReport = Omit<
+  FlagshipReportRecord,
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+> & { copiedFrom?: string | null };
 
 /**
  * What an update may change: the report a saved report points at (a v1
@@ -170,6 +188,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
+      ownerChoosesRun: item.owner_chooses_run,
     })
   );
 }
@@ -197,6 +216,7 @@ export function parseSharedReportItem(
       budgetWindowYears: item.budget_window_years ?? null,
       baselineReformId: null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
+      ownerChoosesRun: item.owner_chooses_run,
     })
   );
 }
@@ -295,6 +315,18 @@ const accountLink = (reformId: string | null | undefined) =>
   isAccountId(reformId) ? reformId : null;
 
 /**
+ * A reader's copy's source (`copied_from_user_report_id`): the user-report
+ * association it is made from, whose `owner_chooses_run` API v2 copies to
+ * it. Only an account row's ID is sent; a new row that is no copy, or one
+ * copied from a record kept in a browser, names none.
+ */
+function copySourceBody(
+  copiedFrom: string | null | undefined
+): Pick<UserReportCreateBody, 'copied_from_user_report_id'> {
+  return isAccountId(copiedFrom) ? { copied_from_user_report_id: copiedFrom } : {};
+}
+
+/**
  * A new row's growth settings (`provisions`): only when a change is
  * indexed, so a report with none sends what it always has.
  */
@@ -334,6 +366,7 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
       ...growthSettingsBody(report.growthSettings),
+      ...copySourceBody(report.copiedFrom),
       last_run_at: new Date().toISOString(),
     };
   }
@@ -445,6 +478,7 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
         ? { budget_window_years: report.budgetWindowYears }
         : {}),
       ...growthSettingsBody(report.growthSettings),
+      ...copySourceBody(report.copiedFrom),
       last_run_at: new Date().toISOString(),
     };
   }

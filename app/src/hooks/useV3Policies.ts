@@ -23,6 +23,11 @@ import type { PolicyMetadata } from '@/types/metadata/policyMetadata';
  * listed as failed. Either way each policy is read through the v1 policy
  * query the missing-parameter check shares (libs/flagship/policyChecks),
  * so the page asks for it once.
+ *
+ * Only API v1 reports use it (useFlagshipReport): on the v2 routes,
+ * V2ReportLinkPage opens every API v2 report on the API v2 report pages,
+ * which read their policies from `/v2/policies` (useV2ReportPolicies), so
+ * every policy read here is an API v1 policy, which only API v1 has.
  */
 export interface V3Policies {
   policies: Policy[];
