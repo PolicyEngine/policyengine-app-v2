@@ -4,8 +4,10 @@ import { Provider } from 'react-redux';
 import { describe, expect, test, vi } from 'vitest';
 import { useReportIngredientAvailability } from '@/pages/reportBuilder/hooks/useReportIngredientAvailability';
 import type { ReportBuilderState } from '@/pages/reportBuilder/types';
+import { hydrateReportBuilderState } from '@/pages/reportBuilder/utils/hydrateReportBuilderState';
 import metadataReducer, { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { mixedPopulationReportState } from '@/tests/fixtures/pages/reportBuilder/useReportSubmissionMocks';
+import { reportWithRemovedParameter } from '@/tests/fixtures/pages/ReportOutputPageMocks';
 import { createMockApiPayload } from '@/tests/fixtures/reducers/metadataReducerMocks';
 import {
   CANONICAL_SPM_METADATA,
@@ -64,6 +66,25 @@ function setup(metadata: MetadataState, selected = false) {
 }
 
 describe('saved-household report readiness', () => {
+  test('given a removed parameter outside the saved policies list then submission stays blocked until the policy is replaced', () => {
+    const store = configureStore({
+      reducer: { metadata: metadataReducer },
+      preloadedState: { metadata: RESOLVED_LEGACY_METADATA },
+    });
+    const state = hydrateReportBuilderState({ ...reportWithRemovedParameter, currentLawId: 0 });
+    const ui = (reportState: ReportBuilderState) => (
+      <Provider store={store}>
+        <Readiness selected={false} reportState={reportState} />
+      </Provider>
+    );
+    const { rerender } = render(ui(state));
+    expect(screen.getByRole('button', { name: 'Run report' })).toBeDisabled();
+
+    const [baseline, reform] = state.simulations;
+    rerender(ui({ ...state, simulations: [baseline, { ...reform, policy: baseline.policy }] }));
+    expect(screen.getByRole('button', { name: 'Run report' })).toBeEnabled();
+  });
+
   test.each([true, false])(
     'given mixed populations with household baseline %s then actual availability blocks submission',
     (householdFirst) => {

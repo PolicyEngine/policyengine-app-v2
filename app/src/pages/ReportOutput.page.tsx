@@ -1,6 +1,7 @@
 import { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { FloatingAlert } from '@/components/common/FloatingAlert';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { ReportErrorFallback } from '@/components/report/ReportErrorFallback';
 import { Container, Stack, Text } from '@/components/ui';
 import { CALCULATOR_URL } from '@/constants';
@@ -12,6 +13,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useSaveSharedReport } from '@/hooks/useSaveSharedReport';
 import { useSharedReportData } from '@/hooks/useSharedReportData';
 import { useUserReportById } from '@/hooks/useUserReports';
+import { mergedParameterPaths } from '@/libs/flagship/missingParameters';
 import { createSavedGeographySelection } from '@/models/geography';
 import type { EconomyOutput, Report } from '@/types/ingredients/Report';
 import { formatReportTimestamp } from '@/utils/dateUtils';
@@ -249,6 +251,9 @@ export default function ReportOutputPage({
 
   // Determine the display label and ID for the report
   const displayLabel = userReport?.label;
+  const missingParameters = mergedParameterPaths(
+    ...policies.map((policy) => policy.missingParameters ?? [])
+  );
   const displayReportId = isSharedView ? shareDataUserReportId : userReportId;
   const reportOutputBackPath =
     activeTab === 'reproduce' && displayReportId
@@ -332,6 +337,9 @@ export default function ReportOutputPage({
         onView={handleView}
         onReproduce={handleReproduce}
       >
+        {missingParameters.length > 0 && (
+          <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        )}
         <ErrorBoundary
           fallback={(error, errorInfo) => (
             <ReportErrorFallback error={error} errorInfo={errorInfo} />

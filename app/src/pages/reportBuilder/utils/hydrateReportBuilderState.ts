@@ -52,6 +52,7 @@ export function hydrateReportBuilderState({
         ? CURRENT_LAW_LABEL
         : userPolicy?.label || policy?.label || null,
       parameters: policy?.parameters || [],
+      missingParameters: policy?.missingParameters,
     };
 
     // Hydrate population

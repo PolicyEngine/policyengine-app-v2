@@ -1,5 +1,6 @@
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { NORMALIZED_BREAKDOWN } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
+import { REMOVED_UK_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import type { Report } from '@/types/ingredients/Report';
 import type { Simulation } from '@/types/ingredients/Simulation';
 
@@ -7,6 +8,11 @@ export const V2_UK_REPORT_YEAR = '2026';
 export const V2_UK_BASELINE_POLICY_ID = 'baseline-policy';
 export const V2_UK_REFORM_POLICY_ID = 'reform-policy';
 export const V2_UK_REGION = 'uk';
+
+export const UK_REFORM_WITH_REMOVED_PARAMETER = {
+  id: V2_UK_REFORM_POLICY_ID,
+  missingParameters: [REMOVED_UK_PARAMETER],
+};
 
 /** A v2 UK society-wide report record. */
 export const V2_UK_REPORT: Report = {

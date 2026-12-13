@@ -21,6 +21,7 @@ import PovertyImpactByRaceSubPage from './poverty-impact/PovertyImpactByRaceSubP
 
 interface Props {
   output: SocietyWideOutput;
+  runsBlocked?: boolean;
   view?: string;
   /** Reform policy ID, for a nationwide report's state district runs */
   reformPolicyId?: string;
@@ -69,6 +70,7 @@ const VIEW_MAP: Record<string, ComponentType<ViewComponentProps>> = {
  */
 export function ComparativeAnalysisPage({
   output,
+  runsBlocked,
   view,
   reformPolicyId,
   baselinePolicyId,
@@ -88,6 +90,7 @@ export function ComparativeAnalysisPage({
   if (reformPolicyId && baselinePolicyId && year) {
     return (
       <CongressionalDistrictDataProvider
+        runsBlocked={runsBlocked}
         reformPolicyId={reformPolicyId}
         baselinePolicyId={baselinePolicyId}
         year={year}

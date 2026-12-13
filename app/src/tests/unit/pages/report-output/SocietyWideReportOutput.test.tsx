@@ -23,6 +23,7 @@ import {
   MOCK_USER_POLICY,
 } from '@/tests/fixtures/pages/report-output/SocietyWideReportOutput';
 import {
+  UK_REFORM_WITH_REMOVED_PARAMETER,
   V2_UK_LOCAL_AREA_REQUEST_PROPS,
   V2_UK_REPORT,
   v2UKSimulations,
@@ -90,6 +91,30 @@ describe('SocietyWideReportOutput', () => {
       message: undefined,
     });
     mockUseStartCalculationOnLoad.mockReturnValue(undefined);
+  });
+
+  test('given a UK result with a removed parameter then the area tab cannot start a separate breakdown', () => {
+    mockUseCalculationStatus.mockReturnValue({
+      ...MOCK_CALC_STATUS_COMPLETE,
+      result: NATIONAL_OUTPUT_WITHOUT_AREAS,
+    });
+
+    render(
+      <SocietyWideReportOutput
+        reportId={V2_UK_REPORT.id!}
+        subpage="constituency"
+        report={V2_UK_REPORT}
+        simulations={v2UKSimulations()}
+        policies={[UK_REFORM_WITH_REMOVED_PARAMETER]}
+      />,
+      'uk'
+    );
+
+    expect(vi.mocked(ConstituencySubPage).mock.lastCall?.[0]).toMatchObject({
+      output: NATIONAL_OUTPUT_WITHOUT_AREAS,
+      reformPolicyId: undefined,
+      baselinePolicyId: undefined,
+    });
   });
 
   test('given no report then shows error message', () => {

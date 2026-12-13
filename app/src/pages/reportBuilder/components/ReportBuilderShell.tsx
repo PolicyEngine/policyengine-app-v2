@@ -5,7 +5,9 @@
  * Accepts all logic via props so different modes (setup, modify) can compose it.
  */
 import { BackBreadcrumb } from '@/components/common/BackBreadcrumb';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { Text } from '@/components/ui';
+import { mergedParameterPaths } from '@/libs/flagship/missingParameters';
 import { getReportPopulationError } from '@/utils/ingredientAvailability';
 import { useReportSPMSelectionError } from '../hooks/useReportIngredientAvailability';
 import { styles } from '../styles';
@@ -40,6 +42,9 @@ export function ReportBuilderShell({
 }: ReportBuilderShellProps) {
   const spmSelectionError = useReportSPMSelectionError(reportState);
   const populationError = getReportPopulationError(reportState.simulations);
+  const missingParameters = mergedParameterPaths(
+    ...reportState.simulations.map(({ policy }) => policy.missingParameters ?? [])
+  );
   const submissionErrorCode =
     submissionError && 'code' in submissionError && typeof submissionError.code === 'string'
       ? submissionError.code
@@ -77,6 +82,9 @@ export function ReportBuilderShell({
         />
       </TopBar>
 
+      {missingParameters.length > 0 && (
+        <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+      )}
       {submissionError && !isReadOnly && (
         <Text size="sm" role="alert" className="tw:my-md">
           {submissionError.message} {submissionErrorCode && `Error code: ${submissionErrorCode}. `}

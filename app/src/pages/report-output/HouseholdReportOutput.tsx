@@ -7,7 +7,10 @@ import { useSimulationProgressDisplay } from '@/hooks/household';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { Household } from '@/models/Household';
 import type { RootState } from '@/store';
-import type { HouseholdCalculationOutput } from '@/types/calculation/household';
+import type {
+  HouseholdCalculationOutput,
+  HouseholdReportOutput as StoredHouseholdOutputs,
+} from '@/types/calculation/household';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Report } from '@/types/ingredients/Report';
 import type { Simulation } from '@/types/ingredients/Simulation';
@@ -128,7 +131,7 @@ interface HouseholdReportOutputProps {
  */
 export function HouseholdReportOutput({
   report,
-  simulations,
+  simulations: loadedSimulations,
   userSimulations,
   userPolicies,
   policies,
@@ -143,6 +146,20 @@ export function HouseholdReportOutput({
   const normalizedSubpage = resolveDefaultReportOutputSubpage('household', subpage);
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
+  const runsBlocked = policies?.some((policy) => policy.missingParameters?.length);
+  // A completed household report also stores the results by simulation ID.
+  // Use that copy when a simulation lacks output and cannot be recalculated.
+  const simulations = useMemo(() => {
+    if (!runsBlocked || !report?.output) {
+      return loadedSimulations;
+    }
+    const stored = report.output as StoredHouseholdOutputs;
+    return loadedSimulations?.map((simulation) =>
+      simulation.id && !simulation.output && stored[simulation.id]
+        ? { ...simulation, output: stored[simulation.id] }
+        : simulation
+    );
+  }, [loadedSimulations, report?.output, runsBlocked]);
 
   // Build view model (memoized - recomputes only when props change)
   const viewModel = useMemo(
@@ -176,7 +193,7 @@ export function HouseholdReportOutput({
   const calculationReadinessError = modelReadinessError ?? householdReadinessError;
   useHouseholdCalculations(
     viewModel,
-    !dataLoading && !dataError && !!report && !calculationReadinessError
+    !dataLoading && !dataError && !!report && !calculationReadinessError && !runsBlocked
   );
 
   // Get real-time progress display (for UI enhancement only)
@@ -278,6 +295,11 @@ export function HouseholdReportOutput({
   }
 
   // 5. Show loading if calculation is pending (for output-dependent tabs)
+  if (isPending && runsBlocked) {
+    // The page already explains why this report cannot be run.
+    return null;
+  }
+
   if (isPending && calculationReadinessError) {
     return (
       <Stack gap="md">
@@ -313,7 +335,8 @@ export function HouseholdReportOutput({
         <>
           {OutputTabRenderer({
             report,
-            simulations,
+            // Earnings and marginal rate analyses would start new calculations.
+            simulations: runsBlocked ? undefined : simulations,
             policies,
             userPolicies,
             households,

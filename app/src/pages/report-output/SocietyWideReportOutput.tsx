@@ -57,6 +57,7 @@ interface InputTabProps {
  */
 interface OutputTabProps extends InputTabProps {
   output: SocietyWideOutput;
+  runsBlocked?: boolean;
   activeView?: string;
 }
 
@@ -115,9 +116,10 @@ const OUTPUT_TABS: Record<string, (props: OutputTabProps) => React.ReactElement>
     />
   ),
 
-  'comparative-analysis': ({ output, simulations, report, activeView }) => (
+  'comparative-analysis': ({ output, simulations, report, activeView, runsBlocked }) => (
     <ComparativeAnalysisPage
       output={output}
+      runsBlocked={runsBlocked}
       view={activeView}
       reformPolicyId={simulations?.[1]?.policyId}
       baselinePolicyId={simulations?.[0]?.policyId}
@@ -174,6 +176,7 @@ export function SocietyWideReportOutput({
   geographies,
 }: SocietyWideReportOutputProps) {
   const normalizedSubpage = resolveDefaultReportOutputSubpage('societyWide', subpage);
+  const runsBlocked = policies?.some((policy) => policy.missingParameters?.length);
 
   // Read datasets from metadata for the reproduce tab
   const datasets = useSelector((state: RootState) => state.metadata.economyOptions?.datasets);
@@ -192,7 +195,7 @@ export function SocietyWideReportOutput({
   const calcConfigs = useMemo(() => {
     // Wait for every simulation: starting on the baseline alone scores
     // current law against itself and persists zeros as the result.
-    if (!report || !simulations?.[0] || !allSimulationsLoaded(report, simulations)) {
+    if (runsBlocked || !report || !simulations?.[0] || !allSimulationsLoaded(report, simulations)) {
       return null;
     }
 
@@ -228,7 +231,7 @@ export function SocietyWideReportOutput({
         },
       } as CalcStartConfig,
     ];
-  }, [report, simulations]);
+  }, [report, simulations, runsBlocked]);
 
   // Auto-start calculation if needed (direct URL loads)
   useStartCalculationOnLoad({
@@ -263,6 +266,36 @@ export function SocietyWideReportOutput({
     });
   }
 
+  // A blocked report never starts the orchestrator that would populate the
+  // calculation cache. Read its saved result directly, even on a fresh load.
+  const output = runsBlocked
+    ? (report.output ?? calcStatus.result)
+    : calcStatus.isComplete && calcStatus.result;
+  if (output) {
+    const OutputTabRenderer = OUTPUT_TABS[normalizedSubpage];
+    if (OutputTabRenderer) {
+      return OutputTabRenderer({
+        report,
+        runsBlocked,
+        // A UK area tab can request another calculation if given the policy IDs.
+        simulations:
+          runsBlocked && report.countryId === 'uk'
+            ? simulations?.map((simulation) => ({ ...simulation, policyId: undefined }))
+            : simulations,
+        policies,
+        userPolicies,
+        geographies,
+        output: output as SocietyWideOutput,
+        activeView,
+      });
+    }
+  }
+
+  if (runsBlocked) {
+    // The page already explains why this report cannot be run.
+    return null;
+  }
+
   // 3. Show loading if calculation status is still initializing
   if (calcStatus.isInitializing) {
     return <LoadingPage message="Loading calculation status..." />;
@@ -281,24 +314,6 @@ export function SocietyWideReportOutput({
     return <LoadingPage message={message} progress={hasCalcStatus ? displayProgress : undefined} />;
   }
 
-  // 6. Calculation complete - render output tabs
-  if (calcStatus.isComplete && calcStatus.result) {
-    const output = calcStatus.result as SocietyWideOutput;
-
-    const OutputTabRenderer = OUTPUT_TABS[normalizedSubpage];
-    if (OutputTabRenderer) {
-      return OutputTabRenderer({
-        report,
-        simulations,
-        policies,
-        userPolicies,
-        geographies,
-        output,
-        activeView,
-      });
-    }
-  }
-
-  // 7. Unknown tab or no output
+  // 6. Unknown tab or no output
   return <NotFoundSubPage />;
 }

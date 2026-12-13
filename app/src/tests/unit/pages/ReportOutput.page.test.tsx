@@ -1,9 +1,17 @@
+import { configureStore } from '@reduxjs/toolkit';
 import { render, screen, userEvent } from '@test-utils';
+import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { SimulationAdapter } from '@/adapters/SimulationAdapter';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { useCalculationStatus } from '@/hooks/useCalculationStatus';
+import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUserReportById } from '@/hooks/useUserReports';
+import { useHouseholdCalculations } from '@/pages/report-output/useHouseholdCalculations';
 import ReportOutputPage from '@/pages/ReportOutput.page';
+import metadataReducer from '@/reducers/metadataReducer';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import { MOCK_CALC_STATUS_INITIALIZING } from '@/tests/fixtures/pages/report-output/SocietyWideReportOutput';
 import {
   MOCK_DATA_VERSION,
   MOCK_GEOGRAPHY_UK_CONSTITUENCY,
@@ -20,6 +28,8 @@ import {
   MOCK_USER_REPORT,
   MOCK_USER_REPORT_ID,
   MOCK_USER_REPORT_UK,
+  pendingHouseholdReportWithRemovedParameter,
+  reportWithRemovedParameter,
 } from '@/tests/fixtures/pages/ReportOutputPageMocks';
 import {
   CORRECTIVE_SPM_ERRORS,
@@ -27,6 +37,7 @@ import {
   failedSimulationMetadata,
   SPM_YEAR_ERROR,
 } from '@/tests/fixtures/spm/reportErrorMocks';
+import { RESOLVED_LEGACY_METADATA } from '@/tests/fixtures/spm/spmMocks';
 
 vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
   useHouseholdCalculations: vi.fn(),
@@ -176,6 +187,40 @@ describe('ReportOutputPage', () => {
       expect(push).toHaveBeenCalledWith(`/us/report-output/${MOCK_USER_REPORT_ID}/config`);
     }
   );
+
+  test('given a removed parameter and an empty calculation cache then shows the saved impact and names the parameter without starting a run', () => {
+    vi.mocked(useUserReportById).mockReturnValue(reportWithRemovedParameter);
+    vi.mocked(useCalculationStatus, { partial: true }).mockReturnValueOnce({
+      ...MOCK_CALC_STATUS_INITIALIZING,
+      error: undefined,
+    });
+
+    render(<ReportOutputPage reportId={MOCK_USER_REPORT_ID} subpage="comparative-analysis" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(REMOVED_US_PARAMETER);
+    expect(screen.getByText(/This reform would raise \$5\.0bn/i)).toBeInTheDocument();
+    expect(useStartCalculationOnLoad).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: false, configs: [] })
+    );
+  });
+
+  test('given a pending household report with a removed parameter then explains the block without starting simulations', () => {
+    vi.mocked(useUserReportById).mockReturnValue(pendingHouseholdReportWithRemovedParameter);
+    const store = configureStore({
+      reducer: { metadata: metadataReducer },
+      preloadedState: { metadata: RESOLVED_LEGACY_METADATA },
+    });
+
+    render(
+      <Provider store={store}>
+        <ReportOutputPage reportId={MOCK_USER_REPORT_ID} />
+      </Provider>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(REMOVED_US_PARAMETER);
+    expect(useHouseholdCalculations).toHaveBeenCalledWith(expect.anything(), false);
+    expect(screen.queryByText(/Computing household simulations/)).not.toBeInTheDocument();
+  });
 
   test('given report with year then year is passed to layout', () => {
     // Given - MOCK_REPORT has year '2024'
