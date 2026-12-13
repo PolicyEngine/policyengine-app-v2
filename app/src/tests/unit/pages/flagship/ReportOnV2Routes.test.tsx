@@ -6,6 +6,7 @@ import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
@@ -37,7 +38,12 @@ import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
+  CPI_U_GROWTH,
+  CPI_U_GROWTH_WIRE,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
+import {
   budgetWindowPageRoutes,
+  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
@@ -275,7 +281,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
-  test("given a household report's own link naming no run then it says the report is not found", async () => {
+  test("given a household report's own link naming no run, with no run yet, then the household report page says it has not been calculated", async () => {
     // Given: a household report, with no run yet
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
@@ -287,7 +293,10 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     renderPage(V2_ECONOMY_REPORT_ID);
 
     // Then
-    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This household report has not been calculated')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
   test("given a report's own link naming no run whose runs can't be read then trying again reads them again", async () => {
@@ -1049,5 +1058,36 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     // Then
     expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('3600')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report that keeps its indexed change's growth settings then Edit in Build reopens the change as indexed", async () => {
+    // Given: the row keeps how Build indexed the Child Tax Credit's amount
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+              provisions: [{ path: CTC_AMOUNT, ...CPI_U_GROWTH_WIRE }],
+            })
+          )
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    clearDraftReform();
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
+    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await screen.findByDisplayValue('2500');
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: /edit in build/i }));
+
+    // Then
+    expect(getDraftReform()?.provisions[0]).toMatchObject({ path: CTC_AMOUNT, ...CPI_U_GROWTH });
+    clearDraftReform();
   });
 });

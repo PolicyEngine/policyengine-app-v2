@@ -1,6 +1,7 @@
 import { fetchBudgetWindow } from '@/api/budgetWindow';
 import {
   LocalStorageFlagshipReportStore,
+  reportLink,
   type FlagshipReportRecord,
   type FlagshipReportStore,
 } from '@/api/flagshipReportStore';
@@ -25,6 +26,11 @@ import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import {
+  hasReportGrowthSettings,
+  reportGrowthSettingsOf,
+  type ReportGrowthSettings,
+} from '@/libs/flagship/reportGrowthSettings';
 import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
@@ -34,7 +40,12 @@ import type { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
-import { parseReportMeta, stampReportMeta, type ReportParseResult } from './reportSchema';
+import {
+  growthSettingsFromCopy,
+  parseReportMeta,
+  stampReportMeta,
+  type ReportParseResult,
+} from './reportSchema';
 
 /**
  * The run bridge: turns a set of provisions (from a draft reform or a
@@ -144,6 +155,37 @@ export function readReportMetaResult(
 ): ReportParseResult<FlagshipReportMeta> | null {
   const all = stashWith(userReportId);
   return all ? parseReportMeta(all[userReportId]) : null;
+}
+
+/**
+ * The growth settings in the copy of the reform's changes that this
+ * browser's details of a report kept before 2026-12 (`provisions`), which
+ * readReportMeta drops. A browser record that a build keeping no settings
+ * rewrote without its own copy (pinning its validation) still has them
+ * here, under the same link. None when nothing is stored or no change in
+ * the copy is indexed.
+ */
+export function readReportMetaCopyGrowthSettings(
+  userReportId: string
+): ReportGrowthSettings | undefined {
+  const storedMeta = stashWith(userReportId)?.[userReportId];
+  const copy =
+    storedMeta && typeof storedMeta === 'object' && !Array.isArray(storedMeta)
+      ? (storedMeta as Record<string, unknown>).provisions
+      : undefined;
+  return Array.isArray(copy) ? growthSettingsFromCopy(copy) : undefined;
+}
+
+/**
+ * The growth settings a saved report keeps, for a new run of it (the
+ * Reforms page's Re-run, the missing-parameter transfer): its record's,
+ * else those in the copy of the changes its details in this browser kept
+ * (see readReportMetaCopyGrowthSettings).
+ */
+export function savedReportGrowthSettings(
+  report: FlagshipReportRecord
+): ReportGrowthSettings | undefined {
+  return report.growthSettings ?? readReportMetaCopyGrowthSettings(reportLink(report));
 }
 
 /** The report's provenance in the current shape; null when none is stored or it can't be read. */
@@ -617,6 +659,9 @@ export async function runFlagshipReport({
       },
     }),
   };
+  // How Build indexed the run's indexed changes: the policy keeps only their
+  // yearly values, so the record keeps these for Edit in Build.
+  const growthSettings = reportGrowthSettingsOf(provisions);
   const record = {
     countryId,
     apiReportId: reportId,
@@ -628,10 +673,12 @@ export async function runFlagshipReport({
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     // The comparison's name is its saved reform's, read from the link.
     baselineReformId: comparison?.reformId ?? null,
+    ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
   };
 
-  // A saved report moved onto this run keeps its record and its links.
-  const repointed = { apiReportId: reportId, year: String(year) };
+  // A saved report moved onto this run keeps its record and its links, with
+  // this run's growth settings in place of the old run's.
+  const repointed = { apiReportId: reportId, year: String(year), growthSettings };
   let link = reportId;
   let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
@@ -844,6 +891,8 @@ async function runV2FlagshipReport(
         },
       }),
   };
+  // How Build indexed the run's indexed changes (see runFlagshipReport).
+  const growthSettings = reportGrowthSettingsOf(provisions);
   const record = {
     countryId,
     apiReportId: null,
@@ -855,18 +904,20 @@ async function runV2FlagshipReport(
     reformId: reformId ?? null,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     baselineReformId: comparison?.reformId ?? null,
+    ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
   };
 
   // A saved report moved onto this run (a transfer) keeps its record and
   // its account link, now naming the v2 report and its run and no v1
   // report, with this run's window (shortened to the years the model
-  // covers, or none).
+  // covers, or none) and this run's growth settings.
   const repointed = {
     apiReportId: null,
     reportId: report.id,
     reportRunId,
     year: String(year),
     budgetWindowYears: budgetWindow?.windowSize ?? null,
+    growthSettings,
   };
   let link = report.id;
   let savedReport: FlagshipReportRecord | null = null;

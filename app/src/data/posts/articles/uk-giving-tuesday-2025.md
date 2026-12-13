@@ -1,4 +1,4 @@
-We're launching [GiveCalc](https://givecalc.org) for UK taxpayers, a free calculator that shows how Gift Aid affects your taxes. Enter your income and donation amount, and GiveCalc computes your tax relief — helping you understand the true cost of giving.
+We're launching [GiveCalc](https://www.policyengine.org/us/givecalc) for UK taxpayers, a free calculator that shows how Gift Aid affects your taxes. Enter your income and donation amount, and GiveCalc computes your tax relief — helping you understand the true cost of giving.
 
 ## How Gift Aid works
 
@@ -60,7 +60,7 @@ Gift Aid donations reduce your "adjusted net income" for this calculation, poten
 
 ## Try it yourself
 
-Visit [givecalc.org](https://givecalc.org) and select "United Kingdom" to calculate your Gift Aid tax relief. The calculator uses PolicyEngine's validated UK tax model to compute accurate results for your specific situation.
+Visit [GiveCalc](https://www.policyengine.org/us/givecalc) and select "United Kingdom" to calculate your Gift Aid tax relief. The calculator uses PolicyEngine's validated UK tax model to compute accurate results for your specific situation.
 
 The [source code](https://github.com/PolicyEngine/givecalc) is open source, and we welcome [contributions and feedback](https://github.com/PolicyEngine/givecalc/issues).
 

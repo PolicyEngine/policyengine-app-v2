@@ -1,6 +1,7 @@
 /**
- * A link to a run's page path: opened in this tab through the app's
- * router (`onOpen`), or, with a modifier key, wherever the browser opens it.
+ * A link to a page path in the app, such as a run's: opened in this tab
+ * through the app's router (`onOpen`), or, with a modifier key, wherever
+ * the browser opens it.
  */
 export function RunLink({
   href,

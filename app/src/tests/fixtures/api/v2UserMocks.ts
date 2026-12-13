@@ -150,6 +150,11 @@ export function itemResponse(item: unknown, status = 200): Response {
   return okResponse({ item }, status);
 }
 
+/** A list a route answers whole, without pages. */
+export function listResponse(items: unknown[]): Response {
+  return okResponse({ items });
+}
+
 export function pageResponse(items: unknown[], { offset = 0, hasMore = false } = {}): Response {
   return okResponse({ items, offset, limit: 500, has_more: hasMore });
 }

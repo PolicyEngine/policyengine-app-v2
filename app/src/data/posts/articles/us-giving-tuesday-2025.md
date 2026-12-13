@@ -1,10 +1,10 @@
-This Giving Tuesday, we're launching [**GiveCalc**](https://givecalc.org) as a standalone web application at [givecalc.org](https://givecalc.org). The free calculator computes how charitable donations affect your federal and state taxes, helping you understand the true cost of giving—to any charity, including a gift to [PolicyEngine](https://policyengine.org/us/donate) through our fiscal sponsor, the PSL Foundation.
+This Giving Tuesday, we're launching [**GiveCalc**](https://www.policyengine.org/us/givecalc) as a standalone web application at givecalc.org. The free calculator computes how charitable donations affect your federal and state taxes, helping you understand the true cost of giving—to any charity, including a gift to [PolicyEngine](https://policyengine.org/us/donate) through our fiscal sponsor, the PSL Foundation.
 
 ## What's new
 
 Since [launching GiveCalc last year](/us/research/givecalc), we've rebuilt it from the ground up:
 
-- **New domain**: Access GiveCalc directly at [givecalc.org](https://givecalc.org)
+- **New domain**: Access GiveCalc directly at givecalc.org
 - **UK Gift Aid support**: Calculate tax relief on charitable donations in the UK, including [Scottish income tax rates](/uk/research/uk-giving-tuesday-2025)
 - **React frontend**: Faster, more responsive interface
 - **2025 tax year support**: Calculate impacts for 2024, 2025, or 2026, including HR1's charitable contribution changes and downstream state tax effects
@@ -58,11 +58,11 @@ Donations to PolicyEngine are tax-deductible in the US and support:
 - **Better data**: Improving accuracy for poverty and distributional analysis
 - **Open infrastructure**: Sustaining free access for researchers, governments, and the public
 
-[Donate to PolicyEngine](https://policyengine.org/us/donate) and use [GiveCalc](https://givecalc.org) to calculate your tax savings.
+[Donate to PolicyEngine](https://policyengine.org/us/donate) and use [GiveCalc](https://www.policyengine.org/us/givecalc) to calculate your tax savings.
 
 ## Try GiveCalc
 
-Visit [givecalc.org](https://givecalc.org) to calculate how your charitable giving affects your taxes. The [source code](https://github.com/PolicyEngine/givecalc) is open source, and we welcome [contributions and feedback](https://github.com/PolicyEngine/givecalc/issues).
+Visit [GiveCalc](https://www.policyengine.org/us/givecalc) to calculate how your charitable giving affects your taxes. The [source code](https://github.com/PolicyEngine/givecalc) is open source, and we welcome [contributions and feedback](https://github.com/PolicyEngine/givecalc/issues).
 
 ## Correction
 

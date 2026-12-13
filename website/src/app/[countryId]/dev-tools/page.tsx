@@ -64,7 +64,7 @@ const DEV_TOOL_CARDS = [
     slug: "run-times",
     title: "Run times",
     description:
-      "See how long API v1's simulation workers take to run economy-wide reports, by week, month and .py version.",
+      "See how long API v1's simulation workers take to run economy-wide reports.",
   },
 ];
 

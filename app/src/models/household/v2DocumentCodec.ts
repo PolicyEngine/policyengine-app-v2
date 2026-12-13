@@ -291,17 +291,61 @@ function sortedKeyJson(value: unknown): string {
 }
 
 /**
- * Whether two households would be the same stored household: compared as
- * `POST /v2/households` takes them, whatever their ids, labels and the
- * order of their people, groups and inputs. A household read back from
- * API v1 lists its groups in name order, so it can differ in order
- * alone from the same household as the builder holds it.
+ * A household as `POST /v2/households` takes it, except that each geography
+ * id stays as the household holds it instead of becoming the code saving
+ * sends. It never refuses a geography id, so a household that holds one as 0
+ * can still be compared.
+ */
+function createBodyAsHeld(household: Household): V2HouseholdCreateBody {
+  return v2CreateBodyFromV1Payload(
+    household.toV1CreationPayload({ geographyIdsAsHeld: true }),
+    household.year
+  );
+}
+
+/**
+ * Whether the first household has no content to save over the second, a
+ * stored household, whatever their ids, labels and the order of their
+ * people, groups and inputs. It has none when it holds the stored
+ * household's values, geography ids included, so an unedited household needs
+ * no saving even when saving would send one of its geography ids as a code
+ * or could not send it. It also has none when saving it, as
+ * `POST /v2/households` takes it, would store the stored household as that
+ * household holds its values. A household that v2 cannot store at all, such
+ * as one with a person in no marital unit, compares as changed, as on main.
+ * A household read back from API v1 lists its groups in name order, so it
+ * can differ in order alone from the same household as the builder holds it.
  */
 export function haveSameStoredContent(first: Household, second: Household): boolean {
   try {
+    // The stored household keeps each geography id as it holds it, not as
+    // the code saving sends: one stored as a number, before ids were sent
+    // as codes, differs from its code, so correcting it can be saved.
+    const stored = sortedKeyJson(createBodyAsHeld(second));
     return (
+      sortedKeyJson(createBodyAsHeld(first)) === stored ||
+      sortedKeyJson(householdToV2CreateBody(first)) === stored
+    );
+  } catch {
+    // A household that cannot be stored is compared as changed; saving it says why.
+    return false;
+  }
+}
+
+/**
+ * Whether the two households hold the same content to save: the same
+ * values, or values that `POST /v2/households` would store the same,
+ * whatever their ids, labels and the order of their people, groups and
+ * inputs. Unlike `haveSameStoredContent`, it encodes both, so a geography id
+ * held as a number and its code compare the same: saving either sends the
+ * code.
+ */
+export function wouldStoreSameContent(first: Household, second: Household): boolean {
+  try {
+    return (
+      sortedKeyJson(createBodyAsHeld(first)) === sortedKeyJson(createBodyAsHeld(second)) ||
       sortedKeyJson(householdToV2CreateBody(first)) ===
-      sortedKeyJson(householdToV2CreateBody(second))
+        sortedKeyJson(householdToV2CreateBody(second))
     );
   } catch {
     // A household that cannot be stored is compared as changed; saving it says why.

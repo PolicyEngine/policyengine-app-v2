@@ -3,7 +3,11 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { V2HouseholdCalculationRequest } from '@/api/v2HouseholdCalculations';
+import {
+  V2HouseholdRunCalculationFailedError,
+  type V2HouseholdRunCalculationRequest,
+} from '@/api/v2HouseholdRunCalculations';
+import { V2ApiError } from '@/api/v2UserClient';
 import HouseholdBreakdowns, {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
@@ -14,13 +18,11 @@ import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVaria
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
-  calculationItem,
-  calculationOutput,
-  US_SINGLE_PARENT_REFORM_SITUATION,
-  V2_CALCULATION_IDS,
-  V2_REFORM_POLICY_ID,
-} from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+  runCalculationItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -42,9 +44,9 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 const mockCalculate = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicyById = vi.fn();
-vi.mock('@/api/v2HouseholdCalculations', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/v2HouseholdCalculations')>()),
-  calculateV2Household: (...args: unknown[]) => mockCalculate(...args),
+vi.mock('@/api/v2HouseholdRunCalculations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdRunCalculations')>()),
+  calculateV2HouseholdRunSides: (...args: unknown[]) => mockCalculate(...args),
 }));
 vi.mock('@/api/v2Households', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/v2Households')>()),
@@ -103,11 +105,15 @@ vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () =
 
 const STORED_SINGLE_PARENT = storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data);
 
+/** The household report and run the household's result is. */
+const REPORT_RUN = { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN };
+
 /** A US household run on the v2 routes: current law against a v2 reform policy. */
 const V2_SOURCE: HouseholdBreakdownSource = {
   countryId: 'us',
   year: V2_CODEC_YEAR,
   householdId: STORED_V2_HOUSEHOLD_ID,
+  report: REPORT_RUN,
   baselinePolicyId: String(TEST_CURRENT_LAW_ID),
   reformPolicyId: V2_REFORM_POLICY_ID,
   baseline: US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES as unknown as HouseholdCalculationData,
@@ -115,11 +121,12 @@ const V2_SOURCE: HouseholdBreakdownSource = {
   gains: true,
 };
 
-/** The same household's variation, as the Household tab starts it once the household is stored. */
+/** The same household's variation, as the Household tab starts it once its report is created. */
 const V2_VARIATION_SOURCE: HouseholdVariationSource = {
   countryId: 'us',
   year: V2_CODEC_YEAR,
   householdId: STORED_V2_HOUSEHOLD_ID,
+  report: REPORT_RUN,
   baselinePolicyId: String(TEST_CURRENT_LAW_ID),
   reformPolicyId: V2_REFORM_POLICY_ID,
   household: US_SINGLE_PARENT.toV1CreationPayload().data as unknown as HouseholdCalculationData,
@@ -188,20 +195,23 @@ function renderBreakdowns(
   };
 }
 
-/** Each policy's calculation across earnings, as the simulation service answers it. */
-async function calculatedUnder({ policyId }: V2HouseholdCalculationRequest) {
-  return policyId === V2_REFORM_POLICY_ID
-    ? calculationItem({
-        calculation_id: V2_CALCULATION_IDS.REFORM,
-        policy_id: V2_REFORM_POLICY_ID,
-        result: calculationOutput({ household: US_SINGLE_PARENT_REFORM_SITUATION }),
-      })
-    : calculationItem();
+/** Each side's calculation across earnings of the report's run, as API v2 answers it. */
+async function calculatedSides() {
+  return { baseline: runCalculationItem('baseline'), reform: runCalculationItem('reform') };
+}
+
+/** The same, for a report of the baseline alone. */
+async function calculatedBaselineAlone() {
+  return { baseline: runCalculationItem('baseline'), reform: null };
 }
 
 /** Whether a calculation was asked for SNAP: the variable the tests pick. */
-const asksForSnap = (request: V2HouseholdCalculationRequest) =>
-  request.variables?.includes('snap') ?? false;
+const asksForSnap = (request: V2HouseholdRunCalculationRequest) =>
+  request.variables.includes('snap');
+
+/** The calculations asked for, in order. */
+const requestsMade = () =>
+  mockCalculate.mock.calls.map(([request]) => request as V2HouseholdRunCalculationRequest);
 
 /** Picks a variable on the earnings variation page, through its stand-in. */
 async function pickOnEarningsVariation(buttonName: string) {
@@ -224,27 +234,20 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetchStoredHousehold.mockResolvedValue(STORED_SINGLE_PARENT);
-    mockCalculate.mockImplementation(calculatedUnder);
+    mockCalculate.mockImplementation(calculatedSides);
   });
 
-  test('given earnings variation then the stored household is calculated across earnings under each policy, with the variables its charts read', async () => {
+  test("given earnings variation then the report's run is calculated across earnings, both sides at once, with the variables its charts read", async () => {
     // When
     renderBreakdowns('earnings-variation');
 
     // Then
-    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
-    expect(mockCalculate.mock.calls.map(([request]) => request)).toEqual([
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledOnce());
+    expect(requestsMade()).toEqual([
       {
         countryId: 'us',
-        householdId: STORED_V2_HOUSEHOLD_ID,
-        policyId: null,
-        axes: EXPECTED_AXES,
-        variables: [...HOUSEHOLD_VARIATION_VARIABLES],
-      },
-      {
-        countryId: 'us',
-        householdId: STORED_V2_HOUSEHOLD_ID,
-        policyId: V2_REFORM_POLICY_ID,
+        reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
         axes: EXPECTED_AXES,
         variables: [...HOUSEHOLD_VARIATION_VARIABLES],
       },
@@ -263,7 +266,7 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     );
   });
 
-  test('given a variable picked that the variation lacks then the household is calculated across earnings again under each policy, with that variable too, and charted', async () => {
+  test("given a variable picked that the variation lacks then the report's run is calculated across earnings again, with that variable too, and charted", async () => {
     // Given
     renderBreakdowns('earnings-variation');
 
@@ -277,20 +280,20 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
         'snap'
       )
     );
-    expect(
-      mockCalculate.mock.calls
-        .slice(2)
-        .map(([request]) => [request.policyId, request.axes, request.variables])
-    ).toEqual([
-      [null, EXPECTED_AXES, [...HOUSEHOLD_VARIATION_VARIABLES, 'snap']],
-      [V2_REFORM_POLICY_ID, EXPECTED_AXES, [...HOUSEHOLD_VARIATION_VARIABLES, 'snap']],
+    expect(requestsMade().slice(1)).toEqual([
+      expect.objectContaining({
+        reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+        runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        axes: EXPECTED_AXES,
+        variables: [...HOUSEHOLD_VARIATION_VARIABLES, 'snap'],
+      }),
     ]);
   });
 
   test('given a variable picked that the variation lacks then its calculation shows its own progress', async () => {
     // Given
-    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
-      request.variables?.includes('snap') ? new Promise(() => {}) : calculatedUnder(request)
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) =>
+      asksForSnap(request) ? new Promise(() => {}) : calculatedSides()
     );
     renderBreakdowns('earnings-variation');
 
@@ -306,8 +309,8 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
   test('given a picked variable still calculating then leaving for marginal tax rates and coming back keeps its calculation', async () => {
     // Given
-    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
-      asksForSnap(request) ? new Promise(() => {}) : calculatedUnder(request)
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) =>
+      asksForSnap(request) ? new Promise(() => {}) : calculatedSides()
     );
     const { show } = renderBreakdowns('earnings-variation');
     await pickOnEarningsVariation('Chart SNAP');
@@ -321,16 +324,30 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
     // Then
     expect(screen.getByText('Calculating the household across earnings')).toBeInTheDocument();
-    expect(mockCalculate.mock.calls.filter(([request]) => asksForSnap(request))).toHaveLength(2);
+    expect(requestsMade().filter(asksForSnap)).toHaveLength(1);
+  });
+
+  test('given a variable picked that the variation lacks then its calculation keeps the refusal, not calculated without it, if the model API v2 runs lacks it', async () => {
+    // Given
+    renderBreakdowns('earnings-variation');
+
+    // When
+    await pickOnEarningsVariation('Chart SNAP');
+
+    // Then
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
+    expect(
+      requestsMade().map((request) => (request as { unknownVariables?: unknown }).unknownVariables)
+    ).toEqual([undefined, 'refuse']);
   });
 
   test('given a picked variable whose calculation fails then the failure names it, and the reader can go back to the chart of net income', async () => {
     // Given
     const user = userEvent.setup();
-    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) =>
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) =>
       asksForSnap(request)
         ? Promise.reject(new Error('The simulation service is unavailable.'))
-        : calculatedUnder(request)
+        : calculatedSides()
     );
     renderBreakdowns('earnings-variation');
 
@@ -350,13 +367,13 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     );
   });
 
-  test('given both sides of a picked variable’s calculation failed then Try again calculates both again', async () => {
+  test('given a picked variable’s calculation failed then Try again calculates it again, with its progress', async () => {
     // Given
     const user = userEvent.setup();
-    let pickedFailuresLeft = 2;
-    mockCalculate.mockImplementation((request: V2HouseholdCalculationRequest) => {
+    let pickedFailuresLeft = 1;
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) => {
       if (!asksForSnap(request)) {
-        return calculatedUnder(request);
+        return calculatedSides();
       }
       if (pickedFailuresLeft > 0) {
         pickedFailuresLeft -= 1;
@@ -371,20 +388,16 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     await user.click(await screen.findByRole('button', { name: /try again/i }));
 
     // Then
-    await waitFor(() =>
-      expect(mockCalculate.mock.calls.filter(([request]) => asksForSnap(request))).toHaveLength(4)
-    );
+    await waitFor(() => expect(requestsMade().filter(asksForSnap)).toHaveLength(2));
     expect(
       await screen.findByText('Calculating the household across earnings')
     ).toBeInTheDocument();
   });
 
-  test('given both sides of the variation failed then Try again calculates both again', async () => {
+  test('given the variation failed then Try again calculates it again', async () => {
     // Given
     const user = userEvent.setup();
-    mockCalculate
-      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
-      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
+    mockCalculate.mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
     renderBreakdowns('earnings-variation');
 
     // When
@@ -392,14 +405,12 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByLabelText('Earnings variation')).toHaveTextContent('with reform');
-    expect(mockCalculate).toHaveBeenCalledTimes(4);
+    expect(mockCalculate).toHaveBeenCalledTimes(2);
   });
 
-  test('given both sides of the variation failed then the failure names both', async () => {
+  test('given the variation failed for no one side then the failure names both', async () => {
     // Given
-    mockCalculate
-      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
-      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
+    mockCalculate.mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
 
     // When
     renderBreakdowns('earnings-variation');
@@ -410,11 +421,26 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
+  test("given the reform side's calculation failed then the failure names the reform", async () => {
+    // Given
+    mockCalculate.mockRejectedValueOnce(
+      new V2HouseholdRunCalculationFailedError('reform', 'The reform calculation failed.')
+    );
+
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    expect(
+      await screen.findByText('Could not calculate the reform across earnings')
+    ).toBeInTheDocument();
+    expect(screen.getByText('The reform calculation failed.')).toBeInTheDocument();
+  });
+
   test('given the variation failed long after it started then Try again shows its progress from the retry', async () => {
     // Given: the Household tab started the variation ten minutes ago
     const user = userEvent.setup();
     mockCalculate
-      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
       .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
       .mockReturnValue(new Promise(() => {}));
     renderBreakdowns('earnings-variation', V2_SOURCE, testQueryClient(), Date.now() - 10 * 60_000);
@@ -429,23 +455,6 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(
       screen.queryByText('Taking longer than usual; still calculating')
     ).not.toBeInTheDocument();
-  });
-
-  test('given a variable picked that the variation lacks then its calculations are refused, not calculated without it, if the model API v2 runs lacks it', async () => {
-    // Given
-    renderBreakdowns('earnings-variation');
-
-    // When
-    await pickOnEarningsVariation('Chart SNAP');
-
-    // Then
-    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(4));
-    expect(mockCalculate.mock.calls.map(([request]) => request.unknownVariables)).toEqual([
-      undefined,
-      undefined,
-      'refuse',
-      'refuse',
-    ]);
   });
 
   test('given a variable picked for one household then another household opens on the chart of net income', async () => {
@@ -488,10 +497,10 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
         'self_employment_income'
       )
     );
-    expect(mockCalculate).toHaveBeenCalledTimes(2);
+    expect(mockCalculate).toHaveBeenCalledOnce();
   });
 
-  test('given both variations then the earnings variation page shows them in the v1 names', async () => {
+  test('given both sides calculated then the earnings variation page shows them in the v1 names', async () => {
     // When
     renderBreakdowns('earnings-variation');
 
@@ -514,21 +523,7 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
-  test('given a variation that fails then it says why and can be asked for again', async () => {
-    // Given
-    const user = userEvent.setup();
-    mockCalculate.mockRejectedValueOnce(new Error('The simulation service is unavailable.'));
-
-    // When
-    renderBreakdowns('earnings-variation');
-    await user.click(await screen.findByRole('button', { name: /try again/i }));
-
-    // Then
-    expect(await screen.findByLabelText('Earnings variation')).toBeInTheDocument();
-    expect(mockCalculate).toHaveBeenCalledTimes(3);
-  });
-
-  test('given marginal tax rates after the earnings variation then the same calculations serve both', async () => {
+  test("given marginal tax rates after the earnings variation then the same variation serves both, and only the household's own marginal tax rate is calculated more", async () => {
     // Given
     const { show } = renderBreakdowns('earnings-variation');
     await screen.findByLabelText('Earnings variation');
@@ -538,7 +533,68 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByLabelText('Marginal tax rates')).toHaveTextContent('with reform');
-    expect(mockCalculate).toHaveBeenCalledTimes(2);
+    expect(requestsMade().map((request) => request.variables)).toEqual([
+      [...HOUSEHOLD_VARIATION_VARIABLES],
+      ['marginal_tax_rate', 'employment_income'],
+    ]);
+  });
+
+  test("given the household's own marginal tax rate fails then the failure names that calculation, not the variation across earnings", async () => {
+    // Given
+    mockCalculate.mockImplementation((request: V2HouseholdRunCalculationRequest) =>
+      request.axes === null
+        ? Promise.reject(new Error('The simulation service is unavailable.'))
+        : calculatedSides()
+    );
+
+    // When
+    renderBreakdowns('marginal-tax-rates');
+
+    // Then
+    expect(
+      await screen.findByText("Could not calculate the household's own marginal tax rate")
+    ).toBeInTheDocument();
+  });
+
+  test('given a run on older versions than the current ones then the chart says to re-run the report, with no Try again', async () => {
+    // Given
+    mockCalculate.mockRejectedValue(
+      new V2ApiError(
+        409,
+        'The run is on other versions than the current ones: re-run the report first.'
+      )
+    );
+
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    expect(await screen.findByText('Re-run this report to see this chart')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument();
+  });
+
+  test("given marginal tax rates then the household's own marginal tax rate, and the earnings it marks, are calculated for the report's run, both sides, with no axes", async () => {
+    // When
+    renderBreakdowns('marginal-tax-rates');
+
+    // Then
+    await screen.findByLabelText('Marginal tax rates');
+    expect(requestsMade()).toContainEqual({
+      countryId: 'us',
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+      variables: ['marginal_tax_rate', 'employment_income'],
+      axes: null,
+    });
+  });
+
+  test("given earnings variation then the household's own marginal tax rate is not calculated", async () => {
+    // When
+    renderBreakdowns('earnings-variation');
+
+    // Then
+    await screen.findByLabelText('Earnings variation');
+    expect(requestsMade().map((request) => request.axes)).not.toContain(null);
   });
 
   test.each([
@@ -558,7 +614,10 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     }
   );
 
-  test('given a baseline-only household then only current law is calculated', async () => {
+  test('given a report of the baseline alone then the page charts the baseline alone', async () => {
+    // Given
+    mockCalculate.mockImplementation(calculatedBaselineAlone);
+
     // When
     renderBreakdowns('earnings-variation', {
       ...V2_SOURCE,
@@ -567,7 +626,7 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByLabelText('Earnings variation')).toHaveTextContent('baseline only');
-    expect(mockCalculate).toHaveBeenCalledTimes(1);
+    expect(mockCalculate).toHaveBeenCalledOnce();
   });
 
   test('given the stored household already in the session then it is not read again', async () => {
@@ -586,18 +645,18 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(mockFetchStoredHousehold).not.toHaveBeenCalled();
   });
 
-  test('given the variation kept in the background since the household was stored then opening a chart calculates nothing more', async () => {
+  test('given the variation kept in the background since the report was created then opening a chart calculates nothing more', async () => {
     // Given
     const queryClient = testQueryClient();
     renderKeeper(queryClient);
-    await waitFor(() => expect(mockCalculate).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockCalculate).toHaveBeenCalledOnce());
 
     // When
     renderBreakdowns('earnings-variation', V2_SOURCE, queryClient);
 
     // Then
     expect(await screen.findByLabelText('Earnings variation')).toHaveTextContent('with reform');
-    expect(mockCalculate).toHaveBeenCalledTimes(2);
+    expect(mockCalculate).toHaveBeenCalledOnce();
     expect(mockFetchPolicyById).not.toHaveBeenCalled();
   });
 });

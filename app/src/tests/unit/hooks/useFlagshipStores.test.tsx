@@ -38,6 +38,14 @@ import {
 } from '@/tests/fixtures/libs/auth/authMocks';
 import { REMOVED_COUNTRY_AS_COUNTRY_ID } from '@/tests/fixtures/libs/countriesMocks';
 
+/** A household the owner saved on the shared report's Household tab, and its household report. */
+const SHARED_HOUSEHOLD = {
+  LINK: '33333333-3333-4333-8333-333333333333',
+  REPORT: '55555555-5555-4555-8555-555555555555',
+  RUN: 'abababab-abab-4bab-8bab-abababababab',
+  HOUSEHOLD: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+} as const;
+
 const REFORM_POLICY_ID = 95762;
 const REFORM_ROW = policyItem({
   id: ASSOCIATION_IDS.REFORM,
@@ -267,6 +275,44 @@ describe('useSharedReport', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(publicApiPathOf(url)).toBe(`/v2/shared-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(init.headers).toEqual({ Accept: 'application/json' });
+  });
+
+  test("given a saved report with households on its Household tab then the shared read lists them, in the tab's terms", async () => {
+    // Given
+    fetchMock.mockImplementation(async () =>
+      itemResponse(
+        sharedReportItem({
+          households: [
+            {
+              id: SHARED_HOUSEHOLD.LINK,
+              name: 'Our family',
+              year: 2026,
+              report_id: SHARED_HOUSEHOLD.REPORT,
+              current_run_id: SHARED_HOUSEHOLD.RUN,
+              household_id: SHARED_HOUSEHOLD.HOUSEHOLD,
+            },
+          ],
+        })
+      )
+    );
+
+    // When
+    const { result } = renderHook(() => useSharedReport(ASSOCIATION_IDS.REPORT), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.data).toBeTruthy());
+    expect(result.current.data?.households).toEqual([
+      {
+        id: SHARED_HOUSEHOLD.LINK,
+        name: 'Our family',
+        year: 2026,
+        householdId: SHARED_HOUSEHOLD.HOUSEHOLD,
+        reportId: SHARED_HOUSEHOLD.REPORT,
+        runId: SHARED_HOUSEHOLD.RUN,
+      },
+    ]);
   });
 
   test("given a v1 report's number then nothing is asked: only saved reports are shared", async () => {

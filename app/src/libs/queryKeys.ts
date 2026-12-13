@@ -199,18 +199,23 @@ export const v2StoredHouseholdKeys = {
 };
 
 /**
- * A policy's calculation of a stored v2 household across earnings, with
- * the variables it calculates: the Household tab's background variation
- * and both variation charts read it under this one key; a variable picked
- * on Varying earnings that the variation lacks has its own.
+ * A household report's run calculated across earnings (a stored extra
+ * calculation of both sides), with the variables it calculates: the
+ * Household tab's background variation and both variation charts read it
+ * under one key; a variable picked on Varying earnings that the variation
+ * lacks has its own.
  */
 export const v2HouseholdVariationKeys = {
   all: ['v2-household-variation'] as const,
-  byParams: (
+  /**
+   * A household report's run calculated across its head's earnings, both
+   * sides, with these variables at each point: one stored extra
+   * calculation of the run.
+   */
+  byRun: (
     countryId: string,
-    householdId: string,
-    policyId: string,
-    currentLawId: string | number,
+    reportId: string,
+    runId: string,
     year: string,
     personName: string | null,
     variables: readonly string[]
@@ -218,11 +223,13 @@ export const v2HouseholdVariationKeys = {
     [
       ...v2HouseholdVariationKeys.all,
       countryId,
-      householdId,
-      policyId,
-      currentLawId,
+      reportId,
+      runId,
       year,
       personName ?? '',
       variables,
     ] as const,
+  /** A household report's run calculated again for more variables, the household as entered (no axes). */
+  pointByRun: (countryId: string, reportId: string, runId: string, variables: readonly string[]) =>
+    [...v2HouseholdVariationKeys.all, 'point', countryId, reportId, runId, variables] as const,
 };

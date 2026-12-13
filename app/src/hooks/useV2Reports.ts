@@ -141,6 +141,8 @@ export interface V2ReportData {
   error: Error | null;
   /** No economy or budget-window report has this ID in the country. */
   notFound: boolean;
+  /** The kind of report read, whatever it is: a household report has a page of its own. */
+  kind: V2ReportItem['kind'] | null;
   refetch: () => Promise<unknown>;
 }
 
@@ -217,6 +219,7 @@ export function useV2Report(
     isLoading: query.isLoading,
     error: unloadedError,
     notFound: (!!unloadedError && isMissing(unloadedError)) || (!!read && !report),
+    kind: read?.kind ?? null,
     refetch: () => query.refetch(),
   };
 }
@@ -549,10 +552,10 @@ export function useV2ReportSummary(countryId: string, reportId: string | null | 
 /**
  * The newest run of a v2 report, whatever its status, for a link that
  * names none: a report saved only in this browser, linked by its own ID
- * without `?run=`. `runId` is null for a report with no run. `notFound`
- * says the link opens no economy report or budget window: there is no
- * such report, it is a household report, or the v2 routes don't serve
- * the country. Nothing is read without an ID.
+ * without `?run=`. `runId` is null for a report with no run, and `kind`
+ * says which page shows the report (a household report has its own).
+ * `notFound` says the link opens no report: there is no such report, or
+ * the v2 routes don't serve the country. Nothing is read without an ID.
  */
 export function useNewestV2ReportRun(countryId: string, reportId: string | undefined) {
   const servedCountry = isPublicApiCountryId(countryId);
@@ -577,13 +580,11 @@ export function useNewestV2ReportRun(countryId: string, reportId: string | undef
   const unloadedError = read === undefined ? query.error : null;
   return {
     runId: read?.runId ?? null,
+    kind: read?.kind ?? null,
     // Pending, not fetching: a first read held while offline, or while a
     // hidden tab holds its retry, is still loading.
     isLoading: enabled && query.isPending,
-    notFound:
-      (!!reportId && !servedCountry) ||
-      (!!unloadedError && isMissing(unloadedError)) ||
-      read?.kind === 'household',
+    notFound: (!!reportId && !servedCountry) || (!!unloadedError && isMissing(unloadedError)),
     error: unloadedError,
     refetch: () => query.refetch(),
   };
