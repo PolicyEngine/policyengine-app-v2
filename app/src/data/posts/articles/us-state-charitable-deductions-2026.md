@@ -286,7 +286,7 @@ We estimate that donors save 7.3 cents of state income tax for each dollar they 
 | Utah | 0.9¢ | 18.4¢ | None | Credit, 0.5% floor; phased out by income |
 | Maine | 0.2¢ | 18.6¢ | None | Deduction, 0.5% floor; capped, phased out by income |
 | Washington | 0.1¢ | 16.2¢ | Capital gains tax deduction | Capital gains tax deduction |
-| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina and West Virginia | 0¢ | 16.8¢ to 17.9¢ | None | None |
+| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina and West Virginia | 0¢ | 16.8¢ to 17.9¢ | No general deduction or credit | No general deduction or credit |
 | Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas and Wyoming | 0¢ | 15.7¢ to 16.2¢ | No wage tax | No wage tax |
 
 ## Who gives
@@ -386,7 +386,7 @@ In 2026, we estimate the 11% of tax units that itemize on their federal return g
 
 Oregon, California and Hawaii set top rates of 9.9% to 13.3% and let itemizers deduct their gifts. Under Proposition MM, which Colorado voters approved in 2025, filers with adjusted gross income of $300,000 or more add back their federal itemized or standard deduction above $1,000 ($2,000 on a joint return). Those filers give most of the money, so we estimate that donors save 1.3 cents per dollar given under Colorado's rules, and less than half a cent at those incomes. Maine caps itemized deductions and phases them out as income rises, and we estimate donors save 0.2 cents per dollar given under its rules.
 
-In the One Big Beautiful Bill Act, Congress let filers who take the standard deduction deduct up to $1,000 of eligible cash gifts ($2,000 on a joint return) on their federal return from 2026. Seven states carry that deduction to their own returns, and six give these filers a deduction or credit of their own. For example, a 40-year-old single filer earning $75,000 in wages saves $220 of federal income tax on a $1,000 gift in 2026, and saves this much state income tax:
+In the One Big Beautiful Bill Act, Congress let filers who take the standard deduction deduct up to $1,000 of eligible cash gifts ($2,000 on a joint return) on their federal return from 2026. Colorado, Hawaii, Idaho, Iowa, Montana, North Dakota and Oregon carry that deduction to their own returns. For example, a 40-year-old single filer earning $75,000 in wages saves $220 of federal income tax on a $1,000 gift in 2026, and saves this much state income tax:
 
 | State | 2025 | 2026 |
 | --- | --- | --- |
@@ -405,7 +405,7 @@ In the One Big Beautiful Bill Act, Congress let filers who take the standard ded
 | Missouri | $0 | -$1.55 |
 | Every other state and DC | $0 | $0 |
 
-Alabama, Missouri and Oregon let filers deduct all or part of their federal income tax, so when this filer's federal tax falls by $220, that deduction shrinks. Alabama also applies the 0.5% floor when this filer itemizes on the state return. For 2026, Minnesota's legislature raised the threshold for the state's own deduction to $500 plus 1% of income, so this filer's $1,000 gift falls below it.
+Alabama, Missouri and Oregon let filers deduct all or part of their federal income tax, so when this filer's federal tax falls by $220, that deduction shrinks. Alabama also applies the 0.5% floor when this filer itemizes on the state return. For 2026, Minnesota's legislature raised the threshold for the state's own deduction to $500 plus 1% of income, so this filer's $1,000 gift falls below it. Wisconsin's credit counts only gifts and other qualifying deductions above its standard deduction, $7,344 at this income, so this filer's gift earns nothing.
 
 ## By income
 
@@ -1806,4 +1806,4 @@ We estimate larger federal savings per dollar given under the rules of states th
 
 We use [policyengine-us 2.191.0](https://github.com/PolicyEngine/policyengine-us), PolicyEngine's open-source model of federal and state taxes, to calculate each tax unit's income tax with and without the gifts we impute in Microcosm. We then divide total tax savings by total gifts, weighting each record to represent the population. For the next dollar, we add $100 to each tax unit's cash gifts and average the tax saved per dollar over all tax units. We include Washington's capital gains tax and exclude local income taxes and state credits for gifts to particular organizations. Mississippi and Vermont haven't said whether the federal 0.5% floor applies to their deduction and credit; we apply it in Mississippi but not in Vermont. We calculate DC and Nebraska deductions without the federal limit in the 37% bracket.
 
-[The study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/7d2e5d8f447ae72abf7ca5e5a00932fc611ec1f8) contains our calculation code, results and state law summaries with sources. Try [GiveCalc](https://www.policyengine.org/us/givecalc) with your own household.
+[The study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/ae467cedf650cc29b544f57cee95ba41b15c5de1) contains our calculation code, results and state law summaries with sources. Try [GiveCalc](https://www.policyengine.org/us/givecalc) with your own household.
