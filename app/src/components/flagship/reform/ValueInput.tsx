@@ -26,6 +26,8 @@ interface ValueInputProps {
   ariaLabel?: string;
   /** Current law for the value's year, which a list's checklist leads with. */
   baseline?: unknown;
+  /** A list's names from a saved reform, which its checklist keeps offering. */
+  listNames?: readonly string[];
 }
 
 /** What a value with no limit reads as, in place of "Infinity". */
@@ -58,6 +60,7 @@ export default function ValueInput({
   onChange,
   ariaLabel,
   baseline,
+  listNames,
 }: ValueInputProps) {
   if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
     return (
@@ -67,6 +70,7 @@ export default function ValueInput({
         onChange={onChange}
         baseline={baseline}
         ariaLabel={ariaLabel}
+        listNames={listNames}
       />
     );
   }

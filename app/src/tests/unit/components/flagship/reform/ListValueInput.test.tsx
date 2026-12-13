@@ -31,10 +31,12 @@ const categoricalEligibility = (values: ValuesList = { '2009-01-01': SNAP_PROGRA
 function Harness({
   param = categoricalEligibility(),
   initial = SNAP_PROGRAMS,
+  listNames,
   onCommit,
 }: {
   param?: ParameterMetadata;
   initial?: string[];
+  listNames?: string[];
   onCommit: (value: unknown) => void;
 }) {
   const [value, setValue] = useState<unknown>(initial);
@@ -43,6 +45,7 @@ function Harness({
       param={param}
       value={value}
       baseline={SNAP_PROGRAMS}
+      listNames={listNames}
       onChange={(next) => {
         setValue(next);
         onCommit(next);
@@ -106,6 +109,25 @@ describe('ValueInput for a list of names', () => {
     await user.click(nonCash);
 
     expect(onCommit).toHaveBeenLastCalledWith(SNAP_PROGRAMS);
+  });
+
+  test("given a saved name current law doesn't list is unticked then it is offered again after the row reopens", async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    const saved = ['ssi', 'tanf', 'state_program'];
+    const { unmount } = render(<Harness initial={saved} listNames={saved} onCommit={onCommit} />);
+
+    await user.click(screen.getByRole('checkbox', { name: /state_program$/ }));
+    expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
+
+    // The row closes and opens again, on the value as it now stands.
+    unmount();
+    render(<Harness initial={['ssi', 'tanf']} listNames={saved} onCommit={onCommit} />);
+    const restored = screen.getByRole('checkbox', { name: /state_program$/ });
+    expect(restored).not.toBeChecked();
+    await user.click(restored);
+
+    expect(onCommit).toHaveBeenLastCalledWith(saved);
   });
 
   test('given one name is left then it cannot be unticked, since the model reads [] as none', async () => {

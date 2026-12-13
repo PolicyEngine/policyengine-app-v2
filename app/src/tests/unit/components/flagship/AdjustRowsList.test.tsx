@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
@@ -23,6 +24,31 @@ function Harness() {
     <>
       <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
       <output data-testid="edited">{String(rows.edited(NO_BBCE))}</output>
+      <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
+    </>
+  );
+}
+
+/** A report's list holding a name current law doesn't list, in a panel that can close. */
+const WITH_STATE_PROGRAM: RunReportProvision = {
+  ...NO_BBCE,
+  value: ['ssi', 'tanf', 'state_program'],
+  intervals: [
+    { startDate: '2026-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf', 'state_program'] },
+  ],
+};
+
+function ClosingHarness() {
+  const rows = useAdjustRows([WITH_STATE_PROGRAM]);
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)}>
+        Toggle panel
+      </button>
+      {open && (
+        <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      )}
       <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
     </>
   );
@@ -64,5 +90,20 @@ describe('Adjust panel rows for a list of names', () => {
     // A new array with the same names: compared by content, not identity.
     expect(screen.getByTestId('edited')).toHaveTextContent('false');
     expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf"]');
+  });
+
+  test("given the report's own name is unticked then the reopened panel still offers it", async () => {
+    const user = userEvent.setup();
+    render(<ClosingHarness />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'state_program' }));
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf"]');
+    await user.click(screen.getByRole('button', { name: 'Toggle panel' }));
+    await user.click(screen.getByRole('button', { name: 'Toggle panel' }));
+
+    const restored = screen.getByRole('checkbox', { name: 'state_program' });
+    expect(restored).not.toBeChecked();
+    await user.click(restored);
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf","state_program"]');
   });
 });

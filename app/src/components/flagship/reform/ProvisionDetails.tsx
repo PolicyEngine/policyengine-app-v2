@@ -110,14 +110,21 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const taxYears = useSelector(getTaxYears);
   const year = draftYear(draft);
 
-  const members = group?.members ?? [
-    {
-      path,
-      label: humanizeSegment(parameters?.[path]?.label ?? path.split('.').pop() ?? path),
-    },
-  ];
   const provisionFor = (memberPath: string) =>
     draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
+  // Each member carries the names its list held when it came into the
+  // draft, which its checklist keeps offering.
+  const members = (
+    group?.members ?? [
+      {
+        path,
+        label: humanizeSegment(parameters?.[path]?.label ?? path.split('.').pop() ?? path),
+      },
+    ]
+  ).map((member) => {
+    const listNames = provisionFor(member.path)?.listNames;
+    return listNames ? { ...member, listNames } : member;
+  });
 
   const [focusedPath, setFocusedPath] = useState(focusPath ?? path);
   const [historyOpen, setHistoryOpen] = useState(false);

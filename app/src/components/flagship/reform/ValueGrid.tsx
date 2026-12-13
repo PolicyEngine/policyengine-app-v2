@@ -11,6 +11,8 @@ import ValueInput, { ValueDisplay } from './ValueInput';
 export interface ValueGridMember {
   path: string;
   label: string;
+  /** A list's names from a saved reform, which its checklist keeps offering. */
+  listNames?: readonly string[];
 }
 
 interface ValueGridProps {
@@ -394,6 +396,7 @@ export default function ValueGrid({
                 param={param}
                 value={value}
                 baseline={baseline}
+                listNames={member.listNames}
                 onChange={(next) => onChange(member.path, year, next)}
               />
             ) : (
@@ -646,6 +649,7 @@ export default function ValueGrid({
                             param={param}
                             value={value}
                             baseline={baseline}
+                            listNames={member.listNames}
                             onChange={(next) => onChange(member.path, year, next)}
                           />
                         ) : (
@@ -847,6 +851,7 @@ function MemberValueCards({
                         param={param}
                         value={value}
                         baseline={baseline}
+                        listNames={member.listNames}
                         onChange={(next) => onChange(member.path, year, next)}
                       />
                     ) : (

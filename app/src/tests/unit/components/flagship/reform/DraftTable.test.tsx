@@ -16,12 +16,14 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
   CTC_PATH,
+  DEDUCTION_PARAMETERS,
   EXEMPTION_PATH,
   JOINT_PATH,
   LIST_PATH,
   NO_LIMIT_PATH,
   PHASE_IN_RATE_PATH,
   seedDeductionMetadata,
+  seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
@@ -760,6 +762,47 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
     expect(provision(LIST_PATH)?.value).toEqual(list);
     expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test('given a pick lands on a list whose one name is locked then the pick is used up', () => {
+    const ONE_NAME_PATH = 'gov.usda.snap.income.sources.earned';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [ONE_NAME_PATH]: {
+          parameter: ONE_NAME_PATH,
+          label: 'SNAP earned income sources',
+          type: 'parameter',
+          unit: 'list',
+          economy: true,
+          household: true,
+          values: { '2026-01-01': ['employment_income'] },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      path: ONE_NAME_PATH,
+      breadcrumb: 'USDA → SNAP → Income → Sources → Earned',
+      unit: 'list',
+      baselineValue: ['employment_income'],
+      value: ['employment_income'],
+    });
+    const { unmount } = render(<TableHarness />);
+
+    act(() => focusProvision(ONE_NAME_PATH));
+    // The row opens on its one name, which can't be unticked, so nothing takes focus.
+    const box = () =>
+      document.querySelector(`[data-path="${ONE_NAME_PATH}"] button[role="checkbox"]`);
+    expect(box()).toBeDisabled();
+
+    // Build opened again: the pick was used, so the row stays closed.
+    unmount();
+    render(<TableHarness />);
+    expect(box()).toBeNull();
   });
 
   test('given a text value from an older reform then it shows read only', () => {

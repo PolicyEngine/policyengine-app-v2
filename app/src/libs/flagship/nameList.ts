@@ -144,3 +144,22 @@ export function lockedNameListItems(
 export function hasNonSummedListNames(parameter?: string): boolean {
   return Boolean(parameter && (NON_SUMMED_LIST_NAMES[parameter]?.length ?? 0) > 0);
 }
+
+/**
+ * Every name the given values list, in first-seen order: what a saved or
+ * reported list held, so its checklist keeps offering a name the user
+ * unticks (see DraftProvision.listNames).
+ */
+export function namesInLists(...values: unknown[]): string[] {
+  const names: string[] = [];
+  for (const value of values) {
+    if (isNameList(value)) {
+      for (const name of value) {
+        if (!names.includes(name)) {
+          names.push(name);
+        }
+      }
+    }
+  }
+  return names;
+}

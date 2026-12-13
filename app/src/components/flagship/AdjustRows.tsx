@@ -6,6 +6,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { namesInLists } from '@/libs/flagship/nameList';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -161,6 +162,12 @@ function AdjustRow({
   const value = rows.values[provision.path];
   // A list of names gets a checklist, as wide as its names.
   const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
+  // The report's own names, which the checklist keeps offering after one
+  // is unticked, even once the panel closes and opens again.
+  const reportNames = namesInLists(
+    provision.value,
+    ...(provision.intervals ?? []).map((interval) => interval.value)
+  );
   return (
     <Stack
       style={{
@@ -245,6 +252,7 @@ function AdjustRow({
                       onChange={onChange}
                       ariaLabel={label}
                       baseline={periodBaseline}
+                      listNames={reportNames}
                     />
                   </div>
                 )}
@@ -281,6 +289,7 @@ function AdjustRow({
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
                 baseline={provision.baselineValue}
+                listNames={reportNames}
               />
             </div>
           )}

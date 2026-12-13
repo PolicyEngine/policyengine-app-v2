@@ -8,6 +8,7 @@ import {
   lockedNameListItems,
   nameListOptions,
   nameListTemplate,
+  namesInLists,
 } from '@/libs/flagship/nameList';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -21,6 +22,11 @@ interface ListValueInputProps {
   baseline?: unknown;
   /** The list's name, where no labelled wrapper names it. */
   ariaLabel?: string;
+  /**
+   * Names the list held when it came into the draft or report (a saved
+   * reform's), offered even after they are unticked and the row reopens.
+   */
+  listNames?: readonly string[];
 }
 
 /** Why the last name can't be unticked. */
@@ -41,24 +47,23 @@ export default function ListValueInput({
   onChange,
   baseline,
   ariaLabel,
+  listNames,
 }: ListValueInputProps) {
   const hintId = useId();
   const variables = useSelector((state: RootState) => state.metadata.variables);
-  // Remember names a saved reform carried so unticking one leaves it visible to re-tick.
+  // Remember every name the list has held, so unticking one leaves it there
+  // to tick again. `listNames` carries a saved reform's names past a remount
+  // (the row closed and opened again).
   const retainedRef = useRef<{ key: string | undefined; names: string[] }>({
     key: param.parameter,
-    names: isNameList(value) ? [...value] : [],
+    names: [],
   });
   if (retainedRef.current.key !== param.parameter) {
-    retainedRef.current = {
-      key: param.parameter,
-      names: isNameList(value) ? [...value] : [],
-    };
-  } else if (isNameList(value)) {
-    for (const name of value) {
-      if (!retainedRef.current.names.includes(name)) {
-        retainedRef.current.names.push(name);
-      }
+    retainedRef.current = { key: param.parameter, names: [] };
+  }
+  for (const name of namesInLists(listNames ? [...listNames] : undefined, value)) {
+    if (!retainedRef.current.names.includes(name)) {
+      retainedRef.current.names.push(name);
     }
   }
   const currentLawValue = getCurrentValue(param.values);

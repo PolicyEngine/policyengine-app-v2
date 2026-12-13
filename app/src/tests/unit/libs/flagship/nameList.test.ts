@@ -5,6 +5,7 @@ import {
   lockedNameListItems,
   nameListOptions,
   nameListTemplate,
+  namesInLists,
 } from '@/libs/flagship/nameList';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
@@ -99,5 +100,19 @@ describe('lockedNameListItems', () => {
     });
 
     expect(locked.size).toBe(0);
+  });
+});
+
+describe('namesInLists', () => {
+  test('given several lists then every name comes once, in the order first seen', () => {
+    expect(namesInLists(['ssi', 'tanf'], ['tanf', 'state_program'], ['ssi'])).toEqual([
+      'ssi',
+      'tanf',
+      'state_program',
+    ]);
+  });
+
+  test('given values that are not lists of names then they add nothing', () => {
+    expect(namesInLists(2000, undefined, null, [1, 2], ['ssi'])).toEqual(['ssi']);
   });
 });

@@ -254,17 +254,25 @@ export default function DraftTable({
     if (!path) {
       return;
     }
-    const controls = tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
+    const controls = Array.from(
+      tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
+      ) ?? []
     );
-    const control = controls ? Array.from(controls).find((el) => !el.disabled) : undefined;
-    if (!control) {
+    if (controls.length === 0) {
       return;
     }
     pendingFocus.current = null;
     // Used: a table mounted later (the assumptions panel expanded, Build
     // opened again) must not reopen the row.
     clearProvisionFocus();
+    // A list whose every box is locked (one name it must keep) has nothing
+    // to focus: the row is open, and the pick is done.
+    const control = controls.find((el) => !el.disabled);
+    if (!control) {
+      controls[0].scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
     control.focus();
     control.scrollIntoView?.({ block: 'nearest' });
     if (control instanceof HTMLInputElement) {

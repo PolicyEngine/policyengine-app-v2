@@ -356,3 +356,39 @@ describe('draftReform Northern Ireland region', () => {
     expect(resumeDraftFor('uk')?.population.region).toBe(NORTHERN_IRELAND_REGION_CODE);
   });
 });
+
+describe('draftReform names a list held', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+  });
+
+  it('given a report reform with a list then the draft keeps every name its values held', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    loadProvisionsIntoDraft('us', [
+      {
+        path: 'gov.usda.snap.categorical_eligibility',
+        breadcrumb: 'USDA → SNAP → Categorical eligibility',
+        unit: null,
+        baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
+        value: ['ssi', 'tanf'],
+        intervals: [
+          { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+          { startDate: '2028-01-01', endDate: '2100-12-31', value: programs },
+        ],
+      },
+      {
+        path: 'gov.irs.credits.ctc.amount.base[0].amount',
+        breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+        unit: 'currency-USD',
+        baselineValue: 2200,
+        value: 3000,
+      },
+    ]);
+
+    const [list, amount] = getDraftReform()!.provisions;
+    // Its checklist keeps offering them after one is unticked.
+    expect(list.listNames).toEqual(programs);
+    expect(amount.listNames).toBeUndefined();
+  });
+});

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
+import { namesInLists } from '@/libs/flagship/nameList';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -43,6 +44,14 @@ export interface DraftProvision {
   growthRoundTo?: number;
   /** …up, down, or to the nearest. */
   growthRound?: 'nearest' | 'down' | 'up';
+  /**
+   * For a list of names: every name the provision held when it came into
+   * the draft (from a saved reform, a report or a bill). Its checklist keeps
+   * offering them, so a name current law doesn't list can be ticked again
+   * after it is unticked, even once its row has closed. Unset for a
+   * provision added from search, whose names all come from current law.
+   */
+  listNames?: string[];
 }
 
 /**
@@ -513,6 +522,18 @@ export function clearDraftAfterRun(userReportId: string): void {
 }
 
 /**
+ * A copy of a provision coming into the draft, which keeps the names its
+ * list held (see DraftProvision.listNames).
+ */
+function withListNames(provision: DraftProvision): DraftProvision {
+  const listNames = namesInLists(
+    provision.value,
+    ...(provision.intervals ?? []).map((interval) => interval.value)
+  );
+  return listNames.length > 0 ? { ...provision, listNames } : { ...provision };
+}
+
+/**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
  * was run from, saving changes that reform.
@@ -550,7 +571,7 @@ export function loadProvisionsIntoDraft(
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: separated.policy.map((provision) => ({ ...provision })),
+    provisions: separated.policy.map(withListNames),
     ...(dynamics.length > 0 ? { dynamics } : {}),
     population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
@@ -943,7 +964,7 @@ export function loadReformIntoDraft(reform: Reform, resolve: ProvisionDetails): 
     countryId: reform.countryId,
     label: reform.label ?? '',
     population: { scope: 'national' },
-    provisions: reformToProvisions(reform, resolve),
+    provisions: reformToProvisions(reform, resolve).map(withListNames),
     source: reform.provenance.source,
     sourceRef: reform.provenance.ref,
     editingReformId: reform.id,
