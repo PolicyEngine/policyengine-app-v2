@@ -359,7 +359,7 @@ We impute charitable gifts in Microcosm, PolicyEngine's microdata, which represe
     },
     {
       "income": "$500k-1M",
-      "gifts": 73.5
+      "gifts": 73.4
     },
     {
       "income": "$1-2M",
