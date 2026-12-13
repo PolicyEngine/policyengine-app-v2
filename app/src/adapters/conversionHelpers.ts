@@ -11,14 +11,18 @@ import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/u
 
 /**
  * Converts PolicyMetadataParamValues (with "startDate.endDate" keys) into ValueInterval array
- * Copied from src/libs/policyParameterTransform.ts
+ * A removed parameter has no type to coerce to. Keep its stored values
+ * for display, with the same date checks as a current parameter.
  */
 export function convertDateRangeMapToValueIntervals(
   parameterName: string,
   paramValues: PolicyMetadataParamValues,
-  parameterMetadata: ParameterMetadataCollection
+  parameterMetadata?: ParameterMetadataCollection | null
 ): ValueInterval[] {
-  const valueSpec = resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
+  const valueSpec =
+    parameterMetadata?.[parameterName]?.type === 'parameter'
+      ? resolvePolicyParameterValueSpec(parameterName, parameterMetadata)
+      : null;
   return Object.entries(paramValues).map(([dateRange, value]) => {
     const [startDate, endDate] = dateRange.split('.');
 
@@ -31,7 +35,9 @@ export function convertDateRangeMapToValueIntervals(
     return {
       startDate,
       endDate,
-      value: coercePolicyParameterValue(value, valueSpec, parameterName),
+      value: valueSpec
+        ? coercePolicyParameterValue(value, valueSpec, parameterName)
+        : (value as ValueInterval['value']),
     };
   });
 }

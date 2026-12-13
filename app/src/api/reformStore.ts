@@ -225,14 +225,6 @@ export class LocalStorageReformStore implements ReformStore {
   }
 }
 
-/** A v1 policy's date-range map back to dated values, without metadata coercion. */
-function rawIntervals(dateValueMap: Record<string, unknown>): ValueInterval[] {
-  return Object.entries(dateValueMap).map(([dateRange, value]) => {
-    const [startDate, endDate] = dateRange.split('.');
-    return { startDate, endDate, value: value as ValueInterval['value'] };
-  });
-}
-
 /**
  * A v1 policy's `policy_json` as reform parameters. Uses the app's
  * policy → parameter conversion (with value coercion) when the parameter's
@@ -245,11 +237,13 @@ export function parametersFromPolicyJson(
   return Object.entries(policyJson ?? {}).map(([name, dateValueMap]) => {
     let values: ValueInterval[];
     try {
-      values = parameterMetadata?.[name]
-        ? convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata)
-        : rawIntervals(dateValueMap);
-    } catch {
-      values = rawIntervals(dateValueMap);
+      values = convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata);
+    } catch (error) {
+      // Saved reforms also retain values that no longer match a known parameter's type.
+      if (!(error instanceof TypeError)) {
+        throw error;
+      }
+      values = convertDateRangeMapToValueIntervals(name, dateValueMap);
     }
     return { name, values };
   });

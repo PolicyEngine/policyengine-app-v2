@@ -5,6 +5,8 @@ import {
   mockPolicy,
   mockPolicyMetadata,
   mockPolicyMetadataMultipleParams,
+  policyWithRemovedParameter,
+  removedParameterWithInvalidRange,
   TEST_COUNTRIES,
   TEST_PARAMETER_NAMES,
   TEST_POLICY_IDS,
@@ -221,16 +223,47 @@ describe('PolicyAdapter', () => {
       });
     });
 
-    it('given a policy parameter absent from metadata then rejects it', () => {
-      const metadata = mockPolicyMetadata({
-        policy_json: {
-          unknown_parameter: { '2024-01-01.2024-12-31': 1 },
-        },
-      });
+    it('given a removed parameter then keeps its stored intervals and types the other changes', () => {
+      const policy = PolicyAdapter.fromMetadata(policyWithRemovedParameter, parameterMetadata);
 
-      expect(() => PolicyAdapter.fromMetadata(metadata, parameterMetadata)).toThrow(
-        'Missing parameter metadata for unknown_parameter'
+      expect(policy.missingParameters).toEqual([TEST_PARAMETER_NAMES.REMOVED]);
+      expect(policy.parameters).toEqual([
+        {
+          name: TEST_PARAMETER_NAMES.REMOVED,
+          values: [
+            { startDate: '2024-01-01', endDate: '2024-12-31', value: 'false' },
+            { startDate: '2025-01-01', endDate: '2025-12-31', value: true },
+          ],
+        },
+        {
+          name: TEST_PARAMETER_NAMES.TAX_RATE,
+          values: [{ startDate: '2024-01-01', endDate: '2024-12-31', value: 0.25 }],
+        },
+      ]);
+      expect(() => PolicyAdapter.toCreationPayload(policy, parameterMetadata)).toThrow(
+        `Missing parameter metadata for ${TEST_PARAMETER_NAMES.REMOVED}`
       );
+    });
+
+    it('given a removed parameter with a malformed date range then rejects the range', () => {
+      expect(() =>
+        PolicyAdapter.fromMetadata(removedParameterWithInvalidRange, parameterMetadata)
+      ).toThrow('Invalid date range format: 2024-01-01');
+    });
+
+    it('given removals reported by the API and metadata then records each path once', () => {
+      const policy = PolicyAdapter.fromMetadata(
+        {
+          ...policyWithRemovedParameter,
+          missing_parameters: [TEST_PARAMETER_NAMES.TAX_RATE, TEST_PARAMETER_NAMES.REMOVED],
+        },
+        parameterMetadata
+      );
+
+      expect(policy.missingParameters).toEqual([
+        TEST_PARAMETER_NAMES.REMOVED,
+        TEST_PARAMETER_NAMES.TAX_RATE,
+      ]);
     });
 
     it('given parameter metadata without typed values then rejects the policy', () => {

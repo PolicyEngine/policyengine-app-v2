@@ -16,6 +16,7 @@ export const TEST_COUNTRIES = {
 export const TEST_PARAMETER_NAMES = {
   TAX_RATE: 'tax_rate',
   BENEFIT_AMOUNT: 'benefit_amount',
+  REMOVED: 'gov.contrib.snap.abolish_bbce.in_effect',
 } as const;
 
 export const mockParameterMetadata = (): ParameterMetadataCollection => ({
@@ -123,6 +124,20 @@ export const mockPolicyMetadataMultipleParams = (): PolicyMetadata => ({
       '2025-01-01.2025-12-31': 1100,
     },
   },
+});
+
+export const policyWithRemovedParameter = mockPolicyMetadata({
+  policy_json: {
+    [TEST_PARAMETER_NAMES.REMOVED]: {
+      '2024-01-01.2024-12-31': 'false',
+      '2025-01-01.2025-12-31': true,
+    },
+    tax_rate: { '2024-01-01.2024-12-31': '0.25' },
+  },
+});
+
+export const removedParameterWithInvalidRange = mockPolicyMetadata({
+  policy_json: { [TEST_PARAMETER_NAMES.REMOVED]: { '2024-01-01': true } },
 });
 
 export const mockPolicyJson = (): PolicyMetadataParams => ({

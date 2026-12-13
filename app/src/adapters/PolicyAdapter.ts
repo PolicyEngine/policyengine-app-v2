@@ -1,3 +1,4 @@
+import { mergedParameterPaths, policyMissingParameters } from '@/libs/flagship/missingParameters';
 import { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { PolicyMetadata } from '@/types/metadata/policyMetadata';
@@ -16,11 +17,19 @@ export class PolicyAdapter {
     metadata: PolicyMetadata,
     parameterMetadata: ParameterMetadataCollection
   ): Policy {
+    const parameters = convertPolicyJsonToParameters(metadata.policy_json, parameterMetadata);
+    const missingParameters = mergedParameterPaths(
+      policyMissingParameters(metadata),
+      parameters
+        .map(({ name }) => name)
+        .filter((name) => parameterMetadata[name]?.type !== 'parameter')
+    );
     return {
       id: String(metadata.id),
       countryId: metadata.country_id,
       apiVersion: metadata.api_version,
-      parameters: convertPolicyJsonToParameters(metadata.policy_json, parameterMetadata),
+      parameters,
+      ...(missingParameters.length > 0 ? { missingParameters } : {}),
       ...(metadata.label ? { label: metadata.label } : {}),
     };
   }
