@@ -3,12 +3,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, renderHook, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdBreakdowns, {
+  HouseholdVariationKeeper,
   toAppCalculationData,
   type HouseholdBreakdownSource,
   type HouseholdBreakdownView,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useReportYear } from '@/hooks/useReportYear';
+import {
+  policyWithRemovedParameter,
+  TEST_PARAMETER_NAMES,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -145,6 +150,27 @@ describe('HouseholdBreakdowns', () => {
       HOUSEHOLD_YEAR,
       'us',
     ]);
+  });
+
+  test('given a removed parameter then neither the open view nor the background starts a variation', async () => {
+    mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) =>
+      policyId === REFORM_POLICY_ID
+        ? { ...policyWithRemovedParameter, id: policyId }
+        : policyMetadata(policyId)
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <HouseholdBreakdowns view="earnings-variation" source={SOURCE} />
+        <HouseholdVariationKeeper source={{ ...SOURCE, household: BASELINE_RESULT }} />
+      </QueryClientProvider>
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('cannot be run');
+    expect(alert).toHaveTextContent(TEST_PARAMETER_NAMES.REMOVED);
+    expect(enabledVariationCalls()).toEqual([]);
   });
 
   test('given marginal tax rates after earnings variation then the policies are not fetched again', async () => {
