@@ -39,6 +39,7 @@ import {
   buildHouseholdVariationEarningsAxis,
   getHouseholdVariationIndexForEarnings,
   getHouseholdVariationMaxEarnings,
+  valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
 
 interface Props {
@@ -168,20 +169,6 @@ export default function BaselineAndReformChart({
       relativeDiff: relativeDiff[index],
     }));
     const allBothValues = [...baselineYValues, ...reformYValues];
-    const exactCurrentBaselineValue = getValueFromHousehold(
-      variableName,
-      year,
-      null,
-      baseline,
-      metadata
-    );
-    const exactCurrentReformValue = getValueFromHousehold(
-      variableName,
-      year,
-      null,
-      reform,
-      metadata
-    );
 
     return {
       absoluteDiff,
@@ -189,15 +176,23 @@ export default function BaselineAndReformChart({
       baselineYValues,
       bothYTicks: getNiceTicks([Math.min(...allBothValues), Math.max(...allBothValues)]),
       chartData,
-      currentBaselineValue:
-        typeof exactCurrentBaselineValue === 'number'
-          ? exactCurrentBaselineValue
-          : (baselineYValues[currentIndex] ?? null),
+      currentBaselineValue: valueAtOwnEarnings(
+        variableName,
+        year,
+        baseline,
+        baselineYValues,
+        currentIndex,
+        metadata
+      ),
       currentEarnings,
-      currentReformValue:
-        typeof exactCurrentReformValue === 'number'
-          ? exactCurrentReformValue
-          : (reformYValues[currentIndex] ?? null),
+      currentReformValue: valueAtOwnEarnings(
+        variableName,
+        year,
+        reform,
+        reformYValues,
+        currentIndex,
+        metadata
+      ),
       maxEarnings,
       relDiffTicks: getNiceTicks([Math.min(...relativeDiff), Math.max(...relativeDiff)]),
       reformYValues,

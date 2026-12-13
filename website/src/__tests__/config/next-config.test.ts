@@ -156,6 +156,15 @@ describe("nextConfig redirects", () => {
     expect(sources).toContain("/:countryId/model");
   });
 
+  test("sends the Scottish Budget 2027-28 research card's address to the dashboard's zone", async () => {
+    const redirects = await getRedirects();
+    expect(redirects).toContainEqual({
+      source: "/uk/scottish-budget-2027-28",
+      destination: "/uk/budgets/scottish-2027-28",
+      permanent: false,
+    });
+  });
+
   test("sends /uk/budgets/autumn-2026 to the Autumn Budget 2026 dashboard, which is proxied", async () => {
     const redirects = await getRedirects();
     expect(redirects).toContainEqual({
@@ -199,6 +208,20 @@ describe("nextConfig redirects", () => {
         /^\/uk\/milburn-review(\/:path\*)?$/,
       );
     }
+  });
+
+  test("proxies /uk/budgets/scottish-2027-28 to the Scottish Budget 2027-28 dashboard, under the same path", async () => {
+    // The dashboard serves its pages and assets under its base path, so the
+    // public path and the proxied path must match.
+    const source = "/uk/budgets/scottish-2027-28";
+    const destination = `https://uk-scottish-budget-2027-28.vercel.app${source}`;
+    const zone = (await getBeforeFileRewrites()).filter((rewrite) =>
+      rewrite.source.startsWith(source),
+    );
+    expect(zone).toEqual([
+      { source, destination },
+      { source: `${source}/:path*`, destination: `${destination}/:path*` },
+    ]);
   });
 });
 

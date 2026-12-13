@@ -14,6 +14,8 @@ export type SearchWorkerRequest =
       clusters: string[][];
       aliases: Map<string, string>;
       stateNames: Map<string, string>;
+      /** The index's `ranksPathsLower`, so the worker's copy ranks paths the same way. */
+      ranksPathsLower: boolean;
     }
   | {
       type: 'search';
@@ -33,7 +35,9 @@ export interface SearchWorkerResponse {
 let index: ParameterSearchIndex;
 self.onmessage = ({ data }: MessageEvent<SearchWorkerRequest>) => {
   if (data.type === 'init') {
-    index = createParameterSearchIndex(data.entries, data.clusters, data.aliases, data.stateNames);
+    index = createParameterSearchIndex(data.entries, data.clusters, data.aliases, data.stateNames, {
+      ranksPathsLower: data.ranksPathsLower,
+    });
   } else {
     restoreUsageCounts(data.usageCounts);
     const result = searchParametersWidening(index, data.query, data.limit, data.filters);

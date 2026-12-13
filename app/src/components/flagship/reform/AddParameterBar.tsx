@@ -2,19 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { IconListTree, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ParameterSearchBox from '@/components/flagship/ParameterSearchBox';
+import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
 import V3PolicyBrowser from '@/components/flagship/policyBrowser/V3PolicyBrowser';
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
-import { useDraftReform } from '@/libs/draftReform';
+import { draftListOf, useDraftReform } from '@/libs/draftReform';
 import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
 import { ParameterSearchEntry, properNodeLabel } from '@/libs/parameterSearch';
-import { RootState } from '@/store';
 import { trackParameterSearchSelected } from '@/utils/analytics';
 import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { useDraftListEditor } from './draftListEditor';
 
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
   us: 'Add a parameter — search by name, e.g. child tax credit',
@@ -30,6 +30,18 @@ const ANOTHER_PLACEHOLDERS: Record<string, string> = {
 /** A phone's bar has no room for the example, so it only asks. */
 const PHONE_PLACEHOLDER = 'Add a parameter';
 const PHONE_ANOTHER_PLACEHOLDER = 'Add another parameter';
+
+/** The model assumptions panel's bar: what a run assumes, not what a reform changes. */
+const ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
+  us: 'Add a model assumption — search by name, e.g. income elasticity',
+  uk: 'Add a model assumption — search by name, e.g. income elasticity',
+};
+const ANOTHER_ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
+  us: 'Add another model assumption — search by name, e.g. substitution elasticity',
+  uk: 'Add another model assumption — search by name, e.g. substitution elasticity',
+};
+const PHONE_ASSUMPTION_PLACEHOLDER = 'Add a model assumption';
+const PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER = 'Add another model assumption';
 
 interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
@@ -54,25 +66,37 @@ export default function AddParameterBar({
   inTable = false,
 }: AddParameterBarProps) {
   const countryId = useCurrentCountry();
-  // From the whole metadata on the v1 routes, the search file on v2;
-  // memoized outside the component, so mounts don't rebuild the index.
-  const catalog = useV3SearchCatalog();
+  // The reform's parameters, or the run's model assumptions. The policy
+  // search is from the whole metadata on the v1 routes, the search file on
+  // v2; memoized outside the component, so mounts don't rebuild the index.
+  const editor = useDraftListEditor();
+  const assumptions = editor.noun === 'assumption';
+  const { catalog } = editor;
   const { entries, clusters, entriesByPath, addablePaths } = catalog;
   const searchIndex = catalog.index;
   const stateLabels = useSelector(getStateLabels);
   // Current-law values, for the parameters loaded so far on the v2 routes.
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const { parameters } = editor;
   const draft = useDraftReform();
   const draftPaths = new Set(
-    draft?.countryId === countryId ? draft.provisions.map((p) => p.path) : []
+    draft?.countryId === countryId ? draftListOf(draft, editor.list).map((p) => p.path) : []
   );
 
   const phone = useMediaQuery(PHONE_QUERY);
-  const placeholder = phone
-    ? inTable
-      ? PHONE_ANOTHER_PLACEHOLDER
-      : PHONE_PLACEHOLDER
-    : (inTable ? ANOTHER_PLACEHOLDERS : SEARCH_PLACEHOLDERS)[countryId];
+  // The assumptions panel's table can be empty: its bar asks for another once it has one.
+  const another = assumptions ? inTable && draftPaths.size > 0 : inTable;
+  const placeholder = assumptions
+    ? phone
+      ? another
+        ? PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER
+        : PHONE_ASSUMPTION_PLACEHOLDER
+      : (another ? ANOTHER_ASSUMPTION_PLACEHOLDERS : ASSUMPTION_PLACEHOLDERS)[countryId]
+    : phone
+      ? inTable
+        ? PHONE_ANOTHER_PLACEHOLDER
+        : PHONE_PLACEHOLDER
+      : (inTable ? ANOTHER_PLACEHOLDERS : SEARCH_PLACEHOLDERS)[countryId];
+  const treeName = assumptions ? 'the model assumptions tree' : 'the policy tree';
 
   const containerRef = useRef<HTMLDivElement>(null);
   // Results show while the bar is in use; a click elsewhere puts them away.
@@ -109,6 +133,12 @@ export default function AddParameterBar({
     onPick(entry);
     setActive(false);
     setBrowseOpen(false);
+  };
+  const addFromTree = (path: string) => {
+    const entry = entriesByPath.get(path);
+    if (entry) {
+      pick(entry);
+    }
   };
 
   // At the foot of the reform, what opens under the bar — results, the
@@ -172,6 +202,9 @@ export default function AddParameterBar({
         backgroundSearch
         autoFocus={autoFocus}
         placeholder={placeholder}
+        searchLabel={assumptions ? 'Search model assumptions' : undefined}
+        resultsNoun={assumptions ? 'model assumptions' : undefined}
+        contributedFilter={!assumptions}
         resultsInFlow={inTable}
         hideResults={!active || browseOpen}
         // Typing a query puts the policy tree away, so the results show in its place.
@@ -208,7 +241,7 @@ export default function AddParameterBar({
             }}
           >
             <IconListTree size={14} aria-hidden />
-            Browse the policy tree
+            Browse {treeName}
           </button>
         }
       />
@@ -233,7 +266,7 @@ export default function AddParameterBar({
           <button
             type="button"
             onClick={() => setBrowseOpen(false)}
-            aria-label="Close the policy tree"
+            aria-label={`Close ${treeName}`}
             className="tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
             style={{
               position: 'absolute',
@@ -248,19 +281,29 @@ export default function AddParameterBar({
           >
             <IconX size={16} />
           </button>
-          <V3PolicyBrowser
-            addablePaths={addablePaths}
-            draftPaths={draftPaths}
-            path={browsePath}
-            onNavigate={setBrowsePath}
-            onAdd={(path) => {
-              const entry = entriesByPath.get(path);
-              if (entry) {
-                pick(entry);
-              }
-            }}
-            valueFor={valueFor}
-          />
+          {editor.tree ? (
+            // The model assumptions' own tree, whole: the category is small.
+            <PolicyBrowser
+              tree={editor.tree}
+              heading="Browse the model assumptions tree"
+              topLabel="All model assumptions"
+              addablePaths={addablePaths}
+              draftPaths={draftPaths}
+              path={browsePath}
+              onNavigate={setBrowsePath}
+              onAdd={addFromTree}
+              valueFor={valueFor}
+            />
+          ) : (
+            <V3PolicyBrowser
+              addablePaths={addablePaths}
+              draftPaths={draftPaths}
+              path={browsePath}
+              onNavigate={setBrowsePath}
+              onAdd={addFromTree}
+              valueFor={valueFor}
+            />
+          )}
         </div>
       )}
     </div>

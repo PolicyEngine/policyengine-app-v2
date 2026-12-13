@@ -25,6 +25,9 @@ export const QUEUED_STATE = () =>
   breakdownState({ status: 'computing', progress: 12, queuePosition: 4 });
 export const LOADING_DATA_STATE = () =>
   breakdownState({ status: 'computing', progress: 30, stage: 'loading_data' });
+/** A breakdown computing before the server's time arrives: no progress yet. */
+export const WAITING_FOR_SERVER_TIME_STATE = () =>
+  breakdownState({ status: 'computing', progress: undefined, stage: 'loading_data' });
 export const ERROR_STATE = () => breakdownState({ status: 'error', error: 'The run failed' });
 export const COMPLETE_STATE = () =>
   breakdownState({ status: 'complete', breakdown: NORMALIZED_BREAKDOWN });

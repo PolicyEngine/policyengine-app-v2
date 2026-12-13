@@ -46,7 +46,6 @@ const record = (overrides: Partial<FlagshipReportRecord>): FlagshipReportRecord 
   apiReportId: '55',
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [],
   year: '2026',
   createdAt: '2026-10-01T00:00:00Z',
   reformId: 'rf-bigger-ctc',

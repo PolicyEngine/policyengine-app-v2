@@ -74,6 +74,9 @@ describe('validationDrift', () => {
     });
 
     expect(drift).toHaveLength(2);
+    expect(drift[0]).toBe(
+      `the calibration targets come from release ${NEWER_RELEASE_ID} (pinned to ${mockReportValidationSnapshot.calibration!.releaseId})`
+    );
     expect(drift[0]).toContain(NEWER_RELEASE_ID);
     expect(drift[0]).toContain(mockReportValidationSnapshot.calibration!.releaseId);
     expect(drift[1]).toContain(NEWER_MODEL_VERSION);

@@ -21,5 +21,10 @@
       "@test-utils": ["./test-utils"]
     }
   },
-  "include": ["src", "test-utils", "../calculator-app/src/app/api"]
+  "include": [
+    "src",
+    "test-utils",
+    "../calculator-app/src/app/api",
+    "scripts/submit-weekly-report.ts"
+  ]
 }

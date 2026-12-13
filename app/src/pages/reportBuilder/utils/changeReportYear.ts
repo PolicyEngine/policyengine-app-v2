@@ -30,6 +30,45 @@ export function householdMatchesReportYear(household: Household, year: string): 
   );
 }
 
+/**
+ * The year a household is set up for, as the year-copy dialog names it:
+ * the year of its inputs by year when they name one, else its default year
+ * (`Household.year`); null when it names neither.
+ */
+export function householdSetUpYear(household: Household): string | null {
+  const inputYears = householdInputYears(household);
+  if (inputYears.length === 1) {
+    return inputYears[0];
+  }
+  return household.year === null ? null : String(household.year);
+}
+
+/**
+ * Why a household can't be copied into the year, as the saved-household
+ * picker shows it; null when it needs no copy (`householdMatchesReportYear`)
+ * or API v2 can copy it.
+ *
+ * Mirrors the refusals of API v2's copy into a year,
+ * `copy_household_into_year` in
+ * `policyengine_api/services/v2/user_report_households/transformations.py`
+ * (PolicyEngine/policyengine-api). Its first refusal is a household with
+ * inputs for more than one year. Its second, a value set by a period other
+ * than a year or `ETERNITY`, needs no check here: app v3's household model
+ * already refuses such values (`normalizeHouseholdFieldValue` throws), so a
+ * saved household holding one fails to load and is listed as unavailable
+ * ("Cannot be opened here"). Unlike `copyHouseholdToYear`, it accepts a
+ * household without an age for "you", as API v2 does.
+ */
+export function householdCopyRefusal(household: Household, year: string): string | null {
+  if (householdMatchesReportYear(household, year)) {
+    return null;
+  }
+  if (householdInputYears(household).length > 1) {
+    return `Has inputs for more than one year, so it can't be copied into ${year}`;
+  }
+  return null;
+}
+
 /** Copy a single annual snapshot into a new draft, without aging or uprating. */
 export function copyHouseholdToYear(household: Household, year: string): Household {
   if (!/^\d{4}$/.test(year)) {

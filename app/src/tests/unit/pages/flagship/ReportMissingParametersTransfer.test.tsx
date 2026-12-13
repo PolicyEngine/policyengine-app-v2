@@ -21,7 +21,7 @@ import {
 import {
   KEPT_PARAMETER,
   KEPT_PROVISION,
-  REMOVED_PROVISION,
+  REMOVED_PARAMETER_CHANGE,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
@@ -119,16 +119,13 @@ function reportData(overrides: Partial<FlagshipReportData> = {}): FlagshipReport
   };
 }
 
-/** The report as this browser saved it, with a provision for the removed parameter too. */
-function saveReport(
-  provisions = [KEPT_PROVISION, REMOVED_PROVISION]
-): Promise<FlagshipReportRecord> {
+/** The report as this browser saved it: its reform policy changes the removed parameter too. */
+function saveReport(): Promise<FlagshipReportRecord> {
   return new LocalStorageFlagshipReportStore().create({
     countryId: 'us',
     apiReportId: EXISTING_REPORT_ID,
     title: 'Bigger CTC',
     sourceNote: 'Hand-built',
-    provisions,
     year: '2026',
     reformId: 'rf-local1',
   });
@@ -152,7 +149,6 @@ function saveRunDetails() {
   saveReportMeta(EXISTING_REPORT_ID, {
     title: 'Bigger CTC',
     sourceNote: 'Hand-built',
-    provisions: [KEPT_PROVISION, REMOVED_PROVISION],
     createdAt: '2026-10-13T00:00:00Z',
   });
 }
@@ -262,7 +258,14 @@ describe('FlagshipReportPage with parameters the model no longer has', () => {
     expect(mockRun).toHaveBeenCalledWith(
       'Bigger CTC',
       'Hand-built',
-      [KEPT_PROVISION],
+      // The kept change, as the reform policy sets it.
+      [
+        expect.objectContaining({
+          path: KEPT_PARAMETER,
+          value: KEPT_PROVISION.value,
+          intervals: KEPT_PROVISION.intervals,
+        }),
+      ],
       'rf-local1',
       2026,
       // The page it runs from shows this link: a run that keeps it stays here.
@@ -288,8 +291,19 @@ describe('FlagshipReportPage with parameters the model no longer has', () => {
   });
 
   test('given only the removed parameter then Transfer and run again is off and says why', async () => {
-    // Given
-    await saveReport([REMOVED_PROVISION]);
+    // Given: the reform policy (simulation 2's) changes the removed parameter alone
+    await saveReport();
+    mockUseFlagshipReport.mockReturnValue(
+      reportData({
+        policies: [
+          {
+            id: EXISTING_SIMULATIONS[1].policyId,
+            countryId: 'us',
+            parameters: [REMOVED_PARAMETER_CHANGE],
+          },
+        ],
+      })
+    );
 
     // When
     renderPage();

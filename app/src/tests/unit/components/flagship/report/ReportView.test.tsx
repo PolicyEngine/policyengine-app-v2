@@ -423,8 +423,15 @@ describe('ReportView UK local areas', () => {
   const renderUKReport = (
     output: Parameters<typeof ReportView>[0]['output'],
     {
+      // A computing answer with the server's time, so the local areas' bar shows
       fetchImpl = async () =>
-        Response.json({ status: 'computing', queue_position: 1, result: null }),
+        Response.json({
+          status: 'computing',
+          queue_position: 1,
+          elapsed_seconds: 5,
+          stage_elapsed_seconds: 5,
+          result: null,
+        }),
       runsBlocked = false,
     }: { fetchImpl?: () => Promise<Response>; runsBlocked?: boolean } = {}
   ) => {

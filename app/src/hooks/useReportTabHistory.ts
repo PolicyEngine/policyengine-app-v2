@@ -9,6 +9,12 @@ export const REPORT_TAB_PARAM = 'tab';
 export const REPORT_OVERVIEW_TAB = 'policy';
 
 /**
+ * The section listing a report's runs ("Run history"), which a report
+ * page given its run history has, after the other sections.
+ */
+export const REPORT_RUN_HISTORY_TAB = 'runs';
+
+/**
  * The current page's URL with this section open. Other query parameters
  * stay; the Overview drops the section parameter, so the report's own
  * link is the Overview's.

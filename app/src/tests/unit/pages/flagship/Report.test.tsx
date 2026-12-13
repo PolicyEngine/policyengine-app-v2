@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { scorecardClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
@@ -18,15 +21,6 @@ const META: FlagshipReportMeta = {
   title: 'Test Reform',
   sourceNote: 'Hand-built',
   createdAt: '2026-10-13T00:00:00Z',
-  provisions: [
-    {
-      path: 'gov.irs.credits.ctc.refundable.individual_max',
-      breadcrumb: 'IRS → Credits → CTC → Refundable maximum',
-      unit: 'currency-USD',
-      baselineValue: 1700,
-      value: 499,
-    },
-  ],
 };
 let mockMeta: FlagshipReportMeta = META;
 const mockStartCalculationOnLoad = vi.fn();
@@ -84,6 +78,42 @@ vi.mock('@/api/budgetWindow', async (importOriginal) => ({
   fetchBudgetWindow: async () => ({ status: 'computing', result: null, progress: 10 }),
 }));
 
+const CTC_PATH = 'gov.irs.credits.ctc.amount.base[0].amount';
+/** The report's reform policy (simulation s2's): one Child Tax Credit change. */
+const CTC_REFORM_POLICY = {
+  id: '9',
+  label: 'CTC to $2,500',
+  parameters: [
+    {
+      name: CTC_PATH,
+      values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2500 }],
+    },
+  ],
+};
+
+/**
+ * The report's changes come from its reform policy: load it, with the
+ * parameter's name and current law ($2,200) the change is read against.
+ */
+function loadCtcReform() {
+  seedMetadata({
+    countryId: 'us',
+    parameters: {
+      [CTC_PATH]: {
+        parameter: CTC_PATH,
+        label: 'Base amount',
+        type: 'parameter',
+        unit: 'currency-USD',
+        values: { '2025-01-01': 2200 },
+      },
+    },
+    regions: [],
+    firstYear: 2025,
+    lastYear: 2035,
+  });
+  mockPolicies.current = [CTC_REFORM_POLICY];
+}
+
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -105,6 +135,7 @@ describe('FlagshipReportPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    store.dispatch(clearMetadata());
   });
 
   test('given the report runs then it asks for the region estimate', () => {
@@ -188,13 +219,9 @@ describe('FlagshipReportPage', () => {
     });
 
     describe('given a single Child Tax Credit change', () => {
-      const CTC_PROVISION = {
-        path: 'gov.irs.credits.ctc.amount.base[0].amount',
-        breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
-        unit: 'currency-USD',
-        baselineValue: 2200,
-        value: 2500,
-      };
+      beforeEach(() => {
+        loadCtcReform();
+      });
       const complete = () =>
         mockCalcStatus.mockReturnValue({
           status: 'complete',
@@ -204,7 +231,7 @@ describe('FlagshipReportPage', () => {
         });
 
       test('given current law then the cover says which way it moves', () => {
-        mockMeta = { ...META, provisions: [CTC_PROVISION] };
+        mockMeta = META;
         complete();
 
         renderPage();
@@ -215,7 +242,7 @@ describe('FlagshipReportPage', () => {
       });
 
       test('given a saved reform then the cover does not read the move against current law', () => {
-        mockMeta = { ...PLAN_B_META, provisions: [CTC_PROVISION] };
+        mockMeta = PLAN_B_META;
         complete();
 
         renderPage();
@@ -256,6 +283,7 @@ describe('FlagshipReportPage', () => {
     test('given a failed run then Build gets the reform back with the same comparison', async () => {
       clearDraftReform();
       mockMeta = PLAN_B_META;
+      loadCtcReform();
       mockCalcStatus.mockReturnValue({
         status: 'error',
         isComplete: false,
@@ -320,6 +348,7 @@ describe('FlagshipReportPage', () => {
         })
       )
     );
+    loadCtcReform();
     mockCalcStatus.mockReturnValue(COMPLETE);
 
     renderPage();

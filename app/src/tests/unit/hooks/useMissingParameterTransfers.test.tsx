@@ -5,7 +5,15 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useSavedReportTransfer } from '@/hooks/useMissingParameterTransfers';
+import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { REPORT_META_KEY } from '@/libs/flagship/runReport';
 import { store } from '@/store';
+import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  failedModelAssumptions,
+  loadedUsModelAssumptions,
+  loadingModelAssumptions,
+} from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import {
   REMOVED_US_PARAMETER,
   v1PolicyContent,
@@ -15,10 +23,21 @@ import {
   KEPT_PROVISION,
   REMOVED_PROVISION,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 
 const mockRun = vi.fn();
 const mockRerunSettings = vi.fn();
 const mockFetchPolicyById = vi.fn();
+
+/** The dynamics category the hook reads: unset, the hook's own (empty on the v1 routes). */
+const mockModelAssumptions = vi.hoisted(() => ({ current: null as V3ModelAssumptions | null }));
+vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>();
+  return {
+    ...original,
+    useV3ModelAssumptions: () => mockModelAssumptions.current ?? original.useV3ModelAssumptions(),
+  };
+});
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -52,8 +71,12 @@ vi.mock('@/api/policy', async (importOriginal) => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 
-/** A saved report whose reform changes a kept parameter and a removed one. */
-const SAVED_REPORT: FlagshipReportRecord = {
+/**
+ * A saved report whose reform changes a kept parameter and a removed one.
+ * Saved before the stores dropped their copy of a report's changes, it
+ * still carries one; the transfer reads the reform policy instead.
+ */
+const SAVED_REPORT = {
   id: 'lfr-saved1',
   countryId: 'us',
   apiReportId: '55',
@@ -63,7 +86,14 @@ const SAVED_REPORT: FlagshipReportRecord = {
   year: '2026',
   createdAt: '2026-10-14T09:00:00Z',
   reformId: 'rf-local1',
-};
+} as FlagshipReportRecord;
+
+/** The run's changes as path and value pairs. */
+const runChanges = () =>
+  mockRun.mock.calls[0][2].map((provision: { path: string; value: unknown }) => [
+    provision.path,
+    provision.value,
+  ]);
 
 function renderTransfer() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -80,6 +110,7 @@ function renderTransfer() {
 describe('useSavedReportTransfer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockModelAssumptions.current = null;
     mockRerunSettings.mockResolvedValue({ year: 2026 });
     mockRun.mockResolvedValue('56');
     mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) =>
@@ -113,7 +144,108 @@ describe('useSavedReportTransfer', () => {
 
     // Then: the new run sets none of them
     expect(mockRun).toHaveBeenCalledTimes(1);
-    expect(mockRun.mock.calls[0][2]).toEqual([KEPT_PROVISION]);
+    expect(runChanges()).toEqual([[KEPT_PARAMETER, 3600]]);
+  });
+
+  test("given the report's reform policy then the transfer runs its changes, not the record's copy", async () => {
+    // Given: the policy the report ran sets the kept parameter to 4,000; the copy says 3,600
+    mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) =>
+      policyId === REFORM_POLICY_ID
+        ? v1PolicyContent(
+            {
+              [KEPT_PARAMETER]: { '2026-01-01.2100-12-31': 4000 },
+              [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+            },
+            [REMOVED_US_PARAMETER]
+          )
+        : v1PolicyContent({}, [])
+    );
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: SAVED_REPORT,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+
+    // Then
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(runChanges()).toEqual([[KEPT_PARAMETER, 4000]]);
+    expect(mockRun.mock.calls[0][2][0].intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2100-12-31', value: 4000 },
+    ]);
+  });
+
+  test("given the saved report's growth settings then the transfer runs its kept change indexed as it was", async () => {
+    // Given: the saved report keeps how Build indexed both of its changes
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: {
+            ...SAVED_REPORT,
+            growthSettings: {
+              [KEPT_PARAMETER]: CPI_U_GROWTH,
+              [REMOVED_US_PARAMETER]: CPI_U_GROWTH,
+            },
+          },
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+
+    // Then: the run (and the saved report it repoints) keeps the kept change's settings
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(mockRun.mock.calls[0][2]).toEqual([
+      expect.objectContaining({ path: KEPT_PARAMETER, ...CPI_U_GROWTH }),
+    ]);
+  });
+
+  test('given a browser record without growth settings whose report details kept a copy of the changes then the transfer runs its kept change indexed as it was', async () => {
+    // Given: a build that kept no settings rewrote the record without its
+    // copy; the details under its link (its v1 report, 55) still hold it.
+    localStorage.setItem(
+      REPORT_META_KEY,
+      JSON.stringify({
+        [SAVED_REPORT.apiReportId as string]: {
+          schemaVersion: 2,
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+          createdAt: '2026-10-14T09:00:00Z',
+          provisions: [{ ...KEPT_PROVISION, ...CPI_U_GROWTH }, REMOVED_PROVISION],
+        },
+      })
+    );
+    const { result } = renderTransfer();
+
+    // When
+    await act(async () => {
+      await result.current
+        .mutateAsync({
+          report: SAVED_REPORT,
+          missingParameters: [REMOVED_US_PARAMETER],
+          title: 'Bigger CTC',
+          sourceNote: 'Hand-built',
+        })
+        .catch(() => undefined);
+    });
+    localStorage.removeItem(REPORT_META_KEY);
+
+    // Then
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    expect(mockRun.mock.calls[0][2]).toEqual([
+      expect.objectContaining({ path: KEPT_PARAMETER, ...CPI_U_GROWTH }),
+    ]);
   });
 
   test('given a policy of the report that cannot be read then nothing is transferred', async () => {
@@ -138,5 +270,93 @@ describe('useSavedReportTransfer', () => {
       expect(result.current.error?.message).toBe('Could not transfer the report. Try again.')
     );
     expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  describe('with v3 on the v2 routes', () => {
+    /** The reform policy of a report run before dynamics had their own control: it sets one. */
+    const policyWithDynamic = async (_countryId: string, policyId: string) =>
+      policyId === REFORM_POLICY_ID
+        ? v1PolicyContent(
+            {
+              [KEPT_PARAMETER]: { '2026-01-01.2100-12-31': 3600 },
+              [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+              [US_INCOME_ELASTICITY]: { '2026-01-01.2100-12-31': -0.1 },
+            },
+            [REMOVED_US_PARAMETER]
+          )
+        : v1PolicyContent({}, []);
+
+    test("given a report whose reform policy sets a dynamic parameter then the transfer runs it as a dynamic, apart from the policy's changes", async () => {
+      // Given
+      mockModelAssumptions.current = loadedUsModelAssumptions();
+      mockFetchPolicyById.mockImplementation(policyWithDynamic);
+      const { result } = renderTransfer();
+
+      // When
+      await act(async () => {
+        await result.current
+          .mutateAsync({
+            report: SAVED_REPORT,
+            missingParameters: [REMOVED_US_PARAMETER],
+            title: 'Bigger CTC',
+            sourceNote: 'Hand-built',
+          })
+          .catch(() => undefined);
+      });
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(runChanges()).toEqual([[KEPT_PARAMETER, 3600]]);
+      expect(mockRun.mock.calls[0][5].dynamics).toEqual([
+        expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+      ]);
+    });
+
+    test('given the dynamics category has not loaded then nothing is transferred', async () => {
+      // Given: which of the policy's parameters are dynamic is not known yet.
+      mockModelAssumptions.current = loadingModelAssumptions();
+      mockFetchPolicyById.mockImplementation(policyWithDynamic);
+      const { result } = renderTransfer();
+
+      // When
+      await act(async () => {
+        await result.current
+          .mutateAsync({
+            report: SAVED_REPORT,
+            missingParameters: [REMOVED_US_PARAMETER],
+            title: 'Bigger CTC',
+            sourceNote: 'Hand-built',
+          })
+          .catch(() => undefined);
+      });
+
+      // Then
+      await waitFor(() =>
+        expect(result.current.error?.message).toBe('Could not transfer the report. Try again.')
+      );
+      expect(mockRun).not.toHaveBeenCalled();
+    });
+
+    test("given the dynamics category failed to load then the transfer runs the policy's changes, as other runs do", async () => {
+      // Given: a report whose reform policy sets no dynamic parameter.
+      mockModelAssumptions.current = failedModelAssumptions();
+      const { result } = renderTransfer();
+
+      // When
+      await act(async () => {
+        await result.current
+          .mutateAsync({
+            report: SAVED_REPORT,
+            missingParameters: [REMOVED_US_PARAMETER],
+            title: 'Bigger CTC',
+            sourceNote: 'Hand-built',
+          })
+          .catch(() => undefined);
+      });
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      expect(runChanges()).toEqual([[KEPT_PARAMETER, 3600]]);
+    });
   });
 });

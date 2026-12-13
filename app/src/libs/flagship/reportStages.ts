@@ -17,7 +17,7 @@ export interface ReportStage {
 export interface ReportStageInput {
   /** The report and its simulations have loaded from the API. */
   reportLoaded: boolean;
-  /** Provisions are known (local stash or rebuilt from the policy). */
+  /** The changes are known: rebuilt from the reform policy. */
   provisionsLoaded: boolean;
   provisionCount: number;
   calc: {

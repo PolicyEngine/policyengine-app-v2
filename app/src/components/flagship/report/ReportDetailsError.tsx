@@ -6,9 +6,10 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { ReportSchemaError } from '@/libs/flagship/reportSchema';
 
 /**
- * A report whose stored details (title, source note, provisions) can't
+ * A report whose stored details (title, source note, comparison) can't
  * be read: saved by a newer version of the app, or damaged. The results
- * can still open without them, rebuilt from the report's policy.
+ * can still open without them, and the changes come from the report's
+ * policy.
  */
 export default function ReportDetailsError({
   error,

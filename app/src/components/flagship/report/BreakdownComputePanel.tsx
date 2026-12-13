@@ -1,4 +1,4 @@
-import { Button, Progress, Stack, Text } from '@/components/ui';
+import { Button, Progress, Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
@@ -109,7 +109,12 @@ export default function BreakdownComputePanel({
         <Text style={{ ...SECONDARY_TEXT_STYLE, color: colors.text.primary }}>
           {copy.computingMessage}
         </Text>
-        <Progress value={progress ?? 0} aria-label={`${copy.progressLabel}, about ${percent}%`} />
+        {/* No bar until the run has a progress to show, such as the server's time. */}
+        {typeof progress === 'number' ? (
+          <Progress value={progress} aria-label={`${copy.progressLabel}, about ${percent}%`} />
+        ) : (
+          <Spinner size="sm" aria-hidden />
+        )}
         {detail && <Text style={DETAIL_TEXT_STYLE}>{detail}</Text>}
       </Stack>
     );

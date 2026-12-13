@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   ApiFlagshipReportStore,
+  FLAGSHIP_REPORTS_KEY,
   getFlagshipReportStore,
   LocalStorageFlagshipReportStore,
   NewFlagshipReport,
-  provisionsFromWire,
-  provisionsToWire,
 } from '@/api/flagshipReportStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { validationToWire } from '@/libs/flagship/reportValidation';
@@ -17,12 +16,27 @@ import {
   pageResponse,
   reportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  CURRENT_LAW_GROWTH,
+  CURRENT_LAW_GROWTH_WIRE,
+  INDEXED_PARAMETER,
+  REPORT_GROWTH_SETTINGS,
+  REPORT_GROWTH_SETTINGS_WIRE,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
+import type { UserReportItem } from '@/types/v2User';
 
 const API_REPORT_ID = '4512';
 const OTHER_API_REPORT_ID = '9999';
+/** Someone else's user-report association, shared by its link, that a reader copies. */
+const SHARED_ASSOCIATION_ID = '88888888-8888-4888-8888-888888888888';
 
-const newReport: NewFlagshipReport = {
+/**
+ * A run's record as a caller hands it over. It still carries the reform's
+ * changes, as callers' objects did before saved reports stopped keeping a
+ * copy of them: the stores must keep none.
+ */
+const newReport = {
   countryId: 'us',
   apiReportId: API_REPORT_ID,
   title: 'CTC to $2,500',
@@ -38,6 +52,27 @@ const newReport: NewFlagshipReport = {
   ],
   year: '2026',
   reformId: null,
+} as NewFlagshipReport;
+
+/** A copy of a report's changes, as rows and browser records kept before they were read from the report's policy. */
+const STORED_CHANGES_COPY = [
+  {
+    path: 'gov.irs.credits.ctc.amount.base[0].amount',
+    breadcrumb: 'IRS → Credits → CTC → Amount',
+    unit: 'currency-USD',
+    baseline_value: 2200,
+    value: 2500,
+    intervals: null,
+  },
+];
+
+/**
+ * The copy's column, as API v2 answered it whole before it read old rows
+ * down to the growth settings of their indexed changes (D1 · 10). The row
+ * type declares only those, so the whole copy is cast in.
+ */
+const STORED_CHANGES_COPY_COLUMN = {
+  provisions: STORED_CHANGES_COPY as unknown as UserReportItem['provisions'],
 };
 
 /** When a report first ran, and when it ran again. */
@@ -52,6 +87,16 @@ describe('LocalStorageFlagshipReportStore', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  test("given a run's record then the browser keeps no copy of the reform's changes", async () => {
+    // When
+    const created = await new LocalStorageFlagshipReportStore().create(newReport);
+
+    // Then
+    expect(created).not.toHaveProperty('provisions');
+    const [stored] = JSON.parse(localStorage.getItem(FLAGSHIP_REPORTS_KEY)!);
+    expect(stored).not.toHaveProperty('provisions');
   });
 
   test('given a created report then it is found by its API report id', async () => {
@@ -107,16 +152,12 @@ describe('LocalStorageFlagshipReportStore', () => {
     vi.setSystemTime(new Date(SECOND_RUN_AT));
 
     // When
-    const updated = await store.update(created.id, {
-      apiReportId: OTHER_API_REPORT_ID,
-      provisions: [],
-    });
+    const updated = await store.update(created.id, { apiReportId: OTHER_API_REPORT_ID });
 
     // Then: the record's date is its run's, and the new run is pinned afresh
     expect(updated).toEqual({
       ...created,
       apiReportId: OTHER_API_REPORT_ID,
-      provisions: [],
       createdAt: SECOND_RUN_AT,
       validation: null,
     });
@@ -147,11 +188,32 @@ describe('LocalStorageFlagshipReportStore', () => {
     const created = await store.create(newReport);
 
     // When
-    const updated = await store.update(created.id, { provisions: undefined, year: undefined });
+    const updated = await store.update(created.id, {
+      budgetWindowYears: undefined,
+      year: undefined,
+    });
 
     // Then
-    expect(updated.provisions).toEqual(newReport.provisions);
     expect(updated.year).toBe(newReport.year);
+  });
+
+  test("given a record stored with a copy of the reform's changes then it reads without it, and a write drops it", async () => {
+    // Given: a record saved before saved reports stopped keeping the copy.
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create(newReport);
+    localStorage.setItem(
+      FLAGSHIP_REPORTS_KEY,
+      JSON.stringify([{ ...created, schemaVersion: 2, provisions: STORED_CHANGES_COPY }])
+    );
+
+    // When
+    const read = await store.findById(created.id);
+    await store.update(created.id, { apiReportId: OTHER_API_REPORT_ID });
+
+    // Then
+    expect(read).not.toHaveProperty('provisions');
+    const [stored] = JSON.parse(localStorage.getItem(FLAGSHIP_REPORTS_KEY)!);
+    expect(stored).not.toHaveProperty('provisions');
   });
 
   test('given an unknown record then update fails', async () => {
@@ -161,72 +223,37 @@ describe('LocalStorageFlagshipReportStore', () => {
       'Report not found'
     );
   });
-});
 
-const DATED_PROVISION = {
-  path: 'gov.irs.credits.ctc.amount.base[0].amount',
-  breadcrumb: 'IRS → Credits → CTC → Amount',
-  unit: 'currency-USD',
-  baselineValue: 2200,
-  value: 2500,
-  intervals: [
-    { startDate: '2026-01-01', endDate: '2026-12-31', value: 2500 },
-    { startDate: '2027-01-01', endDate: '2100-12-31', value: 3000 },
-  ],
-};
+  test('given a run with an indexed change then the browser record keeps its growth settings', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
 
-const DATED_PROVISION_WIRE = {
-  path: 'gov.irs.credits.ctc.amount.base[0].amount',
-  breadcrumb: 'IRS → Credits → CTC → Amount',
-  unit: 'currency-USD',
-  baseline_value: 2200,
-  value: 2500,
-  intervals: [
-    { start_date: '2026-01-01', end_date: '2026-12-31', value: 2500 },
-    { start_date: '2027-01-01', end_date: '2100-12-31', value: 3000 },
-  ],
-};
+    // When
+    const created = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
 
-describe('provisions wire mapping', () => {
-  test('given a growing provision then its growth settings round-trip in snake_case', () => {
-    const growing = {
-      ...DATED_PROVISION,
-      growth: 'gov.bls.cpi.cpi_u',
-      growthStart: 2027,
-      growthBase: 2026,
-      growthRoundTo: 50,
-      growthRound: 'down' as const,
-    };
+    // Then
+    expect(created.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(reloaded?.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
 
-    const [wire] = provisionsToWire([growing]);
+  test('given a saved report moved onto a new run then the record keeps that run’s growth settings', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
 
-    expect(wire).toMatchObject({
-      growth: 'gov.bls.cpi.cpi_u',
-      growth_start: 2027,
-      growth_base: 2026,
-      growth_round_to: 50,
-      growth_round: 'down',
+    // When: the new run indexes the value at current law's rate, and a later one indexes nothing
+    await store.update(created.id, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: { [INDEXED_PARAMETER]: CURRENT_LAW_GROWTH },
     });
-    expect(provisionsFromWire([wire])).toEqual([growing]);
-  });
+    const movedOnce = await new LocalStorageFlagshipReportStore().findById(created.id);
+    await store.update(created.id, { apiReportId: API_REPORT_ID, growthSettings: {} });
 
-  test('given a fixed provision then the wire carries no growth keys', () => {
-    const [wire] = provisionsToWire([DATED_PROVISION]);
-
-    expect(Object.keys(wire).filter((key) => key.startsWith('growth'))).toEqual([]);
-  });
-
-  test('given dated provisions then they map to snake_case with start_date and end_date', () => {
-    expect(provisionsToWire([DATED_PROVISION])).toEqual([DATED_PROVISION_WIRE]);
-  });
-
-  test('given a single-value provision then intervals are null on the wire', () => {
-    expect(provisionsToWire(newReport.provisions)[0].intervals).toBeNull();
-  });
-
-  test('given wire provisions then they map back to camelCase', () => {
-    expect(provisionsFromWire([DATED_PROVISION_WIRE])).toEqual([DATED_PROVISION]);
-    expect(provisionsFromWire(null)).toEqual([]);
+    // Then
+    expect(movedOnce?.growthSettings).toEqual({ [INDEXED_PARAMETER]: CURRENT_LAW_GROWTH });
+    const movedTwice = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(movedTwice?.growthSettings).toBeUndefined();
   });
 });
 
@@ -244,7 +271,8 @@ describe('ApiFlagshipReportStore', () => {
           legacy_report_id: Number(API_REPORT_ID),
           name: 'CTC to $2,500',
           source_note: 'Hand-built draft',
-          provisions: provisionsToWire(newReport.provisions),
+          // A row answering the whole copy older rows keep, none of whose changes is indexed.
+          ...STORED_CHANGES_COPY_COLUMN,
           user_policy_id: ASSOCIATION_IDS.REFORM,
         }),
         201
@@ -263,7 +291,6 @@ describe('ApiFlagshipReportStore', () => {
       legacy_report_id: Number(API_REPORT_ID),
       name: 'CTC to $2,500',
       source_note: 'Hand-built draft',
-      provisions: provisionsToWire(newReport.provisions),
       user_policy_id: ASSOCIATION_IDS.REFORM,
       last_run_at: expect.any(String),
     });
@@ -275,8 +302,9 @@ describe('ApiFlagshipReportStore', () => {
       title: 'CTC to $2,500',
       sourceNote: 'Hand-built draft',
       reformId: ASSOCIATION_IDS.REFORM,
-      provisions: newReport.provisions,
     });
+    expect(record).not.toHaveProperty('provisions');
+    expect(record).not.toHaveProperty('growthSettings');
   });
 
   test('given a budget window then the row carries its years and reads them back', async () => {
@@ -291,6 +319,41 @@ describe('ApiFlagshipReportStore', () => {
     // Then
     expect(fetchCall(fetchMock).body.budget_window_years).toBe(10);
     expect(record.budgetWindowYears).toBe(10);
+  });
+
+  test('given a reader’s copy of a shared report then the new row names the user-report association it is made from', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({ legacy_report_id: Number(API_REPORT_ID), owner_chooses_run: true }),
+        201
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.create({ ...newReport, copiedFrom: SHARED_ASSOCIATION_ID });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toMatchObject({
+      legacy_report_id: Number(API_REPORT_ID),
+      copied_from_user_report_id: SHARED_ASSOCIATION_ID,
+    });
+    expect(record.ownerChoosesRun).toBe(true);
+  });
+
+  test('given a copy whose source is a record kept in this browser then the new row names no source', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem(), 201));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.create({ ...newReport, copiedFrom: 'lfr-browser-record' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).not.toHaveProperty('copied_from_user_report_id');
   });
 
   test('given a one-year run then the row has no budget window', async () => {
@@ -392,14 +455,13 @@ describe('ApiFlagshipReportStore', () => {
     expect(record.validation).toEqual(mockReportValidationSnapshot);
   });
 
-  test('given a new run then update repoints the row to it, with its provisions, and nothing else', async () => {
+  test('given a new run then update repoints the row to it, and nothing else', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
     fetchMock.mockResolvedValue(
       itemResponse(
         reportItem({
           legacy_report_id: Number(OTHER_API_REPORT_ID),
-          provisions: provisionsToWire(newReport.provisions),
           user_policy_id: ASSOCIATION_IDS.REFORM,
           last_run_at: SECOND_RUN_AT,
         })
@@ -410,7 +472,6 @@ describe('ApiFlagshipReportStore', () => {
     // When
     const record = await store.update(ASSOCIATION_IDS.REPORT, {
       apiReportId: OTHER_API_REPORT_ID,
-      provisions: newReport.provisions,
     });
 
     // Then: the row keeps its ID, which is the report's link
@@ -420,7 +481,6 @@ describe('ApiFlagshipReportStore', () => {
     // The new run is pinned afresh, and the record is dated by it.
     expect(call.body).toEqual({
       legacy_report_id: Number(OTHER_API_REPORT_ID),
-      provisions: provisionsToWire(newReport.provisions),
       validation: null,
       last_run_at: expect.any(String),
     });
@@ -432,17 +492,106 @@ describe('ApiFlagshipReportStore', () => {
     });
   });
 
-  test('given only provisions then update sends only them', async () => {
+  test('given a run with an indexed change then the row carries its growth settings and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
-    fetchMock.mockResolvedValue(itemResponse(reportItem()));
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: REPORT_GROWTH_SETTINGS_WIRE,
+        }),
+        201
+      )
+    );
     const store = new ApiFlagshipReportStore(context);
 
     // When
-    await store.update(ASSOCIATION_IDS.REPORT, { provisions: [] });
+    const record = await store.create({ ...newReport, growthSettings: REPORT_GROWTH_SETTINGS });
 
     // Then
-    expect(fetchCall(fetchMock).body).toEqual({ provisions: [] });
+    expect(fetchCall(fetchMock).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
+  });
+
+  test('given a saved report moved onto a new run then the update sends that run’s growth settings, or none', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () =>
+      itemResponse(reportItem({ legacy_report_id: Number(OTHER_API_REPORT_ID) }))
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: REPORT_GROWTH_SETTINGS,
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      apiReportId: OTHER_API_REPORT_ID,
+      growthSettings: {},
+    });
+
+    // Then
+    expect(fetchCall(fetchMock, 0).body).toMatchObject({ provisions: REPORT_GROWTH_SETTINGS_WIRE });
+    expect(fetchCall(fetchMock, 1).body).toMatchObject({ provisions: [] });
+  });
+
+  test("given a row's growth settings then only indexed changes read back, each with the settings it has", async () => {
+    // Given: a change held fixed, and one saved without its rounding
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: [
+            {
+              path: INDEXED_PARAMETER,
+              growth: 'gov.bls.cpi.cpi_u',
+              growth_start: 2027,
+              growth_base: 2026,
+            },
+            { path: 'gov.irs.credits.ctc.amount.base[0].amount', growth: 'fixed' },
+            { path: 'gov.irs.credits.eitc.max[0].amount', ...CURRENT_LAW_GROWTH_WIRE },
+          ],
+        })
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.findById(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(record?.growthSettings).toEqual({
+      [INDEXED_PARAMETER]: { growth: 'gov.bls.cpi.cpi_u', growthStart: 2027, growthBase: 2026 },
+      'gov.irs.credits.eitc.max[0].amount': CURRENT_LAW_GROWTH,
+    });
+  });
+});
+
+describe('ApiFlagshipReportStore and a row with a provisions item that is not an object', () => {
+  test('given such a row then it reads, with the growth settings of its other items', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(
+      itemResponse(
+        reportItem({
+          legacy_report_id: Number(API_REPORT_ID),
+          provisions: [
+            null,
+            ...REPORT_GROWTH_SETTINGS_WIRE,
+          ] as unknown as UserReportItem['provisions'],
+        })
+      )
+    );
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const reading = store.findById(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    await expect(reading).resolves.toMatchObject({ growthSettings: REPORT_GROWTH_SETTINGS });
   });
 });
 

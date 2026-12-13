@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
-import { IconChartBar, IconPencil, IconX } from '@tabler/icons-react';
+import { useEffect, useId, useState } from 'react';
+import {
+  IconChartBar,
+  IconChevronDown,
+  IconChevronRight,
+  IconPencil,
+  IconPlus,
+} from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -13,35 +19,41 @@ import {
   Stack,
   Text,
 } from '@/components/ui';
-import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { CURRENT_YEAR } from '@/constants';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   loadProvisionsIntoDraft,
   provisionAdjusts,
   provisionIntervals,
-  sameParameterValue,
-  yearReadDate,
+  separateDynamics,
+  type DraftProvision,
+  type DraftSavedDynamic,
 } from '@/libs/draftReform';
-import { isUntitledReform, periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
+import {
+  isUntitledReform,
+  SAVED_DYNAMIC_NAME_MAX_LENGTH,
+  UNTITLED_ASSUMPTIONS,
+} from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
-import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
-import { formatCurrentLaw } from '@/utils/parameterValues';
+import { AdjustRowList, useAdjustRows, type AdjustRowsState } from './AdjustRows';
 import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
-import NumberInput from './reform/ValueInput';
 import SidePanel from './SidePanel';
-import ValueInput from './ValueInput';
 
 /** Years a recompute can score: the report's year alone, or a common scoring window. */
 const WINDOW_CHOICES = [1, 3, 5, 10];
@@ -51,7 +63,21 @@ interface ReportAdjustPanelProps {
   title: string;
   sourceNote: string;
   provisions: RunReportProvision[];
-  /** The parameters' names and units are still loading: placeholders, not raw paths. */
+  /**
+   * The values of the report's dynamic (the API v2 dynamic both sides ran
+   * with), each a dynamic parameter; none when the report names none.
+   */
+  dynamics?: RunReportProvision[];
+  /**
+   * The report's dynamic could not be read. A recompute or Build would
+   * run without it, so both are off.
+   */
+  dynamicsUnknown?: boolean;
+  /**
+   * The reform's changes, or their parameters' names and units, are still
+   * loading: placeholders, not raw paths, and nothing to recompute or take
+   * to Build yet.
+   */
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
@@ -90,61 +116,82 @@ function yearsText(start: number, size: number): string {
 }
 
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
+  // On the API v2 routes a report run before dynamics had their own control
+  // can set dynamic parameters in its reform: they move into the panel's
+  // Model assumptions section, with their values, once the category loads.
+  // Until then the panel waits, as for its changes, so none is recomputed
+  // or taken to Build as a policy change. (On v1 it is always ready.)
+  const { catalog, status } = useV3ModelAssumptions();
+  const { policy, dynamics: policyDynamics } = separateDynamics(props.provisions, (path) =>
+    isDynamicParameter(catalog, path)
+  );
+  // The report's own dynamic first; a dynamic parameter its policy also
+  // sets (from before dynamics had their own control) keeps the dynamic's value.
+  const reportDynamic = props.dynamics ?? [];
+  const dynamics = [
+    ...reportDynamic,
+    ...policyDynamics.filter(
+      (dynamic) => !reportDynamic.some((existing) => existing.path === dynamic.path)
+    ),
+  ];
   const reform = JSON.stringify([
     props.title,
-    props.provisions.map((provision) => [
+    [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
       provision.intervals ?? null,
     ]),
+    dynamics.map((dynamic) => dynamic.path),
   ]);
-  return <AdjustPanel key={reform} {...props} />;
+  return (
+    <AdjustPanel
+      key={reform}
+      {...props}
+      loading={props.loading || status === 'loading'}
+      provisions={policy}
+      reportDynamics={dynamics}
+    />
+  );
 }
 
 function AdjustPanel({
   title,
   sourceNote,
   provisions,
+  reportDynamics,
   loading = false,
   region,
   year,
   baseline,
   baselineUnknown = false,
   runsBlocked = false,
+  dynamicsUnknown = false,
   budgetWindow,
-}: ReportAdjustPanelProps) {
+}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
+  const saveDynamics = useSaveDynamics();
+  const { catalog: modelAssumptions } = useV3ModelAssumptions();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const store = useReformStore();
   const queryClient = useQueryClient();
-  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  // The reform's changes, and apart from them the run's model assumptions:
+  // the same rows, edited and removed the same way.
+  const provisionRows = useAdjustRows(provisions);
+  const { removed } = provisionRows;
+  const dynamicRows = useAdjustRows(reportDynamics);
+  // The name the model assumptions are saved under; none typed, they are
+  // saved unnamed (or a saved dynamic with their values is used as it is).
+  const [assumptionsName, setAssumptionsName] = useState('');
+  const savedDynamic: DraftSavedDynamic | undefined = assumptionsName.trim()
+    ? { label: assumptionsName }
+    : undefined;
+  const dynamicsChanged =
+    dynamicRows.removed.size > 0 ||
+    reportDynamics.some(dynamicRows.valueChanged) ||
+    savedDynamic !== undefined;
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
-  const [values, setValues] = useState<Record<string, any>>(() =>
-    Object.fromEntries(provisions.map((provision) => [provision.path, provision.value]))
-  );
-  // A provision set over several periods edits each period's value, on
-  // its own dates, rather than one value over all of them.
-  const periodsOf = (provision: RunReportProvision) =>
-    (provision.intervals?.length ?? 0) > 1 ? provision.intervals! : null;
-  const [periodValues, setPeriodValues] = useState<Record<string, any[]>>(() =>
-    Object.fromEntries(
-      provisions.flatMap((provision) => {
-        const periods = periodsOf(provision);
-        return periods ? [[provision.path, periods.map((period) => period.value)]] : [];
-      })
-    )
-  );
-  const periodChanged = (provision: RunReportProvision) => {
-    const periods = periodsOf(provision);
-    return (
-      !!periods &&
-      periods.some(
-        (period, index) => !sameParameterValue(periodValues[provision.path]?.[index], period.value)
-      )
-    );
-  };
   // Who the recompute runs on: the report's population to start, any other on choice.
   // The whole country is the API's region for it, not a part of it.
   const reportRegion = region && region !== countryId ? region : undefined;
@@ -183,74 +230,23 @@ function AdjustPanel({
   );
 
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
-  const active = provisions.filter((provision) => !removed.has(provision.path));
+  const { active } = provisionRows;
   const isDirty =
+    dynamicsChanged ||
     removed.size > 0 ||
     renamed ||
     population !== reportRegion ||
     windowYears !== reportWindow ||
-    provisions.some((provision) =>
-      periodsOf(provision) ? periodChanged(provision) : values[provision.path] !== provision.value
-    );
+    provisions.some(provisionRows.edited);
   const busy = isReconciling || runReport.isRunning;
 
-  if (provisions.length === 0) {
+  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
-  /**
-   * The provisions as the panel has them. A value edited here holds from
-   * 1 January of the report's year on, over whatever dated values come
-   * before it (as Build's inline edit sets it): left on the provision's
-   * old dates, or on the current year's, the run would miss the edit.
-   */
-  const adjustedProvisions = (): RunReportProvision[] =>
-    active.map((provision) => {
-      const periods = periodsOf(provision);
-      if (periods) {
-        if (!periodChanged(provision)) {
-          return { ...provision };
-        }
-        const intervals = periods.map((period, index) => ({
-          ...period,
-          value: periodValues[provision.path][index],
-        }));
-        const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
-          yearReadDate(runYear ?? CURRENT_YEAR, countryId)
-        );
-        return {
-          ...provision,
-          value: inYear ?? provision.value,
-          intervals,
-          growth: undefined,
-          growthStart: undefined,
-          growthBase: undefined,
-          growthRoundTo: undefined,
-          growthRound: undefined,
-        };
-      }
-      const value = values[provision.path];
-      if (sameParameterValue(value, provision.value)) {
-        return { ...provision };
-      }
-      const schedule = new ValueIntervalCollection(provisionIntervals(provision));
-      schedule.addInterval({
-        startDate: `${runYear ?? CURRENT_YEAR}-01-01`,
-        endDate: FOREVER,
-        value,
-      });
-      return {
-        ...provision,
-        value,
-        intervals: schedule.getIntervals(),
-        // A value held from one year on no longer grows as the old one did.
-        growth: undefined,
-        growthStart: undefined,
-        growthBase: undefined,
-        growthRoundTo: undefined,
-        growthRound: undefined,
-      };
-    });
+  // The reform's changes and model assumptions as the panel has them (see useAdjustRows).
+  const adjustedProvisions = () => provisionRows.adjusted(runYear, countryId);
+  const dynamics = dynamicRows.adjusted(runYear, countryId);
 
   // Current law for a provision: the parameter's own history, or, before
   // the metadata has it, the current law the report recorded, for every year.
@@ -258,6 +254,12 @@ function AdjustPanel({
     parameterMetadata?.[provision.path]?.values ??
     (provision.baselineValue !== undefined && provision.baselineValue !== null
       ? { '0001-01-01': provision.baselineValue }
+      : undefined);
+  // A model assumption's own current law, from its category, or what the report recorded.
+  const assumptionLawFor = (dynamic: RunReportProvision) =>
+    modelAssumptions.parameters[dynamic.path]?.values ??
+    (dynamic.baselineValue !== undefined && dynamic.baselineValue !== null
+      ? { '0001-01-01': dynamic.baselineValue }
       : undefined);
   // A recompute with nothing differing from current law has no report to run.
   const changesLaw = adjustedProvisions().some((provision) =>
@@ -273,8 +275,16 @@ function AdjustPanel({
       region: population,
       baselineReformId: baseline?.reformId,
       windowYears: windowYears > 1 ? windowYears : undefined,
+      dynamics,
+      savedDynamic,
     });
     nav.push(`/${countryId}/build`);
+  };
+  // With none, model assumptions are added in Build: the reform goes there,
+  // and Build opens its assumptions panel with the cursor in its search.
+  const addAssumptionsInBuild = () => {
+    requestAssumptionsPanel();
+    editInBuild();
   };
 
   const recompute = async () => {
@@ -283,11 +293,7 @@ function AdjustPanel({
       countryId,
       regionKind: regionKindOf(population, countryId),
       valuesChanged: provisions.some(
-        (provision) =>
-          !removed.has(provision.path) &&
-          (periodsOf(provision)
-            ? periodChanged(provision)
-            : !sameParameterValue(values[provision.path], provision.value))
+        (provision) => !removed.has(provision.path) && provisionRows.valueChanged(provision)
       ),
       yearsChanged: windowYears !== reportWindow,
       regionChanged: population !== reportRegion,
@@ -297,6 +303,14 @@ function AdjustPanel({
     setReconcileError(null);
     setIsReconciling(true);
     try {
+      // The dynamics first, as Build's "Save and run" saves them: a saved
+      // dynamic with the same values, or a new one. Nothing runs if that fails.
+      const dynamicSave = await saveDynamics({
+        countryId,
+        year: runYear ?? Number(CURRENT_YEAR),
+        dynamics,
+        savedDynamic,
+      });
       const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
@@ -313,11 +327,7 @@ function AdjustPanel({
       const onlyYears =
         removed.size === 0 &&
         population === reportRegion &&
-        provisions.every((provision) =>
-          periodsOf(provision)
-            ? !periodChanged(provision)
-            : sameParameterValue(values[provision.path], provision.value)
-        );
+        provisions.every((provision) => !provisionRows.valueChanged(provision));
       const label = renamed ? name.trim() : onlyYears ? title : `${title} (adjusted)`;
       let reformId: string;
       let runTitle: string;
@@ -347,9 +357,15 @@ function AdjustPanel({
         baseline,
         // The years chosen here; the report's own unless changed.
         windowYears: windowYears > 1 ? windowYears : undefined,
+        dynamics: dynamics.length > 0 ? dynamics : undefined,
+        dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
-    } catch {
-      setReconcileError('Could not start the recompute. Try again.');
+    } catch (error) {
+      setReconcileError(
+        error instanceof DynamicSaveError
+          ? 'Could not save the model assumptions. Try again.'
+          : 'Could not start the recompute. Try again.'
+      );
     } finally {
       setIsReconciling(false);
     }
@@ -410,191 +426,49 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
+        {/* With none, model assumptions are added in Build's assumptions panel. */}
+        {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+          <button
+            type="button"
+            onClick={addAssumptionsInBuild}
+            disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+            // Boxed like the population and years pickers above it.
+            className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
+            style={{
+              gap: spacing.xs,
+              fontFamily: typography.fontFamily.primary,
+              color: colors.text.secondary,
+            }}
+          >
+            Add model assumptions
+            <IconPlus size={16} aria-hidden />
+          </button>
+        )}
       </div>
       {loading ? (
         <div style={{ padding: `0 ${spacing.lg}` }}>
           <ProvisionSkeleton count={active.length} />
         </div>
       ) : (
-        <Stack style={{ gap: 0 }}>
-          {active.map((provision) => {
-            const name = reportProvisionName(provision);
-            return (
-              <Stack
-                key={provision.path}
-                style={{
-                  gap: spacing.sm,
-                  padding: `${spacing.md} ${spacing.lg}`,
-                  borderBottom: `1px solid ${colors.border.light}`,
-                }}
-              >
-                <Stack
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: spacing.sm,
-                  }}
-                >
-                  {/* The name in full, wrapping; the parameter's place in the tree on hover. */}
-                  <Text
-                    title={provision.breadcrumb || provision.path}
-                    style={{
-                      fontSize: typography.fontSize.sm,
-                      fontWeight: typography.fontWeight.medium,
-                      lineHeight: typography.lineHeight.tight,
-                      color: colors.text.primary,
-                    }}
-                  >
-                    {name}
-                  </Text>
-                  <button
-                    type="button"
-                    onClick={() => setRemoved((current) => new Set([...current, provision.path]))}
-                    aria-label={`Remove ${name}`}
-                    // A fingertip wide on a phone, without moving the name.
-                    className="tw:max-sm:-my-3 tw:max-sm:-mr-3 tw:max-sm:inline-flex tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      cursor: 'pointer',
-                      color: colors.text.secondary,
-                      padding: 2,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <IconX size={14} />
-                  </button>
-                </Stack>
-                {periodsOf(provision) ? (
-                  // Each period on its own line: its dates, then its value to edit.
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-                    {periodsOf(provision)!.map((period, index) => (
-                      <div
-                        key={period.startDate}
-                        style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}
-                      >
-                        <span
-                          style={{
-                            width: 84,
-                            flexShrink: 0,
-                            fontSize: typography.fontSize.xs,
-                            color: colors.text.secondary,
-                            fontVariantNumeric: 'tabular-nums',
-                          }}
-                        >
-                          {periodLabel(period, countryId)}
-                        </span>
-                        {typeof period.value === 'boolean' ? (
-                          <ValueInput
-                            value={periodValues[provision.path]?.[index]}
-                            onChange={(next) =>
-                              setPeriodValues((current) => ({
-                                ...current,
-                                [provision.path]: current[provision.path].map((value, at) =>
-                                  at === index ? next : value
-                                ),
-                              }))
-                            }
-                            ariaLabel={`${name}, ${periodLabel(period, countryId)}`}
-                          />
-                        ) : (
-                          <div style={{ width: 150 }}>
-                            <NumberInput
-                              param={{ unit: provision.unit } as ParameterMetadata}
-                              value={periodValues[provision.path]?.[index]}
-                              onChange={(next) =>
-                                setPeriodValues((current) => ({
-                                  ...current,
-                                  [provision.path]: current[provision.path].map((value, at) =>
-                                    at === index ? next : value
-                                  ),
-                                }))
-                              }
-                              ariaLabel={`${name}, ${periodLabel(period, countryId)}`}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                    <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-                      Baseline: {formatCurrentLaw(provision.baselineValue, provision.unit)}
-                    </Text>
-                  </div>
-                ) : (
-                  /* The value to edit; what it was, quietly beside it, as Build shows it. */
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: spacing.sm,
-                    }}
-                  >
-                    {typeof values[provision.path] === 'boolean' ? (
-                      <ValueInput
-                        value={values[provision.path]}
-                        onChange={(next) =>
-                          setValues((current) => ({ ...current, [provision.path]: next }))
-                        }
-                        ariaLabel={`New value for ${name}`}
-                      />
-                    ) : (
-                      // Build's box: rates as percentages, amounts with their currency.
-                      <div style={{ width: 150 }}>
-                        <NumberInput
-                          param={{ unit: provision.unit } as ParameterMetadata}
-                          value={values[provision.path]}
-                          onChange={(next) =>
-                            setValues((current) => ({ ...current, [provision.path]: next }))
-                          }
-                          ariaLabel={`New value for ${name}`}
-                        />
-                      </div>
-                    )}
-                    {!sameParameterValue(values[provision.path], provision.baselineValue) && (
-                      <Text
-                        style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}
-                      >
-                        Baseline: {formatCurrentLaw(provision.baselineValue, provision.unit)}
-                      </Text>
-                    )}
-                  </div>
-                )}
-              </Stack>
-            );
-          })}
-          {active.length === 0 && (
-            <Text
-              style={{
-                fontSize: typography.fontSize.sm,
-                color: colors.text.secondary,
-                padding: `${spacing.md} ${spacing.lg}`,
-              }}
-            >
-              All provisions removed — restore some to recompute.
-            </Text>
-          )}
-          {removed.size > 0 && (
-            <button
-              type="button"
-              onClick={() => setRemoved(new Set())}
-              className="tw:max-sm:min-h-10"
-              style={{
-                border: 'none',
-                background: 'none',
-                cursor: 'pointer',
-                color: colors.text.secondary,
-                fontSize: typography.fontSize.xs,
-                fontFamily: typography.fontFamily.primary,
-                padding: `${spacing.sm} ${spacing.lg}`,
-                textAlign: 'left',
-              }}
-            >
-              Restore {removed.size} removed provision{removed.size === 1 ? '' : 's'}
-            </button>
-          )}
-        </Stack>
+        <AdjustRowList
+          rows={provisionRows}
+          countryId={countryId}
+          noun="provision"
+          allRemoved="All provisions removed — restore some to recompute."
+        />
+      )}
+      {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
+        <AssumptionsSection
+          rows={dynamicRows}
+          countryId={countryId}
+          loading={loading}
+          name={assumptionsName}
+          onNameChange={setAssumptionsName}
+          changed={
+            dynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
+              .length
+          }
+        />
       )}
 
       <Stack style={{ gap: spacing.sm, padding: spacing.lg }}>
@@ -609,6 +483,12 @@ function AdjustPanel({
             edited in Build.
           </Text>
         )}
+        {!runsBlocked && dynamicsUnknown && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
+            Build.
+          </Text>
+        )}
         {!runsBlocked && baselineUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The baseline policy could not be loaded, so a recompute cannot compare with it.
@@ -621,7 +501,15 @@ function AdjustPanel({
         )}
         <Button
           onClick={recompute}
-          disabled={runsBlocked || baselineUnknown || !isDirty || busy || !changesLaw}
+          disabled={
+            loading ||
+            runsBlocked ||
+            baselineUnknown ||
+            dynamicsUnknown ||
+            !isDirty ||
+            busy ||
+            !changesLaw
+          }
         >
           <IconChartBar size={16} />
           {busy ? 'Recomputing…' : 'Recompute'}
@@ -629,12 +517,120 @@ function AdjustPanel({
         <Button
           variant="outline"
           onClick={editInBuild}
-          disabled={runsBlocked || busy || active.length === 0}
+          disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
         >
           <IconPencil size={16} />
           Edit in Build
         </Button>
       </Stack>
     </SidePanel>
+  );
+}
+
+/**
+ * The report's model assumptions, under its reform's changes and like
+ * them: one row each, edited and removed the same way, with the name they
+ * are saved under. Its header collapses it and counts those that differ
+ * from current law. New ones are added in Build.
+ */
+function AssumptionsSection({
+  rows,
+  countryId,
+  loading,
+  name,
+  onNameChange,
+  changed,
+}: {
+  rows: AdjustRowsState;
+  countryId: string;
+  loading: boolean;
+  name: string;
+  onNameChange: (name: string) => void;
+  /** How many differ from current law. */
+  changed: number;
+}) {
+  const [open, setOpen] = useState(true);
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+          padding: `${spacing.md} ${spacing.lg} ${open ? spacing.sm : spacing.md}`,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
+          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: spacing.xs,
+            marginLeft: `-${spacing.xs}`,
+            padding: `2px ${spacing.xs}`,
+            border: 'none',
+            background: 'transparent',
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.semibold,
+            fontFamily: typography.fontFamily.primary,
+            color: colors.text.primary,
+          }}
+        >
+          {open ? (
+            <IconChevronDown size={16} aria-hidden style={{ color: colors.text.secondary }} />
+          ) : (
+            <IconChevronRight size={16} aria-hidden style={{ color: colors.text.secondary }} />
+          )}
+          <span id={titleId}>Model assumptions</span>
+        </button>
+        {changed > 0 && (
+          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            {changed} changed
+          </span>
+        )}
+      </div>
+      {open && (
+        <>
+          <label
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: spacing.xs,
+              padding: `0 ${spacing.lg} ${spacing.sm}`,
+            }}
+          >
+            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+              Assumptions name
+            </span>
+            <Input
+              value={name}
+              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
+              placeholder={UNTITLED_ASSUMPTIONS}
+              onChange={(event) => onNameChange(event.target.value)}
+            />
+          </label>
+          <div style={{ borderTop: `1px solid ${colors.border.light}` }}>
+            {loading ? (
+              <div style={{ padding: `0 ${spacing.lg}` }}>
+                <ProvisionSkeleton count={rows.active.length} />
+              </div>
+            ) : (
+              <AdjustRowList
+                rows={rows}
+                countryId={countryId}
+                noun="assumption"
+                allRemoved="All model assumptions removed: a recompute runs without them."
+              />
+            )}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

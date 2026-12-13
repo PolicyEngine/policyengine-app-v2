@@ -1,6 +1,13 @@
 import type { EconomyCalculationResponse } from '@/api/societyWideCalculation';
 import type { RunStage } from '@/types/calculation';
-import { runProgressAt } from './runProgress';
+import {
+  hasServerTime,
+  isLaterJob,
+  runProgressAt,
+  runStageAtPoll,
+  serverRunTimingOf,
+  type ServerRunTimes,
+} from './runProgress';
 
 /**
  * Failed polls in a row (for example a 502 from a gateway) that a computing
@@ -20,10 +27,19 @@ export interface PolledRun<Result> {
   startedAt: number;
   /** The run's result, once it is complete. */
   result: Result | null;
-  /** 0–100 while computing: the time estimate, held inside the stage the API reports. */
+  /**
+   * 0–100 while computing: the stage's progress over its typical length
+   * when the server measured it, else the time estimate, held inside the
+   * stage the API reports.
+   */
   progress?: number;
   /** The run's stage from the API, e.g. `loading_data`, when it reports one. */
   stage?: string;
+  /**
+   * While computing: the run's stage, its range and the server's times, as
+   * the last poll left them (runStageAtPoll), when the API reports any.
+   */
+  runStage?: RunStage;
   queuePosition?: number;
   error?: string;
   /** Failed polls in a row while computing, up to MAX_FAILED_POLLS. */
@@ -43,19 +59,32 @@ export interface PollRunOptions<Result, Kept> {
   requestFailureMessage?: string;
   /** An ok result as the run keeps it, or why the run cannot use it. */
   readResult: (result: Result) => { result: Kept } | { error: string };
+  /**
+   * A run whose bar waits for the server's time: its progress is 0 until an
+   * answer carries it, so nothing counts from the browser's clock before.
+   */
+  waitsForServerTime?: boolean;
 }
 
-/** The API's stage fields as a RunStage, as SocietyWideCalcStrategy reads them. */
+/**
+ * The API's stage, its range and the server's measured times, for an
+ * answer that arrived at `receivedAt`, as a RunStage, as
+ * SocietyWideCalcStrategy reads them; none when the answer has none.
+ */
 export function runStageOf(
-  response: Pick<EconomyCalculationResponse<unknown>, 'progress' | 'progress_max'>
+  response: Pick<EconomyCalculationResponse<unknown>, 'stage' | 'progress' | 'progress_max'> &
+    ServerRunTimes,
+  receivedAt = Date.now()
 ): RunStage | undefined {
-  if (typeof response.progress !== 'number' || typeof response.progress_max !== 'number') {
-    return undefined;
+  const runStage: RunStage = serverRunTimingOf(response, receivedAt);
+  if (typeof response.stage === 'string') {
+    runStage.stage = response.stage;
   }
-  return {
-    floor: response.progress,
-    max: Math.max(response.progress, response.progress_max),
-  };
+  if (typeof response.progress === 'number' && typeof response.progress_max === 'number') {
+    runStage.floor = response.progress;
+    runStage.max = Math.max(response.progress, response.progress_max);
+  }
+  return Object.keys(runStage).length > 0 ? runStage : undefined;
 }
 
 /**
@@ -78,22 +107,33 @@ function runFromResponse<Result, Kept>(
     if (now - startedAt > options.timeLimitMs) {
       return { status: 'error', startedAt, result: null, error: options.timeLimitMessage };
     }
+    const previousRunStage = previous?.status === 'computing' ? previous.runStage : undefined;
+    const runStage = runStageAtPoll(runStageOf(response, now), previousRunStage);
+    // The last poll's value counts only for the same job, not an earlier one
+    // the server replaced (isLaterJob).
+    const sameJob =
+      previous?.status === 'computing' &&
+      !isLaterJob(runStage?.submittedAt, previousRunStage?.submittedAt);
     return {
       status: 'computing',
       startedAt,
       result: null,
       // The bar is shown only as it stands at each poll, so it never moves
       // backwards as long as it keeps the last poll's value.
-      progress: runProgressAt(
-        {
-          startedAt,
-          highestProgress: previous?.status === 'computing' ? previous.progress : undefined,
-          runStage: runStageOf(response),
-        },
-        now,
-        { expectedMs: options.expectedMs }
-      ),
+      progress:
+        options.waitsForServerTime && !hasServerTime(runStage)
+          ? 0
+          : runProgressAt(
+              {
+                startedAt,
+                highestProgress: sameJob ? previous?.progress : undefined,
+                runStage,
+              },
+              now,
+              { expectedMs: options.expectedMs }
+            ),
       stage: typeof response.stage === 'string' ? response.stage : undefined,
+      runStage,
       queuePosition: response.queue_position,
     };
   }
@@ -114,8 +154,9 @@ function runFromResponse<Result, Kept>(
 
 /**
  * Sends one poll of an economy run and answers with the run's next state.
- * A computing run's progress follows the clock (`expectedMs`), held inside
- * the stage the API reports and never moving backwards, and the run fails
+ * A computing run's progress follows its stage's typical length when the
+ * server measured it, else the clock (`expectedMs`), held inside the stage
+ * the API reports and never moving backwards, and the run fails
  * once it computes for longer than `timeLimitMs`. A computing run outlasts
  * MAX_FAILED_POLLS failed requests in a row; a first request that fails
  * fails the run at once. It never rejects: a failure is a run in error.

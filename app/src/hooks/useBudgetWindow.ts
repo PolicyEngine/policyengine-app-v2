@@ -4,6 +4,12 @@ import {
   type BudgetWindowParams,
   type BudgetWindowResponse,
 } from '@/api/budgetWindow';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import {
+  useV2BudgetWindowReportId,
+  useV2BudgetWindowRunId,
+} from '@/contexts/V2BudgetWindowContext';
+import { useV2BudgetWindow } from '@/hooks/useV2Reports';
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
 
 /** How often a running window is checked on. */
@@ -46,6 +52,13 @@ export const budgetWindowQueryKey = (
  * next failure becomes the window's answer, as an error, and the checks
  * stop until a view of the window opens again or is retried. A first
  * request that fails fails at once.
+ *
+ * On a v2 report (ReportCalculationRoutesContext 'v2') the window is the
+ * budget-window report the page is (V2BudgetWindowContext), read at the
+ * run the page shows (V2BudgetWindowRunContext) rather than started, as
+ * its years run with it (useV2BudgetWindow); a page that
+ * is not a budget window's reads nothing. Otherwise it is v1's
+ * budget-window route, as before.
  */
 export function useBudgetWindow(
   countryId: string,
@@ -54,7 +67,10 @@ export function useBudgetWindow(
   params: BudgetWindowParams,
   { enabled }: { enabled: boolean }
 ) {
-  return useQuery({
+  const routes = useReportCalculationRoutes();
+  const windowReportId = useV2BudgetWindowReportId();
+  const windowRunId = useV2BudgetWindowRunId();
+  const v1Window = useQuery({
     queryKey: budgetWindowQueryKey(countryId, reformPolicyId, baselinePolicyId, params),
     queryFn: async ({ client, queryKey }): Promise<PolledBudgetWindow> => {
       const previous = client.getQueryData<PolledBudgetWindow>(queryKey);
@@ -80,7 +96,7 @@ export function useBudgetWindow(
         };
       }
     },
-    enabled: enabled && !!reformPolicyId && !!baselinePolicyId,
+    enabled: routes === 'v1' && enabled && !!reformPolicyId && !!baselinePolicyId,
     refetchInterval: (query) => (query.state.data?.status === 'computing' ? POLL_MS : false),
     // Keep checking while the tab is hidden.
     refetchIntervalInBackground: true,
@@ -96,4 +112,9 @@ export function useBudgetWindow(
     // is unfocused.
     retry: false,
   });
+  const v2Window = useV2BudgetWindow(countryId, windowReportId, {
+    enabled: routes === 'v2' && enabled,
+    runId: windowRunId,
+  });
+  return routes === 'v2' ? v2Window : v1Window;
 }

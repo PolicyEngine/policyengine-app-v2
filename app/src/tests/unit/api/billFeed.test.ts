@@ -9,6 +9,7 @@ import {
 } from '@/api/billFeed';
 import { CURRENT_YEAR } from '@/constants';
 import {
+  INTAKE_ROWS,
   LATE_STATUS,
   LATE_STATUS_ROWS,
   MANY_BILL_ROWS,
@@ -805,5 +806,41 @@ describe('fetchTrackerBills', () => {
       stale: true,
       reasons: ['the model estimate has changed since validation'],
     });
+  });
+});
+
+describe('intake fields', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  test('given a 2027 research row then sponsors, dates, session and links are read', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    vi.stubGlobal('fetch', mockTrackerFetch(INTAKE_ROWS));
+
+    const [bill2027, older] = (await fetchTrackerBills())!;
+
+    expect(bill2027.sponsors).toEqual([
+      {
+        name: 'Primary Name',
+        primary: true,
+        party: 'Republican',
+        district: '7',
+        entityType: 'person',
+      },
+      { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
+      { name: 'Ways and Means', primary: false, entityType: 'organization' },
+    ]);
+    expect(bill2027.introducedDate).toBe('2027-01-12');
+    expect(bill2027.session).toEqual({ name: '2027_28', year: 2027 });
+    expect(bill2027.billTextUrl).toBe('https://example.gov/hb12-sub.pdf');
+    expect(bill2027.appReportUrl).toMatch(/\/us\/report\//);
+    expect(bill2027.approvedAt).toBe('2027-01-20T15:00:00Z');
+    // An older row reads as before: no sponsor from the author field.
+    expect(older).not.toHaveProperty('sponsors');
+    expect(older).not.toHaveProperty('session');
+    expect(older).not.toHaveProperty('billTextUrl');
   });
 });

@@ -12,6 +12,7 @@ import {
   IDLE_STATE,
   LOADING_DATA_STATE,
   QUEUED_STATE,
+  WAITING_FOR_SERVER_TIME_STATE,
 } from '@/tests/fixtures/components/report/UKLocalAreaComputePanelMocks';
 
 describe('UKLocalAreaComputePanel', () => {
@@ -54,6 +55,15 @@ describe('UKLocalAreaComputePanel', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     expect(screen.getByText('In queue (position 4)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
+  });
+
+  test('given a breakdown without the server’s time yet then it shows the message without a bar', () => {
+    // When
+    render(<UKLocalAreaComputePanel breakdown={WAITING_FOR_SERVER_TIME_STATE()} />, 'uk');
+
+    // Then
+    expect(screen.getByText(COMPUTING_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   test('given a breakdown loading its data then it names the stage', () => {

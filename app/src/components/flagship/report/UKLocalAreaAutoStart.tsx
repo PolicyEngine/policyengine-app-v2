@@ -5,6 +5,7 @@ import {
 } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useUKLocalAreaBreakdown } from '@/hooks/useUKLocalAreaBreakdown';
 
 /**
@@ -43,10 +44,15 @@ export default function UKLocalAreaAutoStart({
     region,
     year,
   });
-  const wanted = output
-    ? outputServesLocalAreaBreakdowns(output) &&
-      !(hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output))
-    : resultsRunning;
+  // A v2 report's policies are v2 policies, which v1's breakdown request
+  // cannot run: nothing starts for it.
+  const onV1Routes = useReportCalculationRoutes() === 'v1';
+  const wanted =
+    onV1Routes &&
+    (output
+      ? outputServesLocalAreaBreakdowns(output) &&
+        !(hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output))
+      : resultsRunning);
   const { canStart, status, start } = breakdown;
 
   useEffect(() => {

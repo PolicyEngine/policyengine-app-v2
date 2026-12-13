@@ -22,6 +22,10 @@ import {
   type ReportRecordsRunner,
 } from '@/libs/flagship/runReport';
 import {
+  INDEXED_PROVISION,
+  REPORT_GROWTH_SETTINGS,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
+import {
   CALIFORNIA_BASELINE_SIMULATION_ID,
   CALIFORNIA_RECORDS_REQUEST,
   CALIFORNIA_REFORM_SIMULATION_ID,
@@ -512,7 +516,7 @@ describe('runFlagshipReport', () => {
     );
   });
 
-  test('given a run then provenance is stashed under the API report id', async () => {
+  test("given a run then its details are stashed under the API report id, with no copy of the reform's changes", async () => {
     await runFlagshipReport({
       countryId: 'us',
       title: 'CTC expansion',
@@ -524,7 +528,7 @@ describe('runFlagshipReport', () => {
     const meta = readReportMeta('55');
     expect(meta?.title).toBe('CTC expansion');
     expect(meta?.sourceNote).toBe('Federal · Introduced');
-    expect(meta?.provisions).toEqual([PROVISION]);
+    expect(meta).not.toHaveProperty('provisions');
   });
 
   describe('given a saved reform to compare with', () => {
@@ -904,7 +908,6 @@ describe('runFlagshipReport', () => {
       apiReportId: '55',
       title: 'CTC expansion',
       sourceNote: 'Federal · Introduced',
-      provisions: [PROVISION],
       year: '2027',
       reformId: REFORM_ROW_ID,
       budgetWindowYears: null,
@@ -915,6 +918,45 @@ describe('runFlagshipReport', () => {
       expect(localStorage.getItem(legacyKey)).toBeNull();
     }
     expect(readReportMeta(REPORT_ROW_ID)?.title).toBe('CTC expansion');
+  });
+
+  test('given a run with an indexed change then the account record keeps its growth settings', async () => {
+    // Given
+    const accountStore = {
+      create: vi.fn().mockResolvedValue({ id: REPORT_ROW_ID }),
+    } as unknown as FlagshipReportStore;
+
+    // When
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Standard deduction',
+      sourceNote: '',
+      provisions: [PROVISION, INDEXED_PROVISION],
+      currentLawId: 2,
+      year: 2026,
+      accountReportStore: accountStore,
+    });
+
+    // Then: only the indexed change has settings to keep
+    expect(accountStore.create).toHaveBeenCalledWith(
+      expect.objectContaining({ growthSettings: REPORT_GROWTH_SETTINGS })
+    );
+  });
+
+  test("given a run with an indexed change then this browser's record keeps its growth settings", async () => {
+    // When
+    await runFlagshipReport({
+      countryId: 'us',
+      title: 'Standard deduction',
+      sourceNote: '',
+      provisions: [PROVISION, INDEXED_PROVISION],
+      currentLawId: 2,
+      year: 2026,
+    });
+
+    // Then
+    const [record] = await new LocalStorageFlagshipReportStore().findMine();
+    expect(record.growthSettings).toEqual(REPORT_GROWTH_SETTINGS);
   });
 
   test('given a run with a budget window then the account record keeps the window', async () => {
@@ -1006,12 +1048,39 @@ describe('runFlagshipReport', () => {
       // Then
       expect(link).toBe(REPORT_ROW_ID);
       expect(accountStore.create).not.toHaveBeenCalled();
+      // The row keeps this run's growth settings: none, as nothing is indexed.
       expect(accountStore.update).toHaveBeenCalledWith(REPORT_ROW_ID, {
         apiReportId: '55',
-        provisions: [PROVISION],
         year: '2027',
+        growthSettings: {},
       });
-      expect(readReportMeta(REPORT_ROW_ID)?.provisions).toEqual([PROVISION]);
+      expect(readReportMeta(REPORT_ROW_ID)).not.toHaveProperty('provisions');
+    });
+
+    test('then the repointed row keeps the growth settings of the run’s indexed changes', async () => {
+      // Given
+      const accountStore = {
+        create: vi.fn(),
+        update: vi.fn().mockResolvedValue({ id: REPORT_ROW_ID }),
+      } as unknown as FlagshipReportStore;
+
+      // When
+      await runFlagshipReport({
+        countryId: 'us',
+        title: 'Standard deduction',
+        sourceNote: 'Hand-built',
+        provisions: [PROVISION, INDEXED_PROVISION],
+        currentLawId: 2,
+        year: 2026,
+        accountReportStore: accountStore,
+        savedReportId: REPORT_ROW_ID,
+      });
+
+      // Then
+      expect(accountStore.update).toHaveBeenCalledWith(
+        REPORT_ROW_ID,
+        expect.objectContaining({ growthSettings: REPORT_GROWTH_SETTINGS })
+      );
     });
 
     test('then a failed account update fails the run', async () => {
@@ -1043,7 +1112,6 @@ describe('runFlagshipReport', () => {
         apiReportId: '40',
         title: 'CTC expansion',
         sourceNote: 'Hand-built',
-        provisions: [PROVISION],
         year: '2026',
         reformId: 'rf-local1',
       });
@@ -1282,7 +1350,6 @@ describe('reportMetaFromRecord', () => {
     apiReportId: '55',
     title: 'CTC expansion',
     sourceNote: 'Hand-built draft',
-    provisions: [PROVISION],
     createdAt: '2026-10-14T00:00:00Z',
     budgetWindowYears: 10,
   };
@@ -1301,7 +1368,6 @@ describe('reportMetaFromRecord', () => {
     expect(reportMetaFromRecord(accountRecord, '2027')).toEqual({
       title: 'CTC expansion',
       sourceNote: 'Hand-built draft',
-      provisions: [PROVISION],
       createdAt: '2026-10-14T00:00:00Z',
       budgetWindow: { startYear: 2027, windowSize: 10 },
     });
@@ -1314,8 +1380,11 @@ describe('reportMetaFromRecord', () => {
     expect(reportMetaFromRecord(accountRecord, undefined)).not.toHaveProperty('budgetWindow');
   });
 
-  test('given no record, or one without provisions, then there are no details', () => {
+  test('given no record then there are no details', () => {
     expect(reportMetaFromRecord(null, '2027')).toBeNull();
-    expect(reportMetaFromRecord({ ...accountRecord, provisions: [] }, '2027')).toBeNull();
+  });
+
+  test('given a record then its details keep no copy of the changes, which its policy has', () => {
+    expect(reportMetaFromRecord(accountRecord, '2027')).not.toHaveProperty('provisions');
   });
 });

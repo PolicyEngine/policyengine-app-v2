@@ -12,6 +12,11 @@ import { growthIndexPaths } from '@/libs/flagship/uprating';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
@@ -24,6 +29,7 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -166,6 +172,86 @@ describe('BuildPage with v3 on the v2 routes', () => {
     expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
   });
 
+  test('given a picked parameter is still loading then the page says so until it joins the draft', async () => {
+    // Given: the picked parameter's values arrive only once released
+    const user = userEvent.setup();
+    let releasePick: () => void = () => {};
+    const pickAnswered = new Promise<void>((resolve) => {
+      releasePick = resolve;
+    });
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        await pickAnswered;
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Search parameters' });
+
+    // When
+    await user.type(search, 'standard deduction');
+    const options = await screen.findAllByRole('option');
+    await user.click(options[0]);
+
+    // Then
+    expect(
+      await screen.findByRole('status', { name: 'Loading the parameter' })
+    ).toBeInTheDocument();
+    releasePick();
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
+    expect(screen.queryByRole('status', { name: 'Loading the parameter' })).not.toBeInTheDocument();
+  });
+
+  test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
+    // Given: the first pick's request fails; the second's answer is held until released
+    const user = userEvent.setup();
+    let releaseSecondPick: () => void = () => {};
+    const secondPickAnswered = new Promise<void>((resolve) => {
+      releaseSecondPick = resolve;
+    });
+    let parameterRequests = 0;
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        parameterRequests += 1;
+        if (parameterRequests === 1) {
+          return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
+        }
+        await secondPickAnswered;
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.type(search, 'standard deduction');
+    await user.click((await screen.findAllByRole('option'))[0]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load that parameter');
+
+    // When
+    await user.clear(search);
+    await user.type(search, 'standard deduction');
+    await user.click((await screen.findAllByRole('option'))[0]);
+
+    // Then
+    expect(
+      await screen.findByRole('status', { name: 'Loading the parameter' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    releaseSecondPick();
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
+  });
+
   test('given a search result is picked then its parameter loads and joins the draft at current law', async () => {
     // Given
     const user = userEvent.setup();
@@ -246,5 +332,37 @@ describe('BuildPage with v3 on the v2 routes', () => {
       screen.queryByText('Could not load current law for the comparison')
     ).not.toBeInTheDocument();
     expect(comparisonAttempts).toBe(2);
+  });
+
+  test("given a stored draft setting a dynamic parameter as a change then, once the dynamics load, it moves into the draft's dynamics with its value", async () => {
+    // Given: a draft from before dynamics had their own control
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/model-catalog/dynamic-parameters': () =>
+        jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    addDraftProvision('us', US_INCOME_ELASTICITY_SET);
+
+    // When
+    renderPage();
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()?.dynamics).toEqual([
+        expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+      ])
+    );
+    expect(getDraftReform()?.provisions.map((provision) => provision.path)).toEqual([
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
   });
 });

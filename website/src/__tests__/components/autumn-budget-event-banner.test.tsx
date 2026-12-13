@@ -7,6 +7,18 @@ import { appZoneRewrites } from "@/data/appZoneRoutes";
 const MILBURN_LINK_NAME = /milburn review/i;
 
 describe("AutumnBudgetEventBanner", () => {
+  test("links the UK home page to the Scottish Budget dashboard, which an app zone serves", () => {
+    render(<AutumnBudgetEventBanner countryId="uk" />);
+
+    const link = screen.getByRole("link", {
+      name: /dashboard of the Scottish Budget 2027-28/i,
+    });
+    expect(link).toHaveAttribute("href", "/uk/budgets/scottish-2027-28");
+    expect(appZoneRewrites.map((route) => route.source)).toContain(
+      "/uk/budgets/scottish-2027-28",
+    );
+  });
+
   test("links the UK home page to the Milburn review dashboard, which an app zone serves", () => {
     render(<AutumnBudgetEventBanner countryId="uk" />);
 
@@ -35,20 +47,24 @@ describe("AutumnBudgetEventBanner", () => {
     ).toHaveAttribute("href", "/uk/budgets/autumn-2026");
   });
 
-  test("gives the Milburn review its own row, in its own colour, before the Budget's", () => {
+  test("gives each its own row, in its own colour: the Scottish Budget, the Milburn review, the Autumn Budget", () => {
     render(<AutumnBudgetEventBanner countryId="uk" />);
 
-    const milburn = screen.getByTestId("milburn-banner");
-    const budget = screen.getByTestId("budget-banner");
-    expect(
-      milburn.compareDocumentPosition(budget) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(milburn.style.background).not.toBe(budget.style.background);
-    for (const link of screen.getAllByRole("link", {
-      name: MILBURN_LINK_NAME,
-    })) {
-      expect(milburn).toContainElement(link);
+    const rows = [
+      "scottish-budget-banner",
+      "milburn-banner",
+      "budget-banner",
+    ].map((id) => screen.getByTestId(id));
+    expect([...screen.getByTestId("event-banner").children]).toEqual(rows);
+    expect(new Set(rows.map((row) => row.style.background)).size).toBe(3);
+    for (const [name, row] of [
+      [/scottish budget/i, rows[0]],
+      [MILBURN_LINK_NAME, rows[1]],
+      [/autumn budget/i, rows[2]],
+    ] as const) {
+      for (const link of screen.getAllByRole("link", { name })) {
+        expect(row).toContainElement(link);
+      }
     }
   });
 
@@ -58,7 +74,7 @@ describe("AutumnBudgetEventBanner", () => {
     render(<AutumnBudgetEventBanner countryId="uk" />);
 
     const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(5);
     for (const link of links) {
       const visible = link.textContent!.replace("→", "").trim().toLowerCase();
       const label = link.getAttribute("aria-label")!.toLowerCase();

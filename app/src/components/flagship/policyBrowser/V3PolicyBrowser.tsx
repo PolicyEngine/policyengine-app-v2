@@ -87,7 +87,8 @@ function LevelPlaceholder() {
  * at first, then each folder as it opens. The trail's labels come from the
  * levels above the open folder, which opening it read already (or which
  * load for a folder opened from search). The folder's parameters load
- * their current law in one request, so their rows show it.
+ * their current law together (see useEnsureV3Parameters), so their rows
+ * show it.
  */
 function OnDemandPolicyBrowser({
   addablePaths,

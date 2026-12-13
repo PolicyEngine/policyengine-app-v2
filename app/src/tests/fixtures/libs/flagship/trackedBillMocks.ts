@@ -62,3 +62,15 @@ export const TRACKED_BILL: TrackedBill = {
 
 /** A tracker bill that the feed does not list, and its tracker page. */
 export const UNLISTED_BILL = { id: 'ks-hb2620', trackerUrl: `${TRACKER_HOME}/ks/ks-hb2620` };
+
+/** A 2027 bill with the intake fields the tracker's OpenStates import records. */
+export const INTAKE_TRACKED_BILL: TrackedBill = {
+  ...TRACKED_BILL,
+  sponsors: [
+    { name: 'Primary Name', primary: true, party: 'Republican', district: '7' },
+    { name: 'Cosponsor Name', primary: false, party: 'Democratic', district: '41' },
+  ],
+  introducedDate: '2027-01-12',
+  session: { name: '2027_28', year: 2027 },
+  billTextUrl: 'https://example.gov/hb12-sub.pdf',
+};

@@ -36,6 +36,7 @@ import {
   buildHouseholdVariationEarningsAxis,
   getHouseholdVariationIndexForEarnings,
   getHouseholdVariationMaxEarnings,
+  valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
 
 interface Props {
@@ -111,12 +112,8 @@ export default function BaselineOnlyChart({
       earnings,
       value: yValues[index],
     }));
-    const exactCurrentValue = getValueFromHousehold(variableName, year, null, baseline, metadata);
     const currentValue =
-      typeof exactCurrentValue === 'number'
-        ? exactCurrentValue
-        : ((chartData[currentIndex]?.value ??
-            getValueFromHousehold(variableName, year, null, baseline, metadata)) as number);
+      valueAtOwnEarnings(variableName, year, baseline, yValues, currentIndex, metadata) ?? 0;
     const yNumValues = chartData.map((datum) => datum.value);
 
     return {
