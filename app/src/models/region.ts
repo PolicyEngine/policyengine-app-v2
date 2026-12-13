@@ -63,7 +63,8 @@ const REPLACED_REGION_CODES: Record<string, RegionCode> = {
  * it for the Public API, passes it through here.
  */
 export function canonicalRegionCode(regionCode: string): RegionCode {
-  return REPLACED_REGION_CODES[regionCode.trim().toLowerCase()] ?? regionCode;
+  const key = regionCode.trim().toLowerCase();
+  return Object.hasOwn(REPLACED_REGION_CODES, key) ? REPLACED_REGION_CODES[key] : regionCode;
 }
 
 /** "country/wales" for a bare UK country code ("wales", "ni"); null when it names no UK country. */

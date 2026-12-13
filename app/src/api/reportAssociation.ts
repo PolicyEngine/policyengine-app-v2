@@ -160,9 +160,9 @@ export class LocalStorageReportStore implements UserReportStore {
   }
 
   async createWithId(report: Omit<UserReport, 'createdAt'>): Promise<UserReport> {
-    // Check if ID already exists (idempotent - don't create duplicates)
-    const existing = await this.findByUserReportId(report.id!);
-    if (existing) {
+    // Check and write the same snapshot without yielding to another save.
+    const reports = this.getStoredReports();
+    if (reports.some(({ id }) => id === report.id)) {
       throw new Error(`Association with id ${report.id} already exists`);
     }
 
@@ -173,7 +173,6 @@ export class LocalStorageReportStore implements UserReportStore {
       isCreated: true,
     };
 
-    const reports = this.getStoredReports();
     const updatedReports = [...reports, newReport];
     this.setStoredReports(updatedReports);
 

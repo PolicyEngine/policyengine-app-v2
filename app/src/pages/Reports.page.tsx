@@ -22,7 +22,7 @@ import { useUserReports } from '@/hooks/useUserReports';
 import { RootState } from '@/store';
 import { useCacheMonitor } from '@/utils/cacheMonitor';
 import { formatDate } from '@/utils/dateUtils';
-import { getReportConfigPath } from '@/utils/reportRouting';
+import { getReportConfigPath, getReportOutputPath } from '@/utils/reportRouting';
 import { CURRENT_LAW_LABEL } from './reportBuilder/currentLaw';
 
 export default function ReportsPage() {
@@ -171,7 +171,7 @@ export default function ReportsPage() {
           errorMessage: 'Error loading this report',
           report: {
             text: item.userReport.label || `Report #${item.userReport.reportId}`,
-            url: `/${countryId}/report-output/${item.userReport.id}`,
+            url: getReportOutputPath(countryId, item.userReport.id),
           } as LinkValue,
           year: {
             text: item.report?.year || '',

@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 interface AppLocation {
   pathname: string;
   search: string;
+  rawSearch?: string;
 }
 
 const LocationContext = createContext<AppLocation | null>(null);

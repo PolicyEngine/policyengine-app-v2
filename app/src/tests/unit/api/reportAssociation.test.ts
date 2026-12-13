@@ -402,6 +402,17 @@ describe('LocalStorageReportStore', () => {
     });
   });
 
+  it('given simultaneous saves for one association ID then stores one report', async () => {
+    const report = { ...mockReportInput(), id: TEST_USER_REPORT_IDS.SUR_ABC123 };
+    const results = await Promise.allSettled([
+      store.createWithId(report),
+      store.createWithId(report),
+    ]);
+
+    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    expect(await store.findByUser(report.userId)).toEqual([expect.objectContaining(report)]);
+  });
+
   describe('findByUser', () => {
     it('given user with reports then returns all user reports', async () => {
       await store.create(mockReportInput({ label: TEST_LABELS.TEST_REPORT_1 }));
