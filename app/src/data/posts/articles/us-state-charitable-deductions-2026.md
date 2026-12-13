@@ -444,68 +444,68 @@ We estimate that federal and state income tax together fall by 4.5 cents per dol
     },
     {
       "income": "$10-20k",
-      "federal": 0.11,
-      "state": 0.03
+      "federal": 0.112,
+      "state": 0.028
     },
     {
       "income": "$20-30k",
-      "federal": 0.67,
-      "state": 0.34
+      "federal": 0.669,
+      "state": 0.335
     },
     {
       "income": "$30-40k",
-      "federal": 3.18,
-      "state": 0.96
+      "federal": 3.179,
+      "state": 0.959
     },
     {
       "income": "$40-50k",
-      "federal": 2.25,
-      "state": 0.63
+      "federal": 2.248,
+      "state": 0.626
     },
     {
       "income": "$50-75k",
-      "federal": 3.52,
-      "state": 0.97
+      "federal": 3.524,
+      "state": 0.971
     },
     {
       "income": "$75-100k",
-      "federal": 5.18,
-      "state": 1.15
+      "federal": 5.179,
+      "state": 1.145
     },
     {
       "income": "$100-150k",
-      "federal": 7.36,
-      "state": 2.3
+      "federal": 7.357,
+      "state": 2.301
     },
     {
       "income": "$150-200k",
-      "federal": 11.61,
-      "state": 2.28
+      "federal": 11.615,
+      "state": 2.279
     },
     {
       "income": "$200-300k",
-      "federal": 11.89,
-      "state": 2.81
+      "federal": 11.893,
+      "state": 2.809
     },
     {
       "income": "$300-500k",
-      "federal": 16.08,
-      "state": 2.39
+      "federal": 16.084,
+      "state": 2.392
     },
     {
       "income": "$500k-1M",
-      "federal": 21.14,
-      "state": 2.52
+      "federal": 21.136,
+      "state": 2.518
     },
     {
       "income": "$1-2M",
-      "federal": 26.75,
+      "federal": 26.751,
       "state": 3.71
     },
     {
       "income": "$2M+",
-      "federal": 31.28,
-      "state": 3.75
+      "federal": 31.279,
+      "state": 3.751
     }
   ],
   "format": {
@@ -559,7 +559,7 @@ We estimate that federal and state income tax together fall by 4.5 cents per dol
     },
     {
       "income": "$30-40k",
-      "y2025": 0.4,
+      "y2025": 0.3,
       "y2026": 3.2
     },
     {
@@ -621,7 +621,7 @@ We estimate that federal and state income tax together fall by 4.5 cents per dol
 }
 ```
 
-We estimate that in 2026, federal and state income tax together fall by 11.8 cents on the next dollar given by tax units with adjusted gross income of $50,000 to $75,000, against 4.5 cents per dollar they give now. In Microcosm, 88% of those tax units give nothing, and from 2026 they can deduct their first gifts without itemizing; without that deduction, their federal income tax would fall by 0.1 cents on the next dollar. From $10,000 to $1 million of income, the next dollar saves more than the dollars tax units give now. Above $1 million, it saves less: 30.7 cents at $2 million or more, against 35.0 cents per dollar given.
+The next dollar given in 2026 cuts federal and state income tax by 11.8 cents for the average tax unit with adjusted gross income of $50,000 to $75,000, against 4.5 cents per dollar of the gifts those tax units make now. In Microcosm, 88% of tax units at that income give nothing. Across the band, the 2026 deduction for filers who don't itemize raises the federal saving on the next dollar from 0.1 cents to 11.3 cents. At $2 million or more, the next dollar saves the average tax unit 30.7 cents.
 
 ```chart
 {
@@ -657,7 +657,7 @@ We estimate that in 2026, federal and state income tax together fall by 11.8 cen
     },
     {
       "income": "$30-40k",
-      "saved": 8.0
+      "saved": 7.9
     },
     {
       "income": "$40-50k",
@@ -1103,7 +1103,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "DC": 0.0,
       "FL": 0.0,
       "GA": 0.0,
-      "HI": 0.1,
+      "HI": 0.2,
       "ID": 0.0,
       "IL": 0.0,
       "IN": 0.0,
@@ -1146,7 +1146,7 @@ We estimate larger federal savings per dollar given under the rules of states th
     },
     {
       "income": "$20-30k",
-      "AL": 1.7,
+      "AL": 1.6,
       "AK": 0.0,
       "AZ": 0.2,
       "AR": 0.6,
@@ -1167,7 +1167,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "LA": 0.0,
       "ME": 0.0,
       "MD": 0.0,
-      "MA": 2.9,
+      "MA": 2.8,
       "MI": 0.0,
       "MN": 0.7,
       "MS": 0.2,
@@ -1183,7 +1183,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "ND": 0.0,
       "OH": 0.0,
       "OK": 0.0,
-      "OR": 3.0,
+      "OR": 3.1,
       "PA": 0.0,
       "RI": 0.0,
       "SC": 0.0,
@@ -1244,7 +1244,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "SD": 0.0,
       "TN": 0.0,
       "TX": 0.0,
-      "UT": 0.2,
+      "UT": 0.3,
       "VT": 4.0,
       "VA": 1.2,
       "WA": 0.0,
@@ -1259,7 +1259,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "AZ": 0.6,
       "AR": 2.6,
       "CA": 0.6,
-      "CO": 3.5,
+      "CO": 3.6,
       "CT": 0.0,
       "DE": 2.6,
       "DC": 0.3,
@@ -1303,19 +1303,19 @@ We estimate larger federal savings per dollar given under the rules of states th
       "VA": 0.4,
       "WA": 0.0,
       "WV": 0.0,
-      "WI": 0.2,
+      "WI": 0.3,
       "WY": 0.0
     },
     {
       "income": "$50-75k",
-      "AL": 3.1,
+      "AL": 3.2,
       "AK": 0.0,
       "AZ": 0.8,
       "AR": 2.6,
       "CA": 1.8,
       "CO": 3.6,
       "CT": 0.0,
-      "DE": 3.4,
+      "DE": 3.3,
       "DC": 0.6,
       "FL": 0.0,
       "GA": 0.5,
@@ -1372,7 +1372,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "DE": 4.3,
       "DC": 0.9,
       "FL": 0.0,
-      "GA": 0.9,
+      "GA": 1.0,
       "HI": 4.7,
       "ID": 1.6,
       "IL": 0.0,
@@ -1418,7 +1418,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "income": "$100-150k",
       "AL": 3.7,
       "AK": 0.0,
-      "AZ": 1.2,
+      "AZ": 1.3,
       "AR": 3.9,
       "CA": 5.1,
       "CO": 3.8,
@@ -1433,7 +1433,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "IN": 0.0,
       "IA": 1.5,
       "KS": 4.2,
-      "KY": 2.5,
+      "KY": 2.4,
       "LA": 0.0,
       "ME": 0.8,
       "MD": 3.0,
@@ -1472,8 +1472,8 @@ We estimate larger federal savings per dollar given under the rules of states th
       "income": "$150-200k",
       "AL": 3.4,
       "AK": 0.0,
-      "AZ": 1.5,
-      "AR": 3.8,
+      "AZ": 1.4,
+      "AR": 3.7,
       "CA": 6.8,
       "CO": 3.2,
       "CT": 0.0,
@@ -1535,7 +1535,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "DC": 2.4,
       "FL": 0.0,
       "GA": 3.8,
-      "HI": 4.5,
+      "HI": 4.4,
       "ID": 1.8,
       "IL": 0.0,
       "IN": 0.0,
@@ -1594,7 +1594,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "IL": 0.0,
       "IN": 0.0,
       "IA": 2.2,
-      "KS": 4.2,
+      "KS": 4.1,
       "KY": 2.4,
       "LA": 0.0,
       "ME": 0.1,
@@ -1611,7 +1611,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "NJ": 0.0,
       "NM": 2.3,
       "NY": 3.3,
-      "NC": 1.8,
+      "NC": 1.9,
       "ND": 1.1,
       "OH": 0.0,
       "OK": 3.1,
@@ -1640,11 +1640,11 @@ We estimate larger federal savings per dollar given under the rules of states th
       "CO": 0.3,
       "CT": 0.0,
       "DE": 5.1,
-      "DC": 4.2,
+      "DC": 4.3,
       "FL": 0.0,
       "GA": 3.8,
       "HI": 6.1,
-      "ID": 2.5,
+      "ID": 2.6,
       "IL": 0.0,
       "IN": 0.0,
       "IA": 2.5,
@@ -1665,7 +1665,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "NJ": 0.0,
       "NM": 2.4,
       "NY": 2.3,
-      "NC": 2.6,
+      "NC": 2.7,
       "ND": 1.6,
       "OH": 0.0,
       "OK": 3.4,
@@ -1693,7 +1693,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "CA": 9.0,
       "CO": 0.1,
       "CT": 0.0,
-      "DE": 5.1,
+      "DE": 5.2,
       "DC": 5.9,
       "FL": 0.0,
       "GA": 3.8,
@@ -1748,7 +1748,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "CO": 0.0,
       "CT": 0.0,
       "DE": 5.7,
-      "DC": 6.2,
+      "DC": 6.3,
       "FL": 0.0,
       "GA": 4.3,
       "HI": 7.8,
@@ -1784,7 +1784,7 @@ We estimate larger federal savings per dollar given under the rules of states th
       "SD": 0.0,
       "TN": 0.0,
       "TX": 0.0,
-      "UT": 0.1,
+      "UT": 0.2,
       "VT": 0.5,
       "VA": 4.2,
       "WA": 1.0,
