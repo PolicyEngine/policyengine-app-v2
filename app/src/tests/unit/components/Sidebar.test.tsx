@@ -62,7 +62,7 @@ describe('Sidebar', () => {
     const slackLink = screen.getByText('Join Slack').closest('a');
     expect(slackLink).toHaveAttribute(
       'href',
-      'https://join.slack.com/t/policyengine-group/shared_invite/zt-3h69snorb-2MPNgFuRGucqGLG_15tijQ'
+      'https://join.slack.com/t/policyengine-group/shared_invite/zt-1i9jpin5f-JLe~ob__MAK4OoycHk7GCQ'
     );
   });
 
