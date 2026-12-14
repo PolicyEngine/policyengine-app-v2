@@ -4,6 +4,8 @@ import ResearchClient from "./ResearchClient";
 
 export const metadata: Metadata = {
   title: "Research and analysis",
+  description:
+    "PolicyEngine research on tax and benefit policy: technical reports, policy analyses, and interactive explorers of specific policies, bills, and events.",
 };
 
 export default async function ResearchPage({

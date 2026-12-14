@@ -292,7 +292,7 @@ describe("OBBBA household explorer routes", () => {
   test.each([
     "/us/research/obbba-household-explorer",
     "/us/research/obbba-household-by-household",
-  ])("308s the mis-prefixed link %s to the tool", async (source) => {
+  ])("308s the mis-prefixed link %s to the explorer", async (source) => {
     const redirects = await getRedirects();
 
     expect(redirects).toContainEqual({
