@@ -19,6 +19,7 @@ import {
   v2EconomyReport,
   v2ErrorBody,
   v2ItemEnvelope,
+  v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -99,6 +100,43 @@ describe('useV2BillEconomy', () => {
       year: CURRENT_YEAR,
     });
     expect(result.current.output).not.toBeNull();
+  });
+
+  test("given the bill's report is complete then the report is answered with its results", async () => {
+    // Given
+    stubPublicApiFetch({
+      '/v2/model-catalog/parameters': parametersRoute,
+      '/v2/policies': () => jsonResponse(v2ItemEnvelope({ id: V2_REFORM_POLICY_ID }), 201),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(v2EconomyReport()), 201),
+    });
+
+    // When
+    const { result } = renderHook(() => useV2BillEconomy(CALIFORNIA_BILL), {
+      wrapper: v3Wrapper(),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.status).toBe('complete'));
+    expect(result.current.report).toEqual(v2EconomyReport());
+  });
+
+  test("given the bill's report still calculates then when its run was made is answered", async () => {
+    // Given
+    const running = v2RunningEconomyReport();
+    stubPublicApiFetch({
+      '/v2/model-catalog/parameters': parametersRoute,
+      '/v2/policies': () => jsonResponse(v2ItemEnvelope({ id: V2_REFORM_POLICY_ID }), 201),
+      '/v2/reports': () => jsonResponse(v2ItemEnvelope(running), 201),
+    });
+
+    // When
+    const { result } = renderHook(() => useV2BillEconomy(CALIFORNIA_BILL), {
+      wrapper: v3Wrapper(),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.startedAt).toBe(Date.parse(running.run!.created_at)));
+    expect(result.current.status).toBe('pending');
   });
 
   test('given the report is refused then the bill says its full results failed, with why', async () => {
