@@ -445,7 +445,10 @@ function runMadeAt(state: ReturnType<typeof economyReportState> | undefined): nu
  * A comparison's economy report for each year asked for, in full, read
  * again while it runs (a bill's page asks for its run year). This
  * session's report of a year is read when it knows one; otherwise one is
- * submitted and kept for the session. Years not asked for do not run.
+ * submitted and kept for the session. Each read names the run the
+ * submission answered: without one, API v2 answers the newest run that
+ * succeeded, which after a model release is an older version's until the
+ * run just started finishes. Years not asked for do not run.
  * Trying a failed year again submits a new report of it; a year that
  * could not be read is read again.
  */
@@ -471,12 +474,15 @@ export function useV2ReportYearEconomies({
       queryFn: async (): Promise<V2EconomyReportItem> => {
         const known = comparisonReports.year(comparison, Number(year));
         const report = known
-          ? await fetchV2Report(countryId, known)
+          ? await fetchV2Report(countryId, known.reportId, { runId: known.runId })
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
         if (report.kind !== 'economy') {
           throw new Error('The year’s report is not an economy report.');
         }
-        comparisonReports.rememberYear(comparison, Number(year), report.id);
+        comparisonReports.rememberYear(comparison, Number(year), {
+          reportId: report.id,
+          runId: report.run?.id ?? null,
+        });
         return report;
       },
       enabled: ready,

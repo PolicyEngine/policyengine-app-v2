@@ -563,12 +563,18 @@ describe('useV2ReportYearEconomies', () => {
     expect((await submittedBodies(fetchStub)).map((body) => [body.kind, body.year])).toEqual([
       ['economy', 2027],
     ]);
-    expect(comparisonReports.year(COMPARISON, 2027)).toBe(V2_SECOND_YEAR_REPORT_ID);
+    expect(comparisonReports.year(COMPARISON, 2027)).toEqual({
+      reportId: V2_SECOND_YEAR_REPORT_ID,
+      runId: V2_REPORT_RUN_ID,
+    });
   });
 
   test('given a year already submitted this session then its report is read again', async () => {
     // Given
-    comparisonReports.rememberYear(COMPARISON, 2027, V2_SECOND_YEAR_REPORT_ID);
+    comparisonReports.rememberYear(COMPARISON, 2027, {
+      reportId: V2_SECOND_YEAR_REPORT_ID,
+      runId: V2_REPORT_RUN_ID,
+    });
     const fetchStub = stubPublicApiFetch({
       [reportPath(V2_SECOND_YEAR_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID }))),

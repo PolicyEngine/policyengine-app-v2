@@ -54,10 +54,11 @@ function requiredV1ReportId(apiReportId: string | null): string {
 /**
  * Moves one of the user's saved reforms onto a new policy without the
  * parameters the model no longer has. The store saves the other changes as
- * a policy on the API it uses (`POST /v2/policies`, which answers an
- * identical one if it exists) and repoints the reform to it, keeping its
- * name, baseline and provenance. The reforms are read again, so it no
- * longer reads as blocked.
+ * a new policy and repoints the reform to it, keeping its name, baseline
+ * and provenance. The store of saved reforms on API v2 makes the policy
+ * with `POST /v2/policies`, which answers an identical one if it exists;
+ * with sign-in off, this browser's store makes an API v1 policy. The
+ * reforms are read again, so it no longer reads as blocked.
  */
 export function useSavedReformTransfer() {
   const reformStore = useReformStore();
