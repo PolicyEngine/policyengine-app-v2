@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
-import { provisionListNames } from '@/libs/flagship/nameList';
+import { nameListOrigin } from '@/libs/flagship/nameList';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -45,14 +45,15 @@ export interface DraftProvision {
   /** …up, down, or to the nearest. */
   growthRound?: 'nearest' | 'down' | 'up';
   /**
-   * For a list of names: every name the provision's list has held in the
-   * draft, each as often as a list held it, from wherever it came (a saved
-   * reform, a report, a bill, the Ask bridge). Its checklist keeps offering
-   * them, so a name current law doesn't list can be ticked again after it
-   * is unticked, even once its row has closed. The draft records them
-   * itself whenever it is read or written.
+   * For a list of names: its dated lists as it came into the draft, from
+   * wherever it came (a saved reform, a report, a bill, the Ask bridge, a
+   * search). Each year's checklist rebuilds from that year's list, so
+   * unticking a name and ticking it again gives back the year's entries in
+   * their order and count, even after its row has closed; and it keeps
+   * offering every name these lists held. The draft records it whenever it
+   * is read or written, and keeps it while the provision is edited.
    */
-  listNames?: string[];
+  listOrigin?: ValueInterval[];
 }
 
 /**
@@ -306,23 +307,27 @@ const CHANGE_EVENT = 'pe-draft-reform-change';
 const setAsideKey = (countryId: string) => `${STORAGE_KEY}:${countryId}`;
 
 /**
- * A provision that keeps every name its list has held (see
- * DraftProvision.listNames): it is itself when it has nothing to add.
+ * A provision with its list's origin recorded (see DraftProvision.listOrigin),
+ * once it differs from current law: a list that is current law's has
+ * nothing to give back that current law doesn't.
  */
-function withListNames(provision: DraftProvision): DraftProvision {
-  const listNames = provisionListNames(provision);
-  const kept = provision.listNames ?? [];
-  return listNames.length === kept.length ? provision : { ...provision, listNames };
+function withListOrigin(provision: DraftProvision): DraftProvision {
+  if (provision.listOrigin || !provisionChanged(provision)) {
+    return provision;
+  }
+  const listOrigin = nameListOrigin(provision);
+  return listOrigin ? { ...provision, listOrigin } : provision;
 }
 
 /**
- * The draft with each list's names recorded, however its changes came in:
+ * The draft with each list's origin recorded, however its changes came in:
  * a saved reform, a report, a bill, the Ask bridge, a model assumption, or
- * a draft saved before the draft kept them.
+ * a draft saved before the draft kept them. It is itself when every list's
+ * is already there.
  */
-function withDraftListNames(draft: DraftReform): DraftReform {
-  const provisions = draft.provisions.map(withListNames);
-  const dynamics = draft.dynamics?.map(withListNames);
+function withDraftListOrigins(draft: DraftReform): DraftReform {
+  const provisions = draft.provisions.map(withListOrigin);
+  const dynamics = draft.dynamics?.map(withListOrigin);
   const same =
     provisions.every((provision, index) => provision === draft.provisions[index]) &&
     (dynamics ?? []).every((dynamic, index) => dynamic === draft.dynamics?.[index]);
@@ -340,7 +345,10 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
       return null;
     }
     // Drafts saved before the population component existed default to national.
-    const draft: DraftReform = withDraftListNames({ population: { scope: 'national' }, ...parsed });
+    const draft: DraftReform = withDraftListOrigins({
+      population: { scope: 'national' },
+      ...parsed,
+    });
     // A draft kept for "country/ni" runs on "country/northern_ireland".
     return draft.population?.region
       ? {
@@ -354,7 +362,7 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
 }
 
 function writeDraft(next: DraftReform | null): void {
-  const draft = next && withDraftListNames(next);
+  const draft = next && withDraftListOrigins(next);
   try {
     if (draft) {
       // Another country's draft is set aside, not lost; this country's

@@ -1,5 +1,10 @@
+import { FOREVER } from '@/constants';
 import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
-import type { ValuesList } from '@/types/subIngredients/valueInterval';
+import {
+  ValueIntervalCollection,
+  type ValueInterval,
+  type ValuesList,
+} from '@/types/subIngredients/valueInterval';
 import { isNameList } from '@/utils/parameterValues';
 
 /**
@@ -24,91 +29,116 @@ const NON_SUMMED_LIST_NAMES: Record<string, readonly string[]> = {
 };
 
 /**
- * The ordered template of names (preserving duplicate occurrences from the
- * first list that introduces each name): current law's for the value's year
- * first, then today's current law's, then any others the value already holds.
+ * The lists merged into one that keeps each list's order: where two lists
+ * hold the same names, those line up (their longest common run), and each
+ * list's other names sit where that list puts them. A name's entries, and
+ * so how many times it comes, are the first list's that holds it.
  *
- * Preserving multiplicity ensures editing one entry in a list where another
- * entry legitimately appears twice (for example energy-efficiency credits
- * summed per occurrence) never silently drops the duplicate.
+ * A checklist's value is this merge of, in turn, the value as it stands,
+ * the list its row came in with, current law for the value's year, current
+ * law today and any other names its list has held, cut to the ticked names
+ * (`checkedNameList`). So unticking a name and ticking it again gives back
+ * the list it came in with, in its order and count.
  */
-export function nameListTemplate(value: unknown, ...currentLaw: unknown[]): string[] {
-  const seen = new Set<string>();
-  const template: string[] = [];
-  for (const list of [...currentLaw, value]) {
+export function mergeNameLists(...lists: unknown[]): string[] {
+  let merged: string[] = [];
+  for (const list of lists) {
     if (isNameList(list)) {
-      const addedFromThisList = new Set<string>();
-      for (const name of list) {
-        if (!seen.has(name)) {
-          template.push(name);
-          addedFromThisList.add(name);
-        }
-      }
-      for (const name of addedFromThisList) {
-        seen.add(name);
-      }
+      merged = mergeTwoNameLists(merged, list);
     }
   }
-  return template;
+  return merged;
+}
+
+function mergeTwoNameLists(first: readonly string[], second: readonly string[]): string[] {
+  const held = new Set(first);
+  // The longest run of names both lists hold in the same order, from each position on.
+  const common = Array.from({ length: first.length + 1 }, () =>
+    new Array<number>(second.length + 1).fill(0)
+  );
+  for (let i = first.length - 1; i >= 0; i -= 1) {
+    for (let j = second.length - 1; j >= 0; j -= 1) {
+      common[i][j] =
+        first[i] === second[j]
+          ? common[i + 1][j + 1] + 1
+          : Math.max(common[i + 1][j], common[i][j + 1]);
+    }
+  }
+  const merged: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < first.length || j < second.length) {
+    if (i < first.length && j < second.length && first[i] === second[j]) {
+      merged.push(first[i]);
+      i += 1;
+      j += 1;
+    } else if (j >= second.length || (i < first.length && common[i + 1][j] >= common[i][j + 1])) {
+      merged.push(first[i]);
+      i += 1;
+    } else {
+      // A name the first list holds keeps the first list's entries.
+      if (!held.has(second[j])) {
+        merged.push(second[j]);
+      }
+      j += 1;
+    }
+  }
+  return merged;
 }
 
 /**
- * The unique names a list's checklist offers, in the order a value lists them:
- * current law's for the value's year first, then today's current law's,
- * then any others the value already holds (from a saved reform).
+ * The unique names a list's checklist offers: current law's for the value's
+ * year first, then today's current law's, then the others in the order the
+ * value and the list it came in with hold them.
  */
 export function nameListOptions(value: unknown, ...currentLaw: unknown[]): string[] {
-  return Array.from(new Set(nameListTemplate(value, ...currentLaw)));
+  const names = new Set<string>();
+  for (const list of [...currentLaw, value]) {
+    if (isNameList(list)) {
+      for (const name of list) {
+        names.add(name);
+      }
+    }
+  }
+  return Array.from(names);
 }
 
 /**
- * The value a checklist sets: the checked names in the template's order,
- * preserving each kept name's multiplicity from `value` when present (so a
- * saved reform's duplicate entries are never overwritten by current law) and
- * otherwise from `template` (so re-ticking current law's names reproduces
- * current law's list exactly).
+ * The value a checklist sets: its merged list (see `mergeNameLists`) cut to
+ * the ticked names. Where that holds exactly the entries of one of `exact`
+ * (the list the row came in with, then current law's), it is that list, in
+ * that list's order: a list in another order reads as a change, and one
+ * that reads as current law's ends the override, so later law applies.
  */
 export function checkedNameList(
-  template: readonly string[],
+  merged: readonly string[],
   checked: ReadonlySet<string>,
-  value?: unknown
+  ...exact: unknown[]
 ): string[] {
-  const valueCounts = new Map<string, number>();
-  if (isNameList(value)) {
-    for (const name of value) {
-      valueCounts.set(name, (valueCounts.get(name) ?? 0) + 1);
-    }
+  const value = merged.filter((name) => checked.has(name));
+  const match = exact.find(
+    (list): list is string[] => isNameList(list) && sameEntries(list, value)
+  );
+  return match ? [...match] : value;
+}
+
+/** Whether two lists hold the same names, each as many times, in any order. */
+function sameEntries(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false;
   }
-  const templateCounts = new Map<string, number>();
-  for (const name of template) {
-    templateCounts.set(name, (templateCounts.get(name) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  for (const name of a) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  const emitted = new Map<string, number>();
-  const seenTemplateSlots = new Map<string, number>();
-  const result: string[] = [];
-  for (const name of template) {
-    const slot = (seenTemplateSlots.get(name) ?? 0) + 1;
-    seenTemplateSlots.set(name, slot);
-    if (!checked.has(name)) {
-      continue;
+  for (const name of b) {
+    const count = counts.get(name) ?? 0;
+    if (count === 0) {
+      return false;
     }
-    const desired = valueCounts.get(name) ?? templateCounts.get(name) ?? 1;
-    const soFar = emitted.get(name) ?? 0;
-    if (soFar < desired) {
-      result.push(name);
-      emitted.set(name, soFar + 1);
-    }
-    const totalSlots = templateCounts.get(name) ?? 1;
-    if (slot === totalSlots) {
-      let count = emitted.get(name) ?? 0;
-      while (count < desired) {
-        result.push(name);
-        count += 1;
-      }
-      emitted.set(name, count);
-    }
+    counts.set(name, count - 1);
   }
-  return result;
+  return true;
 }
 
 /**
@@ -150,7 +180,7 @@ export function hasNonSummedListNames(parameter?: string): boolean {
  * as the list holding it most often holds it: what a saved or reported list
  * held, so its checklist keeps offering a name the user unticks, and ticking
  * it again restores every entry (a name summed once per entry keeps its
- * count). See DraftProvision.listNames.
+ * count). See DraftProvision.listOrigin.
  */
 export function namesInLists(...values: unknown[]): string[] {
   const names: string[] = [];
@@ -173,17 +203,40 @@ export function namesInLists(...values: unknown[]): string[] {
 }
 
 /**
- * Every name a provision's list has held: the names it kept from where it
- * came from (`listNames`), its value's and its dated values'.
+ * A provision's dated lists, as it came into the draft or report: what its
+ * checklists rebuild from (see DraftProvision.listOrigin). One value holds
+ * for every date. Undefined when it holds no list of names.
  */
-export function provisionListNames(provision: {
-  listNames?: readonly string[];
+export function nameListOrigin(provision: {
   value?: unknown;
-  intervals?: readonly { value: unknown }[];
-}): string[] {
-  return namesInLists(
-    provision.listNames,
-    provision.value,
-    ...(provision.intervals ?? []).map((interval) => interval.value)
-  );
+  intervals?: readonly ValueInterval[];
+}): ValueInterval[] | undefined {
+  const origin =
+    provision.intervals && provision.intervals.length > 0
+      ? provision.intervals.map((interval) => ({ ...interval }))
+      : [
+          {
+            startDate: '0001-01-01',
+            endDate: FOREVER,
+            value: provision.value as ValueInterval['value'],
+          },
+        ];
+  return origin.some((interval) => isNameList(interval.value)) ? origin : undefined;
+}
+
+/** The list an origin held on a date, if it held one then. */
+export function nameListOriginAt(
+  origin: readonly ValueInterval[] | undefined,
+  date: string
+): string[] | undefined {
+  if (!origin || origin.length === 0) {
+    return undefined;
+  }
+  const value = new ValueIntervalCollection([...origin]).getValueAtDate(date);
+  return isNameList(value) ? value : undefined;
+}
+
+/** Every name an origin's lists held, each as often as the list holding it most. */
+export function nameListOriginNames(origin: readonly ValueInterval[] | undefined): string[] {
+  return namesInLists(...(origin ?? []).map((interval) => interval.value));
 }

@@ -31,11 +31,13 @@ const categoricalEligibility = (values: ValuesList = { '2009-01-01': SNAP_PROGRA
 function Harness({
   param = categoricalEligibility(),
   initial = SNAP_PROGRAMS,
+  original,
   listNames,
   onCommit,
 }: {
   param?: ParameterMetadata;
   initial?: string[];
+  original?: string[];
   listNames?: string[];
   onCommit: (value: unknown) => void;
 }) {
@@ -45,6 +47,7 @@ function Harness({
       param={param}
       value={value}
       baseline={SNAP_PROGRAMS}
+      original={original}
       listNames={listNames}
       onChange={(next) => {
         setValue(next);
@@ -115,14 +118,14 @@ describe('ValueInput for a list of names', () => {
     const user = userEvent.setup();
     const onCommit = vi.fn();
     const saved = ['ssi', 'tanf', 'state_program'];
-    const { unmount } = render(<Harness initial={saved} listNames={saved} onCommit={onCommit} />);
+    const { unmount } = render(<Harness initial={saved} original={saved} onCommit={onCommit} />);
 
     await user.click(screen.getByRole('checkbox', { name: /state_program$/ }));
     expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
 
     // The row closes and opens again, on the value as it now stands.
     unmount();
-    render(<Harness initial={['ssi', 'tanf']} listNames={saved} onCommit={onCommit} />);
+    render(<Harness initial={['ssi', 'tanf']} original={saved} onCommit={onCommit} />);
     const restored = screen.getByRole('checkbox', { name: /state_program$/ });
     expect(restored).not.toBeChecked();
     await user.click(restored);
@@ -197,7 +200,7 @@ describe('ValueInput for a list of names', () => {
     const user = userEvent.setup();
     const onCommit = vi.fn();
     const saved = ['ssi', 'tanf', 'heat_pump', 'heat_pump'];
-    const { unmount } = render(<Harness initial={saved} listNames={saved} onCommit={onCommit} />);
+    const { unmount } = render(<Harness initial={saved} original={saved} onCommit={onCommit} />);
 
     await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
     expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
@@ -207,9 +210,53 @@ describe('ValueInput for a list of names', () => {
     // And after the row closes unticked and opens again.
     await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
     unmount();
-    render(<Harness initial={['ssi', 'tanf']} listNames={saved} onCommit={onCommit} />);
+    render(<Harness initial={['ssi', 'tanf']} original={saved} onCommit={onCommit} />);
     await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
     expect(onCommit).toHaveBeenLastCalledWith(saved);
+  });
+
+  test("given a saved list's own names sit between others then ticking one again puts it back in place", async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    const saved = ['ssi', 'heat_pump', 'tanf', 'heat_pump'];
+    render(<Harness initial={saved} original={saved} onCommit={onCommit} />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+
+    expect(onCommit).toHaveBeenLastCalledWith(saved);
+  });
+
+  test('given another year held a name more often then ticking it again gives this year its own count', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    const thisYear = ['ssi', 'tanf', 'heat_pump'];
+    render(
+      <Harness
+        initial={['ssi', 'tanf']}
+        original={thisYear}
+        listNames={['ssi', 'tanf', 'heat_pump', 'heat_pump']}
+        onCommit={onCommit}
+      />
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+
+    expect(onCommit).toHaveBeenLastCalledWith(thisYear);
+  });
+
+  test("given a saved list in another order than current law then ticking its missing name gives current law's list", async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    seedVariables();
+    render(<Harness initial={['tanf', 'ssi']} original={['tanf', 'ssi']} onCommit={onCommit} />);
+
+    await user.click(
+      screen.getByRole('checkbox', { name: /Eligibility for TANF non-cash benefit/ })
+    );
+
+    expect(onCommit).toHaveBeenLastCalledWith(SNAP_PROGRAMS);
   });
 
   test('given names that are not variables then they read as themselves', () => {

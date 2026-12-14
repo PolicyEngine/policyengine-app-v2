@@ -62,6 +62,32 @@ function ClosingHarness() {
   );
 }
 
+/** A list of credits a report set for two periods, the later one holding heat_pump twice. */
+const CREDITS: RunReportProvision = {
+  path: 'gov.example.credits',
+  breadcrumb: 'Example → Credits',
+  unit: null,
+  baselineValue: ['door', 'window'],
+  value: ['door', 'heat_pump'],
+  intervals: [
+    { startDate: '2026-01-01', endDate: '2026-12-31', value: ['door', 'heat_pump'] },
+    { startDate: '2027-01-01', endDate: '2100-12-31', value: ['door', 'heat_pump', 'heat_pump'] },
+  ],
+};
+
+function PeriodsHarness({ provision = CREDITS }: { provision?: RunReportProvision }) {
+  const rows = useAdjustRows([provision]);
+  return (
+    <>
+      <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      <output data-testid="edited">{String(rows.edited(provision))}</output>
+      <output data-testid="periods">
+        {JSON.stringify(rows.adjusted(2026, 'us')[0].intervals?.map((interval) => interval.value))}
+      </output>
+    </>
+  );
+}
+
 describe('Adjust panel rows for a list of names', () => {
   test("given a report's list then it is Build's checklist, not a number box", () => {
     render(<Harness />);
@@ -125,7 +151,63 @@ describe('Adjust panel rows for a list of names', () => {
 
     const [list] = getDraftReform()!.provisions;
     expect(list.value).toEqual(['ssi', 'tanf']);
-    expect(list.listNames).toEqual(['ssi', 'tanf', 'state_program']);
+    // The report's list, which Build's checklist gives back.
+    expect(list.listOrigin).toEqual(WITH_STATE_PROGRAM.intervals);
     clearDraftReform();
+  });
+
+  test('given a list held a name more often in a later period then ticking it again gives the first period its own count', async () => {
+    const user = userEvent.setup();
+    render(<PeriodsHarness />);
+
+    const [firstPeriod] = screen.getAllByRole('checkbox', { name: 'heat_pump' });
+    await user.click(firstPeriod);
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door"],["door","heat_pump","heat_pump"]]'
+    );
+    await user.click(screen.getAllByRole('checkbox', { name: 'heat_pump' })[0]);
+
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door","heat_pump"],["door","heat_pump","heat_pump"]]'
+    );
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+  });
+
+  test("given a one-period list with a saved name between others then ticking it again leaves the report's list and dates as they were", async () => {
+    const user = userEvent.setup();
+    const saved = ['door', 'heat_pump', 'fan', 'heat_pump'];
+    const oneYear: RunReportProvision = {
+      ...CREDITS,
+      value: saved,
+      intervals: [{ startDate: '2026-01-01', endDate: '2026-12-31', value: saved }],
+    };
+    render(<PeriodsHarness provision={oneYear} />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(screen.getByTestId('edited')).toHaveTextContent('true');
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+    expect(screen.getByTestId('periods')).toHaveTextContent(JSON.stringify([saved]));
+  });
+
+  test('given a recompute dropped a name from the first period then ticking it again there gives that period the count it came in with', async () => {
+    const user = userEvent.setup();
+    const recomputed: RunReportProvision = {
+      ...CREDITS,
+      value: ['door'],
+      intervals: [
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['door'] },
+        CREDITS.intervals![1],
+      ],
+      listOrigin: CREDITS.intervals,
+    };
+    render(<PeriodsHarness provision={recomputed} />);
+
+    await user.click(screen.getAllByRole('checkbox', { name: 'heat_pump' })[0]);
+
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door","heat_pump"],["door","heat_pump","heat_pump"]]'
+    );
   });
 });

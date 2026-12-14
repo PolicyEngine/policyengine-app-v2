@@ -25,8 +25,10 @@ import {
   provisionVariesOverTime,
   sameParameterValue,
   setDraftProvisionIntervals,
+  yearReadDate,
 } from '@/libs/draftReform';
 import { periodLabel } from '@/libs/flagship/draftLabels';
+import { nameListOriginAt, nameListOriginNames } from '@/libs/flagship/nameList';
 import { humanizeSegment, ParameterGroup } from '@/libs/flagship/parameterGroups';
 import {
   alreadyGrows,
@@ -112,8 +114,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
 
   const provisionFor = (memberPath: string) =>
     draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
-  // Each member carries the names its list held when it came into the
-  // draft, which its checklist keeps offering.
+  // Each member carries the lists it came into the draft with, which its
+  // checklists give back (see DraftProvision.listOrigin).
   const members = (
     group?.members ?? [
       {
@@ -122,8 +124,18 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       },
     ]
   ).map((member) => {
-    const listNames = provisionFor(member.path)?.listNames;
-    return listNames ? { ...member, listNames } : member;
+    const origin = provisionFor(member.path)?.listOrigin;
+    return origin
+      ? {
+          ...member,
+          listOrigin: {
+            names: nameListOriginNames(origin),
+            at: (memberYear: number) =>
+              nameListOriginAt(origin, yearReadDate(memberYear, draft.countryId)),
+            on: (date: string) => nameListOriginAt(origin, date),
+          },
+        }
+      : member;
   });
 
   const [focusedPath, setFocusedPath] = useState(focusPath ?? path);

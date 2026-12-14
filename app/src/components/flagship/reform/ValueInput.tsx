@@ -26,7 +26,9 @@ interface ValueInputProps {
   ariaLabel?: string;
   /** Current law for the value's year, which a list's checklist leads with. */
   baseline?: unknown;
-  /** A list's names from a saved reform, which its checklist keeps offering. */
+  /** For a list: the list it came in with, which a checklist gives back (see ListValueInput). */
+  original?: unknown;
+  /** For a list: other names it has held, which its checklist offers too. */
   listNames?: readonly string[];
 }
 
@@ -60,6 +62,7 @@ export default function ValueInput({
   onChange,
   ariaLabel,
   baseline,
+  original,
   listNames,
 }: ValueInputProps) {
   if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
@@ -70,6 +73,7 @@ export default function ValueInput({
         onChange={onChange}
         baseline={baseline}
         ariaLabel={ariaLabel}
+        original={original}
         listNames={listNames}
       />
     );

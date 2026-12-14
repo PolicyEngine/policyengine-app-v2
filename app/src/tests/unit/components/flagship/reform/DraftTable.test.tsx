@@ -6,6 +6,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -762,6 +763,46 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
     expect(provision(LIST_PATH)?.value).toEqual(list);
     expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test('given a list held a name more often in a later period then ticking it again in Custom dates gives the first period its own count', async () => {
+    const user = userEvent.setup();
+    // Current law's two names, and one it doesn't hold.
+    const lawNames = ['employee_social_security_tax', 'employee_medicare_tax'];
+    const extra = 'additional_medicare_tax';
+    seedDeductionMetadata();
+    // As a report or saved reform brings it in: the extra name once in 2026, twice from 2027.
+    loadProvisionsIntoDraft(
+      'us',
+      [
+        {
+          path: LIST_PATH,
+          breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
+          unit: 'list',
+          baselineValue: lawNames,
+          value: [...lawNames, extra],
+          intervals: [
+            { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+            { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+          ],
+        },
+      ],
+      { year: 2026 }
+    );
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Show Added details' }));
+
+    // Unticked for 2026 and added; then ticked again and added.
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+    expect(provision(LIST_PATH)?.intervals?.[0].value).toEqual(lawNames);
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+      { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+    ]);
   });
 
   test('given a pick lands on a list whose one name is locked then the pick is used up', () => {

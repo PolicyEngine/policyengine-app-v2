@@ -357,26 +357,29 @@ describe('draftReform Northern Ireland region', () => {
   });
 });
 
-describe('draftReform names a list held', () => {
+describe('draftReform keeps the lists a list came in with', () => {
   beforeEach(() => {
     localStorage.clear();
     clearDraftReform();
   });
 
-  it('given a report reform with a list then the draft keeps every name its values held', () => {
+  const SNAP_LIST = {
+    path: 'gov.usda.snap.categorical_eligibility',
+    breadcrumb: 'USDA → SNAP → Categorical eligibility',
+    unit: null,
+    baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
+  };
+  /** One list for every date, as the draft records a list set once. */
+  const always = (value: string[]) => [{ startDate: '0001-01-01', endDate: '2100-12-31', value }];
+
+  it('given a report reform with a list then the draft keeps its dated lists', () => {
     const programs = ['ssi', 'tanf', 'state_program'];
+    const intervals = [
+      { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      { startDate: '2028-01-01', endDate: '2100-12-31', value: programs },
+    ];
     loadProvisionsIntoDraft('us', [
-      {
-        path: 'gov.usda.snap.categorical_eligibility',
-        breadcrumb: 'USDA → SNAP → Categorical eligibility',
-        unit: null,
-        baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
-        value: ['ssi', 'tanf'],
-        intervals: [
-          { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
-          { startDate: '2028-01-01', endDate: '2100-12-31', value: programs },
-        ],
-      },
+      { ...SNAP_LIST, value: ['ssi', 'tanf'], intervals },
       {
         path: 'gov.irs.credits.ctc.amount.base[0].amount',
         breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
@@ -387,19 +390,11 @@ describe('draftReform names a list held', () => {
     ]);
 
     const [list, amount] = getDraftReform()!.provisions;
-    // Its checklist keeps offering them after one is unticked.
-    expect(list.listNames).toEqual(programs);
-    expect(amount.listNames).toBeUndefined();
+    expect(list.listOrigin).toEqual(intervals);
+    expect(amount.listOrigin).toBeUndefined();
   });
 
-  const SNAP_LIST = {
-    path: 'gov.usda.snap.categorical_eligibility',
-    breadcrumb: 'USDA → SNAP → Categorical eligibility',
-    unit: null,
-    baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
-  };
-
-  it('given a draft saved before drafts kept names then unticking a name keeps it on offer', () => {
+  it('given a draft saved before drafts kept lists then unticking a name keeps the list it held', () => {
     const programs = ['ssi', 'tanf', 'state_program'];
     localStorage.setItem(
       'pe-draft-reform',
@@ -416,33 +411,36 @@ describe('draftReform names a list held', () => {
 
     const [list] = getDraftReform()!.provisions;
     expect(list.value).toEqual(['ssi', 'tanf']);
-    expect(list.listNames).toEqual(programs);
+    expect(list.listOrigin).toEqual(always(programs));
   });
 
-  it('given a list added from outside Build then the draft keeps its names, and later edits keep them', () => {
+  it('given a list added from outside Build then the draft keeps it as it came, through later edits', () => {
     const programs = ['ssi', 'tanf', 'state_program'];
     addDraftProvision('us', { ...SNAP_LIST, value: programs }, 'chat');
 
     updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'tanf']);
     updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'is_tanf_non_cash_eligible', 'tanf']);
 
-    expect(getDraftReform()!.provisions[0].listNames).toEqual([
-      ...programs,
-      'is_tanf_non_cash_eligible',
-    ]);
+    expect(getDraftReform()!.provisions[0].listOrigin).toEqual(always(programs));
   });
 
-  it("given a report's model assumptions hold a list then the draft keeps its names", () => {
+  it('given a list added at current law then nothing is recorded until it changes', () => {
+    addDraftProvision('us', { ...SNAP_LIST, value: SNAP_LIST.baselineValue });
+
+    expect(getDraftReform()!.provisions[0].listOrigin).toBeUndefined();
+  });
+
+  it("given a report's model assumptions hold a list then the draft keeps it", () => {
     const programs = ['ssi', 'tanf', 'state_program'];
     loadProvisionsIntoDraft('us', [], { dynamics: [{ ...SNAP_LIST, value: programs }] });
 
-    expect(getDraftReform()!.dynamics?.[0].listNames).toEqual(programs);
+    expect(getDraftReform()!.dynamics?.[0].listOrigin).toEqual(always(programs));
   });
 
   it('given a saved list holds a name twice then the draft keeps both entries', () => {
     const credits = ['door', 'heat_pump', 'heat_pump'];
     loadProvisionsIntoDraft('us', [{ ...SNAP_LIST, value: credits }]);
 
-    expect(getDraftReform()!.provisions[0].listNames).toEqual(credits);
+    expect(getDraftReform()!.provisions[0].listOrigin).toEqual(always(credits));
   });
 });

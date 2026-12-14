@@ -70,8 +70,8 @@ export interface RunReportProvision {
   growthBase?: number;
   growthRoundTo?: number;
   growthRound?: 'nearest' | 'down' | 'up';
-  /** For a list of names: every name it has held (see DraftProvision.listNames). */
-  listNames?: string[];
+  /** For a list of names: its dated lists as the report had them (see DraftProvision.listOrigin). */
+  listOrigin?: ValueInterval[];
 }
 
 /**

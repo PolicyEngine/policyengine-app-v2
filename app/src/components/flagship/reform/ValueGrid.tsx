@@ -11,8 +11,18 @@ import ValueInput, { ValueDisplay } from './ValueInput';
 export interface ValueGridMember {
   path: string;
   label: string;
-  /** A list's names from a saved reform, which its checklist keeps offering. */
-  listNames?: readonly string[];
+  /**
+   * For a list: what it came into the draft with (see
+   * DraftProvision.listOrigin): each year's list, which that year's
+   * checklist gives back, and every name its lists held.
+   */
+  listOrigin?: {
+    names: readonly string[];
+    /** The list for a column's year. */
+    at: (year: number) => unknown;
+    /** The list on a date. */
+    on: (date: string) => unknown;
+  };
 }
 
 interface ValueGridProps {
@@ -396,7 +406,8 @@ export default function ValueGrid({
                 param={param}
                 value={value}
                 baseline={baseline}
-                listNames={member.listNames}
+                original={member.listOrigin?.at(year)}
+                listNames={member.listOrigin?.names}
                 onChange={(next) => onChange(member.path, year, next)}
               />
             ) : (
@@ -649,7 +660,8 @@ export default function ValueGrid({
                             param={param}
                             value={value}
                             baseline={baseline}
-                            listNames={member.listNames}
+                            original={member.listOrigin?.at(year)}
+                            listNames={member.listOrigin?.names}
                             onChange={(next) => onChange(member.path, year, next)}
                           />
                         ) : (
@@ -851,7 +863,8 @@ function MemberValueCards({
                         param={param}
                         value={value}
                         baseline={baseline}
-                        listNames={member.listNames}
+                        original={member.listOrigin?.at(year)}
+                        listNames={member.listOrigin?.names}
                         onChange={(next) => onChange(member.path, year, next)}
                       />
                     ) : (

@@ -6,9 +6,8 @@ import {
   checkedNameList,
   hasNonSummedListNames,
   lockedNameListItems,
+  mergeNameLists,
   nameListOptions,
-  nameListTemplate,
-  namesInLists,
 } from '@/libs/flagship/nameList';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -23,9 +22,13 @@ interface ListValueInputProps {
   /** The list's name, where no labelled wrapper names it. */
   ariaLabel?: string;
   /**
-   * Names the list held when it came into the draft or report (a saved
-   * reform's), offered even after they are unticked and the row reopens.
+   * The list this value came in with (a saved reform's or a report's, for
+   * this value's year or period). Unticking a name and ticking it again
+   * gives back its entries, in this list's order and count, even after the
+   * row closes and opens again. Without it, the value the row opened with.
    */
+  original?: unknown;
+  /** Other names the list has held (in other years), offered too. */
   listNames?: readonly string[];
 }
 
@@ -47,26 +50,33 @@ export default function ListValueInput({
   onChange,
   baseline,
   ariaLabel,
+  original,
   listNames,
 }: ListValueInputProps) {
   const hintId = useId();
   const variables = useSelector((state: RootState) => state.metadata.variables);
-  // Remember every name the list has held, so unticking one leaves it there
-  // to tick again. `listNames` carries a saved reform's names past a remount
-  // (the row closed and opened again).
-  const retainedRef = useRef<{ key: string | undefined; names: string[] }>({
+  // The value the row opened with, for this parameter: what unticking and
+  // ticking again comes back to when no `original` is given.
+  const openedRef = useRef<{ key: string | undefined; value: unknown }>({
     key: param.parameter,
-    names: [],
+    value,
   });
-  if (retainedRef.current.key !== param.parameter) {
-    retainedRef.current = { key: param.parameter, names: [] };
+  if (openedRef.current.key !== param.parameter) {
+    openedRef.current = { key: param.parameter, value };
   }
-  // Each name as many times as a list held it, so ticking a saved name again
-  // restores every entry; the checklist shows it once (nameListOptions).
-  retainedRef.current.names = namesInLists(retainedRef.current.names, listNames, value);
   const currentLawValue = getCurrentValue(param.values);
-  const template = nameListTemplate(retainedRef.current.names, baseline, currentLawValue, value);
-  const options = nameListOptions(retainedRef.current.names, baseline, currentLawValue, value);
+  // Every name the checklist can set, in the order and count the value takes
+  // (see mergeNameLists): the value's own first, so a toggle leaves the other
+  // names as they are.
+  const merged = mergeNameLists(
+    value,
+    original,
+    openedRef.current.value,
+    baseline,
+    currentLawValue,
+    listNames ? [...listNames] : undefined
+  );
+  const options = nameListOptions(merged, baseline, currentLawValue);
   const checked = new Set(isNameList(value) ? value : []);
   const lockedItems = lockedNameListItems(checked, param);
   const hasLocked = lockedItems.size > 0;
@@ -82,7 +92,14 @@ export default function ListValueInput({
     } else {
       next.delete(name);
     }
-    onChange(checkedNameList(template, next, value));
+    onChange(
+      checkedNameList(
+        merged,
+        next,
+        isNameList(original) ? original : openedRef.current.value,
+        baseline ?? currentLawValue
+      )
+    );
   };
 
   return (

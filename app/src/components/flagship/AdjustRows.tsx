@@ -6,7 +6,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
-import { provisionListNames } from '@/libs/flagship/nameList';
+import { nameListOrigin, nameListOriginAt, nameListOriginNames } from '@/libs/flagship/nameList';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -70,9 +70,9 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
    */
   const adjusted = (runYear: number | undefined, countryId: string): RunReportProvision[] =>
     active.map((provision) => {
-      // A changed list keeps the report's names, which Build offers again.
-      const reportNames = provisionListNames(provision);
-      const keptNames = reportNames.length > 0 ? { listNames: reportNames } : {};
+      // A changed list keeps the report's lists, which Build gives back.
+      const origin = provision.listOrigin ?? nameListOrigin(provision);
+      const keptNames = origin ? { listOrigin: origin } : {};
       const periods = periodsOf(provision);
       if (periods) {
         if (!periodChanged(provision)) {
@@ -177,9 +177,14 @@ function AdjustRow({
   const value = rows.values[provision.path];
   // A list of names gets a checklist, as wide as its names.
   const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
-  // The report's own names, which the checklist keeps offering after one
-  // is unticked, even once the panel closes and opens again.
-  const reportNames = provisionListNames(provision);
+  // The report's own lists (as it came in, if a recompute changed them): a
+  // checklist gives back its period's, in their order and count, after a
+  // name is unticked and ticked again, even once the panel closes and opens
+  // again; and it offers every name they held.
+  const reportOrigin = provision.listOrigin ?? nameListOrigin(provision);
+  const reportNames = nameListOriginNames(reportOrigin);
+  const originalOn = (date: string | undefined, value: unknown) =>
+    (date && nameListOriginAt(reportOrigin, date)) ?? value;
   return (
     <Stack
       style={{
@@ -264,6 +269,7 @@ function AdjustRow({
                       onChange={onChange}
                       ariaLabel={label}
                       baseline={periodBaseline}
+                      original={originalOn(period.startDate, period.value)}
                       listNames={reportNames}
                     />
                   </div>
@@ -301,6 +307,10 @@ function AdjustRow({
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
                 baseline={provision.baselineValue}
+                original={originalOn(
+                  provision.intervals?.[0]?.startDate ?? reportOrigin?.[0]?.startDate,
+                  provision.value
+                )}
                 listNames={reportNames}
               />
             </div>

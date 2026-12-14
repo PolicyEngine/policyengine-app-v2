@@ -513,9 +513,13 @@ export function DraftRunBar({
         );
         setDraftSavedDynamic(
           next,
-          nowDynamics.map(
-            (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
-          )
+          nowDynamics.map((dynamic) => {
+            const savedValue = dated.find((value) => value.path === dynamic.path);
+            // The same values, dated: a list keeps the lists it came in with.
+            return savedValue
+              ? { ...savedValue, ...(dynamic.listOrigin ? { listOrigin: dynamic.listOrigin } : {}) }
+              : dynamic;
+          })
         );
       } else {
         setDraftSavedDynamic(next);
