@@ -2,6 +2,11 @@
  * Test fixtures for ReportOutput.page.tsx
  */
 
+import {
+  BASELINE_RESULT,
+  HOUSEHOLD_YEAR,
+  REFORM_RESULT,
+} from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import { savedPolicyWithRemovedParameter } from '@/tests/fixtures/pages/policiesMocks';
 import { MOCK_POSITIVE_IMPACT } from '@/tests/fixtures/pages/report-output/budgetary-impact/BudgetaryImpactSubPageMocks';
 import {
@@ -10,6 +15,10 @@ import {
   MOCK_SIMULATION_BASELINE,
   MOCK_SIMULATION_REFORM,
 } from '@/tests/fixtures/pages/report-output/SocietyWideReportOutput';
+import {
+  EXPECTED_INITIAL_STATE,
+  TEST_ERROR_MESSAGE,
+} from '@/tests/fixtures/reducers/metadataReducerMocks';
 import { stateOnlyHousehold } from '@/tests/fixtures/spm/spmMocks';
 import type { Geography } from '@/types/ingredients/Geography';
 import type { Report } from '@/types/ingredients/Report';
@@ -92,6 +101,21 @@ export const pendingHouseholdReportWithRemovedParameter = {
     populationType: 'household' as const,
     status: 'pending' as const,
   })),
+};
+
+export const failedReportMetadata = {
+  ...EXPECTED_INITIAL_STATE,
+  currentCountry: 'us',
+  error: TEST_ERROR_MESSAGE,
+};
+
+export const storedHouseholdReport = {
+  ...pendingHouseholdReportWithRemovedParameter,
+  report: {
+    ...MOCK_REPORT_WITH_YEAR,
+    year: HOUSEHOLD_YEAR,
+    output: { 'sim-1': BASELINE_RESULT, 'sim-2': REFORM_RESULT },
+  },
 };
 
 export const MOCK_REPORT_UK_SUBNATIONAL: Report = {

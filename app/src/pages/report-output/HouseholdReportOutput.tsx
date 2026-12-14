@@ -106,6 +106,7 @@ const OUTPUT_TABS: Record<string, (props: OutputTabProps) => React.ReactElement>
 
 interface HouseholdReportOutputProps {
   report: Report | undefined;
+  metadataUnavailable?: boolean;
   simulations: Simulation[] | undefined;
   userSimulations?: UserSimulation[];
   userPolicies?: UserPolicy[];
@@ -131,6 +132,7 @@ interface HouseholdReportOutputProps {
  */
 export function HouseholdReportOutput({
   report,
+  metadataUnavailable,
   simulations: loadedSimulations,
   userSimulations,
   userPolicies,
@@ -146,7 +148,8 @@ export function HouseholdReportOutput({
   const normalizedSubpage = resolveDefaultReportOutputSubpage('household', subpage);
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  const runsBlocked = policies?.some((policy) => policy.missingParameters?.length);
+  const runsBlocked =
+    metadataUnavailable || policies?.some((policy) => policy.missingParameters?.length);
   // A completed household report also stores the results by simulation ID.
   // Use that copy when a simulation lacks output and cannot be recalculated.
   const simulations = useMemo(() => {

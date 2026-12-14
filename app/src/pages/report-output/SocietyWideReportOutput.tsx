@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { ukLocalAreaBreakdownRequest } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
+import { Text } from '@/components/ui';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { useReportProgressDisplay } from '@/hooks/useReportProgressDisplay';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
@@ -107,9 +108,10 @@ const INPUT_ONLY_TABS: Record<string, (props: InputTabProps) => React.ReactEleme
  * These tabs need the OUTPUT data (calculated society-wide impacts)
  */
 const OUTPUT_TABS: Record<string, (props: OutputTabProps) => React.ReactElement> = {
-  migration: ({ output, report, simulations, geographies }) => (
+  migration: ({ output, report, simulations, geographies, runsBlocked }) => (
     <MigrationSubPage
       output={output}
+      runsBlocked={runsBlocked}
       report={report}
       simulations={simulations}
       geographies={geographies}
@@ -146,6 +148,7 @@ const OUTPUT_TABS: Record<string, (props: OutputTabProps) => React.ReactElement>
 
 interface SocietyWideReportOutputProps {
   reportId: string;
+  metadataUnavailable?: boolean;
   subpage?: string;
   activeView?: string;
   report?: Report;
@@ -167,6 +170,7 @@ interface SocietyWideReportOutputProps {
  */
 export function SocietyWideReportOutput({
   reportId: _reportId,
+  metadataUnavailable,
   subpage = 'migration',
   activeView,
   report,
@@ -176,7 +180,8 @@ export function SocietyWideReportOutput({
   geographies,
 }: SocietyWideReportOutputProps) {
   const normalizedSubpage = resolveDefaultReportOutputSubpage('societyWide', subpage);
-  const runsBlocked = policies?.some((policy) => policy.missingParameters?.length);
+  const runsBlocked =
+    metadataUnavailable || policies?.some((policy) => policy.missingParameters?.length);
 
   // Read datasets from metadata for the reproduce tab
   const datasets = useSelector((state: RootState) => state.metadata.economyOptions?.datasets);
@@ -292,8 +297,11 @@ export function SocietyWideReportOutput({
   }
 
   if (runsBlocked) {
-    // The page already explains why this report cannot be run.
-    return null;
+    return OUTPUT_TABS[normalizedSubpage] ? (
+      <Text>No saved results for this report.</Text>
+    ) : (
+      <NotFoundSubPage />
+    );
   }
 
   // 3. Show loading if calculation status is still initializing

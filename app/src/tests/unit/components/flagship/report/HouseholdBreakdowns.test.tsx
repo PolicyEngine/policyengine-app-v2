@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, renderHook, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, renderHook, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdBreakdowns, {
   HouseholdVariationKeeper,
@@ -11,6 +11,9 @@ import HouseholdBreakdowns, {
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useReportYear } from '@/hooks/useReportYear';
 import {
+  checkedNonGovPolicy,
+  mockParameterMetadata,
+  mockPolicyMetadata,
   policyWithRemovedParameter,
   TEST_PARAMETER_NAMES,
 } from '@/tests/fixtures/adapters/PolicyAdapterMocks';
@@ -31,7 +34,7 @@ vi.mock('@/api/policy', () => ({
 }));
 // The model's parameters, loaded: the policies parse at once.
 vi.mock('@/hooks/useParameterMetadata', () => ({
-  useParameterMetadata: () => ({ parameters: {}, isReady: true }),
+  useParameterMetadata: () => ({ parameters: mockParameterMetadata(), isReady: true }),
 }));
 // The variation request is the v2 hook's own, tested on its own: here it
 // records what the v2 pages ask for, and stays loading.
@@ -152,6 +155,50 @@ describe('HouseholdBreakdowns', () => {
     ]);
   });
 
+  test('given a checked non-gov change then earnings and marginal rates reuse its stored value', async () => {
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === REFORM_POLICY_ID ? { ...checkedNonGovPolicy, id } : policyMetadata(id)
+    );
+
+    const { show } = renderBreakdowns('earnings-variation');
+    const reformCall = expect.objectContaining({
+      policyId: REFORM_POLICY_ID,
+      policyData: checkedNonGovPolicy.policy_json,
+    });
+    await waitFor(() => expect(enabledVariationCalls()).toContainEqual(reformCall));
+    mockUseHouseholdVariation.mockClear();
+    show('marginal-tax-rates');
+    await waitFor(() => expect(enabledVariationCalls()).toContainEqual(reformCall));
+  });
+
+  test('given a tax rate and a checked non-gov change then the background can vary both policies', async () => {
+    const taxRatePolicy = mockPolicyMetadata({ id: BASELINE_POLICY_ID });
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === REFORM_POLICY_ID ? { ...checkedNonGovPolicy, id } : taxRatePolicy
+    );
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HouseholdVariationKeeper source={{ ...SOURCE, household: BASELINE_RESULT }} />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() =>
+      expect(enabledVariationCalls()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            policyId: BASELINE_POLICY_ID,
+            policyData: taxRatePolicy.policy_json,
+          }),
+          expect.objectContaining({
+            policyId: REFORM_POLICY_ID,
+            policyData: checkedNonGovPolicy.policy_json,
+          }),
+        ])
+      )
+    );
+  });
+
   test('given a removed parameter then neither the open view nor the background starts a variation', async () => {
     mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) =>
       policyId === REFORM_POLICY_ID
@@ -169,7 +216,11 @@ describe('HouseholdBreakdowns', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('cannot be run');
-    expect(alert).toHaveTextContent(TEST_PARAMETER_NAMES.REMOVED);
+    expect(
+      within(alert)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual([TEST_PARAMETER_NAMES.REMOVED]);
     expect(enabledVariationCalls()).toEqual([]);
   });
 

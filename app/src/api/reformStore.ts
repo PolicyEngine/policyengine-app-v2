@@ -241,12 +241,13 @@ export function parametersFromPolicyJson(
     let values: ValueInterval[];
     try {
       values = convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata);
-    } catch (error) {
-      // Saved reforms also retain values that no longer match a known parameter's type.
-      if (!(error instanceof TypeError)) {
-        throw error;
-      }
-      values = convertDateRangeMapToValueIntervals(name, dateValueMap);
+    } catch {
+      // Older saved reforms can have bare dates or values that no longer match the type.
+      // Read the original entries without running the adapter's validation a second time.
+      values = Object.entries(dateValueMap).map(([period, value]) => {
+        const [startDate, endDate] = period.split('.');
+        return { startDate, endDate, value: value as ValueInterval['value'] };
+      });
     }
     return { name, values };
   });

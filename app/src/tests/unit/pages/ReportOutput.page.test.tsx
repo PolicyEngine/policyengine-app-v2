@@ -1,18 +1,32 @@
 import { configureStore } from '@reduxjs/toolkit';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { SimulationAdapter } from '@/adapters/SimulationAdapter';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
 import { useUserReportById } from '@/hooks/useUserReports';
+import { createReportRecords } from '@/libs/flagship/runReport';
 import { useHouseholdCalculations } from '@/pages/report-output/useHouseholdCalculations';
 import ReportOutputPage from '@/pages/ReportOutput.page';
 import metadataReducer from '@/reducers/metadataReducer';
+import {
+  checkedNonGovPolicy,
+  mockParameterMetadata,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
+import { createMockReportMetadata } from '@/tests/fixtures/api/reportMocks';
+import { COMPUTE_DISTRICTS_LABEL } from '@/tests/fixtures/components/flagship/report/stateDistrictComputePanelMocks';
+import {
+  NATIONWIDE_OUTPUT_WITH_DISTRICTS,
+  US_STATE_REGIONS,
+} from '@/tests/fixtures/hooks/useStateDistrictRunsMocks';
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { MOCK_CALC_STATUS_INITIALIZING } from '@/tests/fixtures/pages/report-output/SocietyWideReportOutput';
 import {
+  failedReportMetadata,
   MOCK_DATA_VERSION,
   MOCK_GEOGRAPHY_UK_CONSTITUENCY,
   MOCK_GEOGRAPHY_UK_COUNTRY,
@@ -30,6 +44,7 @@ import {
   MOCK_USER_REPORT_UK,
   pendingHouseholdReportWithRemovedParameter,
   reportWithRemovedParameter,
+  storedHouseholdReport,
 } from '@/tests/fixtures/pages/ReportOutputPageMocks';
 import {
   CORRECTIVE_SPM_ERRORS,
@@ -38,6 +53,7 @@ import {
   SPM_YEAR_ERROR,
 } from '@/tests/fixtures/spm/reportErrorMocks';
 import { RESOLVED_LEGACY_METADATA } from '@/tests/fixtures/spm/spmMocks';
+import { reviewMetadata } from '@/tests/fixtures/spm/spmReviewMocks';
 
 vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
   useHouseholdCalculations: vi.fn(),
@@ -96,6 +112,17 @@ vi.mock('@/hooks/useSharedReportData', () => ({
 }));
 
 // Mock calculation hooks
+vi.mock('@/hooks/useRegions', () => ({
+  useRegions: () => ({ data: US_STATE_REGIONS }),
+}));
+vi.mock('@/libs/flagship/runReport', () => ({
+  createReportRecords: vi.fn(async () => ({ report: createMockReportMetadata() })),
+}));
+vi.mock('@/components/visualization/USDistrictChoroplethMap', () => ({
+  USDistrictChoroplethMap: () => null,
+}));
+vi.mock('react-plotly.js', () => ({ default: () => null }));
+
 vi.mock('@/hooks/useCalculationStatus', () => ({
   useCalculationStatus: vi.fn(() => ({
     status: 'complete',
@@ -202,6 +229,113 @@ describe('ReportOutputPage', () => {
     expect(useStartCalculationOnLoad).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false, configs: [] })
     );
+  });
+
+  test('given a non-gov change checked by the API then a pending report can start', () => {
+    const { simulations, policies, report } = reportWithRemovedParameter;
+    const reform = PolicyAdapter.fromMetadata(
+      { ...checkedNonGovPolicy, id: simulations[1].policyId! },
+      mockParameterMetadata()
+    );
+    vi.mocked(useUserReportById).mockReturnValue({
+      ...reportWithRemovedParameter,
+      report: { ...report, status: 'pending', output: null },
+      policies: [policies[0], reform],
+    });
+    vi.mocked(useCalculationStatus, { partial: true }).mockReturnValueOnce({
+      ...MOCK_CALC_STATUS_INITIALIZING,
+      error: undefined,
+    });
+
+    render(<ReportOutputPage reportId={MOCK_USER_REPORT_ID} />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useStartCalculationOnLoad).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true })
+    );
+  });
+
+  test('given a blocked nationwide report then the default tab shows saved districts without starting or offering state runs', () => {
+    vi.mocked(useUserReportById).mockReturnValue({
+      ...reportWithRemovedParameter,
+      report: { ...reportWithRemovedParameter.report, output: NATIONWIDE_OUTPUT_WITH_DISTRICTS },
+    });
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReportOutputPage reportId={MOCK_USER_REPORT_ID} />
+      </QueryClientProvider>
+    );
+
+    expect(createReportRecords).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: COMPUTE_DISTRICTS_LABEL })).not.toBeInTheDocument();
+    expect(screen.getAllByText('AL-01').length).toBeGreaterThan(0);
+  });
+
+  test.each(['complete', 'pending'] as const)(
+    'given a %s report when metadata fails then shows any saved impact and cannot start or resume a run',
+    (status) => {
+      const { report } = reportWithRemovedParameter;
+      vi.mocked(useUserReportById).mockReturnValue({
+        ...reportWithRemovedParameter,
+        report: { ...report, status, output: status === 'complete' ? report.output : null },
+        policies: [],
+      });
+      vi.mocked(useCalculationStatus, { partial: true }).mockReturnValueOnce({
+        ...MOCK_CALC_STATUS_INITIALIZING,
+        error: undefined,
+      });
+      const store = configureStore({ reducer: { metadata: () => failedReportMetadata } });
+
+      render(
+        <Provider store={store}>
+          <ReportOutputPage reportId={MOCK_USER_REPORT_ID} subpage="comparative-analysis" />
+        </Provider>
+      );
+
+      expect(screen.getByRole('alert')).toHaveTextContent(/parameters could not be loaded/i);
+      expect(useStartCalculationOnLoad).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false, configs: [] })
+      );
+      if (status === 'complete') {
+        expect(screen.getByText(/This reform would raise \$5\.0bn/i)).toBeInTheDocument();
+      } else {
+        expect(screen.getByText(/No saved results/)).toBeInTheDocument();
+      }
+    }
+  );
+
+  test('given unavailable metadata then the household report still shows both saved net incomes', () => {
+    vi.mocked(useUserReportById).mockReturnValue({ ...storedHouseholdReport, policies: [] });
+    const store = configureStore({ reducer: { metadata: () => failedReportMetadata } });
+
+    render(
+      <Provider store={store}>
+        <ReportOutputPage reportId={MOCK_USER_REPORT_ID} />
+      </Provider>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/parameters could not be loaded/i);
+    expect(screen.getByText(/\$72,000/)).toBeInTheDocument();
+    expect(screen.getByText(/\$73,000/)).toBeInTheDocument();
+    expect(useHouseholdCalculations).toHaveBeenCalledWith(expect.anything(), false);
+  });
+
+  test('given a removed parameter then both household analyses explain why they cannot run', async () => {
+    const user = userEvent.setup();
+    vi.mocked(useUserReportById).mockReturnValue(storedHouseholdReport);
+    const store = configureStore({ reducer: { metadata: () => reviewMetadata } });
+
+    render(
+      <Provider store={store}>
+        <ReportOutputPage reportId={MOCK_USER_REPORT_ID} />
+      </Provider>
+    );
+
+    await user.click(screen.getByRole('button', { name: /Varying your earnings/i }));
+    await user.click(screen.getByRole('button', { name: /Marginal tax rates/i }));
+    expect(screen.getAllByText(/policy sets a parameter the model no longer has/i)).toHaveLength(2);
+    expect(screen.queryByText(/inputs are incomplete/i)).not.toBeInTheDocument();
   });
 
   test('given a pending household report with a removed parameter then explains the block without starting simulations', () => {

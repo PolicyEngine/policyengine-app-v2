@@ -5,10 +5,13 @@ import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
 import MetricCard from '@/components/report/MetricCard';
 import { Group, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useReportYear } from '@/hooks/useReportYear';
+import { readHouseholdTotal } from '@/libs/flagship/householdRun';
 import { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
+import { formatCurrency } from '@/utils/formatters';
 import { calculateVariableComparison } from '@/utils/householdComparison';
 import { formatVariableValue } from '@/utils/householdValues';
 import EarningsVariationSubPage from './earnings-variation/EarningsVariationSubPage';
@@ -130,6 +133,7 @@ export default function HouseholdOverview({
   const [hasOpenedEarnings, setHasOpenedEarnings] = useState(activeView === 'earnings-variation');
   const [hasOpenedMtr, setHasOpenedMtr] = useState(activeView === 'marginal-tax-rates');
   const metadata = useSelector((state: RootState) => state.metadata);
+  const year = useReportYear();
 
   useEffect(() => {
     if (activeView === 'net-income') {
@@ -146,6 +150,30 @@ export default function HouseholdOverview({
   }, [activeView]);
 
   const rootVariable = metadata.variables.household_net_income;
+  // Saved totals need no variable definitions. Only the detailed breakdown needs them.
+  if (!rootVariable && metadata.error && year) {
+    return (
+      <Stack gap="md">
+        {outputs.map(({ id, countryId, householdData }, index) => {
+          const total = readHouseholdTotal(
+            householdData,
+            'households',
+            'household_net_income',
+            year
+          );
+          const label = policyLabels?.[index] ?? (index === 0 ? 'Baseline' : 'Reform');
+          return (
+            <Text key={id ?? index}>
+              {label} net income —{' '}
+              {total === null
+                ? 'No saved result'
+                : formatCurrency(total, countryId, { maximumFractionDigits: 0 })}
+            </Text>
+          );
+        })}
+      </Stack>
+    );
+  }
   if (!rootVariable) {
     return (
       <div>
@@ -208,6 +236,11 @@ export default function HouseholdOverview({
     : colors.primary[700];
 
   const hasAnalysisInputs = !!simulations?.length && !!policies?.length;
+  const analysisMessage = policies?.some((policy) => policy.missingParameters?.length)
+    ? 'This analysis is unavailable because the policy sets a parameter the model no longer has.'
+    : !hasAnalysisInputs
+      ? 'This analysis is unavailable because the household or policy inputs are incomplete.'
+      : 'Open this section to start loading the chart.';
 
   const toggleEarnings = () => {
     setEarningsOpen((previous) => {
@@ -298,9 +331,7 @@ export default function HouseholdOverview({
           />
         ) : (
           <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-            {!hasAnalysisInputs
-              ? 'This analysis is unavailable because the household or policy inputs are incomplete.'
-              : 'Open this section to start loading the chart.'}
+            {analysisMessage}
           </Text>
         )}
       </ExpandableSection>
@@ -321,9 +352,7 @@ export default function HouseholdOverview({
           />
         ) : (
           <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-            {!hasAnalysisInputs
-              ? 'This analysis is unavailable because the household or policy inputs are incomplete.'
-              : 'Open this section to start loading the chart.'}
+            {analysisMessage}
           </Text>
         )}
       </ExpandableSection>

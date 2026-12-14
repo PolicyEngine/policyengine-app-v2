@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import {
+  checkedNonGovPolicy,
   mockParameterMetadata,
   mockPolicy,
   mockPolicyMetadata,
@@ -251,19 +252,45 @@ describe('PolicyAdapter', () => {
       ).toThrow('Invalid date range format: 2024-01-01');
     });
 
-    it('given removals reported by the API and metadata then records each path once', () => {
+    it('given an API list then only its paths count even when local metadata disagrees', () => {
       const policy = PolicyAdapter.fromMetadata(
         {
           ...policyWithRemovedParameter,
-          missing_parameters: [TEST_PARAMETER_NAMES.TAX_RATE, TEST_PARAMETER_NAMES.REMOVED],
+          missing_parameters: [TEST_PARAMETER_NAMES.TAX_RATE, TEST_PARAMETER_NAMES.TAX_RATE],
         },
         parameterMetadata
       );
 
-      expect(policy.missingParameters).toEqual([
-        TEST_PARAMETER_NAMES.REMOVED,
-        TEST_PARAMETER_NAMES.TAX_RATE,
-      ]);
+      expect(policy.missingParameters).toEqual([TEST_PARAMETER_NAMES.TAX_RATE]);
+    });
+
+    it('given an empty API list then a gov path absent from local metadata stays runnable', () => {
+      const policy = PolicyAdapter.fromMetadata(
+        { ...policyWithRemovedParameter, missing_parameters: [] },
+        parameterMetadata
+      );
+
+      expect(policy.missingParameters).toBeUndefined();
+      expect(policy.parameters?.[0].values[0].value).toBe('false');
+    });
+
+    it.each([{ missing_parameters: [] }, { missing_parameters: null }])(
+      'given a non-gov policy and missing_parameters $missing_parameters then keeps its raw value without blocking it',
+      ({ missing_parameters }) => {
+        const policy = PolicyAdapter.fromMetadata(
+          { ...checkedNonGovPolicy, missing_parameters },
+          parameterMetadata
+        );
+
+        expect(policy.missingParameters).toBeUndefined();
+        expect(policy.parameters?.[0].values[0].value).toBe('0.01');
+      }
+    );
+
+    it('given an unchecked policy before the model loads then no paths count as missing yet', () => {
+      expect(
+        PolicyAdapter.fromMetadata(policyWithRemovedParameter, {}).missingParameters
+      ).toBeUndefined();
     });
 
     it('given parameter metadata without typed values then rejects the policy', () => {

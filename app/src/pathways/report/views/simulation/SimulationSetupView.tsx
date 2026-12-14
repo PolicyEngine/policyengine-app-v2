@@ -137,7 +137,9 @@ export default function SimulationSetupView({
 
   function generatePolicyCardDescription() {
     if (isPolicyUnavailable) {
-      return unavailableIngredientDescription(policyErrorMessage);
+      return policyErrorMessage
+        ? unavailableIngredientDescription(policyErrorMessage)
+        : 'Policy unavailable';
     }
 
     if (!isPolicyConfigured(policy)) {

@@ -117,6 +117,24 @@ describe('SocietyWideReportOutput', () => {
     });
   });
 
+  test.each([
+    ['migration', 'No saved results for this report.'],
+    ['unknown', 'Page Not Found'],
+  ])('given a blocked report without saved output on %s then shows %s', (subpage, message) => {
+    mockUseCalculationStatus.mockReturnValue(MOCK_CALC_STATUS_INITIALIZING);
+
+    render(
+      <SocietyWideReportOutput
+        reportId={MOCK_REPORT.id!}
+        report={MOCK_REPORT}
+        policies={[UK_REFORM_WITH_REMOVED_PARAMETER]}
+        subpage={subpage}
+      />
+    );
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
   test('given no report then shows error message', () => {
     // Given
     mockUseCalculationStatus.mockReturnValue(MOCK_CALC_STATUS_IDLE);

@@ -125,6 +125,22 @@ describe('SimulationSetupView', () => {
       expect(screen.getByRole('button', { name: /next/i })).not.toBeDisabled();
     });
 
+    test('given a selected policy is still loading then the card says policy unavailable', () => {
+      render(
+        <SimulationSetupView
+          simulation={mockSimulationStateConfigured}
+          simulationIndex={0}
+          isReportMode={false}
+          onNavigateToPolicy={mockOnNavigateToPolicy}
+          onNavigateToPopulation={mockOnNavigateToPopulation}
+          onNext={mockOnNext}
+          isPolicyUnavailable
+        />
+      );
+
+      expect(screen.getByText('Policy unavailable')).toBeInTheDocument();
+    });
+
     test('given a selected policy later errors then shows the error and requires reconfiguration', async () => {
       const user = userEvent.setup();
       render(

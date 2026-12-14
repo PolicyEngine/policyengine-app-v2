@@ -4,6 +4,7 @@ import type { SimulationStateProps } from '@/types/pathwayState';
 
 export const POLICY_LOAD_ERROR_MESSAGE = 'Error loading this policy';
 export const POPULATION_LOAD_ERROR_MESSAGE = 'Error loading this population';
+const MISSING_PARAMETERS_PREFIX = 'The model no longer has ';
 
 export interface IngredientAvailabilityPresentation {
   isDisabled: boolean;
@@ -42,15 +43,12 @@ export function getUserPolicyAvailability(
 }
 
 export function missingPolicyParametersMessage(paths?: string[]): string | undefined {
-  return paths?.length ? `The model no longer has ${paths.join(', ')}` : undefined;
+  return paths?.length ? `${MISSING_PARAMETERS_PREFIX}${paths.join(', ')}` : undefined;
 }
 
 /** The warning icon carries the full reason, including any removed parameter paths. */
 export function unavailableIngredientDescription(errorMessage?: string): string {
-  return errorMessage === POLICY_LOAD_ERROR_MESSAGE ||
-    errorMessage === POPULATION_LOAD_ERROR_MESSAGE
-    ? 'Failed to load'
-    : 'Unavailable';
+  return errorMessage?.startsWith(MISSING_PARAMETERS_PREFIX) ? 'Unavailable' : 'Failed to load';
 }
 
 export function getUserHouseholdAvailability(

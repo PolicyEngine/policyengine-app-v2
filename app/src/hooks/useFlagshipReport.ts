@@ -6,7 +6,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { useV3Policies } from '@/hooks/useV3Policies';
 import { isNotFoundError, retryUnlessNotFound } from '@/libs/flagship/loadError';
-import { combinedMissingParameters, mergedParameterPaths } from '@/libs/flagship/missingParameters';
+import { mergedParameterPaths, policyMissingParameters } from '@/libs/flagship/missingParameters';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import type { ReportRecords } from '@/libs/flagship/runReport';
 import { GC_TIME_5_MIN } from '@/libs/queryConfig';
@@ -126,9 +126,8 @@ export function useFlagshipReport(id: string): FlagshipReportData {
   // the v2 routes) or already in (v1), and then it is parsed.
   const policyResults = useV3Policies(country, policyIds, direct);
   const { policies, failedPolicyIds } = policyResults;
-  // Whether each policy sets parameters the model no longer has: read at
-  // once, not after the parameter metadata, because the report's run
-  // waits for it.
+  // Read the API's check at once because the report's run waits for it.
+  // Even an empty list is a complete answer, independent of the metadata.
   // A policy that cannot be read settles the check at its first failure,
   // with nothing known to be missing, as before the check existed. On the
   // v1 routes nothing retries this read. On the v2 routes it is the same
@@ -143,18 +142,25 @@ export function useFlagshipReport(id: string): FlagshipReportData {
     gcTime: V1_POLICY_GC_TIME,
     retry: false,
   });
+  // A parsed policy may be cached from an earlier read. Prefer this read's check per policy.
   const missingParameters = mergedParameterPaths(
-    combinedMissingParameters(policyContentResults.queries.map((query) => query.data)),
-    ...policies.map((policy) => policy.missingParameters ?? [])
+    ...policyContentResults.queries.map(({ data }, index) =>
+      policyMissingParameters(
+        data,
+        () => policies.find((policy) => policy.id === policyIds[index])?.missingParameters ?? []
+      )
+    )
   );
-  // An API warning blocks immediately. Otherwise wait for the model metadata
-  // to confirm that every change can still run. Current law sets nothing.
+  // Only unchecked changes need the local model check. Current law sets nothing.
   const metadata = useFlagshipMetadataStatus();
   const checkingParameters =
     missingParameters.length === 0 &&
     (metadata.status === 'loading' || policyResults.isLoading) &&
     policyContentResults.queries.some(
-      ({ data }) => data && Object.keys(data.policy_json ?? {}).length > 0
+      ({ data }) =>
+        data &&
+        !Array.isArray(data.missing_parameters) &&
+        Object.keys(data.policy_json ?? {}).length > 0
     );
   // Every simulation is in (or failed) and every policy it names was read.
   // A policy read once stays checked while it is asked for again (a refetch

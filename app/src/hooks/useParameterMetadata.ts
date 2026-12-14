@@ -9,7 +9,7 @@ export interface ParameterMetadataState {
   error?: string;
 }
 
-/** Return parameter metadata only after the requested country's fetch has completed. */
+/** Parsing v1 policies requires the country's full parameter set, not the on-demand catalog. */
 export function getParameterMetadataState(
   metadata: MetadataState,
   countryId: string
@@ -19,6 +19,7 @@ export function getParameterMetadataState(
     ...(metadata.error && !metadata.loading ? { error: metadata.error } : {}),
     isReady:
       metadata.currentCountry === countryId &&
+      (metadata.routes ?? 'v1') === 'v1' &&
       metadata.loading === false &&
       metadata.error === null &&
       metadata.version !== null,

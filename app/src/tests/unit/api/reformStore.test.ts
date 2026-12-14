@@ -8,6 +8,11 @@ import {
 } from '@/api/reformStore';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import {
+  mockParameterMetadata,
+  removedParameterWithInvalidRange,
+  TEST_PARAMETER_NAMES,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
+import {
   ASSOCIATION_IDS,
   createTestApiContext,
   fetchCall,
@@ -403,6 +408,31 @@ describe('ApiReformStore', () => {
 });
 
 describe('parametersFromPolicyJson', () => {
+  it('given a bare date then retains the stored value without rejecting the reform', () => {
+    expect(parametersFromPolicyJson(removedParameterWithInvalidRange.policy_json)).toEqual([
+      {
+        name: TEST_PARAMETER_NAMES.REMOVED,
+        values: [{ startDate: '2024-01-01', endDate: undefined, value: true }],
+      },
+    ]);
+  });
+
+  it('given a type mismatch then keeps every stored interval even if a later period is malformed', () => {
+    const parameters = parametersFromPolicyJson(
+      {
+        tax_rate: { '2024-01-01.2024-12-31': 'invalid', '2025-01-01': '0.25' },
+        benefit_amount: { '2024-01-01.2024-12-31': '100' },
+      },
+      mockParameterMetadata()
+    );
+
+    expect(parameters[0].values).toEqual([
+      { startDate: '2024-01-01', endDate: '2024-12-31', value: 'invalid' },
+      { startDate: '2025-01-01', endDate: undefined, value: '0.25' },
+    ]);
+    expect(parameters[1].values[0].value).toBe(100);
+  });
+
   it('given no metadata, then the stored values are used as-is', () => {
     expect(parametersFromPolicyJson({ 'gov.example': { '2026-01-01.2100-12-31': true } })).toEqual([
       {

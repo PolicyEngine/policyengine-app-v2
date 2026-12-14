@@ -158,16 +158,12 @@ export default function MarginalTaxRatesSubPage({
   const baselinePolicy = policies?.find((p) => p.id === simulations[0]?.policyId);
   const reformPolicy = simulations[1] && policies?.find((p) => p.id === simulations[1].policyId);
   const baselinePolicyData = useMemo(
-    () =>
-      baselinePolicy
-        ? PolicyAdapter.toCreationPayload(baselinePolicy, metadata.parameters).data
-        : {},
-    [baselinePolicy, metadata.parameters]
+    () => (baselinePolicy ? PolicyAdapter.toVariationData(baselinePolicy) : {}),
+    [baselinePolicy]
   );
   const reformPolicyData = useMemo(
-    () =>
-      reformPolicy ? PolicyAdapter.toCreationPayload(reformPolicy, metadata.parameters).data : {},
-    [reformPolicy, metadata.parameters]
+    () => (reformPolicy ? PolicyAdapter.toVariationData(reformPolicy) : {}),
+    [reformPolicy]
   );
   const shouldFetchInternally = !providedBaselineVariation;
 

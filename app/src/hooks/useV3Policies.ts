@@ -47,6 +47,8 @@ function useV1Policies(countryId: string, policyIds: string[], enabled: boolean)
     queryFn: async (policyId) =>
       PolicyAdapter.fromMetadata(await readV1Policy(queryClient, countryId, policyId), parameters),
     enabled: enabled && isReady && policyIds.length > 0,
+    // Retrying a failed parse would hold up the report's local parameter check.
+    retry: false,
     staleTime: 5 * 60 * 1000,
     structuralSharing: false,
   });

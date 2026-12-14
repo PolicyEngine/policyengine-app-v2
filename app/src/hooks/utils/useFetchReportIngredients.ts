@@ -146,7 +146,7 @@ export function expandUserAssociations(
   };
 }
 
-/** Owned and shared reports must check their policies before hydration or calculation. */
+/** Wait for policy checks while metadata loads. A failed fetch still allows saved results. */
 export function useReportPolicies(country: string, simulations: Simulation[], enabled: boolean) {
   const { parameters, isReady, error } = useParameterMetadata(country);
   const policyIds = enabled ? extractUniqueIds(simulations, 'policyId') : [];
@@ -165,7 +165,7 @@ export function useReportPolicies(country: string, simulations: Simulation[], en
       .map((query) => query.data)
       .filter((policy): policy is Policy => !!policy),
     isLoading: results.isLoading || (waitingForMetadata && !error),
-    error: waitingForMetadata && error ? new Error(error) : results.error,
+    error: results.error,
   };
 }
 

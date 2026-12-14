@@ -797,21 +797,31 @@ describe('useUserReportById', () => {
     }
   );
 
-  test('given a failed metadata request then a report cannot finish loading as if its policies were checked', async () => {
-    store.dispatch(fetchMetadataThunk.pending('metadata-request', 'us'));
-    store.dispatch(
-      fetchMetadataThunk.rejected(
-        new Error(ERROR_MESSAGES.POLICY_FETCH_FAILED),
-        'metadata-request',
-        'us'
-      )
-    );
+  test.each([
+    ['an owned', () => useUserReportById(TEST_REPORT_ID)],
+    ['a shared', () => useSharedReportData(SOCIETY_WIDE_INPUT)],
+  ] as const)(
+    'given %s report when metadata fails then the report loads without parsed policies',
+    async (_, useReport) => {
+      store.dispatch(fetchMetadataThunk.pending('metadata-request', 'us'));
+      store.dispatch(
+        fetchMetadataThunk.rejected(
+          new Error(ERROR_MESSAGES.POLICY_FETCH_FAILED),
+          'metadata-request',
+          'us'
+        )
+      );
 
-    const { result } = renderHook(() => useUserReportById(TEST_REPORT_ID), { wrapper });
+      const { result } = renderHook(() => useReport(), { wrapper });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.error?.message).toContain(ERROR_MESSAGES.POLICY_FETCH_FAILED);
-  });
+      await waitFor(() => expect(result.current.households).toHaveLength(1));
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.error).toBeNull();
+      expect(result.current.report).toBeDefined();
+      expect(result.current.policies).toEqual([]);
+      expect(policyApi.fetchPolicyById).not.toHaveBeenCalled();
+    }
+  );
 
   test('given non-existent report ID then fetches from API', async () => {
     // Given
