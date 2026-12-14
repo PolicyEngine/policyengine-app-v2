@@ -429,6 +429,18 @@ export function useV2WindowYearEconomies({
   );
 }
 
+/** One year's economy report of a comparison (useV2ReportYearEconomies). */
+export interface V2ReportYearEconomy extends ReportYearEconomy {
+  /** The year's report, once submitted or read. */
+  report: V2EconomyReportItem | undefined;
+}
+
+/** When a report's run was made (epoch ms), while it calculates. */
+function runMadeAt(state: ReturnType<typeof economyReportState> | undefined): number | undefined {
+  const made = state?.status === 'pending' && state.startedAt ? Date.parse(state.startedAt) : NaN;
+  return Number.isFinite(made) ? made : undefined;
+}
+
 /**
  * A comparison's economy report for each year asked for, in full, read
  * again while it runs (a bill's page asks for its run year). This
@@ -450,7 +462,7 @@ export function useV2ReportYearEconomies({
   /** The report's region, by catalog code. */
   region?: string;
   years: string[];
-}): Record<string, ReportYearEconomy> {
+}): Record<string, V2ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
   const results = useQueries({
@@ -499,6 +511,8 @@ export function useV2ReportYearEconomies({
               ? (state?.message ?? (query.error as Error | null)?.message)
               : undefined,
           runStage: state?.runStage,
+          startedAt: runMadeAt(state),
+          report: query.data,
           retry: () => {
             if (state?.status === 'error') {
               comparisonReports.forgetYear(comparison, Number(year));

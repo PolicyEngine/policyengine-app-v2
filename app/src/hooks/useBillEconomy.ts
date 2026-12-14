@@ -3,7 +3,7 @@ import { useSelector, useStore } from 'react-redux';
 import { billRunYear, type TrackedBill } from '@/api/billFeed';
 import { createV2ReformPolicy, V2CatalogUnavailableError } from '@/api/reformStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
-import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { V2_CURRENT_LAW_POLICY_ID, type V2EconomyReportItem } from '@/api/v2Reports';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
 import { useV2ReportYearEconomies } from '@/hooks/useV2Reports';
@@ -34,6 +34,8 @@ export interface BillEconomy {
   baselinePolicyId?: string;
   year: string;
   region: string;
+  /** On API v2, the economy report the results come from, once submitted. */
+  report?: V2EconomyReportItem;
   retry: () => void;
 }
 
@@ -226,6 +228,8 @@ export function useV2BillEconomy(
           'The calculation could not be started.'
         : undefined,
     runStage: economy.runStage,
+    startedAt: economy.startedAt,
+    report: economy.report,
     reformPolicyId,
     baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
     year,

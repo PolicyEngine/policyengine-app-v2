@@ -14,7 +14,7 @@ import { useV2HouseholdRunVariation } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
 import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
-import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
 import type { RootState } from '@/store';
 import type {
@@ -168,7 +168,12 @@ function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
     [baselinePolicyId, reformPolicyId, samePolicy]
   );
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  const { policies } = useFlagshipHouseholdPolicies({ countryId, policyIds, enabled: true });
+  const { policies } = useFlagshipHouseholdPolicies({
+    countryId,
+    policyIds,
+    enabled: true,
+    routes: 'v1',
+  });
   const baselinePolicy = policies.find((policy) => policy.id === baselinePolicyId);
   const reformPolicy = samePolicy
     ? undefined
@@ -234,12 +239,24 @@ function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
  * output open. The Household tab's card starts it once the household is
  * stored (on API v2, once its household report is created) and keeps it
  * while another household or tab is open; the standalone household report starts it when either output
- * first opens and keeps it while that result shows. It shows nothing. The
- * routes v3 uses (V3_API_ROUTES, a constant) pick how the variation is
- * calculated.
+ * first opens and keeps it while that result shows. It shows nothing.
+ * `routes`, the API the household was calculated on, picks how the
+ * variation is calculated.
  */
-export const HouseholdVariationKeeper =
-  V3_API_ROUTES === 'v2' ? V2HouseholdVariationKeeper : V1HouseholdVariationKeeper;
+export function HouseholdVariationKeeper({
+  source,
+  routes = V3_API_ROUTES,
+}: {
+  source: HouseholdVariationSource;
+  /** The API the household was calculated on: the report's, or the one app v3 uses when not named. */
+  routes?: V3ApiRoutes;
+}) {
+  return routes === 'v2' ? (
+    <V2HouseholdVariationKeeper source={source} />
+  ) : (
+    <V1HouseholdVariationKeeper source={source} />
+  );
+}
 
 /**
  * One v2 household output for a v3 household, with the v2 component
@@ -250,11 +267,14 @@ export const HouseholdVariationKeeper =
 export default function HouseholdBreakdowns({
   view,
   source,
+  routes = V3_API_ROUTES,
   variationStartedAt,
   onVariationOpen,
 }: {
   view: HouseholdBreakdownView;
   source: HouseholdBreakdownSource;
+  /** The API the household was calculated on: the report's, or the one app v3 uses when not named. */
+  routes?: V3ApiRoutes;
   /** When the household's variation run started, if it has. */
   variationStartedAt?: number;
   /** Called when a variation output opens: the run starts, or carries on. */
@@ -275,7 +295,8 @@ export default function HouseholdBreakdowns({
   const policyQuery = useFlagshipHouseholdPolicies({
     countryId,
     policyIds,
-    enabled: needsPolicies && V3_API_ROUTES !== 'v2',
+    enabled: needsPolicies && routes !== 'v2',
+    routes,
   });
   // The variation's progress, from when the caller started it. On the v2
   // routes a calculation started again (Try again) counts from then, and a
@@ -319,7 +340,7 @@ export default function HouseholdBreakdowns({
         </Text>
       </Stack>
     );
-  } else if (V3_API_ROUTES === 'v2') {
+  } else if (routes === 'v2') {
     content = (
       <V2HouseholdVariation
         // A variable picked on Varying earnings belongs to one household under one pair of policies.

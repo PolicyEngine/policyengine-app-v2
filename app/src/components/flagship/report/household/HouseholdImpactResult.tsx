@@ -20,6 +20,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
 import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
+import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
 
 const headerCell: CSSProperties = {
@@ -222,6 +223,7 @@ export default function HouseholdImpactResult({
   impact,
   summary,
   breakdowns,
+  routes,
   programmes,
   variationStartedAt,
   onVariationOpen,
@@ -233,6 +235,8 @@ export default function HouseholdImpactResult({
   summary: string;
   /** The household run the v2 breakdowns read; without it, only the summary shows. */
   breakdowns?: HouseholdBreakdownSource;
+  /** The API the household was calculated on; the one app v3 uses when not named. */
+  routes?: V3ApiRoutes;
   /** When the household's variation run started, if it has: its bar carries on from there. */
   variationStartedAt?: number;
   /** Called when a variation output opens. */
@@ -441,6 +445,7 @@ export default function HouseholdImpactResult({
           <HouseholdBreakdowns
             view={view}
             source={breakdowns}
+            routes={routes}
             variationStartedAt={variationStartedAt}
             onVariationOpen={onVariationOpen}
           />

@@ -688,6 +688,7 @@ export default function ReportView({
                           region={region}
                           baselinePolicyId={baselinePolicyId}
                           reformPolicyId={reformPolicyId}
+                          routes={calculationRoutes}
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
                           savedHouseholds={savedHouseholds}

@@ -65,6 +65,7 @@ import {
 } from '@/libs/flagship/parameterDependencies';
 import type { HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
+import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
@@ -162,6 +163,12 @@ interface HouseholdImpactSectionProps {
   region?: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  /**
+   * The API the report's policies are on, which calculates its households:
+   * 'v1' for an API v1 report, shown on API v2 until it is migrated. The
+   * API app v3 uses when not named.
+   */
+  routes?: V3ApiRoutes;
   /** The parameters the reform changes: the household inputs they read lead the variable search. */
   reformPaths?: string[];
   /** The report found the reform changes nothing in its year: no input is suggested. */
@@ -441,6 +448,7 @@ function HouseholdTab({
   region,
   baselinePolicyId,
   reformPolicyId,
+  routes,
   reformPaths = [],
   reformChangesNothing = false,
   heading,
@@ -850,6 +858,7 @@ function HouseholdTab({
           region={region}
           baselinePolicyId={baselinePolicyId}
           reformPolicyId={reformPolicyId}
+          routes={routes}
           dynamicId={dynamicId}
           entry={household.entry}
           placeReport={placeFor(household.key)}
@@ -992,6 +1001,7 @@ function HouseholdCard({
   region,
   baselinePolicyId,
   reformPolicyId,
+  routes,
   dynamicId,
   entry,
   placeReport,
@@ -1018,6 +1028,8 @@ function HouseholdCard({
   region?: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  /** The API the report's policies are on (HouseholdImpactSectionProps). */
+  routes?: V3ApiRoutes;
   /** On API v2, the dynamic both sides run with: the economy report's. */
   dynamicId?: string | null;
   /**
@@ -1081,6 +1093,7 @@ function HouseholdCard({
       year,
       baselinePolicyId,
       reformPolicyId,
+      routes,
       onCreated: startVariation,
       dynamicId,
       placeReport,
@@ -1507,6 +1520,7 @@ function HouseholdCard({
                   describe={describeVariable}
                   summary={`${requestedSummary} · ${year}`}
                   breakdowns={breakdowns}
+                  routes={routes}
                   programmes={programmes}
                   variationStartedAt={variationStartedAt}
                   onVariationOpen={openVariation}
@@ -1516,7 +1530,9 @@ function HouseholdCard({
           )}
         </div>
       )}
-      {variationRun && !failed && <HouseholdVariationKeeper source={variationRun} />}
+      {variationRun && !failed && (
+        <HouseholdVariationKeeper source={variationRun} routes={routes} />
+      )}
     </section>
   );
 }

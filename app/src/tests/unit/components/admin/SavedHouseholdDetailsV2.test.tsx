@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import SavedHouseholdDetails from '@/components/admin/SavedHouseholdDetails';
 import { Dialog, DialogContent } from '@/components/ui';
@@ -96,10 +96,12 @@ describe("a saved household in the admin page's dialog, with app v3 on API v2", 
     openHousehold(savedHousehold({ legacy_household_id: SAVED_TARGET_IDS.V1_HOUSEHOLD }));
 
     // Then
-    expect(await inputsOf('You')).toEqual([
-      ['Age', '40'],
-      ['Employment income', '$50,000'],
-    ]);
+    await waitFor(async () =>
+      expect(await inputsOf('You')).toEqual([
+        ['Age', '40'],
+        ['Employment income', '$50,000'],
+      ])
+    );
   });
 
   test('given the variables fail to load then the household shows by its stored values', async () => {
@@ -124,7 +126,9 @@ describe("a saved household in the admin page's dialog, with app v3 on API v2", 
     openHousehold(savedHousehold({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY }));
 
     // Then
-    expect(await inputsOf('You')).toContainEqual(['Employment income', '$65,000']);
+    await waitFor(async () =>
+      expect(await inputsOf('You')).toContainEqual(['Employment income', '$65,000'])
+    );
     expect(requestsTo(fetchStub, V2_HOUSEHOLD_PATH)).toHaveLength(1);
   });
 
@@ -138,7 +142,9 @@ describe("a saved household in the admin page's dialog, with app v3 on API v2", 
     );
 
     // Then
-    expect(await inputsOf('You')).toContainEqual(['Employment income', '$65,000']);
+    await waitFor(async () =>
+      expect(await inputsOf('You')).toContainEqual(['Employment income', '$65,000'])
+    );
     expect(requestsTo(fetchStub, V1_HOUSEHOLD_PATH)).toEqual([]);
   });
 });

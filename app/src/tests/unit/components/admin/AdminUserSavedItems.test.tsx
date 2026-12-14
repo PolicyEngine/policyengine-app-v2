@@ -1442,14 +1442,10 @@ describe('AdminUserSavedItems policies and reports', () => {
     expect(await within(panel).findByRole('table', { name: 'You' })).toBeInTheDocument();
   });
 
-  test('given a household saved only as a v2 household then the panel says it cannot show it and reads nothing', async () => {
+  test('given a household record that points to no household then the panel says so and reads nothing', async () => {
     // Given
-    const v2Household = savedHousehold({
-      name: SAVED_ITEM_NAMES.HOUSEHOLD,
-      household_id: 'b2000000-0000-4000-8000-000000000001',
-    });
     const { user, householdReads } = await showSavedItems(GRACE.email!, {
-      savedItems: savedItemsWithHousehold(v2Household),
+      savedItems: savedItemsWithHousehold(savedHousehold({ name: SAVED_ITEM_NAMES.HOUSEHOLD })),
     });
 
     // When
@@ -1457,7 +1453,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
-      'This household is a v2 household, which this page cannot show yet.'
+      'This saved household points to no household.'
     );
     expect({
       v1Reads: householdReads,

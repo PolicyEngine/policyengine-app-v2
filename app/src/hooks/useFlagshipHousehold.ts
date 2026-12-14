@@ -9,6 +9,7 @@ import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
+import { useV3Policies } from '@/hooks/useV3Policies';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
@@ -21,7 +22,7 @@ import {
   type PlacedV2HouseholdReport,
   type V2HouseholdReportRun,
 } from '@/libs/flagship/v2HouseholdRun';
-import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { policyKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
@@ -29,6 +30,8 @@ import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { V2HouseholdItem } from '@/types/v2Households';
 import { householdAsSent } from '@/utils/householdAsSent';
+
+const NO_POLICY_IDS: string[] = [];
 
 /**
  * A household built in full (the household builder's model), run for a
@@ -280,9 +283,25 @@ function useV2HouseholdRunQuery({
   });
 }
 
-/** A requested household's run on the routes v3 uses (V3_API_ROUTES, a constant). */
+/**
+ * With app v3 on API v2, a run on the routes the report's policies are on:
+ * an API v1 report, shown until it is migrated, has API v1 policies, which
+ * only API v1 calculates. The other routes' query is given no household,
+ * so it runs nothing.
+ */
+function useHouseholdRunQueryOnReportRoutes({
+  routes,
+  requested,
+  ...run
+}: HouseholdRunQueryArgs & { routes: V3ApiRoutes }) {
+  const onApiV1 = useV1HouseholdRunQuery({ ...run, requested: routes === 'v1' ? requested : null });
+  const onApiV2 = useV2HouseholdRunQuery({ ...run, requested: routes === 'v2' ? requested : null });
+  return routes === 'v2' ? onApiV2 : onApiV1;
+}
+
+/** A requested household's run. With app v3 on API v1 (V3_API_ROUTES, a constant), every report is API v1's. */
 const useHouseholdRunQuery =
-  V3_API_ROUTES === 'v2' ? useV2HouseholdRunQuery : useV1HouseholdRunQuery;
+  V3_API_ROUTES === 'v2' ? useHouseholdRunQueryOnReportRoutes : useV1HouseholdRunQuery;
 
 const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreateEnvelope) =>
   JSON.stringify(first) === JSON.stringify(second);
@@ -299,6 +318,7 @@ export function useRequestedHouseholdRun({
   year,
   baselinePolicyId,
   reformPolicyId,
+  routes = V3_API_ROUTES,
   onCreated,
   dynamicId,
   placeReport,
@@ -306,6 +326,8 @@ export function useRequestedHouseholdRun({
   year: string;
   baselinePolicyId: string;
   reformPolicyId: string;
+  /** The API the two policies are on: the report's, or the one app v3 uses when not named. */
+  routes?: V3ApiRoutes;
   /** Called once the calculation is under way: on API v1 once the household is stored, on API v2 once its household report is created (see OnHouseholdCreated). */
   onCreated?: OnHouseholdCreated;
   /** On API v2, the dynamic both sides run with: the economy report's on its Household tab. */
@@ -325,6 +347,7 @@ export function useRequestedHouseholdRun({
   const ownKey = useId();
   const placements = useRef(0);
   const run = useHouseholdRunQuery({
+    routes,
     year,
     baselinePolicyId,
     reformPolicyId,
@@ -413,6 +436,8 @@ interface HouseholdPoliciesArgs {
   countryId: string;
   policyIds: string[];
   enabled: boolean;
+  /** The API the policies are on: the report's, or the one app v3 uses when not named. */
+  routes?: V3ApiRoutes;
 }
 
 /** The report's policies as either routes give them (useFlagshipHouseholdPolicies). */
@@ -454,6 +479,32 @@ function useV1HouseholdPolicies({
     isLoading: enabled && !error && policies.length < new Set(policyIds).size,
     error,
     retry: () => Promise.all(results.queries.map((query) => query.refetch())),
+  };
+}
+
+/**
+ * An API v1 report's policies with app v3 on API v2: each is read from API
+ * v1 as the report's page reads it (useV3Policies, under the same query
+ * key), with the parameters it sets loaded from the catalog.
+ */
+function useV1ReportPolicies({
+  countryId,
+  policyIds,
+  enabled,
+}: HouseholdPoliciesArgs): HouseholdPolicies {
+  const uniqueIds = useMemo(() => [...new Set(policyIds)], [policyIds]);
+  const { policies, failedPolicyIds, retry } = useV3Policies(
+    countryId,
+    enabled ? uniqueIds : NO_POLICY_IDS,
+    enabled
+  );
+  const failed = failedPolicyIds.length > 0;
+  return {
+    policies,
+    /** Waiting for a policy, or for the parameters the policies set. */
+    isLoading: enabled && !failed && policies.length < uniqueIds.length,
+    error: failed ? new Error(`Could not load policy ${failedPolicyIds.join(', ')}`) : null,
+    retry,
   };
 }
 
@@ -515,6 +566,17 @@ function useV2HouseholdPolicies({
   };
 }
 
+/** With app v3 on API v2: the policies from the API they are on (`routes`); the other one is asked for nothing. */
+function useHouseholdPoliciesOnReportRoutes({
+  routes = V3_API_ROUTES,
+  enabled,
+  ...args
+}: HouseholdPoliciesArgs): HouseholdPolicies {
+  const onApiV1 = useV1ReportPolicies({ ...args, enabled: enabled && routes === 'v1' });
+  const onApiV2 = useV2HouseholdPolicies({ ...args, enabled: enabled && routes === 'v2' });
+  return routes === 'v2' ? onApiV2 : onApiV1;
+}
+
 /**
  * The report's policies in the app's model: for the standalone household
  * report's Policy section and Reproduce in Python, and for the v1
@@ -522,11 +584,12 @@ function useV2HouseholdPolicies({
  * (earnings variation, marginal tax rates). On the v1 routes each is read
  * from API v1 (`/{country}/policy/{id}`); on the v2 routes, from API v2
  * (`/v2/policies`), as the saved household report page reads them, so a
- * policy read there is not read again. Nothing runs until `enabled`. The
- * routes v3 uses (V3_API_ROUTES, a constant) pick the implementation.
+ * policy read there is not read again. Nothing runs until `enabled`. With
+ * app v3 on API v2, `routes` says which API the report's policies are on;
+ * with it on API v1 (V3_API_ROUTES, a constant), they are all API v1's.
  */
 export const useFlagshipHouseholdPolicies =
-  V3_API_ROUTES === 'v2' ? useV2HouseholdPolicies : useV1HouseholdPolicies;
+  V3_API_ROUTES === 'v2' ? useHouseholdPoliciesOnReportRoutes : useV1HouseholdPolicies;
 
 /**
  * Saves each household the report calculates to the session's user, in the
