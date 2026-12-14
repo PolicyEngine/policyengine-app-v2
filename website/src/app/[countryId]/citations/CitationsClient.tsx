@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type MouseEvent, useMemo, useState } from "react";
 import HeroSection from "@/components/static/HeroSection";
 import OptimisedImage from "@/components/ui/OptimisedImage";
 import { Container } from "@/components/ui/Container";
@@ -255,29 +255,28 @@ function FeaturedLayout({ citations }: { citations: Citation[] }) {
 type CitationSectionSummary = {
   id: CitationCategory;
   label: string;
-  citations: Citation[];
 };
 
-function CountBadge({ count }: { count: number }) {
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        minWidth: "28px",
-        padding: `2px ${spacing.sm}`,
-        borderRadius: "999px",
-        backgroundColor: colors.primary[50],
-        color: colors.primary[700],
-        fontSize: typography.fontSize.sm,
-        fontWeight: 600,
-        lineHeight: 1.4,
-      }}
-    >
-      {count}
-    </span>
-  );
+function sectionAnchor(id: CitationCategory): string {
+  return `citations-${id}`;
+}
+
+// Scroll smoothly to a section, unless the reader asks for reduced motion,
+// and keep the section in the URL so the link can be shared.
+function scrollToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
+  const target = document.getElementById(id);
+  if (!target) {
+    return;
+  }
+  event.preventDefault();
+  const reduceMotion = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  target.scrollIntoView({
+    behavior: reduceMotion ? "auto" : "smooth",
+    block: "start",
+  });
+  window.history.replaceState(null, "", `#${id}`);
 }
 
 function SectionNav({ sections }: { sections: CitationSectionSummary[] }) {
@@ -307,14 +306,12 @@ function SectionNav({ sections }: { sections: CitationSectionSummary[] }) {
       >
         Jump to
       </Text>
-      {sections.map(({ id, label, citations }) => (
+      {sections.map(({ id, label }) => (
         <a
           key={id}
-          href={`#citations-${id}`}
+          href={`#${sectionAnchor(id)}`}
+          onClick={(event) => scrollToSection(event, sectionAnchor(id))}
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: spacing.sm,
             padding: `${spacing.xs} ${spacing.md}`,
             borderRadius: "999px",
             backgroundColor: colors.white,
@@ -327,60 +324,30 @@ function SectionNav({ sections }: { sections: CitationSectionSummary[] }) {
           className="tw:border tw:border-solid tw:border-gray-200 tw:hover:border-primary-500"
         >
           {label}
-          <CountBadge count={citations.length} />
         </a>
       ))}
     </nav>
   );
 }
 
-function SectionHeader({
-  id,
-  label,
-  description,
-  count,
-}: {
-  id: CitationCategory;
-  label: string;
-  description: string;
-  count: number;
-}) {
+function SectionHeader({ id, label }: { id: CitationCategory; label: string }) {
   return (
-    <div
+    <Text
+      id={sectionAnchor(id)}
+      component="h2"
       style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: spacing.md,
         paddingLeft: spacing.lg,
         borderLeft: `4px solid ${colors.primary[500]}`,
         marginBottom: spacing["2xl"],
+        fontSize: typography.fontSize["2xl"],
+        fontWeight: 700,
+        color: colors.gray[800],
+        lineHeight: 1.3,
+        scrollMarginTop: "96px",
       }}
     >
-      <div>
-        <div style={{ display: "flex", alignItems: "center", gap: spacing.md }}>
-          <Text
-            id={`citations-${id}`}
-            component="h2"
-            style={{
-              fontSize: typography.fontSize["2xl"],
-              fontWeight: 700,
-              color: colors.gray[800],
-              lineHeight: 1.3,
-              scrollMarginTop: "96px",
-            }}
-          >
-            {label}
-          </Text>
-          <CountBadge count={count} />
-        </div>
-        <Text
-          size="sm"
-          style={{ color: colors.gray[600], marginTop: spacing.xs }}
-        >
-          {description}
-        </Text>
-      </div>
-    </div>
+      {label}
+    </Text>
   );
 }
 
@@ -426,10 +393,9 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
     const byDate = [...countryCitations].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-    return CITATION_CATEGORIES.map(({ id, label, description }) => ({
+    return CITATION_CATEGORIES.map(({ id, label }) => ({
       id,
       label,
-      description,
       citations: byDate.filter((c) => c.category === id),
     })).filter((section) => section.citations.length > 0);
   }, [countryCitations]);
@@ -499,22 +465,17 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
 
             {/* One section per kind of source, each sorted by date */}
             {citationSections.map(
-              ({ id, label, description, citations: sectionCitations }) => (
+              ({ id, label, citations: sectionCitations }) => (
                 <section
                   key={id}
-                  aria-labelledby={`citations-${id}`}
+                  aria-labelledby={sectionAnchor(id)}
                   style={{
                     paddingTop: spacing["3xl"],
                     marginBottom: spacing["3xl"],
                     borderTop: `1px solid ${colors.border.light}`,
                   }}
                 >
-                  <SectionHeader
-                    id={id}
-                    label={label}
-                    description={description}
-                    count={sectionCitations.length}
-                  />
+                  <SectionHeader id={id} label={label} />
                   <div
                     style={{
                       display: "grid",

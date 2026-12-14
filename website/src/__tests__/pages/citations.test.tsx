@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -78,7 +78,7 @@ describe("CitationsClient", () => {
     ]);
   });
 
-  test("given several sections then the jump-to bar links to each with its count", () => {
+  test("given several sections then the jump-to bar links to each", () => {
     render(<CitationsClient countryId="us" />);
 
     const nav = screen.getByRole("navigation", { name: "Citation sections" });
@@ -86,10 +86,28 @@ describe("CitationsClient", () => {
       .getAllByRole("link")
       .map((link) => [link.textContent, link.getAttribute("href")]);
     expect(links).toEqual([
-      ["Government1", "#citations-government"],
-      ["Think tanks and nonprofits2", "#citations-think-tank"],
-      ["News and media1", "#citations-news"],
+      ["Government", "#citations-government"],
+      ["Think tanks and nonprofits", "#citations-think-tank"],
+      ["News and media", "#citations-news"],
     ]);
+  });
+
+  test("given a jump-to link is clicked then the page scrolls smoothly to its section", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<CitationsClient countryId="us" />);
+
+    const nav = screen.getByRole("navigation", { name: "Citation sections" });
+    fireEvent.click(within(nav).getByRole("link", { name: "News and media" }));
+
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "start",
+    });
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      screen.getByRole("heading", { level: 2, name: "News and media" }),
+    );
+    expect(window.location.hash).toBe("#citations-news");
   });
 
   test("given only one section then there is no jump-to bar", () => {
