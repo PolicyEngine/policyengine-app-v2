@@ -96,7 +96,7 @@ const nextConfig: NextConfig = {
           permanent: true,
         },
       ]),
-      // Tool slugs published as if they were research articles.
+      // OBBBA explorer slugs published under /research.
       {
         source: "/us/research/obbba-household-explorer",
         destination: "/us/obbba-households",
@@ -144,6 +144,14 @@ const nextConfig: NextConfig = {
       {
         source: "/uk/budgets/autumn-2026/:path*",
         destination: "/uk/autumn-budget-2026/:path*",
+        permanent: false,
+      },
+      // Research cards link to /<country>/<slug>, and app slugs can't
+      // contain "/", so the Scottish Budget 2027-28 card's address
+      // forwards to the dashboard's zone at /uk/budgets/scottish-2027-28.
+      {
+        source: "/uk/scottish-budget-2027-28",
+        destination: "/uk/budgets/scottish-2027-28",
         permanent: false,
       },
       // Vanity redirects to the standalone PolicyBench site (external).

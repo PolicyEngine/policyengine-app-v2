@@ -133,9 +133,8 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
 
     // Then
-    expect(
-      await screen.findByRole('button', { name: 'Model assumptions (1 set)' })
-    ).toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Model assumptions' });
+    expect(within(section).getByText('1 changed')).toBeInTheDocument();
     expect(requestsTo(fetchStub, DYNAMIC_PATH).length).toBeGreaterThan(0);
   });
 
@@ -212,7 +211,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     expect(
-      within(document.body).getByRole('button', { name: 'Model assumptions' })
+      within(document.body).getByRole('button', { name: 'Add model assumptions' })
     ).toBeInTheDocument();
     expect(requestsTo(fetchStub, DYNAMIC_PATH)).toEqual([]);
   });

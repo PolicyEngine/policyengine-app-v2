@@ -15,7 +15,7 @@ import { selectV2CatalogVersion } from '@/reducers/metadataReducer';
 
 /**
  * App v3's model assumptions, apart from policy parameters, for a
- * model-assumptions control: each assumption a dynamic may set, with its
+ * Build's model assumptions panel: each assumption a dynamic may set, with its
  * label, current-law values and catalog ID, as their own tree and search.
  *
  * On the v2 routes they load once per catalog version, in one request

@@ -225,6 +225,20 @@ function linesFor(countryId: string) {
   return lines;
 }
 
+/**
+ * The variables a country's result rows read (its parts of net income and
+ * programs); none for a country without rows.
+ */
+export function householdResultRowVariables(countryId: string): string[] {
+  const lines = LINES[countryId as CountryId];
+  if (!lines) {
+    return [];
+  }
+  return [...lines.components, ...lines.programs].flatMap((line) =>
+    line.sources.map((source) => source.variable)
+  );
+}
+
 export interface HouseholdLineChange {
   id: string;
   label: string;
@@ -340,6 +354,12 @@ export interface FlagshipHouseholdRun extends FlagshipHouseholdImpact {
    * that calculated it and reproduces its SPM settings.
    */
   provenance: { baseline: HouseholdCalculationProvenance; reform: HouseholdCalculationProvenance };
+  /**
+   * The API v2 household report (`/v2/reports`) and its run that this run
+   * is, when it is one: what saving it stores, so a saved report shows
+   * this run without calculating it again.
+   */
+  report?: { reportId: string; runId: string };
 }
 
 /** What one calculation response says about how it was made. */

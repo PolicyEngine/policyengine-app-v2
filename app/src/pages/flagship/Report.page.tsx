@@ -12,6 +12,8 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
+import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
@@ -36,6 +38,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
+import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
@@ -60,8 +63,14 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
+import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
+import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
-import { readReportMeta, reportMetaFromRecord } from '@/libs/flagship/runReport';
+import {
+  readReportMeta,
+  readReportMetaCopyGrowthSettings,
+  reportMetaFromRecord,
+} from '@/libs/flagship/runReport';
 import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
@@ -183,15 +192,35 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const meta = storedMeta ?? reportMetaFromRecord(shared?.record, report?.year, sharedBaseline);
   // What the reform changes, from its policy once its parameters' names
   // and current law are in: read in the report's year, with every dated
-  // value the run had, for anyone holding the link.
+  // value the run had, for anyone holding the link. An indexed change gets
+  // back the growth settings the saved report keeps, so Edit in Build
+  // reopens it as indexed.
   const changesYear = report?.year || undefined;
   const reportCountryId = report?.countryId;
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(
+    () => readReportMetaCopyGrowthSettings(userReportId),
+    [userReportId]
+  );
+  const growthSettings =
+    (shared?.record ?? reportRecord)?.growthSettings ?? detailsCopyGrowthSettings;
   const provisions = useMemo(
     () =>
       reformPolicy && reportParameters.status === 'ready'
-        ? provisionsFromPolicy(reformPolicy, parameters, changesYear, reportCountryId)
+        ? withReportGrowthSettings(
+            provisionsFromPolicy(reformPolicy, parameters, changesYear, reportCountryId),
+            growthSettings
+          )
         : [],
-    [reformPolicy, reportParameters.status, parameters, changesYear, reportCountryId]
+    [
+      reformPolicy,
+      reportParameters.status,
+      parameters,
+      changesYear,
+      reportCountryId,
+      growthSettings,
+    ]
   );
   // On the API v2 routes a reform from before dynamics had their own
   // control can set dynamic parameters: taken to Build, they go into its
@@ -389,6 +418,57 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // Without the run's or saved report's details, the report's own label, else its reform policy's.
   const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
   const title = reformLabel || 'Impact report';
+
+  // What a reader's copy of a shared report (Save to my reports) is made
+  // from: the same API v1 report, with user-policy associations of their
+  // own for its reform and for a baseline that isn't current law. Known
+  // once the report's policies and current law are in. On the API v2
+  // routes, a shared user-report association that names only an API v1
+  // report (not yet migrated) offers no copy.
+  const copySource = useMemo((): ReportCopySource | null => {
+    const apiReportId = shared?.record.apiReportId;
+    if (
+      V3_API_ROUTES !== 'v1' ||
+      !shared ||
+      !apiReportId ||
+      !report ||
+      !reformPolicyId ||
+      !baselinePolicyId ||
+      !policiesChecked ||
+      !currentLawId
+    ) {
+      return null;
+    }
+    return {
+      countryId: report.countryId,
+      target: {
+        apiReportId,
+        reportId: null,
+        reportRunId: null,
+        budgetWindowYears: shared.record.budgetWindowYears ?? null,
+      },
+      shared: shared.record,
+      ...reportCopyPolicies(shared, {
+        reformPolicyId: String(reformPolicyId),
+        baselinePolicyId: String(baselinePolicyId),
+        currentLawId: String(currentLawId),
+        reformPolicy,
+        baselinePolicy,
+        title,
+      }),
+    };
+  }, [
+    shared,
+    report,
+    reformPolicyId,
+    baselinePolicyId,
+    policiesChecked,
+    currentLawId,
+    reformPolicy,
+    baselinePolicy,
+    title,
+  ]);
+  const reportCopy = useReportCopy(sharedLink ? userReportId : undefined, copySource);
 
   // Until the results are in, the page is the wait (or what went wrong):
   // adjusting a reform that has no results yet has nothing to adjust
@@ -633,6 +713,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <ReportView
       title={title}
       heading={coverTitle}
+      coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
+      notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}
       // A window asked for in Build opens running.

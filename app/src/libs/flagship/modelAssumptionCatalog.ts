@@ -24,7 +24,7 @@ import { formatLabelParts } from '@/utils/parameterLabels';
  *
  * The tree has the shape the policy browser reads (`PolicyBrowser`), and
  * the search uses policy search's builders and ranking
- * (`libs/parameterSearch`), so the model-assumptions control can show the
+ * (`libs/parameterSearch`), so Build's model assumptions panel shows the
  * category as the policy editor shows policy parameters.
  */
 export interface ModelAssumptionCatalog {
@@ -215,7 +215,7 @@ function pathAndAncestors(path: string): string[] {
 }
 
 /**
- * A model assumption's name in the model-assumptions control: the labels
+ * A model assumption's name in the model assumptions panel: the labels
  * of the folders below its top folder, then its own, so neither of the US
  * top folders (both labelled "Simulation") starts every name. The path
  * itself when the category does not have it.

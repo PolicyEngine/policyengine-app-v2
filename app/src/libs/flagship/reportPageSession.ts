@@ -8,14 +8,34 @@
  * messages are held, never what a report contains.
  */
 
+import type { HouseholdAtRun } from '@/libs/flagship/reportHouseholdRunMoves';
+
 /** A report page's re-run as this session last saw it. */
 export type SessionPageRerun =
-  /** Runs still calculating that the page follows, by report ID. */
-  | { kind: 'followed'; runs: Record<string, string>; force: boolean; startedAt?: number }
+  /**
+   * Runs still calculating that the page follows, by report ID; `automatic`
+   * when the page started the re-run by itself, as its owner opened it, and
+   * `fromLink` the run the page's link named (`?run=`) when the re-run
+   * was sent, null when it named none. For a saved report whose owner
+   * chooses its current run it is the run the link showed (its `?run=`,
+   * else its current run).
+   */
+  | {
+      kind: 'followed';
+      runs: Record<string, string>;
+      force: boolean;
+      startedAt?: number;
+      automatic?: boolean;
+      fromLink?: string | null;
+    }
   /** The failure the page shows over its earlier results, and how it was run. */
   | { kind: 'failed'; message: string; force: boolean };
 
 const pageRerunsByPage = new Map<string, SessionPageRerun>();
+// The saved reports whose page has re-run them by itself in this tab: the
+// request, numbered across the session, and whether API v2 has answered it.
+const automaticRerunsSent = new Map<string, { request: number; answered: boolean }>();
+let automaticRequestsSent = 0;
 const listenersByPage = new Map<string, Set<(pageRerun: SessionPageRerun) => void>>();
 // The newest re-run request each page sent, numbered across the session.
 const newestRequestByPage = new Map<string, number>();
@@ -64,8 +84,61 @@ export const sessionPageReruns = {
   },
 };
 
+/**
+ * The saved reports whose page has re-run them by itself because their
+ * current run was out of date: at most once per saved report until the
+ * tab is reloaded or closed, or the owner signs out (Anthony's decision of
+ * 2026-12-03), whatever the re-run answered. A failed one shows its
+ * failure, kept above, when the page is opened again in the tab; one API
+ * v2 hasn't answered yet shows as starting there, with nothing to click.
+ */
+export const sessionAutomaticReruns = {
+  sent(pageReportId: string): boolean {
+    return automaticRerunsSent.has(pageReportId);
+  },
+  /** Sent, and API v2 hasn't answered it yet. */
+  awaitingAnswer(pageReportId: string): boolean {
+    const sent = automaticRerunsSent.get(pageReportId);
+    return !!sent && !sent.answered;
+  },
+  /** Records the request about to be sent, and answers its number. */
+  markSent(pageReportId: string): number {
+    automaticRequestsSent += 1;
+    automaticRerunsSent.set(pageReportId, { request: automaticRequestsSent, answered: false });
+    return automaticRequestsSent;
+  },
+  /**
+   * API v2 answered the request numbered `request` (its runs, or a refusal,
+   * are kept above). An answer to a request from before the session was
+   * forgotten, as on sign-out, leaves a newer one unanswered.
+   */
+  markAnswered(pageReportId: string, request: number): void {
+    const sent = automaticRerunsSent.get(pageReportId);
+    if (sent?.request === request) {
+      automaticRerunsSent.set(pageReportId, { request, answered: true });
+    }
+  },
+};
+
+// The households each page's latest re-run read as it started, at their
+// saved runs then, by the page's saved report: a page opened again while
+// the re-run calculates holds its household runs with them.
+const rerunHouseholdsByPage = new Map<string, readonly HouseholdAtRun[]>();
+
+/** The households a page's latest re-run read as it started (useV2HeldHouseholdRuns). */
+export const sessionRerunHouseholds = {
+  get(pageReportId: string): readonly HouseholdAtRun[] {
+    return rerunHouseholdsByPage.get(pageReportId) ?? [];
+  },
+  set(pageReportId: string, households: readonly HouseholdAtRun[]): void {
+    rerunHouseholdsByPage.set(pageReportId, households);
+  },
+};
+
 /** Forgets every page's re-runs: when a signed-in session ends, and between tests. */
 export function forgetReportPageSessions(): void {
   pageRerunsByPage.clear();
+  rerunHouseholdsByPage.clear();
   newestRequestByPage.clear();
+  automaticRerunsSent.clear();
 }

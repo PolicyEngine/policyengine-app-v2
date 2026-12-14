@@ -10,6 +10,28 @@ export interface V2ReportPolicies {
   policies: Policy[];
   /** The policies that failed to load, with nothing to show. */
   failedPolicyIds: string[];
+  /**
+   * The parameters the policies set that the current model no longer has,
+   * as API v2 lists them for each policy (`missing_parameters`), sorted:
+   * a report with any cannot be run again.
+   */
+  missingParameters: string[];
+  /**
+   * Whether API v2 has checked every policy's parameters against the
+   * current model: each policy read, none with `missing_parameters` null
+   * (the model's catalog unpublished, so nothing checked). A report with
+   * no policy to read, comparing current law with itself, has nothing to check.
+   * Each policy is read once, so a model released while the tab is open is
+   * checked only when the tab is reloaded; API v2 refuses a run of a
+   * policy that no longer runs, and the page shows that refusal.
+   */
+  missingParametersChecked: boolean;
+  /**
+   * A policy read hasn't answered yet, not even with a failure: until it
+   * has, whether the report can be run again is unknown. A read that has
+   * failed doesn't count, while it is tried again or read again later.
+   */
+  firstAnswerPending: boolean;
   isLoading: boolean;
   /** Asks again for whatever failed. */
   retry: () => Promise<unknown>;
@@ -43,6 +65,11 @@ export function useV2ReportPolicies(
     // result deeply), so the policies keep their identity between renders.
     combine: (results) => ({
       items: results.map((result) => result.data),
+      // Without a read, or with a read that wasn't checked: false.
+      checked: results.every((result) => Array.isArray(result.data?.missing_parameters)),
+      firstAnswerPending: results.some(
+        (result) => result.isLoading && result.failureCount === 0 && result.errorUpdateCount === 0
+      ),
       failed: results.map((result) => !!result.error && !result.data),
       isLoading: results.some((result) => result.isLoading),
       refetchFailed: () =>
@@ -64,9 +91,16 @@ export function useV2ReportPolicies(
       ),
     [stored.items]
   );
+  const missingParameters = useMemo(
+    () => [...new Set(stored.items.flatMap((item) => item?.missing_parameters ?? []))].sort(),
+    [stored.items]
+  );
   return {
     policies,
     failedPolicyIds: ids.filter((_, index) => stored.failed[index]),
+    missingParameters,
+    missingParametersChecked: stored.checked,
+    firstAnswerPending: stored.firstAnswerPending,
     isLoading: stored.isLoading,
     retry: stored.refetchFailed,
   };

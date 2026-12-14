@@ -120,10 +120,15 @@ export {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "./collapsible";
-export { SegmentedControl } from "./segmented-control";
+export {
+  SegmentedControl,
+  SegmentedControlList,
+  SegmentedControlTrigger,
+} from "./segmented-control";
 export type {
   SegmentedControlOption,
   SegmentedControlProps,
+  SegmentedControlSize,
 } from "./segmented-control";
 export {
   Popover,

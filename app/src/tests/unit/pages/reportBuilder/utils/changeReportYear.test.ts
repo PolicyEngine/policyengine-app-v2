@@ -3,9 +3,12 @@ import { Household } from '@/models/Household';
 import {
   changeReportYear,
   copyHouseholdToYear,
+  householdCopyRefusal,
+  householdSetUpYear,
 } from '@/pages/reportBuilder/utils/changeReportYear';
 import {
   annualYearCopyData,
+  COPY_REFUSAL_REASONS,
   mixedYearCopyHousehold,
   scalarYearCopyHousehold,
   ukYearCopyHousehold,
@@ -94,6 +97,49 @@ describe('copyHouseholdToYear', () => {
       expect(copyHouseholdToYear(household, YEAR_COPY_TARGET)).toBe(household);
     }
   );
+});
+
+describe('householdSetUpYear', () => {
+  test('given inputs by year for one year then it is set up for that year, whatever its default year', () => {
+    const household = Household.fromAppInput({
+      ...yearCopyHousehold(YEAR_COPY_SOURCE).toJSON(),
+      year: Number(YEAR_COPY_TARGET),
+    });
+
+    expect(householdSetUpYear(household)).toBe(YEAR_COPY_SOURCE);
+  });
+
+  test('given no inputs by year then it is set up for its default year', () => {
+    expect(householdSetUpYear(scalarYearCopyHousehold(YEAR_COPY_SOURCE))).toBe(YEAR_COPY_SOURCE);
+  });
+});
+
+describe('householdCopyRefusal', () => {
+  test('given a household set up for the year then nothing is refused', () => {
+    expect(householdCopyRefusal(yearCopyHousehold(YEAR_COPY_TARGET), YEAR_COPY_TARGET)).toBeNull();
+  });
+
+  test('given a household of another year with inputs in one year then it can be copied', () => {
+    expect(householdCopyRefusal(yearCopyHousehold(), YEAR_COPY_TARGET)).toBeNull();
+  });
+
+  test('given inputs for two years then it says it has inputs for more than one year', () => {
+    expect(householdCopyRefusal(mixedYearCopyHousehold(), YEAR_COPY_TARGET)).toBe(
+      COPY_REFUSAL_REASONS.MORE_THAN_ONE_YEAR(YEAR_COPY_TARGET)
+    );
+  });
+
+  test('given a household with no dated inputs set up for another year then it can be copied', () => {
+    expect(
+      householdCopyRefusal(scalarYearCopyHousehold(YEAR_COPY_SOURCE), YEAR_COPY_TARGET)
+    ).toBeNull();
+  });
+
+  test('given no age for "you" then it can still be copied, as API v2 copies it', () => {
+    expect(
+      householdCopyRefusal(yearCopyHouseholdWithoutYearAnchor('missing age'), YEAR_COPY_TARGET)
+    ).toBeNull();
+  });
 });
 
 describe('changeReportYear', () => {

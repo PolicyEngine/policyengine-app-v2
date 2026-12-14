@@ -73,7 +73,7 @@ export function provisionsFromPolicy(
  * A policy's dynamic parameters as a run's dynamics: described as its
  * changes are (`provisionsFromPolicy`), in the year the run simulates,
  * against the dynamics category's current law, each named as the
- * model-assumptions control names it.
+ * model assumptions panel names it.
  */
 export function dynamicsFromPolicy(
   dynamicParameters: Parameter[],

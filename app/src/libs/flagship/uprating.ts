@@ -1,6 +1,7 @@
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import {
+  DraftList,
   DraftProvision,
   provisionChanged,
   provisionIntervals,
@@ -329,6 +330,7 @@ export function setValueFromYear({
   param,
   parameters,
   lastYear,
+  list = 'provisions',
 }: {
   countryId: CountryId;
   provision: Omit<DraftProvision, 'intervals'> & { intervals?: ValueInterval[] };
@@ -342,6 +344,8 @@ export function setValueFromYear({
   param: ParameterMetadata | undefined;
   parameters: ParameterMetadataCollection;
   lastYear: number;
+  /** The draft's list the provision is in: the reform's changes unless given. */
+  list?: DraftList;
 }): void {
   const effective = typeof value === 'number' && canGrow(param) ? growth : 'fixed';
   const when = growthTiming(
@@ -374,6 +378,7 @@ export function setValueFromYear({
     provision,
     collection.getIntervals(),
     canGrow(param) ? effective : undefined,
-    effective === 'fixed' ? undefined : { ...when, ...rounded }
+    effective === 'fixed' ? undefined : { ...when, ...rounded },
+    list
   );
 }

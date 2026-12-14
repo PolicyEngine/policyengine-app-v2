@@ -62,9 +62,10 @@ export interface DraftPopulation {
 
 /**
  * The saved dynamic a draft's dynamics came from, or were last saved as
- * (`id`), and the name typed for them in the "Model assumptions" side
- * sheet. Saving the dynamics changes that saved dynamic; with no `id` they
- * are saved as a new one, under `label` ("Untitled dynamic" when empty).
+ * (`id`), and the name typed for them in the model assumptions panel's
+ * header (or the Adjust panel's name box). Saving the dynamics changes that
+ * saved dynamic; with no `id` they are saved as a new one, under `label`
+ * ("Untitled dynamic" when empty).
  */
 export interface DraftSavedDynamic {
   id?: string;
@@ -98,7 +99,7 @@ export interface DraftReform {
    * The dynamic parameters set for the run (model assumptions such as
    * labour supply elasticities), kept apart from the reform's changes: a
    * saved reform holds only its policy. Set only on the API v2 routes,
-   * where the model-assumptions control edits them; none when unset.
+   * where Build's model assumptions panel edits them; none when unset.
    */
   dynamics?: DraftProvision[];
   /** The saved dynamic the dynamics came from or were saved as, and their name. */
@@ -592,19 +593,51 @@ export function resumeDraftFor(countryId: CountryId): DraftReform | null {
   return setAside;
 }
 
-/** Adds a provision (no-op if the parameter is already in the draft). */
+/**
+ * Which of a draft's lists an edit changes: the reform's changes
+ * (`provisions`), or the model assumptions the run uses (`dynamics`),
+ * which Build edits with the same table in a panel of their own.
+ */
+export type DraftList = 'provisions' | 'dynamics';
+
+/** One empty list, so a draft with no model assumptions gives the same array each render. */
+const NO_CHANGES: DraftProvision[] = [];
+
+/** The draft's changes in `list`. */
+export function draftListOf(
+  draft: Pick<DraftReform, 'provisions' | 'dynamics'>,
+  list: DraftList
+): DraftProvision[] {
+  return list === 'dynamics' ? (draft.dynamics ?? NO_CHANGES) : draft.provisions;
+}
+
+/** The draft with `list` holding `changes`; a draft with no model assumptions has no list for them. */
+function withDraftList(
+  draft: DraftReform,
+  list: DraftList,
+  changes: DraftProvision[]
+): DraftReform {
+  if (list === 'provisions') {
+    return { ...draft, provisions: changes };
+  }
+  const { dynamics: _previous, ...rest } = draft;
+  return changes.length > 0 ? { ...rest, dynamics: changes } : rest;
+}
+
+/** Adds a provision to `list` (no-op if the parameter is already there). */
 export function addDraftProvision(
   countryId: CountryId,
   provision: DraftProvision,
   source: ReformSource = 'manual',
-  sourceRef?: string
+  sourceRef?: string,
+  list: DraftList = 'provisions'
 ): void {
   const draft = resumeDraftFor(countryId) ?? startDraftReform(countryId, source, sourceRef);
-
-  if (draft.provisions.some((p) => p.path === provision.path)) {
+  const changes = draftListOf(draft, list);
+  if (changes.some((p) => p.path === provision.path)) {
     return;
   }
-  writeDraft({ ...draft, provisions: [...draft.provisions, provision] });
+  writeDraft(withDraftList(draft, list, [...changes, provision]));
 }
 
 export function updateDraftProvisionValue(path: string, value: any): void {
@@ -638,45 +671,49 @@ export function setDraftProvisionIntervals(
     base: number;
     roundTo?: number;
     round?: 'nearest' | 'down' | 'up';
-  }
+  },
+  list: DraftList = 'provisions'
 ): void {
-  addDraftProvision(countryId, provision);
+  addDraftProvision(countryId, provision, 'manual', undefined, list);
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
   const year = draftYear(draft);
-  writeDraft({
-    ...draft,
-    provisions: draft.provisions.map((p) => {
-      if (p.path !== provision.path) {
-        return p;
-      }
-      if (intervals.length === 0) {
+  writeDraft(
+    withDraftList(
+      draft,
+      list,
+      draftListOf(draft, list).map((p) => {
+        if (p.path !== provision.path) {
+          return p;
+        }
+        if (intervals.length === 0) {
+          return {
+            ...p,
+            value: p.baselineValue,
+            intervals: undefined,
+            growth: undefined,
+            growthStart: undefined,
+            growthBase: undefined,
+            growthRoundTo: undefined,
+            growthRound: undefined,
+          };
+        }
+        const inYear = provisionValueInYear({ value: p.value, intervals }, year);
         return {
           ...p,
-          value: p.baselineValue,
-          intervals: undefined,
-          growth: undefined,
-          growthStart: undefined,
-          growthBase: undefined,
-          growthRoundTo: undefined,
-          growthRound: undefined,
+          intervals,
+          value: inYear ?? p.baselineValue,
+          growth,
+          growthStart: timing?.start,
+          growthBase: timing?.base,
+          growthRoundTo: timing?.roundTo,
+          growthRound: timing?.round,
         };
-      }
-      const inYear = provisionValueInYear({ value: p.value, intervals }, year);
-      return {
-        ...p,
-        intervals,
-        value: inYear ?? p.baselineValue,
-        growth,
-        growthStart: timing?.start,
-        growthBase: timing?.base,
-        growthRoundTo: timing?.roundTo,
-        growthRound: timing?.round,
-      };
-    }),
-  });
+      })
+    )
+  );
 }
 
 /**
@@ -687,13 +724,21 @@ export function setDraftProvisionValueFrom(
   countryId: CountryId,
   provision: Omit<DraftProvision, 'intervals'> & { intervals?: ValueInterval[] },
   year: number,
-  value: any
+  value: any,
+  list: DraftList = 'provisions'
 ): void {
   const collection = new ValueIntervalCollection(
     provisionChanged(provision) ? provisionIntervals(provision) : []
   );
   collection.addInterval({ startDate: `${year}-01-01`, endDate: FOREVER, value });
-  setDraftProvisionIntervals(countryId, provision, collection.getIntervals());
+  setDraftProvisionIntervals(
+    countryId,
+    provision,
+    collection.getIntervals(),
+    undefined,
+    undefined,
+    list
+  );
 }
 
 /** How many years of budget the run scores, from the draft's year. */
@@ -794,7 +839,11 @@ function hasDraftSettings(draft: DraftReform): boolean {
  * its parameters; one with settings of its own — or a saved reform being
  * edited — stays, empty, so the parameter can be swapped for another.
  */
-export function removeDraftProvision(path: string): void {
+export function removeDraftProvision(path: string, list: DraftList = 'provisions'): void {
+  if (list === 'dynamics') {
+    removeDraftDynamic(path);
+    return;
+  }
   const draft = getSnapshot();
   if (!draft) {
     return;

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { RerunNamedRunError, rerunV2Report, type V2PackageVersions } from '@/api/v2ReportRuns';
+import { householdRunFailure } from '@/api/v2HouseholdReports';
+import {
+  RerunNamedRunError,
+  rerunV2HouseholdReport,
+  rerunV2Report,
+  type V2PackageVersions,
+} from '@/api/v2ReportRuns';
 import {
   budgetWindowResponse,
   economyReportState,
   fetchV2Report,
+  NOT_RUN_MESSAGE,
   type V2ReportItem,
 } from '@/api/v2Reports';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
@@ -25,9 +32,11 @@ type RunProgress =
   | { status: 'succeeded' }
   | { status: 'failed'; message: string };
 
-const HOUSEHOLD_MESSAGE = 'API v2 answered a household report for an economy report page.';
-
-/** A report read by its new run, as the re-run follows it: a budget window's with its years. */
+/**
+ * A report read by its new run, as the re-run follows it: a budget
+ * window's with its years, a household report's failure with its side's
+ * error.
+ */
 function runProgress(report: V2ReportItem): RunProgress {
   if (report.kind === 'economy') {
     const state = economyReportState(report);
@@ -53,7 +62,17 @@ function runProgress(report: V2ReportItem): RunProgress {
       },
     };
   }
-  return { status: 'failed', message: HOUSEHOLD_MESSAGE };
+  switch (report.status) {
+    case 'succeeded':
+      return { status: 'succeeded' };
+    case 'failed':
+      return { status: 'failed', message: householdRunFailure(report).message };
+    case 'not_run':
+      // Read by its run, a report always has one: nothing would end the wait.
+      return { status: 'failed', message: NOT_RUN_MESSAGE };
+    default:
+      return { status: 'pending' };
+  }
 }
 
 /** "1 of 3 calculations complete · Budget window: 4 of 10 years complete". */
@@ -89,6 +108,8 @@ export type ReportRerunState =
       startedAt?: number;
       /** Each report's new run, by report ID, once API v2 has answered which. */
       runs?: Record<string, string>;
+      /** The page started it by itself, as its owner opened the report out of date. */
+      automatic?: boolean;
     }
   /** One of its runs failed, or could not start; the earlier results stay. */
   | { status: 'failed'; force: boolean; message: string };
@@ -102,6 +123,8 @@ export interface FollowOptions {
   force?: boolean;
   /** When the runs started (epoch ms); else from the reports' runs. */
   startedAt?: number;
+  /** The page started the re-run by itself (ReportRerunState's `automatic`). */
+  automatic?: boolean;
 }
 
 /** When a run started, for the progress clock: a joined run's own start, not the request's. */
@@ -117,16 +140,41 @@ interface PendingRerun {
   /** The versions they calculate on; unknown when no answer gave them and the page read none. */
   versions: V2PackageVersions | undefined;
   startedAt: number;
+  automatic: boolean;
+}
+
+/**
+ * A household report linked to the page's economy report (a household on
+ * its Household tab), which the report's re-run runs again with it.
+ */
+export interface LinkedHouseholdReport {
+  reportId: string;
+  /** The variables its new run calculates (none listed: every variable). */
+  variables: readonly string[];
 }
 
 export interface UseV2PageRerunInput {
   countryId: string;
   /**
-   * The API v2 reports the page shows, which it runs again together. A
-   * report page passes its one report: an economy report, or a budget
-   * window (whose years are its own).
+   * The API v2 reports the page shows, which it runs again together: an
+   * economy report, a budget window (whose years are its own), or a
+   * household report, and with an economy report the household reports
+   * linked to it.
    */
   reportIds: readonly string[];
+  /**
+   * The household reports among `reportIds`, by report ID, each with the
+   * variables its page reads, which its new run calculates (none listed:
+   * every variable). The other reports are economy reports or budget windows.
+   */
+  householdVariables?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Reads the household reports linked to the page's report, as each
+   * re-run starts, so each is run again with it, in the same re-run: one
+   * that fails fails the re-run, as any of its runs does. A read that
+   * fails fails the re-run with its message, and runs nothing.
+   */
+  linkedHouseholds?: () => Promise<readonly LinkedHouseholdReport[]>;
   /**
    * The versions API v2 runs now, as the page's report says, until a
    * re-run answers them; unknown before the report is read.
@@ -139,7 +187,7 @@ export interface UseV2PageRerunInput {
   onRerunSucceeded: (
     runs: Record<string, string>,
     reports: Record<string, V2ReportItem>,
-    rerun: { force: boolean; startedAt: number }
+    rerun: { force: boolean; startedAt: number; automatic: boolean }
   ) => void;
   /**
    * Told when API v2 has answered a re-run's requests with their runs, and
@@ -150,6 +198,7 @@ export interface UseV2PageRerunInput {
     runs: Record<string, string>;
     force: boolean;
     startedAt: number;
+    automatic: boolean;
   }) => void;
   onRerunRefused?: (refused: { force: boolean; message: string }) => void;
   pollIntervalMs?: number;
@@ -157,7 +206,8 @@ export interface UseV2PageRerunInput {
 
 /**
  * The re-run behind a report page's action. It posts a re-run of every
- * report the page shows, as the reader, so API v2 records each run as
+ * report the page shows, and of the household reports linked to it
+ * (`linkedHouseholds`), as the reader, so API v2 records each run as
  * theirs; each request ends on a new run, or joins the one already on the
  * current versions. It follows those runs, and once every one has
  * succeeded tells the page each report's new run, so the page switches
@@ -169,6 +219,8 @@ export interface UseV2PageRerunInput {
 export function useV2PageRerun({
   countryId,
   reportIds,
+  householdVariables,
+  linkedHouseholds,
   currentVersions,
   onRerunSucceeded,
   onRerunStarted,
@@ -176,7 +228,8 @@ export function useV2PageRerun({
   pollIntervalMs = RERUN_POLL_MS,
 }: UseV2PageRerunInput): {
   state: ReportRerunState;
-  rerun: (options: { force: boolean }) => Promise<void>;
+  /** Runs the reports again; `automatic` when the page does so by itself. */
+  rerun: (options: { force: boolean; automatic?: boolean }) => Promise<void>;
   /**
    * Follows runs already under way, by report ID, as a re-run's, with each
    * report read by its run, when known: a re-run this session started
@@ -186,7 +239,7 @@ export function useV2PageRerun({
 } {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
-  const [starting, setStarting] = useState<{ force: boolean } | null>(null);
+  const [starting, setStarting] = useState<{ force: boolean; automatic: boolean } | null>(null);
   const [pending, setPending] = useState<PendingRerun | null>(null);
   const [failure, setFailure] = useState<{ force: boolean; message: string } | null>(null);
   const succeeded = useRef(onRerunSucceeded);
@@ -195,6 +248,8 @@ export function useV2PageRerun({
   started.current = onRerunStarted;
   const refused = useRef(onRerunRefused);
   refused.current = onRerunRefused;
+  const readLinkedHouseholds = useRef(linkedHouseholds);
+  readLinkedHouseholds.current = linkedHouseholds;
   // One re-run at a time: a second call while one starts or calculates
   // would post again, and its outcome could outrank the first's.
   const inFlight = useRef(false);
@@ -210,17 +265,33 @@ export function useV2PageRerun({
   );
 
   const rerun = useCallback(
-    async ({ force }: { force: boolean }) => {
+    async ({ force, automatic = false }: { force: boolean; automatic?: boolean }) => {
       if (reportIds.length === 0 || inFlight.current) {
         return;
       }
       inFlight.current = true;
       setFailure(null);
       setPending(null);
-      setStarting({ force });
+      setStarting({ force, automatic });
+      // The reports this re-run runs: the page's, and the household reports
+      // linked to it, once read.
+      let rerunReportIds = reportIds;
       try {
+        const linked = (await readLinkedHouseholds.current?.()) ?? [];
+        const linkedVariables = Object.fromEntries(
+          linked
+            .filter((household) => !reportIds.includes(household.reportId))
+            .map((household) => [household.reportId, household.variables])
+        );
+        rerunReportIds = [...reportIds, ...Object.keys(linkedVariables)];
+        const variablesById = { ...householdVariables, ...linkedVariables };
         const settled = await Promise.allSettled(
-          reportIds.map((reportId) => rerunV2Report(countryId, reportId, { force }, client))
+          rerunReportIds.map((reportId): Promise<V2ReportItem> => {
+            const variables = variablesById[reportId];
+            return variables
+              ? rerunV2HouseholdReport(countryId, reportId, { force, variables }, client)
+              : rerunV2Report(countryId, reportId, { force }, client);
+          })
         );
         // A refusal that names no run fails the re-run; one that names a
         // run (under way, or started but not answered) is followed.
@@ -232,9 +303,9 @@ export function useV2PageRerun({
           throw refusal.reason;
         }
         const runs: Record<string, string> = {};
-        let firstAnswer: Awaited<ReturnType<typeof rerunV2Report>> | undefined;
+        let firstAnswer: V2ReportItem | undefined;
         settled.forEach((outcome, index) => {
-          const reportId = reportIds[index];
+          const reportId = rerunReportIds[index];
           if (outcome.status === 'rejected') {
             runs[reportId] = (outcome.reason as RerunNamedRunError).runId;
             return;
@@ -258,13 +329,14 @@ export function useV2PageRerun({
           runs,
           versions: firstAnswer?.current_versions ?? currentVersions,
           startedAt,
+          automatic,
         });
-        started.current?.({ runs, force, startedAt });
-        refreshRunLists(reportIds);
+        started.current?.({ runs, force, startedAt, automatic });
+        refreshRunLists(rerunReportIds);
       } catch (error) {
         inFlight.current = false;
         // Some requests may have started runs before one was refused.
-        refreshRunLists(reportIds);
+        refreshRunLists(rerunReportIds);
         const message = error instanceof Error ? error.message : 'The re-run could not start.';
         setFailure({ force, message });
         refused.current?.({ force, message });
@@ -273,13 +345,21 @@ export function useV2PageRerun({
         setStarting(null);
       }
     },
-    [reportIds, countryId, client, queryClient, refreshRunLists, currentVersions]
+    [
+      reportIds,
+      householdVariables,
+      countryId,
+      client,
+      queryClient,
+      refreshRunLists,
+      currentVersions,
+    ]
   );
 
   const follow = useCallback(
     (
       runs: Record<string, string>,
-      { reports = {}, versions, force = false, startedAt }: FollowOptions
+      { reports = {}, versions, force = false, startedAt, automatic = false }: FollowOptions
     ) => {
       const [firstReport] = Object.values(reports);
       // Unknown versions (a saved report's first run, followed before
@@ -301,6 +381,7 @@ export function useV2PageRerun({
         runs,
         versions: followedVersions,
         startedAt: startedAt ?? (firstReport ? runStart(firstReport.run) : Date.now()),
+        automatic,
       });
     },
     [countryId, queryClient]
@@ -357,6 +438,7 @@ export function useV2PageRerun({
       succeeded.current(pending.runs, reports, {
         force: pending.force,
         startedAt: pending.startedAt,
+        automatic: pending.automatic,
       });
     }
     // The reads it hands on are this render's: the effect runs when
@@ -378,9 +460,15 @@ export function useV2PageRerun({
               detail,
               startedAt: pending.startedAt,
               runs: pending.runs,
+              automatic: pending.automatic,
             }
           : starting
-            ? { status: 'running', force: starting.force, versions: currentVersions }
+            ? {
+                status: 'running',
+                force: starting.force,
+                versions: currentVersions,
+                automatic: starting.automatic,
+              }
             : { status: 'idle' },
     [failure, pending, detail, starting, currentVersions]
   );

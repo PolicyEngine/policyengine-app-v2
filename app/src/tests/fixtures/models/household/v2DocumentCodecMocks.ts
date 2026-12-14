@@ -69,6 +69,50 @@ export const US_SINGLE_PARENT_V2_BODY: V2HouseholdCreateBody = {
   },
 };
 
+/** A census tract's GEOID as its code, which keeps the leading zero of its state's code. */
+export const TRACT_GEOID = '06037291300';
+
+/**
+ * The single parent's document as a save that sent the household's tract
+ * GEOID as a number stored it, before geography ids were sent as codes: the
+ * number drops the leading zero.
+ */
+export const US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT: V2HouseholdDocument = {
+  ...US_SINGLE_PARENT_V2_BODY.household_data,
+  household: [
+    {
+      id: 'household-1',
+      source_name: 'your household',
+      values: { state_name: { 2026: 'CA' }, tract_geoid: { 2026: 6037291300 } },
+    },
+  ],
+};
+
+/**
+ * The single parent's document with the household's tract GEOID stored as 0,
+ * the value datasets use for "no value". The geography id codec refuses to
+ * send 0, so saving cannot send this household as it is.
+ */
+export const US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT: V2HouseholdDocument = {
+  ...US_SINGLE_PARENT_V2_BODY.household_data,
+  household: [
+    {
+      id: 'household-1',
+      source_name: 'your household',
+      values: { state_name: { 2026: 'CA' }, tract_geoid: { 2026: 0 } },
+    },
+  ],
+};
+
+/** The single parent with the household's tract GEOID set to its code. */
+export const US_SINGLE_PARENT_WITH_TRACT_GEOID = US_SINGLE_PARENT.setGroupVariableAtYear(
+  'households',
+  'your household',
+  'tract_geoid',
+  V2_CODEC_YEAR,
+  TRACT_GEOID
+);
+
 /** A UK parent with one child in the North East. */
 export const UK_SINGLE_PARENT = Household.starter('uk', V2_CODEC_YEAR)
   .withBuilderChildCount(V2_CODEC_YEAR, 1)
@@ -177,4 +221,85 @@ export const UK_DOCUMENT_WITHOUT_YEARS: V2HouseholdDocument = {
   ],
   household: [{ id: 'household-1', source_name: 'your household', values: {} }],
   benunit: [{ id: 'benunit-1', source_name: 'your benefit unit', values: {} }],
+};
+
+/**
+ * The US single parent as `/v2/household-calculations` answers with it: the
+ * situation the household functions took, its people and groups named by
+ * their record IDs, with the calculated values filled in.
+ */
+export const US_SINGLE_PARENT_CALCULATED_SITUATION = {
+  people: {
+    'person-1': { age: { 2026: 30 }, employment_income: { 2026: 0 }, income_tax: { 2026: 0 } },
+    'person-2': { age: { 2026: 10 }, employment_income: { 2026: 0 }, income_tax: { 2026: 0 } },
+  },
+  households: {
+    'household-1': {
+      members: ['person-1', 'person-2'],
+      state_name: { 2026: 'CA' },
+      household_net_income: { 2026: 12000 },
+    },
+  },
+  families: { 'family-1': { members: ['person-1', 'person-2'] } },
+  tax_units: { 'tax_unit-1': { members: ['person-1', 'person-2'], eitc: { 2026: 4000 } } },
+  spm_units: { 'spm_unit-1': { members: ['person-1', 'person-2'], snap: { 2026: 3000 } } },
+  marital_units: {
+    'marital_unit-1': { members: ['person-2'] },
+    'marital_unit-2': { members: ['person-1'] },
+  },
+};
+
+/** The same household's calculation, named as the v1 household routes name it. */
+export const US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES = {
+  people: {
+    you: { age: { 2026: 30 }, employment_income: { 2026: 0 }, income_tax: { 2026: 0 } },
+    'your first dependent': {
+      age: { 2026: 10 },
+      employment_income: { 2026: 0 },
+      income_tax: { 2026: 0 },
+    },
+  },
+  households: {
+    'your household': {
+      members: ['you', 'your first dependent'],
+      state_name: { 2026: 'CA' },
+      household_net_income: { 2026: 12000 },
+    },
+  },
+  families: { 'your family': { members: ['you', 'your first dependent'] } },
+  tax_units: {
+    'your tax unit': { members: ['you', 'your first dependent'], eitc: { 2026: 4000 } },
+  },
+  spm_units: {
+    'your household': { members: ['you', 'your first dependent'], snap: { 2026: 3000 } },
+  },
+  marital_units: {
+    "your first dependent's marital unit": { members: ['your first dependent'] },
+    'your marital unit': { members: ['you'] },
+  },
+};
+
+/**
+ * The US single parent as the simulation service answers when asked to add
+ * no variable: the stored household in the situation shape, named by
+ * record IDs, with only the values it stored (none of them null, so
+ * nothing is calculated): no net income, no taxes, no benefits.
+ */
+export const US_SINGLE_PARENT_INPUTS_SITUATION = {
+  people: {
+    'person-1': { age: { 2026: 30 }, employment_income: { 2026: 0 } },
+    'person-2': {
+      age: { 2026: 10 },
+      is_tax_unit_dependent: { 2026: true },
+      employment_income: { 2026: 0 },
+    },
+  },
+  households: { 'household-1': { members: ['person-1', 'person-2'], state_name: { 2026: 'CA' } } },
+  families: { 'family-1': { members: ['person-1', 'person-2'] } },
+  tax_units: { 'tax_unit-1': { members: ['person-1', 'person-2'] } },
+  spm_units: { 'spm_unit-1': { members: ['person-1', 'person-2'] } },
+  marital_units: {
+    'marital_unit-1': { members: ['person-2'] },
+    'marital_unit-2': { members: ['person-1'] },
+  },
 };
