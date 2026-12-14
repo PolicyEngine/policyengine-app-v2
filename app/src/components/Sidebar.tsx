@@ -47,12 +47,12 @@ export default function Sidebar({ isOpen = true }: SidebarProps) {
     {
       label: 'Join Slack',
       icon: IconBrandSlack,
-      // An older shared invite, also on PolicyEngine's DemocracyLab listing. It
-      // still admitted signed-out visitors on 2026-12-14, after the 30-day
-      // invite added here on 2025-11-02 had expired. Slack now limits new
-      // invite links to 30 days and 400 joins. If this one dies, Slack sends
-      // visitors to a sign-up page for staff email domains instead of
-      // "Accept ... invitation", and a workspace admin must make a new link.
+      // A shared invite in use since at least June 2023. It still admitted
+      // signed-out visitors on 2026-12-14, after the 30-day invite added here
+      // on 2025-11-02 had expired. Slack now limits new invite links to 30
+      // days and 400 joins. If this one dies, Slack sends visitors to a
+      // sign-up page for staff email domains instead of "Accept ...
+      // invitation", and a workspace admin must make a new link.
       path: 'https://join.slack.com/t/policyengine-group/shared_invite/zt-1i9jpin5f-JLe~ob__MAK4OoycHk7GCQ',
       external: true,
     },
