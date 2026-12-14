@@ -5,7 +5,8 @@
     "date": "2026-12-06",
     "url": "https://www.thesun.co.uk/money/41286491/pensioners-forced-pay-tv-licence-labour-taxes/",
     "image": "sun-pensioners-tv-licence.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Labour forcing 10,000 pensioners to start paying licence fee",
@@ -13,7 +14,8 @@
     "date": "2026-12-05",
     "url": "https://www.telegraph.co.uk/news/2026/12/05/labour-forcing-10000-pensioners-to-start-paying-licence-fee/",
     "image": "telegraph-pensioners-licence-fee.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "Benefits overhaul could cost young disabled people hundreds of pounds a month, modelling suggests",
@@ -21,7 +23,8 @@
     "date": "2026-12-02",
     "url": "https://calverchronicle.co.uk/e/2026-12-02-morning?tab=uk",
     "image": "calver-chronicle-milburn-young-disabled.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "Can AI make us better policy researchers?",
@@ -29,7 +32,8 @@
     "date": "2026-12-02",
     "url": "https://chaitanyakumark.substack.com/p/can-ai-make-us-better-policy-researchers",
     "image": "chaitanya-kumar-ai-policy-researchers.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "January energy price cap forecast to rise 26% to £2,166",
@@ -37,7 +41,8 @@
     "date": "2026-11-24",
     "url": "https://publicscope.uk/money/january-energy-price-cap-forecast-to-rise-26percent-to-pound2166/",
     "image": "publicscope-energy-price-cap-january.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "Growth for Whom? The UK Budget and the Cost of Living",
@@ -45,7 +50,8 @@
     "date": "2026-11-20",
     "url": "https://thelondonreview.org.uk/articles/2026-11-20-growth-for-whom-the-uk-budget-and-the-cost-of-living",
     "image": "london-review-growth-for-whom-budget.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Badenoch's welfare plan would push 1.8 million people into poverty, including 850,000 children",
@@ -53,7 +59,8 @@
     "date": "2026-11-11",
     "url": "https://www.verdantthinking.org/blogs/badenochs-welfare-plan-would-push-18-million-people-into-poverty-including-850000-children",
     "image": "verdant-badenoch-welfare-poverty.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "The Autumn Budget 2026 and disabled people",
@@ -61,7 +68,8 @@
     "date": "2026-10-30",
     "url": "https://juniperhealth.info/articles/budget-2026-disabled-people-and-benefits/",
     "image": "juniper-health-budget-disabled-people.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "Scottish Budget and UK Budget directly affect Scotland's public services, taxes, and household finances",
@@ -69,7 +77,8 @@
     "date": "2026-10-28",
     "url": "https://democratonline.net/2026/10/28/scottish-budget-and-uk-budget-directly-affect-scotlands-public-services-taxes-and-household-finances/",
     "image": "democrat-scottish-uk-budget.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Why we need a National Energy Guarantee at the budget",
@@ -77,7 +86,8 @@
     "date": "2026-10-26",
     "url": "https://neweconomics.org/2026/10/why-we-need-a-national-energy-guarantee-at-the-budget",
     "image": "nef-national-energy-guarantee.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "What are think tanks for anyway?",
@@ -85,7 +95,8 @@
     "date": "2026-10-07",
     "url": "https://chaitanyakumark.substack.com/p/what-are-think-tanks-for-anyway",
     "image": "chaitanya-kumar-think-tanks.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "PolicyEngine — UK open-source tax-benefit microsimulation for policy analysis",
@@ -93,7 +104,8 @@
     "date": "2026-07-09",
     "url": "https://evidoria.eu/practice/policyengine-uk-open-source-tax-benefit-microsimulation-for-policy-analysis/",
     "image": "evidoria-policyengine-uk.jpg",
-    "tags": ["uk", "technical"]
+    "tags": ["uk", "technical"],
+    "category": "research"
   },
   {
     "title": "The 2026 Budget Statement: Fiscal and Distributional Effects – UKMOD Projections",
@@ -101,7 +113,8 @@
     "date": "2026-11-12",
     "url": "https://www.iser.essex.ac.uk/research/publications/working-papers/cempa/cempa13-26",
     "image": "iser-cempa-budget-2026.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "research"
   },
   {
     "title": "The U.S. Retirement System: Fast Facts",
@@ -109,7 +122,8 @@
     "date": "2026-09-18",
     "url": "https://eig.org/retirement-fast-facts/",
     "image": "eig-retirement-fast-facts.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "State Tax Liability and Post-Tax Income Estimates by State using the Current Population Survey Annual Social and Economic Supplement Tax Model",
@@ -117,7 +131,8 @@
     "date": "2026-09-15",
     "url": "https://www2.census.gov/library/working-papers/2026/demo/sehsd-wp2026-19.pdf",
     "image": "census-state-tax-liability-2026.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "Thirty Years of Temporary Assistance for Needy Families: What Changed, What Didn't, and What It Means for Today's Work Requirement Debates",
@@ -125,7 +140,8 @@
     "date": "2026-08-31",
     "url": "https://www.clasp.org/wp-content/uploads/2026/08/working-paper-TANF30_August-2026.pdf",
     "image": "clasp-tanf-30-years.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "The MyFriendBen Benefits Screener: Findings from Implementation in Colorado and North Carolina",
@@ -133,7 +149,8 @@
     "date": "2026-08-25",
     "url": "https://www.urban.org/sites/default/files/2026-08/The_MyFriendBen_Benefits_Screener.pdf",
     "image": "urban-myfriendben-screener.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "New Approaches to Social Security Benefit Taxation",
@@ -141,7 +158,8 @@
     "date": "2026-07-30",
     "url": "https://www.crfb.org/papers/new-approaches-social-security-benefit-taxation",
     "image": "crfb-benefit-taxation.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Summary of Methodological Updates: Distribution of Personal Income by State, July 2026 Release",
@@ -149,7 +167,8 @@
     "date": "2026-07-16",
     "url": "https://www.bea.gov/sites/default/files/2026-07/Summary%20of%20Methodological%20Updates%20to%20Distribution%20of%20Personal%20Income%20by%20State-July26.pdf",
     "image": "bea-dpi-state-methodology-2026.jpg",
-    "tags": ["us", "technical"]
+    "tags": ["us", "technical"],
+    "category": "government"
   },
   {
     "title": "Bridging the Information Gap: How Organizations Can Assess and Use Benefits Screeners",
@@ -157,7 +176,8 @@
     "date": "2026-07-01",
     "url": "https://www.aspeninstitute.org/wp-content/uploads/2026/07/bridging-the-gap-LF-6.23.26R.pdf",
     "image": "aspen-benefits-screeners.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Defining top wealth and income thresholds for U.S. tax policy design and analysis",
@@ -165,7 +185,8 @@
     "date": "2026-05-27",
     "url": "https://equitablegrowth.org/research-paper/defining-top-wealth-and-income-thresholds-for-u-s-tax-policy-design-and-analysis/",
     "image": "equitable-growth-top-thresholds.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "California Billionaires: Wealth, Taxes, and Wealth Tax Revenue Estimates",
@@ -173,7 +194,8 @@
     "date": "2026-05-25",
     "url": "https://www.nber.org/system/files/working_papers/w35218/w35218.pdf",
     "image": "nber-california-billionaires.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "research"
   },
   {
     "title": "Child Tax Credit expansion options for working families",
@@ -181,7 +203,8 @@
     "date": "2025-06-25",
     "url": "https://www.niskanencenter.org/child-tax-credit-expansion-options-for-working-families/",
     "image": "niskanen-ctc-expansion-options.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Rules as Code for a More Transparent and Efficient Global Economy",
@@ -189,7 +212,8 @@
     "date": "2025-04-02",
     "url": "https://www.think7.org/documents/3386/T7_TF2_Rapson_et_al.pdf",
     "image": "t7-rules-as-code.jpg",
-    "tags": ["global", "technical"]
+    "tags": ["global", "technical"],
+    "category": "think-tank"
   },
   {
     "title": "Survey of overseas trends in the use of digital technology in the legislative drafting process (in Japanese)",
@@ -197,7 +221,8 @@
     "date": "2025-03-31",
     "url": "https://www.digital.go.jp/assets/contents/node/basic_page/field_ref_resources/7f49ac76-91f1-44ba-91bd-2114973fcc61/2fc433c3/20250530-policies_legal-practice_outline_01.pdf",
     "image": "japan-digital-agency-legislative-drafting.jpg",
-    "tags": ["global", "technical"]
+    "tags": ["global", "technical"],
+    "category": "government"
   },
   {
     "title": "Rachel Reeves' 4 tax hikes set to cost British families over £1,000 per year",
@@ -205,7 +230,8 @@
     "date": "2025-03-29",
     "url": "https://www.express.co.uk/finance/personalfinance/2034211/rachel-reevesl-tax-hikes-cost-british-families",
     "image": "express-reeves-tax-hikes.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "HispanIA 2040: How artificial intelligence will improve our future",
@@ -213,7 +239,8 @@
     "date": "2025-03-10",
     "url": "https://futuros.gob.es/sites/default/files/2025-03/HispanIA-2040-Report-EN.pdf",
     "image": "hispania-2040.jpg",
-    "tags": ["global", "technical"]
+    "tags": ["global", "technical"],
+    "category": "government"
   },
   {
     "title": "Tax Microsimulation at The Budget Lab",
@@ -221,7 +248,8 @@
     "date": "2024-04-12",
     "url": "https://budgetlab.yale.edu/research/tax-microsimulation-budget-lab",
     "image": "yale-budget-lab-tax-microsimulation.jpg",
-    "tags": ["us", "technical"]
+    "tags": ["us", "technical"],
+    "category": "research"
   },
   {
     "title": "Cost-of-living crisis: How does the Government's response compare to our proposal?",
@@ -229,7 +257,8 @@
     "date": "2022-02-15",
     "url": "https://www.smf.co.uk/commentary_podcasts/cost-of-living-crisis-response/",
     "image": "smf-cost-of-living-response.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Universities UK's £6bn National Insurance proposal",
@@ -237,7 +266,8 @@
     "date": "2026-09-10",
     "url": "https://taxpolicy.org.uk/2026/09/10/universities-uk-national-insurance-proposal/",
     "image": "tpa-universities-uk-ni.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Nationalisation is not a growth strategy",
@@ -245,7 +275,8 @@
     "date": "2026-09-01",
     "url": "https://capx.co/nationalisation-is-not-a-growth-strategy",
     "image": "capx-nationalisation-growth.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "Mansion tax valuation: the agent's guide",
@@ -253,7 +284,8 @@
     "date": "2026-08-27",
     "url": "https://lonres.com/public/mansion-tax-valuation-the-agents-guide-lonres/",
     "image": "lonres-mansion-tax-valuation.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "'We're not scroungers – we need it': PIP claimants slam Reform's plan to axe benefits",
@@ -261,7 +293,8 @@
     "date": "2026-08-18",
     "url": "https://www.independent.co.uk/news/uk/home-news/reform-benefits-policy-pip-anger-b3034324.html",
     "image": "independent-reform-pip-headline.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "PIP benefits face major overhaul as claimants fear losing vital financial support",
@@ -269,7 +302,8 @@
     "date": "2026-08-18",
     "url": "https://en.econostrum.info/uk/pip-benefits-face-major-overhaul/",
     "image": "econostrum-pip-overhaul.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "The good work effect: how high-quality work can lead a jobs recovery",
@@ -278,7 +312,8 @@
     "url": "https://new-economicsf.files.svdcdn.com/production/files/The-good-work-effect-final.pdf",
     "image": "nef-good-work-effect-cover.jpg",
     "tags": ["uk", "policy"],
-    "featured": true
+    "featured": true,
+    "category": "think-tank"
   },
   {
     "title": "Londoners face £1,000 property tax rise as Andy Burnham to become PM",
@@ -286,7 +321,8 @@
     "date": "2026-07-17",
     "url": "https://www.standard.co.uk/news/politics/andy-burnham-tax-london-land-value-council-stamp-duty-b1286586.html",
     "image": "standard-burnham-property-tax.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "What would a land value tax actually do?",
@@ -294,7 +330,8 @@
     "date": "2026-07-12",
     "url": "https://taxpolicy.org.uk/2026/07/12/what-would-a-land-value-tax-actually-do/",
     "image": "tpa-land-value-tax.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Burnham's land value tax: who wins and loses",
@@ -302,7 +339,8 @@
     "date": "2026-07-10",
     "url": "https://www.moneymeister.co.uk/blog/andy-burnham-land-value-tax-uk",
     "image": "moneymeister-burnham-lvt.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Annual report and accounts 2025-26",
@@ -311,7 +349,8 @@
     "url": "https://assets.publishing.service.gov.uk/media/6a3cfb3c33bc5beefd3c49d2/E03598728_OBR_ARA_25-26_Accessible.pdf",
     "image": "obr-annual-report-2025-26-cover.jpg",
     "tags": ["uk", "policy"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "Andy Burnham's property tax raids set to leave hundreds of thousands of Britons £1,000 worse off",
@@ -319,7 +358,8 @@
     "date": "2026-06-23",
     "url": "https://www.gbnews.com/money/andy-burnham-property-tax-london",
     "image": "gbnews-burnham-property-tax.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Burnham's £1,000 tax shock: London homeowners face land levy battle",
@@ -327,7 +367,8 @@
     "date": "2026-06-23",
     "url": "https://londonlovesproperty.com/burnhams-1000-tax-shock-london-homeowners-face-land-levy-battle/",
     "image": "londonlovesproperty-burnham-land-levy.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "A modern system for fair rents: how to make private renting affordable",
@@ -335,7 +376,8 @@
     "date": "2026-05-13",
     "url": "https://new-economicsf.files.svdcdn.com/production/files/A-modern-system-for-fair-rents.pdf?dm=1778670498",
     "image": "nef-fair-rents.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Technical document: a methodology for distributing personal income",
@@ -344,7 +386,8 @@
     "url": "https://apps.bea.gov/data/special-topics/distribution-of-personal-income/national/technical-document.pdf",
     "image": "bea-distribution-personal-income.webp",
     "tags": ["us", "technical"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "ITV Peston covers the fuel duty analysis",
@@ -353,7 +396,8 @@
     "url": "https://www.itv.com/watch/peston/2a4458/2a4458a0390",
     "image": "itv-peston-fuel-duty.jpg",
     "tags": ["uk", "tax"],
-    "featured": true
+    "featured": true,
+    "category": "news"
   },
   {
     "title": "If Burnham wants firms to hire young people, he needs to get out of their way",
@@ -362,7 +406,8 @@
     "url": "https://www.cityam.com/if-burnham-wants-firms-to-hire-young-people-he-needs-to-get-out-of-their-way/",
     "image": "cityam-burnham-junior-hiring-ni.jpg",
     "tags": ["uk", "tax"],
-    "featured": true
+    "featured": true,
+    "category": "news"
   },
   {
     "title": "AI looks set to squeeze junior hiring. The fix already exists in law",
@@ -370,7 +415,8 @@
     "date": "2026-07-03",
     "url": "https://www.smf.co.uk/commentary_podcasts/ai-looks-set-to-squeeze-junior-hiring-the-fix-already-exists-in-law/",
     "image": "smf-ai-junior-hiring-ni.jpg",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "How replacing council tax with a flat land value tax would affect households in the UK",
@@ -379,7 +425,8 @@
     "url": "https://progressandpoverty.substack.com/p/how-replacing-council-tax-with-a",
     "image": "progress-poverty-council-tax-lvt.jpg",
     "tags": ["uk", "tax"],
-    "featured": true
+    "featured": true,
+    "category": "think-tank"
   },
   {
     "title": "Providing a model for citizen deliberation over economic trade-offs",
@@ -387,7 +434,8 @@
     "date": "2026-06-01",
     "url": "https://doi.org/10.1016/j.socimp.2026.100172",
     "image": "societal-impacts-citizen-deliberation.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "research"
   },
   {
     "title": "Congresswoman McDonald Rivet introduces game-changing tax cut for working families",
@@ -396,7 +444,8 @@
     "url": "https://mcdonaldrivet.house.gov/media/press-releases/icymi-congresswoman-mcdonald-rivet-introduces-game-changing-tax-cut-working",
     "image": "mcdonald-rivet-wptra.webp",
     "tags": ["us", "tax"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "Supporting children and incentivizing employment: The future of the Earned Income Tax Credit and the Child Tax Credit",
@@ -404,7 +453,8 @@
     "date": "2026-07-13",
     "url": "https://www.brookings.edu/wp-content/uploads/2026/06/Supporting_children_and_incentivizing_employment_July2026.pdf",
     "image": "brookings-eitc-ctc-future.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "One Big Beautiful Bill? A preliminary assessment",
@@ -412,7 +462,8 @@
     "date": "2026-03-23",
     "url": "https://www.brookings.edu/wp-content/uploads/2026/03/OBBBA_Preliminary_Assessment_2026-03-23-1.pdf",
     "image": "brookings-big-beautiful-bill.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Immigration fiscal impact calculator",
@@ -421,7 +472,8 @@
     "url": "https://www.jec.senate.gov/public/index.cfm/republicans/2026/3/immigration-fiscal-impact-calculator",
     "image": "jec-immigration.webp",
     "tags": ["us", "policy"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "The true cost of subsidizing childcare",
@@ -429,7 +481,8 @@
     "date": "2026-05-01",
     "url": "https://uhero.hawaii.edu/the-true-cost-of-subsidizing-childcare/",
     "image": "uhero-childcare-2026-05.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "research"
   },
   {
     "title": "FGA Action response to 26-0804",
@@ -437,7 +490,8 @@
     "date": "2026-04-21",
     "url": "https://legislature.vermont.gov/Documents/2026/Workgroups/House%20Ways%20and%20Means/Bills/DR%2026-0804/W~Public%20Comment~FGA%20Action%20response%20to%2026-0804~4-21-2026.pdf",
     "image": "fga-action-vermont-26-0804.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Baby steps: a newborn credit relieves pressure on families",
@@ -445,7 +499,8 @@
     "date": "2026-05-13",
     "url": "https://www.niskanencenter.org/baby-steps-a-newborn-credit-relieves-pressure-on-families/",
     "image": "niskanen-newborn-credit.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Research and analysis for the Maine Real Estate Property Tax Relief Task Force",
@@ -453,7 +508,8 @@
     "date": "2026-06-05",
     "url": "https://legislature.maine.gov/doc/12515",
     "image": "ppi-maine-property-tax.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "National Insurance Contributions (Employer Pensions Contributions) Bill",
@@ -462,7 +518,8 @@
     "url": "https://hansard.parliament.uk/Lords/2026-02-24/debates/A381F7D6-0A3C-48FD-8D9E-67751E25877A/NationalInsuranceContributions(EmployerPensionsContributions)Bill",
     "image": "hansard-nic.webp",
     "tags": ["uk", "tax"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "What they're saying: Booker announces Keep Your Pay Act to \"provide wallet relief\" and \"put more money in your pocket\"",
@@ -470,7 +527,8 @@
     "date": "2026-03-20",
     "url": "https://www.booker.senate.gov/news/press/what-theyre-saying-booker-announces-keep-your-pay-act-to-provide-wallet-relief-and-put-more-money-in-your-pocket",
     "image": "booker-keep-your-pay.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "Break glass: a plan for the next economic shock",
@@ -478,7 +536,8 @@
     "date": "2026-03-10",
     "url": "https://www.crfb.org/papers/break-glass-plan-next-economic-shock",
     "image": "crfb-break-glass.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Agent-based macroeconomics for the UK's seventh carbon budget",
@@ -486,7 +545,8 @@
     "date": "2026-02-17",
     "url": "https://arxiv.org/pdf/2602.15607",
     "image": "arxiv-carbon-budget.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "research"
   },
   {
     "title": "Informing policy using micro-simulations",
@@ -495,7 +555,8 @@
     "url": "https://fellows.ai.gov.uk/articles/nikhil-woodruff-micro-simulation/",
     "image": "no10-fellowship.webp",
     "tags": ["uk", "technical"],
-    "featured": true
+    "featured": true,
+    "category": "government"
   },
   {
     "title": "Informational testimony on Rhode Island H. 7127, Governor's budget Article 5, Sections 5 and 6",
@@ -503,7 +564,8 @@
     "date": "2026-02-26",
     "url": "https://www.rilegislature.gov/Special/comdoc/House%20Finance%202026/03-03-2026--H7127~Article%205~~Sections%205%20and%206--Cory_Worrall--FIN.pdf",
     "image": "ri-legislature-h7127.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "research"
   },
   {
     "title": "The inflation hangover: how the post-pandemic price surge reshaped affordability in America",
@@ -511,7 +573,8 @@
     "date": "2026-03-17",
     "url": "https://commonsenseinstituteus.org/research/the-inflation-hangover-how-the-post-pandemic-price-surge-reshaped-affordability-in-america-copy/",
     "image": "csi-inflation.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "How we're improving tax calculations in partnership with PolicyEngine",
@@ -519,7 +582,8 @@
     "date": "2026-03-03",
     "url": "https://www.livingwage.institute/post/how-we-re-improving-tax-calculations-in-partnership-with-policyengine",
     "image": "lwi-tax-calculations.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Rashida Tlaib's plan to combat poverty",
@@ -527,7 +591,8 @@
     "date": "2025-11-23",
     "url": "https://jacobin.com/2025/11/tlaib-poverty-inequality-reduction-legislation",
     "image": "jacobin-tlaib.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "news"
   },
   {
     "title": "Social Security needs a fix more than ever after the Big Bill",
@@ -535,7 +600,8 @@
     "date": "2025-07-18",
     "url": "https://www.barrons.com/articles/social-security-needs-a-fix-more-than-ever-after-the-big-bill-what-would-work-d7674124",
     "image": "barrons-social-security.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "news"
   },
   {
     "title": "Interactions between the SALT deduction and AMT exemption",
@@ -543,7 +609,8 @@
     "date": "2025-06-18",
     "url": "https://assets.arnoldventures.org/uploads/PDFs/AV_Public-Finance_SALT-AMT.pdf",
     "image": "arnold-salt-amt.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "AI in regulatory design and delivery: governing with artificial intelligence",
@@ -551,7 +618,8 @@
     "date": "2025-09-18",
     "url": "https://www.oecd.org/en/publications/governing-with-artificial-intelligence_795de142-en/full-report/ai-in-regulatory-design-and-delivery_128691e6.html",
     "image": "oecd-ai-governance.webp",
-    "tags": ["global", "technical"]
+    "tags": ["global", "technical"],
+    "category": "government"
   },
   {
     "title": "Taxing questions: how Labour can raise the revenue we need",
@@ -559,7 +627,8 @@
     "date": "2025-10-25",
     "url": "https://fabians.org.uk/publication/taxing-questions/",
     "image": "fabians-taxing-questions.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Can the government solve the student loan crisis in England and Wales?",
@@ -567,7 +636,8 @@
     "date": "2026-02-27",
     "url": "https://x.com/itvpeston/status/2027372583616741864",
     "image": "itvpeston-student-loan.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "news"
   },
   {
     "title": "The Citizens' Economic Council on the cost of living",
@@ -575,7 +645,8 @@
     "date": "2023-09-30",
     "url": "https://www.kcl.ac.uk/research/citizens-economic-council-on-the-cost-of-living",
     "image": "kcl-cost-of-living.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "research"
   },
   {
     "title": "Universal land dividend: why land value tax and a universal basic income are even better together",
@@ -583,7 +654,8 @@
     "date": "2024-05-21",
     "url": "https://progressandpovertyinstitute.org/universal-land-dividend-why-land-value-tax-and-a-universal-basic-income-are-even-better-together/",
     "image": "ppi-lvt-ubi.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "The macroeconomic effect of the UK's 2022 cost-of-living payments",
@@ -591,7 +663,8 @@
     "date": "2023-05-31",
     "url": "https://www.lse.ac.uk/CFM/assets/pdf/CFM-Discussion-Papers-2023/CFMDP2023-16-Paper.pdf",
     "image": "lse-cost-of-living.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "research"
   },
   {
     "title": "Labour's National Insurance overhaul could make workers £3,000 worse-off, bombshell research claims",
@@ -599,7 +672,8 @@
     "date": "2024-10-28",
     "url": "https://www.gbnews.com/money/budget-workers-national-insurance-tax",
     "image": "gbnews-nic.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Workers face pay hit under Reeves's National Insurance plans",
@@ -607,7 +681,8 @@
     "date": "2024-10-28",
     "url": "https://www.telegraph.co.uk/money/tax/workers-face-3000-pay-cut-under-reeves-national-insurance/",
     "image": "telegraph-nic.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Revealed: how Farage's £80bn tax cuts would benefit the richest most",
@@ -615,7 +690,8 @@
     "date": "2025-05-30",
     "url": "https://www.independent.co.uk/news/uk/politics/farage-reform-tax-starmer-labour-b2760738.html",
     "image": "independent-farage.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "An analysis of gubernatorial candidate Ethan Penner's tax reform proposal",
@@ -623,7 +699,8 @@
     "date": "2025-09-17",
     "url": "https://www.aei.org/wp-content/uploads/2025/09/Analysis-of-the-Penner-Tax-Plan-1.pdf",
     "image": "aei-penner.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Property tax hikes to be felt nationwide, says think-tank",
@@ -631,7 +708,8 @@
     "date": "2025-03-31",
     "url": "https://propertyindustryeye.com/property-tax-hikes-to-be-felt-nationwide-says-think-tank/",
     "image": "pie-property-tax.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "news"
   },
   {
     "title": "Impact of tax changes 2025–2026",
@@ -639,7 +717,8 @@
     "date": "2025-03-29",
     "url": "https://iea.org.uk/publications/impact-of-tax-changes-2025-2026/",
     "image": "iea-tax-changes-2025.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Raising employer NIC in the Autumn Budget",
@@ -647,7 +726,8 @@
     "date": "2024-10-25",
     "url": "https://iea.org.uk/publications/raising-employer-nic-in-the-autumn-budget/",
     "image": "iea-nic-budget.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "New analysis: the cost of tax hikes",
@@ -655,7 +735,8 @@
     "date": "2025-03-29",
     "url": "https://insider.iea.org.uk/p/new-analysis-the-cost-of-tax-hikes",
     "image": "iea-tax-hikes.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Congressman Morgan McGarvey introduces Young Adult Tax Credit Act",
@@ -663,7 +744,8 @@
     "date": "2024-03-05",
     "url": "https://mcgarvey.house.gov/media/press-releases/congressman-morgan-mcgarvey-introduces-young-adult-tax-credit-act",
     "image": "mcgarvey-yatc.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "HMT: PolicyEngine UK — algorithmic transparency record",
@@ -671,7 +753,8 @@
     "date": "2024-12-17",
     "url": "https://www.gov.uk/algorithmic-transparency-records/hmt-modelling-policy-engine",
     "image": "govuk-transparency.webp",
-    "tags": ["uk", "technical"]
+    "tags": ["uk", "technical"],
+    "category": "government"
   },
   {
     "title": "Employer NIC rise could reduce wages, according to new research",
@@ -679,7 +762,8 @@
     "date": "2024-10-28",
     "url": "https://iea.org.uk/media/employer-nic-rise-could-reduce-wages-according-to-new-research/",
     "image": "iea-nic-wages.webp",
-    "tags": ["uk", "tax"]
+    "tags": ["uk", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Hawaiʻi's unnecessary benefit cliff: how one small policy change could deliver tens of millions in federally-funded SNAP benefits",
@@ -687,7 +771,8 @@
     "date": "2024-09-23",
     "url": "https://uhero.hawaii.edu/hawai%CA%BBis-unnecessary-benefit-cliff-how-one-small-policy-change-could-deliver-in-45m-per-year-in-federally-funded-snap-benefits/",
     "image": "uhero-snap.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "research"
   },
   {
     "title": "Paying for progress: a blueprint to cut costs, boost growth, and expand American opportunity",
@@ -695,7 +780,8 @@
     "date": "2024-07-23",
     "url": "https://www.progressivepolicy.org/wp-content/uploads/2024/08/PayingForProgress-2024.pdf",
     "image": "ppi-paying-progress.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Sen. Gounardes' Working Families Tax Credit would benefit every part of New York State",
@@ -703,7 +789,8 @@
     "date": "2025-03-27",
     "url": "https://www.nysenate.gov/newsroom/press-releases/2025/andrew-gounardes/sen-gounardes-working-families-tax-credit-would",
     "image": "nysenate-gounardes.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "Sen. Gounardes: my Working Families Tax Credit is the best way to reduce poverty and support families",
@@ -711,7 +798,8 @@
     "date": "2025-01-06",
     "url": "https://www.nysenate.gov/newsroom/press-releases/2025/andrew-gounardes/sen-gounardes-my-working-families-tax-credit-best-way",
     "image": "nysenate-gounardes-2.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "Oxfam's love affair with 'inequality'",
@@ -719,7 +807,8 @@
     "date": "2024-01-23",
     "url": "https://www.wsj.com/opinion/oxfams-inequality-report-obscures-how-life-for-the-poor-has-improved-0e1bd13e",
     "image": "wsj-oxfam.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "news"
   },
   {
     "title": "Rashida Tlaib's End Child Poverty Act would dramatically reduce poverty",
@@ -727,7 +816,8 @@
     "date": "2024-01-30",
     "url": "https://tlaib.house.gov/posts/jacobin-rashida-tlaibs-end-child-poverty-act-would-dramatically-reduce-poverty",
     "image": "tlaib-child-poverty.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "government"
   },
   {
     "title": "Historical post-tax income estimates using the Current Population Survey",
@@ -735,7 +825,8 @@
     "date": "2024-09-10",
     "url": "https://www2.census.gov/library/working-papers/2024/demo/sehsd-wp2024-23.pdf",
     "image": "census-post-tax.webp",
-    "tags": ["us", "technical"]
+    "tags": ["us", "technical"],
+    "category": "government"
   },
   {
     "title": "NIESR UK living standards review 2025",
@@ -743,7 +834,8 @@
     "date": "2025-03-12",
     "url": "https://niesr.ac.uk/wp-content/uploads/2025/03/JC871-NIESR-UK-Living-Standards-Review-2025-final-version.pdf",
     "image": "niesr-living-standards.webp",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "research"
   },
   {
     "title": "Editorial: 50 years with LOTTE",
@@ -751,7 +843,8 @@
     "date": "2024-12-31",
     "url": "https://microsimulation.pub/articles/00313",
     "image": "ijm-50-years-lotte.jpg",
-    "tags": ["global", "technical"]
+    "tags": ["global", "technical"],
+    "category": "research"
   },
   {
     "title": "Enhancing, localising and democratising tax-benefit policy analysis",
@@ -759,7 +852,8 @@
     "date": "2024-08-20",
     "url": "https://www.nuffieldfoundation.org/project/enhancing-localising-and-democratising-tax-benefit-policy-analysis",
     "image": "nuffield-tax-benefit.webp",
-    "tags": ["uk", "technical"]
+    "tags": ["uk", "technical"],
+    "category": "research"
   },
   {
     "title": "A universal basic income for New York City's low-income residents",
@@ -767,7 +861,8 @@
     "date": "2022-05-03",
     "url": "https://legistar.council.nyc.gov/View.ashx?GUID=D359072E-068C-436F-9580-BC73D593AC03&ID=10879223&M=F#page=104",
     "image": "nyc-council-jenkins.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "government"
   },
   {
     "title": "Building a stronger foundation for American families: options for Child Tax Credit reform",
@@ -775,7 +870,8 @@
     "date": "2024-03-25",
     "url": "https://www.niskanencenter.org/building-a-stronger-foundation-for-american-families-options-for-child-tax-credit-reform/",
     "image": "niskanen-ctc.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "EPPC policy memo calls for federal action on tax relief for parents",
@@ -783,7 +879,8 @@
     "date": "2024-10-16",
     "url": "https://eppc.org/news/eppc-policy-memo-calls-for-federal-action-on-tax-relief-for-parents/",
     "image": "eppc-ctc-memo.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Free money: the feasibility of implementing a universal basic income in the United States",
@@ -791,7 +888,8 @@
     "date": "2023-04-19",
     "url": "https://scholarcommons.sc.edu/senior_theses/587/",
     "image": "usc-ubi.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "research"
   },
   {
     "title": "Rhode Island child tax credit would be bold, simple, and fiscally responsible",
@@ -799,7 +897,8 @@
     "date": "2026-01-13",
     "url": "https://www.niskanencenter.org/rhode-island-child-tax-credit-would-be-bold-simple-and-fiscally-responsible/",
     "image": "niskanen-ri-ctc.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Which states benefit most from the SALT deduction?",
@@ -807,7 +906,8 @@
     "date": "2025-05-16",
     "url": "https://bipartisanpolicy.org/explainer/which-states-benefit-most-from-the-salt-deduction/",
     "image": "bpc-salt.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "A more equitable tax system is possible",
@@ -815,7 +915,8 @@
     "date": "2025-04-29",
     "url": "https://rooseveltinstitute.org/blog/more-equitable-tax-is-possible/",
     "image": "roosevelt-tax.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Newborn needs: the case for an American baby bonus",
@@ -823,7 +924,8 @@
     "date": "2025-04-22",
     "url": "https://www.niskanencenter.org/newborn-needs-the-case-for-an-american-baby-bonus/",
     "image": "niskanen-baby-bonus.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Disentangling in-work and child tax credits to address improper payments",
@@ -831,7 +933,8 @@
     "date": "2025-03-26",
     "url": "https://www.niskanencenter.org/disentangling-in-work-and-child-tax-credits-to-address-improper-payments/",
     "image": "niskanen-disentangling-credits.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Pathway to prosperity: how to phase out Arkansas's work-punishing personal income tax",
@@ -839,7 +942,8 @@
     "date": "2023-11-09",
     "url": "https://www.opportunityarkansas.org/wp-content/uploads/2024/11/Income-Tax-Reform-paper_DIGITAL_11-17-2023.pdf",
     "image": "opportunity-ar-tax.webp",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "DCTC passes in the first budget vote!",
@@ -847,7 +951,8 @@
     "date": "2024-05-30",
     "url": "https://mothersoutreachnetwork.org/dctc-passes-in-the-first-budget-vote/",
     "image": "mon-dctc-vote.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "Report on the District Child Tax Credit proposal",
@@ -855,7 +960,8 @@
     "date": "2023-04-02",
     "url": "https://mothersoutreachnetwork.org/dc-tax-credit-proposal/",
     "image": "mon-dc-report.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "CTC calculator",
@@ -863,7 +969,8 @@
     "date": "2024-12-18",
     "url": "https://fundforhumanity.org/ctc-calculator/",
     "image": "fundforhumanity-ctc.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "One page primer: Child Tax Credit",
@@ -871,7 +978,8 @@
     "date": "2025-06-15",
     "url": "https://dcgicoalition.org/one-page-primer-child-tax-credit/",
     "image": "dcgi-ctc.webp",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "think-tank"
   },
   {
     "title": "What's behind declining birth rates in the U.S.?",
@@ -879,7 +987,8 @@
     "date": "2026-05-13",
     "url": "https://doi.org/10.29338/wp2026-05",
     "image": "atlanta-fed-declining-birth-rates.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "research"
   },
   {
     "title": "Bill seeks Earned Income Tax Credit boost per child for working parents",
@@ -887,7 +996,8 @@
     "date": "2026-04-20",
     "url": "https://tax.thomsonreuters.com/news/bill-seeks-earned-income-tax-credit-boost-per-child-for-working-parents/",
     "image": "thomson-reuters-eitc-boost-per-child.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "news"
   },
   {
     "title": "Testimony in support of HJR-7127 and S-2823: Rhode Island Child Tax Credit",
@@ -895,7 +1005,8 @@
     "date": "2026-04-07",
     "url": "https://nmd.nyc3.cdn.digitaloceanspaces.com/epi/documents/testimonies/EPI-HJR7127-S2823-CTC-Senate-Finance-Committee.pdf",
     "image": "epi-ctc-senate-finance-testimony.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "think-tank"
   },
   {
     "title": "Democratic presidential contenders have a new idea: tax cuts",
@@ -903,7 +1014,8 @@
     "date": "2026-03-16",
     "url": "https://prospect.org/2026/03/16/democratic-presidential-contenders-new-idea-tax-cuts-van-hollen-booker/",
     "image": "prospect-van-hollen-booker-tax-cuts.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "news"
   },
   {
     "title": "Gold Bars, Private Jets and Racehorses: new report from Sen. Gounardes identifies tax loopholes and carve-outs",
@@ -911,7 +1023,8 @@
     "date": "2025-01-24",
     "url": "https://www.senatorgounardes.nyc/tax-report-release",
     "image": "gounardes-tax-report-release.jpg",
-    "tags": ["us", "tax"]
+    "tags": ["us", "tax"],
+    "category": "government"
   },
   {
     "title": "Making every dollar count: a closer look at benefits protection strategies implemented by guaranteed income pilots in Illinois",
@@ -919,7 +1032,8 @@
     "date": "2024-07-30",
     "url": "https://urbanlabs.uchicago.edu/attachments/fc728a5fe2d51ac58e8d2500275a5c1ebcefa0a1/store/343b09a7a87c07b637df12c393a105dad2a448901a9e0c0a57064b2cb900/Benefits+Case+Study_Final.pdf",
     "image": "uchicago-urban-labs-benefits-case-study.jpg",
-    "tags": ["us", "policy"]
+    "tags": ["us", "policy"],
+    "category": "research"
   },
   {
     "title": "Basic income and AI-induced unemployment",
@@ -927,6 +1041,178 @@
     "date": "2023-05-03",
     "url": "https://www.adamsmith.org/blog/basic-income-and-ai-induced-unemployment",
     "image": "adam-smith-basic-income-ai-unemployment.jpg",
-    "tags": ["uk", "policy"]
+    "tags": ["uk", "policy"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Benefit cliffs webinar: measuring effective marginal tax rates with administrative data",
+    "outlet": "Institute for Research on Poverty (University of Wisconsin–Madison)",
+    "date": "2026-10-29",
+    "url": "https://www.irp.wisc.edu/wp/wp-content/uploads/2026/10/W140-2026-Benefit-Cliffs-Slides-Combined-10292026.pdf",
+    "image": "irp-benefit-cliffs-webinar.jpg",
+    "tags": ["us", "policy"],
+    "category": "research"
+  },
+  {
+    "title": "On Hawaiʻi's tax system: draft report for the Hawaiʻi Tax Review Commission",
+    "outlet": "Hawaiʻi Tax Review Commission",
+    "date": "2026-10-06",
+    "url": "https://files.hawaii.gov/tax/stats/trc/docs2025/2026-10-08_UHERO_draft_report.pdf",
+    "image": "hawaii-trc-uhero-tax-system-report.jpg",
+    "tags": ["us", "tax"],
+    "category": "government"
+  },
+  {
+    "title": "Congressional Hackathon 7.0 report",
+    "outlet": "U.S. House of Representatives",
+    "date": "2026-09-22",
+    "url": "https://www.house.gov/sites/default/files/2026-09/Hackathon%207.0%20Report_2026.09.22.pdf",
+    "image": "house-congressional-hackathon-7-report.jpg",
+    "tags": ["us", "technical"],
+    "category": "government"
+  },
+  {
+    "title": "Family benefits in America: 2025 report card",
+    "outlet": "Niskanen Center",
+    "date": "2026-09-08",
+    "url": "https://www.niskanencenter.org/family-benefits-in-america-2025-report-card/",
+    "image": "niskanen-family-benefits-report-card.jpg",
+    "tags": ["us", "policy"],
+    "category": "think-tank"
+  },
+  {
+    "title": "State Safety Net Database v3: data appendix",
+    "outlet": "Brookings Institution (Center for Economic Security and Opportunity)",
+    "date": "2026-07-20",
+    "url": "https://www.brookings.edu/wp-content/uploads/2026/07/Data-Appendix-Summer26-release_final-copy.pdf",
+    "image": "state-safety-net-database-v3.jpg",
+    "tags": ["us", "policy"],
+    "category": "research"
+  },
+  {
+    "title": "Lessons on state and local income taxes from the twenty-first century and challenges for the future",
+    "outlet": "Public Budgeting & Finance",
+    "date": "2026-04-05",
+    "url": "https://onlinelibrary.wiley.com/doi/full/10.1111/pbaf.70022",
+    "image": "pbf-state-local-income-taxes.jpg",
+    "tags": ["us", "tax"],
+    "category": "research"
+  },
+  {
+    "title": "Rhode Island Child Tax Credit 2026 proposals",
+    "outlet": "Rhode Island KIDS COUNT (Right from the Start)",
+    "date": "2026-04-05",
+    "url": "https://rikidscount.org/wp-content/uploads/2026/05/RIght-from-the-Start-Tax-Credits-Help-Families-with-Young-Children-2026.pdf",
+    "image": "ri-kids-count-ctc-2026.jpg",
+    "tags": ["us", "tax"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Oregon ranks fifth least affordable state as essentials cost households $18,300 more",
+    "outlet": "KATU",
+    "date": "2026-03-23",
+    "url": "https://katu.com/news/local/oregon-ranks-fifth-least-affordable-state-as-essentials-cost-households-18300-more-report-institute-common-sense-oregon-portland-salem-affordability-pay-gains-housing-child-care-shelter-health-medical-debt-loans-money-consumer-economy-moving-pnw",
+    "image": "katu-oregon-affordability.jpg",
+    "tags": ["us", "tax"],
+    "category": "news"
+  },
+  {
+    "title": "Living Wage Benchmark Series: 2026 technical documentation",
+    "outlet": "Living Wage Institute",
+    "date": "2026-02-15",
+    "url": "https://livingwage.mit.edu/resources/living_wage_technical_documentation.pdf",
+    "image": "lwi-benchmark-technical-documentation.jpg",
+    "tags": ["us", "technical"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Rep. Tlaib's Economic Dignity for All agenda would bring economic security for millions",
+    "outlet": "People's Policy Project",
+    "date": "2025-11-20",
+    "url": "https://www.peoplespolicyproject.org/2025/11/20/rep-tlaibs-economic-dignity-for-all-agenda-would-bring-economic-security-for-millions/",
+    "image": "peoples-policy-project-tlaib-agenda.jpg",
+    "tags": ["us", "policy"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Casework Navigator: shutdown but not out",
+    "outlet": "POPVOX Foundation",
+    "date": "2025-10-09",
+    "url": "https://www.popvox.org/blog/casework-navigator-251009",
+    "image": "popvox-casework-navigator-shutdown.jpg",
+    "tags": ["us", "policy"],
+    "category": "think-tank"
+  },
+  {
+    "title": "When politicians mistake AI hype for strategy",
+    "outlet": "Tech Policy Press",
+    "date": "2025-09-25",
+    "url": "https://techpolicy.press/when-politicians-mistake-ai-hype-for-strategy",
+    "image": "techpolicy-press-ai-hype.jpg",
+    "tags": ["us", "technical"],
+    "category": "news"
+  },
+  {
+    "title": "FY 2026 New York State budget analysis",
+    "outlet": "FPWA",
+    "date": "2025-06-18",
+    "url": "https://www.fpwa.org/fy-2026-nys-budget-analysis-2/",
+    "image": "fpwa-fy2026-nys-budget.jpg",
+    "tags": ["us", "tax"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Exploring the benefit cliff in Philadelphia County",
+    "outlet": "Philadelphia Works",
+    "date": "2024-08-16",
+    "url": "https://philaworks.org/wp-content/uploads/sites/4/2024/09/Benefit-Cliff-Policy-Brief_Final_.pdf",
+    "image": "philaworks-benefit-cliff.jpg",
+    "tags": ["us", "policy"],
+    "category": "think-tank"
+  },
+  {
+    "title": "A missed opportunity to get Illinois' CTC right",
+    "outlet": "Niskanen Center",
+    "date": "2024-06-12",
+    "url": "https://www.niskanencenter.org/a-missed-opportunity-to-get-illinois-ctc-right/",
+    "image": "niskanen-illinois-ctc.jpg",
+    "tags": ["us", "tax"],
+    "category": "think-tank"
+  },
+  {
+    "title": "Congressional Hackathon 5.0 report",
+    "outlet": "U.S. House of Representatives",
+    "date": "2023-11-14",
+    "url": "https://www.house.gov/sites/default/files/2024-02/Hackathon-Report-2023.pdf",
+    "image": "house-congressional-hackathon-5-report.jpg",
+    "tags": ["us", "technical"],
+    "category": "government"
+  },
+  {
+    "title": "Helping people with low incomes navigate benefit cliffs: lessons learned deploying a marginal tax rate calculator",
+    "outlet": "U.S. Department of Health and Human Services (ASPE)",
+    "date": "2023-08-03",
+    "url": "https://aspe.hhs.gov/sites/default/files/documents/211a0569e93345d7cfb8757bdb4f5c6f/eMTR-calculator-brief.pdf",
+    "image": "hhs-aspe-marginal-tax-rate-calculator.jpg",
+    "tags": ["us", "policy"],
+    "category": "government"
+  },
+  {
+    "title": "Project snapshot: PolicyEngine",
+    "outlet": "Digital Government Hub (Beeck Center, Georgetown University)",
+    "date": "2022-11-01",
+    "url": "https://digitalgovernmenthub.org/publications/policyengine/",
+    "image": "digital-government-hub-policyengine-snapshot.jpg",
+    "tags": ["us", "technical"],
+    "category": "research"
+  },
+  {
+    "title": "$15,000 rebates: worth ditching your gas guzzler for an EV?",
+    "outlet": "KCRW",
+    "date": "2022-09-28",
+    "url": "https://www.kcrw.com/shows/greater-la/stories/ev-subsidies-rebates",
+    "image": "kcrw-ev-rebates.jpg",
+    "tags": ["us", "policy"],
+    "category": "news"
   }
 ]

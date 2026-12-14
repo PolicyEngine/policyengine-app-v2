@@ -6,6 +6,10 @@ import HeroSection from "@/components/static/HeroSection";
 import OptimisedImage from "@/components/ui/OptimisedImage";
 import { Container } from "@/components/ui/Container";
 import { Text } from "@/components/ui/Text";
+import {
+  CITATION_CATEGORIES,
+  type CitationCategory,
+} from "@/data/citationCategories";
 import citationsData from "@/data/citations.json";
 import { colors, spacing, typography } from "@/designTokens";
 
@@ -22,6 +26,8 @@ interface Citation {
   image: string;
   /** Tags for filtering (country + topic) */
   tags: string[];
+  /** Kind of source, which sets the section the card appears in */
+  category: CitationCategory;
   /** Whether to feature this citation prominently at the top */
   featured?: boolean;
 }
@@ -282,14 +288,18 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
     [countryCitations],
   );
 
-  // "All citations" lists every citation (including featured) sorted by date descending
-  const restCitations = useMemo(
-    () =>
-      [...countryCitations].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      ),
-    [countryCitations],
-  );
+  // Every citation (including featured) appears in the section for its kind
+  // of source, newest first. Empty sections are left out.
+  const citationSections = useMemo(() => {
+    const byDate = [...countryCitations].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    );
+    return CITATION_CATEGORIES.map(({ id, label }) => ({
+      id,
+      label,
+      citations: byDate.filter((c) => c.category === id),
+    })).filter((section) => section.citations.length > 0);
+  }, [countryCitations]);
 
   return (
     <div>
@@ -350,35 +360,43 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
               </section>
             )}
 
-            {/* Rest sorted by date */}
-            {restCitations.length > 0 && (
-              <section>
-                <Text
-                  size="lg"
-                  style={{
-                    fontWeight: 600,
-                    color: colors.gray[800],
-                    marginBottom: spacing.xl,
-                  }}
+            {/* One section per kind of source, each sorted by date */}
+            {citationSections.map(
+              ({ id, label, citations: sectionCitations }) => (
+                <section
+                  key={id}
+                  aria-labelledby={`citations-${id}`}
+                  style={{ marginBottom: spacing["3xl"] }}
                 >
-                  All citations
-                </Text>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "repeat(auto-fill, minmax(280px, 1fr))",
-                    gap: spacing["2xl"],
-                  }}
-                >
-                  {restCitations.map((citation, i) => (
-                    <CitationCard
-                      key={`rest-${citation.url}-${i}`}
-                      citation={citation}
-                    />
-                  ))}
-                </div>
-              </section>
+                  <Text
+                    id={`citations-${id}`}
+                    component="h2"
+                    size="lg"
+                    style={{
+                      fontWeight: 600,
+                      color: colors.gray[800],
+                      marginBottom: spacing.xl,
+                    }}
+                  >
+                    {label}
+                  </Text>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fill, minmax(280px, 1fr))",
+                      gap: spacing["2xl"],
+                    }}
+                  >
+                    {sectionCitations.map((citation, i) => (
+                      <CitationCard
+                        key={`${id}-${citation.url}-${i}`}
+                        citation={citation}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ),
             )}
           </>
         )}
