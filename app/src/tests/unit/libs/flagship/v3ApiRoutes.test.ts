@@ -7,8 +7,8 @@ import {
 } from '@/libs/flagship/v3ApiRoutes';
 
 describe('v3ApiRoutes', () => {
-  test('given this release then v3 still uses the v1 routes until the switch', () => {
-    expect(V3_API_ROUTES).toBe('v1');
+  test("given this release then app v3 uses API v2's routes", () => {
+    expect(V3_API_ROUTES).toBe('v2');
   });
 
   test('given the v3 workspace route group then metadata follows the routes v3 uses', () => {
@@ -30,6 +30,13 @@ describe('v3ApiRoutes', () => {
     ['(calculator)/tracker', ['(calculator)', 'tracker']],
     ['(workspace)/ask', [V3_WORKSPACE_ROUTE_GROUP, 'ask']],
   ];
+
+  test.each(REDIRECTS_INTO_V3)(
+    'given this release and %s, a redirect-only page, then no model metadata loads',
+    (_, segments) => {
+      expect(metadataRoutesForPage(segments)).toBeNull();
+    }
+  );
 
   test.each(REDIRECTS_INTO_V3)(
     'given %s, which only redirects into v3, then after the switch no metadata loads',
