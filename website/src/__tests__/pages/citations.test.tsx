@@ -78,6 +78,28 @@ describe("CitationsClient", () => {
     ]);
   });
 
+  test("given several sections then the jump-to bar links to each with its count", () => {
+    render(<CitationsClient countryId="us" />);
+
+    const nav = screen.getByRole("navigation", { name: "Citation sections" });
+    const links = within(nav)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Government1", "#citations-government"],
+      ["Think tanks and nonprofits2", "#citations-think-tank"],
+      ["News and media1", "#citations-news"],
+    ]);
+  });
+
+  test("given only one section then there is no jump-to bar", () => {
+    render(<CitationsClient countryId="uk" />);
+
+    expect(
+      screen.queryByRole("navigation", { name: "Citation sections" }),
+    ).not.toBeInTheDocument();
+  });
+
   test("given a section then its cards are sorted newest first", () => {
     render(<CitationsClient countryId="us" />);
 

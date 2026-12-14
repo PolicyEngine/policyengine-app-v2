@@ -252,6 +252,138 @@ function FeaturedLayout({ citations }: { citations: Citation[] }) {
   );
 }
 
+type CitationSectionSummary = {
+  id: CitationCategory;
+  label: string;
+  citations: Citation[];
+};
+
+function CountBadge({ count }: { count: number }) {
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        minWidth: "28px",
+        padding: `2px ${spacing.sm}`,
+        borderRadius: "999px",
+        backgroundColor: colors.primary[50],
+        color: colors.primary[700],
+        fontSize: typography.fontSize.sm,
+        fontWeight: 600,
+        lineHeight: 1.4,
+      }}
+    >
+      {count}
+    </span>
+  );
+}
+
+function SectionNav({ sections }: { sections: CitationSectionSummary[] }) {
+  return (
+    <nav
+      aria-label="Citation sections"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: spacing.sm,
+        padding: spacing.lg,
+        marginBottom: spacing["3xl"],
+        borderRadius: spacing.radius.container,
+        backgroundColor: colors.gray[50],
+        border: `1px solid ${colors.border.light}`,
+      }}
+    >
+      <Text
+        span
+        size="sm"
+        style={{
+          color: colors.gray[600],
+          fontWeight: 600,
+          marginRight: spacing.xs,
+        }}
+      >
+        Jump to
+      </Text>
+      {sections.map(({ id, label, citations }) => (
+        <a
+          key={id}
+          href={`#citations-${id}`}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: spacing.sm,
+            padding: `${spacing.xs} ${spacing.md}`,
+            borderRadius: "999px",
+            backgroundColor: colors.white,
+            color: colors.gray[800],
+            fontFamily: typography.fontFamily.primary,
+            fontSize: typography.fontSize.sm,
+            fontWeight: 500,
+            textDecoration: "none",
+          }}
+          className="tw:border tw:border-solid tw:border-gray-200 tw:hover:border-primary-500"
+        >
+          {label}
+          <CountBadge count={citations.length} />
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function SectionHeader({
+  id,
+  label,
+  description,
+  count,
+}: {
+  id: CitationCategory;
+  label: string;
+  description: string;
+  count: number;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: spacing.md,
+        paddingLeft: spacing.lg,
+        borderLeft: `4px solid ${colors.primary[500]}`,
+        marginBottom: spacing["2xl"],
+      }}
+    >
+      <div>
+        <div style={{ display: "flex", alignItems: "center", gap: spacing.md }}>
+          <Text
+            id={`citations-${id}`}
+            component="h2"
+            style={{
+              fontSize: typography.fontSize["2xl"],
+              fontWeight: 700,
+              color: colors.gray[800],
+              lineHeight: 1.3,
+              scrollMarginTop: "96px",
+            }}
+          >
+            {label}
+          </Text>
+          <CountBadge count={count} />
+        </div>
+        <Text
+          size="sm"
+          style={{ color: colors.gray[600], marginTop: spacing.xs }}
+        >
+          {description}
+        </Text>
+      </div>
+    </div>
+  );
+}
+
 export default function CitationsClient({ countryId }: { countryId: string }) {
   const [locationFilter, setLocationFilter] = useState(countryId);
 
@@ -294,9 +426,10 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
     const byDate = [...countryCitations].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
     );
-    return CITATION_CATEGORIES.map(({ id, label }) => ({
+    return CITATION_CATEGORIES.map(({ id, label, description }) => ({
       id,
       label,
+      description,
       citations: byDate.filter((c) => c.category === id),
     })).filter((section) => section.citations.length > 0);
   }, [countryCitations]);
@@ -343,6 +476,10 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
           </div>
         ) : (
           <>
+            {citationSections.length > 1 && (
+              <SectionNav sections={citationSections} />
+            )}
+
             {/* Featured */}
             {featuredCitations.length > 0 && (
               <section style={{ marginBottom: spacing["3xl"] }}>
@@ -362,24 +499,22 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
 
             {/* One section per kind of source, each sorted by date */}
             {citationSections.map(
-              ({ id, label, citations: sectionCitations }) => (
+              ({ id, label, description, citations: sectionCitations }) => (
                 <section
                   key={id}
                   aria-labelledby={`citations-${id}`}
-                  style={{ marginBottom: spacing["3xl"] }}
+                  style={{
+                    paddingTop: spacing["3xl"],
+                    marginBottom: spacing["3xl"],
+                    borderTop: `1px solid ${colors.border.light}`,
+                  }}
                 >
-                  <Text
-                    id={`citations-${id}`}
-                    component="h2"
-                    size="lg"
-                    style={{
-                      fontWeight: 600,
-                      color: colors.gray[800],
-                      marginBottom: spacing.xl,
-                    }}
-                  >
-                    {label}
-                  </Text>
+                  <SectionHeader
+                    id={id}
+                    label={label}
+                    description={description}
+                    count={sectionCitations.length}
+                  />
                   <div
                     style={{
                       display: "grid",
