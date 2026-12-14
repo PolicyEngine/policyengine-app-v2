@@ -47,7 +47,7 @@ export default function Sidebar({ isOpen = true }: SidebarProps) {
     {
       label: 'Join Slack',
       icon: IconBrandSlack,
-      // A shared invite in use since at least June 2023. It still admitted
+      // A shared invite in use since at least May 2023. It still admitted
       // signed-out visitors on 2026-12-14, after the 30-day invite added here
       // on 2025-11-02 had expired. Slack now limits new invite links to 30
       // days and 400 joins. If this one dies, Slack sends visitors to a
