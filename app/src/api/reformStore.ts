@@ -46,10 +46,10 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * ID of its v1 policy (`POST /{country}/policy`), lives in localStorage.
  * Where it is in the account, signed in or signed out, the reform is a row
  * in `/v2/user-policies` carrying the name, the baseline, the provenance
- * and the policy: a v1 policy (`legacy_policy_id`, ApiReformStore) before
- * the switch, and a `/v2/policies` policy (`policy_id`, ApiV2ReformStore)
- * after it. V3_API_ROUTES picks the account store. Both APIs deduplicate
- * identical policies.
+ * and the policy: a `/v2/policies` policy (`policy_id`, ApiV2ReformStore)
+ * on API v2's routes, and an API v1 policy (`legacy_policy_id`,
+ * ApiReformStore) on API v1's. V3_API_ROUTES picks the account store. Both
+ * APIs deduplicate identical policies.
  */
 export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
 export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
@@ -665,7 +665,7 @@ function isV3Reform(item: UserPolicyItem): boolean {
  * the parameters a `/v2/policies` policy and the row points at it with
  * `policy_id`; parameter edits make a new policy and repoint the row (the
  * API then clears any `legacy_policy_id`); a rename only patches the name.
- * Rows saved before the switch that hold only a v1 policy
+ * Rows saved while app v3 ran on API v1 that hold only an API v1 policy
  * (`legacy_policy_id`) still open: their parameters are read from
  * `GET /{country}/policy/{id}` until the one-time migration links them to
  * v2 policies.

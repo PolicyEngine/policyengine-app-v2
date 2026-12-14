@@ -476,9 +476,9 @@ describe('getReformStore', () => {
     expect(getReformStore(null, {}, 'v2')).toBeInstanceOf(LocalStorageReformStore);
   });
 
-  it('given no routes then the store follows V3_API_ROUTES, which is v1 before the switch', () => {
+  it('given no routes then the store follows V3_API_ROUTES, which is v2', () => {
     const { context } = createTestApiContext('us');
 
-    expect(getReformStore(context)).toBeInstanceOf(ApiReformStore);
+    expect(getReformStore(context)).toBeInstanceOf(ApiV2ReformStore);
   });
 });

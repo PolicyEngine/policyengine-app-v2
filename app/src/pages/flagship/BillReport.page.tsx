@@ -335,7 +335,7 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
       .join(' · ');
 
   // Its sections calculate more (the budget window, districts, local areas)
-  // on the routes its policies are on: v2 policies after the switch.
+  // on the routes its policies are on.
   return (
     <ReportCalculationRoutesContext.Provider value={V3_API_ROUTES}>
       <ReportView

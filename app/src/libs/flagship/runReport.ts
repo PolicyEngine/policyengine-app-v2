@@ -761,8 +761,8 @@ async function makeV2RunDynamic(
 /**
  * What a run on the v2 routes compares with, when not current law: a
  * saved reform's (or a report's) v2 policy, or parameters to make one
- * from. A baseline known only by its v1 policy (a report from before the
- * switch, not yet migrated) is made from that policy's parameters, read
+ * from. A baseline known only by its API v1 policy (a report run on API v1,
+ * not yet migrated) is made from that policy's parameters, read
  * through `GET /{country}/policy/{id}`, as a saved reform's parameters
  * are until the one-time migration.
  */

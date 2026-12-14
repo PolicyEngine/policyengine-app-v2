@@ -369,7 +369,7 @@ const metaRule = shape<ReportMetaFields>({
 const recordFields = shape<FlagshipReportRecord>({
   id: requiredText,
   countryId: country,
-  // Absent on a record of a v2 report run since the switch (reportId).
+  // Absent on a record of a report run on API v2 (reportId).
   apiReportId: (value, field) => (isAbsent(value) ? null : requiredText(value, field)),
   reportId: optional(requiredText),
   // The run of the v2 report the record shows; absent, it names none.

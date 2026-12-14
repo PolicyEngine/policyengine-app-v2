@@ -3,7 +3,7 @@ import { render, screen, userEvent, waitFor } from '@test-utils';
 import { act, renderHook } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ApiFlagshipReportStore } from '@/api/flagshipReportStore';
+import { ApiV2FlagshipReportStore } from '@/api/flagshipReportStore';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
@@ -121,7 +121,7 @@ describe('useRunFlagshipReport', () => {
 
       // Then
       expect(mockRunFlagshipReport).toHaveBeenCalledTimes(1);
-      expect(runArguments().accountReportStore).toBeInstanceOf(ApiFlagshipReportStore);
+      expect(runArguments().accountReportStore).toBeInstanceOf(ApiV2FlagshipReportStore);
     });
 
     test("given a signed-out session then the run records as this browser's user in the API", async () => {
@@ -132,7 +132,7 @@ describe('useRunFlagshipReport', () => {
       await act(() => result.current.run('CTC expansion', 'Hand-built draft', PROVISIONS));
 
       // Then
-      expect(runArguments().accountReportStore).toBeInstanceOf(ApiFlagshipReportStore);
+      expect(runArguments().accountReportStore).toBeInstanceOf(ApiV2FlagshipReportStore);
     });
 
     test('given sign-in off then the run records in this browser', async () => {

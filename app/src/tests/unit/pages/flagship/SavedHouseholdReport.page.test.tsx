@@ -43,13 +43,13 @@ import {
   CTC_AMOUNT,
   V2_REFORM_POLICY,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /**
  * A saved household report, opened by its link: with accounts, a saved
  * report's ID, shown at the run `?run=` names, else at the saved report's
  * current run; without accounts, the household report's own ID, at the run
- * `?run=` names, else at its newest run. No route renders it before the
- * switch.
+ * `?run=` names, else at its newest run.
  */
 
 const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
@@ -60,6 +60,16 @@ const OTHER_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
 const REFORM_POLICY_ID = householdReportItem().reform_simulation?.policy_id as string;
 /** The reform policy as API v2 answers it: a larger Child Tax Credit. */
 const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
+/** The parameter that policy changes, loaded with its current-law value. */
+const POLICY_PARAMETERS = {
+  [CTC_AMOUNT]: {
+    parameter: CTC_AMOUNT,
+    type: 'parameter',
+    label: 'CTC amount',
+    unit: 'currency-USD',
+    values: { '2025-01-01': 2200 },
+  },
+} as unknown as ParameterMetadataCollection;
 
 let mockIsAccount = true;
 /** The reader's own saved report the link names; null for a reader who isn't its owner. */
@@ -197,6 +207,7 @@ function renderSavedReport({
         ...metadataReducer(undefined, { type: 'test/init' }),
         currentLawId: TEST_CURRENT_LAW_ID,
         variables: modelVariables,
+        parameters: POLICY_PARAMETERS,
       },
     },
   });

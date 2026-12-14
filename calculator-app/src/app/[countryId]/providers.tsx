@@ -89,9 +89,9 @@ export function CalculatorProviders({
 
 /**
  * Syncs the country to Redux and triggers a non-blocking metadata fetch.
- * The v3 workspace route group loads from the routes V3_API_ROUTES names;
- * the older report builder always loads from v1; after the switch, a page
- * that only redirects into v3 loads nothing (see metadataRoutesForPage).
+ * App v3's workspace route group loads from the routes V3_API_ROUTES names
+ * (API v2's); the older report builder always loads from API v1; a page that
+ * only redirects into app v3 loads nothing (see metadataRoutesForPage).
  */
 function MetadataBootstrap({ children }: { children: React.ReactNode }) {
   const countryId = useCurrentCountry();

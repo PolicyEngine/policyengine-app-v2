@@ -72,6 +72,7 @@ describe('v3 and the legacy calculator storage', () => {
       sourceNote: 'Hand-built draft',
       provisions: [{ path: 'gov.x', breadcrumb: 'X', unit: null, baselineValue: 1, value: 2 }],
       currentLawId: 2,
+      routes: 'v1',
     });
     await new LocalStorageReformStore().create({
       countryId: 'us',

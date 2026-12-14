@@ -187,7 +187,7 @@ function succeededHouseholdRead(
  * again. The owner's saved report with no current run starts its first
  * run when opened, and a run that failed is run again by the owner's Try
  * again.
- * No route renders it until the switch: see
+ * API v2's report link page renders it for a household report's link: see
  * `pages/flagship/householdEntryPoints.ts`.
  */
 export default function SavedHouseholdReportPage({

@@ -13,10 +13,8 @@ import type { UserHouseholdItem } from '@/types/v2User';
  * rows, as v3 saves its reforms and reports: on the v1 routes a row points
  * at the v1 household (`legacy_household_id`), and on the v2 routes at the
  * stored v2 household (`household_id`). They keep each user's households
- * for API v1's `/v2/` household routes. Nothing reachable in v3 reads them
- * yet; the saved-households list (#1392, unreachable until the switch)
- * lists every row of the user, so whether it shows these is decided before
- * the switch.
+ * for API v2's household routes. The saved-households list (#1392), which
+ * no route reaches yet, lists every row of the user, these included.
  */
 export class ApiFlagshipHouseholdStore {
   private readonly routes: AccountAssociationRoutes<UserHouseholdItem>;

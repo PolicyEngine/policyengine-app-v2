@@ -46,9 +46,9 @@ export interface FlagshipReportRecord {
   id: string;
   countryId: CountryId;
   /**
-   * The v1 report output's number on api.policyengine.org, the pointer to
-   * its outputs: every record from before the switch, and since then a
-   * saved report not yet migrated. Null for a report run on the v2 routes.
+   * The API v1 report's number, the pointer to its outputs: a report run
+   * on API v1 has one, also once the one-time migration names its API v2
+   * report (`reportId`). Null for a report run on API v2.
    */
   apiReportId: string | null;
   /**
@@ -222,9 +222,9 @@ export function parseSharedReportItem(
 }
 
 /**
- * Whether a record is read through its v2 report: on the v2 routes, a
- * record naming one. Before the switch every record is read through its
- * v1 report, as it always has been.
+ * Whether a record is read through its API v2 report: on API v2's routes,
+ * a record naming one. On API v1's routes every record is read through its
+ * API v1 report.
  */
 export function readsV2Report(
   record: Pick<FlagshipReportRecord, 'reportId'>,
@@ -438,9 +438,9 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
 }
 
 /**
- * A row as the v1 store reads it: the v1 report only. A row the one-time
- * migration linked to a v2 report names both, and before the switch it
- * opens, lists and runs again through its v1 report, as it always has.
+ * A row as the API v1 store reads it: the API v1 report only. A row the
+ * one-time migration linked to an API v2 report names both, and on API v1's
+ * routes it opens, lists and runs again through its API v1 report.
  */
 function onlyV1Report(item: UserReportItem): UserReportItem {
   return { ...item, report_id: null, current_run_id: null };
@@ -451,7 +451,7 @@ function onlyV1Report(item: UserReportItem): UserReportItem {
  * v2 routes (V3_API_ROUTES 'v2'): a run's row names its v2 report
  * (`report_id`): an economy report, or for a report with a budget window
  * the budget-window report, with the window's size (`budget_window_years`).
- * Rows saved before the switch that name only a v1 report
+ * Rows saved while app v3 ran on API v1 that name only an API v1 report
  * (`legacy_report_id`) are listed and open too, until the one-time
  * migration links them to v2 reports.
  */

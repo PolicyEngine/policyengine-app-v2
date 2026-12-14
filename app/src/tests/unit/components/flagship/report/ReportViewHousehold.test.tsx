@@ -12,6 +12,12 @@ import {
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /** A second bill's reform, run earlier in the session. */
 const OTHER_REFORM_POLICY_ID = '11111';
 

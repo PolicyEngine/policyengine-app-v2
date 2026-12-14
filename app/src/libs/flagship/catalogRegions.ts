@@ -13,9 +13,9 @@ const NAMED_REGION_PREFIXES = ['constituency/', 'local_authority/'] as const;
  *
  * A UK constituency or local authority chosen on the v1 routes is named
  * by its name (`constituency/Sheffield Central`), as a draft or report
- * from before the switch still holds it; it is sent by the ONS code of the
- * catalog region of the same kind with that name. Anything the catalog
- * does not list is sent as it is, and API v2 refuses it, saying
+ * made while app v3 ran on API v1 still holds it; it is sent by the ONS
+ * code of the catalog region of the same kind with that name. Anything the
+ * catalog does not list is sent as it is, and API v2 refuses it, saying
  * which region.
  */
 export function catalogRegionCode(

@@ -500,10 +500,10 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(context, 'v2')).toBeInstanceOf(ApiV2FlagshipReportStore);
   });
 
-  test('given an account and no routes then the store follows V3_API_ROUTES, v1 before the switch', () => {
+  test('given an account and no routes then the store follows V3_API_ROUTES, which is v2', () => {
     const { context } = createTestApiContext();
 
-    expect(getFlagshipReportStore(context)).toBeInstanceOf(ApiFlagshipReportStore);
+    expect(getFlagshipReportStore(context)).toBeInstanceOf(ApiV2FlagshipReportStore);
   });
 
   test('given no account on either routes then records stay in this browser', () => {
@@ -797,7 +797,7 @@ describe('parseSharedReportItem', () => {
   });
 });
 
-describe('ApiFlagshipReportStore before the switch', () => {
+describe('ApiFlagshipReportStore, on the v1 routes', () => {
   test('given a row migrated from v1, naming both reports, then its record names only the v1 report', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
