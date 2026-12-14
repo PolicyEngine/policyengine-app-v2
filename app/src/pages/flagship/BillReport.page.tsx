@@ -26,7 +26,7 @@ import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { storedBillMetrics } from '@/libs/flagship/billMetrics';
-import { formatLongDate, introducedLine } from '@/libs/flagship/billOverview';
+import { approvedReportHref, formatLongDate, introducedLine } from '@/libs/flagship/billOverview';
 import {
   billAlreadyCurrentLaw,
   billReportProvisions,
@@ -51,11 +51,13 @@ function Caption({ children }: { children: React.ReactNode }) {
 
 /**
  * The bill's summary, who introduced it and when, its analysis date, bill
- * text, and tracker page. Its validation verdict lives in Validation.
+ * text, the saved report its review approved, and tracker page. Its
+ * validation verdict lives in Validation.
  */
 function BillOverviewLead({ bill }: { bill: TrackedBill }) {
   const billTextUrl = bill.billTextUrl ?? bill.sourceUrl ?? bill.legiscanUrl;
   const introduced = introducedLine(bill);
+  const approvedReport = approvedReportHref(bill.appReportUrl);
   return (
     <Stack style={{ gap: spacing.sm }}>
       {bill.summary && (
@@ -70,7 +72,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
         </Text>
       )}
       {introduced && <Caption>{introduced}</Caption>}
-      {(bill.date || billTextUrl || bill.trackerUrl) && (
+      {(bill.date || billTextUrl || approvedReport || bill.trackerUrl) && (
         <Stack
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
         >
@@ -96,6 +98,22 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
             >
               Bill text
               <IconExternalLink size={11} />
+            </a>
+          )}
+          {approvedReport && (
+            <a
+              href={approvedReport}
+              title="The saved report this bill's review approved"
+              style={{
+                color: colors.text.secondary,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 2,
+                fontSize: typography.fontSize.xs,
+                fontFamily: typography.fontFamily.primary,
+              }}
+            >
+              Approved report
             </a>
           )}
           {bill.trackerUrl && <BillTrackerLink href={bill.trackerUrl} />}

@@ -10,6 +10,8 @@ import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataSta
 import { CALCULATOR_ROUTES_NOT_SERVED } from '@/tests/fixtures/libs/flagship/calculatorRouteMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
+  APPROVED_REPORT_URL,
+  APPROVED_TRACKED_BILL,
   HOUSEHOLD_EXAMPLES_TRACKED_BILL,
   INTAKE_TRACKED_BILL,
   TRACKED_BILL,
@@ -239,6 +241,24 @@ describe('BillReportPage', () => {
       'href',
       INTAKE_TRACKED_BILL.billTextUrl
     );
+  });
+
+  test('given an approved bill then the overview links to the saved report its review approved', async () => {
+    mockFetchTrackerBills.mockResolvedValue([APPROVED_TRACKED_BILL]);
+    renderReport();
+
+    const link = await screen.findByRole('link', { name: /approved report/i });
+    expect(link).toHaveAttribute('href', APPROVED_REPORT_URL);
+  });
+
+  test('given a bill with no saved report, or one stored off policyengine.org, then the overview links none', async () => {
+    mockFetchTrackerBills.mockResolvedValue([
+      { ...APPROVED_TRACKED_BILL, appReportUrl: 'https://example.com/us/report/x' },
+    ]);
+    renderReport();
+
+    expect(await screen.findByRole('link', { name: /bill text/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /approved report/i })).not.toBeInTheDocument();
   });
 
   test('given a tracked bill then the overview links to its tracker page', async () => {

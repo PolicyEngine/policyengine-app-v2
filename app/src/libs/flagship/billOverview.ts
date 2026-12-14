@@ -67,3 +67,29 @@ export function introducedLine(bill: TrackedBill): string {
   }
   return parts.join(' · ');
 }
+
+/** A saved App v3 report's path: country, then the report's UUID. */
+const SAVED_REPORT_PATH =
+  /^\/[a-z]{2}\/report\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i;
+
+/**
+ * The link to the saved App v3 report the bill's review approved, or null.
+ * The tracker stores it as policyengine.org's report URL; anything else
+ * (another host, another kind of page, a URL that doesn't parse) gets no
+ * link, since the feed's text reaches an href.
+ */
+export function approvedReportHref(url: string | undefined): string | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' &&
+      parsed.hostname === 'policyengine.org' &&
+      SAVED_REPORT_PATH.test(parsed.pathname)
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
+  }
+}

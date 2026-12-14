@@ -76,6 +76,17 @@ export const INTAKE_TRACKED_BILL: TrackedBill = {
   billTextUrl: 'https://example.gov/hb12-sub.pdf',
 };
 
+/** The saved App v3 report an approved bill's review linked, as the tracker stores it. */
+export const APPROVED_REPORT_URL =
+  'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b';
+
+/** A 2027 bill whose review approved a saved App v3 report. */
+export const APPROVED_TRACKED_BILL: TrackedBill = {
+  ...INTAKE_TRACKED_BILL,
+  appReportUrl: APPROVED_REPORT_URL,
+  approvedAt: '2027-01-20T15:00:00Z',
+};
+
 /** A 2027 Georgia bill whose review stored three example households. */
 export const HOUSEHOLD_EXAMPLES_TRACKED_BILL: TrackedBill = {
   ...TRACKED_BILL,
