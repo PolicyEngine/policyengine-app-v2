@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
-import { namesInLists } from '@/libs/flagship/nameList';
+import { provisionListNames } from '@/libs/flagship/nameList';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -45,11 +45,12 @@ export interface DraftProvision {
   /** …up, down, or to the nearest. */
   growthRound?: 'nearest' | 'down' | 'up';
   /**
-   * For a list of names: every name the provision held when it came into
-   * the draft (from a saved reform, a report or a bill). Its checklist keeps
-   * offering them, so a name current law doesn't list can be ticked again
-   * after it is unticked, even once its row has closed. Unset for a
-   * provision added from search, whose names all come from current law.
+   * For a list of names: every name the provision's list has held in the
+   * draft, each as often as a list held it, from wherever it came (a saved
+   * reform, a report, a bill, the Ask bridge). Its checklist keeps offering
+   * them, so a name current law doesn't list can be ticked again after it
+   * is unticked, even once its row has closed. The draft records them
+   * itself whenever it is read or written.
    */
   listNames?: string[];
 }
@@ -304,6 +305,30 @@ const CHANGE_EVENT = 'pe-draft-reform-change';
  */
 const setAsideKey = (countryId: string) => `${STORAGE_KEY}:${countryId}`;
 
+/**
+ * A provision that keeps every name its list has held (see
+ * DraftProvision.listNames): it is itself when it has nothing to add.
+ */
+function withListNames(provision: DraftProvision): DraftProvision {
+  const listNames = provisionListNames(provision);
+  const kept = provision.listNames ?? [];
+  return listNames.length === kept.length ? provision : { ...provision, listNames };
+}
+
+/**
+ * The draft with each list's names recorded, however its changes came in:
+ * a saved reform, a report, a bill, the Ask bridge, a model assumption, or
+ * a draft saved before the draft kept them.
+ */
+function withDraftListNames(draft: DraftReform): DraftReform {
+  const provisions = draft.provisions.map(withListNames);
+  const dynamics = draft.dynamics?.map(withListNames);
+  const same =
+    provisions.every((provision, index) => provision === draft.provisions[index]) &&
+    (dynamics ?? []).every((dynamic, index) => dynamic === draft.dynamics?.[index]);
+  return same ? draft : { ...draft, provisions, ...(dynamics ? { dynamics } : {}) };
+}
+
 function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   try {
     const stored = localStorage.getItem(key);
@@ -315,7 +340,7 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
       return null;
     }
     // Drafts saved before the population component existed default to national.
-    const draft: DraftReform = { population: { scope: 'national' }, ...parsed };
+    const draft: DraftReform = withDraftListNames({ population: { scope: 'national' }, ...parsed });
     // A draft kept for "country/ni" runs on "country/northern_ireland".
     return draft.population?.region
       ? {
@@ -328,7 +353,8 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   }
 }
 
-function writeDraft(draft: DraftReform | null): void {
+function writeDraft(next: DraftReform | null): void {
+  const draft = next && withDraftListNames(next);
   try {
     if (draft) {
       // Another country's draft is set aside, not lost; this country's
@@ -522,18 +548,6 @@ export function clearDraftAfterRun(userReportId: string): void {
 }
 
 /**
- * A copy of a provision coming into the draft, which keeps the names its
- * list held (see DraftProvision.listNames).
- */
-function withListNames(provision: DraftProvision): DraftProvision {
-  const listNames = namesInLists(
-    provision.value,
-    ...(provision.intervals ?? []).map((interval) => interval.value)
-  );
-  return listNames.length > 0 ? { ...provision, listNames } : { ...provision };
-}
-
-/**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
  * was run from, saving changes that reform.
@@ -571,7 +585,7 @@ export function loadProvisionsIntoDraft(
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: separated.policy.map(withListNames),
+    provisions: separated.policy.map((provision) => ({ ...provision })),
     ...(dynamics.length > 0 ? { dynamics } : {}),
     population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
@@ -964,7 +978,7 @@ export function loadReformIntoDraft(reform: Reform, resolve: ProvisionDetails): 
     countryId: reform.countryId,
     label: reform.label ?? '',
     population: { scope: 'national' },
-    provisions: reformToProvisions(reform, resolve).map(withListNames),
+    provisions: reformToProvisions(reform, resolve),
     source: reform.provenance.source,
     sourceRef: reform.provenance.ref,
     editingReformId: reform.id,

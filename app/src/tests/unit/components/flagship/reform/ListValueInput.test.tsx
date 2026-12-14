@@ -193,6 +193,25 @@ describe('ValueInput for a list of names', () => {
     expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf', 'legacy_program']);
   });
 
+  test('given a saved name the list holds twice is unticked then ticking it again restores both entries', async () => {
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    const saved = ['ssi', 'tanf', 'heat_pump', 'heat_pump'];
+    const { unmount } = render(<Harness initial={saved} listNames={saved} onCommit={onCommit} />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(onCommit).toHaveBeenLastCalledWith(['ssi', 'tanf']);
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(onCommit).toHaveBeenLastCalledWith(saved);
+
+    // And after the row closes unticked and opens again.
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    unmount();
+    render(<Harness initial={['ssi', 'tanf']} listNames={saved} onCommit={onCommit} />);
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(onCommit).toHaveBeenLastCalledWith(saved);
+  });
+
   test('given names that are not variables then they read as themselves', () => {
     const counties = ['ALAMEDA_COUNTY_CA', 'ALPINE_COUNTY_CA'];
     render(

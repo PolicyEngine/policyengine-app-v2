@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
+import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
@@ -50,6 +51,13 @@ function ClosingHarness() {
         <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
       )}
       <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
+      {/* As the panel's Edit in Build loads the reform as adjusted. */}
+      <button
+        type="button"
+        onClick={() => loadProvisionsIntoDraft('us', rows.adjusted(2026, 'us'), { year: 2026 })}
+      >
+        Edit in Build
+      </button>
     </>
   );
 }
@@ -105,5 +113,19 @@ describe('Adjust panel rows for a list of names', () => {
     expect(restored).not.toBeChecked();
     await user.click(restored);
     expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf","state_program"]');
+  });
+
+  test("given the report's own name is unticked then Build still offers it after Edit in Build", async () => {
+    clearDraftReform();
+    const user = userEvent.setup();
+    render(<ClosingHarness />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'state_program' }));
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
+
+    const [list] = getDraftReform()!.provisions;
+    expect(list.value).toEqual(['ssi', 'tanf']);
+    expect(list.listNames).toEqual(['ssi', 'tanf', 'state_program']);
+    clearDraftReform();
   });
 });

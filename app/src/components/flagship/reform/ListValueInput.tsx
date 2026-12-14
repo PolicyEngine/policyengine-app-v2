@@ -61,11 +61,9 @@ export default function ListValueInput({
   if (retainedRef.current.key !== param.parameter) {
     retainedRef.current = { key: param.parameter, names: [] };
   }
-  for (const name of namesInLists(listNames ? [...listNames] : undefined, value)) {
-    if (!retainedRef.current.names.includes(name)) {
-      retainedRef.current.names.push(name);
-    }
-  }
+  // Each name as many times as a list held it, so ticking a saved name again
+  // restores every entry; the checklist shows it once (nameListOptions).
+  retainedRef.current.names = namesInLists(retainedRef.current.names, listNames, value);
   const currentLawValue = getCurrentValue(param.values);
   const template = nameListTemplate(retainedRef.current.names, baseline, currentLawValue, value);
   const options = nameListOptions(retainedRef.current.names, baseline, currentLawValue, value);

@@ -391,4 +391,58 @@ describe('draftReform names a list held', () => {
     expect(list.listNames).toEqual(programs);
     expect(amount.listNames).toBeUndefined();
   });
+
+  const SNAP_LIST = {
+    path: 'gov.usda.snap.categorical_eligibility',
+    breadcrumb: 'USDA → SNAP → Categorical eligibility',
+    unit: null,
+    baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
+  };
+
+  it('given a draft saved before drafts kept names then unticking a name keeps it on offer', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    localStorage.setItem(
+      'pe-draft-reform',
+      JSON.stringify({
+        countryId: 'us',
+        label: '',
+        provisions: [{ ...SNAP_LIST, value: programs }],
+        population: { scope: 'national' },
+        source: 'manual',
+      })
+    );
+
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'tanf']);
+
+    const [list] = getDraftReform()!.provisions;
+    expect(list.value).toEqual(['ssi', 'tanf']);
+    expect(list.listNames).toEqual(programs);
+  });
+
+  it('given a list added from outside Build then the draft keeps its names, and later edits keep them', () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    addDraftProvision('us', { ...SNAP_LIST, value: programs }, 'chat');
+
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'tanf']);
+    updateDraftProvisionValue(SNAP_LIST.path, ['ssi', 'is_tanf_non_cash_eligible', 'tanf']);
+
+    expect(getDraftReform()!.provisions[0].listNames).toEqual([
+      ...programs,
+      'is_tanf_non_cash_eligible',
+    ]);
+  });
+
+  it("given a report's model assumptions hold a list then the draft keeps its names", () => {
+    const programs = ['ssi', 'tanf', 'state_program'];
+    loadProvisionsIntoDraft('us', [], { dynamics: [{ ...SNAP_LIST, value: programs }] });
+
+    expect(getDraftReform()!.dynamics?.[0].listNames).toEqual(programs);
+  });
+
+  it('given a saved list holds a name twice then the draft keeps both entries', () => {
+    const credits = ['door', 'heat_pump', 'heat_pump'];
+    loadProvisionsIntoDraft('us', [{ ...SNAP_LIST, value: credits }]);
+
+    expect(getDraftReform()!.provisions[0].listNames).toEqual(credits);
+  });
 });

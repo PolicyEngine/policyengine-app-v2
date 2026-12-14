@@ -41,6 +41,16 @@ const PARAMETER_MUTED: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/**
+ * Where a period's line sits without subgrid: in its column of the row's
+ * grid. With subgrid it sits in its column's own grid (auto).
+ */
+const PERIOD_COLUMN = {
+  currentLaw: 'tw:col-start-2 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
+  reform: 'tw:col-start-3 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
+  period: 'tw:col-start-4 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
+};
+
 /** A value as the row reads it: True/False, as Build's switch says. */
 export function displayValue(value: unknown, unit: string | null): string {
   return typeof value === 'boolean' ? (value ? 'True' : 'False') : formatValue(value, unit);
@@ -209,23 +219,31 @@ export default function ReformParameterTable({
             );
           }
           // Each column lists the periods, one line each, on the row's
-          // shared grid lines (subgrid), so a period reads straight across
-          // even when a list wraps onto more lines in one column.
+          // shared grid lines, so a period reads straight across even when a
+          // list wraps onto more lines in one column. With subgrid the column
+          // is a grid on the row's lines; a browser without it (Chrome and
+          // Edge before 117) lays the column out as its periods (contents),
+          // each placed on the row's grid in its own column.
           const column = (
             render: (period: (typeof periods)[number]) => React.ReactNode,
-            style: React.CSSProperties
+            style: React.CSSProperties,
+            placement: string
           ) => (
             <span
               role="cell"
+              className="tw:contents tw:supports-[grid-template-rows:subgrid]:grid"
               style={{
                 ...style,
-                display: 'grid',
                 gridRow: `1 / span ${periods.length}`,
                 gridTemplateRows: 'subgrid',
               }}
             >
-              {periods.map((period) => (
-                <span key={period.startDate} style={{ lineHeight: '20px' }}>
+              {periods.map((period, index) => (
+                <span
+                  key={period.startDate}
+                  className={placement}
+                  style={{ lineHeight: '20px', gridRow: index + 1 }}
+                >
                   {render(period)}
                 </span>
               ))}
@@ -249,13 +267,19 @@ export default function ReformParameterTable({
                     currentLawAt(parameter.name, Number(period.startDate.slice(0, 4))),
                     unit
                   ),
-                { ...PARAMETER_MUTED, ...wrap }
+                { ...PARAMETER_MUTED, ...wrap },
+                PERIOD_COLUMN.currentLaw
               )}
-              {column((period) => displayValue(period.value, unit), {
-                ...PARAMETER_VALUE,
-                ...wrap,
-              })}
-              {column((period) => periodLabel(period, countryId), PARAMETER_MUTED)}
+              {column(
+                (period) => displayValue(period.value, unit),
+                { ...PARAMETER_VALUE, ...wrap },
+                PERIOD_COLUMN.reform
+              )}
+              {column(
+                (period) => periodLabel(period, countryId),
+                PARAMETER_MUTED,
+                PERIOD_COLUMN.period
+              )}
             </div>
           );
         })

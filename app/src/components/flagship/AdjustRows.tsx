@@ -6,7 +6,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
-import { namesInLists } from '@/libs/flagship/nameList';
+import { provisionListNames } from '@/libs/flagship/nameList';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
@@ -70,6 +70,9 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
    */
   const adjusted = (runYear: number | undefined, countryId: string): RunReportProvision[] =>
     active.map((provision) => {
+      // A changed list keeps the report's names, which Build offers again.
+      const reportNames = provisionListNames(provision);
+      const keptNames = reportNames.length > 0 ? { listNames: reportNames } : {};
       const periods = periodsOf(provision);
       if (periods) {
         if (!periodChanged(provision)) {
@@ -82,7 +85,13 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
           yearReadDate(runYear ?? CURRENT_YEAR, countryId)
         );
-        return { ...provision, value: inYear ?? provision.value, intervals, ...NO_GROWTH };
+        return {
+          ...provision,
+          value: inYear ?? provision.value,
+          intervals,
+          ...NO_GROWTH,
+          ...keptNames,
+        };
       }
       const value = values[provision.path];
       if (sameParameterValue(value, provision.value)) {
@@ -94,7 +103,13 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         endDate: FOREVER,
         value,
       });
-      return { ...provision, value, intervals: schedule.getIntervals(), ...NO_GROWTH };
+      return {
+        ...provision,
+        value,
+        intervals: schedule.getIntervals(),
+        ...NO_GROWTH,
+        ...keptNames,
+      };
     });
 
   return {
@@ -164,10 +179,7 @@ function AdjustRow({
   const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
   // The report's own names, which the checklist keeps offering after one
   // is unticked, even once the panel closes and opens again.
-  const reportNames = namesInLists(
-    provision.value,
-    ...(provision.intervals ?? []).map((interval) => interval.value)
-  );
+  const reportNames = provisionListNames(provision);
   return (
     <Stack
       style={{

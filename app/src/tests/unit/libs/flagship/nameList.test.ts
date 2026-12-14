@@ -6,6 +6,7 @@ import {
   nameListOptions,
   nameListTemplate,
   namesInLists,
+  provisionListNames,
 } from '@/libs/flagship/nameList';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
@@ -114,5 +115,25 @@ describe('namesInLists', () => {
 
   test('given values that are not lists of names then they add nothing', () => {
     expect(namesInLists(2000, undefined, null, [1, 2], ['ssi'])).toEqual(['ssi']);
+  });
+
+  test('given a list holds a name twice then it comes as often as the list holding it most', () => {
+    expect(namesInLists(['door', 'heat_pump'], ['heat_pump', 'door', 'heat_pump'])).toEqual([
+      'door',
+      'heat_pump',
+      'heat_pump',
+    ]);
+  });
+});
+
+describe('provisionListNames', () => {
+  test('given kept names, a value and dated values then it has every name each held', () => {
+    expect(
+      provisionListNames({
+        listNames: ['ssi', 'state_program'],
+        value: ['ssi', 'tanf'],
+        intervals: [{ value: ['tanf', 'heat_pump', 'heat_pump'] }],
+      })
+    ).toEqual(['ssi', 'state_program', 'tanf', 'heat_pump', 'heat_pump']);
   });
 });

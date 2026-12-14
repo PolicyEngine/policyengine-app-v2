@@ -146,20 +146,44 @@ export function hasNonSummedListNames(parameter?: string): boolean {
 }
 
 /**
- * Every name the given values list, in first-seen order: what a saved or
- * reported list held, so its checklist keeps offering a name the user
- * unticks (see DraftProvision.listNames).
+ * Every name the given values list, in first-seen order, each as many times
+ * as the list holding it most often holds it: what a saved or reported list
+ * held, so its checklist keeps offering a name the user unticks, and ticking
+ * it again restores every entry (a name summed once per entry keeps its
+ * count). See DraftProvision.listNames.
  */
 export function namesInLists(...values: unknown[]): string[] {
   const names: string[] = [];
+  const counts = new Map<string, number>();
   for (const value of values) {
-    if (isNameList(value)) {
-      for (const name of value) {
-        if (!names.includes(name)) {
-          names.push(name);
-        }
+    if (!isNameList(value)) {
+      continue;
+    }
+    const countsHere = new Map<string, number>();
+    for (const name of value) {
+      const count = (countsHere.get(name) ?? 0) + 1;
+      countsHere.set(name, count);
+      if (count > (counts.get(name) ?? 0)) {
+        names.push(name);
+        counts.set(name, count);
       }
     }
   }
   return names;
+}
+
+/**
+ * Every name a provision's list has held: the names it kept from where it
+ * came from (`listNames`), its value's and its dated values'.
+ */
+export function provisionListNames(provision: {
+  listNames?: readonly string[];
+  value?: unknown;
+  intervals?: readonly { value: unknown }[];
+}): string[] {
+  return namesInLists(
+    provision.listNames,
+    provision.value,
+    ...(provision.intervals ?? []).map((interval) => interval.value)
+  );
 }
