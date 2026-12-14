@@ -26,11 +26,28 @@ import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComp
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
-/** The model version a report's stored results were computed on, when they say. */
-function modelVersionOf(output: unknown): string | null {
+/** The versions an API v1 result carries, as far as the row compares them. */
+interface ResultVersions {
+  /** The country package's version. */
+  model_version?: unknown;
+  /** The .py version: on the result, or in its version bundle only. */
+  policyengine_version?: unknown;
+  policyengine_bundle?: { policyengine_version?: unknown } | null;
+}
+
+/**
+ * The version an API v1 report's stored results were computed on, when
+ * they say, of the kind the loaded metadata names: API v1's metadata names
+ * the country package's version, and API v2's catalog the .py version.
+ */
+function ranVersionOf(output: unknown, catalogOnApiV2: boolean): string | null {
   try {
-    const parsed = typeof output === 'string' ? JSON.parse(output) : output;
-    const version = (parsed as { model_version?: unknown } | null)?.model_version;
+    const result = (
+      typeof output === 'string' ? JSON.parse(output) : output
+    ) as ResultVersions | null;
+    const version = catalogOnApiV2
+      ? (result?.policyengine_version ?? result?.policyengine_bundle?.policyengine_version)
+      : result?.model_version;
     return typeof version === 'string' ? version : null;
   } catch {
     return null;
@@ -88,6 +105,7 @@ function v2ReportOutcome(
  */
 function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
   const onV2 = readsV2Report(report);
+  const catalogOnApiV2 = useSelector((state: RootState) => state.metadata.routes === 'v2');
   const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
   const v2RunId = onV2 ? (report.reportRunId ?? null) : null;
   const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId);
@@ -117,7 +135,7 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     known: !!v1Report,
     status: v1Report?.status,
     year: v1Report?.year,
-    ranModel: done ? modelVersionOf(v1Report?.output) : null,
+    ranModel: done ? ranVersionOf(v1Report?.output, catalogOnApiV2) : null,
     kind: undefined,
     finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
     baselineSimulationId: v1Report?.simulation_1_id,
@@ -284,8 +302,8 @@ function ReportRow({
   const currentModel = useSelector((state: RootState) => state.metadata.version);
   // The same reform on the same model gives the same results: a re-run
   // is offered only once the model has moved on from the one that ran it.
-  // A v2 report names the .py version it ran on, which the v2
-  // catalog's version is.
+  // API v2's catalog names the .py version, which an API v2 report's run
+  // and an API v1 report's result both name too (ranVersionOf).
   const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;
   // Re-run starts an economy report; a household report is re-run on its
