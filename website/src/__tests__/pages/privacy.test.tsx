@@ -28,7 +28,7 @@ describe("privacy page change history", () => {
       }),
     ).toHaveAttribute(
       "href",
-      "https://github.com/PolicyEngine/policyengine-app-v2/commits/main/app/src/pages/Privacy.page.tsx",
+      "https://github.com/PolicyEngine/policyengine-app-v2/commits/28f1cb8f79071a4bbf825678411c4e8969262ae7/app/src/pages/Privacy.page.tsx",
     );
     expect(
       screen.getByRole("link", { name: "policyengine-app repository" }),

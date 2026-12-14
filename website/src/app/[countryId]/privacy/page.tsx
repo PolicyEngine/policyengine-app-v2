@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const PRIVACY_HISTORY_URL =
   "https://github.com/PolicyEngine/policyengine-app-v2/commits/main/website/src/app/%5BcountryId%5D/privacy/page.tsx";
 const LEGACY_PRIVACY_HISTORY_URL =
-  "https://github.com/PolicyEngine/policyengine-app-v2/commits/main/app/src/pages/Privacy.page.tsx";
+  "https://github.com/PolicyEngine/policyengine-app-v2/commits/28f1cb8f79071a4bbf825678411c4e8969262ae7/app/src/pages/Privacy.page.tsx";
 const V1_PRIVACY_HISTORY_URL =
   "https://github.com/PolicyEngine/policyengine-app/commits/main/src/pages/PrivacyPage.jsx";
 
