@@ -3,12 +3,16 @@ import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReformReports, { LatestReportBadge } from '@/components/flagship/ReformReports';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
 import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
+  V2_COUNTRY_PACKAGE_VERSION,
   V2_ECONOMY_REPORT_ID,
   V2_REPORT_RUN_ID,
   V2_SAVED_BASELINE_POLICY_ID,
@@ -20,6 +24,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -207,6 +212,79 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(await screen.findByText('Up to date')).toBeInTheDocument();
+  });
+});
+
+describe("ReformReports with an API v1 report, with API v2's catalog loaded", () => {
+  /** The .py release before the loaded catalog's. */
+  const EARLIER_POLICYENGINE_VERSION = '4.0.0';
+  const API_V1_REPORT_ID = '9001';
+  const apiV1Record = () =>
+    v2Record({ apiReportId: API_V1_REPORT_ID, reportId: null, reportRunId: null, year: '2026' });
+  /** Answers API v1's read of the report, finished with these versions in its saved result. */
+  const stubApiV1Report = (versions: object) =>
+    stubPublicApiFetch({
+      [`/us/report/${API_V1_REPORT_ID}`]: () =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: {
+            id: Number(API_V1_REPORT_ID),
+            year: '2026',
+            simulation_1_id: '101',
+            simulation_2_id: '102',
+            status: 'complete',
+            finished_at: '2026-12-01T15:12:00Z',
+            output: JSON.stringify({ model_version: V2_COUNTRY_PACKAGE_VERSION, ...versions }),
+          },
+        }),
+    });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    store.dispatch(clearMetadata());
+  });
+
+  test('given its result ran on the loaded .py version then it is up to date, with no re-run', async () => {
+    // Given
+    stubApiV1Report({ policyengine_version: TEST_POLICYENGINE_VERSION });
+
+    // When
+    renderReports([apiV1Record()]);
+
+    // Then
+    expect(await screen.findByText('Up to date')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /re-run/i })).not.toBeInTheDocument();
+  });
+
+  test('given its result names its .py version only in its version bundle then that version is compared', async () => {
+    // Given
+    stubApiV1Report({ policyengine_bundle: { policyengine_version: TEST_POLICYENGINE_VERSION } });
+
+    // When
+    renderReports([apiV1Record()]);
+
+    // Then
+    expect(await screen.findByText('Up to date')).toBeInTheDocument();
+  });
+
+  test('given its result ran on an earlier .py version then it offers a re-run', async () => {
+    // Given
+    stubApiV1Report({ policyengine_version: EARLIER_POLICYENGINE_VERSION });
+
+    // When
+    renderReports([apiV1Record()]);
+
+    // Then
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /re-run/i })).toBeInTheDocument();
+    expect(screen.queryByText('Up to date')).not.toBeInTheDocument();
   });
 });
 
