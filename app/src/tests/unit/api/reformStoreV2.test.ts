@@ -27,6 +27,12 @@ import {
 import type { Reform } from '@/types/ingredients/Reform';
 import type { V2CatalogReference } from '@/types/metadata';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
 const CTC_PHASE_OUT = 'gov.irs.credits.ctc.phase_out.threshold';
 
@@ -476,7 +482,7 @@ describe('getReformStore', () => {
     expect(getReformStore(null, {}, 'v2')).toBeInstanceOf(LocalStorageReformStore);
   });
 
-  it('given no routes then the store follows V3_API_ROUTES, which is v1 before the switch', () => {
+  it("given no routes then the store follows V3_API_ROUTES, here 'v1'", () => {
     const { context } = createTestApiContext('us');
 
     expect(getReformStore(context)).toBeInstanceOf(ApiReformStore);

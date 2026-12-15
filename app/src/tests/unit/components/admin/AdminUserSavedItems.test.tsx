@@ -1450,6 +1450,8 @@ describe('AdminUserSavedItems policies and reports', () => {
 
   test('given a household saved only as an API v2 household then the panel reads it from API v2 and shows its inputs', async () => {
     // Given
+    store.dispatch(clearMetadata());
+    seedDeductionMetadata({ variables: HOUSEHOLD_VARIABLES });
     const v2Household = savedHousehold({
       name: SAVED_ITEM_NAMES.HOUSEHOLD,
       household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,

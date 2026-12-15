@@ -23,6 +23,12 @@ import {
 } from '@/tests/fixtures/models/builderClaimantRolesMocks';
 import type { MetadataState } from '@/types/metadata';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * UK claimant and partner roles in v3's Household tab: the household is
  * sent with them, as every other place the app saves a household sends it

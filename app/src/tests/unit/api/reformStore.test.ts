@@ -418,8 +418,10 @@ describe('getReformStore', () => {
     expect(getReformStore(null)).toBeInstanceOf(LocalStorageReformStore);
   });
 
-  it('given an account, then reforms go to the account', () => {
-    expect(getReformStore(createTestApiContext().context)).toBeInstanceOf(ApiReformStore);
+  it('given an account on the v1 routes, then reforms are v1 policy rows', () => {
+    expect(getReformStore(createTestApiContext().context, undefined, 'v1')).toBeInstanceOf(
+      ApiReformStore
+    );
   });
 });
 

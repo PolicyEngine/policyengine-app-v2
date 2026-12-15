@@ -8,6 +8,12 @@ import {
   V2_LEGACY_REPORT_NUMBER,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /** The v1 report view starts its calculation through the orchestrator, which this test leaves out. */
 vi.mock('@/hooks/useStartCalculationOnLoad', () => ({
   useStartCalculationOnLoad: () => undefined,
@@ -22,7 +28,7 @@ function renderPage(link: string) {
   );
 }
 
-describe('FlagshipReportPage before the switch (V3_API_ROUTES v1)', () => {
+describe("FlagshipReportPage on API v1's routes", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
