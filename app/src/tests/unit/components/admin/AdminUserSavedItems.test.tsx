@@ -675,9 +675,8 @@ describe('AdminUserSavedItems policies and reports', () => {
     ]).toEqual([`/us/report/${SAVED_ITEM_IDS.REPORT}`, '_blank', 'noopener noreferrer']);
   });
 
-  test("given a report saved in another country that has the v3 interface then its link opens it in that country's site", async () => {
+  test("given a report saved in the UK then its link opens it in the UK's site, with no hosting setting for the UK", async () => {
     // Given
-    vi.stubEnv('VITE_FLAGSHIP_SHELL_UK', 'true');
     const ukReport = savedReport({ country_id: 'uk', name: SAVED_ITEM_NAMES.REPORT });
 
     // When
@@ -687,27 +686,10 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     const link = within(screen.getByRole('table', { name: 'Saved reports' })).getByRole('link');
-    expect(link.getAttribute('href')).toBe(`/uk/report/${SAVED_ITEM_IDS.REPORT}`);
-  });
-
-  test('given a report saved in a country still on the older interface then its name is not a link, and the row says why', async () => {
-    // Given
-    const ukReport = savedReport({ country_id: 'uk', name: SAVED_ITEM_NAMES.REPORT });
-
-    // When
-    await showSavedItems(GRACE.email!, {
-      savedItems: { ...GRACE_SAVED_ITEMS, reports: [ukReport] },
-    });
-
-    // Then
-    const savedReports = screen.getByRole('table', { name: 'Saved reports' });
-    expect({
-      links: within(savedReports).queryAllByRole('link'),
-      nameCell: rowsOf('Saved reports')[0][0],
-    }).toEqual({
-      links: [],
-      nameCell: `${SAVED_ITEM_NAMES.REPORT}Can't be opened while the United Kingdom uses the older interface.`,
-    });
+    expect([link.getAttribute('href'), rowsOf('Saved reports')[0][0]]).toEqual([
+      `/uk/report/${SAVED_ITEM_IDS.REPORT}`,
+      `${SAVED_ITEM_NAMES.REPORT}${NEW_TAB_NOTE}`,
+    ]);
   });
 
   test('given the admin opens a policy then a panel shows its parameters as the reforms page does', async () => {
@@ -1091,7 +1073,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     expect(reportsIn(dialog).textContent).toBe('ReportsNo reports yet.');
   });
 
-  test('given a policy saved in a country still on the older interface then its reports show without links, and the dialog says why', async () => {
+  test("given a policy saved in the UK then its reports link their pages in the UK's site, and the dialog adds no note", async () => {
     // Given
     const UK_V1_REPORT_ID = 617;
     const { user } = await showSavedItems(GRACE.email!, {
@@ -1120,13 +1102,13 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect({
-      links: within(reportsIn(dialog)).queryAllByRole('link'),
-      buttons: within(reportsIn(dialog)).queryAllByRole('button'),
-      note: within(reportsIn(dialog)).getByText(/^These reports can't be opened/).textContent,
+      links: within(reportsIn(dialog))
+        .getAllByRole('link')
+        .map((link) => [link.getAttribute('href'), link.getAttribute('target')]),
+      note: within(reportsIn(dialog)).queryByText(/can't be opened/),
     }).toEqual({
-      links: [],
-      buttons: [],
-      note: "These reports can't be opened while the United Kingdom uses the older interface.",
+      links: [[`/uk/report/${SAVED_ITEM_IDS.REPORT}`, '_blank']],
+      note: null,
     });
   });
 

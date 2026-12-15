@@ -5,7 +5,7 @@ import { countryIds } from '@/libs/countries';
 import CountryError from '../../../../../calculator-app/src/app/[countryId]/(calculator)/error';
 import WorkspaceError from '../../../../../calculator-app/src/app/[countryId]/(workspace)/error';
 import GlobalError from '../../../../../calculator-app/src/app/error';
-import { firstPathSegment, reportsHref } from '../../../../../calculator-app/src/app/reportsHref';
+import { buildHref, firstPathSegment } from '../../../../../calculator-app/src/app/buildHref';
 
 let mockPathname = '/';
 let mockParams: Record<string, string> = {};
@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => mockParams,
 }));
 
-// The Reports link stays a plain <a>, so following it is a full page load
+// The Build link stays a plain <a>, so following it is a full page load
 // that discards the client state that may have caused the error. A next/link
 // would render with this marker.
 vi.mock('next/link', () => ({
@@ -26,43 +26,43 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-const supportedReportsHrefs = countryIds.map((countryId) => `/${countryId}/reports`);
+const supportedBuildHrefs = countryIds.map((countryId) => `/${countryId}/build`);
 
 /** A path segment: any text without a slash. */
 const pathSegment = fc.string({ unit: 'binary' }).map((segment) => segment.replaceAll('/', ''));
 
-describe('reportsHref', () => {
+describe('buildHref', () => {
   test.each(countryIds)(
-    'given the supported country %s then it links to that country’s Reports page',
+    'given the supported country %s then it links to that country’s Build page',
     (countryId) => {
-      expect(reportsHref(countryId)).toBe(`/${countryId}/reports`);
+      expect(buildHref(countryId)).toBe(`/${countryId}/build`);
     }
   );
 
   test.each([undefined, null, 0, {}, 'xx', 'UK', ' uk', 'uk ', '', '../uk', 'constructor'])(
-    'given %j then it links to the US Reports page',
+    'given %j then it links to the US Build page',
     (value) => {
-      expect(reportsHref(value)).toBe('/us/reports');
+      expect(buildHref(value)).toBe('/us/build');
     }
   );
 
-  test('given a list of segments, as a catch-all route has, then it links to the US Reports page', () => {
-    expect(reportsHref(['uk'])).toBe('/us/reports');
+  test('given a list of segments, as a catch-all route has, then it links to the US Build page', () => {
+    expect(buildHref(['uk'])).toBe('/us/build');
   });
 
-  test('given any value then it links to a supported country’s Reports page', () => {
+  test('given any value then it links to a supported country’s Build page', () => {
     fc.assert(
       fc.property(fc.anything(), (value) => {
-        expect(supportedReportsHrefs).toContain(reportsHref(value));
+        expect(supportedBuildHrefs).toContain(buildHref(value));
       })
     );
   });
 
-  test('given any text that is not a supported country then it links to the US Reports page', () => {
+  test('given any text that is not a supported country then it links to the US Build page', () => {
     fc.assert(
       fc.property(fc.string({ unit: 'binary' }), (value) => {
         fc.pre(!(countryIds as readonly string[]).includes(value));
-        expect(reportsHref(value)).toBe('/us/reports');
+        expect(buildHref(value)).toBe('/us/build');
       })
     );
   });
@@ -124,11 +124,11 @@ describe('firstPathSegment', () => {
     );
   });
 
-  test('given any path then the Reports link from it is a supported country’s', () => {
+  test('given any path then the Build link from it is a supported country’s', () => {
     fc.assert(
       fc.property(fc.array(pathSegment), (segments) => {
         const pathname = `/${segments.join('/')}`;
-        expect(supportedReportsHrefs).toContain(reportsHref(firstPathSegment(pathname)));
+        expect(supportedBuildHrefs).toContain(buildHref(firstPathSegment(pathname)));
       })
     );
   });
@@ -162,33 +162,33 @@ describe('calculator error pages', () => {
     vi.restoreAllMocks();
   });
 
-  function reportsLink() {
-    return screen.getByRole('link', { name: 'Go to reports' });
+  function buildLink() {
+    return screen.getByRole('link', { name: 'Go to Build' });
   }
 
   describe('root error page', () => {
     test.each([
-      ['/uk/reports/123', '/uk/reports'],
-      ['/uk', '/uk/reports'],
+      ['/uk/report/123', '/uk/build'],
+      ['/uk', '/uk/build'],
       // A country the calculator no longer offers.
-      ['/ca/households', '/us/reports'],
-      ['/us/reports', '/us/reports'],
-      ['/', '/us/reports'],
-      ['/xx/reports', '/us/reports'],
-      ['/UK/reports', '/us/reports'],
-      ['/llms.txt', '/us/reports'],
-      ['/%75k/reports', '/uk/reports'],
-      ['/%E0%A4%A/reports', '/us/reports'],
+      ['/ca/households', '/us/build'],
+      ['/us/reforms', '/us/build'],
+      ['/', '/us/build'],
+      ['/xx/build', '/us/build'],
+      ['/UK/build', '/us/build'],
+      ['/llms.txt', '/us/build'],
+      ['/%75k/build', '/uk/build'],
+      ['/%E0%A4%A/build', '/us/build'],
     ])('given the path %s then it links to %s', (pathname, href) => {
       mockPathname = pathname;
       render(<GlobalError error={error} reset={reset} />);
-      expect(reportsLink()).toHaveAttribute('href', href);
+      expect(buildLink()).toHaveAttribute('href', href);
     });
 
-    test('given the Reports link then it is a plain link, not a client-side one', () => {
-      mockPathname = '/uk/reports';
+    test('given the Build link then it is a plain link, not a client-side one', () => {
+      mockPathname = '/uk/build';
       render(<GlobalError error={error} reset={reset} />);
-      expect(reportsLink()).not.toHaveAttribute('data-next-link');
+      expect(buildLink()).not.toHaveAttribute('data-next-link');
     });
 
     test('given Try again is clicked then the page resets', () => {
@@ -203,34 +203,34 @@ describe('calculator error pages', () => {
     ['calculator', CountryError],
     ['workspace', WorkspaceError],
   ])('%s routes error page', (_group, ErrorPage) => {
-    test.each(countryIds)('given the country %s then it links to its Reports page', (countryId) => {
+    test.each(countryIds)('given the country %s then it links to its Build page', (countryId) => {
       mockParams = { countryId };
       render(<ErrorPage error={error} reset={reset} />);
-      expect(reportsLink()).toHaveAttribute('href', `/${countryId}/reports`);
+      expect(buildLink()).toHaveAttribute('href', `/${countryId}/build`);
     });
 
-    test('given a country segment that is not a supported country then it links to the US Reports page', () => {
+    test('given a country segment that is not a supported country then it links to the US Build page', () => {
       mockParams = { countryId: 'xx' };
       render(<ErrorPage error={error} reset={reset} />);
-      expect(reportsLink()).toHaveAttribute('href', '/us/reports');
+      expect(buildLink()).toHaveAttribute('href', '/us/build');
     });
 
-    test('given no country in the route then it links to the US Reports page', () => {
+    test('given no country in the route then it links to the US Build page', () => {
       render(<ErrorPage error={error} reset={reset} />);
-      expect(reportsLink()).toHaveAttribute('href', '/us/reports');
+      expect(buildLink()).toHaveAttribute('href', '/us/build');
     });
 
     test('given the route country then it is taken from the route, not the path', () => {
       mockParams = { countryId: 'uk' };
-      mockPathname = '/us/reports';
+      mockPathname = '/us/build';
       render(<ErrorPage error={error} reset={reset} />);
-      expect(reportsLink()).toHaveAttribute('href', '/uk/reports');
+      expect(buildLink()).toHaveAttribute('href', '/uk/build');
     });
 
-    test('given the Reports link then it is a plain link, not a client-side one', () => {
+    test('given the Build link then it is a plain link, not a client-side one', () => {
       mockParams = { countryId: 'uk' };
       render(<ErrorPage error={error} reset={reset} />);
-      expect(reportsLink()).not.toHaveAttribute('data-next-link');
+      expect(buildLink()).not.toHaveAttribute('data-next-link');
     });
 
     test('given Try again is clicked then the page resets', () => {
