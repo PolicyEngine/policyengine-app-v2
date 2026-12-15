@@ -18,7 +18,11 @@ import {
   EXISTING_REPORT,
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
-import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  AuthTestProvider,
+  makeAuthValue,
+  signedInAuthValue,
+} from '@/tests/fixtures/libs/auth/authMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const mockUseFlagshipReport = vi.fn();
@@ -172,6 +176,17 @@ describe('FlagshipReportPage links', () => {
     renderPage(String(LEGACY_IDS.REPORT), makeAuthValue());
 
     // Then
+    expect(screen.getByText('Report not found.')).toBeInTheDocument();
+    expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
+  });
+
+  test('given an old v1 report link opened by a signed-in reader then it no longer opens', () => {
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), signedInAuthValue());
+
+    // Then
+    expect(screen.getByText('Report not found.')).toBeInTheDocument();
     expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
   });
