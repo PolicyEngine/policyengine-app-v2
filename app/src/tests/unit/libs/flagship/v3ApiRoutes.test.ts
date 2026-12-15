@@ -7,8 +7,8 @@ import {
 } from '@/libs/flagship/v3ApiRoutes';
 
 describe('v3ApiRoutes', () => {
-  test('given this release then v3 still uses the v1 routes until the switch', () => {
-    expect(V3_API_ROUTES).toBe('v1');
+  test('given this release then app v3 uses the API v2 routes', () => {
+    expect(V3_API_ROUTES).toBe('v2');
   });
 
   test('given the v3 workspace route group then metadata follows the routes v3 uses', () => {
@@ -32,14 +32,14 @@ describe('v3ApiRoutes', () => {
   ];
 
   test.each(REDIRECTS_INTO_V3)(
-    'given %s, which only redirects into v3, then after the switch no metadata loads',
+    'given %s, which only redirects into app v3, with the routes at v2, then no metadata loads',
     (_, segments) => {
       expect(metadataRoutesForPage(segments, 'v2')).toBeNull();
     }
   );
 
   test.each(REDIRECTS_INTO_V3)(
-    'given %s, which only redirects, before the switch, then it loads as today',
+    'given %s, which only redirects, with the routes at v1, then its route group decides',
     (_, segments) => {
       expect(metadataRoutesForPage(segments, 'v1')).toBe(
         metadataRoutesForRouteGroup(segments[0] ?? null, 'v1')
