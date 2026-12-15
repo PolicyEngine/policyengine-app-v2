@@ -1214,5 +1214,14 @@
     "image": "kcrw-ev-rebates.jpg",
     "tags": ["us", "policy"],
     "category": "news"
+  },
+  {
+    "title": "Social Protection in the Age of AI: How Prepared is the American Welfare State?",
+    "outlet": "INET Oxford",
+    "date": "2026-12-11",
+    "url": "https://www.inet.ox.ac.uk/publications/no-2026-33-social-protection-in-the-age-of-ai-how-prepared-is-the-american-welfare-state",
+    "image": "inet-oxford-social-protection-ai.jpg",
+    "tags": ["us", "policy"],
+    "category": "research"
   }
 ]
