@@ -5,30 +5,51 @@ import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/pages/
 import {
   BASELINE_AND_REFORM_POLICY,
   COMPLEX_HOUSEHOLD,
+  CTC_BASE_AMOUNT,
+  CTC_PHASE_OUT_JOINT,
+  ECONOMY_DATASETS,
+  ECONOMY_RUN_VERSIONS,
+  economyReproduction,
   EMPTY_POLICY,
   EXPECTED_COLAB_LINKS,
   EXPECTED_IMPORTS,
+  EXPECTED_STATE_REVENUE_ROWS,
+  EXPECTED_UK_BUDGET_ROWS,
+  EXPECTED_US_STATE_ECONOMY_CODE,
   HOUSEHOLD_WITH_NULLS,
+  INCOME_ELASTICITY,
   MULTI_YEAR_HOUSEHOLD,
   POLICY_WITH_INFINITY,
   POLICY_WITH_NEGATIVE_INFINITY,
   POLICY_WITH_STRING_INFINITY,
   REFORM_ONLY_POLICY,
+  SECOND_TAX_ENTRY_VERSION,
+  SECOND_US_TAX_VARIABLE,
   SIMPLE_HOUSEHOLD,
+  storedParameterValue,
+  SUBSTITUTION_ELASTICITY,
   TEST_DATASETS,
   TEST_REGIONS,
   TEST_YEARS,
+  TWO_ENTRY_US_TAX_TABLE,
   UK_SIMPLE_HOUSEHOLD,
+  ukEconomyReproduction,
   V2_POLICIES_BOTH_CUSTOM,
   V2_POLICIES_EMPTY,
   V2_POLICIES_WITH_REFORM,
 } from '@/tests/fixtures/utils/reproducibilityCodeMocks';
 import {
   convertPoliciesToV1Format,
+  ECONOMY_REPRODUCTION_REASONS,
   getColabLink,
+  getEconomyReproducibilityCode,
+  getEconomyReproductionUnavailableReason,
   getHouseholdReproducibilityCode,
   getReproducibilityCodeBlock,
+  getSideReformCode,
+  reformDictFromV2Values,
   sanitizeStringToPython,
+  usBudgetTaxVariables,
 } from '@/utils/reproducibilityCode';
 
 describe('reproducibilityCode', () => {
@@ -939,5 +960,336 @@ describe('getHouseholdReproducibilityCode with a pandas DataFrame (issue #1095)'
 
     expect(code).toContain('# Reform earning variation');
     expect(code).not.toContain('pandas');
+  });
+});
+
+describe("reformDictFromV2Values (the simulation service's periods)", () => {
+  test('given one value with no end date then it runs to the end of 2200', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z'),
+    ]);
+
+    // Then
+    expect(reform).toEqual({ [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3000 } });
+  });
+
+  test('given an open value followed by a later one then the first stops the day before the second starts', () => {
+    // Given: listed out of order
+    const values = [
+      storedParameterValue(CTC_BASE_AMOUNT, 3500, '2028-01-01T00:00:00Z'),
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z'),
+    ];
+
+    // When
+    const reform = reformDictFromV2Values(values);
+
+    // Then
+    expect(reform).toEqual({
+      [CTC_BASE_AMOUNT]: { '2026-01-01.2027-12-31': 3000, '2028-01-01.2200-12-31': 3500 },
+    });
+  });
+
+  test('given a value with an end date then it runs to that date', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z', '2027-12-31T00:00:00Z'),
+      storedParameterValue(CTC_BASE_AMOUNT, 2800, '2027-06-01T00:00:00Z'),
+    ]);
+
+    // Then: an end date is kept even when a later value starts before it
+    expect(reform).toEqual({
+      [CTC_BASE_AMOUNT]: { '2026-01-01.2027-12-31': 3000, '2027-06-01.2200-12-31': 2800 },
+    });
+  });
+
+  test('given two values starting the same day then the earlier one is left out', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z'),
+      storedParameterValue(CTC_BASE_AMOUNT, 3200, '2026-01-01T12:00:00Z'),
+    ]);
+
+    // Then: the first would end the day before it starts
+    expect(reform).toEqual({ [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3200 } });
+  });
+
+  test('given a start date with a time zone offset then its UTC day starts the period', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T03:00:00+05:00'),
+    ]);
+
+    // Then
+    expect(reform).toEqual({ [CTC_BASE_AMOUNT]: { '2025-12-31.2200-12-31': 3000 } });
+  });
+
+  test('given a value starting after 2200 then it is left out, and values of other parameters keep their own periods', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      storedParameterValue(INCOME_ELASTICITY, -0.05, '2026-01-01T00:00:00Z'),
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2201-01-01T00:00:00Z'),
+      storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00'),
+    ]);
+
+    // Then
+    expect(reform).toEqual({
+      [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3000 },
+      [INCOME_ELASTICITY]: { '2026-01-01.2200-12-31': -0.05 },
+    });
+  });
+});
+
+describe('getSideReformCode', () => {
+  test('given a side with no policy and no dynamic then both rows are empty dictionaries', () => {
+    expect(getSideReformCode('baseline', {}, {})).toEqual([
+      'baseline_policy = {}',
+      'baseline_dynamic = {}',
+    ]);
+  });
+});
+
+describe('usBudgetTaxVariables', () => {
+  test("given a run before the second entry's version then it gets the first entry's variables", () => {
+    expect(usBudgetTaxVariables('6.29.9', TWO_ENTRY_US_TAX_TABLE)).toEqual(['household_tax']);
+  });
+
+  test("given a run on the second entry's version then it gets the second entry's variables", () => {
+    expect(usBudgetTaxVariables(SECOND_TAX_ENTRY_VERSION, TWO_ENTRY_US_TAX_TABLE)).toEqual([
+      'household_tax',
+      SECOND_US_TAX_VARIABLE,
+    ]);
+  });
+
+  test("given a run after the second entry's version, compared as numbers, then it gets the second entry's variables", () => {
+    expect(usBudgetTaxVariables('6.100.0', TWO_ENTRY_US_TAX_TABLE)).toEqual([
+      'household_tax',
+      SECOND_US_TAX_VARIABLE,
+    ]);
+  });
+
+  test("given today's table then every run totals household_tax", () => {
+    expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual(['household_tax']);
+  });
+});
+
+describe('getEconomyReproducibilityCode', () => {
+  test("given a US state report whose reform has a policy and a dynamic then the code is the design's example", () => {
+    expect(getEconomyReproducibilityCode(economyReproduction())).toEqual(
+      EXPECTED_US_STATE_ECONOMY_CODE
+    );
+  });
+
+  test('given a US national report then the code has no region and no scoping strategy', () => {
+    // When
+    const code = getEconomyReproducibilityCode(economyReproduction({ regionCode: 'us' }));
+
+    // Then
+    expect(code).toEqual(
+      EXPECTED_US_STATE_ECONOMY_CODE.filter(
+        (line, index, lines) =>
+          !line.includes('region') && !(line === '' && lines[index + 1]?.startsWith('region'))
+      )
+    );
+  });
+
+  test("given a UK report then it totals the government's tax and spending with the extra variables", () => {
+    // When
+    const code = getEconomyReproducibilityCode(ukEconomyReproduction());
+
+    // Then
+    expect(code[1]).toBe(
+      `%pip install "policyengine[uk]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-uk==${ECONOMY_RUN_VERSIONS.UK_PACKAGE}"`
+    );
+    expect(code).toContain('from policyengine.outputs.extra_variables import add_extra_variables');
+    expect(code).toContain(
+      `    datasets = pe.uk.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.UK}"])`
+    );
+    expect(code).toContain('        tax_benefit_model_version=pe.uk.model,');
+    expect(code).not.toContain('        scoping_strategy=region.scoping_strategy,');
+    const budgetStart = code.indexOf(EXPECTED_UK_BUDGET_ROWS[0]);
+    expect(code.slice(budgetStart, budgetStart + EXPECTED_UK_BUDGET_ROWS.length)).toEqual(
+      EXPECTED_UK_BUDGET_ROWS
+    );
+  });
+
+  test("given a budget window then one loop calculates every year and the window's total follows", () => {
+    // When
+    const code = getEconomyReproducibilityCode(economyReproduction({ years: [2026, 2027, 2028] }));
+
+    // Then
+    expect(code).toContain('for year in [2026, 2027, 2028]:');
+    expect(code.slice(-5)).toEqual([
+      '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+      '    budgetary_impact = tax_revenue_change - benefit_spending_change',
+      '    total_budgetary_impact += budgetary_impact',
+      '    print(year, "budgetary impact:", round(budgetary_impact))',
+      'print("Total budgetary impact:", round(total_budgetary_impact))',
+    ]);
+    expect(code[code.indexOf('for year in [2026, 2027, 2028]:') - 1]).toBe(
+      'total_budgetary_impact = 0'
+    );
+  });
+
+  test('given sides with different policies and dynamics then each side sets its own', () => {
+    // Given
+    const baselinePolicy = { [CTC_PHASE_OUT_JOINT]: { '2026-01-01.2200-12-31': 500000 } };
+    const baselineDynamic = { [SUBSTITUTION_ELASTICITY]: { '2026-01-01.2200-12-31': 0.25 } };
+
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ baseline: { policy: baselinePolicy, dynamic: baselineDynamic } })
+    );
+
+    // Then
+    const sides = code.slice(
+      code.indexOf('baseline_policy = {'),
+      code.indexOf('reform_dynamic = {')
+    );
+    expect(sides).toEqual([
+      'baseline_policy = {',
+      `  "${CTC_PHASE_OUT_JOINT}": {`,
+      '    "2026-01-01.2200-12-31": 500000',
+      '  }',
+      '}',
+      'baseline_dynamic = {',
+      `  "${SUBSTITUTION_ELASTICITY}": {`,
+      '    "2026-01-01.2200-12-31": 0.25',
+      '  }',
+      '}',
+      '',
+      'reform_policy = {',
+      `  "${CTC_BASE_AMOUNT}": {`,
+      '    "2026-01-01.2200-12-31": 3000',
+      '  }',
+      '}',
+    ]);
+    expect(code).toContain('        policy={**baseline_policy, **baseline_dynamic},');
+    expect(code).toContain('        policy={**reform_policy, **reform_dynamic},');
+  });
+
+  test('given an infinite value then numpy is imported and the value is np.inf', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({
+        baseline: {
+          policy: { [CTC_PHASE_OUT_JOINT]: { '2026-01-01.2200-12-31': 'Infinity' } },
+          dynamic: {},
+        },
+      })
+    );
+
+    // Then
+    expect(code).toContain('import numpy as np');
+    expect(code).toContain('    "2026-01-01.2200-12-31": np.inf');
+  });
+
+  test('given a report whose overview leads with state revenue then each year prints the state revenue change too', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ regionCode: 'state/ut', stateRevenue: true })
+    );
+
+    // Then
+    expect(code).toContain('from policyengine.outputs import ChangeAggregate, ChangeAggregateType');
+    expect(code.slice(-EXPECTED_STATE_REVENUE_ROWS.length)).toEqual(EXPECTED_STATE_REVENUE_ROWS);
+  });
+
+  test('given a budget window whose overview leads with state revenue then the state revenue total follows too', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ regionCode: 'state/ut', stateRevenue: true, years: [2026, 2027] })
+    );
+
+    // Then
+    expect(code).toContain('total_state_revenue_change = 0');
+    expect(code).toContain('    total_state_revenue_change += state_revenue_change');
+    expect(code.slice(-2)).toEqual([
+      'print("Total budgetary impact:", round(total_budgetary_impact))',
+      'print("Total state revenue change:", round(total_state_revenue_change))',
+    ]);
+  });
+
+  test('given a US run that gets two tax variables then the code adds a row for each', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ policyengineVersion: SECOND_TAX_ENTRY_VERSION }),
+      TWO_ENTRY_US_TAX_TABLE
+    );
+
+    // Then
+    const taxStart = code.indexOf('    tax_revenue_change = (');
+    expect(code.slice(taxStart, taxStart + 4)).toEqual([
+      '    tax_revenue_change = (',
+      '        change(baseline, reformed, "household", "household_tax")',
+      `        + change(baseline, reformed, "household", "${SECOND_US_TAX_VARIABLE}")`,
+      '    )',
+    ]);
+  });
+});
+
+describe('getEconomyReproductionUnavailableReason', () => {
+  test('given a run that records no package versions then it gives the reason, and no code', () => {
+    // Given
+    const reproduction = economyReproduction({ policyengineVersion: null });
+
+    // Then
+    expect(getEconomyReproductionUnavailableReason(reproduction)).toBe(
+      ECONOMY_REPRODUCTION_REASONS.NO_VERSIONS
+    );
+    expect(getEconomyReproducibilityCode(reproduction)).toEqual([]);
+  });
+
+  test('given a side whose policy or dynamic has not loaded then it gives the reason', () => {
+    expect(getEconomyReproductionUnavailableReason(economyReproduction({ reform: null }))).toBe(
+      ECONOMY_REPRODUCTION_REASONS.NOT_LOADED
+    );
+  });
+
+  test('given a report with an SPM selection then it gives the reason', () => {
+    expect(
+      getEconomyReproductionUnavailableReason(
+        economyReproduction({ options: { spm: { scenario: 'baseline' } } })
+      )
+    ).toBe(ECONOMY_REPRODUCTION_REASONS.SPM);
+  });
+
+  test('given a report that names no dataset then it gives the reason', () => {
+    expect(
+      getEconomyReproductionUnavailableReason(economyReproduction({ datasetName: null }))
+    ).toBe(ECONOMY_REPRODUCTION_REASONS.NO_DATASET);
+  });
+
+  test('given a UK run on .py 6.20.4 then it gives the reason, and on 6.20.5 the code', () => {
+    // Given
+    const earlier = ukEconomyReproduction({
+      policyengineVersion: ECONOMY_RUN_VERSIONS.UK_EARLIER_BUDGET,
+    });
+    const current = ukEconomyReproduction({
+      policyengineVersion: ECONOMY_RUN_VERSIONS.UK_CURRENT_BUDGET,
+    });
+
+    // Then
+    expect(getEconomyReproductionUnavailableReason(earlier)).toBe(
+      ECONOMY_REPRODUCTION_REASONS.UK_EARLIER_BUDGET
+    );
+    expect(getEconomyReproductionUnavailableReason(current)).toBeNull();
+    expect(getEconomyReproducibilityCode(current).length).toBeGreaterThan(0);
+  });
+
+  test('given a UK run whose .py version is not three numbers then it gives the UK reason', () => {
+    expect(
+      getEconomyReproductionUnavailableReason(
+        ukEconomyReproduction({ policyengineVersion: ECONOMY_RUN_VERSIONS.UNREADABLE })
+      )
+    ).toBe(ECONOMY_REPRODUCTION_REASONS.UK_EARLIER_BUDGET);
+  });
+
+  test('given a US run whose .py version is not three numbers then it gives the US reason', () => {
+    expect(
+      getEconomyReproductionUnavailableReason(
+        economyReproduction({ policyengineVersion: ECONOMY_RUN_VERSIONS.UNREADABLE })
+      )
+    ).toBe(ECONOMY_REPRODUCTION_REASONS.US_UNREADABLE_VERSION);
   });
 });

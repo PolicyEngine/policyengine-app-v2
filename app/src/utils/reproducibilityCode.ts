@@ -777,3 +777,110 @@ export function getColabLink(countryId: string): string | null {
   }
   return null;
 }
+
+/**
+ * A policy's or dynamic's values as .py takes them, and as the simulation
+ * service applies them: each parameter's values by `start.stop` period.
+ */
+export type ReformDict = Record<string, Record<string, unknown>>;
+
+/** One value a stored API v2 policy or dynamic sets (its `parameter_values`). */
+export interface StoredParameterValue {
+  parameter_name: string;
+  value: unknown;
+  start_date: string;
+  end_date: string | null;
+}
+
+/** The values one side of an economy report runs with. */
+export interface EconomyReproductionSide {
+  policy: ReformDict;
+  dynamic: ReformDict;
+}
+
+/** What an API v2 economy report's code is built from: the report and the run the page shows. */
+export interface EconomyReproduction {
+  countryId: string;
+  /** The report's `region_code`; none or the country's own code is the whole country. */
+  regionCode: string | null;
+  /** The report's `dataset_name`: the dataset both simulations ran on. */
+  datasetName: string | null;
+  /** Each year the code calculates: the report's, or every year of its budget window. */
+  years: readonly number[];
+  /** The run's `policyengine_version`. */
+  policyengineVersion: string | null;
+  /** The run's `country_package_version`. */
+  countryPackageVersion: string | null;
+  /** The report's `options`. */
+  options: Readonly<Record<string, unknown>>;
+  /** Each side's values; none until its policy and dynamic are read. */
+  baseline: EconomyReproductionSide | null;
+  reform: EconomyReproductionSide | null;
+  /** The page's overview leads with state revenue (`leadsWithStateRevenue`). */
+  stateRevenue: boolean;
+}
+
+/** From which .py version on a US run's budget figure counts these tax variables. */
+export interface UsBudgetTaxVariablesEntry {
+  fromVersion: string;
+  variables: readonly string[];
+}
+
+/**
+ * The household variables whose change is the tax side of a US run's budget
+ * figure, by the .py version the run used, in version order. Each entry
+ * holds from its version until the next entry's.
+ */
+export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
+  { fromVersion: '0.0.0', variables: ['household_tax'] },
+];
+
+export const ECONOMY_REPRODUCTION_REASONS = {
+  NO_YEAR: 'This report has no saved calculation year. Exact reproduction is unavailable.',
+  NO_VERSIONS:
+    "This report's run records no package versions, so code for it can't pin the packages it ran with.",
+  NOT_LOADED: "Load this report's policies and dynamics to generate its code.",
+  NO_DATASET: "This report names no dataset, so code for it can't load the data it ran on.",
+  SPM: 'This report ran with SPM settings, and its run records no SPM receipt or runtime versions, so exact reproduction is unavailable.',
+  UK_EARLIER_BUDGET:
+    'This UK report may have been calculated before the simulation service changed how it adds up the UK budget figure, so code for it might print a different figure.',
+  US_UNREADABLE_VERSION:
+    "This report's .py version can't be read, so code for it might print a different figure.",
+} as const;
+
+/** Not built yet: the next commit builds it. */
+export function reformDictFromV2Values(_values: readonly StoredParameterValue[]): ReformDict {
+  return {};
+}
+
+/** Not built yet: the next commit builds it. */
+export function getSideReformCode(
+  _side: 'baseline' | 'reform',
+  _policy: ReformDict,
+  _dynamic: ReformDict
+): string[] {
+  return [];
+}
+
+/** Not built yet: the next commit builds it. */
+export function usBudgetTaxVariables(
+  _policyengineVersion: string,
+  _table: readonly UsBudgetTaxVariablesEntry[] = US_BUDGET_TAX_VARIABLES
+): readonly string[] | null {
+  return null;
+}
+
+/** Not built yet: the next commit builds it. */
+export function getEconomyReproductionUnavailableReason(
+  _reproduction: EconomyReproduction
+): string | null {
+  return null;
+}
+
+/** Not built yet: the next commit builds it. */
+export function getEconomyReproducibilityCode(
+  _reproduction: EconomyReproduction,
+  _usTaxTable: readonly UsBudgetTaxVariablesEntry[] = US_BUDGET_TAX_VARIABLES
+): string[] {
+  return [];
+}
