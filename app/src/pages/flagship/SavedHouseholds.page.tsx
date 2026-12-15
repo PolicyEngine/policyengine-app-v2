@@ -3,7 +3,7 @@ import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
- * v3's list of saved households, to rename or delete. Saved households
+ * App v3's list of saved households, to rename or delete. Saved households
  * live on API v2's `/v2/households` and `/v2/user-households`. No route
  * renders this page yet: see `pages/flagship/householdEntryPoints.ts`.
  */

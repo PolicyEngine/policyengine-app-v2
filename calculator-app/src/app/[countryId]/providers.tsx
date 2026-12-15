@@ -89,7 +89,7 @@ export function CalculatorProviders({
 
 /**
  * Syncs the country to Redux and triggers a non-blocking metadata fetch.
- * The v3 workspace route group loads from the routes V3_API_ROUTES names;
+ * The app v3 workspace route group loads from the routes V3_API_ROUTES names;
  * the older report builder always loads from API v1; with V3_API_ROUTES at
  * 'v2', a page that only redirects into app v3 loads nothing (see
  * metadataRoutesForPage).

@@ -9,13 +9,14 @@ import type { UserHouseholdCreateBody } from '@/types/v2Households';
 import type { UserHouseholdItem } from '@/types/v2User';
 
 /**
- * The households v3 calculates, saved to the user as `/v2/user-households`
- * rows, as v3 saves its reforms and reports: on the v1 routes a row points
- * at the v1 household (`legacy_household_id`), and on the v2 routes at the
- * stored v2 household (`household_id`). They keep each user's households
- * for API v1's `/v2/` household routes. The Household tab's "Add a saved
- * household" (`SavedHouseholdPicker`) lists every row of the user, these
- * included; the page of saved households (#1392) has no route yet.
+ * The households app v3 calculates, saved to the user as
+ * `/v2/user-households` rows, as app v3 saves its reforms and reports: on
+ * API v1's routes a row points at the API v1 household
+ * (`legacy_household_id`), and on API v2's routes at the stored API v2
+ * household (`household_id`). They keep each user's households for
+ * API v2's household routes. The Household tab's "Add a saved household"
+ * (`SavedHouseholdPicker`) lists every row of the user, these included;
+ * the page of saved households (#1392) has no route yet.
  */
 export class ApiFlagshipHouseholdStore {
   private readonly routes: AccountAssociationRoutes<UserHouseholdItem>;

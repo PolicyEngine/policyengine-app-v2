@@ -63,9 +63,9 @@ import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/r
 import type { MetadataState } from '@/types/metadata';
 
 /**
- * v3's standalone household report: one household under a baseline and,
- * optionally, a reform (issues #498, #1095, #1096). No route renders it
- * before v3 moves to API v1's v2 routes.
+ * App v3's standalone household report: one household under a baseline
+ * and, optionally, a reform (issues #498, #1095, #1096). No route renders
+ * it: see `pages/flagship/householdEntryPoints.ts`.
  */
 
 const mockCreateHousehold = vi.fn();

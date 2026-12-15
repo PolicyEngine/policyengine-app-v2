@@ -46,9 +46,9 @@ const UNROUTED_MODULES = [
 ];
 
 /**
- * Modules shown only once app v3 is on API v2 that may import the household
- * modules: API v2's economy report page, opened only by API v2's report link
- * page, which gives the Household tab "Add a saved household".
+ * Modules shown only with V3_API_ROUTES at 'v2' that may import the
+ * household modules: API v2's economy report page, opened only by API v2's
+ * report link page, which gives the Household tab "Add a saved household".
  */
 const API_V2_ONLY_IMPORTERS = ['@/components/flagship/report/V2EconomyReportPage'];
 
