@@ -31,7 +31,9 @@ const mockFetchPolicyById = vi.fn();
 
 /**
  * The model's dynamics as the hook reads them. App v3 loads them from API v2,
- * so each test starts with them loaded, unless it sets another state.
+ * and the transfer refuses while they load. In these tests the real loader
+ * has no model catalog version to ask for, so it would never finish: each
+ * test starts with them loaded, unless it sets another state.
  */
 const mockModelAssumptions = vi.hoisted(() => ({ current: null as V3ModelAssumptions | null }));
 vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
@@ -273,7 +275,7 @@ describe('useSavedReportTransfer', () => {
     expect(mockRun).not.toHaveBeenCalled();
   });
 
-  describe("with the model's dynamics", () => {
+  describe('with a dynamic parameter in the policy, or dynamics not loaded', () => {
     /** The reform policy of a report run before dynamics had their own control: it sets one. */
     const policyWithDynamic = async (_countryId: string, policyId: string) =>
       policyId === REFORM_POLICY_ID
