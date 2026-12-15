@@ -4,17 +4,18 @@ import type { ParameterMetadataCollection } from '@/types/metadata/parameterMeta
 import type { V1PolicyContent } from '@/types/metadata/policyMetadata';
 
 /**
- * The parameters a v1 policy sets that the current model no longer has, as
- * the API reports them. Empty when there are none, and when the API did not
- * check (an older API, or a check it could not run): the API's answer blocks
- * a run only with a list. The browser's own check of a draft's or a
- * report's changes (`pathsMissingFromModel`) stands apart from it.
+ * The parameters a policy sets that the current model no longer has, as
+ * the API reports them. Even an empty list is authoritative. Only use the
+ * caller's local check if the API did not check this policy.
  */
 export function policyMissingParameters(
-  policy: Pick<V1PolicyContent, 'missing_parameters'> | null | undefined
+  policy: Pick<V1PolicyContent, 'missing_parameters'> | null | undefined,
+  whenUnchecked?: () => string[]
 ): string[] {
   const reported = policy?.missing_parameters;
-  return Array.isArray(reported) ? reported.filter((path) => typeof path === 'string') : [];
+  return Array.isArray(reported)
+    ? reported.filter((path) => typeof path === 'string')
+    : (whenUnchecked?.() ?? []);
 }
 
 /** The parameters a saved reform's policy sets that the model no longer has. */

@@ -12,6 +12,7 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportChanges from '@/components/flagship/report/ReportChanges';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
@@ -523,7 +524,7 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     );
   }
 
-  // Without stored results there is nothing to show but why.
+  // Even without stored results the saved policy's changes can still be read.
   if (runsBlocked && !output) {
     return layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
@@ -531,6 +532,11 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
           {title}
         </Title>
         <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        <ReportChanges
+          provisions={provisions}
+          loading={provisionsLoading}
+          beforeLabel={customBaselineLabel ? 'Current law' : undefined}
+        />
         {transferDialog}
       </Stack>
     );

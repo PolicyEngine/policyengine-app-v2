@@ -109,16 +109,12 @@ export default function EarningsVariationSubPage({
 
   // Convert policies to API format
   const baselinePolicyData = useMemo(
-    () =>
-      baselinePolicy
-        ? PolicyAdapter.toCreationPayload(baselinePolicy, metadata.parameters).data
-        : {},
-    [baselinePolicy, metadata.parameters]
+    () => (baselinePolicy ? PolicyAdapter.toVariationData(baselinePolicy) : {}),
+    [baselinePolicy]
   );
   const reformPolicyData = useMemo(
-    () =>
-      reformPolicy ? PolicyAdapter.toCreationPayload(reformPolicy, metadata.parameters).data : {},
-    [reformPolicy, metadata.parameters]
+    () => (reformPolicy ? PolicyAdapter.toVariationData(reformPolicy) : {}),
+    [reformPolicy]
   );
   const shouldFetchInternally = !providedBaselineVariation;
 

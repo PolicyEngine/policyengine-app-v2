@@ -371,6 +371,17 @@ describe('ApiV2ReformStore', () => {
     ]);
   });
 
+  it('given a v2 policy that names a missing parameter then the reform retains its changes and names it', async () => {
+    const { store, fetchMock, fetchV2Policy } = v2Store();
+    fetchV2Policy.mockResolvedValue({ ...v2Policy(), missing_parameters: [CTC_PHASE_OUT] });
+    fetchMock.mockResolvedValue(pageResponse([V2_REFORM_ROW]));
+
+    const [reform] = await store.findMine('us');
+
+    expect(reform.parameters).toEqual(parametersFromV2Policy(v2Policy()));
+    expect(reform.missingParameters).toEqual([CTC_PHASE_OUT]);
+  });
+
   it('given a v1-only row whose policy sets parameters the model no longer has then the reform names them', async () => {
     // Given
     const { store, fetchMock, fetchPolicy } = v2Store();

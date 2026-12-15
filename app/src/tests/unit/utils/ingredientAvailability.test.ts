@@ -1,5 +1,17 @@
 import { describe, expect, test } from 'vitest';
+import { PolicyAdapter } from '@/adapters/PolicyAdapter';
+import {
+  checkedNonGovPolicy,
+  mockParameterMetadata,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import {
+  mockPoliciesWithRemovedParameter,
+  mockPolicyData,
+  selectedSavedPolicy,
+} from '@/tests/fixtures/pages/policiesMocks';
 import { mixedPopulationReportState } from '@/tests/fixtures/pages/reportBuilder/useReportSubmissionMocks';
+import { mockSimulationStateConfigured } from '@/tests/fixtures/pathways/report/views/SimulationViewMocks';
 import {
   getHouseholdLoadErrorMessage,
   getPolicyLoadErrorMessage,
@@ -7,6 +19,7 @@ import {
   getUserPolicyAvailability,
   hasRequiredSimulationIngredients,
   hasUnavailableSimulationIngredients,
+  unavailableIngredientDescription,
 } from '@/utils/ingredientAvailability';
 
 const simulation = {
@@ -57,6 +70,32 @@ describe('ingredientAvailability', () => {
     const state = mixedPopulationReportState(true);
     state.simulations[0].population.type = 'geography';
     expect(hasRequiredSimulationIngredients([state.simulations[0]])).toBe(false);
+  });
+
+  test('given an API-checked non-gov change then the saved policy is selectable', () => {
+    const policy = PolicyAdapter.fromMetadata(checkedNonGovPolicy, mockParameterMetadata());
+
+    expect(getUserPolicyAvailability({ ...mockPolicyData[0], policy }).isDisabled).toBe(false);
+  });
+
+  test('given pending and removed-parameter policies then only the latter says Unavailable', () => {
+    const pending = getUserPolicyAvailability({ ...mockPolicyData[0], policy: undefined });
+    const removed = getUserPolicyAvailability(mockPoliciesWithRemovedParameter.data[0]);
+
+    expect(pending.isDisabled).toBe(true);
+    expect(unavailableIngredientDescription(pending.errorMessage)).toBe('Failed to load');
+    expect(unavailableIngredientDescription(removed.errorMessage)).toBe('Unavailable');
+  });
+
+  test('given a loaded policy with a removed parameter then it blocks a simulation using its ID', () => {
+    const policies = mockPoliciesWithRemovedParameter.data;
+    const selected = { ...mockSimulationStateConfigured, policy: selectedSavedPolicy };
+
+    expect(hasUnavailableSimulationIngredients([selected], policies, [])).toBe(true);
+    expect(getPolicyLoadErrorMessage(policies, selected.policy.id)).toContain(REMOVED_US_PARAMETER);
+    expect(hasUnavailableSimulationIngredients([mockSimulationStateConfigured], policies, [])).toBe(
+      false
+    );
   });
 
   test('blocks a simulation when its selected policy has errored', () => {

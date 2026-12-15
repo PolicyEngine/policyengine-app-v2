@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
@@ -13,10 +13,10 @@ import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useV2HouseholdRunVariation } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
 import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
+import { mergedParameterPaths } from '@/libs/flagship/missingParameters';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
-import type { RootState } from '@/store';
 import type {
   HouseholdCalculationData,
   HouseholdCalculationOutput,
@@ -167,19 +167,24 @@ function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
     () => (samePolicy ? [baselinePolicyId] : [baselinePolicyId, reformPolicyId]),
     [baselinePolicyId, reformPolicyId, samePolicy]
   );
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  const { policies } = useFlagshipHouseholdPolicies({ countryId, policyIds, enabled: true });
-  const baselinePolicy = policies.find((policy) => policy.id === baselinePolicyId);
+  const { policies, isLoading } = useFlagshipHouseholdPolicies({
+    countryId,
+    policyIds,
+    enabled: true,
+  });
+  // Only serialize the policies once both sides can be run.
+  const runnable = !isLoading && !policies.some((policy) => policy.missingParameters?.length);
+  const baselinePolicy = runnable && policies.find((policy) => policy.id === baselinePolicyId);
   const reformPolicy = samePolicy
     ? undefined
-    : policies.find((policy) => policy.id === reformPolicyId);
+    : runnable && policies.find((policy) => policy.id === reformPolicyId);
   const baselinePolicyData = useMemo(
-    () => (baselinePolicy ? PolicyAdapter.toCreationPayload(baselinePolicy, parameters).data : {}),
-    [baselinePolicy, parameters]
+    () => (baselinePolicy ? PolicyAdapter.toVariationData(baselinePolicy) : {}),
+    [baselinePolicy]
   );
   const reformPolicyData = useMemo(
-    () => (reformPolicy ? PolicyAdapter.toCreationPayload(reformPolicy, parameters).data : {}),
-    [reformPolicy, parameters]
+    () => (reformPolicy ? PolicyAdapter.toVariationData(reformPolicy) : {}),
+    [reformPolicy]
   );
   // The person the outputs vary, as they choose it: the same people under
   // each policy, so the same person for both.
@@ -277,6 +282,9 @@ export default function HouseholdBreakdowns({
     policyIds,
     enabled: needsPolicies && V3_API_ROUTES !== 'v2',
   });
+  const missingParameters = mergedParameterPaths(
+    ...policyQuery.policies.map((policy) => policy.missingParameters ?? [])
+  );
   // The variation's progress, from when the caller started it. On the v2
   // routes a calculation started again (Try again) counts from then, and a
   // variable picked on Varying earnings that the variation lacks is
@@ -331,6 +339,10 @@ export default function HouseholdBreakdowns({
         simulations={simulations}
         renderLoading={renderVariationLoading}
       />
+    );
+  } else if (missingParameters.length > 0) {
+    content = (
+      <MissingParametersNotice subject="This calculation" parameterPaths={missingParameters} />
     );
   } else if (policyQuery.error) {
     content = (

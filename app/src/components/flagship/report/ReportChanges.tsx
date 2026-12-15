@@ -166,7 +166,11 @@ export default function ReportChanges({
           const list = Array.isArray(provision.value) && !currentLaw;
           return {
             key: provision.path,
-            name: reportProvisionName(provision),
+            // A removed parameter has only its path. Keep it exactly as the notice names it.
+            name:
+              provision.breadcrumb === provision.path
+                ? provision.path
+                : reportProvisionName(provision),
             detail: parameters?.[provision.path]?.description ?? undefined,
             // A set of variables reads as what it takes out and puts in.
             before:

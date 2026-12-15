@@ -2,6 +2,8 @@ import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { useUserPolicies } from '@/hooks/useUserPolicy';
 import PolicyExistingView from '@/pathways/report/views/policy/PolicyExistingView';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
+import { mockPoliciesWithRemovedParameter } from '@/tests/fixtures/pages/policiesMocks';
 import {
   mockOnBack,
   mockOnCancel,
@@ -95,6 +97,22 @@ describe('PolicyExistingView', () => {
   });
 
   describe('With policies', () => {
+    test('given a policy with a removed parameter then the card explains why it cannot be selected', async () => {
+      const user = userEvent.setup();
+      vi.mocked(useUserPolicies).mockReturnValue(mockPoliciesWithRemovedParameter);
+      render(<PolicyExistingView onSelectPolicy={mockOnSelectPolicy} />);
+
+      const card = screen.getByRole('button', { name: /Saved tax reform/i });
+      await user.click(card);
+
+      expect(card).toHaveAttribute('aria-disabled', 'true');
+      expect(
+        screen.getByLabelText(`The model no longer has ${REMOVED_US_PARAMETER}`)
+      ).toBeVisible();
+      expect(screen.getByRole('button', { name: /next/i })).toBeDisabled();
+      expect(mockOnSelectPolicy).not.toHaveBeenCalled();
+    });
+
     test('given policies available then displays policy cards', () => {
       // Given
       vi.mocked(useUserPolicies).mockReturnValue(mockUseUserPoliciesWithData as any);

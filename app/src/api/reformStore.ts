@@ -82,8 +82,11 @@ export class ReformNotFoundError extends Error {
   }
 }
 
-/** The reform with the parameters its v1 policy sets that the model no longer has, if any. */
-function withMissingParameters(reform: Reform, policy: V1PolicyContent): Reform {
+/** The reform with any missing parameter names reported by either API. */
+function withMissingParameters(
+  reform: Reform,
+  policy: Pick<V1PolicyContent, 'missing_parameters'>
+): Reform {
   const missingParameters = policyMissingParameters(policy);
   return missingParameters.length > 0 ? { ...reform, missingParameters } : reform;
 }
@@ -225,14 +228,6 @@ export class LocalStorageReformStore implements ReformStore {
   }
 }
 
-/** A v1 policy's date-range map back to dated values, without metadata coercion. */
-function rawIntervals(dateValueMap: Record<string, unknown>): ValueInterval[] {
-  return Object.entries(dateValueMap).map(([dateRange, value]) => {
-    const [startDate, endDate] = dateRange.split('.');
-    return { startDate, endDate, value: value as ValueInterval['value'] };
-  });
-}
-
 /**
  * A v1 policy's `policy_json` as reform parameters. Uses the app's
  * policy → parameter conversion (with value coercion) when the parameter's
@@ -245,11 +240,14 @@ export function parametersFromPolicyJson(
   return Object.entries(policyJson ?? {}).map(([name, dateValueMap]) => {
     let values: ValueInterval[];
     try {
-      values = parameterMetadata?.[name]
-        ? convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata)
-        : rawIntervals(dateValueMap);
+      values = convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata);
     } catch {
-      values = rawIntervals(dateValueMap);
+      // Older saved reforms can have bare dates or values that no longer match the type.
+      // Read the original entries without running the adapter's validation a second time.
+      values = Object.entries(dateValueMap).map(([period, value]) => {
+        const [startDate, endDate] = period.split('.');
+        return { startDate, endDate, value: value as ValueInterval['value'] };
+      });
     }
     return { name, values };
   });
@@ -778,9 +776,10 @@ export class ApiV2ReformStore implements ReformStore {
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {
     if (item.policy_id) {
-      return this.reformFromItem(
-        item,
-        parametersFromV2Policy(await this.fetchV2Policy(item.country_id, item.policy_id))
+      const policy = await this.fetchV2Policy(item.country_id, item.policy_id);
+      return withMissingParameters(
+        this.reformFromItem(item, parametersFromV2Policy(policy)),
+        policy
       );
     }
     const policy = await this.fetchPolicy(item.country_id, String(item.legacy_policy_id));

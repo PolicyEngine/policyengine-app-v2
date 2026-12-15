@@ -146,6 +146,29 @@ export function expandUserAssociations(
   };
 }
 
+/** Wait for policy checks while metadata loads. A failed fetch still allows saved results. */
+export function useReportPolicies(country: string, simulations: Simulation[], enabled: boolean) {
+  const { parameters, isReady, error } = useParameterMetadata(country);
+  const policyIds = enabled ? extractUniqueIds(simulations, 'policyId') : [];
+  const results = useParallelQueries<Policy>(policyIds, {
+    queryKey: policyKeys.byId,
+    queryFn: async (id) =>
+      PolicyAdapter.fromMetadata(await fetchPolicyById(country, id), parameters),
+    enabled: isReady && policyIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    structuralSharing: false,
+  });
+  // A policy waiting for metadata is pending but not yet fetching.
+  const waitingForMetadata = !isReady && results.queries.some((query) => query.isPending);
+  return {
+    policies: results.queries
+      .map((query) => query.data)
+      .filter((policy): policy is Policy => !!policy),
+    isLoading: results.isLoading || (waitingForMetadata && !error),
+    error: results.error,
+  };
+}
+
 /**
  * Hook for fetching base report ingredients from user associations
  *
@@ -164,8 +187,6 @@ export function useFetchReportIngredients(
   const currentCountry = useCurrentCountry();
   // Use country from input if available (for shared reports), otherwise use current country
   const country = input?.userReport.countryId ?? currentCountry;
-  const { parameters: parameterMetadata, isReady: isParameterMetadataReady } =
-    useParameterMetadata(country);
   const { data: regions } = useRegions(country, {
     enabled: isEnabled,
   });
@@ -207,20 +228,7 @@ export function useFetchReportIngredients(
     .filter((s): s is Simulation => !!s);
 
   // Step 3: Fetch Policies using policyIds from Simulations
-  const policyIds = extractUniqueIds(simulations, 'policyId');
-
-  const policyResults = useParallelQueries<Policy>(isEnabled ? policyIds : [], {
-    queryKey: policyKeys.byId,
-    queryFn: async (id) => {
-      const metadata = await fetchPolicyById(country, id);
-      return PolicyAdapter.fromMetadata(metadata, parameterMetadata);
-    },
-    enabled: isEnabled && isParameterMetadataReady && policyIds.length > 0,
-    staleTime: 5 * 60 * 1000,
-    structuralSharing: false,
-  });
-
-  const policies = policyResults.queries.map((q) => q.data).filter((p): p is Policy => !!p);
+  const { policies, ...policyStatus } = useReportPolicies(country, simulations, isEnabled);
 
   // Step 4: Fetch Households for household-type simulations
   const householdSimulations = simulations.filter((s) => s.populationType === 'household');
@@ -247,7 +255,7 @@ export function useFetchReportIngredients(
   const { isLoading, error } = combineLoadingStates(
     { isLoading: reportResults.isLoading, error: reportResults.error },
     { isLoading: simulationResults.isLoading, error: simulationResults.error },
-    { isLoading: policyResults.isLoading, error: policyResults.error },
+    policyStatus,
     { isLoading: householdResults.isLoading, error: householdResults.error }
   );
 

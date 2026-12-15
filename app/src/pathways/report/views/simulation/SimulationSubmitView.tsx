@@ -10,6 +10,7 @@ import { useCreateSimulation } from '@/hooks/useCreateSimulation';
 import { Simulation } from '@/types/ingredients/Simulation';
 import { SimulationStateProps } from '@/types/pathwayState';
 import { SimulationCreationPayload } from '@/types/payloads';
+import { unavailableIngredientDescription } from '@/utils/ingredientAvailability';
 
 interface SimulationSubmitViewProps {
   simulation: SimulationStateProps;
@@ -95,7 +96,7 @@ export default function SimulationSubmitView({
       title: 'Policy reform added',
       description:
         isPolicyUnavailable && policyErrorMessage
-          ? 'Failed to load'
+          ? unavailableIngredientDescription(policyErrorMessage)
           : simulation.policy.label || `Policy #${simulation.policy.id}`,
       isFulfilled: hasPolicy && !isPolicyUnavailable,
       isDisabled: isPolicyUnavailable,

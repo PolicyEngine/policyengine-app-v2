@@ -36,6 +36,7 @@ import SocietyWideOverview from './SocietyWideOverview';
 
 interface MigrationSubPageProps {
   output: SocietyWideReportOutput;
+  runsBlocked?: boolean;
   report?: Report;
   simulations?: Simulation[];
   geographies?: Geography[];
@@ -193,6 +194,7 @@ function UKLocalAreaSections({
 
 export default function MigrationSubPage({
   output,
+  runsBlocked,
   report,
   simulations,
   geographies,
@@ -264,6 +266,7 @@ export default function MigrationSubPage({
           baselinePolicyId={baselinePolicyId ?? ''}
           year={year ?? ''}
           region={region}
+          runsBlocked={runsBlocked}
         >
           {stackChildren}
         </CongressionalDistrictDataProvider>

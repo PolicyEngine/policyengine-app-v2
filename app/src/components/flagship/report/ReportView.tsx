@@ -542,6 +542,7 @@ export default function ReportView({
                                 : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
+                              !runsBlocked &&
                               showUSDistricts &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? calculationRoutes === 'v1'
@@ -611,6 +612,7 @@ export default function ReportView({
                       {!output && districtsPending}
                       {output && showUSDistricts && (
                         <CongressionalDistrictDataProvider
+                          runsBlocked={runsBlocked}
                           reformPolicyId={reformPolicyId ?? ''}
                           baselinePolicyId={baselinePolicyId ?? ''}
                           year={year}

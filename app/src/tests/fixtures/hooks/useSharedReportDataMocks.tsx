@@ -86,10 +86,14 @@ export const MOCK_HOUSEHOLD_METADATA: any = {
 };
 
 // Helper to create mock Redux store with metadata
-export const createMockStore = () => {
+export const createMockStore = (countryId = 'us') => {
   const metadataReducer = (
     state = {
-      currentCountry: 'us',
+      currentCountry: countryId,
+      loading: false,
+      error: null,
+      version: '1.0.0',
+      parameters: {},
       economyOptions: {
         region: [{ name: 'us', label: 'US Nationwide' }],
         time_period: [],

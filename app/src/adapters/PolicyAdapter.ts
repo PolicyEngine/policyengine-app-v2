@@ -1,6 +1,14 @@
+import {
+  mergedParameterPaths,
+  pathsMissingFromModel,
+  policyMissingParameters,
+} from '@/libs/flagship/missingParameters';
 import { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-import { PolicyMetadata } from '@/types/metadata/policyMetadata';
+import {
+  PolicyMetadata,
+  type SerializedPolicyMetadataParams,
+} from '@/types/metadata/policyMetadata';
 import { PolicyCreationPayload } from '@/types/payloads';
 import { convertParametersToPolicyJson, convertPolicyJsonToParameters } from './conversionHelpers';
 
@@ -16,13 +24,33 @@ export class PolicyAdapter {
     metadata: PolicyMetadata,
     parameterMetadata: ParameterMetadataCollection
   ): Policy {
+    const parameters = convertPolicyJsonToParameters(metadata.policy_json, parameterMetadata);
+    // The API checks the entire model. Local metadata covers only gov paths.
+    const missingParameters = mergedParameterPaths(
+      policyMissingParameters(metadata, () =>
+        pathsMissingFromModel(Object.keys(metadata.policy_json), parameterMetadata)
+      )
+    );
     return {
       id: String(metadata.id),
       countryId: metadata.country_id,
       apiVersion: metadata.api_version,
-      parameters: convertPolicyJsonToParameters(metadata.policy_json, parameterMetadata),
+      parameters,
+      ...(missingParameters.length > 0 ? { missingParameters } : {}),
       ...(metadata.label ? { label: metadata.label } : {}),
     };
+  }
+
+  /** Variations reuse a parsed policy, including values outside the local parameter catalog. */
+  static toVariationData(policy: Policy): SerializedPolicyMetadataParams {
+    return Object.fromEntries(
+      (policy.parameters ?? []).map(({ name, values }) => [
+        name,
+        Object.fromEntries(
+          values.map(({ startDate, endDate, value }) => [`${startDate}.${endDate}`, value])
+        ),
+      ])
+    );
   }
 
   /**

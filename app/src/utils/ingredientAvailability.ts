@@ -4,6 +4,7 @@ import type { SimulationStateProps } from '@/types/pathwayState';
 
 export const POLICY_LOAD_ERROR_MESSAGE = 'Error loading this policy';
 export const POPULATION_LOAD_ERROR_MESSAGE = 'Error loading this population';
+const MISSING_PARAMETERS_PREFIX = 'The model no longer has ';
 
 export interface IngredientAvailabilityPresentation {
   isDisabled: boolean;
@@ -21,7 +22,7 @@ type SelectableUserHousehold = UserHouseholdMetadataWithAssociation & {
 export function isUserPolicySelectable(
   item: UserPolicyWithAssociation
 ): item is SelectableUserPolicy {
-  return !item.isLoading && !item.error && !!item.policy;
+  return !item.isLoading && !item.error && !!item.policy && !item.policy.missingParameters?.length;
 }
 
 export function isUserHouseholdSelectable(
@@ -35,8 +36,19 @@ export function getUserPolicyAvailability(
 ): IngredientAvailabilityPresentation {
   return {
     isDisabled: !isUserPolicySelectable(item),
-    errorMessage: item.error ? POLICY_LOAD_ERROR_MESSAGE : undefined,
+    errorMessage: item.error
+      ? POLICY_LOAD_ERROR_MESSAGE
+      : missingPolicyParametersMessage(item.policy?.missingParameters),
   };
+}
+
+export function missingPolicyParametersMessage(paths?: string[]): string | undefined {
+  return paths?.length ? `${MISSING_PARAMETERS_PREFIX}${paths.join(', ')}` : undefined;
+}
+
+/** The warning icon carries the full reason, including any removed parameter paths. */
+export function unavailableIngredientDescription(errorMessage?: string): string {
+  return errorMessage?.startsWith(MISSING_PARAMETERS_PREFIX) ? 'Unavailable' : 'Failed to load';
 }
 
 export function getUserHouseholdAvailability(
@@ -102,6 +114,10 @@ export function hasUnavailableSimulationIngredients(
   households: UserHouseholdMetadataWithAssociation[] | undefined
 ): boolean {
   return simulations.some((simulation) => {
+    // Shared reports can use policies outside the user's saved policies.
+    if (simulation.policy.missingParameters?.length) {
+      return true;
+    }
     const selectedPolicy = findUserPolicyByPolicyId(policies, simulation.policy.id);
     const selectedHousehold = findUserHouseholdByHouseholdId(
       households,

@@ -23,6 +23,7 @@ import {
 import { IngredientErrorIcon } from '@/components/common/IngredientErrorIcon';
 import { Group, Text, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
+import { unavailableIngredientDescription } from '@/utils/ingredientAvailability';
 import { COUNTRY_CONFIG, FONT_SIZES, INGREDIENT_COLORS } from '../constants';
 import { CURRENT_LAW_LABEL, isCurrentLaw } from '../currentLaw';
 import { styles } from '../styles';
@@ -284,7 +285,7 @@ export function IngredientSectionFull({
                 : selectedPopulationLabel?.description)) && (
               <Text c={colors.gray[500]} style={{ fontSize: FONT_SIZES.small }}>
                 {selectedErrorMessage
-                  ? 'Failed to load'
+                  ? unavailableIngredientDescription(selectedErrorMessage)
                   : type === 'policy'
                     ? selectedPolicyLabel?.description
                     : selectedPopulationLabel?.description}

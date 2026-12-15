@@ -5,9 +5,13 @@ import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useFlagshipReport } from '@/hooks/useFlagshipReport';
-import { reportKeys } from '@/libs/queryKeys';
+import { policyKeys, reportKeys } from '@/libs/queryKeys';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  checkedNonGovPolicy,
+  removedParameterWithInvalidRange,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   BASELINE_SIMULATION_ID,
@@ -77,9 +81,11 @@ describe('useFlagshipReport', () => {
     );
   });
 
-  test('given the whole metadata is not in yet then the report is not held up by its policies', async () => {
+  test('given an API-checked reform then the report does not wait for metadata', async () => {
     // Given: v1's metadata has not loaded (beforeEach clears it).
-    mockFetchPolicyById.mockResolvedValue({ id: '98557', country_id: 'us', policy_json: {} });
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === '98557' ? { ...checkedNonGovPolicy, id } : v1PolicyContent({})
+    );
 
     // When
     const { result } = renderReportHook(EXISTING_REPORT_ID);
@@ -92,6 +98,55 @@ describe('useFlagshipReport', () => {
     expect(result.current.simulations).toHaveLength(2);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.policies).toEqual([]);
+  });
+
+  test('given a checked non-gov change then parsing it does not block the report', async () => {
+    seedDeductionMetadata();
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === '98557' ? { ...checkedNonGovPolicy, id } : { id, ...v1PolicyContent({}, []) }
+    );
+
+    const { result } = renderReportHook(EXISTING_REPORT_ID);
+
+    await waitFor(() => expect(result.current.policies).toHaveLength(2));
+    expect(result.current.policiesChecked).toBe(true);
+    expect(result.current.missingParameters).toEqual([]);
+  });
+
+  test('given an earlier local warning then the current API list takes precedence', async () => {
+    const client = noRetryClient();
+    client.setQueryData(policyKeys.byId('98557'), {
+      id: '98557',
+      missingParameters: [REMOVED_US_PARAMETER],
+    });
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === '98557'
+        ? v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [])
+        : v1PolicyContent({}, [])
+    );
+
+    const { result } = renderReportHook(EXISTING_REPORT_ID, client);
+
+    await waitFor(() => expect(result.current.policiesChecked).toBe(true));
+    expect(result.current.missingParameters).toEqual([]);
+  });
+
+  test('given an unchecked reform that fails to parse then the check settles without retries', async () => {
+    seedDeductionMetadata();
+    mockFetchPolicyById.mockImplementation(async (_country: string, id: string) =>
+      id === '98557'
+        ? { ...removedParameterWithInvalidRange, id }
+        : { id, ...v1PolicyContent({}, []) }
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: 3, retryDelay: 10_000 } },
+    });
+
+    const { result } = renderReportHook(EXISTING_REPORT_ID, client);
+
+    await waitFor(() => expect(result.current.policiesChecked).toBe(true));
+    expect(result.current.failedPolicyIds).toEqual(['98557']);
+    expect(result.current.isLoading).toBe(false);
   });
 
   test('given a link to a report then it loads with no error', async () => {

@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Stack } from '@/components/ui/Stack';
 import { Text } from '@/components/ui/Text';
 import { colors, spacing } from '@/designTokens';
+import { unavailableIngredientDescription } from '@/utils/ingredientAvailability';
 import { FONT_SIZES, INGREDIENT_COLORS } from '../../constants';
 
 interface PolicyItem {
@@ -256,7 +257,7 @@ export function PolicyBrowseContent({
                       </Text>
                       <Text c="dimmed" style={{ fontSize: FONT_SIZES.small }}>
                         {policy.isDisabled
-                          ? 'Failed to load'
+                          ? unavailableIngredientDescription(policy.errorMessage)
                           : `${policy.paramCount} param${policy.paramCount !== 1 ? 's' : ''} changed`}
                       </Text>
                     </Stack>

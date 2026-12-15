@@ -1,7 +1,7 @@
 import React from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -11,6 +11,7 @@ import * as reportApi from '@/api/report';
 import * as simulationApi from '@/api/simulation';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useRegions } from '@/hooks/useRegions';
+import { useSharedReportData } from '@/hooks/useSharedReportData';
 import { useHouseholdAssociationsByUser } from '@/hooks/useUserHousehold';
 import { usePolicyAssociationsByUser } from '@/hooks/useUserPolicy';
 import {
@@ -20,6 +21,10 @@ import {
 import { useUserReportById, useUserReports } from '@/hooks/useUserReports';
 import { useSimulationAssociationsByUser } from '@/hooks/useUserSimulationAssociations';
 import metadataReducer, { fetchMetadataThunk } from '@/reducers/metadataReducer';
+import {
+  policyWithRemovedParameter,
+  TEST_PARAMETER_NAMES,
+} from '@/tests/fixtures/adapters/PolicyAdapterMocks';
 import { mockReport, mockReportMetadata } from '@/tests/fixtures/adapters/reportMocks';
 import { mockMetadataResponse } from '@/tests/fixtures/api/metadataMocks';
 import {
@@ -30,6 +35,7 @@ import {
   TEST_USER_ID,
 } from '@/tests/fixtures/api/reportAssociationMocks';
 import { createMockQueryClient } from '@/tests/fixtures/hooks/hooksMocks';
+import { SOCIETY_WIDE_INPUT } from '@/tests/fixtures/hooks/useFetchReportIngredientsMocks';
 import {
   ERROR_MESSAGES,
   mockHouseholdMetadata,
@@ -759,6 +765,63 @@ describe('useUserReportById', () => {
     expect(result.current.userPolicies).toBeDefined();
     expect(result.current.userReport).toBeDefined();
   });
+
+  test.each([
+    ['an owned', () => useUserReportById(TEST_REPORT_ID)],
+    ['a shared', () => useSharedReportData(SOCIETY_WIDE_INPUT)],
+  ] as const)(
+    'given %s report waiting for metadata then it stays loading until its policies are checked',
+    async (_, useReport) => {
+      store.dispatch(fetchMetadataThunk.pending('metadata-request', 'us'));
+      vi.mocked(policyApi.fetchPolicyById).mockResolvedValueOnce({
+        ...policyWithRemovedParameter,
+        id: TEST_POLICY_ID_1,
+      });
+
+      const { result } = renderHook(() => useReport(), { wrapper });
+
+      await waitFor(() => expect(result.current.households).toHaveLength(1));
+      expect(result.current.isLoading).toBe(true);
+      act(() => {
+        store.dispatch(
+          fetchMetadataThunk.fulfilled(
+            { data: mockMetadataResponse, country: 'us' },
+            'metadata-request',
+            'us'
+          )
+        );
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.error).toBeNull();
+      expect(result.current.policies[0].missingParameters).toContain(TEST_PARAMETER_NAMES.REMOVED);
+    }
+  );
+
+  test.each([
+    ['an owned', () => useUserReportById(TEST_REPORT_ID)],
+    ['a shared', () => useSharedReportData(SOCIETY_WIDE_INPUT)],
+  ] as const)(
+    'given %s report when metadata fails then the report loads without parsed policies',
+    async (_, useReport) => {
+      store.dispatch(fetchMetadataThunk.pending('metadata-request', 'us'));
+      store.dispatch(
+        fetchMetadataThunk.rejected(
+          new Error(ERROR_MESSAGES.POLICY_FETCH_FAILED),
+          'metadata-request',
+          'us'
+        )
+      );
+
+      const { result } = renderHook(() => useReport(), { wrapper });
+
+      await waitFor(() => expect(result.current.households).toHaveLength(1));
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.error).toBeNull();
+      expect(result.current.report).toBeDefined();
+      expect(result.current.policies).toEqual([]);
+      expect(policyApi.fetchPolicyById).not.toHaveBeenCalled();
+    }
+  );
 
   test('given non-existent report ID then fetches from API', async () => {
     // Given

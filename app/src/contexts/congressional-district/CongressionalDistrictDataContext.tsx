@@ -30,6 +30,7 @@ export function CongressionalDistrictDataProvider({
   baselinePolicyId,
   year,
   region,
+  runsBlocked,
 }: CongressionalDistrictDataProviderProps) {
   const { data: regions = [] } = useRegions('us');
 
@@ -45,8 +46,16 @@ export function CongressionalDistrictDataProvider({
   const scope = useMemo(() => congressionalDistrictScope(region), [region]);
 
   const contextValue = useMemo<CongressionalDistrictDataContextValue>(
-    () => ({ reformPolicyId, baselinePolicyId, year, labelLookup, stateCode, scope }),
-    [reformPolicyId, baselinePolicyId, year, labelLookup, stateCode, scope]
+    () => ({
+      reformPolicyId,
+      baselinePolicyId,
+      year,
+      labelLookup,
+      stateCode,
+      scope,
+      ...(runsBlocked && { runsBlocked }),
+    }),
+    [reformPolicyId, baselinePolicyId, year, labelLookup, stateCode, scope, runsBlocked]
   );
 
   return (

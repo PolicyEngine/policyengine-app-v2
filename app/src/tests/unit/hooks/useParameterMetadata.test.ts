@@ -43,6 +43,7 @@ describe('getParameterMetadataState', () => {
     ['metadata has no version', { version: null }],
     ['metadata has an error', { error: 'Metadata failed' }],
     ['metadata belongs to another country', { currentCountry: 'uk' }],
+    ['metadata uses the on-demand v2 catalog', { routes: 'v2' as const }],
   ])('given %s then returns metadata that is not ready', (_description, overrides) => {
     // Given
     const metadata = { ...READY_METADATA, ...overrides } satisfies MetadataState;

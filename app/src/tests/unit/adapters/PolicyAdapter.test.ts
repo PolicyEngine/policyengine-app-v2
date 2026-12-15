@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import {
+  checkedNonGovPolicy,
   mockParameterMetadata,
   mockPolicy,
   mockPolicyMetadata,
   mockPolicyMetadataMultipleParams,
+  policyWithRemovedParameter,
+  removedParameterWithInvalidRange,
   TEST_COUNTRIES,
   TEST_PARAMETER_NAMES,
   TEST_POLICY_IDS,
@@ -221,16 +224,73 @@ describe('PolicyAdapter', () => {
       });
     });
 
-    it('given a policy parameter absent from metadata then rejects it', () => {
-      const metadata = mockPolicyMetadata({
-        policy_json: {
-          unknown_parameter: { '2024-01-01.2024-12-31': 1 },
-        },
-      });
+    it('given a removed parameter then keeps its stored intervals and types the other changes', () => {
+      const policy = PolicyAdapter.fromMetadata(policyWithRemovedParameter, parameterMetadata);
 
-      expect(() => PolicyAdapter.fromMetadata(metadata, parameterMetadata)).toThrow(
-        'Missing parameter metadata for unknown_parameter'
+      expect(policy.missingParameters).toEqual([TEST_PARAMETER_NAMES.REMOVED]);
+      expect(policy.parameters).toEqual([
+        {
+          name: TEST_PARAMETER_NAMES.REMOVED,
+          values: [
+            { startDate: '2024-01-01', endDate: '2024-12-31', value: 'false' },
+            { startDate: '2025-01-01', endDate: '2025-12-31', value: true },
+          ],
+        },
+        {
+          name: TEST_PARAMETER_NAMES.TAX_RATE,
+          values: [{ startDate: '2024-01-01', endDate: '2024-12-31', value: 0.25 }],
+        },
+      ]);
+      expect(() => PolicyAdapter.toCreationPayload(policy, parameterMetadata)).toThrow(
+        `Missing parameter metadata for ${TEST_PARAMETER_NAMES.REMOVED}`
       );
+    });
+
+    it('given a removed parameter with a malformed date range then rejects the range', () => {
+      expect(() =>
+        PolicyAdapter.fromMetadata(removedParameterWithInvalidRange, parameterMetadata)
+      ).toThrow('Invalid date range format: 2024-01-01');
+    });
+
+    it('given an API list then only its paths count even when local metadata disagrees', () => {
+      const policy = PolicyAdapter.fromMetadata(
+        {
+          ...policyWithRemovedParameter,
+          missing_parameters: [TEST_PARAMETER_NAMES.TAX_RATE, TEST_PARAMETER_NAMES.TAX_RATE],
+        },
+        parameterMetadata
+      );
+
+      expect(policy.missingParameters).toEqual([TEST_PARAMETER_NAMES.TAX_RATE]);
+    });
+
+    it('given an empty API list then a gov path absent from local metadata stays runnable', () => {
+      const policy = PolicyAdapter.fromMetadata(
+        { ...policyWithRemovedParameter, missing_parameters: [] },
+        parameterMetadata
+      );
+
+      expect(policy.missingParameters).toBeUndefined();
+      expect(policy.parameters?.[0].values[0].value).toBe('false');
+    });
+
+    it.each([{ missing_parameters: [] }, { missing_parameters: null }])(
+      'given a non-gov policy and missing_parameters $missing_parameters then keeps its raw value without blocking it',
+      ({ missing_parameters }) => {
+        const policy = PolicyAdapter.fromMetadata(
+          { ...checkedNonGovPolicy, missing_parameters },
+          parameterMetadata
+        );
+
+        expect(policy.missingParameters).toBeUndefined();
+        expect(policy.parameters?.[0].values[0].value).toBe('0.01');
+      }
+    );
+
+    it('given an unchecked policy before the model loads then no paths count as missing yet', () => {
+      expect(
+        PolicyAdapter.fromMetadata(policyWithRemovedParameter, {}).missingParameters
+      ).toBeUndefined();
     });
 
     it('given parameter metadata without typed values then rejects the policy', () => {

@@ -1,6 +1,7 @@
 import { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { FloatingAlert } from '@/components/common/FloatingAlert';
+import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { ReportErrorFallback } from '@/components/report/ReportErrorFallback';
 import { Container, Stack, Text } from '@/components/ui';
 import { CALCULATOR_URL } from '@/constants';
@@ -9,9 +10,11 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useSaveSharedReport } from '@/hooks/useSaveSharedReport';
 import { useSharedReportData } from '@/hooks/useSharedReportData';
 import { useUserReportById } from '@/hooks/useUserReports';
+import { mergedParameterPaths } from '@/libs/flagship/missingParameters';
 import { createSavedGeographySelection } from '@/models/geography';
 import type { EconomyOutput, Report } from '@/types/ingredients/Report';
 import { formatReportTimestamp } from '@/utils/dateUtils';
@@ -85,6 +88,7 @@ export default function ReportOutputPage({
   }
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
+  const { error: parameterError } = useParameterMetadata(countryId);
   const location = useAppLocation();
   const searchParams = new URLSearchParams(location.search);
   const shareParam = searchParams.get('share');
@@ -249,6 +253,9 @@ export default function ReportOutputPage({
 
   // Determine the display label and ID for the report
   const displayLabel = userReport?.label;
+  const missingParameters = mergedParameterPaths(
+    ...policies.map((policy) => policy.missingParameters ?? [])
+  );
   const displayReportId = isSharedView ? shareDataUserReportId : userReportId;
   const reportOutputBackPath =
     activeTab === 'reproduce' && displayReportId
@@ -264,6 +271,7 @@ export default function ReportOutputPage({
       return (
         <HouseholdReportOutput
           report={report}
+          metadataUnavailable={!!parameterError}
           simulations={simulations}
           userSimulations={userSimulations}
           userPolicies={userPolicies}
@@ -283,6 +291,7 @@ export default function ReportOutputPage({
       return (
         <SocietyWideReportOutput
           reportId={displayReportId ?? report.id!}
+          metadataUnavailable={!!parameterError}
           subpage={activeTab}
           activeView={activeView}
           report={report}
@@ -332,6 +341,14 @@ export default function ReportOutputPage({
         onView={handleView}
         onReproduce={handleReproduce}
       >
+        {parameterError && (
+          <Text role="alert">
+            The model’s parameters could not be loaded. This report cannot be run.
+          </Text>
+        )}
+        {missingParameters.length > 0 && (
+          <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
+        )}
         <ErrorBoundary
           fallback={(error, errorInfo) => (
             <ReportErrorFallback error={error} errorInfo={errorInfo} />
