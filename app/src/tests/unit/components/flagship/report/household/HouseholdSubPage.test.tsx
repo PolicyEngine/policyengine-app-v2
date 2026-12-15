@@ -5,7 +5,7 @@ import {
   mockHouseholdFamilyOfFour,
   mockHouseholdSinglePerson,
   mockUserHousehold,
-} from '@/tests/fixtures/components/flagship/report/household/PopulationSubPage';
+} from '@/tests/fixtures/components/flagship/report/household/HouseholdSubPage';
 
 describe('HouseholdSubPage - Design 4 Table Format', () => {
   describe('Empty and error states', () => {

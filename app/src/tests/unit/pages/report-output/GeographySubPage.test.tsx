@@ -4,7 +4,7 @@ import GeographySubPage from '@/pages/report-output/GeographySubPage';
 import {
   mockGeographyCalifornia,
   mockGeographyNewYork,
-} from '@/tests/fixtures/components/flagship/report/household/PopulationSubPage';
+} from '@/tests/fixtures/components/flagship/report/household/HouseholdSubPage';
 
 describe('GeographySubPage - Design 4 Table Format', () => {
   describe('Empty and error states', () => {
