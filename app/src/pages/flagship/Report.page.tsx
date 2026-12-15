@@ -477,8 +477,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
     />
   );
 
-  // Unreadable stored provenance says so, until the report is opened without it.
-  if (unreadableMeta.error) {
+  // Unreadable stored provenance says so, until the report is opened without
+  // it; a link that no longer opens says that instead (below).
+  if (unreadableMeta.error && !unresolvable) {
     return layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
         <Title order={1} style={{ margin: 0 }}>
