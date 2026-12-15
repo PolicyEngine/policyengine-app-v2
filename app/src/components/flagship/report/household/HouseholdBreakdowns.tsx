@@ -159,7 +159,7 @@ function variationPersonName(source: HouseholdVariationSource): string | null {
   );
 }
 
-/** On the v1 routes: each policy's variation sends the policy's parameters (`/calculate-full`). */
+/** On API v1: each policy's variation sends the policy's parameters (`/calculate-full`). */
 function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
   const { countryId, year, householdId, baselinePolicyId, reformPolicyId } = source;
   const samePolicy = baselinePolicyId === reformPolicyId;

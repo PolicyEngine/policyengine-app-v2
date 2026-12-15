@@ -158,7 +158,7 @@ interface HouseholdRunQueryArgs {
   saveKey?: string | null;
 }
 
-/** On the v1 routes: the household is created and calculated through v1's household routes. */
+/** On API v1: the household is created and calculated through API v1's household routes. */
 function useV1HouseholdRunQuery({
   year,
   baselinePolicyId,
@@ -176,14 +176,14 @@ function useV1HouseholdRunQuery({
 }
 
 /**
- * On the v2 routes: the household is stored and calculated as an API v2
+ * On API v2: the household is stored and calculated as an API v2
  * household report (runV2FlagshipHousehold), current law as no policy and
  * a reform by its v2 policy, with only the variables the Household tab
  * reads (householdTabVariables). Once stored, the stored household (which
  * never changes) goes into the query cache, for the variation to read
  * without asking again; once its report is created, the caller hears the
  * household's ID and the report and run, which the variation calculates.
- * Keyed by what is sent, as on the v1 routes.
+ * Keyed by what is sent, as on API v1.
  */
 function useV2HouseholdRunQuery({
   year,
@@ -439,7 +439,7 @@ interface HouseholdPolicies {
   policies: Policy[];
   isLoading: boolean;
   /**
-   * Why a policy, or on the v2 routes the parameters the policies set,
+   * Why a policy, or on API v2 the parameters the policies set,
    * could not be loaded; null while nothing has failed.
    */
   error: Error | null;
@@ -578,7 +578,8 @@ function useV2HouseholdPolicies({
  * useV1ReportPolicies); an API v2 report's from API v2 (`/v2/policies`),
  * as the saved household report page reads them, so a policy read there
  * is not read again. The other API is asked for nothing. Nothing runs
- * until `enabled`.
+ * until `enabled`. Both implementations are called, so a caller needs the
+ * app's store and country providers, as every page has.
  */
 export function useFlagshipHouseholdPolicies({
   enabled,
