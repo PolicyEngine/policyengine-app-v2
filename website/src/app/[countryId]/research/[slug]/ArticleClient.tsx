@@ -25,6 +25,7 @@ import {
   topicLabels,
 } from "@/data/posts/postTransformers";
 import { getAuthorName } from "@/lib/authors";
+import { fundingCredit } from "@/lib/fundingCredit";
 import { extractMarkdownFromNotebook } from "@/lib/notebookUtils";
 import { formatPostDate } from "@/lib/postDate";
 import authorsData from "@/data/posts/authors.json";
@@ -285,10 +286,23 @@ function PostBody({
   countryId: string;
   displayCategory: string;
 }) {
-  const bodyContent = notebook ? (
-    <NotebookRenderer notebook={notebook} displayCategory={displayCategory} />
-  ) : (
-    <MarkdownFormatter markdown={markdown} />
+  const credit = fundingCredit(post);
+  const bodyContent = (
+    <>
+      {notebook ? (
+        <NotebookRenderer
+          notebook={notebook}
+          displayCategory={displayCategory}
+        />
+      ) : (
+        <MarkdownFormatter markdown={markdown} />
+      )}
+      {credit && (
+        <section aria-label="Funding" style={{ marginTop: spacing["4xl"] }}>
+          <MarkdownFormatter markdown={credit} />
+        </section>
+      )}
+    </>
   );
 
   if (displayCategory === "desktop") {

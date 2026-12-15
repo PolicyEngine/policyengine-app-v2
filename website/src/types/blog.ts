@@ -3,6 +3,8 @@
  * Shapes of the entries in posts.json and authors.json.
  */
 
+import type { Funder } from "@/lib/fundingCredit";
+
 export interface BlogPost {
   title: string;
   description: string;
@@ -14,6 +16,8 @@ export interface BlogPost {
   slug: string;
   hideHeaderImage?: boolean;
   imageCredit?: string;
+  /** Who paid for the work, when its funder asks for a credit on the page. */
+  funder?: Funder;
 }
 
 export interface Author {

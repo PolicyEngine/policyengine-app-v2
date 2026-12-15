@@ -26,6 +26,7 @@ import {
   getResearchItems,
 } from "@/data/posts/postTransformers";
 import { getArticleContent } from "@/lib/articles";
+import { fundingCredit } from "@/lib/fundingCredit";
 import { decode, parseJSONSafe } from "@/lib/notebookUtils";
 import { toPostIsoDate } from "@/lib/postDate";
 import type {
@@ -54,7 +55,14 @@ export const RECENT_ARCHIVE_COUNT = 50;
 
 export type LlmsPost = Pick<
   BlogPost,
-  "title" | "description" | "date" | "authors" | "tags" | "filename" | "slug"
+  | "title"
+  | "description"
+  | "date"
+  | "authors"
+  | "tags"
+  | "filename"
+  | "slug"
+  | "funder"
 >;
 
 /** What the files are built from. Tests pass their own. */
@@ -452,6 +460,7 @@ export function formatArticle(
   const authorNames = post.authors
     .map((id) => authors[id]?.name ?? id)
     .join(", ");
+  const credit = fundingCredit(post);
   return [
     "---",
     `# ${singleLine(post.title)}`,
@@ -464,6 +473,7 @@ export function formatArticle(
     "",
     body,
     "",
+    ...(credit ? [credit, ""] : []),
   ].join("\n");
 }
 

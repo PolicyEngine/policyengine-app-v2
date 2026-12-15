@@ -244,5 +244,3 @@ Our estimates come from PolicyEngine's [Autumn Budget 2026 dashboard](https://ww
 - **Small samples.** The dashboard withholds any result that rests on fewer than three survey households. For the package in 2030-31 and 2031-32, it withholds the results for two income deciles and the average change across all households, the same cells it withholds for the Carer's Allowance taper on its own.
 
 Every PolicyEngine figure in this briefing comes from the dashboard's published results (manifest revision 17), except the further figures we quote from the dashboard's notes on the comparison with the official costings, which the published results don't include. Every official figure comes from the OBR's October 2026 Economic and fiscal outlook or the Budget documents we link above.
-
-_PolicyEngine's UK Budget analysis is funded by the [Nuffield Foundation](https://www.nuffieldfoundation.org/). The views expressed are ours and not necessarily the Foundation's._
