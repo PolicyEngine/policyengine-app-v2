@@ -1,16 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
   loadRunTimesSummary,
   parseRunTimesSummary,
   seriesForView,
   type FetchLike,
   type RunTimePeriod,
+  type RunTimeRowSeries,
 } from "@/lib/runTimes";
 
 import {
+  API_V2_FIRST_RECORD_AT,
+  API_V2_UK_WIDE_WEEKS,
   DATA_THROUGH,
   GENERATED_AT,
   SUMMARY_FILE_URL,
@@ -20,6 +22,15 @@ import {
 } from "../helpers/runTimesSummaryFixtures";
 
 const REVALIDATE_SECONDS = 3600;
+
+const REPORT_ROW_IDS = [
+  "uk_wide",
+  "uk_local_areas",
+  "us_nationwide",
+  "california",
+  "utah",
+  "rhode_island",
+];
 
 function findPeriod(
   periods: RunTimePeriod[],
@@ -33,6 +44,14 @@ function findPeriod(
       candidate.row_id === rowId &&
       candidate.period_start === periodStart,
   );
+}
+
+// One API's periods of a report row's series.
+function apiPeriods(
+  rowSeries: RunTimeRowSeries | undefined,
+  api: string,
+): RunTimePeriod[] | undefined {
+  return rowSeries?.apis?.find((apiSeries) => apiSeries.api === api)?.periods;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -101,6 +120,25 @@ describe("parseRunTimesSummary", () => {
       p50_seconds: null,
       p95_seconds: null,
       max_seconds: null,
+    });
+  });
+
+  test("given API v2's rows then they are kept under their own report rows", () => {
+    // When
+    const summary = parseRunTimesSummary(summaryFile());
+
+    // Then
+    expect(
+      findPeriod(summary.periods, "week", "api_v2_uk_wide", "2026-11-16"),
+    ).toEqual({
+      view: "week",
+      period_start: "2026-11-16",
+      period_end: "2026-11-22",
+      py_version: null,
+      row_id: "api_v2_uk_wide",
+      ...API_V2_UK_WIDE_WEEKS["2026-11-16"],
+      partial: true,
+      covered_from: API_V2_FIRST_RECORD_AT,
     });
   });
 
@@ -223,8 +261,26 @@ describe("seriesForView", () => {
     const series = seriesForView(runTimesSummary(), "week");
 
     // Then
-    expect(series.map((rowSeries) => rowSeries.row.id)).toEqual([
-      ...RUN_TIME_ROW_IDS,
+    expect(series.map((rowSeries) => rowSeries.row.id)).toEqual(REPORT_ROW_IDS);
+  });
+
+  test("given the weekly view then each report row has API v1's periods and then API v2's", () => {
+    // When
+    const [ukWide] = seriesForView(runTimesSummary(), "week");
+
+    // Then
+    expect(ukWide?.apis?.map((apiSeries) => apiSeries.api)).toEqual([
+      "v1",
+      "v2",
+    ]);
+    expect(
+      apiPeriods(ukWide, "v2")?.map((weekPeriod) => [
+        weekPeriod.row_id,
+        weekPeriod.period_start,
+      ]),
+    ).toEqual([
+      ["api_v2_uk_wide", "2026-11-16"],
+      ["api_v2_uk_wide", "2026-11-23"],
     ]);
   });
 
@@ -234,7 +290,7 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      ukWide?.periods.map((weekPeriod) => weekPeriod.period_start),
+      apiPeriods(ukWide, "v1")?.map((weekPeriod) => weekPeriod.period_start),
     ).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
   });
 
@@ -244,7 +300,9 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
+      apiPeriods(ukWide, "v1")?.map(
+        (versionPeriod) => versionPeriod.py_version,
+      ),
     ).toEqual(["6.19.0", "6.20.0"]);
   });
 
@@ -277,7 +335,9 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
+      apiPeriods(ukWide, "v1")?.map(
+        (versionPeriod) => versionPeriod.py_version,
+      ),
     ).toEqual(["6.9.0", "6.10.0"]);
   });
 });

@@ -39,7 +39,7 @@ vi.mock("recharts", async (importOriginal) => {
 });
 
 const DESCRIPTION =
-  "How long API v1's simulation workers take to run economy-wide reports.";
+  "How long API v1's and API v2's simulation workers take to run economy-wide reports.";
 
 const BLANK = "—";
 
@@ -90,7 +90,7 @@ describe("Run times page", () => {
 
     // Then
     expect(screen.getByRole("link", { name: /run times/i })).toHaveTextContent(
-      "See how long API v1's simulation workers take to run economy-wide reports.",
+      "See how long API v1's and API v2's simulation workers take to run economy-wide reports.",
     );
     expect(
       screen.getByRole("link", { name: /run times/i }),
@@ -150,6 +150,88 @@ describe("Run times page", () => {
     ]);
   });
 
+  test("given the summary then each report row shows API v1's run times above API v2's", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const ukWideHeading = await screen.findByRole("heading", {
+      level: 3,
+      name: "UK-wide",
+    });
+
+    // Then
+    expect(
+      screen
+        .getAllByRole("heading", { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(Array.from({ length: 6 }, () => ["API v1", "API v2"]).flat());
+    const ukWideCard = ukWideHeading.parentElement as HTMLElement;
+    expect(
+      within(ukWideCard)
+        .getAllByRole("table")
+        .map((table) => table.getAttribute("aria-label")),
+    ).toEqual([
+      "UK-wide run times on API v1 by week",
+      "UK-wide run times on API v2 by week",
+    ]);
+  });
+
+  test("given API v2's weeks then its table lists them newest first, with each measure", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const table = await screen.findByRole("table", {
+      name: "UK-wide run times on API v2 by week",
+    });
+
+    // Then
+    expect(dataRows(table).map(rowTexts)).toEqual([
+      ["Nov 23, 2026", "4", "0", "280", "331", BLANK, "411"],
+      ["Nov 16, 2026", "2", "1", "301", "301", BLANK, "301"],
+    ]);
+    expect(
+      screen.getByRole("figure", {
+        name: "UK-wide on API v2: p50 and p95 run times by week",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  test("given API v2 has no complete month then its part of each row says so, and API v1's lists its months", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.filter(
+        (summaryPeriod) =>
+          !(
+            summaryPeriod.view === "month" &&
+            summaryPeriod.row_id.startsWith("api_v2_")
+          ),
+      ),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Monthly" }));
+
+    // Then
+    expect(
+      await screen.findByRole("table", {
+        name: "UK-wide run times on API v1 by month",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("No complete month yet.")).toHaveLength(6);
+    expect(
+      screen.queryByRole("table", {
+        name: "UK-wide run times on API v2 by month",
+      }),
+    ).toBeNull();
+  });
+
   test("given the weekly view then a row's weeks are listed newest first, month first, with each measure", async () => {
     // Given
     stubFetch(runTimesSummary());
@@ -157,7 +239,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times by week",
+      name: "UK-wide run times on API v1 by week",
     });
 
     // Then
@@ -176,7 +258,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const table = await screen.findByRole("table", {
-      name: "US nationwide run times by week",
+      name: "US nationwide run times on API v1 by week",
     });
 
     // Then
@@ -198,7 +280,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const table = await screen.findByRole("table", {
-      name: "Rhode Island run times by week",
+      name: "Rhode Island run times on API v1 by week",
     });
 
     // Then
@@ -245,16 +327,20 @@ describe("Run times page", () => {
     render(<RunTimesPage />);
 
     // Then: only the chosen view is rendered, so each is checked in turn.
-    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    await screen.findByRole("table", {
+      name: "UK-wide run times on API v1 by week",
+    });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
-    await screen.findByRole("table", { name: "UK-wide run times by month" });
+    await screen.findByRole("table", {
+      name: "UK-wide run times on API v1 by month",
+    });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
     await screen.findByRole("table", {
-      name: "UK-wide run times by .py version",
+      name: "UK-wide run times on API v1 by .py version",
     });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
   });
@@ -269,7 +355,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times by month",
+      name: "UK-wide run times on API v1 by month",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
       ["November 2026", "73", "1", "110", "331", "610", "700"],
@@ -288,7 +374,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times by .py version",
+      name: "UK-wide run times on API v1 by .py version",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
       ["6.20.0Nov 12 to Nov 28, 2026", "30", "0", "150", "390", "600", "700"],
@@ -321,7 +407,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times by .py version",
+      name: "UK-wide run times on API v1 by .py version",
     });
     expect(rowTexts(dataRows(table)[0])[0]).toBe("6.20.0Nov 12, 2026");
   });
@@ -351,7 +437,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times by .py version",
+      name: "UK-wide run times on API v1 by .py version",
     });
     expect(rowTexts(dataRows(table)[0])[0]).toBe(
       "6.20.0Dec 28, 2026 to Jan 4, 2027",
@@ -368,10 +454,10 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findByRole("figure", {
-        name: "UK-wide: p50 and p95 run times by week",
+        name: "UK-wide on API v1: p50 and p95 run times by week",
       }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("figure")).toHaveLength(6);
+    expect(screen.getAllByRole("figure")).toHaveLength(12);
   });
 
   test("given a chart then its vertical axis is titled in minutes with ticks at whole minutes", async () => {
@@ -381,10 +467,10 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const ukWideChart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 run times by week",
+      name: "UK-wide on API v1: p50 and p95 run times by week",
     });
     const usNationwideChart = screen.getByRole("figure", {
-      name: "US nationwide: p50 and p95 run times by week",
+      name: "US nationwide on API v1: p50 and p95 run times by week",
     });
 
     // Then
@@ -415,7 +501,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 run times by week",
+      name: "UK-wide on API v1: p50 and p95 run times by week",
     });
 
     // Then
@@ -435,7 +521,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 run times by week",
+      name: "UK-wide on API v1: p50 and p95 run times by week",
     });
 
     // Then
@@ -466,7 +552,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide: p50 and p95 run times by week",
+      name: "UK-wide on API v1: p50 and p95 run times by week",
     });
 
     // Then
@@ -523,7 +609,7 @@ describe("Run times page", () => {
     expect(
       within(screen.getByRole("tabpanel", { name: "Weekly" })).getByRole(
         "table",
-        { name: "UK-wide run times by week" },
+        { name: "UK-wide run times on API v1 by week" },
       ),
     ).toBeInTheDocument();
   });
@@ -559,7 +645,7 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findAllByText("No .py version recorded yet."),
-    ).toHaveLength(6);
+    ).toHaveLength(12);
   });
 
   test("given an error answer that is not JSON then its status is shown", async () => {

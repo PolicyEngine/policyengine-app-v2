@@ -10,6 +10,7 @@ import {
 } from "../helpers/bigQuery";
 import {
   FIRST_COPY_RAN_AT,
+  apiV2ReportRunRow,
   runsTableRow,
   runsTableSubquery,
   type RunsTableRow,
@@ -28,6 +29,14 @@ const REPORT_ROW_IDS = [
   "california",
   "utah",
   "rhode_island",
+];
+const API_V2_REPORT_ROW_IDS = [
+  "api_v2_uk_wide",
+  "api_v2_uk_local_areas",
+  "api_v2_us_nationwide",
+  "api_v2_california",
+  "api_v2_utah",
+  "api_v2_rhode_island",
 ];
 
 function usNationwide(changes: Partial<RunsTableRow>): RunsTableRow {
@@ -221,19 +230,18 @@ const FIXTURE_ROWS: RunsTableRow[] = [
     durationSeconds: 500,
     breakdown: "local_areas",
   }),
-  // Not counted in any row: a household run, another state, an API v2 record.
+  // Not counted in any row: a household run and another state.
   runsTableRow({ finishedAt: "2026-11-10T12:00:00Z", scope: "household" }),
   runsTableRow({
     finishedAt: "2026-11-10T13:00:00Z",
     country: "us",
     region: "state/ny",
   }),
-  runsTableRow({
-    finishedAt: "2026-11-10T14:00:00Z",
-    api: "v2",
-    operationName: "stage12_coordinator_execution",
-    serviceName: "policyengine-stage12-coordinator",
-    pyVersion: "6.20.0",
+  // A UK-wide report run of API v2, week of 30 November, which only API v2's
+  // UK-wide row counts.
+  apiV2ReportRunRow("report-run-uk-wide", {
+    finishedAt: "2026-12-01T14:00:00Z",
+    durationSeconds: 250,
   }),
   // Utah, week of 30 November, the last week the first copy completes.
   runsTableRow({
@@ -251,9 +259,9 @@ const FIXTURE_ROWS: RunsTableRow[] = [
   }),
 ];
 
-// Calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 + 2 (US
-// nationwide) + 2 + 1 (California) + 1 (UK local areas) + 1 (UK-wide, 23
-// November) + 1 (Utah) + 1 (Rhode Island).
+// API v1's calls counted in the weekly view: 1 + 5 + 1 (UK-wide) + 1 + 20 +
+// 2 (US nationwide) + 2 + 1 (California) + 1 (UK local areas) + 1 (UK-wide,
+// 23 November) + 1 (Utah) + 1 (Rhode Island).
 const CALLS_COUNTED_IN_COMPLETE_WEEKS = 37;
 
 function summarySql(rows: RunsTableRow[]): string {
@@ -266,6 +274,24 @@ function summarySql(rows: RunsTableRow[]): string {
 
 function rowsOfView(rows: BigQueryRow[], view: string): BigQueryRow[] {
   return rows.filter((row) => row.view === view);
+}
+
+function isApiV2Row(row: BigQueryRow): boolean {
+  return API_V2_REPORT_ROW_IDS.includes(row.row_id ?? "");
+}
+
+function totalRuns(rows: BigQueryRow[]): number {
+  return rows.reduce((total, row) => total + Number(row.runs), 0);
+}
+
+// The report rows of each week in a view, by week.
+function rowIdsByWeek(rows: BigQueryRow[]): Record<string, string[]> {
+  const rowIds: Record<string, string[]> = {};
+  for (const row of rowsOfView(rows, "week")) {
+    const weekStart = row.period_start ?? "";
+    rowIds[weekStart] = [...(rowIds[weekStart] ?? []), row.row_id ?? ""].sort();
+  }
+  return rowIds;
 }
 
 function periodRow(
@@ -436,12 +462,30 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     ).toBe("1");
   });
 
-  test("given per-year runs of multi-year reports, household runs, other regions and API v2 records then no row counts them", () => {
-    const countedCalls = rowsOfView(summaryRows, "week").reduce(
-      (total, row) => total + Number(row.runs),
-      0,
+  test("given per-year runs of multi-year reports, household runs and other regions then no row counts them", () => {
+    const weekRows = rowsOfView(summaryRows, "week");
+    expect(totalRuns(weekRows.filter((row) => !isApiV2Row(row)))).toBe(
+      CALLS_COUNTED_IN_COMPLETE_WEEKS,
     );
-    expect(countedCalls).toBe(CALLS_COUNTED_IN_COMPLETE_WEEKS);
+  });
+
+  test("given an API v2 report run then only API v2's row for its report counts it", () => {
+    const apiV2WeekRows = rowsOfView(summaryRows, "week").filter(isApiV2Row);
+    expect(totalRuns(apiV2WeekRows)).toBe(1);
+    expect(
+      measures(periodRow(summaryRows, "week", "2026-11-30", "api_v2_uk_wide")),
+    ).toEqual({
+      runs: "1",
+      failed_runs: "0",
+      successful_runs: "1",
+      min_seconds: "250.0",
+      p50_seconds: "250.0",
+      p95_seconds: null,
+      max_seconds: "250.0",
+    });
+    expect(periodRow(summaryRows, "week", "2026-11-30", "uk_wide")?.runs).toBe(
+      "0",
+    );
   });
 
   test("given a week with no runs then its row shows no runs and blank times", () => {
@@ -458,25 +502,15 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     });
   });
 
-  test("given the complete weeks then each has one row per report row", () => {
-    const weekStarts = [
-      ...new Set(
-        rowsOfView(summaryRows, "week").map((row) => row.period_start),
-      ),
-    ];
-    expect(weekStarts.sort()).toEqual([
-      "2026-11-02",
-      "2026-11-09",
-      "2026-11-16",
-      "2026-11-23",
-      "2026-11-30",
-    ]);
-    for (const weekStart of weekStarts) {
-      const rowIds = rowsOfView(summaryRows, "week")
-        .filter((row) => row.period_start === weekStart)
-        .map((row) => row.row_id);
-      expect(rowIds.sort()).toEqual([...REPORT_ROW_IDS].sort());
-    }
+  test("given the complete weeks then each has one row per API v1 report row, and API v2's rows begin with the week of its first report run", () => {
+    const apiV1RowIds = [...REPORT_ROW_IDS].sort();
+    expect(rowIdsByWeek(summaryRows)).toEqual({
+      "2026-11-02": apiV1RowIds,
+      "2026-11-09": apiV1RowIds,
+      "2026-11-16": apiV1RowIds,
+      "2026-11-23": apiV1RowIds,
+      "2026-11-30": [...REPORT_ROW_IDS, ...API_V2_REPORT_ROW_IDS].sort(),
+    });
   });
 
   test("given the week of the table's first record then it is marked partial from that record", () => {
@@ -701,6 +735,283 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
         "false",
         EDGE_TABLE_FIRST_RECORD_AT,
       ]);
+    });
+  },
+);
+
+// A third table, for API v2's report runs. The latest copy ran in the week of
+// 14 December, so the weeks of 30 November and 7 December are complete and
+// December is not.
+const API_V2_COPY_RAN_AT = "2026-12-14T05:00:00Z";
+const API_V2_FIRST_REPORT_RUN_AT = "2026-12-02T10:00:00Z";
+
+function apiV1Row(changes: Partial<RunsTableRow>): RunsTableRow {
+  return runsTableRow({ copiedAt: API_V2_COPY_RAN_AT, ...changes });
+}
+
+function apiV2Row(
+  reportRunId: string,
+  changes: Partial<RunsTableRow>,
+): RunsTableRow {
+  return apiV2ReportRunRow(reportRunId, {
+    copiedAt: API_V2_COPY_RAN_AT,
+    ...changes,
+  });
+}
+
+// `row` without the report run it names, as a comparison run's record is.
+function namingNoReportRun(row: RunsTableRow): RunsTableRow {
+  const attributes = Object.fromEntries(
+    Object.entries(row.attributes).filter(
+      ([name]) => name !== "database_table" && name !== "database_row_id",
+    ),
+  );
+  return { ...row, attributes };
+}
+
+const API_V2_FIXTURE_ROWS: RunsTableRow[] = [
+  // The table's first record, an API v1 call in the week of 2 November.
+  apiV1Row({ finishedAt: "2026-11-02T13:32:00Z", durationSeconds: 100 }),
+  // API v1, week of 23 November.
+  apiV1Row({ finishedAt: "2026-11-24T10:00:00Z", durationSeconds: 200 }),
+  // API v2, week of 23 November: a report run whose record names no region,
+  // as every record did before 5 December 2026. No row counts it, and API
+  // v2's weeks don't begin with it.
+  apiV2Row("report-run-without-region", {
+    finishedAt: "2026-11-25T10:00:00Z",
+    country: "us",
+    region: null,
+    pyVersion: "6.20.4",
+  }),
+  // API v2's first counted report run, UK-wide, week of 30 November.
+  apiV2Row("report-run-first", {
+    finishedAt: API_V2_FIRST_REPORT_RUN_AT,
+    durationSeconds: 300,
+  }),
+  // US nationwide, week of 7 December: a report run with a second call,
+  // which found the run already started and ended within seconds.
+  apiV2Row("report-run-repeated", {
+    finishedAt: "2026-12-08T10:01:00Z",
+    durationSeconds: 3,
+    country: "us",
+    region: "us",
+  }),
+  apiV2Row("report-run-repeated", {
+    finishedAt: "2026-12-08T10:05:00Z",
+    durationSeconds: 400,
+    country: "us",
+    region: "us",
+  }),
+  // California, week of 7 December: a report run whose two calls failed.
+  apiV2Row("report-run-failed", {
+    finishedAt: "2026-12-09T10:00:00Z",
+    durationSeconds: 50,
+    outcome: "error",
+    country: "us",
+    region: "state/ca",
+  }),
+  apiV2Row("report-run-failed", {
+    finishedAt: "2026-12-09T10:02:00Z",
+    durationSeconds: 2,
+    outcome: "error",
+    country: "us",
+    region: "state/ca",
+  }),
+  // Utah, week of 7 December: one report run counted, and two that aren't: a
+  // year of a multi-year report, and a report for 2030.
+  apiV2Row("report-run-utah", {
+    finishedAt: "2026-12-10T10:00:00Z",
+    durationSeconds: 200,
+    country: "us",
+    region: "state/ut",
+    pyVersion: "6.20.6",
+  }),
+  apiV2Row("report-run-utah-budget-window-year", {
+    finishedAt: "2026-12-10T11:00:00Z",
+    country: "us",
+    region: "state/ut",
+    pyVersion: "6.20.6",
+    attributes: { report_type: "budget_window_year" },
+  }),
+  apiV2Row("report-run-utah-2030", {
+    finishedAt: "2026-12-10T12:00:00Z",
+    country: "us",
+    region: "state/ut",
+    simulationYear: 2030,
+    pyVersion: "6.20.6",
+  }),
+  // Week of 7 December, not counted in any row: a household report run, which
+  // another function records; a comparison run, whose record names no report
+  // run; and a simulation worker's record.
+  apiV2Row("report-run-household", {
+    finishedAt: "2026-12-11T10:00:00Z",
+    operationName: "v2_household_execution",
+    scope: "household",
+    country: "us",
+    region: "us",
+  }),
+  namingNoReportRun(
+    apiV2Row("comparison-run", {
+      finishedAt: "2026-12-11T11:00:00Z",
+      executionMode: "shadow",
+    }),
+  ),
+  {
+    ...apiV2Row("simulation-run", {
+      finishedAt: "2026-12-11T12:00:00Z",
+      operationName: "stage12_simulation_execution",
+    }),
+    attributes: {
+      database_table: "simulation_runs",
+      database_row_id: "simulation-run",
+    },
+  },
+  // UK-wide, week of 14 December, which was still running at the copy.
+  apiV2Row("report-run-after-the-copy", {
+    finishedAt: "2026-12-14T04:00:00Z",
+  }),
+];
+
+// API v2's report runs counted in the weekly view: the first (UK-wide), the
+// repeated one (US nationwide), the failed one (California) and Utah's.
+const API_V2_REPORT_RUNS_COUNTED_IN_COMPLETE_WEEKS = 4;
+
+describe.skipIf(!BIGQUERY_TEST_PROJECT)(
+  "run-times summary query for API v2's report runs",
+  () => {
+    let apiV2Rows: BigQueryRow[] = [];
+
+    beforeAll(() => {
+      apiV2Rows = runBigQuery(summarySql(API_V2_FIXTURE_ROWS));
+    }, 120_000);
+
+    test("given a report run with a second call's short successful record then it counts once, with its longest successful record's time", () => {
+      expect(
+        measures(
+          periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_us_nationwide"),
+        ),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "400.0",
+        p50_seconds: "400.0",
+        p95_seconds: null,
+        max_seconds: "400.0",
+      });
+    });
+
+    test("given a report run whose calls all failed then it counts once as a failed run", () => {
+      expect(
+        measures(
+          periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_california"),
+        ),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "1",
+        successful_runs: "0",
+        min_seconds: null,
+        p50_seconds: null,
+        p95_seconds: null,
+        max_seconds: null,
+      });
+    });
+
+    test("given a year of a multi-year report and a report for a later year then no API v2 row counts them", () => {
+      expect(
+        measures(periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_utah")),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "200.0",
+        p50_seconds: "200.0",
+        p95_seconds: null,
+        max_seconds: "200.0",
+      });
+    });
+
+    test("given a household report run, a comparison run and a simulation worker's record then no row counts them", () => {
+      expect(
+        periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_uk_wide")?.runs,
+      ).toBe("0");
+      expect(totalRuns(rowsOfView(apiV2Rows, "week").filter(isApiV2Row))).toBe(
+        API_V2_REPORT_RUNS_COUNTED_IN_COMPLETE_WEEKS,
+      );
+      expect(
+        totalRuns(
+          rowsOfView(apiV2Rows, "week").filter((row) => !isApiV2Row(row)),
+        ),
+      ).toBe(2);
+    });
+
+    test("given API v2 records that name no region then API v2's weeks begin with the week of its first counted report run, marked partial from it", () => {
+      const apiV1RowIds = [...REPORT_ROW_IDS].sort();
+      const bothApisRowIds = [
+        ...REPORT_ROW_IDS,
+        ...API_V2_REPORT_ROW_IDS,
+      ].sort();
+      const firstWeek = periodRow(
+        apiV2Rows,
+        "week",
+        "2026-11-30",
+        "api_v2_uk_wide",
+      );
+      const secondWeek = periodRow(
+        apiV2Rows,
+        "week",
+        "2026-12-07",
+        "api_v2_uk_wide",
+      );
+      expect(rowIdsByWeek(apiV2Rows)).toEqual({
+        "2026-11-02": apiV1RowIds,
+        "2026-11-09": apiV1RowIds,
+        "2026-11-16": apiV1RowIds,
+        "2026-11-23": apiV1RowIds,
+        "2026-11-30": bothApisRowIds,
+        "2026-12-07": bothApisRowIds,
+      });
+      expect([firstWeek?.partial, firstWeek?.covered_from]).toEqual([
+        "true",
+        API_V2_FIRST_REPORT_RUN_AT,
+      ]);
+      expect([secondWeek?.partial, secondWeek?.covered_from]).toEqual([
+        "false",
+        "2026-12-07T00:00:00Z",
+      ]);
+    });
+
+    test("given API v2's first report run in a month that hasn't ended then API v2 has no month row and API v1 keeps its months", () => {
+      expect(
+        rowsOfView(apiV2Rows, "month")
+          .map((row) => `${row.period_start} ${row.row_id}`)
+          .sort(),
+      ).toEqual(REPORT_ROW_IDS.map((rowId) => `2026-11-01 ${rowId}`).sort());
+    });
+
+    test("given API v2's .py versions then each has a row per API v2 report row, partial when first seen within 24 hours of API v2's first counted report run", () => {
+      const apiV2VersionRows = rowsOfView(apiV2Rows, "py_version").filter(
+        isApiV2Row,
+      );
+      expect(
+        [...new Set(apiV2VersionRows.map((row) => row.py_version))].sort(),
+      ).toEqual(["6.20.5", "6.20.6"]);
+      for (const pyVersion of ["6.20.5", "6.20.6"]) {
+        expect(
+          apiV2VersionRows
+            .filter((row) => row.py_version === pyVersion)
+            .map((row) => row.row_id)
+            .sort(),
+        ).toEqual([...API_V2_REPORT_ROW_IDS].sort());
+      }
+      expect(versionRow(apiV2Rows, "6.20.5", "api_v2_uk_wide")?.partial).toBe(
+        "true",
+      );
+      expect(versionRow(apiV2Rows, "6.20.6", "api_v2_utah")).toMatchObject({
+        partial: "false",
+        runs: "1",
+      });
+      expect(versionRow(apiV2Rows, "6.20.5", "uk_wide")).toBeUndefined();
     });
   },
 );
