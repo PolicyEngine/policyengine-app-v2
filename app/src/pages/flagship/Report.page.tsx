@@ -47,7 +47,6 @@ import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
-import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
@@ -71,7 +70,6 @@ import {
   readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
 } from '@/libs/flagship/runReport';
-import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
@@ -86,23 +84,9 @@ import { allSimulationsLoaded } from '@/utils/reportSimulations';
  */
 const sharedLinkRequestedYears = new Map<string, string[]>();
 
-/** Where a link's requested years are kept, when not in this browser's storage. */
-interface RequestedYearsStore {
-  get: (link: string) => string[] | undefined;
-  set: (link: string, years: string[]) => void;
-}
-
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
-  /**
-   * On the v2 routes, a numbered link opens its API v1 report here with
-   * accounts too: API v2 keeps no record of which of its reports an API v1
-   * report became. A reader's saved row it finds may also name an API v2
-   * report, which the one-time migration linked; that row is offered no
-   * transfer (readsV2Report).
-   */
-  openNumberedLink?: boolean;
 }
 
 /**
@@ -113,7 +97,7 @@ interface FlagshipReportPageProps {
  * machinery.
  */
 
-function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
+function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
   const userReportId = propId ?? params.userReportId ?? '';
   // On v2, the variables (household builder, breakdown, programme names) start loading at once.
@@ -124,9 +108,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // accounts exist, such a link is an old one and no longer opens, nor does
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
-  const signedIn = useAuthStatus().status === 'signed_in';
   const sharedLink = isAccountId(userReportId);
-  const browserLink = (!isAccount || !!openNumberedLink) && isApiReportId(userReportId);
+  const browserLink = !isAccount && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
   const sharedQuery = useSharedReport(sharedLink ? userReportId : undefined);
   const shared = sharedQuery.data ?? null;
@@ -355,15 +338,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // The years asked for keep running on the server after the page closes,
   // so the browser remembers them: back on the report, they show where they
   // stand rather than as never run. A saved report's link keeps them for
-  // this page session only (see sharedLinkRequestedYears); a signed-in
-  // session, which writes nothing to this browser's storage, keeps a
-  // numbered link's until it ends (see signedInRequestedYears).
+  // this page session only (see sharedLinkRequestedYears).
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
-  const yearsInMemory: RequestedYearsStore | null = sharedLink
-    ? sharedLinkRequestedYears
-    : signedIn
-      ? signedInRequestedYears
-      : null;
+  const yearsInMemory = sharedLink ? sharedLinkRequestedYears : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
     if (yearsInMemory) {
       return yearsInMemory.get(userReportId) ?? [];
