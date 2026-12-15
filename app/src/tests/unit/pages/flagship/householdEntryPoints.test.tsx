@@ -15,8 +15,8 @@ import * as householdEntryPoints from '@/pages/flagship/householdEntryPoints';
  * and the net income result it shows are not on the list below. The
  * economy report page that link page opens gives the Household tab the
  * saved household picker, so it alone may import the modules below
- * (API_V2_ONLY_IMPORTERS). (With V3_API_ROUTES at 'v1', a report whose
- * simulations are households shows "This report cannot open here": see
+ * (API_V2_ONLY_IMPORTERS). (A report on API v1 whose simulations are
+ * households shows "This report cannot open here": see
  * ReportLoadStates.test.tsx.)
  */
 

@@ -11,7 +11,7 @@ describe('v3ApiRoutes', () => {
     expect(V3_API_ROUTES).toBe('v2');
   });
 
-  test('given the v3 workspace route group then metadata follows the routes v3 uses', () => {
+  test('given the app v3 workspace route group then metadata follows the routes app v3 uses', () => {
     expect(metadataRoutesForRouteGroup(V3_WORKSPACE_ROUTE_GROUP, 'v2')).toBe('v2');
     expect(metadataRoutesForRouteGroup(V3_WORKSPACE_ROUTE_GROUP, 'v1')).toBe('v1');
     expect(metadataRoutesForRouteGroup(V3_WORKSPACE_ROUTE_GROUP)).toBe(V3_API_ROUTES);
@@ -53,7 +53,7 @@ describe('v3ApiRoutes', () => {
     ).toBe('v1');
   });
 
-  test('given other pages then the route group decides, as before', () => {
+  test('given other pages then the route group decides', () => {
     expect(metadataRoutesForPage([V3_WORKSPACE_ROUTE_GROUP, 'build'], 'v2')).toBe('v2');
     expect(metadataRoutesForPage(['(calculator)', 'reports'], 'v2')).toBe('v1');
   });

@@ -20,14 +20,15 @@ import type { MetadataRoutes } from '@/types/metadata';
  * or an environment variable, so every build behaves the same. Setting it
  * back to 'v1' undoes the move to API v2 without losing anything saved,
  * but at 'v1' app v3 doesn't list the reforms and reports that name only
- * API v2 records. The older report builder, the `(calculator)` route
- * group, stays on API v1 at either value.
+ * API v2 records, and such a report's link doesn't open. The older report
+ * builder, the `(calculator)` route group, stays on API v1 at either
+ * value.
  */
 export type V3ApiRoutes = MetadataRoutes;
 
 export const V3_API_ROUTES: V3ApiRoutes = 'v2';
 
-/** The Next.js route group holding the v3 workspace pages. */
+/** The Next.js route group holding app v3's workspace pages. */
 export const V3_WORKSPACE_ROUTE_GROUP = '(workspace)';
 
 /**

@@ -11,9 +11,9 @@
  * link's `?run=`. The economy report page it opens gives the Household tab
  * `SavedHouseholdPicker`, to add a saved household to the saved report.
  * Nothing else routed imports this module or the modules behind it
- * (`householdEntryPoints.test.tsx` checks both). (With V3_API_ROUTES at
- * 'v1', a report whose simulations are households shows
- * `ReportNotSocietyWide` instead.)
+ * (`householdEntryPoints.test.tsx` checks both). (A report on API v1 whose
+ * simulations are households opens on `FlagshipReportPage`, which shows
+ * `ReportNotSocietyWide`.)
  *
  * Two later changes reach the rest:
  *
@@ -33,9 +33,7 @@
  *    the workspace navigation.
  *
  * `HouseholdReportPage` calculates each household as an API v2 household
- * report (`/v2/reports`) and saves it at that run. Saving changes to a
- * saved household needs `PATCH /v2/user-households` to accept
- * `household_id`.
+ * report (`/v2/reports`) and saves it at that run.
  */
 export { default as HouseholdReportPage } from '@/pages/flagship/HouseholdReport.page';
 export { default as SavedHouseholdReportPage } from '@/pages/flagship/SavedHouseholdReport.page';
