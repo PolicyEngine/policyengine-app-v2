@@ -75,6 +75,17 @@ const mockRerunReport = vi.fn();
 const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
+
+/**
+ * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
+ * Policy section names are the store's, not loaded from API v2's catalog.
+ * The page itself says its sections calculate on API v2 at either setting.
+ */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useFlagshipReportStore: () => ({
