@@ -72,6 +72,17 @@ function absoluteUrl(input: string): string {
   return new URL(input, 'http://localhost').toString();
 }
 
+/**
+ * Every request the stub received, in order, as its method and the path it
+ * names (the calculator's route prefix removed): "POST /v2/policies".
+ */
+export function requestsSent(fetchStub: ReturnType<typeof stubPublicApiFetch>): string[] {
+  return fetchStub.mock.calls.map(([input, init]) => {
+    const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+    return `${method} ${publicApiPathOf(input)}`;
+  });
+}
+
 /** The requests the stub received for one path. */
 export function requestsTo(fetchStub: ReturnType<typeof stubPublicApiFetch>, path: string): URL[] {
   return fetchStub.mock.calls
