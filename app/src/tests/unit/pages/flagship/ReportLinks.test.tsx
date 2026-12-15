@@ -195,6 +195,21 @@ describe('FlagshipReportPage links', () => {
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
   });
 
+  test("given an old v1 report link then its message sits on the page's default background, inside its padding", () => {
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), makeAuthValue());
+
+    // Then: the title and message stand in a plain column, as the page's
+    // other errors do, with no background or margins of their own
+    const messageColumn = screen.getByRole('heading', { name: 'Impact report' }).parentElement!;
+    expect(messageColumn).toContainElement(screen.getByText('Report not found.'));
+    expect(messageColumn.style.background).toBe('');
+    expect(messageColumn.style.backgroundImage).toBe('');
+    expect(messageColumn.style.margin).toBe('');
+    expect(messageColumn.style.padding).toBe('');
+    expect(messageColumn.style.minHeight).toBe('');
+  });
+
   test("given an old v1 report link whose details this browser stored but can't read then it still no longer opens", () => {
     // Given: this browser ran the report before accounts existed, and the
     // details it stored for the report's number are damaged
