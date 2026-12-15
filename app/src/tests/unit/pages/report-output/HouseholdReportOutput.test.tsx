@@ -18,7 +18,7 @@ vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
   useHouseholdCalculations: () => ({ orchestrator: null }),
 }));
 
-vi.mock('@/pages/report-output/reproduce-in-python/HouseholdReproducibility', () => ({
+vi.mock('@/components/flagship/report/household/HouseholdReproducibility', () => ({
   default: ({ simulations }: { simulations: HouseholdReproduction[] }) => (
     <div>
       {simulations.map(({ role, household }) => (

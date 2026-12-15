@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import type { HouseholdCalculationResult } from '@/api/householdCalculation';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
+import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Button, Stack, Text } from '@/components/ui';
 import { useSimulationProgressDisplay } from '@/hooks/household';
@@ -24,9 +26,7 @@ import { HouseholdReportViewModel } from './HouseholdReportViewModel';
 import LoadingPage from './LoadingPage';
 import NotFoundSubPage from './NotFoundSubPage';
 import OverviewSubPage from './OverviewSubPage';
-import PolicySubPage from './PolicySubPage';
 import PopulationSubPage from './PopulationSubPage';
-import HouseholdReproducibility from './reproduce-in-python/HouseholdReproducibility';
 import { useHouseholdCalculations } from './useHouseholdCalculations';
 
 /**

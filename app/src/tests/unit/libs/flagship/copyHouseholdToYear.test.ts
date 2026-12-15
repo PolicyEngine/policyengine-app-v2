@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { Household } from '@/models/Household';
 import {
   changeReportYear,
   copyHouseholdToYear,
   householdCopyRefusal,
   householdSetUpYear,
-} from '@/pages/reportBuilder/utils/changeReportYear';
+} from '@/libs/flagship/copyHouseholdToYear';
+import { Household } from '@/models/Household';
 import {
   annualYearCopyData,
   COPY_REFUSAL_REASONS,
@@ -21,7 +21,7 @@ import {
   yearCopyHousehold,
   yearCopyHouseholdWithoutYearAnchor,
   yearCopyReportState,
-} from '@/tests/fixtures/pages/reportBuilder/changeReportYearMocks';
+} from '@/tests/fixtures/libs/flagship/copyHouseholdToYearMocks';
 
 function snapshot(value: unknown) {
   return JSON.parse(JSON.stringify(value));

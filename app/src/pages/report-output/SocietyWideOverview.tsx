@@ -9,11 +9,31 @@ import {
 } from '@tabler/icons-react';
 import Plot from 'react-plotly.js';
 import { useSelector } from 'react-redux';
-import {
-  districtErrorSummary,
-  normalizeDistrictId,
-} from '@/adapters/congressional-district/congressionalDistrictDataAdapter';
+import { districtErrorSummary } from '@/adapters/congressional-district/congressionalDistrictDataAdapter';
 import { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import {
+  getBudgetChartTitle,
+  getBudgetCsvRows,
+} from '@/components/flagship/report/charts/budgetChartUtils';
+import {
+  getDecileAverageCsvRows,
+  getDecileRelativeCsvRows,
+  getDistributionalAverageTitle,
+  getDistributionalRelativeTitle,
+  getWinnersLosersCsvRows,
+  getWinnersLosersTitle,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
+import {
+  getInequalityCsvRows,
+  getInequalityTitle,
+} from '@/components/flagship/report/charts/inequalityChartUtils';
+import {
+  getDeepPovertyTitle,
+  getPovertyByAgeCsvRows,
+  getPovertyByGenderCsvRows,
+  getPovertyByRaceCsvRows,
+  getPovertyTitle,
+} from '@/components/flagship/report/charts/povertyChartUtils';
 import StateDistrictComputePanel, {
   StateDistrictComputeButton,
 } from '@/components/flagship/report/StateDistrictComputePanel';
@@ -29,6 +49,12 @@ import { useCongressionalDistrictImpacts } from '@/hooks/useCongressionalDistric
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportYear } from '@/hooks/useReportYear';
 import type { StateDistrictRuns } from '@/hooks/useStateDistrictRuns';
+import {
+  buildOutcomeMapData,
+  getDistrictPayloadAvailability,
+  getExpectedDistrictIds,
+  type DistrictOutcomePayload,
+} from '@/libs/flagship/districtOutcomes';
 import type { RootState } from '@/store';
 import { DEFAULT_CHART_LAYOUT } from '@/utils/chartUtils';
 import { formatParameterValue } from '@/utils/chartValueUtils';
@@ -37,30 +63,13 @@ import { currencySymbol, formatCurrencyAbbr } from '@/utils/formatters';
 import { isSocietyWideReportNoOp } from '@/utils/isSocietyWideReportNoOp';
 import { DIVERGING_GRAY_TEAL } from '@/utils/visualization/colorScales';
 import BudgetaryImpactSubPage from './budgetary-impact/BudgetaryImpactSubPage';
-import { getBudgetChartTitle, getBudgetCsvRows } from './budgetary-impact/budgetChartUtils';
-import {
-  getDecileAverageCsvRows,
-  getDecileRelativeCsvRows,
-  getDistributionalAverageTitle,
-  getDistributionalRelativeTitle,
-  getWinnersLosersCsvRows,
-  getWinnersLosersTitle,
-} from './distributional-impact/distributionalChartUtils';
 import DistributionalImpactIncomeAverageSubPage from './distributional-impact/DistributionalImpactIncomeAverageSubPage';
 import DistributionalImpactIncomeRelativeSubPage from './distributional-impact/DistributionalImpactIncomeRelativeSubPage';
 import WinnersLosersIncomeDecileSubPage from './distributional-impact/WinnersLosersIncomeDecileSubPage';
-import { getInequalityCsvRows, getInequalityTitle } from './inequality-impact/inequalityChartUtils';
 import InequalityImpactSubPage from './inequality-impact/InequalityImpactSubPage';
 import NoOpReportCallout from './NoOpReportCallout';
 import DeepPovertyImpactByAgeSubPage from './poverty-impact/DeepPovertyImpactByAgeSubPage';
 import DeepPovertyImpactByGenderSubPage from './poverty-impact/DeepPovertyImpactByGenderSubPage';
-import {
-  getDeepPovertyTitle,
-  getPovertyByAgeCsvRows,
-  getPovertyByGenderCsvRows,
-  getPovertyByRaceCsvRows,
-  getPovertyTitle,
-} from './poverty-impact/povertyChartUtils';
 import PovertyImpactByAgeSubPage from './poverty-impact/PovertyImpactByAgeSubPage';
 import PovertyImpactByGenderSubPage from './poverty-impact/PovertyImpactByGenderSubPage';
 import PovertyImpactByRaceSubPage from './poverty-impact/PovertyImpactByRaceSubPage';
@@ -188,101 +197,6 @@ const CONGRESSIONAL_LOSER_COLORS = [
 type CardKey = 'budget' | 'decile' | 'poverty' | 'winners' | 'inequality' | 'congressional';
 
 type RankedDistrict = { id: string; label: string; value: number };
-type OutcomeMapPoint = { geoId: string; label: string; value: number };
-type DistrictOutcomePayload = {
-  district: string;
-  winner_percentage?: number;
-  loser_percentage?: number;
-};
-type DistrictPayloadAvailability = {
-  expectedDistrictIds: string[];
-  hasCompleteCoverage: boolean;
-  hasCompleteWinnerData: boolean;
-  hasCompleteLoserData: boolean;
-};
-
-export function buildOutcomeMapData(
-  districts: DistrictOutcomePayload[],
-  metric: 'winner' | 'loser',
-  labelLookup: Map<string, string>
-): { points: OutcomeMapPoint[]; missingCount: number } {
-  const points: OutcomeMapPoint[] = [];
-  let missingCount = 0;
-
-  districts.forEach((district) => {
-    const districtId = normalizeDistrictId(district.district);
-    const value = metric === 'winner' ? district.winner_percentage : district.loser_percentage;
-
-    if (typeof value !== 'number') {
-      missingCount += 1;
-      return;
-    }
-
-    points.push({
-      geoId: districtId,
-      label: labelLookup.get(districtId) ?? `District ${districtId}`,
-      value,
-    });
-  });
-
-  return { points, missingCount };
-}
-
-function getExpectedDistrictIds(
-  labelLookup: Map<string, string>,
-  stateCode: string | null
-): string[] {
-  const districtIds = Array.from(labelLookup.keys());
-  if (!stateCode) {
-    return districtIds;
-  }
-
-  const statePrefix = `${stateCode.toUpperCase()}-`;
-  return districtIds.filter((districtId) => districtId.startsWith(statePrefix));
-}
-
-export function getDistrictPayloadAvailability(
-  districts: DistrictOutcomePayload[],
-  labelLookup: Map<string, string>,
-  stateCode: string | null
-): DistrictPayloadAvailability {
-  const districtsById = new Map(
-    districts.map((district) => [normalizeDistrictId(district.district), district] as const)
-  );
-  const expectedDistrictIds = getExpectedDistrictIds(labelLookup, stateCode);
-  const relevantDistrictIds =
-    expectedDistrictIds.length > 0 ? expectedDistrictIds : Array.from(districtsById.keys());
-
-  if (relevantDistrictIds.length === 0) {
-    return {
-      expectedDistrictIds,
-      hasCompleteCoverage: false,
-      hasCompleteWinnerData: false,
-      hasCompleteLoserData: false,
-    };
-  }
-
-  const hasCompleteCoverage = relevantDistrictIds.every((districtId) =>
-    districtsById.has(districtId)
-  );
-  const hasCompleteWinnerData =
-    hasCompleteCoverage &&
-    relevantDistrictIds.every(
-      (districtId) => typeof districtsById.get(districtId)?.winner_percentage === 'number'
-    );
-  const hasCompleteLoserData =
-    hasCompleteCoverage &&
-    relevantDistrictIds.every(
-      (districtId) => typeof districtsById.get(districtId)?.loser_percentage === 'number'
-    );
-
-  return {
-    expectedDistrictIds,
-    hasCompleteCoverage,
-    hasCompleteWinnerData,
-    hasCompleteLoserData,
-  };
-}
 
 export function hasCompleteDistrictOutcomePayload(
   districts: DistrictOutcomePayload[],

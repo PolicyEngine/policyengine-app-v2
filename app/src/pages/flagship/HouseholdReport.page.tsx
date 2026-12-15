@@ -12,12 +12,15 @@ import {
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import {
   HouseholdCalculateRow,
   HouseholdRunFailure,
   HouseholdRunProgress,
 } from '@/components/flagship/report/household/householdRunParts';
+import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
+import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Label, Spinner, Stack, Text, Title } from '@/components/ui';
@@ -28,16 +31,13 @@ import {
   useRequestedHouseholdRun,
   type RequestedHousehold,
 } from '@/hooks/useFlagshipHousehold';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs, newV3Household } from '@/libs/flagship/householdReport';
 import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
 import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
 import { getTaxYears } from '@/libs/metadataUtils';
 import type { Household } from '@/models/Household';
-import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
-import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
-import { copyHouseholdToYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationData } from '@/types/calculation/household';
 import type { AssociationCountryId } from '@/types/v2User';

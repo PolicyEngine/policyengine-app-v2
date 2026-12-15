@@ -5,13 +5,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Group, Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR } from '@/constants';
 import { colors } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { getTaxYears } from '@/libs/metadataUtils';
 import { getDefaultValueForParam } from '@/pathways/report/components/valueSetters/getDefaultValueForParam';
-import { ValueInputBox } from '@/pathways/report/components/valueSetters/ValueInputBox';
 import { ValueSetterProps } from '@/pathways/report/components/valueSetters/ValueSetterProps';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 

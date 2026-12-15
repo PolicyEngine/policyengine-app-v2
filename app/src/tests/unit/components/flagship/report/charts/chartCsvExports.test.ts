@@ -1,21 +1,21 @@
 import { describe, expect, test } from 'vitest';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
-import { POVERTY_AGE_CSV_LABELS } from '@/components/flagship/report/charts/povertyAgeGroups';
 import {
   getBudgetCsvRows,
   getDetailedBudgetCsvRows,
-} from '@/pages/report-output/budgetary-impact/budgetChartUtils';
+} from '@/components/flagship/report/charts/budgetChartUtils';
 import {
   getDecileAverageCsvRows,
   getDecileRelativeCsvRows,
   getWinnersLosersCsvRows,
-} from '@/pages/report-output/distributional-impact/distributionalChartUtils';
-import { getInequalityCsvRows } from '@/pages/report-output/inequality-impact/inequalityChartUtils';
+} from '@/components/flagship/report/charts/distributionalChartUtils';
+import { getInequalityCsvRows } from '@/components/flagship/report/charts/inequalityChartUtils';
+import { POVERTY_AGE_CSV_LABELS } from '@/components/flagship/report/charts/povertyAgeGroups';
 import {
   getPovertyByAgeCsvRows,
   getPovertyByGenderCsvRows,
   getPovertyByRaceCsvRows,
-} from '@/pages/report-output/poverty-impact/povertyChartUtils';
+} from '@/components/flagship/report/charts/povertyChartUtils';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 describe('report output CSV exports', () => {

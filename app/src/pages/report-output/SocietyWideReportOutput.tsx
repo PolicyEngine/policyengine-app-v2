@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { ukLocalAreaBreakdownRequest } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { SocietyWideReportOutput as SocietyWideOutput } from '@/api/societyWideCalculation';
+import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { useReportProgressDisplay } from '@/hooks/useReportProgressDisplay';
 import { useStartCalculationOnLoad } from '@/hooks/useStartCalculationOnLoad';
@@ -25,7 +26,6 @@ import LoadingPage from './LoadingPage';
 import { LocalAuthoritySubPage } from './LocalAuthoritySubPage';
 import MigrationSubPage from './MigrationSubPage';
 import NotFoundSubPage from './NotFoundSubPage';
-import PolicySubPage from './PolicySubPage';
 import PopulationSubPage from './PopulationSubPage';
 import PolicyReproducibility from './reproduce-in-python/PolicyReproducibility';
 

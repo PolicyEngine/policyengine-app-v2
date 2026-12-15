@@ -1,10 +1,10 @@
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
+import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { getDefaultValueForParam } from './getDefaultValueForParam';
-import { ValueInputBox } from './ValueInputBox';
 import { ValueSetterProps } from './ValueSetterProps';
 
 export function YearlyValueSelector(props: ValueSetterProps) {

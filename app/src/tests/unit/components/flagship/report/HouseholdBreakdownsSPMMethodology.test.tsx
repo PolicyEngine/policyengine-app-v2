@@ -39,10 +39,10 @@ vi.mock('@/hooks/useHouseholdVariation', () => ({
   useHouseholdVariation: (params: unknown) => mockUseHouseholdVariation(params),
 }));
 // The earnings charts, tested on their own: stand-ins show that the chart drew.
-vi.mock('@/pages/report-output/earnings-variation/BaselineAndReformChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineAndReformChart', () => ({
   default: () => <div>Earnings chart</div>,
 }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => <div>Earnings chart</div>,
 }));
 // jsdom has no layout, so the container hands each chart a fixed size.

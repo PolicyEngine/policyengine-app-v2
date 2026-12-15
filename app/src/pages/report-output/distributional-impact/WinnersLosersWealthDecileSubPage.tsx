@@ -3,6 +3,10 @@ import { Bar, BarChart, Label, ResponsiveContainer, Tooltip, XAxis, YAxis } from
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
 import { TOOLTIP_STYLE } from '@/components/charts';
+import {
+  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
+  getWinnersLosersCsvRows,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
 import { colors } from '@/designTokens/colors';
 import { spacing } from '@/designTokens/spacing';
@@ -12,10 +16,6 @@ import type { RootState } from '@/store';
 import { RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';
 import { regionName } from '@/utils/impactChartUtils';
-import {
-  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
-  getWinnersLosersCsvRows,
-} from './distributionalChartUtils';
 
 interface Props {
   output: SocietyWideReportOutput;

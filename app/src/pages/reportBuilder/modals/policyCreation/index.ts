@@ -7,19 +7,18 @@ export { PolicyOverviewContent } from './PolicyOverviewContent';
 export { PolicyCreationHeader } from './PolicyCreationHeader';
 export { ParameterHeaderCard } from './ParameterHeaderCard';
 export { ValueSetterCard } from './ValueSetterCard';
-export { ChangesCard } from './ChangesCard';
+export { ChangesCard } from '@/components/flagship/reform/ChangesCard';
 export { HistoricalValuesCard } from './HistoricalValuesCard';
 export { EmptyParameterState } from './EmptyParameterState';
 
 export type {
   EditorMode,
-  ModifiedParam,
   SidebarTab,
   ParameterSidebarProps,
   PolicyCreationHeaderProps,
   ParameterHeaderCardProps,
   ValueSetterCardProps,
-  ChangesCardProps,
   HistoricalValuesCardProps,
   EmptyParameterStateProps,
 } from './types';
+export type { ChangesCardProps, ModifiedParam } from '@/components/flagship/reform/ChangesCard';

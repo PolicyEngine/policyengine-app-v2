@@ -19,10 +19,10 @@ import {
   Text,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { changeReportYear, householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
 import { getTaxYears } from '@/libs/metadataUtils';
 import { FONT_SIZES } from '../constants';
 import type { ReportBuilderState } from '../types';
-import { changeReportYear, householdMatchesReportYear } from '../utils/changeReportYear';
 
 const SEGMENT_HEIGHT = 38;
 

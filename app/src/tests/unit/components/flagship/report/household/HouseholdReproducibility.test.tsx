@@ -1,6 +1,6 @@
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import {
   DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS,
   EXPECTED_CODE_SNIPPETS,
@@ -8,7 +8,7 @@ import {
   MOCK_POLICYENGINE_VERSION,
   MOCK_REPORT_YEAR,
   UK_HOUSEHOLD_REPRODUCIBILITY_PROPS,
-} from '@/tests/fixtures/pages/report-output/reproduce-in-python/reproducibilityMocks';
+} from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 
 describe('HouseholdReproducibility', () => {
   beforeEach(() => {

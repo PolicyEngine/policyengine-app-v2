@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { MICROCOSM_US_DEFAULT_DATASET_URI } from '@/constants';
+import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
-import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/reproducibilityMocks';
 import {
   BASELINE_AND_REFORM_POLICY,
   COMPLEX_HOUSEHOLD,

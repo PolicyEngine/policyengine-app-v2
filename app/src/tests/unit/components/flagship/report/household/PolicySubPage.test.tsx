@@ -2,14 +2,14 @@ import { configureStore } from '@reduxjs/toolkit';
 import { render, screen, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test } from 'vitest';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
+import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import {
   createPolicySubPageProps,
   mockBaselinePolicy,
   mockParameterMetadata,
   mockReformPolicy,
   TEST_PARAMETER_NAMES,
-} from '@/tests/fixtures/pages/report-output/PolicySubPage';
+} from '@/tests/fixtures/components/flagship/report/household/PolicySubPage';
 
 describe('PolicySubPage - Design 4 Table Format (No Current Law)', () => {
   let store: any;

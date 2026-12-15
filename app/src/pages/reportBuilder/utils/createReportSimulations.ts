@@ -3,6 +3,7 @@ import { createHousehold } from '@/api/household';
 import { createSimulation } from '@/api/simulation';
 import { LocalStorageSimulationStore } from '@/api/simulationAssociation';
 import { MOCK_USER_ID } from '@/constants';
+import { householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
 import type { Household } from '@/models/Household';
 import { Simulation } from '@/types/ingredients/Simulation';
 import { SimulationStateProps } from '@/types/pathwayState';
@@ -15,7 +16,6 @@ import {
   hasRequiredSimulationIngredients,
 } from '@/utils/ingredientAvailability';
 import { toApiPolicyId } from '../currentLaw';
-import { householdMatchesReportYear } from './changeReportYear';
 
 interface CreateReportSimulationsArgs {
   simulationStates: SimulationStateProps[];

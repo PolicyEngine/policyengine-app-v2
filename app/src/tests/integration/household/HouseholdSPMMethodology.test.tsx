@@ -26,7 +26,7 @@ vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
 // Keep global header and layout real; unrelated saved catalog and chart drawing are outside this test.
 vi.mock('@/components/Sidebar', () => ({ default: () => <div>Saved ingredients</div> }));
 vi.mock('@/components/household/HouseholdBreakdown', () => ({ default: () => null }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineAndReformChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineAndReformChart', () => ({
   default: () => <div>Earnings chart</div>,
 }));
 vi.mock('@/api/reformStore', async (importOriginal) => ({

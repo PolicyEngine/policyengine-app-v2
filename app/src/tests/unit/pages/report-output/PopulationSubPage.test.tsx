@@ -1,7 +1,7 @@
 import { render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import PopulationSubPage from '@/pages/report-output/PopulationSubPage';
-import { createPopulationSubPageProps } from '@/tests/fixtures/pages/report-output/PopulationSubPage';
+import { createPopulationSubPageProps } from '@/tests/fixtures/components/flagship/report/household/PopulationSubPage';
 
 describe('PopulationSubPage - Design 4 Router', () => {
   describe('Routing logic', () => {

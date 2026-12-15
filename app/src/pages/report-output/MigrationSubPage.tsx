@@ -17,11 +17,11 @@ import {
   Stack,
   Text,
 } from '@/components/ui';
-import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useUKLocalAreaOutput } from '@/hooks/useUKLocalAreaOutput';
+import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import type { Geography } from '@/types/ingredients/Geography';
 import type { Report } from '@/types/ingredients/Report';
 import type { Simulation } from '@/types/ingredients/Simulation';
@@ -106,25 +106,6 @@ const DISTRIBUTIONAL_MODE_OPTIONS = [
   { label: 'Relative decile impacts', value: 'relative' as DistributionalMode },
   { label: 'Intra-decile impacts', value: 'intra-decile' as DistributionalMode },
 ];
-
-export function canShowCongressionalDistrictImpactCard({
-  countryId,
-  reformPolicyId,
-  baselinePolicyId,
-  year,
-  region,
-}: {
-  countryId: string;
-  reformPolicyId?: string | null;
-  baselinePolicyId?: string | null;
-  year?: string | null;
-  region?: string | null;
-}): boolean {
-  if (countryId !== 'us' || !reformPolicyId || !baselinePolicyId || !year) {
-    return false;
-  }
-  return congressionalDistrictScope(region) !== null;
-}
 
 /**
  * The UK constituency and local authority sections. A result that holds

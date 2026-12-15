@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
 import type { Household } from '@/models/Household';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
 import metadataReducer, { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { createMockApiPayload } from '@/tests/fixtures/reducers/metadataReducerMocks';
 import {
@@ -23,7 +23,7 @@ import {
 import type { MetadataState } from '@/types/metadata';
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => SPM_TEST_YEAR }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => <p>Calculated earnings chart</p>,
 }));
 

@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
+import MarginalTaxRatesSubPage from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 import metadataReducer from '@/reducers/metadataReducer';
 import { householdErrorResponse } from '@/tests/fixtures/api/householdErrorMocks';
 import {
@@ -17,10 +17,10 @@ import { SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
 import { reviewMetadata, reviewOutput } from '@/tests/fixtures/spm/spmReviewMocks';
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => SPM_TEST_YEAR }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => null,
 }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineAndReformChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineAndReformChart', () => ({
   default: () => null,
 }));
 

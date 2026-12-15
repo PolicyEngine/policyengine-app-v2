@@ -3,9 +3,9 @@
  */
 
 import React from 'react';
+import HistoricalValues from '@/components/flagship/reform/HistoricalValues';
 import { Stack, Text } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
-import HistoricalValues from '@/pathways/report/components/policyParameterSelector/HistoricalValues';
 import { FONT_SIZES } from '../../constants';
 import { HistoricalValuesCardProps } from './types';
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { IconChevronDown, IconChevronRight, IconWallet } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
+import MarginalTaxRatesSubPage from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
 import MetricCard from '@/components/report/MetricCard';
 import { Group, Stack, Text } from '@/components/ui';
@@ -11,8 +13,6 @@ import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { calculateVariableComparison } from '@/utils/householdComparison';
 import { formatVariableValue } from '@/utils/householdValues';
-import EarningsVariationSubPage from './earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from './marginal-tax-rates/MarginalTaxRatesSubPage';
 
 interface HouseholdOverviewProps {
   outputs: HouseholdCalculationOutput[];

@@ -1,7 +1,7 @@
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputGroup, AppHouseholdInputPerson } from '@/models/household/appTypes';
 import { isYearValueMap } from '@/models/household/utils';
-import type { ReportBuilderState } from '../types';
+import type { ReportBuilderState } from '@/pages/reportBuilder/types';
 
 function inputCollections(household: Household) {
   return Object.values(household.householdData) as Array<

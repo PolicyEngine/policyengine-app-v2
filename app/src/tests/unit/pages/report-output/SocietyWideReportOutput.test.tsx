@@ -57,7 +57,7 @@ vi.mock('@/pages/report-output/MigrationSubPage', () => ({
   default: vi.fn(() => <div data-testid="migration-page">Migration</div>),
 }));
 
-vi.mock('@/pages/report-output/PolicySubPage', () => ({
+vi.mock('@/components/flagship/report/household/PolicySubPage', () => ({
   default: vi.fn(() => <div data-testid="policy-page">Policy</div>),
 }));
 

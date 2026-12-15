@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fittedRateTicks } from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
+import { fittedRateTicks } from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 import {
   householdChartLabelDx,
   householdChartLegendProps,

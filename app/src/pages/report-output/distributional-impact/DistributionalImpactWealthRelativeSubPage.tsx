@@ -13,6 +13,7 @@ import {
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { ChartContainer } from '@/components/ChartContainer';
 import { ChartWatermark, ImpactBarLabel, ImpactTooltip } from '@/components/charts';
+import { getDecileRelativeCsvRows } from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
 import { colors } from '@/designTokens/colors';
 import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
@@ -24,7 +25,6 @@ import { relativeChangeMessage } from '@/utils/chartMessages';
 import { getClampedChartHeight, getNiceTicks, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent, ordinal, precision } from '@/utils/formatters';
 import { regionName } from '@/utils/impactChartUtils';
-import { getDecileRelativeCsvRows } from './distributionalChartUtils';
 
 interface Props {
   output: SocietyWideReportOutput;

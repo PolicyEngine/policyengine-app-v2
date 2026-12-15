@@ -4,11 +4,11 @@
  */
 
 import { useEffect, useState } from 'react';
+import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Group, Stack, Text, YearPicker } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors } from '@/designTokens';
 import { getDefaultValueForParam } from '@/pathways/report/components/valueSetters/getDefaultValueForParam';
-import { ValueInputBox } from '@/pathways/report/components/valueSetters/ValueInputBox';
 import { ValueSetterProps } from '@/pathways/report/components/valueSetters/ValueSetterProps';
 import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { fromLocalDateString, toLocalDateString } from '@/utils/dateUtils';

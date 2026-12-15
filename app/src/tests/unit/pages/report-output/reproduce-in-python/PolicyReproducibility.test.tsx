@@ -8,7 +8,7 @@ import {
   MOCK_POLICYENGINE_VERSION,
   MOCK_REPORT_YEAR,
   UK_POLICY_REPRODUCIBILITY_PROPS,
-} from '@/tests/fixtures/pages/report-output/reproduce-in-python/reproducibilityMocks';
+} from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 
 // Mock the useReportYear hook
 vi.mock('@/hooks/useReportYear', () => ({

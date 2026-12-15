@@ -6,7 +6,7 @@ import { YearlyValueSelector } from './YearlyValueSelector';
 
 export { ModeSelectorButton, ValueSetterMode } from './ModeSelectorButton';
 export { getDefaultValueForParam } from './getDefaultValueForParam';
-export { ValueInputBox } from './ValueInputBox';
+export { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 export { DefaultValueSelector } from './DefaultValueSelector';
 export { YearlyValueSelector } from './YearlyValueSelector';
 export { DateValueSelector } from './DateValueSelector';

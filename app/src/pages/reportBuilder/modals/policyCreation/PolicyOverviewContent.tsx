@@ -6,11 +6,11 @@
  */
 import { Fragment } from 'react';
 import { IconScale } from '@tabler/icons-react';
+import type { ModifiedParam } from '@/components/flagship/reform/ChangesCard';
 import { Group, Stack, Text } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
 import { EditableLabel } from '../../components/EditableLabel';
 import { FONT_SIZES, INGREDIENT_COLORS } from '../../constants';
-import type { ModifiedParam } from './types';
 
 interface PolicyOverviewContentProps {
   policyLabel: string;

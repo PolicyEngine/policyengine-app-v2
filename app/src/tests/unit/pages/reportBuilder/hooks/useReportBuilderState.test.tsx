@@ -1,9 +1,9 @@
 import { act, renderHook } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ReportIngredientsInput } from '@/hooks/utils/useFetchReportIngredients';
+import { changeReportYear } from '@/libs/flagship/copyHouseholdToYear';
 import { Household } from '@/models/Household';
 import { useReportBuilderState } from '@/pages/reportBuilder/hooks/useReportBuilderState';
-import { changeReportYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import {
   mismatchedOwnershipHydrationCases,
   OWNERSHIP_HYDRATION_ERRORS,

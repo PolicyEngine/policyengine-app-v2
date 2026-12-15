@@ -4,9 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { fetchLocalAreaBreakdown } from '@/api/societyWideCalculation';
 import { ConstituencySubPage } from '@/pages/report-output/ConstituencySubPage';
 import { LocalAuthoritySubPage } from '@/pages/report-output/LocalAuthoritySubPage';
-import MigrationSubPage, {
-  canShowCongressionalDistrictImpactCard,
-} from '@/pages/report-output/MigrationSubPage';
+import MigrationSubPage from '@/pages/report-output/MigrationSubPage';
 import {
   UK_WIDE_WITHHELD_CONSTITUENCIES,
   UK_WIDE_WITHHELD_LOCAL_AUTHORITIES,
@@ -151,38 +149,6 @@ function renderMigrationSubPage(region: string) {
     />
   );
 }
-
-describe('canShowCongressionalDistrictImpactCard', () => {
-  test.each([
-    ['us', true],
-    ['state/ca', true],
-    ['STATE/UT', true],
-    ['place/CA-44000', false],
-    ['congressional_district/CA-12', false],
-  ])('given US region %s then returns %s', (region, expected) => {
-    expect(
-      canShowCongressionalDistrictImpactCard({
-        countryId: 'us',
-        reformPolicyId: 'reform-policy',
-        baselinePolicyId: 'baseline-policy',
-        year: '2026',
-        region,
-      })
-    ).toBe(expected);
-  });
-
-  test('given non-US country then returns false', () => {
-    expect(
-      canShowCongressionalDistrictImpactCard({
-        countryId: 'uk',
-        reformPolicyId: 'reform-policy',
-        baselinePolicyId: 'baseline-policy',
-        year: '2026',
-        region: 'uk',
-      })
-    ).toBe(false);
-  });
-});
 
 describe('MigrationSubPage congressional district card gating', () => {
   test.each(['us', 'state/ca'])(

@@ -1,9 +1,9 @@
+import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import type { Household } from '@/models/Household';
 import { Geography } from '@/types/ingredients/Geography';
 import { Simulation } from '@/types/ingredients/Simulation';
 import { UserHouseholdPopulation } from '@/types/ingredients/UserPopulation';
 import GeographySubPage from './GeographySubPage';
-import HouseholdSubPage from './HouseholdSubPage';
 
 interface PopulationSubPageProps {
   baselineSimulation?: Simulation;

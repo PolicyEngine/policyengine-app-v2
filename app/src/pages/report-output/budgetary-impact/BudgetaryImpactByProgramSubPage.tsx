@@ -7,6 +7,14 @@ import {
   WaterfallChart,
   type WaterfallItem,
 } from '@/components/charts';
+import {
+  BudgetWaterfallTooltip,
+  formatBillions,
+  getBudgetChartTitle,
+  getBudgetFillColor,
+  getDetailedBudgetCsvRows,
+  makeBudgetTickFormatter,
+} from '@/components/flagship/report/charts/budgetChartUtils';
 import { Stack, Text } from '@/components/ui';
 import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -16,14 +24,6 @@ import type { RootState } from '@/store';
 import { absoluteChangeMessage } from '@/utils/chartMessages';
 import { getClampedChartHeight, getNiceTicks } from '@/utils/chartUtils';
 import { currencySymbol } from '@/utils/formatters';
-import {
-  BudgetWaterfallTooltip,
-  formatBillions,
-  getBudgetChartTitle,
-  getBudgetFillColor,
-  getDetailedBudgetCsvRows,
-  makeBudgetTickFormatter,
-} from './budgetChartUtils';
 
 interface Props {
   output: SocietyWideReportOutput;

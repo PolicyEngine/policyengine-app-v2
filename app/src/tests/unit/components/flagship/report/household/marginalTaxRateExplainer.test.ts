@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { marginalTaxRateExplainer } from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
+import { marginalTaxRateExplainer } from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 
 describe('marginalTaxRateExplainer', () => {
   test('given no opt-in then it says dollar, as v2 always has', () => {

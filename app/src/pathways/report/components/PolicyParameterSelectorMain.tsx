@@ -4,13 +4,13 @@
  * Manages parameter display and modification without Redux
  */
 
+import HistoricalValues from '@/components/flagship/reform/HistoricalValues';
 import { Container, Title } from '@/components/ui';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { PolicyStateProps } from '@/types/pathwayState';
 import { getParameterByName } from '@/types/subIngredients/parameter';
 import { ValueIntervalCollection, ValuesList } from '@/types/subIngredients/valueInterval';
 import { capitalize } from '@/utils/stringUtils';
-import HistoricalValues from './policyParameterSelector/HistoricalValues';
 import PolicyParameterSelectorValueSetter from './PolicyParameterSelectorValueSetter';
 
 interface PolicyParameterSelectorMainProps {

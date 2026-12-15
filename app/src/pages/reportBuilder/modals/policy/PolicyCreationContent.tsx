@@ -3,6 +3,7 @@
  */
 import { Dispatch, SetStateAction } from 'react';
 import { IconScale, IconTrash } from '@tabler/icons-react';
+import HistoricalValues from '@/components/flagship/reform/HistoricalValues';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Group } from '@/components/ui/Group';
@@ -11,7 +12,6 @@ import { Stack } from '@/components/ui/Stack';
 import { Text } from '@/components/ui/Text';
 import { Title } from '@/components/ui/Title';
 import { colors, spacing } from '@/designTokens';
-import HistoricalValues from '@/pathways/report/components/policyParameterSelector/HistoricalValues';
 import { ValueSetterMode } from '@/pathways/report/components/valueSetters';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import type { PolicyParameterValue } from '@/types/metadata/policyMetadata';
