@@ -4,7 +4,7 @@ import { colors, spacing } from "@/designTokens";
 import RunTimesClient from "./RunTimesClient";
 
 const DESCRIPTION =
-  "How long API v1's simulation workers take to run economy-wide reports.";
+  "How long API v1's and API v2's simulation workers take to run economy-wide reports.";
 
 export const metadata: Metadata = {
   title: "Run times",

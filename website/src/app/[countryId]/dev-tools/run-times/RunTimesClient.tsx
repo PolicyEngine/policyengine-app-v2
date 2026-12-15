@@ -31,8 +31,10 @@ import { colors, spacing, typography } from "@/designTokens";
 import {
   isRecord,
   seriesForView,
+  type RunTimeApi,
   type RunTimeCountry,
   type RunTimePeriod,
+  type RunTimeReportRow,
   type RunTimeRowSeries,
   type RunTimesSummary,
   type RunTimeView,
@@ -43,13 +45,18 @@ const COUNTRY_SECTIONS: { country: RunTimeCountry; label: string }[] = [
   { country: "us", label: "United States" },
 ];
 
+const API_NAMES: Record<RunTimeApi, string> = {
+  v1: "API v1",
+  v2: "API v2",
+};
+
 const VIEW_OPTIONS: { value: RunTimeView; label: string }[] = [
   { value: "week", label: "Weekly" },
   { value: "month", label: "Monthly" },
   { value: "py_version", label: "By .py version" },
 ];
 
-// "UK-wide run times by week".
+// "UK-wide run times on API v1 by week".
 const VIEW_NAMES: Record<RunTimeView, string> = {
   week: "week",
   month: "month",
@@ -62,8 +69,9 @@ const PERIOD_HEADINGS: Record<RunTimeView, string> = {
   py_version: ".py version",
 };
 
-// What a row says when a view has no period for it: weeks and months
-// appear once complete, and .py versions once a counted run recorded one.
+// What an API's part of a row says when a view has no period for it: weeks
+// and months appear once complete, and .py versions once a counted run
+// recorded one.
 const NO_PERIODS_TEXT: Record<RunTimeView, string> = {
   week: "No complete week yet.",
   month: "No complete month yet.",
@@ -235,11 +243,18 @@ function useRunTimes() {
   return { summary, error, loading };
 }
 
+// One API's runs of one report row in one view, oldest first.
+interface ApiPeriods {
+  row: RunTimeReportRow;
+  api: RunTimeApi;
+  periods: RunTimePeriod[];
+}
+
 function RunTimesChart({
   series,
   view,
 }: {
-  series: RunTimeRowSeries;
+  series: ApiPeriods;
   view: RunTimeView;
 }) {
   // Oldest first; a period with no time leaves a gap in its line.
@@ -268,7 +283,7 @@ function RunTimesChart({
     28;
   return (
     <figure
-      aria-label={`${series.row.label}: p50 and p95 run times by ${VIEW_NAMES[view]}`}
+      aria-label={`${series.row.label} on ${API_NAMES[series.api]}: p50 and p95 run times by ${VIEW_NAMES[view]}`}
       style={{ margin: 0, marginBottom: spacing.md }}
     >
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
@@ -343,7 +358,7 @@ function RunTimesTable({
   series,
   view,
 }: {
-  series: RunTimeRowSeries;
+  series: ApiPeriods;
   view: RunTimeView;
 }) {
   const head = "tw:px-3 tw:py-2 tw:text-left tw:font-medium";
@@ -364,7 +379,7 @@ function RunTimesTable({
   return (
     <div className="tw:overflow-x-auto">
       <table
-        aria-label={`${series.row.label} run times by ${VIEW_NAMES[view]}`}
+        aria-label={`${series.row.label} run times on ${API_NAMES[series.api]} by ${VIEW_NAMES[view]}`}
         className="tw:w-full tw:min-w-[520px]"
         style={{ fontSize: typography.fontSize.sm }}
       >
@@ -435,6 +450,52 @@ function RunTimesTable({
   );
 }
 
+// One API's part of a report row's card: its chart and table, or what it
+// lacks. Parts after the first are ruled off from the one above.
+function RunTimesApiPart({
+  series,
+  view,
+  first,
+}: {
+  series: ApiPeriods;
+  view: RunTimeView;
+  first: boolean;
+}) {
+  return (
+    <div
+      style={
+        first
+          ? undefined
+          : {
+              marginTop: spacing.xl,
+              paddingTop: spacing.xl,
+              borderTop: `1px solid ${colors.border.light}`,
+            }
+      }
+    >
+      <h4
+        style={{
+          fontSize: typography.fontSize.sm,
+          fontWeight: typography.fontWeight.semibold,
+          color: colors.text.secondary,
+          marginBottom: spacing.sm,
+        }}
+      >
+        {API_NAMES[series.api]}
+      </h4>
+      {series.periods.length === 0 ? (
+        <p style={mutedText}>{NO_PERIODS_TEXT[view]}</p>
+      ) : (
+        <>
+          <RunTimesChart series={series} view={view} />
+          <RunTimesTable series={series} view={view} />
+        </>
+      )}
+    </div>
+  );
+}
+
+// A report row's card: API v1's runs above API v2's.
 function RunTimesRowCard({
   series,
   view,
@@ -454,14 +515,14 @@ function RunTimesRowCard({
       >
         {series.row.label}
       </h3>
-      {series.periods.length === 0 ? (
-        <p style={mutedText}>{NO_PERIODS_TEXT[view]}</p>
-      ) : (
-        <>
-          <RunTimesChart series={series} view={view} />
-          <RunTimesTable series={series} view={view} />
-        </>
-      )}
+      {series.apis.map((apiSeries, index) => (
+        <RunTimesApiPart
+          key={apiSeries.api}
+          series={{ row: series.row, ...apiSeries }}
+          view={view}
+          first={index === 0}
+        />
+      ))}
     </div>
   );
 }
@@ -531,8 +592,8 @@ export default function RunTimesClient() {
     );
   }
 
-  // Each view is a tab panel holding the six report rows; only the chosen
-  // one is rendered.
+  // Each view is a tab panel holding the six report rows, each with API v1's
+  // and API v2's runs; only the chosen one is rendered.
   return (
     <div style={sectionStyle}>
       <Tabs defaultValue="week" className="tw:gap-0">

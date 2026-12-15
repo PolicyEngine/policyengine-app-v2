@@ -1,9 +1,11 @@
--- The run-times summary: run counts, failures and run times of API v1's
--- run_simulation calls for six report rows, per complete week, per complete
--- month and per .py version. Its rows are the public summary file's rows;
--- README.md describes each column and {{run_table}}.
+-- The run-times summary: run counts, failures and run times of six reports on
+-- each of API v1 and API v2, per complete week, per complete month and per .py
+-- version. Each report has one row for API v1's run_simulation calls and one,
+-- whose ID starts with api_v2_, for API v2's report runs. Its rows are the
+-- public summary file's rows; README.md describes each column and
+-- {{run_table}}.
 --
--- What counts:
+-- What counts for API v1:
 --   * One row per call. Modal runs a preempted call again under the same call
 --     ID, and each attempt writes its own record; the call's last attempt
 --     decides its outcome, its run time and the period it falls in.
@@ -33,41 +35,56 @@
 --     before about 8 November 2026 sent one ordinary request per year, which
 --     this can't tell apart.
 --   * Run time is the worker's duration_ms, in seconds.
+-- What counts for API v2:
+--   * One row per report run. The call that runs a whole report writes a
+--     stage12_coordinator_execution record when it ends, which names its row
+--     of report_runs (database_table and database_row_id). Records that name
+--     no report run, such as comparison runs, are left out, and so are
+--     household report runs, which another function records.
+--   * A second call for a report run that has already started ends within
+--     seconds and is recorded as a success. So a report run's longest
+--     successful record, or its last record if none succeeded, decides its
+--     outcome, its run time and the period it falls in.
+--   * API v1's rules for the scope and the simulation year. A year of a
+--     multi-year report says report_type budget_window_year and isn't counted.
+--   * Run time is the coordinator's duration_ms, in seconds.
 -- Periods:
 --   * Weeks run Monday to Sunday and months by calendar, in UTC. Each is
 --     computed from its own calls: weekly percentiles can't be combined.
 --   * A week or month is complete once it ended at or before the latest copy's
 --     run time (data_through); later ones are left out. Every complete period
---     has a row for each report row, with 0 runs if none.
---   * A period that began before the table's first record is partial, and
---     covered_from says where its data starts.
+--     of an API has a row for each of its report rows, with 0 runs if none.
+--   * API v1's periods begin with the table's first record, and API v2's with
+--     its first counted report run: its earlier records name no region. A
+--     period that began before that record is partial, and covered_from says
+--     where its data starts.
 --   * A .py version row covers all of the version's calls the table holds. It
 --     is partial when the version's first record in the table is less than 24
---     hours after the table's first record, since the version then probably
---     ran before the table begins.
+--     hours after its API's first record, since the version then probably ran
+--     before that.
 WITH
-table_coverage AS (
-  SELECT
-    MIN(finished_at) AS covered_from,
-    MAX(copied_at) AS data_through
-  FROM `{{run_table}}`
-),
-
 report_rows AS (
   SELECT *
   FROM UNNEST([
     STRUCT(
       1 AS row_order,
       'uk_wide' AS row_id,
+      'v1' AS api,
       'uk' AS country,
       'uk' AS region,
       CAST(NULL AS STRING) AS breakdown
     ),
-    STRUCT(2, 'uk_local_areas', 'uk', 'uk', 'local_areas'),
-    STRUCT(3, 'us_nationwide', 'us', 'us', NULL),
-    STRUCT(4, 'california', 'us', 'state/ca', NULL),
-    STRUCT(5, 'utah', 'us', 'state/ut', NULL),
-    STRUCT(6, 'rhode_island', 'us', 'state/ri', NULL)
+    STRUCT(2, 'uk_local_areas', 'v1', 'uk', 'uk', 'local_areas'),
+    STRUCT(3, 'us_nationwide', 'v1', 'us', 'us', NULL),
+    STRUCT(4, 'california', 'v1', 'us', 'state/ca', NULL),
+    STRUCT(5, 'utah', 'v1', 'us', 'state/ut', NULL),
+    STRUCT(6, 'rhode_island', 'v1', 'us', 'state/ri', NULL),
+    STRUCT(7, 'api_v2_uk_wide', 'v2', 'uk', 'uk', NULL),
+    STRUCT(8, 'api_v2_uk_local_areas', 'v2', 'uk', 'uk', 'local_areas'),
+    STRUCT(9, 'api_v2_us_nationwide', 'v2', 'us', 'us', NULL),
+    STRUCT(10, 'api_v2_california', 'v2', 'us', 'state/ca', NULL),
+    STRUCT(11, 'api_v2_utah', 'v2', 'us', 'state/ut', NULL),
+    STRUCT(12, 'api_v2_rhode_island', 'v2', 'us', 'state/ri', NULL)
   ])
 ),
 
@@ -99,17 +116,86 @@ run_simulation_attempts AS (
     AND JSON_VALUE(attributes, '$.include_cliffs') IS NOT NULL
 ),
 
-calls AS (
+-- Every record of API v2 that names a report run.
+api_v2_report_run_records AS (
+  SELECT
+    COALESCE(JSON_VALUE(attributes, '$.database_row_id'), log_entry_id)
+      AS report_run_key,
+    log_entry_id,
+    finished_at,
+    outcome,
+    duration_seconds,
+    py_version,
+    country,
+    region,
+    breakdown,
+    scope,
+    COALESCE(
+      simulation_year,
+      SAFE_CAST(JSON_VALUE(attributes, '$.time_period') AS INT64)
+    ) AS simulation_year,
+    COALESCE(
+      JSON_VALUE(attributes, '$.report_type') = 'budget_window_year',
+      FALSE
+    ) AS multi_year_report_year
+  FROM `{{run_table}}`
+  WHERE api = 'v2'
+    AND operation_name = 'stage12_coordinator_execution'
+    AND JSON_VALUE(attributes, '$.database_table') = 'report_runs'
+),
+
+-- One record per report run: its longest successful one, or its last.
+api_v2_report_runs AS (
   SELECT *
+  FROM api_v2_report_run_records
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY report_run_key
+    ORDER BY
+      COALESCE(outcome = 'success', FALSE) DESC,
+      IF(outcome = 'success', duration_seconds, NULL) DESC NULLS LAST,
+      finished_at DESC,
+      log_entry_id DESC
+  ) = 1
+),
+
+-- One row per API v1 call and per API v2 report run.
+calls AS (
+  SELECT
+    'v1' AS api,
+    finished_at,
+    outcome,
+    duration_seconds,
+    py_version,
+    country,
+    region,
+    breakdown,
+    scope,
+    simulation_year,
+    multi_year_report_year
   FROM run_simulation_attempts
   QUALIFY ROW_NUMBER() OVER (
     PARTITION BY call_key
     ORDER BY attempt_number DESC NULLS LAST, finished_at DESC, log_entry_id DESC
   ) = 1
+  UNION ALL
+  SELECT
+    'v2',
+    finished_at,
+    outcome,
+    duration_seconds,
+    py_version,
+    country,
+    region,
+    breakdown,
+    scope,
+    simulation_year,
+    multi_year_report_year
+  FROM api_v2_report_runs
 ),
 
 counted_calls AS (
   SELECT
+    report_rows.api,
     report_rows.row_id,
     calls.finished_at,
     COALESCE(calls.outcome = 'success', FALSE) AS succeeded,
@@ -117,7 +203,8 @@ counted_calls AS (
     calls.py_version
   FROM calls
   JOIN report_rows
-    ON calls.country = report_rows.country
+    ON calls.api = report_rows.api
+    AND calls.country = report_rows.country
     AND calls.region = report_rows.region
     AND calls.breakdown IS NOT DISTINCT FROM report_rows.breakdown
   WHERE calls.scope = 'macro'
@@ -126,6 +213,21 @@ counted_calls AS (
       EXTRACT(YEAR FROM calls.finished_at),
       EXTRACT(YEAR FROM calls.finished_at) + 1
     )
+),
+
+-- Where each API's records begin, and the latest copy's run time.
+table_coverage AS (
+  SELECT
+    'v1' AS api,
+    MIN(finished_at) AS covered_from,
+    MAX(copied_at) AS data_through
+  FROM `{{run_table}}`
+  UNION ALL
+  SELECT
+    'v2',
+    (SELECT MIN(finished_at) FROM counted_calls WHERE api = 'v2'),
+    MAX(copied_at)
+  FROM `{{run_table}}`
 ),
 
 -- Each counted call once per view: its week, its month and its .py version.
@@ -181,6 +283,7 @@ period_percentiles AS (
 
 complete_periods AS (
   SELECT
+    table_coverage.api,
     'week' AS view,
     week_start AS period_start,
     DATE_ADD(week_start, INTERVAL 6 DAY) AS period_end
@@ -193,6 +296,7 @@ complete_periods AS (
     )) AS week_start
   UNION ALL
   SELECT
+    table_coverage.api,
     'month',
     month_start,
     LAST_DAY(month_start, MONTH)
@@ -207,16 +311,27 @@ complete_periods AS (
 
 version_spans AS (
   SELECT
+    'v1' AS api,
     py_version,
     MIN(finished_at) AS first_run_at,
     MAX(finished_at) AS latest_run_at
   FROM run_simulation_attempts
-  WHERE py_version IN (SELECT py_version FROM counted_calls)
+  WHERE py_version IN (SELECT py_version FROM counted_calls WHERE api = 'v1')
+  GROUP BY py_version
+  UNION ALL
+  SELECT
+    'v2',
+    py_version,
+    MIN(finished_at),
+    MAX(finished_at)
+  FROM api_v2_report_run_records
+  WHERE py_version IN (SELECT py_version FROM counted_calls WHERE api = 'v2')
   GROUP BY py_version
 ),
 
 output_periods AS (
   SELECT
+    complete_periods.api,
     complete_periods.view,
     CAST(complete_periods.period_start AS STRING) AS period_key,
     complete_periods.period_start,
@@ -226,9 +341,11 @@ output_periods AS (
     GREATEST(TIMESTAMP(complete_periods.period_start), table_coverage.covered_from)
       AS covered_from
   FROM complete_periods
-  CROSS JOIN table_coverage
+  JOIN table_coverage
+    ON table_coverage.api = complete_periods.api
   UNION ALL
   SELECT
+    version_spans.api,
     'py_version',
     version_spans.py_version,
     DATE(version_spans.first_run_at),
@@ -238,7 +355,8 @@ output_periods AS (
       < TIMESTAMP_ADD(table_coverage.covered_from, INTERVAL 1 DAY),
     version_spans.first_run_at
   FROM version_spans
-  CROSS JOIN table_coverage
+  JOIN table_coverage
+    ON table_coverage.api = version_spans.api
 )
 
 SELECT
@@ -262,8 +380,10 @@ SELECT
   FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', output_periods.covered_from) AS covered_from,
   FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', table_coverage.data_through) AS data_through
 FROM output_periods
-CROSS JOIN report_rows
-CROSS JOIN table_coverage
+JOIN report_rows
+  ON report_rows.api = output_periods.api
+JOIN table_coverage
+  ON table_coverage.api = output_periods.api
 LEFT JOIN period_counts
   ON period_counts.view = output_periods.view
   AND period_counts.period_key = output_periods.period_key

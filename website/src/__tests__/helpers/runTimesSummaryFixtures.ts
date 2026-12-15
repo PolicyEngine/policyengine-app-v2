@@ -7,6 +7,7 @@
 import {
   RUN_TIME_REPORT_ROWS,
   type RunTimePeriod,
+  type RunTimeReportId,
   type RunTimeRowId,
   type RunTimesSummary,
   type RunTimeView,
@@ -39,13 +40,13 @@ const API_V2_PY_VERSION = {
 } as const;
 
 // Each report's row of API v2's runs, by its row of API v1's.
-const API_V2_ROW_IDS: Record<string, RunTimeRowId> = {
-  uk_wide: "api_v2_uk_wide" as RunTimeRowId,
-  uk_local_areas: "api_v2_uk_local_areas" as RunTimeRowId,
-  us_nationwide: "api_v2_us_nationwide" as RunTimeRowId,
-  california: "api_v2_california" as RunTimeRowId,
-  utah: "api_v2_utah" as RunTimeRowId,
-  rhode_island: "api_v2_rhode_island" as RunTimeRowId,
+const API_V2_ROW_IDS: Record<RunTimeReportId, RunTimeRowId> = {
+  uk_wide: "api_v2_uk_wide",
+  uk_local_areas: "api_v2_uk_local_areas",
+  us_nationwide: "api_v2_us_nationwide",
+  california: "api_v2_california",
+  utah: "api_v2_utah",
+  rhode_island: "api_v2_rhode_island",
 };
 
 type Measures = Pick<
