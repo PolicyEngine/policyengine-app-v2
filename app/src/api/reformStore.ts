@@ -41,15 +41,16 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * Store for the flagship app's reform objects.
  *
  * Saving a reform first makes its parameters a policy, and a save that
- * cannot create the policy fails. Where saved work is in the browser
- * (sign-in not configured, or outside the US and UK) the reform, with the
- * ID of its v1 policy (`POST /{country}/policy`), lives in localStorage.
- * Where it is in the account, signed in or signed out, the reform is a row
- * in `/v2/user-policies` carrying the name, the baseline, the provenance
- * and the policy: a v1 policy (`legacy_policy_id`, ApiReformStore) before
- * the switch, and a `/v2/policies` policy (`policy_id`, ApiV2ReformStore)
- * after it. V3_API_ROUTES picks the account store. Both APIs deduplicate
- * identical policies.
+ * cannot create the policy fails. V3_API_ROUTES picks which: an API v1
+ * policy (`POST /{country}/policy`) before the switch, and an API v2
+ * policy (`POST /v2/policies`, V2PolicyMaker) after it. Where saved work
+ * is in the browser (sign-in not configured, or outside the US and UK) the
+ * reform, with the ID of its policy, lives in localStorage
+ * (LocalStorageReformStore). Where it is in the account, signed in or
+ * signed out, the reform is a row in `/v2/user-policies` carrying the
+ * name, the baseline, the provenance and the policy: `legacy_policy_id`
+ * (ApiReformStore) before the switch, and `policy_id` (ApiV2ReformStore)
+ * after it. Both APIs deduplicate identical policies.
  */
 export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
 export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
@@ -82,44 +83,96 @@ export class ReformNotFoundError extends Error {
   }
 }
 
-/** The reform with the parameters its v1 policy sets that the model no longer has, if any. */
-function withMissingParameters(reform: Reform, policy: V1PolicyContent): Reform {
+/**
+ * The reform with the parameters its policy sets that the model no longer
+ * has, if any. Both APIs report them as `missing_parameters`: an API v1
+ * policy (`GET /{country}/policy/{id}`) and an API v2 policy
+ * (`GET /v2/policies/{id}`).
+ */
+function withMissingParameters(
+  reform: Reform,
+  policy: Pick<V1PolicyContent, 'missing_parameters'> | Pick<V2PolicyItem, 'missing_parameters'>
+): Reform {
   const missingParameters = policyMissingParameters(policy);
   return missingParameters.length > 0 ? { ...reform, missingParameters } : reform;
 }
 
 /**
- * Reforms saved in this browser, each with the ID of its v1 policy. Given
- * `fetchPolicy`, listing them also reads each v1 policy, for the parameters
- * the model no longer has; a policy that cannot be read lists as saved.
+ * Reforms saved in this browser. The routes (`routes`, V3_API_ROUTES
+ * unless a caller says otherwise) pick each reform's policy:
+ *
+ * - 'v1': an API v1 policy (`policyId`, from `POST /{country}/policy`).
+ *   Given `fetchPolicy`, listing the reforms also reads each one's API v1
+ *   policy, for the parameters the model no longer has.
+ * - 'v2': an API v2 policy (`v2PolicyId`, from V2PolicyMaker), with
+ *   `policyId` null. Given `fetchV2Policy`, listing the reforms also reads
+ *   each one's API v2 policy, for the parameters the model no longer has.
+ *   The API v1 policy routes are never read or written: a reform saved
+ *   before the switch keeps its values here, and is checked once its
+ *   parameters next change and it is saved as an API v2 policy.
+ *
+ * A policy that cannot be read lists as saved. A rename keeps the policy.
  */
 export class LocalStorageReformStore implements ReformStore {
   private readonly STORAGE_KEY = 'reforms';
   private readonly materializePolicy: MaterializeReformPolicy;
   private readonly getParameterMetadata: NonNullable<ApiReformStoreOptions['getParameterMetadata']>;
   private readonly fetchPolicy: ApiReformStoreOptions['fetchPolicy'];
+  private readonly fetchV2Policy: ApiV2ReformStoreOptions['fetchV2Policy'];
+  private readonly v2PolicyMaker: V2PolicyMaker;
 
   constructor(
-    options: Pick<
-      ApiReformStoreOptions,
-      'materializePolicy' | 'getParameterMetadata' | 'fetchPolicy'
-    > = {}
+    options: ApiV2ReformStoreOptions = {},
+    private readonly routes: V3ApiRoutes = V3_API_ROUTES
   ) {
     this.materializePolicy = options.materializePolicy ?? materializeReformPolicy;
     this.getParameterMetadata = options.getParameterMetadata ?? (() => null);
     this.fetchPolicy = options.fetchPolicy;
+    this.fetchV2Policy = options.fetchV2Policy;
+    this.v2PolicyMaker = new V2PolicyMaker(options);
+  }
+
+  /**
+   * The policy fields of a reform saved now with these parameters: a new
+   * policy on the store's routes.
+   */
+  private async newPolicyIds(
+    countryId: string,
+    parameters: Parameter[]
+  ): Promise<Pick<Reform, 'policyId' | 'v2PolicyId'>> {
+    if (this.routes === 'v2') {
+      return {
+        policyId: null,
+        v2PolicyId: await this.v2PolicyMaker.policyId(countryId, parameters),
+      };
+    }
+    return {
+      policyId: String(
+        await this.materializePolicy(
+          countryId,
+          parameters,
+          this.getParameterMetadata() ?? undefined
+        )
+      ),
+    };
+  }
+
+  /**
+   * The policy fields of a new reform: the policy it already names on the
+   * store's routes, else a new one.
+   */
+  private policyIdsForNew(reform: NewReform): Promise<Pick<Reform, 'policyId' | 'v2PolicyId'>> {
+    if (this.routes === 'v2' && isAccountId(reform.v2PolicyId)) {
+      return Promise.resolve({ policyId: null, v2PolicyId: reform.v2PolicyId });
+    }
+    if (this.routes === 'v1' && isLegacyId(reform.policyId)) {
+      return Promise.resolve({ policyId: String(reform.policyId) });
+    }
+    return this.newPolicyIds(reform.countryId, reform.parameters);
   }
 
   async create(reform: NewReform): Promise<Reform> {
-    const policyId = isLegacyId(reform.policyId)
-      ? String(reform.policyId)
-      : String(
-          await this.materializePolicy(
-            reform.countryId,
-            reform.parameters,
-            this.getParameterMetadata() ?? undefined
-          )
-        );
+    const policyIds = await this.policyIdsForNew(reform);
 
     // Generate a unique ID for local storage
     // Format: "rf-[short-timestamp][random]"
@@ -131,7 +184,7 @@ export class LocalStorageReformStore implements ReformStore {
     const now = new Date().toISOString();
     const newReform: Reform = {
       ...reform,
-      policyId,
+      ...policyIds,
       id: uniqueId,
       createdAt: now,
       updatedAt: now,
@@ -148,16 +201,26 @@ export class LocalStorageReformStore implements ReformStore {
     return byRecentUpdate(await Promise.all(reforms.map((reform) => this.checked(reform))));
   }
 
-  /** The reform as its v1 policy stands now: unchanged when that cannot be read. */
+  /**
+   * The reform as its policy on the store's routes stands now: unchanged
+   * when that cannot be read, or when the reform has no policy there.
+   */
   private async checked(reform: Reform): Promise<Reform> {
-    if (!this.fetchPolicy || !isLegacyId(reform.policyId)) {
-      return reform;
-    }
     try {
-      return withMissingParameters(
-        reform,
-        await this.fetchPolicy(reform.countryId, String(reform.policyId))
-      );
+      if (this.routes === 'v2') {
+        return this.fetchV2Policy && isAccountId(reform.v2PolicyId)
+          ? withMissingParameters(
+              reform,
+              await this.fetchV2Policy(reform.countryId, reform.v2PolicyId)
+            )
+          : reform;
+      }
+      return this.fetchPolicy && isLegacyId(reform.policyId)
+        ? withMissingParameters(
+            reform,
+            await this.fetchPolicy(reform.countryId, String(reform.policyId))
+          )
+        : reform;
     } catch {
       return reform;
     }
@@ -173,17 +236,11 @@ export class LocalStorageReformStore implements ReformStore {
     if (!existing) {
       throw new ReformNotFoundError();
     }
-    // Changed parameters are a new v1 policy; a rename keeps the policy.
-    const policyId =
+    // Changed parameters are a new policy; a rename keeps the policy.
+    const policyIds =
       updates.parameters !== undefined
-        ? String(
-            await this.materializePolicy(
-              existing.countryId,
-              updates.parameters,
-              this.getParameterMetadata() ?? undefined
-            )
-          )
-        : (updates.policyId ?? existing.policyId);
+        ? await this.newPolicyIds(existing.countryId, updates.parameters)
+        : { policyId: updates.policyId ?? existing.policyId };
 
     // Read again after the request, so a change made meanwhile is kept.
     const reforms = this.getStoredReforms();
@@ -195,7 +252,7 @@ export class LocalStorageReformStore implements ReformStore {
     const updated: Reform = {
       ...reforms[index],
       ...updates,
-      policyId,
+      ...policyIds,
       updatedAt: new Date().toISOString(),
     };
     reforms[index] = updated;
@@ -655,6 +712,48 @@ export class V2CatalogUnavailableError extends Error {
   }
 }
 
+/**
+ * Makes reform parameters an API v2 policy for the loaded catalog version
+ * (`POST /v2/policies`, through `createV2Policy`), naming each parameter's
+ * catalog ID, and answers its ID. The catalog version is the one the app
+ * loaded from API v1's service, so the policy names the PolicyEngine.py
+ * version that service has installed. Both stores of saved reforms use it:
+ * ApiV2ReformStore and, on the v2 routes, LocalStorageReformStore. No
+ * catalog loaded yet fails with V2CatalogUnavailableError, before any
+ * request.
+ */
+class V2PolicyMaker {
+  private readonly getParameterMetadata: NonNullable<ApiReformStoreOptions['getParameterMetadata']>;
+  private readonly getV2Catalog: NonNullable<ApiV2ReformStoreOptions['getV2Catalog']>;
+  private readonly resolveParameterIds: NonNullable<ApiV2ReformStoreOptions['resolveParameterIds']>;
+  private readonly createV2Policy: CreateV2ReformPolicy;
+
+  constructor(options: ApiV2ReformStoreOptions) {
+    this.getParameterMetadata = options.getParameterMetadata ?? (() => null);
+    this.getV2Catalog = options.getV2Catalog ?? (() => null);
+    this.resolveParameterIds = options.resolveParameterIds ?? (async () => ({}));
+    this.createV2Policy = options.createV2Policy ?? createV2ReformPolicy;
+  }
+
+  async policyId(countryId: string, parameters: Parameter[]): Promise<string> {
+    const catalog = this.getV2Catalog();
+    if (!catalog) {
+      throw new V2CatalogUnavailableError();
+    }
+    const parameterIds = await this.resolveParameterIds(
+      countryId,
+      parameters.map((parameter) => parameter.name)
+    );
+    return this.createV2Policy(
+      countryId,
+      parameters,
+      catalog,
+      parameterIds,
+      this.getParameterMetadata() ?? undefined
+    );
+  }
+}
+
 /** Whether an account row is a v3 reform: reforms always carry provenance. */
 function isV3Reform(item: UserPolicyItem): boolean {
   return item.provenance !== null && (item.policy_id !== null || isLegacyId(item.legacy_policy_id));
@@ -673,9 +772,7 @@ function isV3Reform(item: UserPolicyItem): boolean {
 export class ApiV2ReformStore implements ReformStore {
   private readonly routes: AccountAssociationRoutes<UserPolicyItem>;
   private readonly getParameterMetadata: NonNullable<ApiReformStoreOptions['getParameterMetadata']>;
-  private readonly getV2Catalog: NonNullable<ApiV2ReformStoreOptions['getV2Catalog']>;
-  private readonly resolveParameterIds: NonNullable<ApiV2ReformStoreOptions['resolveParameterIds']>;
-  private readonly createV2Policy: CreateV2ReformPolicy;
+  private readonly v2PolicyMaker: V2PolicyMaker;
   private readonly fetchV2Policy: NonNullable<ApiV2ReformStoreOptions['fetchV2Policy']>;
   private readonly fetchPolicy: NonNullable<ApiReformStoreOptions['fetchPolicy']>;
 
@@ -685,37 +782,16 @@ export class ApiV2ReformStore implements ReformStore {
   ) {
     this.routes = new AccountAssociationRoutes(context, 'user-policies', 'Reform');
     this.getParameterMetadata = options.getParameterMetadata ?? (() => null);
-    this.getV2Catalog = options.getV2Catalog ?? (() => null);
-    this.resolveParameterIds = options.resolveParameterIds ?? (async () => ({}));
-    this.createV2Policy = options.createV2Policy ?? createV2ReformPolicy;
+    this.v2PolicyMaker = new V2PolicyMaker(options);
     this.fetchV2Policy = options.fetchV2Policy ?? fetchV2PolicyItem;
     this.fetchPolicy = options.fetchPolicy ?? fetchV1Policy;
-  }
-
-  /** The v2 policy for a set of parameters, created for the loaded catalog version. */
-  private async materialize(countryId: string, parameters: Parameter[]): Promise<string> {
-    const catalog = this.getV2Catalog();
-    if (!catalog) {
-      throw new V2CatalogUnavailableError();
-    }
-    const parameterIds = await this.resolveParameterIds(
-      countryId,
-      parameters.map((parameter) => parameter.name)
-    );
-    return this.createV2Policy(
-      countryId,
-      parameters,
-      catalog,
-      parameterIds,
-      this.getParameterMetadata() ?? undefined
-    );
   }
 
   async create(reform: NewReform): Promise<Reform> {
     const countryId = this.routes.writeCountry(reform.countryId);
     const policyId = isAccountId(reform.v2PolicyId)
       ? reform.v2PolicyId
-      : await this.materialize(countryId, reform.parameters);
+      : await this.v2PolicyMaker.policyId(countryId, reform.parameters);
     const item = await this.routes.create<UserPolicyCreateRequest>({
       country_id: countryId,
       policy_id: policyId,
@@ -762,7 +838,10 @@ export class ApiV2ReformStore implements ReformStore {
       body.provenance = provenanceToWire(updates.provenance);
     }
     if (updates.parameters !== undefined) {
-      body.policy_id = await this.materialize(this.context.countryId, updates.parameters);
+      body.policy_id = await this.v2PolicyMaker.policyId(
+        this.context.countryId,
+        updates.parameters
+      );
     } else if (isAccountId(updates.v2PolicyId)) {
       body.policy_id = updates.v2PolicyId;
     }
@@ -778,9 +857,10 @@ export class ApiV2ReformStore implements ReformStore {
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {
     if (item.policy_id) {
-      return this.reformFromItem(
-        item,
-        parametersFromV2Policy(await this.fetchV2Policy(item.country_id, item.policy_id))
+      const policy = await this.fetchV2Policy(item.country_id, item.policy_id);
+      return withMissingParameters(
+        this.reformFromItem(item, parametersFromV2Policy(policy)),
+        policy
       );
     }
     const policy = await this.fetchPolicy(item.country_id, String(item.legacy_policy_id));
@@ -811,9 +891,9 @@ export class ApiV2ReformStore implements ReformStore {
 
 /**
  * The reform store for a session: the account's when given one, else
- * localStorage. With an account, `routes` (V3_API_ROUTES unless a caller
- * says otherwise) picks v1 or v2 policies; reforms kept in this browser
- * make v1 policies either way.
+ * localStorage. `routes` (V3_API_ROUTES unless a caller says otherwise)
+ * picks API v1 or API v2 policies for both: the account's rows, and the
+ * reforms kept in this browser.
  */
 export function getReformStore(
   account?: ApiStoreContext | null,
@@ -821,7 +901,7 @@ export function getReformStore(
   routes: V3ApiRoutes = V3_API_ROUTES
 ): ReformStore {
   if (!account) {
-    return new LocalStorageReformStore(options);
+    return new LocalStorageReformStore(options, routes);
   }
   return routes === 'v2'
     ? new ApiV2ReformStore(account, options)
