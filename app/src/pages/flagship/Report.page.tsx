@@ -805,9 +805,10 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 /**
  * The report page on the v2 routes: a link is resolved to a v2 report
  * (V2ReportLinkPage), at the run its `?run=` names, or to the v1 report
- * page above for what is not on v2 yet. The query string is the app's
- * location (as the report's tabs read theirs), which the Next.js routes
- * provide as well as react-router.
+ * page above for a link that isn't a UUID (which opens only where accounts
+ * don't exist) or a saved report that names only its v1 report. The query
+ * string is the app's location (as the report's tabs read theirs), which
+ * the Next.js routes provide as well as react-router.
  */
 function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
