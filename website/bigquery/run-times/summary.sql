@@ -55,9 +55,9 @@
 --     run time (data_through); later ones are left out. Every complete period
 --     of an API has a row for each of its report rows, with 0 runs if none.
 --   * API v1's periods begin with the table's first record, and API v2's with
---     its first counted report run: its earlier records name no region. A
---     period that began before that record is partial, and covered_from says
---     where its data starts.
+--     its first counted report run: its earlier records are comparison runs,
+--     which name no report run. A period that began before that record is
+--     partial, and covered_from says where its data starts.
 --   * A .py version row covers all of the version's calls the table holds. It
 --     is partial when the version's first record in the table is less than 24
 --     hours after its API's first record, since the version then probably ran

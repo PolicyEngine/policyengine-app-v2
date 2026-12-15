@@ -59,8 +59,8 @@ An API v2 run time is the `duration_ms` of the call that runs the whole report:
 its `stage12_coordinator_execution` record. It includes waiting for the
 simulation workers' containers to start and storing the results, and API v2's
 UK local-area report run calculates the whole report as well. So the two APIs'
-times measure different work. It leaves out API v1's handling of the request,
-Modal's scheduling of the call and the app's polling.
+times measure different work. It leaves out the handling of the request by API
+v2's `/v2/reports` route, Modal's scheduling of the call and the app's polling.
 
 What API v2's rows count:
 
@@ -76,8 +76,9 @@ What API v2's rows count:
   are named `v2_household_execution` and which the weekly copy doesn't keep;
   the simulation workers' records; a year of a multi-year report
   (`report_type` `budget_window_year`); and, as for API v1, other scopes,
-  regions and simulation years. No record from before 5 December 2026 names
-  its region, so API v2's rows begin with the week of 30 November 2026.
+  regions and simulation years. API v2's first counted report run finished on
+  6 December 2026, and its earlier records are comparison runs, so its rows
+  begin with the week of 30 November 2026.
 
 BigQuery's JSON export writes one object per row, in no fixed order, and
 writes the INT64 columns (`runs`, `failed_runs`, `successful_runs`) as strings,
@@ -118,8 +119,9 @@ statement builds the file's one document, `{"generated_at": ..., "rows":
 2. In that text, replace only the `EXPORT DATA` statement's subquery with the
    new `summary.sql`, with `{{run_table}}` filled in, and list every `row_id`
    in its `ORDER BY`. Leave the weekly copy as it is.
-3. Update the scheduled query. It runs as its own service account, which
-   `--service_account_name` keeps; the account making the change must be
+3. Update the scheduled query, with the new text written as a JSON string
+   (its quotes and line breaks escaped). It runs as its own service account,
+   which `--service_account_name` keeps; the account making the change must be
    allowed to act as it:
 
    ```bash

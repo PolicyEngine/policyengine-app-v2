@@ -729,6 +729,11 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       );
     });
 
+    test("given no API v2 report run then the summary has no API v2 rows", () => {
+      expect(edgeRows.length).toBeGreaterThan(0);
+      expect(edgeRows.filter(isApiV2Row)).toEqual([]);
+    });
+
     test("given the table's first record exactly at a week's start then that week is not partial", () => {
       const firstWeek = periodRow(edgeRows, "week", "2026-11-02", "uk_wide");
       expect([firstWeek?.partial, firstWeek?.covered_from]).toEqual([
@@ -802,6 +807,33 @@ const API_V2_FIXTURE_ROWS: RunsTableRow[] = [
     country: "us",
     region: "us",
   }),
+  // Rhode Island, week of 7 December: a report run whose second call's short
+  // successful record finished after its long one.
+  apiV2Row("report-run-long-then-short", {
+    finishedAt: "2026-12-08T11:00:00Z",
+    durationSeconds: 350,
+    country: "us",
+    region: "state/ri",
+  }),
+  apiV2Row("report-run-long-then-short", {
+    finishedAt: "2026-12-08T11:30:00Z",
+    durationSeconds: 1,
+    country: "us",
+    region: "state/ri",
+  }),
+  // UK local areas, week of 7 December: a report run that failed after a
+  // second call's short record succeeded, a known limit.
+  apiV2Row("report-run-failed-after-short-success", {
+    finishedAt: "2026-12-08T12:01:00Z",
+    durationSeconds: 2,
+    breakdown: "local_areas",
+  }),
+  apiV2Row("report-run-failed-after-short-success", {
+    finishedAt: "2026-12-08T12:15:00Z",
+    durationSeconds: 900,
+    outcome: "error",
+    breakdown: "local_areas",
+  }),
   // California, week of 7 December: a report run whose two calls failed.
   apiV2Row("report-run-failed", {
     finishedAt: "2026-12-09T10:00:00Z",
@@ -873,8 +905,9 @@ const API_V2_FIXTURE_ROWS: RunsTableRow[] = [
 ];
 
 // API v2's report runs counted in the weekly view: the first (UK-wide), the
-// repeated one (US nationwide), the failed one (California) and Utah's.
-const API_V2_REPORT_RUNS_COUNTED_IN_COMPLETE_WEEKS = 4;
+// repeated one (US nationwide), Rhode Island's, UK local areas', the failed
+// one (California) and Utah's.
+const API_V2_REPORT_RUNS_COUNTED_IN_COMPLETE_WEEKS = 6;
 
 describe.skipIf(!BIGQUERY_TEST_PROJECT)(
   "run-times summary query for API v2's report runs",
@@ -898,6 +931,38 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
         p50_seconds: "400.0",
         p95_seconds: null,
         max_seconds: "400.0",
+      });
+    });
+
+    test("given a report run whose short successful record finished after its long one then the long one decides its time", () => {
+      expect(
+        measures(
+          periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_rhode_island"),
+        ),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "350.0",
+        p50_seconds: "350.0",
+        p95_seconds: null,
+        max_seconds: "350.0",
+      });
+    });
+
+    test("given a report run whose long record failed after a second call's short record succeeded then it counts as a success with the short time", () => {
+      expect(
+        measures(
+          periodRow(apiV2Rows, "week", "2026-12-07", "api_v2_uk_local_areas"),
+        ),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "2.0",
+        p50_seconds: "2.0",
+        p95_seconds: null,
+        max_seconds: "2.0",
       });
     });
 

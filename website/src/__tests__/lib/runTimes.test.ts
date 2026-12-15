@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
+  RUN_TIME_APIS,
+  RUN_TIME_REPORT_ROWS,
+  RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
   loadRunTimesSummary,
   parseRunTimesSummary,
@@ -252,6 +255,18 @@ describe("parseRunTimesSummary", () => {
       data_through: null,
       periods: [],
     });
+  });
+});
+
+describe("RUN_TIME_REPORT_ROWS", () => {
+  test("given the summary's row IDs then each is one API's row of exactly one report", () => {
+    // When
+    const reportRowIds = RUN_TIME_REPORT_ROWS.flatMap((row) =>
+      RUN_TIME_APIS.map((api) => row.rowIds[api]),
+    );
+
+    // Then
+    expect([...reportRowIds].sort()).toEqual([...RUN_TIME_ROW_IDS].sort());
   });
 });
 
