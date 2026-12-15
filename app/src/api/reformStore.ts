@@ -46,10 +46,10 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * ID of its v1 policy (`POST /{country}/policy`), lives in localStorage.
  * Where it is in the account, signed in or signed out, the reform is a row
  * in `/v2/user-policies` carrying the name, the baseline, the provenance
- * and the policy: a v1 policy (`legacy_policy_id`, ApiReformStore) before
- * the switch, and a `/v2/policies` policy (`policy_id`, ApiV2ReformStore)
- * after it. V3_API_ROUTES picks the account store. Both APIs deduplicate
- * identical policies.
+ * and the policy: an API v1 policy (`legacy_policy_id`, ApiReformStore)
+ * with V3_API_ROUTES at 'v1', and a `/v2/policies` policy (`policy_id`,
+ * ApiV2ReformStore) at 'v2', the value app v3 uses. V3_API_ROUTES picks
+ * the account store. Both APIs deduplicate identical policies.
  */
 export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
 export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
