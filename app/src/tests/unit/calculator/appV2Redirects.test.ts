@@ -111,7 +111,11 @@ function redirectTable(country: string): [string, number, string][] {
     [`/${country}/home`, PERMANENT, build],
     [`/${country}/households`, TEMPORARY, build],
     [`/${country}/tracker`, PERMANENT, `/${country}/reforms`],
-    [`/${country}/tracker?bill=${TRACKED_BILL}`, PERMANENT, `/${country}/reforms?bill=${TRACKED_BILL}`],
+    [
+      `/${country}/tracker?bill=${TRACKED_BILL}`,
+      PERMANENT,
+      `/${country}/reforms?bill=${TRACKED_BILL}`,
+    ],
     [`/${country}/report-output/${BROWSER_REPORT_ID}`, PERMANENT, oldReportLink],
     [`/${country}/report-output/${BROWSER_REPORT_ID}/overview`, PERMANENT, oldReportLink],
     [`/${country}/report-output/${BROWSER_REPORT_ID}/budgetary-impact`, PERMANENT, oldReportLink],
@@ -180,13 +184,16 @@ describe('calculator-app redirects of app v2 addresses', () => {
     );
   });
 
-  test.each(NOT_REDIRECTED)('given a request for %s then no redirect answers it', async (address) => {
-    // When
-    const result = await answer(address);
+  test.each(NOT_REDIRECTED)(
+    'given a request for %s then no redirect answers it',
+    async (address) => {
+      // When
+      const result = await answer(address);
 
-    // Then
-    expect(result).toBeNull();
-  });
+      // Then
+      expect(result).toBeNull();
+    }
+  );
 
   test.each(COUNTRIES.flatMap((country) => redirectTable(country)))(
     'given the address %s redirects then the address it sends the browser to is not redirected again',

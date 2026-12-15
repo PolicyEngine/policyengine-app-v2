@@ -11,7 +11,7 @@ import { AppProvider } from "@/contexts/AppContext";
 import { CalcOrchestratorProvider } from "@/contexts/CalcOrchestratorContext";
 import { useCurrentCountry } from "@/hooks/useCurrentCountry";
 import { useFetchMetadata } from "@/hooks/useMetadata";
-import { metadataRoutesForPage } from "@/libs/flagship/v3ApiRoutes";
+import { metadataRoutesForRouteGroup } from "@/libs/flagship/v3ApiRoutes";
 import { setCurrentCountry } from "@/reducers/metadataReducer";
 import { AppDispatch, store } from "@/store";
 import { cacheMonitor } from "@/utils/cacheMonitor";
@@ -89,14 +89,15 @@ export function CalculatorProviders({
 
 /**
  * Syncs the country to Redux and triggers a non-blocking metadata fetch.
- * The v3 workspace route group loads from the routes V3_API_ROUTES names;
- * the older report builder always loads from v1; after the switch, a page
- * that only redirects into v3 loads nothing (see metadataRoutesForPage).
+ * The app v3 workspace route group loads from the routes V3_API_ROUTES
+ * names; app v2's report builder always loads from API v1.
  */
 function MetadataBootstrap({ children }: { children: React.ReactNode }) {
   const countryId = useCurrentCountry();
   const dispatch = useDispatch<AppDispatch>();
-  const routes = metadataRoutesForPage(useSelectedLayoutSegments());
+  const routes = metadataRoutesForRouteGroup(
+    useSelectedLayoutSegments()[0] ?? null,
+  );
 
   useEffect(() => {
     dispatch(setCurrentCountry(countryId));

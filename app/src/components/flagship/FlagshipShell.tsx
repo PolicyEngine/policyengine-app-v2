@@ -32,8 +32,9 @@ const FLAGSHIP_LAYOUT = {
 };
 
 /**
- * The legacy v2 pages the shell also hosts while the flag is on keep the
- * layout they have always had, on every screen.
+ * App v2's pages, which the shell hosts only in a tab that opened one
+ * before their addresses redirected to app v3, keep the layout they have
+ * always had, on every screen.
  */
 const LEGACY_LAYOUT = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',

@@ -43,7 +43,8 @@ async function usAsk(): Promise<Response> {
 }
 
 async function ukChat(): Promise<Response> {
-  const { POST } = await import('../../../../../calculator-app/src/app/api/uk-chat/[...path]/route');
+  const { POST } =
+    await import('../../../../../calculator-app/src/app/api/uk-chat/[...path]/route');
   return POST(post('/api/uk-chat/chat/message', { messages: [] }), {
     params: Promise.resolve({ path: ['chat', 'message'] }),
   });
@@ -100,16 +101,19 @@ describe("app v3's server routes on a deployment that still sets NEXT_PUBLIC_FLA
   test.each([
     ['the US Ask chat', usAsk],
     ['the UK chat', ukChat],
-  ])('given %s is off, as it is while paused, then its route still answers 404', async (_, request) => {
-    // Given
-    vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', '');
-    vi.stubEnv('NEXT_PUBLIC_US_ASK', '');
-    vi.stubEnv('NEXT_PUBLIC_UK_CHAT', '');
+  ])(
+    'given %s is off, as it is while paused, then its route still answers 404',
+    async (_, request) => {
+      // Given
+      vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', '');
+      vi.stubEnv('NEXT_PUBLIC_US_ASK', '');
+      vi.stubEnv('NEXT_PUBLIC_UK_CHAT', '');
 
-    // When
-    const response = await request();
+      // When
+      const response = await request();
 
-    // Then
-    expect(response.status).toBe(NOT_FOUND);
-  });
+      // Then
+      expect(response.status).toBe(NOT_FOUND);
+    }
+  );
 });

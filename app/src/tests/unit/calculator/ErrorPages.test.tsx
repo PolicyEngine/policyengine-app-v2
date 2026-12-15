@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { countryIds } from '@/libs/countries';
 import CountryError from '../../../../../calculator-app/src/app/[countryId]/(calculator)/error';
 import WorkspaceError from '../../../../../calculator-app/src/app/[countryId]/(workspace)/error';
-import GlobalError from '../../../../../calculator-app/src/app/error';
 import { buildHref, firstPathSegment } from '../../../../../calculator-app/src/app/buildHref';
+import GlobalError from '../../../../../calculator-app/src/app/error';
 
 let mockPathname = '/';
 let mockParams: Record<string, string> = {};
