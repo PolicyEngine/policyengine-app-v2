@@ -28,7 +28,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
-import { colors, spacing } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
@@ -517,19 +517,11 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   // Until the policies are checked, nothing on the page may calculate: the
   // results wait, as they wait for the policies' details.
   if (!output || isLoading || !policiesChecked) {
+    // A link that no longer opens says so on the page's default background,
+    // as the errors below do.
     if (unresolvable) {
       return layout(
-        <Stack
-          style={{
-            width: `calc(100% + ${spacing['2xl']} + ${spacing['2xl']})`,
-            minWidth: 0,
-            minHeight: `calc(100vh - ${spacing['2xl']})`,
-            margin: `-${spacing['2xl']} -${spacing['2xl']} 0`,
-            padding: spacing['2xl'],
-            gap: spacing.xl,
-            background: `linear-gradient(155deg, ${colors.primary[50]} 0%, ${colors.gray[50]} 65%)`,
-          }}
-        >
+        <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
           <Title order={1} style={{ margin: 0 }}>
             {title}
           </Title>
