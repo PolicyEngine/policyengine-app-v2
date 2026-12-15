@@ -203,6 +203,7 @@ describe('FlagshipReportPage links', () => {
     // other errors do, with no background or margins of their own
     const messageColumn = screen.getByRole('heading', { name: 'Impact report' }).parentElement!;
     expect(messageColumn).toContainElement(screen.getByText('Report not found.'));
+    expect(messageColumn.style.width).toBe('100%');
     expect(messageColumn.style.background).toBe('');
     expect(messageColumn.style.backgroundImage).toBe('');
     expect(messageColumn.style.margin).toBe('');
