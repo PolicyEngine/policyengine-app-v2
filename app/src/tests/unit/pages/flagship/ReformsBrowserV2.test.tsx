@@ -57,7 +57,7 @@ vi.mock('@/api/billFeed', async (importOriginal) => ({
 
 const REFORMS_KEY = 'reforms';
 const TRANSFER_DIALOG_NAME = 'This reform uses parameters the model no longer has';
-/** The API v1 route that creates a policy, which nothing after the switch may call. */
+/** API v1's policy routes (`/us/policy`, `/us/policy/{id}`), which nothing after the switch may call. */
 const V1_POLICY_ROUTE = '/us/policy';
 
 /** The reforms this browser keeps, as stored. */
@@ -132,9 +132,9 @@ describe('ReformsPage on the v2 routes with reforms kept only in this browser', 
     // Then
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(requestsSent(fetchStub)).toContain('POST /v2/policies');
-    expect(requestsSent(fetchStub).filter((request) => request.endsWith(V1_POLICY_ROUTE))).toEqual(
-      []
-    );
+    expect(
+      requestsSent(fetchStub).filter((request) => request.split(' ')[1].startsWith(V1_POLICY_ROUTE))
+    ).toEqual([]);
     expect(storedReforms()).toEqual([
       expect.objectContaining({
         id: BROWSER_REFORM_ON_V2_POLICY.id,

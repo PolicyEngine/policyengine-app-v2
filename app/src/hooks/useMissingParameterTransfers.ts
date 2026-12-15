@@ -54,7 +54,8 @@ function requiredV1ReportId(apiReportId: string | null): string {
 /**
  * Moves one of the user's saved reforms onto a new policy without the
  * parameters the model no longer has. The store saves the other changes as
- * a v1 policy (`POST /{country}/policy`, which answers an identical one if
+ * a policy on the routes V3_API_ROUTES picks (`POST /{country}/policy` on
+ * API v1, `POST /v2/policies` on API v2; each answers an identical one if
  * it exists) and repoints the reform to it, keeping its name, baseline and
  * provenance. The reforms are read again, so it no longer reads as blocked.
  */

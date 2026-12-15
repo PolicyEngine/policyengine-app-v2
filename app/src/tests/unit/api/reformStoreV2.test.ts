@@ -419,6 +419,19 @@ describe('ApiV2ReformStore', () => {
     expect(fetchPolicy).not.toHaveBeenCalled();
   });
 
+  it('given a v2 row whose policy the API could not check then no parameter is named missing', async () => {
+    // Given: null missing_parameters means the catalog was not published, so nothing was checked
+    const { store, fetchMock, fetchV2Policy } = v2Store();
+    fetchV2Policy.mockResolvedValue({ ...v2Policy(), missing_parameters: null });
+    fetchMock.mockResolvedValue(pageResponse([V2_REFORM_ROW]));
+
+    // When
+    const [reform] = await store.findMine('us');
+
+    // Then
+    expect(reform.missingParameters).toBeUndefined();
+  });
+
   it('given a row whose policy fails to load then it is listed without its changes', async () => {
     // Given
     const { store, fetchMock, fetchV2Policy } = v2Store();
@@ -662,6 +675,20 @@ describe('LocalStorageReformStore on the v2 routes', () => {
     expect(fetchPolicy).not.toHaveBeenCalled();
   });
 
+  it('given a saved reform whose v2 policy the API could not check when listed then no parameter is named missing', async () => {
+    // Given
+    const fetchV2Policy = vi.fn().mockResolvedValue({ ...v2Policy(), missing_parameters: null });
+    const store = browserV2Store(CATALOG, { fetchV2Policy });
+    await store.create(REFORM_INPUT);
+
+    // When
+    const [listed] = await store.findMine('us');
+
+    // Then
+    expect(fetchV2Policy).toHaveBeenCalledWith('us', V2_POLICY_ID);
+    expect(listed.missingParameters).toBeUndefined();
+  });
+
   it('given a saved reform whose v2 policy cannot be read when listed then it lists as saved', async () => {
     // Given
     const fetchV2Policy = vi.fn().mockRejectedValue(new Error('Policy not found'));
@@ -695,5 +722,46 @@ describe('LocalStorageReformStore on the v2 routes', () => {
       policyId: String(LEGACY_ONLY_POLICY_ID),
       parameters: REFORM_INPUT.parameters,
     });
+  });
+
+  it('given a reform saved before the switch on a v1 policy when its parameters change then it holds only its new v2 policy', async () => {
+    // Given
+    const materializePolicy = vi.fn().mockResolvedValue(LEGACY_ONLY_POLICY_ID);
+    const saved = await new LocalStorageReformStore({ materializePolicy }, 'v1').create(
+      REFORM_INPUT
+    );
+    const store = browserV2Store();
+    const changed = [
+      { name: CTC_AMOUNT, values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 4000 }] },
+    ];
+
+    // When
+    const updated = await store.update(saved.id!, { parameters: changed });
+
+    // Then
+    expect(requestsSent(fetchStub)).toEqual(['POST /v2/policies']);
+    expect(updated).toMatchObject({ policyId: null, v2PolicyId: V2_POLICY_ID });
+    expect(await store.findById(saved.id!)).toMatchObject({
+      policyId: null,
+      v2PolicyId: V2_POLICY_ID,
+      parameters: changed,
+    });
+  });
+
+  it('given a reform saved before the switch on a v1 policy when renamed then it keeps its v1 policy and nothing is sent', async () => {
+    // Given
+    const materializePolicy = vi.fn().mockResolvedValue(LEGACY_ONLY_POLICY_ID);
+    const saved = await new LocalStorageReformStore({ materializePolicy }, 'v1').create(
+      REFORM_INPUT
+    );
+    const store = browserV2Store();
+
+    // When
+    const renamed = await store.update(saved.id!, { label: 'Renamed' });
+
+    // Then
+    expect(requestsSent(fetchStub)).toEqual([]);
+    expect(renamed).toMatchObject({ label: 'Renamed', policyId: String(LEGACY_ONLY_POLICY_ID) });
+    expect(renamed.v2PolicyId).toBeUndefined();
   });
 });
