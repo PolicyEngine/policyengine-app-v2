@@ -23,6 +23,10 @@ import {
   makeAuthValue,
   signedInAuthValue,
 } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  metaFromRunBridge,
+  REPORT_META_KEY,
+} from '@/tests/fixtures/libs/flagship/reportSchemaMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const mockUseFlagshipReport = vi.fn();
@@ -189,6 +193,24 @@ describe('FlagshipReportPage links', () => {
     expect(screen.getByText('Report not found.')).toBeInTheDocument();
     expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
+  });
+
+  test("given an old v1 report link whose details this browser stored but can't read then it still no longer opens", () => {
+    // Given: this browser ran the report before accounts existed, and the
+    // details it stored for the report's number are damaged
+    localStorage.setItem(
+      REPORT_META_KEY,
+      JSON.stringify({ [String(LEGACY_IDS.REPORT)]: { ...metaFromRunBridge, title: 42 } })
+    );
+
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), signedInAuthValue());
+
+    // Then: no offer to open the report without its details, as it doesn't open
+    expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: "Could not read this report's saved details" })
+    ).not.toBeInTheDocument();
   });
 
   test('given a v1 report link with sign-in off then it opens, as nothing is shared', () => {
