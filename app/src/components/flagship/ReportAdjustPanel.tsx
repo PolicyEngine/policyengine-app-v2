@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
@@ -373,7 +373,7 @@ function AdjustPanel({
 
   return (
     <SidePanel
-      title="Adjust parameters"
+      title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
     >
@@ -426,36 +426,31 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
-        {/* With none, model assumptions are added in Build's assumptions panel. */}
-        {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+      </div>
+      {/* With none, model assumptions are added in Build's assumptions panel. */}
+      {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+        <div
+          style={{
+            padding: `${spacing.md} ${spacing.lg}`,
+            borderBottom: `1px solid ${colors.border.light}`,
+          }}
+        >
           <button
             type="button"
             onClick={addAssumptionsInBuild}
             disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
-            // Boxed like the population and years pickers above it.
-            className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
+            // Boxed like the population and years pickers, the panel's width.
+            className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
             style={{
               gap: spacing.xs,
               fontFamily: typography.fontFamily.primary,
-              color: colors.text.secondary,
+              color: colors.text.primary,
             }}
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
           </button>
-        )}
-      </div>
-      {loading ? (
-        <div style={{ padding: `0 ${spacing.lg}` }}>
-          <ProvisionSkeleton count={active.length} />
         </div>
-      ) : (
-        <AdjustRowList
-          rows={provisionRows}
-          countryId={countryId}
-          noun="provision"
-          allRemoved="All provisions removed — restore some to recompute."
-        />
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
         <AssumptionsSection
@@ -523,7 +518,87 @@ function AdjustPanel({
           Edit in Build
         </Button>
       </Stack>
+
+      {/* The reform's changes, in a panel of their own under Modify reform's. */}
+      <AdjustParametersPanel>
+        {loading ? (
+          <div style={{ padding: `0 ${spacing.lg}` }}>
+            <ProvisionSkeleton count={active.length} />
+          </div>
+        ) : (
+          <AdjustRowList
+            rows={provisionRows}
+            countryId={countryId}
+            noun="provision"
+            allRemoved="All provisions removed — restore some to recompute."
+          />
+        )}
+      </AdjustParametersPanel>
     </SidePanel>
+  );
+}
+
+/**
+ * The reform's changes, in a panel under "Modify reform" with the same
+ * header: a chevron and the panel's name (the count of provisions stays on
+ * Modify reform's header, folded or open). The header closes and opens the
+ * panel, open to start; the rows keep their values meanwhile, as they live
+ * in the panel above.
+ */
+function AdjustParametersPanel({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  const titleId = useId();
+  const bodyId = useId();
+  return (
+    <section aria-labelledby={titleId} style={{ borderTop: `1px solid ${colors.border.light}` }}>
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        aria-label={`${open ? 'Collapse' : 'Expand'} Adjust parameters`}
+        // As SidePanel draws its header.
+        style={{
+          all: 'unset',
+          boxSizing: 'border-box',
+          cursor: 'pointer',
+          display: 'flex',
+          width: '100%',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.md,
+          padding: `${spacing.lg} ${spacing.lg} ${spacing.sm}`,
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.xs, minWidth: 0 }}>
+          <IconChevronDown
+            size={14}
+            color={colors.text.secondary}
+            style={{
+              flexShrink: 0,
+              marginTop: 3,
+              // Closed, it points at the title, as Model assumptions' does.
+              transform: open ? undefined : 'rotate(-90deg)',
+              transition: 'transform 160ms ease',
+            }}
+          />
+          <Text
+            id={titleId}
+            style={{
+              fontWeight: typography.fontWeight.semibold,
+              color: colors.text.primary,
+              fontSize: typography.fontSize.sm,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Adjust parameters
+          </Text>
+        </span>
+      </button>
+      {open && <div id={bodyId}>{children}</div>}
+    </section>
   );
 }
 

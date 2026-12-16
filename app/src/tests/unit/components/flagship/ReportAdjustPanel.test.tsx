@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
@@ -632,13 +632,14 @@ describe('ReportAdjustPanel', () => {
         screen.getByLabelText('Reform name').compareDocumentPosition(adjustParameters) &
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The same header as Modify reform's: a chevron, the panel's name and its count, open to start.
+      // The same header as Modify reform's, a chevron and the panel's name, open to start. The
+      // count of provisions stays on Modify reform's header, as today.
       const header = within(adjustParameters).getByRole('button', {
         name: 'Collapse Adjust parameters',
       });
       expect(header).toHaveAttribute('aria-expanded', 'true');
-      expect(header).toHaveTextContent('Adjust parameters');
-      expect(header).toHaveTextContent('2 provisions');
+      expect(header).toHaveTextContent(/^Adjust parameters$/);
+      expect(screen.getByText('2 provisions')).toBeInTheDocument();
     });
 
     test('given Adjust parameters closed with its chevron and opened again then its rows hide and come back with their values', async () => {
