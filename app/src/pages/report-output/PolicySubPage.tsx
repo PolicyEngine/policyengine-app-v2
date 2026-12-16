@@ -2,6 +2,7 @@ import { useSelector } from 'react-redux';
 import ParameterTable from '@/components/report/ParameterTable';
 import { getParamDefinitionDate } from '@/constants';
 import { colors } from '@/designTokens';
+import { useNameLabels } from '@/hooks/useNameLabels';
 import { useReportYear } from '@/hooks/useReportYear';
 import { RootState } from '@/store';
 import { Policy } from '@/types/ingredients/Policy';
@@ -15,6 +16,7 @@ import {
   getCurrentLawParameterValue,
   getParameterValueFromPolicy,
   hasCurrentLawPolicy,
+  type ListFormatter,
 } from '@/utils/policyTableHelpers';
 
 interface PolicySubPageProps {
@@ -35,6 +37,7 @@ export default function PolicySubPage({ policies, userPolicies }: PolicySubPageP
   const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
   const reportYear = useReportYear();
   const reportDate = getParamDefinitionDate(reportYear ?? undefined);
+  const nameLabels = useNameLabels();
 
   if (!policies || policies.length === 0) {
     return <div>No policy data available</div>;
@@ -55,6 +58,24 @@ export default function PolicySubPage({ policies, userPolicies }: PolicySubPageP
   // Check if there are no policy changes (all policies are current law or have no parameters)
   const hasNoPolicyChanges =
     paramList.length === 0 || (policies.length === 1 && policies[0].id === String(currentLawId));
+
+  // A list of names reads by its labels (see useNameLabels), which the rule
+  // picks from every list the report's policies give it.
+  // While the labels load, a list shows "…", not its codes; if they fail, its codes.
+  const formatList: ListFormatter = (paramName, list) =>
+    nameLabels.status === 'loading'
+      ? '…'
+      : nameLabels
+          .forList(
+            paramName,
+            ...policies.flatMap(
+              (policy) =>
+                policy.parameters
+                  ?.filter((param) => param.name === paramName)
+                  .flatMap((param) => param.values.map((interval) => interval.value)) ?? []
+            )
+          )
+          .listText(list);
 
   // Calculate column width percentages (including current law column if needed)
   const totalValueColumns = columns.length + (needsCurrentLawColumn ? 1 : 0);
@@ -79,16 +100,16 @@ export default function PolicySubPage({ policies, userPolicies }: PolicySubPageP
         valueColumnWidth={valueColumnWidth}
         renderColumnHeader={(column) => buildColumnHeaderText(column, userPolicies, currentLawId)}
         renderCurrentLawValue={(paramName) =>
-          getCurrentLawParameterValue(paramName, parameters, reportDate)
+          getCurrentLawParameterValue(paramName, parameters, reportDate, formatList)
         }
         renderColumnValue={(column, paramName) => {
           // For merged columns, just use the first policy since they're equal
           const policy = column.policies[0];
           // If policy is current law, get value from metadata (policy.parameters will be empty)
           if (policy && policy.id === String(currentLawId)) {
-            return getCurrentLawParameterValue(paramName, parameters, reportDate);
+            return getCurrentLawParameterValue(paramName, parameters, reportDate, formatList);
           }
-          return getParameterValueFromPolicy(policy, paramName, parameters, reportDate);
+          return getParameterValueFromPolicy(policy, paramName, parameters, reportDate, formatList);
         }}
       />
     </div>

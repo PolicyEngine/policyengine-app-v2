@@ -4,6 +4,7 @@ import { Input } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
+import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ValueInputBox } from '@/pathways/report/components/valueSetters/ValueInputBox';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
@@ -28,8 +29,10 @@ interface ValueInputProps {
   baseline?: unknown;
   /** For a list: the list it came in with, which a checklist gives back (see ListValueInput). */
   original?: unknown;
-  /** For a list: other names it has held, which its checklist offers too. */
+  /** For a list: other names it has held, which set a name's count in its checklist. */
   listNames?: readonly string[];
+  /** For a list: the dates its change applies to, whose locks its checklist keeps. */
+  dates?: NameListWindow;
 }
 
 /** What a value with no limit reads as, in place of "Infinity". */
@@ -64,6 +67,7 @@ export default function ValueInput({
   baseline,
   original,
   listNames,
+  dates,
 }: ValueInputProps) {
   if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
     return (
@@ -75,6 +79,7 @@ export default function ValueInput({
         ariaLabel={ariaLabel}
         original={original}
         listNames={listNames}
+        dates={dates}
       />
     );
   }

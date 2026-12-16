@@ -101,6 +101,35 @@ export function isNameList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+/**
+ * No limit: a threshold or cap current law leaves unbounded, which
+ * metadata sends as the text "Infinity".
+ */
+export function isUnlimitedValue(value: unknown): boolean {
+  return (
+    value === 'Infinity' ||
+    value === '-Infinity' ||
+    value === Number.POSITIVE_INFINITY ||
+    value === Number.NEGATIVE_INFINITY
+  );
+}
+
+/**
+ * Numbers, yes/no switches and lists of names: the values a number box,
+ * switch or checklist sets. No limit counts as a number: its box sets a
+ * limit in its place. A list of names counts when it is empty too: a
+ * reform can't drop a name from it, but it is one of the lists the
+ * editor offers, as API v2's search file lists it.
+ */
+export function isEditableValue(value: unknown): boolean {
+  return (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    isUnlimitedValue(value) ||
+    isNameList(value)
+  );
+}
+
 /** A list of names as text: its items, comma-separated, or "None" when empty. */
 export function formatNameList(items: readonly string[]): string {
   return items.length > 0 ? items.join(', ') : 'None';

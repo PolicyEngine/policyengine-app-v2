@@ -1,11 +1,8 @@
-import { useSelector } from 'react-redux';
-import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
+import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
 import { Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useV3Variables } from '@/hooks/useV3Variables';
-import { describeChange } from '@/libs/flagship/draftLabels';
-import { RootState } from '@/store';
-import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
+import type { ValueInterval } from '@/types/subIngredients/valueInterval';
+import { formatCurrentLaw, formatValue, isNameList } from '@/utils/parameterValues';
 
 export interface ProvisionListItem {
   path: string;
@@ -13,6 +10,8 @@ export interface ProvisionListItem {
   unit: string | null;
   baselineValue: any;
   value: any;
+  /** The dated values, when the provision has them: a list's change reads period by period. */
+  intervals?: ValueInterval[];
 }
 
 /**
@@ -31,10 +30,6 @@ export default function ProvisionList({
   provisions: ProvisionListItem[];
   sameValueNote?: string;
 }) {
-  const variables = useSelector((state: RootState) => state.metadata.variables);
-  const variableLabel = (name: string) => variables?.[name]?.label ?? name;
-  // On v2 the variables load in the background: a list of them waits for their labels.
-  const variablesStatus = useV3Variables();
   return (
     <div
       style={{
@@ -50,11 +45,8 @@ export default function ProvisionList({
         const baseline = formatCurrentLaw(provision.baselineValue, provision.unit);
         const proposed = formatValue(provision.value, provision.unit);
         const unchanged = baseline === proposed;
-        // A set of variables reads as what it takes out and puts in.
-        const listChange =
-          Array.isArray(provision.value) && !unchanged
-            ? describeChange(provision.baselineValue, provision.value, String, variableLabel)
-            : null;
+        // A list reads as what it takes out and puts in, by label (see ListChangeText).
+        const listChange = Array.isArray(provision.value) && !unchanged;
 
         return (
           <div
@@ -103,15 +95,16 @@ export default function ProvisionList({
                 textAlign: 'right',
               }}
             >
-              {listChange && variablesStatus.status === 'loading' ? (
-                <VariableNamesLoading />
-              ) : listChange && variablesStatus.status === 'error' ? (
-                <VariableNamesFailed onRetry={variablesStatus.retry} />
-              ) : listChange ? (
+              {listChange ? (
                 <span
                   style={{ color: colors.primary[700], fontWeight: typography.fontWeight.semibold }}
                 >
-                  {listChange}
+                  <ListChangeText
+                    path={provision.path}
+                    intervals={provision.intervals}
+                    value={provision.value}
+                    baselineValue={provision.baselineValue}
+                  />
                 </span>
               ) : unchanged ? (
                 <>
@@ -122,7 +115,11 @@ export default function ProvisionList({
                       fontSize: typography.fontSize.base,
                     }}
                   >
-                    {proposed}
+                    {isNameList(provision.value) ? (
+                      <ListText path={provision.path} list={provision.value} />
+                    ) : (
+                      proposed
+                    )}
                   </span>{' '}
                   {sameValueNote && (
                     <span style={{ fontSize: typography.fontSize.xs }}>{sameValueNote}</span>

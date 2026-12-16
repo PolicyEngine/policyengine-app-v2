@@ -3,7 +3,7 @@ import Fuse, { IFuseOptions } from 'fuse.js';
 import type { RootState } from '@/store';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatLabelParts } from '../utils/parameterLabels';
-import { getCurrentValue, isNameList } from '../utils/parameterValues';
+import { getCurrentValue, isEditableValue, isNameList } from '../utils/parameterValues';
 import { NAME_LIST_SEARCH_OFFSET, priorFactor, priorOffset } from './searchPriors';
 
 /**
@@ -1561,19 +1561,13 @@ export function countHiddenByFilters(
  * stage later).
  */
 /**
- * Whether a reform can set this value: a number (an "Infinity" threshold
- * included), a yes/no switch, or a list of names, whose items a reform can
- * drop. An empty list offers nothing to drop, and lists of numbers and
- * other text values are left out of what the app offers to change.
+ * Whether a reform can set this value: what Build's boxes, switches and
+ * checklists edit (`isEditableValue`). A list of names is offered empty
+ * too, as API v2's search file offers it. Lists of numbers and other text
+ * values are left out of what the app offers to change.
  */
 export function isDraftableValue(value: unknown): boolean {
-  return (
-    typeof value === 'number' ||
-    typeof value === 'boolean' ||
-    value === 'Infinity' ||
-    value === '-Infinity' ||
-    (isNameList(value) && value.length > 0)
-  );
+  return isEditableValue(value);
 }
 
 /** The parameters the app offers to search, browse, and change. */

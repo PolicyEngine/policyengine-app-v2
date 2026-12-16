@@ -2,18 +2,17 @@ import type { ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import type { BillChange } from '@/api/billFeed';
+import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
-import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useV3Variables } from '@/hooks/useV3Variables';
 import { sameParameterValue } from '@/libs/draftReform';
 import { changeNamesPath } from '@/libs/flagship/billProvisions';
-import { changeDateLabel, describeChange, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { changeDateLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { RootState } from '@/store';
-import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
+import { formatCurrentLaw, formatValue, isNameList } from '@/utils/parameterValues';
 
 /** Columns that show from the small breakpoint up; below it the values stack under the name. */
 const WIDE_ONLY = 'tw:hidden tw:sm:table-cell';
@@ -122,10 +121,6 @@ export default function ReportChanges({
   const dateText = (date: string) => changeDateLabel(date, countryId);
   const endText = (date: string) => (date === FOREVER ? 'No end date' : dateText(date));
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  const variables = useSelector((state: RootState) => state.metadata.variables);
-  const variableLabel = (name: string) => variables?.[name]?.label ?? name;
-  // On v2 the variables load in the background: a list of them waits for their labels.
-  const variablesStatus = useV3Variables();
 
   const scored = Boolean(changes && changes.length > 0);
   // A tracker row has no dates of its own: it takes those of the parameter
@@ -173,14 +168,16 @@ export default function ReportChanges({
               currentLaw || list
                 ? undefined
                 : formatCurrentLaw(provision.baselineValue, provision.unit),
+            // Period by period, by label (see ListChangeText).
             after: list ? (
-              variablesStatus.status === 'loading' ? (
-                <VariableNamesLoading />
-              ) : variablesStatus.status === 'error' ? (
-                <VariableNamesFailed onRetry={variablesStatus.retry} />
-              ) : (
-                describeChange(provision.baselineValue, provision.value, String, variableLabel)
-              )
+              <ListChangeText
+                path={provision.path}
+                intervals={provision.intervals}
+                value={provision.value}
+                baselineValue={provision.baselineValue}
+              />
+            ) : isNameList(provision.value) ? (
+              <ListText path={provision.path} list={provision.value} />
             ) : (
               format(provision.value)
             ),

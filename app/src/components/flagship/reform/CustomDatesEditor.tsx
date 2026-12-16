@@ -161,6 +161,8 @@ export default function CustomDatesEditor({
           onChange={(path, _year, value) => setTyped((current) => ({ ...current, [path]: value }))}
           focusedPath={focusedPath}
           onFocus={onFocus}
+          // A list's change runs over the range (see listsFromYear).
+          listDates={() => ({ from: startDate, to: endDate })}
         />
       )}
 

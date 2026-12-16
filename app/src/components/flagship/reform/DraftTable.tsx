@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import ListChangeText, { listChangeLines, ListText } from '@/components/flagship/ListChangeText';
 import { colors, spacing, typography } from '@/designTokens';
+import { useNameLabels } from '@/hooks/useNameLabels';
 import {
   currentLawForYear,
   draftListOf,
@@ -15,9 +17,11 @@ import {
   provisionValueInYear,
   provisionVariesOverTime,
   removeDraftProvision,
+  yearReadDate,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
+import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
@@ -192,9 +196,45 @@ export default function DraftTable({
   const valueInYear = (provision: DraftProvision) =>
     (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
     currentLawInYear(provision);
-  // A value with no limit reads as such, not as the text "Infinity".
-  const formatRowValue = (value: unknown, unit: string | null) =>
-    isUnlimitedValue(value) ? NO_LIMIT : formatCurrentLaw(value, unit);
+  const nameLabels = useNameLabels();
+  // A value with no limit reads as such, not as the text "Infinity"; a
+  // list of names by its labels.
+  const formatRowValue = (value: unknown, unit: string | null, path?: string) =>
+    isNameList(value)
+      ? nameLabels.status === 'ready'
+        ? nameLabels.forList(path, value).listText(value)
+        : ''
+      : isUnlimitedValue(value)
+        ? NO_LIMIT
+        : formatCurrentLaw(value, unit);
+  /** A list's change in words (see ListChangeText), once the labels are in. */
+  const listChangeSummary = (provision: DraftProvision): string => {
+    const intervals = provisionIntervals(provision);
+    return nameLabels.status === 'ready'
+      ? listChangeLines(
+          intervals,
+          parameters?.[provision.path]?.values,
+          provision.baselineValue,
+          nameLabels.forList(provision.path, ...intervals.map((interval) => interval.value)),
+          draft.countryId
+        ).join('; ')
+      : '';
+  };
+  /** A list's value in the row, which opens it: its change, or its names. */
+  const listSummary = (provision: DraftProvision) => {
+    const inYear = valueInYear(provision);
+    return provisionChanged(provision) ? (
+      <ListChangeText
+        path={provision.path}
+        intervals={provisionIntervals(provision)}
+        baselineValue={provision.baselineValue}
+      />
+    ) : isNameList(inYear) ? (
+      <ListText path={provision.path} list={inYear} />
+    ) : (
+      formatRowValue(inYear, provision.unit, provision.path)
+    );
+  };
 
   // Groups depend only on which parameters are in the draft — not on
   // their values — so typing a value never re-scans the index.
@@ -361,10 +401,27 @@ export default function DraftTable({
         // A row is its name alone; where it sits in the tree is on hover.
         const name = lone ? provisionName(lone) : row.group!.label;
         const param = lone ? parameters?.[lone.path] : undefined;
-        const changed = row.provisions.filter(provisionChanged).map((provision) => ({
-          provision,
-          ...summarize(provision, draft.countryId),
-        }));
+        const changed = row.provisions.filter(provisionChanged).map((provision) => {
+          const summary = summarize(provision, draft.countryId);
+          if (!isNameList(provision.baselineValue) && !isNameList(provision.value)) {
+            return { provision, ...summary };
+          }
+          // A list reads as what it removes, by label, not as its codes; a
+          // change from one year on, as from that year (see listsFromYear).
+          const startYear = nameListChangeStartYear(
+            provisionIntervals(provision),
+            parameters?.[provision.path]?.values,
+            (at) => yearReadDate(at, draft.countryId),
+            provision.baselineValue
+          );
+          return {
+            provision,
+            ...summary,
+            value: listChangeSummary(provision),
+            ...(startYear === null ? {} : { when: `from ${startYear}`, whenFull: undefined }),
+          };
+        });
+        const list = lone ? isNameList(lone.baselineValue) || isNameList(lone.value) : false;
         // A breakdown names each changed member and its new value.
         const memberLabel = (path: string) =>
           row.group?.members.find((member) => member.path === path)?.label ?? path;
@@ -375,7 +432,9 @@ export default function DraftTable({
         const when = whens.length === 1 ? whens[0] : whens.length > 1 ? 'mixed dates' : '';
         const whenTitle =
           whens.length === 1 ? (changed.find((c) => c.when === when)?.whenFull ?? when) : when;
-        const baselineText = lone ? formatRowValue(currentLawInYear(lone), lone.unit) : '';
+        const baselineText = lone
+          ? formatRowValue(currentLawInYear(lone), lone.unit, lone.path)
+          : '';
 
         return (
           <Fragment key={row.key}>
@@ -432,17 +491,25 @@ export default function DraftTable({
                       color: colors.text.secondary,
                     }}
                   >
-                    {baselineText}
+                    {list && isNameList(currentLawInYear(lone)) ? (
+                      <ListText path={lone.path} list={currentLawInYear(lone)} />
+                    ) : (
+                      baselineText
+                    )}
                   </span>
 
                   <div className={VALUE_CELL}>
-                    {open ? (
+                    {open || list ? (
+                      // A list's checklist is too tall for the row: its details edit it.
                       <SummaryButton
                         onClick={() => toggle(row.key, true)}
-                        title={changed[0]?.value}
+                        title={changed[0]?.value || undefined}
                         accent={changed.length > 0}
                       >
-                        {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
+                        {list
+                          ? listSummary(lone)
+                          : changed[0]?.value ||
+                            formatRowValue(valueInYear(lone), lone.unit, lone.path)}
                       </SummaryButton>
                     ) : !isEditableValue(lone.baselineValue) ? (
                       // Only numbers, switches and lists of names can be offered;
@@ -459,12 +526,10 @@ export default function DraftTable({
                         Can&apos;t be changed here
                       </span>
                     ) : // A value that grows still edits in place: the box sets
-                    // where it starts — unless it starts in another year. A
-                    // list's checklist is too tall for the row: its details edit it.
+                    // where it starts — unless it starts in another year.
                     (!provisionVariesOverTime(lone) ||
                         growthPhrase(lone.growth, draft.countryId)) &&
                       !startsInOtherYear(lone, year) &&
-                      !isNameList(lone.baselineValue) &&
                       param ? (
                       <div
                         data-path={lone.path}
@@ -507,7 +572,8 @@ export default function DraftTable({
                         title={changed[0]?.value}
                         accent={changed.length > 0}
                       >
-                        {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
+                        {changed[0]?.value ||
+                          formatRowValue(valueInYear(lone), lone.unit, lone.path)}
                       </SummaryButton>
                     )}
                   </div>

@@ -115,9 +115,10 @@ describe('ValueInput for a list of names', () => {
       />
     );
 
+    // Each row's hover text starts with its code (TANF's goes on to say why it stays ticked).
     expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.title)).toEqual([
       'ssi',
-      'tanf',
+      expect.stringMatching(/^tanf\n/),
     ]);
   });
 

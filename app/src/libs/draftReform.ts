@@ -6,7 +6,7 @@ import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { getCurrentValue, isNameList } from '@/utils/parameterValues';
+import { getCurrentValue, isEditableValue, isUnlimitedValue } from '@/utils/parameterValues';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -206,32 +206,9 @@ export function intervalsDifferFromCurrentLaw(
   );
 }
 
-/**
- * No limit: a threshold or cap current law leaves unbounded, which
- * metadata sends as the text "Infinity".
- */
-export function isUnlimitedValue(value: unknown): boolean {
-  return (
-    value === 'Infinity' ||
-    value === '-Infinity' ||
-    value === Number.POSITIVE_INFINITY ||
-    value === Number.NEGATIVE_INFINITY
-  );
-}
-
-/**
- * Numbers, yes/no switches and lists of names: the values a number box,
- * switch or checklist sets. No limit counts as a number: its box sets a
- * limit in its place.
- */
-export function isEditableValue(value: unknown): boolean {
-  return (
-    typeof value === 'number' ||
-    typeof value === 'boolean' ||
-    isUnlimitedValue(value) ||
-    isNameList(value)
-  );
-}
+// Defined beside `isNameList`, so parameter search (which runs in a web
+// worker) reads them without the draft's storage code.
+export { isEditableValue, isUnlimitedValue };
 
 /**
  * Whether a box can edit a parameter whose current law is `value`: a

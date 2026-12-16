@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
+import { useNameLabels } from '@/hooks/useNameLabels';
 import {
   currentLawForYear,
   draftListOf,
@@ -28,7 +29,15 @@ import {
   yearReadDate,
 } from '@/libs/draftReform';
 import { periodLabel } from '@/libs/flagship/draftLabels';
-import { nameListOriginAt, nameListOriginNames } from '@/libs/flagship/nameList';
+import {
+  applyNameListChange,
+  listsFromYear,
+  nameListChange,
+  nameListChangeBreaksLock,
+  nameListChangeStartYear,
+  nameListOriginAt,
+  nameListOriginNames,
+} from '@/libs/flagship/nameList';
 import { humanizeSegment, ParameterGroup } from '@/libs/flagship/parameterGroups';
 import {
   alreadyGrows,
@@ -110,6 +119,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
   const taxYears = useSelector(getTaxYears);
+  const nameLabels = useNameLabels();
   const year = draftYear(draft);
 
   const provisionFor = (memberPath: string) =>
@@ -166,6 +176,27 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const provisions = members.map((member) => provisionFor(member.path));
     if (provisions.some((provision) => provision?.growth && provision.growth !== 'fixed')) {
       return 'indexed';
+    }
+    // A list changed from one year on holds a list for each list current
+    // law takes then (see listsFromYear), but is still one value.
+    if (
+      nameList &&
+      provisions.some((provision) => provision && provisionChanged(provision)) &&
+      members.every((member) => {
+        const provision = provisionFor(member.path);
+        return (
+          !provision ||
+          !provisionChanged(provision) ||
+          nameListChangeStartYear(
+            provisionIntervals(provision),
+            parameters?.[member.path]?.values,
+            (at) => yearReadDate(at, draft.countryId),
+            provision.baselineValue
+          ) !== null
+        );
+      })
+    ) {
+      return 'one';
     }
     if (!provisions.every(fitsGrid)) {
       return 'dates';
@@ -265,6 +296,31 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       );
     }
   };
+  /**
+   * A checklist's list, written from `from` to `to` as `listsFromYear`
+   * says: the names it unticks from current law (`baseline`, the list it
+   * shows) come out of each list current law takes on those dates.
+   */
+  const writeList = (
+    memberPath: string,
+    ticked: string[],
+    from: string,
+    to: string,
+    baseline: unknown
+  ) => {
+    const provision = provisionFor(memberPath);
+    writeIntervals(
+      memberPath,
+      listsFromYear({
+        intervals: provision && provisionChanged(provision) ? provisionIntervals(provision) : [],
+        values: parameters[memberPath]?.values,
+        baseline,
+        ticked,
+        from,
+        to,
+      })
+    );
+  };
   const addInterval = (memberPath: string, interval: ValueInterval) => {
     const provision = provisionFor(memberPath);
     const collection = new ValueIntervalCollection(
@@ -314,27 +370,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const provision = fresh
       ? { ...current, value: current.baselineValue, intervals: undefined }
       : current;
-    // Ticking a list back to current law restores current law from `from` on
-    // (preserving any earlier override before `from`) rather than freezing
-    // that year's list across scheduled future changes.
-    if (!fresh && isNameList(value) && sameParameterValue(value, baselineAt(memberPath, from))) {
-      const effective = provisionChanged(current) ? provisionIntervals(current) : [];
-      const cutoff = `${from}-01-01`;
-      const prior = effective
-        .filter((interval) => interval.startDate < cutoff)
-        .map((interval) =>
-          interval.endDate >= cutoff ? { ...interval, endDate: `${from - 1}-12-31` } : interval
-        );
-      setDraftProvisionIntervals(
-        draft.countryId,
-        current,
-        prior,
-        undefined,
-        undefined,
-        editor.list
-      );
-      return;
-    }
     setValueFromYear({
       countryId: draft.countryId,
       provision,
@@ -417,15 +452,57 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     startYears[0] ?? year,
     ...taxYears.map((taxYear) => Number(taxYear.value)).filter(Number.isFinite)
   );
+  // A list's change at "Applies from": the names it removes from current
+  // law then, and adds (see listsFromYear).
+  const listChanges = members.flatMap((member) => {
+    const provision = provisionFor(member.path);
+    const value = valueAt(member.path, fromYear);
+    return provision && provisionChanged(provision) && isNameList(value)
+      ? [
+          {
+            path: member.path,
+            change: nameListChange(baselineAt(member.path, fromYear), value),
+          },
+        ]
+      : [];
+  });
+  // A year where the same change to a list would break a lock isn't offered.
   const fromOptions = Array.from(
     { length: Math.max(Math.min(lastYear, year + 10) - firstYear + 1, 1) },
     (_, i) => firstYear + i
+  ).filter(
+    (option) =>
+      option === fromYear ||
+      !listChanges.some(({ path: memberPath, change }) =>
+        nameListChangeBreaksLock(parameters[memberPath], change, {
+          from: `${option}-01-01`,
+          to: FOREVER,
+        })
+      )
   );
   const changeFromYear = (next: number) => {
     const when = growthTiming(next, {});
     members.forEach((member) => {
       const provision = provisionFor(member.path);
-      if (provision && provisionChanged(provision)) {
+      const listChange = listChanges.find((candidate) => candidate.path === member.path);
+      if (listChange) {
+        // The same names removed and added, from the new year: never the
+        // old year's list, which would undo later changes in the law.
+        const baseline = baselineAt(member.path, next);
+        writeIntervals(
+          member.path,
+          isNameList(baseline)
+            ? listsFromYear({
+                intervals: [],
+                values: parameters[member.path]?.values,
+                baseline,
+                ticked: applyNameListChange(baseline, listChange.change),
+                from: `${next}-01-01`,
+                to: FOREVER,
+              })
+            : []
+        );
+      } else if (provision && provisionChanged(provision)) {
         setOneValue(
           member.path,
           valueAt(member.path, fromYear),
@@ -504,6 +581,11 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       : [];
 
   const onCellChange = (memberPath: string, at: number, value: any) => {
+    if (isNameList(value) && (mode === 'one' || mode === 'indexed')) {
+      // A checklist's change runs from its year on, as listsFromYear writes it.
+      writeList(memberPath, value, `${at}-01-01`, FOREVER, baselineAt(memberPath, at));
+      return;
+    }
     if (mode === 'one' || mode === 'indexed') {
       setOneValue(memberPath, value, activeGrowth, timing, roundingChoice);
       return;
@@ -550,7 +632,18 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           return {
             index,
             period: group ? `${member.label}: ${period}` : period,
-            value: formatValue(interval.value, memberUnit),
+            // A list of names reads by its labels.
+            value: !isNameList(interval.value)
+              ? formatValue(interval.value, memberUnit)
+              : nameLabels.status === 'ready'
+                ? nameLabels
+                    .forList(
+                      member.path,
+                      ...provisionIntervals(provision).map((each) => each.value)
+                    )
+                    .listText(interval.value)
+                : // Not its codes while its labels load.
+                  '…',
           };
         }),
       },
@@ -640,7 +733,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               baselineOn={baselineOn}
               onAdd={(startDate, endDate, values) =>
                 Object.entries(values).forEach(([memberPath, value]) =>
-                  addInterval(memberPath, { startDate, endDate, value })
+                  isNameList(value)
+                    ? writeList(
+                        memberPath,
+                        value,
+                        startDate,
+                        endDate,
+                        baselineOn(memberPath, startDate)
+                      )
+                    : addInterval(memberPath, { startDate, endDate, value })
                 )
               }
               focusedPath={focused}
@@ -698,6 +799,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               showYearHeadings={mode !== 'one'}
               // A lone value reads on one line: when, current law, the new value.
               inline={mode === 'one'}
+              // A list's change runs from its year on (see listsFromYear).
+              listDates={(at) => ({ from: `${at}-01-01`, to: FOREVER })}
             />
           )}
           {moreYears && (

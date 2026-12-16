@@ -455,6 +455,7 @@ function AdjustPanel({
           countryId={countryId}
           noun="provision"
           allRemoved="All provisions removed — restore some to recompute."
+          runYear={runYear}
         />
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (

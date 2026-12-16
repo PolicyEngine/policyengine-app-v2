@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { FOREVER } from '@/constants';
 import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
@@ -18,15 +19,6 @@ import { isNameList } from '@/utils/parameterValues';
  * person's list), fails the run, and the metadata doesn't say which names
  * a parameter accepts.
  */
-
-/**
- * List entries the model formula filters out before summing: keeping only
- * these names leaves `add()` with an empty list and crashes the simulation
- * (`None > 0` in `meets_snap_categorical_eligibility`).
- */
-const NON_SUMMED_LIST_NAMES: Record<string, readonly string[]> = {
-  'gov.usda.snap.categorical_eligibility': ['ssi'],
-};
 
 /**
  * The lists merged into one that keeps each list's order: where two lists
@@ -142,40 +134,6 @@ function sameEntries(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * Whether a reform may empty the list: only when current law itself sets
- * an empty list on some date. Elsewhere the model may read an empty list
- * as nothing at all: policyengine-core's `add` over no variables returns
- * no array, and a formula comparing it fails.
- */
-export function canEmptyNameList(values: ValuesList | undefined | null): boolean {
-  return Object.values(values ?? {}).some((value) => isNameList(value) && value.length === 0);
-}
-
-/**
- * Names currently locked against unticking so the checklist cannot produce a
- * list that crashes the model (empty list, or SNAP with only `ssi` left).
- */
-export function lockedNameListItems(
-  checked: ReadonlySet<string>,
-  param?: Pick<ParameterMetadata, 'parameter' | 'values'>
-): ReadonlySet<string> {
-  const nonSummed = new Set(param?.parameter ? (NON_SUMMED_LIST_NAMES[param.parameter] ?? []) : []);
-  if (nonSummed.size > 0 && !canEmptyNameList(param?.values)) {
-    const summedChecked = [...checked].filter((name) => !nonSummed.has(name));
-    return summedChecked.length <= 1 ? new Set(summedChecked) : new Set();
-  }
-  if (canEmptyNameList(param?.values)) {
-    return new Set();
-  }
-  return checked.size <= 1 ? new Set(checked) : new Set();
-}
-
-/** Whether a parameter has entries filtered out before summing (e.g. SNAP's `ssi`). */
-export function hasNonSummedListNames(parameter?: string): boolean {
-  return Boolean(parameter && (NON_SUMMED_LIST_NAMES[parameter]?.length ?? 0) > 0);
-}
-
-/**
  * Every name the given values list, in first-seen order, each as many times
  * as the list holding it most often holds it: what a saved or reported list
  * held, so its checklist keeps offering a name the user unticks, and ticking
@@ -241,52 +199,359 @@ export function nameListOriginNames(origin: readonly ValueInterval[] | undefined
   return namesInLists(...(origin ?? []).map((interval) => interval.value));
 }
 
-// Stubs for the failing tests: replaced by the change in the next commit.
-
+/**
+ * What the model can't calculate without, for the lists where removing
+ * names makes a household's calculation fail (policyengine-core's `add()`
+ * returns nothing when it has no variables to add, and some formulas take
+ * names out of a list before adding, or need a name's result to work out
+ * that same result). Found by trying every removal on the model versions
+ * API v1 runs, with the scripts the pull request that added this table
+ * names; each entry lists what they printed.
+ */
 export interface NameListLock {
+  /** Names whose removal on its own fails: each stays ticked. */
   needed?: readonly string[];
+  /** Names that fail when only they are left: at least one other name stays ticked. */
   failAlone?: readonly string[];
 }
 
-export const NAME_LIST_LOCKS: Readonly<Record<string, NameListLock>> = {};
+/** The lists the editor keeps names ticked in, by parameter path. */
+export const NAME_LIST_LOCKS: Readonly<Record<string, NameListLock>> = {
+  // The US (policyengine-us 2.2.3).
+  'gov.irs.ald.deductions': {
+    failAlone: [
+      'puerto_rico_income',
+      'qualified_adoption_assistance_expense',
+      'self_employed_health_insurance_ald',
+      'self_employed_pension_contribution_ald',
+      'self_employment_tax_ald',
+      'specified_possession_income',
+      'student_loan_interest_ald',
+      'us_bonds_for_higher_ed',
+    ],
+  },
+  'gov.irs.ald.student_loan_interest.magi.excluded_alds': {
+    needed: ['student_loan_interest_ald'],
+    failAlone: ['puerto_rico_income'],
+  },
+  'gov.irs.credits.non_refundable': { failAlone: ['non_refundable_ctc'] },
+  'gov.irs.credits.residential_clean_energy.elements': {
+    failAlone: ['fuel_cell_property_expenditures'],
+  },
+  'gov.irs.deductions.deductions_if_itemizing': {
+    failAlone: ['qualified_business_income_deduction'],
+  },
+  'gov.irs.deductions.deductions_if_not_itemizing': {
+    failAlone: ['qualified_business_income_deduction'],
+  },
+  // From singletons.py: fails for a household in Utah, not in Pennsylvania.
+  'gov.irs.deductions.itemized_deductions': { failAlone: ['salt_deduction'] },
+  'gov.irs.gross_income.sources': { failAlone: ['taxable_unemployment_compensation'] },
+  'gov.irs.social_security.taxability.income.revoked_deductions': {
+    needed: ['student_loan_interest_ald'],
+    failAlone: [
+      'puerto_rico_income',
+      'qualified_adoption_assistance_expense',
+      'specified_possession_income',
+      'taxable_social_security',
+      'us_bonds_for_higher_ed',
+    ],
+  },
+  // From singletons.py: current law doesn't list the rebate in 2026.
+  'gov.states.az.tax.income.credits.refundable': { failAlone: ['az_families_tax_rebate'] },
+  'gov.states.ky.tax.income.credits.non_refundable': {
+    needed: ['ky_personal_tax_credits'],
+    failAlone: ['ky_family_size_tax_credit'],
+  },
+  'gov.usda.snap.categorical_eligibility': { failAlone: ['ssi'] },
+  'gov.usda.snap.income.deductions.allowed': {
+    failAlone: ['snap_excess_shelter_expense_deduction'],
+  },
+  // The UK (policyengine-uk 3.0.1).
+  'gov.hmrc.income_tax.adjusted_net_income_components': {
+    failAlone: [
+      'taxable_employment_income',
+      'taxable_miscellaneous_income',
+      'taxable_pension_income',
+      'taxable_self_employment_income',
+      'taxable_social_security_income',
+    ],
+  },
+  // uk_singleton.py finds the same.
+  'gov.hmrc.income_tax.bases.taxable_self_employment_income_deductions': {
+    failAlone: ['loss_relief'],
+  },
+  'gov.hmrc.income_tax.earned_taxable_income_exclusions': {
+    failAlone: ['received_allowances_earned_income'],
+  },
+  'gov.hmrc.income_tax.step_6_tax_reductions': {
+    failAlone: [
+      'marriage_allowance_tax_reduction',
+      'pension_tax_allowance',
+      'property_finance_cost_relief',
+    ],
+  },
+};
 
+/** Why a name stays ticked. */
+export type NameListLockReason =
+  /** Removing it fails on its own. */
+  | { kind: 'needed' }
+  /** Every name left would be one of these, which fail alone. */
+  | { kind: 'alone'; names: readonly string[] }
+  /** The list would be empty, which current law never sets. */
+  | { kind: 'empty' };
+
+/**
+ * Whether a reform may empty the list: only when current law itself sets
+ * an empty list on some date. Elsewhere the model may read an empty list
+ * as nothing at all: policyengine-core's `add` over no variables returns
+ * no array, and a formula comparing it fails.
+ */
+export function canEmptyNameList(values: ValuesList | undefined | null): boolean {
+  return Object.values(values ?? {}).some((value) => isNameList(value) && value.length === 0);
+}
+
+/**
+ * The lock a list a reform would write breaks, if any: `list` is the
+ * reform's list for some dates, `currentLaw` current law's on those dates.
+ */
+export function brokenNameListLock(
+  path: string | undefined,
+  list: readonly string[],
+  currentLaw: readonly string[],
+  values: ValuesList | undefined | null
+): NameListLockReason | null {
+  const lock = (path && NAME_LIST_LOCKS[path]) || {};
+  if ((lock.needed ?? []).some((name) => currentLaw.includes(name) && !list.includes(name))) {
+    return { kind: 'needed' };
+  }
+  if (list.length === 0) {
+    return canEmptyNameList(values) ? null : { kind: 'empty' };
+  }
+  const failAlone = lock.failAlone ?? [];
+  if (failAlone.length > 0 && list.every((name) => failAlone.includes(name))) {
+    return { kind: 'alone', names: failAlone };
+  }
+  return null;
+}
+
+/** What a checklist changes: the names it unticks, and those it adds (see `listsFromYear`). */
 export interface NameListChange {
   removed: ReadonlySet<string>;
+  /** Each entry the ticked list holds that the checklist's current law doesn't, in its order. */
   added: readonly string[];
 }
 
-export function nameListChange(_baseline: unknown, _ticked: unknown): NameListChange {
-  return { removed: new Set(), added: [] };
+/**
+ * The change a ticked list makes to the list the checklist shows as
+ * current law: the names it leaves out, and the entries it holds that
+ * current law doesn't.
+ */
+export function nameListChange(baseline: unknown, ticked: unknown): NameListChange {
+  const shown = isNameList(baseline) ? baseline : [];
+  const kept = isNameList(ticked) ? ticked : [];
+  return {
+    removed: new Set(shown.filter((name) => !kept.includes(name))),
+    added: kept.filter((name) => !shown.includes(name)),
+  };
 }
 
-export function applyNameListChange(list: readonly string[], _change: NameListChange): string[] {
-  return [...list];
+/** A list with a change made: without the names removed, with the names added at its end. */
+export function applyNameListChange(list: readonly string[], change: NameListChange): string[] {
+  return [
+    ...list.filter((name) => !change.removed.has(name)),
+    // An added name the list already holds isn't added twice.
+    ...change.added.filter((name) => !list.includes(name)),
+  ];
 }
 
-export interface NameListWindow {
-  from: string;
-  to: string;
+/** Whether two values are the same, by content (lists are compared entry by entry). */
+const sameValues = (first: unknown, second: unknown) =>
+  first === second || JSON.stringify(first) === JSON.stringify(second);
+
+const dayBefore = (date: string) => dayjs(date).subtract(1, 'day').format('YYYY-MM-DD');
+const dayAfter = (date: string) => dayjs(date).add(1, 'day').format('YYYY-MM-DD');
+
+/** A dated list a change writes, with current law's list on the same dates. */
+export interface WrittenNameList extends ValueInterval {
+  value: string[];
+  currentLaw: string[];
 }
 
-export function listsFromYear(_args: {
+/**
+ * Current law's lists between `from` and `to`, each on its own dates: a
+ * new one on every date current law changes. Without current law's values,
+ * `fallback` holds for every date. Dates where current law holds no list
+ * of names are left out.
+ */
+export function currentLawLists(
+  values: ValuesList | undefined | null,
+  from: string,
+  to: string,
+  fallback?: unknown
+): Array<{ startDate: string; endDate: string; value: string[] }> {
+  const law: ValuesList =
+    values && Object.keys(values).length > 0
+      ? values
+      : { '0001-01-01': fallback as ValuesList[string] };
+  const dates = Object.keys(law).sort();
+  const starts = [from, ...dates.filter((date) => date > from && date <= to)];
+  return starts.flatMap((startDate, index) => {
+    const endDate = index + 1 < starts.length ? dayBefore(starts[index + 1]) : to;
+    const key = dates.filter((date) => date <= startDate).pop();
+    const value = key === undefined ? undefined : law[key];
+    return isNameList(value) ? [{ startDate, endDate, value }] : [];
+  });
+}
+
+/**
+ * The lists a change writes from `from` to `to`: each list current law
+ * takes on those dates, changed (`applyNameListChange`). A list that
+ * equals current law's is left out, so current law holds there.
+ */
+export function writtenNameLists(
+  values: ValuesList | undefined | null,
+  change: NameListChange,
+  from: string,
+  to: string,
+  fallback?: unknown
+): WrittenNameList[] {
+  return currentLawLists(values, from, to, fallback).flatMap((period) => {
+    const value = applyNameListChange(period.value, change);
+    return sameValues(value, period.value)
+      ? []
+      : [{ startDate: period.startDate, endDate: period.endDate, value, currentLaw: period.value }];
+  });
+}
+
+/** Intervals in date order, with neighbours that hold the same value joined. */
+function joinedIntervals(intervals: ValueInterval[]): ValueInterval[] {
+  const sorted = [...intervals].sort((first, second) =>
+    first.startDate.localeCompare(second.startDate)
+  );
+  return sorted.reduce<ValueInterval[]>((joined, interval) => {
+    const last = joined[joined.length - 1];
+    if (
+      last &&
+      dayAfter(last.endDate) === interval.startDate &&
+      sameValues(last.value, interval.value)
+    ) {
+      joined[joined.length - 1] = { ...last, endDate: interval.endDate };
+    } else {
+      joined.push({ ...interval });
+    }
+    return joined;
+  }, []);
+}
+
+/**
+ * A reform's dated values for a list after a checklist changes it, from
+ * `from` to `to`: one year of Build (1 January to 2100), one range of
+ * Custom dates, or one period of the Adjust panel.
+ *
+ * The names removed are the names of the checklist's current law
+ * (`baseline`) that the ticked list leaves out; the names added, the
+ * ticked names `baseline` doesn't hold. Each list current law takes
+ * between `from` and `to` becomes one interval: that list without the
+ * names removed, with the names added at its end. An interval that equals
+ * current law is left out, and the reform's intervals before `from` and
+ * after `to` stay as they are. So a removal keeps later changes in the
+ * law, and ticking every name again leaves no change there.
+ */
+export function listsFromYear({
+  intervals,
+  values,
+  baseline,
+  ticked,
+  from,
+  to,
+}: {
+  /** The reform's dated values now: none where it doesn't change the list. */
   intervals: readonly ValueInterval[];
+  /** Current law's dated values. */
   values: ValuesList | undefined | null;
+  /** The list the checklist shows as current law. */
   baseline: unknown;
   ticked: unknown;
   from: string;
   to: string;
 }): ValueInterval[] {
-  return [];
+  const kept = intervals.flatMap((interval) => {
+    if (interval.endDate < from || interval.startDate > to) {
+      return [interval];
+    }
+    return [
+      ...(interval.startDate < from ? [{ ...interval, endDate: dayBefore(from) }] : []),
+      ...(interval.endDate > to ? [{ ...interval, startDate: dayAfter(to) }] : []),
+    ];
+  });
+  const written = writtenNameLists(
+    values,
+    nameListChange(baseline, ticked),
+    from,
+    to,
+    baseline
+  ).map(({ startDate, endDate, value }) => ({ startDate, endDate, value }));
+  return joinedIntervals([...kept, ...written]);
 }
 
+/** Where a checklist's change applies, for its locks: `from` to `to`. */
+export interface NameListWindow {
+  from: string;
+  to: string;
+}
+
+/**
+ * The names a checklist keeps ticked, each with why: unticking it would
+ * make some list the change writes (see `listsFromYear`) break a lock.
+ * Without a window, the ticked list itself is the one checked, against
+ * `baseline`.
+ */
+export function lockedNameListItems(
+  ticked: readonly string[],
+  param: Pick<ParameterMetadata, 'parameter' | 'values'> | undefined,
+  baseline?: unknown,
+  window?: NameListWindow
+): ReadonlyMap<string, NameListLockReason> {
+  const locked = new Map<string, NameListLockReason>();
+  const shown = isNameList(baseline) ? baseline : ticked;
+  for (const name of new Set(ticked)) {
+    const rest = ticked.filter((other) => other !== name);
+    const lists = window
+      ? writtenNameLists(param?.values, nameListChange(shown, rest), window.from, window.to, shown)
+      : [{ value: rest, currentLaw: [...shown] }];
+    for (const list of lists) {
+      const broken = brokenNameListLock(
+        param?.parameter,
+        list.value,
+        list.currentLaw,
+        param?.values
+      );
+      if (broken) {
+        locked.set(name, broken);
+        break;
+      }
+    }
+  }
+  return locked;
+}
+
+/**
+ * Whether a change would break a lock if it applied from `from` to `to`:
+ * "Applies from" doesn't offer such a year.
+ */
 export function nameListChangeBreaksLock(
-  _param: unknown,
-  _change: NameListChange,
-  _window: NameListWindow
+  param: Pick<ParameterMetadata, 'parameter' | 'values'> | undefined,
+  change: NameListChange,
+  window: NameListWindow
 ): boolean {
-  return false;
+  return writtenNameLists(param?.values, change, window.from, window.to).some((list) =>
+    Boolean(brokenNameListLock(param?.parameter, list.value, list.currentLaw, param?.values))
+  );
 }
 
+/** One stretch of dates with the same change to a list, as a row describes it. */
 export interface NameListChangePeriod {
   startDate: string;
   endDate: string;
@@ -294,19 +559,127 @@ export interface NameListChangePeriod {
   value: string[];
 }
 
+/**
+ * How a reform's list compares with current law, period by period: at
+ * each date where either changes, from the reform's first interval on.
+ * Neighbouring dates with the same change join; dates where the reform
+ * holds current law's list are left out.
+ */
 export function nameListChangePeriods(
-  _intervals: readonly ValueInterval[],
-  _values: ValuesList | undefined | null,
-  _fallback?: unknown
+  intervals: readonly ValueInterval[],
+  values: ValuesList | undefined | null,
+  fallback?: unknown
 ): NameListChangePeriod[] {
-  return [];
+  const sorted = [...intervals].sort((first, second) =>
+    first.startDate.localeCompare(second.startDate)
+  );
+  if (sorted.length === 0) {
+    return [];
+  }
+  const law: ValuesList =
+    values && Object.keys(values).length > 0
+      ? values
+      : { '0001-01-01': fallback as ValuesList[string] };
+  const lawCollection = new ValueIntervalCollection(law);
+  const first = sorted[0].startDate;
+  const last = sorted.reduce(
+    (end, interval) => (interval.endDate > end ? interval.endDate : end),
+    first
+  );
+  const dates = [
+    ...new Set([
+      ...sorted.flatMap((interval) => [interval.startDate, dayAfter(interval.endDate)]),
+      ...Object.keys(law),
+    ]),
+  ]
+    .filter((date) => date >= first && date <= last)
+    .sort();
+  const periods: NameListChangePeriod[] = [];
+  dates.forEach((startDate, index) => {
+    const endDate = index + 1 < dates.length ? dayBefore(dates[index + 1]) : last;
+    const interval = sorted.find(
+      (candidate) => candidate.startDate <= startDate && candidate.endDate >= startDate
+    );
+    const lawValue = lawCollection.getValueAtDate(startDate);
+    const baseline = isNameList(lawValue) ? lawValue : [];
+    const value = interval && isNameList(interval.value) ? interval.value : baseline;
+    if (sameNames(baseline, value)) {
+      return;
+    }
+    const previous = periods[periods.length - 1];
+    if (
+      previous &&
+      dayAfter(previous.endDate) === startDate &&
+      sameChange(previous.baseline, previous.value, baseline, value)
+    ) {
+      previous.endDate = endDate;
+      return;
+    }
+    periods.push({ startDate, endDate, baseline: [...baseline], value: [...value] });
+  });
+  return periods;
 }
 
+/** Whether two lists hold the same names, in any order. */
+function sameNames(first: readonly string[], second: readonly string[]): boolean {
+  const firstNames = new Set(first);
+  const secondNames = new Set(second);
+  return (
+    firstNames.size === secondNames.size && [...firstNames].every((name) => secondNames.has(name))
+  );
+}
+
+/** Whether two comparisons remove the same names and add the same names. */
+function sameChange(
+  firstBaseline: readonly string[],
+  firstValue: readonly string[],
+  secondBaseline: readonly string[],
+  secondValue: readonly string[]
+): boolean {
+  const first = nameListChange(firstBaseline, firstValue);
+  const second = nameListChange(secondBaseline, secondValue);
+  return sameNames([...first.removed], [...second.removed]) && sameNames(first.added, second.added);
+}
+
+/**
+ * The year a reform's change to a list runs from, when its dated lists
+ * are exactly what one change from 1 January of that year on writes (see
+ * `listsFromYear`): its row opens on one value from that year, though it
+ * holds a list for each list current law takes. Null when they differ,
+ * such as for a change over custom dates. `readDate` is the date a year's
+ * value is read on (`yearReadDate`).
+ */
 export function nameListChangeStartYear(
-  _intervals: readonly ValueInterval[],
-  _values: ValuesList | undefined | null,
-  _readDate: (year: number) => string,
-  _fallback?: unknown
+  intervals: readonly ValueInterval[],
+  values: ValuesList | undefined | null,
+  readDate: (year: number) => string,
+  fallback?: unknown
 ): number | null {
-  return null;
+  const sorted = [...intervals].sort((first, second) =>
+    first.startDate.localeCompare(second.startDate)
+  );
+  if (sorted.length === 0 || !sorted.every((interval) => isNameList(interval.value))) {
+    return null;
+  }
+  const year = Number(sorted[0].startDate.slice(0, 4));
+  const law: ValuesList =
+    values && Object.keys(values).length > 0
+      ? values
+      : { '0001-01-01': fallback as ValuesList[string] };
+  const baseline = new ValueIntervalCollection(law).getValueAtDate(readDate(year));
+  const reform = new ValueIntervalCollection(law);
+  sorted.forEach((interval) => reform.addInterval(interval));
+  const ticked = reform.getValueAtDate(readDate(year));
+  if (!isNameList(baseline) || !isNameList(ticked)) {
+    return null;
+  }
+  const written = listsFromYear({
+    intervals: [],
+    values,
+    baseline,
+    ticked,
+    from: `${year}-01-01`,
+    to: FOREVER,
+  });
+  return sameValues(written, sorted) ? year : null;
 }

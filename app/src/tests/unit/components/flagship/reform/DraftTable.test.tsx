@@ -943,6 +943,9 @@ describe('DraftTable with a list that current law changes', () => {
   };
 
   beforeEach(() => {
+    // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
     seedMetadata({
       countryId: 'us',
       parameters: {

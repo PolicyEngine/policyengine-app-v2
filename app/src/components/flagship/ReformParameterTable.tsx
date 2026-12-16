@@ -1,4 +1,5 @@
 import { useSelector } from 'react-redux';
+import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
 import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
 import { Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -168,6 +169,15 @@ export default function ReformParameterTable({
           const parts = breadcrumb.split(' → ');
           const name = parts[parts.length - 1] ?? parameter.name;
           const context = parts.slice(0, -1).join(' → ');
+          const reformLists = periods.map((period) => period.value);
+          // Current law as the row reads it: a list of names by its labels
+          // (without the page's metadata, a list keeps its codes).
+          const lawValue = (value: unknown) =>
+            isNameList(value) && !withoutMetadata ? (
+              <ListText path={parameter.name} list={value} reformLists={reformLists} />
+            ) : (
+              displayValue(value, unit)
+            );
           // The name spans every period's line.
           const nameCell = (
             <div
@@ -211,7 +221,7 @@ export default function ReformParameterTable({
               <div key={parameter.name} role="row" style={PARAMETER_ROW}>
                 {nameCell}
                 <span role="cell" style={{ ...PARAMETER_MUTED, ...wrap }}>
-                  {displayValue(baseline, unit)}
+                  {lawValue(baseline)}
                 </span>
                 <span role="cell" style={PARAMETER_VALUE} />
                 <span role="cell" style={PARAMETER_MUTED} />
@@ -263,15 +273,25 @@ export default function ReformParameterTable({
               {nameCell}
               {column(
                 (period) =>
-                  displayValue(
-                    currentLawAt(parameter.name, Number(period.startDate.slice(0, 4))),
-                    unit
-                  ),
+                  lawValue(currentLawAt(parameter.name, Number(period.startDate.slice(0, 4)))),
                 { ...PARAMETER_MUTED, ...wrap },
                 PERIOD_COLUMN.currentLaw
               )}
               {column(
-                (period) => displayValue(period.value, unit),
+                (period) =>
+                  // A list reads as what the period removes, by label.
+                  isNameList(period.value) && !withoutMetadata ? (
+                    <ListChangeText
+                      path={parameter.name}
+                      intervals={[period]}
+                      baselineValue={currentLawAt(
+                        parameter.name,
+                        Number(period.startDate.slice(0, 4))
+                      )}
+                    />
+                  ) : (
+                    displayValue(period.value, unit)
+                  ),
                 { ...PARAMETER_VALUE, ...wrap },
                 PERIOD_COLUMN.reform
               )}

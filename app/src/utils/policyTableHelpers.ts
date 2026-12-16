@@ -39,12 +39,14 @@ export function collectUniqueParameterNames(policies: Policy[]): string[] {
  * @param paramName - The parameter name
  * @param parameters - Parameter metadata collection
  * @param date - ISO date string (YYYY-MM-DD) to query, defaults to current year via getParamDefinitionDate()
+ * @param formatList - How a list of names reads, such as by its labels; its codes without it
  */
 export function getParameterValueFromPolicy(
   policy: Policy | undefined,
   paramName: string,
   parameters: Record<string, ParameterMetadata>,
-  date: string = getParamDefinitionDate()
+  date: string = getParamDefinitionDate(),
+  formatList?: ListFormatter
 ): string {
   if (!policy) {
     return '—';
@@ -66,8 +68,13 @@ export function getParameterValueFromPolicy(
   const metadata = parameters[paramName];
   const unit = metadata?.unit || '';
 
-  return formatParameterValue(value, unit);
+  return formatList && isNameList(value)
+    ? formatList(paramName, value)
+    : formatParameterValue(value, unit);
 }
+
+/** How a list of names reads in a table: the parameter's path, and the list. */
+export type ListFormatter = (paramName: string, list: string[]) => string;
 
 /**
  * Format a parameter value with appropriate unit formatting
@@ -113,12 +120,14 @@ export function formatParameterValue(value: any, unit?: string | null): string {
  * @param paramName - The parameter identifier (e.g., "gov.hmrc.income_tax.rates.uk[0].rate")
  * @param parameters - The parameter metadata collection
  * @param date - ISO date string (YYYY-MM-DD) to query, defaults to current year via getParamDefinitionDate()
+ * @param formatList - How a list of names reads, such as by its labels; its codes without it
  * @returns Formatted string value or '—' if not found
  */
 export function getCurrentLawParameterValue(
   paramName: string,
   parameters: Record<string, ParameterMetadata>,
-  date: string = getParamDefinitionDate()
+  date: string = getParamDefinitionDate(),
+  formatList?: ListFormatter
 ): string {
   const metadata = parameters[paramName];
 
@@ -145,7 +154,9 @@ export function getCurrentLawParameterValue(
 
   // Format the value using existing formatter
   const unit = metadata.unit || '';
-  return formatParameterValue(value, unit);
+  return formatList && isNameList(value)
+    ? formatList(paramName, value)
+    : formatParameterValue(value, unit);
 }
 
 /**

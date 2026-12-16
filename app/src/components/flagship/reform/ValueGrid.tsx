@@ -1,8 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { STATE_NAMES } from '@/api/billFeed';
+import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { Switch } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useNameLabels } from '@/hooks/useNameLabels';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
+import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
@@ -55,6 +58,11 @@ interface ValueGridProps {
   inline?: boolean;
   /** Set by the many-members wrapper: its members come named, sorted and filtered. */
   prepared?: boolean;
+  /**
+   * For a list of names: the dates a column's change applies to, whose
+   * locks its checklist keeps (see ListValueInput).
+   */
+  listDates?: (year: number) => NameListWindow | undefined;
 }
 
 /** Past this many members, one year's values lay out as a filterable grid, not a table. */
@@ -238,6 +246,36 @@ function ManyMembersTable(props: Omit<ValueGridProps, 'prepared' | 'inline'>) {
   );
 }
 
+/**
+ * Current law as text, a list of names by its labels (see useNameLabels):
+ * as plain text for hover text, and as what a cell shows, which waits for
+ * the labels on API v2.
+ */
+function useCurrentLawText() {
+  const labels = useNameLabels();
+  // Hover text says nothing of a list until its labels are in, rather than its codes.
+  const text = (path: string, baseline: unknown, unit: string | null, value?: unknown) =>
+    !isNameList(baseline)
+      ? formatCurrentLaw(baseline, unit)
+      : labels.status === 'ready'
+        ? labels.forList(path, baseline, value).listText(baseline)
+        : '';
+  const content = (
+    path: string,
+    baseline: unknown,
+    unit: string | null,
+    value?: unknown
+  ): React.ReactNode =>
+    isNameList(baseline) && labels.status === 'loading' ? (
+      <VariableNamesLoading />
+    ) : isNameList(baseline) && labels.status === 'error' ? (
+      <VariableNamesFailed onRetry={labels.retry} />
+    ) : (
+      text(path, baseline, unit, value)
+    );
+  return { text, content };
+}
+
 const sameValue = (a: any, b: any) =>
   typeof a === 'number' && typeof b === 'number'
     ? Math.abs(a - b) < 1e-9
@@ -280,9 +318,11 @@ export default function ValueGrid({
   showYearHeadings = true,
   inline = false,
   prepared = false,
+  listDates,
 }: ValueGridProps) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
+  const currentLaw = useCurrentLawText();
   const lone = members.length === 1;
   const allYears = [...years, ...previewYears];
 
@@ -303,6 +343,7 @@ export default function ValueGrid({
         footer={footer}
         lead={lead}
         showYearHeadings={showYearHeadings}
+        listDates={listDates}
       />
     );
   }
@@ -319,6 +360,7 @@ export default function ValueGrid({
         onFocus={onFocus}
         lead={lead}
         footer={footer}
+        listDates={listDates}
       />
     );
   }
@@ -330,7 +372,7 @@ export default function ValueGrid({
     const value = valueAt(member.path, year);
     const baseline = baselineAt(member.path, year);
     const changed = !sameValue(value, baseline);
-    const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+    const baselineText = currentLaw.text(member.path, baseline, param.unit ?? null, value);
     // A list of names is a checklist, taller than a box: its fields line
     // up at the top, and current law wraps.
     const list = isNameList(baseline) || isNameList(value);
@@ -380,7 +422,7 @@ export default function ValueGrid({
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {baselineText}
+            {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
           </span>
         )}
         {field(
@@ -403,11 +445,14 @@ export default function ValueGrid({
           >
             {isEditableCurrentLaw(baseline) ? (
               <ValueInput
+                // A new year starts the checklist again, on that year's value.
+                key={year}
                 param={param}
                 value={value}
                 baseline={baseline}
                 original={member.listOrigin?.at(year)}
                 listNames={member.listOrigin?.names}
+                dates={listDates?.(year)}
                 onChange={(next) => onChange(member.path, year, next)}
               />
             ) : (
@@ -560,10 +605,21 @@ export default function ValueGrid({
                   }}
                 >
                   {/* Laid out as the box below lays out its value, so the columns line up. */}
-                  <ValueDisplay
-                    param={parameters[members[0].path]}
-                    value={baselineAt(members[0].path, year)}
-                  />
+                  {isNameList(baselineAt(members[0].path, year)) ? (
+                    <div className="tw:pl-3 tw:text-sm" style={{ marginLeft: 1 }}>
+                      {currentLaw.content(
+                        members[0].path,
+                        baselineAt(members[0].path, year),
+                        parameters[members[0].path].unit ?? null,
+                        valueAt(members[0].path, year)
+                      )}
+                    </div>
+                  ) : (
+                    <ValueDisplay
+                      param={parameters[members[0].path]}
+                      value={baselineAt(members[0].path, year)}
+                    />
+                  )}
                 </td>,
               ])}
             </tr>
@@ -622,7 +678,12 @@ export default function ValueGrid({
                   const value = valueAt(member.path, year);
                   const baseline = baselineAt(member.path, year);
                   const changed = !sameValue(value, baseline);
-                  const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+                  const baselineText = currentLaw.text(
+                    member.path,
+                    baseline,
+                    param.unit ?? null,
+                    value
+                  );
                   return (
                     <td
                       key={year}
@@ -657,11 +718,13 @@ export default function ValueGrid({
                           </div>
                         ) : isEditableCurrentLaw(baseline) ? (
                           <ValueInput
+                            key={year}
                             param={param}
                             value={value}
                             baseline={baseline}
                             original={member.listOrigin?.at(year)}
                             listNames={member.listOrigin?.names}
+                            dates={listDates?.(year)}
                             onChange={(next) => onChange(member.path, year, next)}
                           />
                         ) : (
@@ -707,7 +770,7 @@ export default function ValueGrid({
                     <td
                       key={year}
                       aria-label={`${member.label}, ${year}`}
-                      title={`${words.baseline}: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null)}`}
+                      title={`${words.baseline}: ${currentLaw.text(member.path, baselineAt(member.path, year), param.unit ?? null, value)}`}
                       style={{
                         ...previewCell,
                         color: changed ? colors.primary[700] : colors.text.secondary,
@@ -761,6 +824,7 @@ function MemberValueCards({
   onFocus,
   lead,
   footer,
+  listDates,
 }: {
   members: ValueGridMember[];
   year: number;
@@ -771,8 +835,10 @@ function MemberValueCards({
   onFocus: (path: string) => void;
   lead?: { label: string; content: React.ReactNode };
   footer?: { label: string; content: React.ReactNode };
+  listDates?: (year: number) => NameListWindow | undefined;
 }) {
   const words = useDraftListWords();
+  const currentLaw = useCurrentLawText();
   const { shown, toolbar, emptyText, differs } = useNamedMembers(
     members,
     parameters,
@@ -809,7 +875,7 @@ function MemberValueCards({
                 ? asYes(baseline)
                   ? 'true'
                   : 'false'
-                : formatCurrentLaw(baseline, param.unit ?? null);
+                : currentLaw.text(member.path, baseline, param.unit ?? null, value);
             return (
               <div
                 key={member.path}
@@ -865,6 +931,7 @@ function MemberValueCards({
                         baseline={baseline}
                         original={member.listOrigin?.at(year)}
                         listNames={member.listOrigin?.names}
+                        dates={listDates?.(year)}
                         onChange={(next) => onChange(member.path, year, next)}
                       />
                     ) : (
