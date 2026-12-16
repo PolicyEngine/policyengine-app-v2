@@ -5,7 +5,7 @@ This skill ensures consistent chart styling across PolicyEngine visualizations.
 ## Chart libraries
 
 - **Recharts** (default) — used for all standard charts (bar, line, area, stacked bar)
-- **Plotly** (exceptions only) — choropleth maps, hexagonal maps, waterfall charts, notebook embedded JSON, and legacy blog posts
+- **Plotly** (exceptions only, on the website) — notebook embedded JSON and legacy blog posts
 - **Blog posts on policyengine.org** — ` ```chart ` blocks, rendered by the website with the ui-kit chart defaults (see [Blog post charts](#blog-post-charts))
 
 ## Recharts chart pattern
@@ -26,10 +26,11 @@ import { spacing } from "@/designTokens/spacing";
 import { ChartContainer } from "@/components/ChartContainer";
 import {
   ChartWatermark,
-  ImpactBarLabel,
   ImpactTooltip,
   TOOLTIP_STYLE,
 } from "@/components/charts";
+import { getValueBarLayout } from "@/components/flagship/report/charts/barLayout";
+import { ReportBarLabel } from "@/components/flagship/report/charts/ReportBarLabel";
 import {
   downloadCsv,
   getClampedChartHeight,
@@ -52,7 +53,10 @@ Always wrap charts in `ChartContainer` for consistent styling:
         <XAxis dataKey="name" style={RECHARTS_FONT_STYLE} />
         <YAxis style={RECHARTS_FONT_STYLE} />
         <Tooltip content={<ImpactTooltip />} />
-        <Bar dataKey="value" label={<ImpactBarLabel data={chartData} />}>
+        <Bar
+          dataKey="value"
+          label={<ReportBarLabel data={chartData} layout={layout} />}
+        >
           {chartData.map((entry, i) => (
             <Cell
               key={i}
@@ -70,14 +74,16 @@ Always wrap charts in `ChartContainer` for consistent styling:
 
 ### Shared chart components
 
-Located in `app/src/components/charts/`:
+Located in `app/src/components/charts/`, except `ReportBarLabel`, which is in `app/src/components/flagship/report/charts/`:
 
 | Component        | Purpose                             | Used by                                    |
 | ---------------- | ----------------------------------- | ------------------------------------------ |
 | `ChartWatermark` | PolicyEngine logo below chart       | All Recharts charts                        |
 | `ImpactTooltip`  | Tooltip with bold name + hover text | Poverty, inequality, distributional charts |
-| `ImpactBarLabel` | Formatted value above/below bars    | Poverty, inequality, distributional charts |
+| `ReportBarLabel` | Formatted value above/below bars    | Poverty, inequality, distributional charts |
 | `TOOLTIP_STYLE`  | Shared tooltip container CSS        | All Recharts custom tooltips               |
+
+`ReportBarLabel` takes the chart's `layout` from `getValueBarLayout(values, labels, plotSize)` (`barLayout.ts`), which points each label away from zero and leaves room for it in the axis domain.
 
 For charts with unique tooltip formats (earnings, MTR, winners/losers, historical), create a local tooltip component using `TOOLTIP_STYLE`:
 
@@ -213,12 +219,8 @@ These charts remain on Plotly (`react-plotly.js`):
 
 | Chart                                               | Reason                                                                   |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |
-| `USDistrictChoroplethMap.tsx`                       | No Recharts geo support                                                  |
-| `HexagonalMap.tsx`                                  | Custom scatter with hex markers                                          |
-| `BudgetaryImpactSubPage.tsx`                        | Waterfall chart (no native Recharts waterfall)                           |
-| `BudgetaryImpactByProgramSubPage.tsx`               | Waterfall chart                                                          |
 | `website/src/components/blog/MarkdownFormatter.tsx` | Legacy posts embed native Plotly JSON; new posts use ` ```chart ` blocks |
-| `NotebookRenderer.tsx`                              | Notebooks embed native Plotly JSON                                       |
+| `website/src/components/blog/NotebookRenderer.tsx`  | Notebooks embed native Plotly JSON                                       |
 
 For these files, continue using the Plotly patterns:
 
