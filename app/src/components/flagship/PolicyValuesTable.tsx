@@ -1,11 +1,11 @@
 import { useId, type ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import type { BillChange } from '@/api/billFeed';
+import { intervalValueAt, type BillChange } from '@/api/billFeed';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
 import { ErrorState } from '@/components/flagship/states';
 import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
-import { FOREVER } from '@/constants';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3Variables } from '@/hooks/useV3Variables';
@@ -182,8 +182,12 @@ function currentLawText(value: unknown, unit: string | null): string {
   return typeof value === 'boolean' ? displayValue(value, unit) : formatCurrentLaw(value, unit);
 }
 
-/** A list of variables' change, by their names once the model's variables have loaded. */
-function ListChange({ currentLaw, value }: { currentLaw: unknown[]; value: unknown[] }) {
+/**
+ * A list of variables' change from `currentLaw`, by their names once the
+ * model's variables have loaded; with no `currentLaw` known, the list's
+ * variables.
+ */
+function ListChange({ currentLaw, value }: { currentLaw: unknown[] | null; value: unknown[] }) {
   const variables = useSelector((state: RootState) => state.metadata.variables);
   // On API v2 the variables load in the background: a list of them waits for their labels.
   const variablesStatus = useV3Variables();
@@ -193,8 +197,13 @@ function ListChange({ currentLaw, value }: { currentLaw: unknown[]; value: unkno
   if (variablesStatus.status === 'error') {
     return <VariableNamesFailed onRetry={variablesStatus.retry} />;
   }
+  const variableLabel = (name: string) => variables?.[name]?.label ?? name;
   return (
-    <>{describeChange(currentLaw, value, String, (name) => variables?.[name]?.label ?? name)}</>
+    <>
+      {currentLaw === null
+        ? value.map((name) => variableLabel(String(name))).join(', ')
+        : describeChange(currentLaw, value, String, variableLabel)}
+    </>
   );
 }
 
@@ -345,17 +354,25 @@ export default function PolicyValuesTable({
   const recordedByPath = new Map((recorded ?? []).map((provision) => [provision.path, provision]));
   const dated = year === undefined;
 
+  /** The law a recorded provision reads against in `lawYear`: by date where the tracker kept it. */
+  const recordedLawIn = (provision: RunReportProvision, lawYear: string | number): unknown => {
+    const byDate = provision.baselineIntervals
+      ? intervalValueAt(provision.baselineIntervals, yearReadDate(lawYear, countryId))
+      : undefined;
+    return byDate === undefined ? provision.baselineValue : byDate;
+  };
+
   /** Current law for a parameter in `lawYear`: the law before the bill, the metadata's, or recorded. */
   const currentLawFor = (path: string, lawYear: string | number): unknown => {
     const recordedProvision = recordedByPath.get(path);
     if (priorLawBaseline && recordedProvision) {
-      return recordedProvision.baselineValue;
+      return recordedLawIn(recordedProvision, lawYear);
     }
     const values = metadata[path]?.values;
     if (values) {
       return currentLawIn(values, String(lawYear), countryId);
     }
-    return recordedProvision?.baselineValue;
+    return recordedProvision ? recordedLawIn(recordedProvision, lawYear) : undefined;
   };
 
   /** A column's value on `date`, or current law where it sets nothing then. */
@@ -396,8 +413,8 @@ export default function PolicyValuesTable({
       }
     }
     if (periods.size === 0) {
-      // A parameter set with no dated values: current law alone, today.
-      const currentLaw = currentLawFor(path, new Date().getFullYear());
+      // A parameter set with no dated values: current law alone, this year.
+      const currentLaw = currentLawFor(path, CURRENT_YEAR);
       return [
         { currentLaw, values: shownColumns.map(() => ({ value: undefined, currentLaw: false })) },
       ];
@@ -431,10 +448,13 @@ export default function PolicyValuesTable({
 
   const parameterGroup = (path: string): ParameterGroup => {
     const recordedProvision = recordedByPath.get(path);
-    const breadcrumb =
-      parameterBreadcrumb(path, metadata, recordedProvision?.breadcrumb) ||
-      recordedProvision?.breadcrumb ||
-      path;
+    // A parameter the metadata holds without a label of its own would take
+    // its parent's name: its path names it instead.
+    const breadcrumb = metadata[path]?.label
+      ? parameterBreadcrumb(path, metadata)
+      : metadata[path]
+        ? path
+        : recordedProvision?.breadcrumb || path;
     const labelled = breadcrumb !== path;
     const rows = rowsFor(path);
     const list = rows.some((row) => row.values.some((cell) => Array.isArray(cell.value)));
@@ -449,9 +469,11 @@ export default function PolicyValuesTable({
       unlabelled: !labelled,
       unit: metadata[path]?.unit ?? recordedProvision?.unit ?? null,
       list,
+      // No law before the bill was recorded, and today's law is the bill's own value.
       priorLawUnknown:
         priorLawBaseline &&
         !!recordedProvision &&
+        !recordedProvision.baselineIntervals &&
         sameParameterValue(recordedProvision.baselineValue, recordedProvision.value),
       rows,
     };
@@ -568,14 +590,19 @@ export default function PolicyValuesTable({
       ? '—'
       : currentLawText(row.currentLaw, group.unit);
   const valueCellContent = (group: ParameterGroup, row: PeriodRow, cell: CellValue): ReactNode => {
-    if (cell.currentLaw) {
-      return currentLawText(cell.value, group.unit);
+    if (group.list) {
+      // A list reads as what the policy takes out of current law and puts in.
+      if (cell.currentLaw) {
+        return 'no change';
+      }
+      if (Array.isArray(cell.value)) {
+        const law = !group.priorLawUnknown && Array.isArray(row.currentLaw) ? row.currentLaw : null;
+        return <ListChange currentLaw={law} value={cell.value} />;
+      }
     }
-    // A list of variables reads as what the policy takes out and puts in.
-    if (group.list && Array.isArray(cell.value) && Array.isArray(row.currentLaw)) {
-      return <ListChange currentLaw={row.currentLaw} value={cell.value} />;
-    }
-    return displayValue(cell.value, group.unit);
+    return cell.currentLaw
+      ? currentLawText(cell.value, group.unit)
+      : displayValue(cell.value, group.unit);
   };
 
   const foldFor = (group: ParameterGroup) => {
@@ -734,7 +761,7 @@ export default function PolicyValuesTable({
               </th>
               {valueHeadings.map((heading, index) => (
                 <th
-                  key={heading}
+                  key={index}
                   scope="col"
                   className={WIDE_ONLY}
                   style={{
@@ -768,9 +795,9 @@ export default function PolicyValuesTable({
                   >
                     {group.written.before}
                   </td>
-                  {valueHeadings.map((heading, index) => (
+                  {valueHeadings.map((_heading, index) => (
                     <td
-                      key={heading}
+                      key={index}
                       className={WIDE_ONLY}
                       style={{
                         ...bodyCell,
@@ -801,7 +828,7 @@ export default function PolicyValuesTable({
                     </td>
                     {row.values.map((cell, index) => (
                       <td
-                        key={valueHeadings[index]}
+                        key={index}
                         className={WIDE_ONLY}
                         style={{
                           ...bodyCell,
