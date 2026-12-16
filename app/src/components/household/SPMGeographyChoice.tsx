@@ -42,11 +42,11 @@ export default function SPMGeographyChoice({
   const households = household.getGroups('households');
   return (
     <Stack gap="sm">
-      <Label htmlFor={id}>Poverty threshold</Label>
+      <Label htmlFor={id}>Supplemental Poverty Measure (SPM) geography</Label>
       <Text size="sm" c="dimmed">
-        The Supplemental Poverty Measure counts a household as poor when its resources are below a
-        threshold. Use the national threshold, or one adjusted for housing costs in your county.
-        Your choice affects poverty results and some benefits.
+        The Supplemental Poverty Measure counts a household as in poverty when its resources are
+        below a monetary threshold. Use the national threshold, or one adjusted for housing costs in
+        your county. Your choice affects poverty results and some benefits.
       </Text>
       <select
         id={id}
