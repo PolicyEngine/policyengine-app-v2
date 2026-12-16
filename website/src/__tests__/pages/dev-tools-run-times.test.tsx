@@ -72,6 +72,11 @@ function switchLines(figure: HTMLElement): Element[] {
   return [...figure.querySelectorAll(".recharts-reference-line-line")];
 }
 
+// The text under a chart that says what its switch line marks, if any.
+function chartCaption(figure: HTMLElement): string | null {
+  return figure.querySelector("figcaption")?.textContent ?? null;
+}
+
 // Where each of a chart's horizontal ticks is drawn, by its label.
 function horizontalTickPositions(figure: HTMLElement): Record<string, number> {
   return Object.fromEntries(
@@ -263,7 +268,31 @@ describe("Run times page", () => {
     );
   });
 
-  test("given the .py version view then no chart draws the line, and the table names each version's API", async () => {
+  test("given the weekly and monthly views then a caption under each chart says what the gray line marks", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+    const weeklyChart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
+    });
+    const weeklyCaption = chartCaption(weeklyChart);
+
+    // When
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+
+    // Then
+    expect(weeklyCaption).toBe(
+      "The gray vertical line marks the week API v2 took over production reports from API v1.",
+    );
+    const monthlyChart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by month",
+    });
+    expect(chartCaption(monthlyChart)).toBe(
+      "The gray vertical line marks the month API v2 took over production reports from API v1.",
+    );
+  });
+
+  test("given the .py version view then no chart draws the line or its caption, and the table names each version's API", async () => {
     // Given
     stubFetch(runTimesSummary());
     render(<RunTimesPage />);
@@ -278,6 +307,7 @@ describe("Run times page", () => {
       name: "UK-wide: p50 and p95 run times by .py version",
     });
     expect(switchLines(chart)).toEqual([]);
+    expect(chartCaption(chart)).toBeNull();
     const table = screen.getByRole("table", {
       name: "UK-wide run times by .py version",
     });
@@ -287,7 +317,36 @@ describe("Run times page", () => {
     ]);
   });
 
-  test("given weeks that API v1 served only then no chart draws the line", async () => {
+  test("given each view then the API column's hover text says which API served production reports in that period", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+    const apiHeadingTitle = (tableName: string) =>
+      within(screen.getByRole("table", { name: tableName }))
+        .getByRole("columnheader", { name: "API" })
+        .getAttribute("title");
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    const weeklyTitle = apiHeadingTitle("UK-wide run times by week");
+
+    // When
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+    const monthlyTitle = apiHeadingTitle("UK-wide run times by month");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
+    const versionTitle = apiHeadingTitle("UK-wide run times by .py version");
+
+    // Then
+    expect(weeklyTitle).toBe(
+      "Which API served production reports that week: Both when API v2 took over during it",
+    );
+    expect(monthlyTitle).toBe(
+      "Which API served production reports that month: Both when API v2 took over during it",
+    );
+    expect(versionTitle).toBe(
+      "Which API served production reports while this .py version was in use: Both when API v2 took over during that time",
+    );
+  });
+
+  test("given weeks that API v1 served only then no chart draws the line or its caption", async () => {
     // Given
     const summary = runTimesSummary();
     stubFetch({
@@ -306,6 +365,7 @@ describe("Run times page", () => {
 
     // Then
     expect(switchLines(chart)).toEqual([]);
+    expect(chartCaption(chart)).toBeNull();
   });
 
   test("given a time over a thousand seconds then its thousands are separated", async () => {
