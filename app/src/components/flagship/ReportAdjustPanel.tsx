@@ -542,8 +542,8 @@ function AdjustPanel({
  * The reform's changes, in a panel under "Modify reform" with the same
  * header: a chevron and the panel's name (the count of provisions stays on
  * Modify reform's header, folded or open). The header closes and opens the
- * panel, open to start; the rows keep their values meanwhile, as they live
- * in the panel above.
+ * panel, open to start; the rows keep their values meanwhile, as their
+ * state (useAdjustRows) lives in AdjustPanel, not here.
  */
 function AdjustParametersPanel({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
@@ -555,7 +555,8 @@ function AdjustParametersPanel({ children }: { children: ReactNode }) {
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
-        aria-controls={bodyId}
+        // The rows' element exists only while the panel is open.
+        aria-controls={open ? bodyId : undefined}
         aria-label={`${open ? 'Collapse' : 'Expand'} Adjust parameters`}
         // As SidePanel draws its header.
         style={{
@@ -603,10 +604,10 @@ function AdjustParametersPanel({ children }: { children: ReactNode }) {
 }
 
 /**
- * The report's model assumptions, under its reform's changes and like
- * them: one row each, edited and removed the same way, with the name they
- * are saved under. Its header collapses it and counts those that differ
- * from current law. New ones are added in Build.
+ * The report's model assumptions, in Modify reform above the reform's
+ * changes and like them: one row each, edited and removed the same way,
+ * with the name they are saved under. Its header collapses it and counts
+ * those that differ from current law. New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
