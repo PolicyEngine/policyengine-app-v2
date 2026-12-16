@@ -1033,6 +1033,41 @@ describe('DraftTable with a list that current law changes', () => {
     expect(screen.queryByText(/_deduction\b/)).not.toBeInTheDocument();
   });
 
+  test('given a change that removes a name current law ends after 2028 then Applies from offers no later year', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Tip income deduction' }));
+    await user.click(screen.getByRole('combobox', { name: 'Applies from' }));
+
+    // From 2029 current law has no tip income deduction to remove: the change would be lost.
+    expect(await screen.findByRole('option', { name: '2028' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '2029' })).not.toBeInTheDocument();
+  });
+
+  test('given custom dates widened past 2028 after unticking then a list the model cannot calculate is not added', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // In 2026 alone, four other names stay beside the QBI deduction.
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' }));
+    expect(screen.getByRole('button', { name: 'Add change' })).toBeEnabled();
+    // From 2029 the QBI deduction would be left on its own.
+    await user.click(screen.getByRole('button', { name: 'To: Dec 31, 2026' }));
+    await user.click(screen.getByRole('button', { name: 'No end date' }));
+
+    expect(screen.getByRole('button', { name: 'Add change' })).toBeDisabled();
+    expect(
+      screen.getByText(
+        /From Jan 1, 2029 this change leaves a list the model can't calculate\. Keep at least one name besides Qualified business income deduction for tax unit/
+      )
+    ).toBeInTheDocument();
+  });
+
   test('given a change from 2026 then a name whose removal breaks a lock in 2029 stays ticked', async () => {
     const user = userEvent.setup();
     render(<TableHarness />);

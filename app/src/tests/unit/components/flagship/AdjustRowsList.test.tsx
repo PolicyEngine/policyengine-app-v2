@@ -3,7 +3,7 @@ import { render, screen, userEvent } from '@test-utils';
 import { afterEach, describe, expect, test } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
 import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
-import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { provisionParameters, type RunReportProvision } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -274,6 +274,66 @@ describe('Adjust panel rows for a list of names, by label', () => {
       screen.getByText(/SSI, Eligibility for TANF non-cash benefit, TANF/)
     ).toBeInTheDocument();
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  /** The dated values a run sends for a provision, as the panel has it. */
+  function SentHarness({ provision }: { provision: RunReportProvision }) {
+    const rows = useAdjustRows([provision]);
+    return (
+      <>
+        <AdjustRowList
+          rows={rows}
+          countryId="us"
+          noun="provision"
+          allRemoved="All removed"
+          runYear={2026}
+        />
+        <output data-testid="sent">
+          {JSON.stringify(provisionParameters(rows.adjusted(2026, 'us'))[0].values)}
+        </output>
+      </>
+    );
+  }
+  const SNAP_WITH_STATE_PROGRAM = [...SNAP_PROGRAMS, 'state_program'];
+
+  test("given every period ticked back to current law then the run sends current law, not the report's list", async () => {
+    const user = userEvent.setup();
+    seedSnap({ '2009-01-01': SNAP_PROGRAMS, '2028-01-01': SNAP_WITH_STATE_PROGRAM });
+    // Build's removal of TANF non-cash eligibility from 2026, over each list current law takes.
+    const removedFrom2026: RunReportProvision = {
+      ...NO_BBCE,
+      intervals: [
+        { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+        { startDate: '2028-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf', 'state_program'] },
+      ],
+    };
+    render(<SentHarness provision={removedFrom2026} />);
+
+    for (const box of screen.getAllByRole('checkbox', {
+      name: 'Eligibility for TANF non-cash benefit',
+    })) {
+      await user.click(box);
+    }
+
+    expect(JSON.parse(screen.getByTestId('sent').textContent!)).toEqual([
+      { startDate: '2026-01-01', endDate: '2027-12-31', value: SNAP_PROGRAMS },
+      { startDate: '2028-01-01', endDate: '2100-12-31', value: SNAP_WITH_STATE_PROGRAM },
+    ]);
+  });
+
+  test("given a one-period list ticked back to current law then the run sends current law's later changes too", async () => {
+    const user = userEvent.setup();
+    seedSnap({ '2009-01-01': SNAP_PROGRAMS, '2028-01-01': SNAP_WITH_STATE_PROGRAM });
+    render(<SentHarness provision={NO_BBCE} />);
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Eligibility for TANF non-cash benefit' })
+    );
+
+    expect(JSON.parse(screen.getByTestId('sent').textContent!)).toEqual([
+      { startDate: '2026-01-01', endDate: '2027-12-31', value: SNAP_PROGRAMS },
+      { startDate: '2028-01-01', endDate: '2100-12-31', value: SNAP_WITH_STATE_PROGRAM },
+    ]);
   });
 
   test('given a name unticked then the run removes it from each list current law takes from the report year', async () => {
