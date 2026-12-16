@@ -998,11 +998,9 @@ export default function HouseholdBuilderForm({
           </AccordionTrigger>
           <AccordionContent className={columns ? 'tw:px-4' : undefined}>
             {columns ? (
-              // Every row here is 12 px from the next, as the fields in a person's card are.
+              // The fields start straight under the heading, as People's cards do. Every row
+              // here is 12 px from the next, as the fields in a person's card are.
               <Stack gap="md">
-                <Text size="sm" c="dimmed">
-                  These apply to everyone in the household
-                </Text>
                 <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-3">
                   {familyFields}
                   {householdFields}
