@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
+import { getModelMetadataError } from '@/utils/spmSelection';
 import {
   addVariable,
   addVariableToEntity,
@@ -40,7 +41,7 @@ import {
   resolveEntity,
   VariableInfo,
 } from '@/utils/VariableResolver';
-import SPMGeographyChoice from './SPMGeographyChoice';
+import HouseholdAdvancedFeatures from './HouseholdAdvancedFeatures';
 import { WholeNumberStepper } from './VariableInput';
 import type { CommonInput, VariablePickSource } from './VariablePickerDialog';
 import VariableRow from './VariableRow';
@@ -594,6 +595,8 @@ export default function HouseholdBuilderForm({
 
   const columns = layout === 'columns';
   const childCountId = useId();
+  // Saving and calculating wait for model information; the builder says so above its fields.
+  const modelMetadataError = getModelMetadataError(household.countryId, metadata);
 
   return (
     // In columns, the family and household sections share a row; the people
@@ -606,14 +609,11 @@ export default function HouseholdBuilderForm({
           : undefined
       }
     >
-      <SPMGeographyChoice
-        household={household}
-        year={year}
-        metadata={metadata}
-        onChange={onChange}
-        disabled={disabled}
-        isReadOnly={isReadOnly}
-      />
+      {modelMetadataError && (
+        <Text size="sm" role="status">
+          {modelMetadataError}
+        </Text>
+      )}
       {/* Floating notification when variable added to different entity */}
       {warningMessage && (
         <div
@@ -1019,6 +1019,18 @@ export default function HouseholdBuilderForm({
                   </Button>
                 </>
               ) : null}
+
+              {/* Settings most households leave as they are, closed at the start; in
+                  columns, on a line of its own under the household's fields. */}
+              <HouseholdAdvancedFeatures
+                household={household}
+                year={year}
+                metadata={metadata}
+                onChange={onChange}
+                disabled={disabled}
+                isReadOnly={isReadOnly}
+                className="tw:w-full"
+              />
             </div>
           </AccordionContent>
         </AccordionItem>

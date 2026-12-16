@@ -1,7 +1,11 @@
 import { useId } from 'react';
 import { Input, Label, Stack, Text } from '@/components/ui';
 import type { Household } from '@/models/Household';
-import { getModelMetadataError, type SPMModelMetadata } from '@/utils/spmSelection';
+import {
+  getModelMetadataError,
+  offersSPMGeographyChoice,
+  type SPMModelMetadata,
+} from '@/utils/spmSelection';
 
 interface Props {
   household: Household;
@@ -29,7 +33,7 @@ export default function SPMGeographyChoice({
       </Text>
     );
   }
-  if (household.countryId !== 'us' || (!metadata?.spm?.available && !household.spm)) {
+  if (!offersSPMGeographyChoice(household, metadata)) {
     return null;
   }
 

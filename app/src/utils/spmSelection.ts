@@ -19,6 +19,22 @@ export function getModelMetadataError(
   return null;
 }
 
+/**
+ * Whether the builder offers the SPM geography choice: for a US household,
+ * once model information has loaded, when the model has SPM thresholds or the
+ * household already has a choice to show.
+ */
+export function offersSPMGeographyChoice(
+  household: Household,
+  metadata?: SPMModelMetadata
+): boolean {
+  return (
+    getModelMetadataError(household.countryId, metadata) === null &&
+    household.countryId === 'us' &&
+    (metadata?.spm?.available === true || Boolean(household.spm))
+  );
+}
+
 /** Builder readiness only: the API resolves county availability and SPM dependencies. */
 export function getSPMSelectionError(
   household: Household,
