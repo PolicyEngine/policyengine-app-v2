@@ -7,6 +7,7 @@ import RunTimesPage, {
   metadata,
 } from "../../app/[countryId]/dev-tools/run-times/page";
 import { SegmentedControl } from "@/components/ui";
+import { colors } from "@/designTokens";
 import { runTimesSummary } from "../helpers/runTimesSummaryFixtures";
 
 // jsdom can't hover, so a test that reads a chart's tooltip turns this on
@@ -64,6 +65,25 @@ function rowTexts(row: HTMLElement): string[] {
 // A table's data rows, without its header row.
 function dataRows(table: HTMLElement): HTMLElement[] {
   return within(table).getAllByRole("row").slice(1);
+}
+
+// The lines a chart draws at API v2's switch.
+function switchLines(figure: HTMLElement): Element[] {
+  return [...figure.querySelectorAll(".recharts-reference-line-line")];
+}
+
+// Where each of a chart's horizontal ticks is drawn, by its label.
+function horizontalTickPositions(figure: HTMLElement): Record<string, number> {
+  return Object.fromEntries(
+    [
+      ...figure.querySelectorAll(
+        ".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value",
+      ),
+    ].map((tickLabel) => [
+      tickLabel.textContent ?? "",
+      Number(tickLabel.getAttribute("x")),
+    ]),
+  );
 }
 
 // The tick labels Recharts draws for a chart's axis.
@@ -150,7 +170,26 @@ describe("Run times page", () => {
     ]);
   });
 
-  test("given the summary then each report row shows API v1's run times above API v2's", async () => {
+  test("given the weekly view then a row's weeks are listed newest first, month first, with each measure", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+
+    // When
+    render(<RunTimesPage />);
+    const table = await screen.findByRole("table", {
+      name: "UK-wide run times by week",
+    });
+
+    // Then
+    expect(dataRows(table).map(rowTexts)).toEqual([
+      ["Nov 23, 2026", "API v2", "8", "0", "150", "405", BLANK, "610"],
+      ["Nov 16, 2026", "Both", "7", "0", "160", "381", BLANK, "590"],
+      ["Nov 9, 2026", "API v1", "24", "1", "120", "348", "521", "700"],
+      ["Nov 2, 2026", "API v1", "27", "0", "110", "200", "451", "640"],
+    ]);
+  });
+
+  test("given the weekly view then each report row has one table, whose API column names the API that served each week", async () => {
     // Given
     stubFetch(runTimesSummary());
 
@@ -160,95 +199,113 @@ describe("Run times page", () => {
       level: 3,
       name: "UK-wide",
     });
+    const ukWideCard = ukWideHeading.parentElement as HTMLElement;
 
     // Then
+    expect(screen.getAllByRole("table")).toHaveLength(6);
+    const [table] = within(ukWideCard).getAllByRole("table");
+    expect(table).toHaveAccessibleName("UK-wide run times by week");
     expect(
-      screen
-        .getAllByRole("heading", { level: 4 })
+      within(table)
+        .getAllByRole("columnheader")
         .map((heading) => heading.textContent),
-    ).toEqual(Array.from({ length: 6 }, () => ["API v1", "API v2"]).flat());
-    const ukWideCard = ukWideHeading.parentElement as HTMLElement;
-    expect(
-      within(ukWideCard)
-        .getAllByRole("table")
-        .map((table) => table.getAttribute("aria-label")),
     ).toEqual([
-      "UK-wide run times on API v1 by week",
-      "UK-wide run times on API v2 by week",
+      "Week starting",
+      "API",
+      "Runs",
+      "Failed",
+      "Min (s)",
+      "p50 (s)",
+      "p95 (s)",
+      "Max (s)",
     ]);
+    expect(screen.queryAllByRole("heading", { level: 4 })).toEqual([]);
   });
 
-  test("given API v2's weeks then its table lists them newest first, with each measure", async () => {
+  test("given the weekly view then each chart draws a gray, partly see-through vertical line at the week of the switch", async () => {
     // Given
     stubFetch(runTimesSummary());
 
     // When
     render(<RunTimesPage />);
-    const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v2 by week",
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
-    expect(dataRows(table).map(rowTexts)).toEqual([
-      ["Nov 23, 2026", "4", "0", "280", "331", BLANK, "411"],
-      ["Nov 16, 2026", "2", "1", "301", "301", BLANK, "301"],
-    ]);
-    expect(
-      screen.getByRole("figure", {
-        name: "UK-wide on API v2: p50 and p95 run times by week",
-      }),
-    ).toBeInTheDocument();
+    const [switchLine, ...otherLines] = switchLines(chart);
+    expect(otherLines).toEqual([]);
+    expect(Number(switchLine.getAttribute("x1"))).toBe(
+      horizontalTickPositions(chart)["Nov 16"],
+    );
+    expect(switchLine.getAttribute("x2")).toBe(switchLine.getAttribute("x1"));
+    expect(switchLine).toHaveAttribute("stroke", colors.gray[500]);
+    const opacity = Number(switchLine.getAttribute("stroke-opacity"));
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThan(1);
   });
 
-  test("given API v2 has no complete month then its part of each row says so, and API v1's lists its months", async () => {
+  test("given the monthly view then each chart draws the line at the month of the switch", async () => {
     // Given
-    const summary = runTimesSummary();
-    stubFetch({
-      ...summary,
-      periods: summary.periods.filter(
-        (summaryPeriod) =>
-          !(
-            summaryPeriod.view === "month" &&
-            summaryPeriod.row_id.startsWith("api_v2_")
-          ),
-      ),
-    });
+    stubFetch(runTimesSummary());
     render(<RunTimesPage />);
 
     // When
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "Monthly" }));
 
     // Then
-    expect(
-      await screen.findByRole("table", {
-        name: "UK-wide run times on API v1 by month",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("No complete month yet.")).toHaveLength(6);
-    expect(
-      screen.queryByRole("table", {
-        name: "UK-wide run times on API v2 by month",
-      }),
-    ).toBeNull();
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by month",
+    });
+    const [switchLine] = switchLines(chart);
+    expect(Number(switchLine?.getAttribute("x1"))).toBe(
+      horizontalTickPositions(chart)["Nov 2026"],
+    );
   });
 
-  test("given the weekly view then a row's weeks are listed newest first, month first, with each measure", async () => {
+  test("given the .py version view then no chart draws the line, and the table names each version's API", async () => {
     // Given
     stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by .py version",
+    });
+    expect(switchLines(chart)).toEqual([]);
+    const table = screen.getByRole("table", {
+      name: "UK-wide run times by .py version",
+    });
+    expect(dataRows(table).map((row) => rowTexts(row)[1])).toEqual([
+      "Both",
+      "API v1",
+    ]);
+  });
+
+  test("given weeks that API v1 served only then no chart draws the line", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) => ({
+        ...summaryPeriod,
+        api: "v1",
+      })),
+    });
 
     // When
     render(<RunTimesPage />);
-    const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by week",
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
-    expect(dataRows(table).map(rowTexts)).toEqual([
-      ["Nov 23, 2026", "8", "0", "150", "405", BLANK, "610"],
-      ["Nov 16, 2026", "7", "0", "160", "381", BLANK, "590"],
-      ["Nov 9, 2026", "24", "1", "120", "348", "521", "700"],
-      ["Nov 2, 2026", "27", "0", "110", "200", "451", "640"],
-    ]);
+    expect(switchLines(chart)).toEqual([]);
   });
 
   test("given a time over a thousand seconds then its thousands are separated", async () => {
@@ -258,12 +315,13 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const table = await screen.findByRole("table", {
-      name: "US nationwide run times on API v1 by week",
+      name: "US nationwide run times by week",
     });
 
     // Then
     expect(rowTexts(dataRows(table)[2])).toEqual([
       "Nov 9, 2026",
+      "API v1",
       "40",
       "3",
       "150",
@@ -280,12 +338,13 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const table = await screen.findByRole("table", {
-      name: "Rhode Island run times on API v1 by week",
+      name: "Rhode Island run times by week",
     });
 
     // Then
     expect(rowTexts(dataRows(table)[3])).toEqual([
       "Nov 2, 2026",
+      "API v1",
       "0",
       "0",
       BLANK,
@@ -327,20 +386,16 @@ describe("Run times page", () => {
     render(<RunTimesPage />);
 
     // Then: only the chosen view is rendered, so each is checked in turn.
-    await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by week",
-    });
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
-    await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by month",
-    });
+    await screen.findByRole("table", { name: "UK-wide run times by month" });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
     await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by .py version",
+      name: "UK-wide run times by .py version",
     });
     expect(screen.queryAllByText(/Partial/)).toEqual([]);
   });
@@ -355,10 +410,10 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by month",
+      name: "UK-wide run times by month",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
-      ["November 2026", "73", "1", "110", "331", "610", "700"],
+      ["November 2026", "Both", "73", "1", "110", "331", "610", "700"],
     ]);
   });
 
@@ -374,11 +429,29 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by .py version",
+      name: "UK-wide run times by .py version",
     });
     expect(dataRows(table).map(rowTexts)).toEqual([
-      ["6.20.0Nov 12 to Nov 28, 2026", "30", "0", "150", "390", "600", "700"],
-      ["6.19.0Nov 2 to Nov 12, 2026", "3", "0", "90", "101", BLANK, "121"],
+      [
+        "6.20.0Nov 12 to Nov 28, 2026",
+        "Both",
+        "30",
+        "0",
+        "150",
+        "390",
+        "600",
+        "700",
+      ],
+      [
+        "6.19.0Nov 2 to Nov 12, 2026",
+        "API v1",
+        "3",
+        "0",
+        "90",
+        "101",
+        BLANK,
+        "121",
+      ],
     ]);
   });
 
@@ -407,7 +480,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by .py version",
+      name: "UK-wide run times by .py version",
     });
     expect(rowTexts(dataRows(table)[0])[0]).toBe("6.20.0Nov 12, 2026");
   });
@@ -437,7 +510,7 @@ describe("Run times page", () => {
 
     // Then
     const table = await screen.findByRole("table", {
-      name: "UK-wide run times on API v1 by .py version",
+      name: "UK-wide run times by .py version",
     });
     expect(rowTexts(dataRows(table)[0])[0]).toBe(
       "6.20.0Dec 28, 2026 to Jan 4, 2027",
@@ -454,10 +527,10 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findByRole("figure", {
-        name: "UK-wide on API v1: p50 and p95 run times by week",
+        name: "UK-wide: p50 and p95 run times by week",
       }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("figure")).toHaveLength(12);
+    expect(screen.getAllByRole("figure")).toHaveLength(6);
   });
 
   test("given a chart then its vertical axis is titled in minutes with ticks at whole minutes", async () => {
@@ -467,10 +540,10 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const ukWideChart = await screen.findByRole("figure", {
-      name: "UK-wide on API v1: p50 and p95 run times by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
     const usNationwideChart = screen.getByRole("figure", {
-      name: "US nationwide on API v1: p50 and p95 run times by week",
+      name: "US nationwide: p50 and p95 run times by week",
     });
 
     // Then
@@ -501,7 +574,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide on API v1: p50 and p95 run times by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
@@ -521,7 +594,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide on API v1: p50 and p95 run times by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
@@ -552,7 +625,7 @@ describe("Run times page", () => {
     // When
     render(<RunTimesPage />);
     const chart = await screen.findByRole("figure", {
-      name: "UK-wide on API v1: p50 and p95 run times by week",
+      name: "UK-wide: p50 and p95 run times by week",
     });
 
     // Then
@@ -609,7 +682,7 @@ describe("Run times page", () => {
     expect(
       within(screen.getByRole("tabpanel", { name: "Weekly" })).getByRole(
         "table",
-        { name: "UK-wide run times on API v1 by week" },
+        { name: "UK-wide run times by week" },
       ),
     ).toBeInTheDocument();
   });
@@ -645,7 +718,7 @@ describe("Run times page", () => {
     // Then
     expect(
       await screen.findAllByText("No .py version recorded yet."),
-    ).toHaveLength(12);
+    ).toHaveLength(6);
   });
 
   test("given an error answer that is not JSON then its status is shown", async () => {

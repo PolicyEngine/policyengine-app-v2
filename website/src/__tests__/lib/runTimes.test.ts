@@ -1,21 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  RUN_TIME_APIS,
-  RUN_TIME_REPORT_ROWS,
   RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
+  apiV2SwitchPeriodIndex,
   loadRunTimesSummary,
   parseRunTimesSummary,
   seriesForView,
   type FetchLike,
   type RunTimePeriod,
-  type RunTimeRowSeries,
 } from "@/lib/runTimes";
 
 import {
-  API_V2_FIRST_RECORD_AT,
-  API_V2_UK_WIDE_WEEKS,
   DATA_THROUGH,
   GENERATED_AT,
   SUMMARY_FILE_URL,
@@ -25,15 +21,6 @@ import {
 } from "../helpers/runTimesSummaryFixtures";
 
 const REVALIDATE_SECONDS = 3600;
-
-const REPORT_ROW_IDS = [
-  "uk_wide",
-  "uk_local_areas",
-  "us_nationwide",
-  "california",
-  "utah",
-  "rhode_island",
-];
 
 function findPeriod(
   periods: RunTimePeriod[],
@@ -47,14 +34,6 @@ function findPeriod(
       candidate.row_id === rowId &&
       candidate.period_start === periodStart,
   );
-}
-
-// One API's periods of a report row's series.
-function apiPeriods(
-  rowSeries: RunTimeRowSeries | undefined,
-  api: string,
-): RunTimePeriod[] | undefined {
-  return rowSeries?.apis?.find((apiSeries) => apiSeries.api === api)?.periods;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -126,25 +105,6 @@ describe("parseRunTimesSummary", () => {
     });
   });
 
-  test("given API v2's rows then they are kept under their own report rows", () => {
-    // When
-    const summary = parseRunTimesSummary(summaryFile());
-
-    // Then
-    expect(
-      findPeriod(summary.periods, "week", "api_v2_uk_wide", "2026-11-16"),
-    ).toEqual({
-      view: "week",
-      period_start: "2026-11-16",
-      period_end: "2026-11-22",
-      py_version: null,
-      row_id: "api_v2_uk_wide",
-      ...API_V2_UK_WIDE_WEEKS["2026-11-16"],
-      partial: true,
-      covered_from: API_V2_FIRST_RECORD_AT,
-    });
-  });
-
   test("given rows of an unknown view or report row then they are left out", () => {
     // Given
     const file = summaryFile();
@@ -159,6 +119,47 @@ describe("parseRunTimesSummary", () => {
 
     // Then
     expect(summary.periods).toHaveLength(runTimePeriods().length);
+  });
+
+  test("given each row's API then it is kept: API v1's, API v2's, or both for the period of the switch", () => {
+    // When
+    const summary = parseRunTimesSummary(summaryFile());
+
+    // Then
+    expect(
+      ["2026-11-09", "2026-11-16", "2026-11-23"].map(
+        (weekStart) =>
+          findPeriod(summary.periods, "week", "uk_wide", weekStart)?.api,
+      ),
+    ).toEqual(["v1", "both", "v2"]);
+  });
+
+  test("given a file without the API column, as published before the summary named it, then every period is API v1's", () => {
+    // Given
+    const file = summaryFile();
+    file.rows = file.rows.map((summaryRow) => {
+      const rowWithoutApi = { ...summaryRow };
+      delete rowWithoutApi.api;
+      return rowWithoutApi;
+    });
+
+    // When
+    const summary = parseRunTimesSummary(file);
+
+    // Then
+    expect(summary.periods).toHaveLength(runTimePeriods().length);
+    expect(
+      new Set(summary.periods.map((summaryPeriod) => summaryPeriod.api)),
+    ).toEqual(new Set(["v1"]));
+  });
+
+  test("given an API the page doesn't know then the file is refused", () => {
+    // Given
+    const file = summaryFile();
+    file.rows[0] = { ...file.rows[0], api: "v3" };
+
+    // Then
+    expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
   });
 
   test("given a document without rows then it is refused", () => {
@@ -258,44 +259,14 @@ describe("parseRunTimesSummary", () => {
   });
 });
 
-describe("RUN_TIME_REPORT_ROWS", () => {
-  test("given the summary's row IDs then each is one API's row of exactly one report", () => {
-    // When
-    const reportRowIds = RUN_TIME_REPORT_ROWS.flatMap((row) =>
-      RUN_TIME_APIS.map((api) => row.rowIds[api]),
-    );
-
-    // Then
-    expect([...reportRowIds].sort()).toEqual([...RUN_TIME_ROW_IDS].sort());
-  });
-});
-
 describe("seriesForView", () => {
   test("given the weekly view then the six report rows come in page order", () => {
     // When
     const series = seriesForView(runTimesSummary(), "week");
 
     // Then
-    expect(series.map((rowSeries) => rowSeries.row.id)).toEqual(REPORT_ROW_IDS);
-  });
-
-  test("given the weekly view then each report row has API v1's periods and then API v2's", () => {
-    // When
-    const [ukWide] = seriesForView(runTimesSummary(), "week");
-
-    // Then
-    expect(ukWide?.apis?.map((apiSeries) => apiSeries.api)).toEqual([
-      "v1",
-      "v2",
-    ]);
-    expect(
-      apiPeriods(ukWide, "v2")?.map((weekPeriod) => [
-        weekPeriod.row_id,
-        weekPeriod.period_start,
-      ]),
-    ).toEqual([
-      ["api_v2_uk_wide", "2026-11-16"],
-      ["api_v2_uk_wide", "2026-11-23"],
+    expect(series.map((rowSeries) => rowSeries.row.id)).toEqual([
+      ...RUN_TIME_ROW_IDS,
     ]);
   });
 
@@ -305,7 +276,7 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      apiPeriods(ukWide, "v1")?.map((weekPeriod) => weekPeriod.period_start),
+      ukWide?.periods.map((weekPeriod) => weekPeriod.period_start),
     ).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
   });
 
@@ -315,9 +286,7 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      apiPeriods(ukWide, "v1")?.map(
-        (versionPeriod) => versionPeriod.py_version,
-      ),
+      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
     ).toEqual(["6.19.0", "6.20.0"]);
   });
 
@@ -350,10 +319,39 @@ describe("seriesForView", () => {
 
     // Then
     expect(
-      apiPeriods(ukWide, "v1")?.map(
-        (versionPeriod) => versionPeriod.py_version,
-      ),
+      ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
     ).toEqual(["6.9.0", "6.10.0"]);
+  });
+});
+
+describe("apiV2SwitchPeriodIndex", () => {
+  function periodsServedBy(apis: RunTimePeriod["api"][]): RunTimePeriod[] {
+    const [firstWeek] = runTimePeriods();
+    return apis.map((api, index) => ({
+      ...firstWeek,
+      period_start: `2026-11-0${index + 1}`,
+      api,
+    }));
+  }
+
+  test("given a period holding both APIs' runs then the switch is at it", () => {
+    expect(
+      apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1", "both", "v2"])),
+    ).toBe(2);
+  });
+
+  test("given API v1's periods and then API v2's then the switch is at API v2's first", () => {
+    expect(
+      apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1", "v2", "v2"])),
+    ).toBe(2);
+  });
+
+  test("given only API v1's periods then there is no switch", () => {
+    expect(apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1"]))).toBeNull();
+  });
+
+  test("given only API v2's periods then the switch is before them and isn't shown", () => {
+    expect(apiV2SwitchPeriodIndex(periodsServedBy(["v2", "v2"]))).toBeNull();
   });
 });
 

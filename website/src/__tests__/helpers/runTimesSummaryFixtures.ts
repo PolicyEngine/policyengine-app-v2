@@ -2,12 +2,12 @@
 // server route returns it. The values follow production's November 2026
 // weeks; the records start on 2 November 2026 at 13:34 UTC, and the copy
 // that ran on 2 December 2026 makes November's weeks and month complete.
-// API v2's report runs start on 18 November 2026, so its rows have two weeks,
-// the month and one .py version.
+// API v2 begins serving production reports on 18 November 2026, so the week
+// of 16 November, the month and .py version 6.20.0 hold both APIs' runs.
 import {
   RUN_TIME_REPORT_ROWS,
   type RunTimePeriod,
-  type RunTimeReportId,
+  type RunTimePeriodApi,
   type RunTimeRowId,
   type RunTimesSummary,
   type RunTimeView,
@@ -18,7 +18,7 @@ export const SUMMARY_FILE_URL =
 export const GENERATED_AT = "2026-12-02T14:41:12Z";
 export const DATA_THROUGH = "2026-12-02T14:40:00Z";
 export const FIRST_RECORD_AT = "2026-11-02T13:34:00Z";
-export const API_V2_FIRST_RECORD_AT = "2026-11-18T09:05:00Z";
+export const API_V2_SWITCHED_AT = "2026-11-18T09:05:00Z";
 
 export const WEEK_STARTS = [
   "2026-11-02",
@@ -31,23 +31,6 @@ const PY_VERSIONS = [
   { version: "6.19.0", start: "2026-11-02", end: "2026-11-12", partial: true },
   { version: "6.20.0", start: "2026-11-12", end: "2026-11-28", partial: false },
 ] as const;
-// API v2's weeks, and its .py version, first seen at its first report run.
-export const API_V2_WEEK_STARTS = ["2026-11-16", "2026-11-23"] as const;
-const API_V2_PY_VERSION = {
-  version: "6.20.0",
-  start: "2026-11-18",
-  end: "2026-11-28",
-} as const;
-
-// Each report's row of API v2's runs, by its row of API v1's.
-const API_V2_ROW_IDS: Record<RunTimeReportId, RunTimeRowId> = {
-  uk_wide: "api_v2_uk_wide",
-  uk_local_areas: "api_v2_uk_local_areas",
-  us_nationwide: "api_v2_us_nationwide",
-  california: "api_v2_california",
-  utah: "api_v2_utah",
-  rhode_island: "api_v2_rhode_island",
-};
 
 type Measures = Pick<
   RunTimePeriod,
@@ -152,52 +135,6 @@ export const US_NATIONWIDE_SECOND_WEEK: Measures = {
   max_seconds: 3600,
 };
 
-// API v2's UK-wide weeks, oldest first: a failed run in the first.
-export const API_V2_UK_WIDE_WEEKS: Record<
-  (typeof API_V2_WEEK_STARTS)[number],
-  Measures
-> = {
-  "2026-11-16": {
-    runs: 2,
-    failed_runs: 1,
-    successful_runs: 1,
-    min_seconds: 301.2,
-    p50_seconds: 301.2,
-    p95_seconds: null,
-    max_seconds: 301.2,
-  },
-  "2026-11-23": {
-    runs: 4,
-    failed_runs: 0,
-    successful_runs: 4,
-    min_seconds: 280.4,
-    p50_seconds: 330.6,
-    p95_seconds: null,
-    max_seconds: 410.9,
-  },
-};
-
-// API v2's other rows: two runs a week.
-const API_V2_FEW_RUNS: Measures = {
-  runs: 2,
-  failed_runs: 0,
-  successful_runs: 2,
-  min_seconds: 240.5,
-  p50_seconds: 250.3,
-  p95_seconds: null,
-  max_seconds: 260.1,
-};
-
-export const API_V2_UK_WIDE_MONTH: Measures = {
-  runs: 6,
-  failed_runs: 1,
-  successful_runs: 5,
-  min_seconds: 280.4,
-  p50_seconds: 310.1,
-  p95_seconds: null,
-  max_seconds: 410.9,
-};
-
 function weekMeasures(
   rowId: RunTimeRowId,
   weekStart: (typeof WEEK_STARTS)[number],
@@ -217,6 +154,14 @@ function addDays(date: string, days: number): string {
   return result.toISOString().slice(0, 10);
 }
 
+// Which API served production reports from `startTime` until `endTime`, as
+// the summary query names it.
+function servingApi(startTime: string, endTime: string): RunTimePeriodApi {
+  if (Date.parse(endTime) <= Date.parse(API_V2_SWITCHED_AT)) return "v1";
+  if (Date.parse(startTime) >= Date.parse(API_V2_SWITCHED_AT)) return "v2";
+  return "both";
+}
+
 function period(
   view: RunTimeView,
   rowId: RunTimeRowId,
@@ -230,36 +175,22 @@ function period(
     period_end: dates.end,
     py_version: dates.pyVersion ?? null,
     row_id: rowId,
+    // A week or month runs to the end of its last day.
+    api: servingApi(
+      `${dates.start}T00:00:00Z`,
+      `${addDays(dates.end, 1)}T00:00:00Z`,
+    ),
     ...measures,
     partial: coveredFrom !== null,
     covered_from: coveredFrom ?? `${dates.start}T00:00:00Z`,
   };
 }
 
-function apiV2WeekPeriods(weekStart: string): RunTimePeriod[] {
-  const weekIndex = API_V2_WEEK_STARTS.findIndex(
-    (apiV2WeekStart) => apiV2WeekStart === weekStart,
-  );
-  if (weekIndex === -1) return [];
-  return RUN_TIME_REPORT_ROWS.map((row) =>
-    period(
-      "week",
-      API_V2_ROW_IDS[row.id],
-      { start: weekStart, end: addDays(weekStart, 6) },
-      row.id === "uk_wide"
-        ? API_V2_UK_WIDE_WEEKS[API_V2_WEEK_STARTS[weekIndex]]
-        : API_V2_FEW_RUNS,
-      weekIndex === 0 ? API_V2_FIRST_RECORD_AT : null,
-    ),
-  );
-}
-
 // Every summary row, in the order the server route returns them: weeks,
-// then the month, then .py versions; by date, then version, then report row,
-// API v1's six before API v2's.
+// then the month, then .py versions; by date, then version, then report row.
 export function runTimePeriods(): RunTimePeriod[] {
-  const weeks = WEEK_STARTS.flatMap((weekStart) => [
-    ...RUN_TIME_REPORT_ROWS.map((row) =>
+  const weeks = WEEK_STARTS.flatMap((weekStart) =>
+    RUN_TIME_REPORT_ROWS.map((row) =>
       period(
         "week",
         row.id,
@@ -268,30 +199,18 @@ export function runTimePeriods(): RunTimePeriod[] {
         weekStart === WEEK_STARTS[0] ? FIRST_RECORD_AT : null,
       ),
     ),
-    ...apiV2WeekPeriods(weekStart),
-  ]);
-  const months = [
-    ...RUN_TIME_REPORT_ROWS.map((row) =>
-      period(
-        "month",
-        row.id,
-        MONTH,
-        row.id === "uk_wide" ? UK_WIDE_MONTH : FEW_RUNS,
-        FIRST_RECORD_AT,
-      ),
+  );
+  const months = RUN_TIME_REPORT_ROWS.map((row) =>
+    period(
+      "month",
+      row.id,
+      MONTH,
+      row.id === "uk_wide" ? UK_WIDE_MONTH : FEW_RUNS,
+      FIRST_RECORD_AT,
     ),
-    ...RUN_TIME_REPORT_ROWS.map((row) =>
-      period(
-        "month",
-        API_V2_ROW_IDS[row.id],
-        MONTH,
-        row.id === "uk_wide" ? API_V2_UK_WIDE_MONTH : API_V2_FEW_RUNS,
-        API_V2_FIRST_RECORD_AT,
-      ),
-    ),
-  ];
-  const versions = PY_VERSIONS.flatMap((pyVersion) => [
-    ...RUN_TIME_REPORT_ROWS.map((row) => {
+  );
+  const versions = PY_VERSIONS.flatMap((pyVersion) =>
+    RUN_TIME_REPORT_ROWS.map((row) => {
       const versionPeriod = period(
         "py_version",
         row.id,
@@ -305,9 +224,14 @@ export function runTimePeriods(): RunTimePeriod[] {
           : FEW_RUNS,
         null,
       );
-      // A version's rows cover it from its first record.
+      // A version's rows cover it from its first record, and its API is
+      // decided by its first and latest records' days.
       return {
         ...versionPeriod,
+        api: servingApi(
+          `${pyVersion.start}T00:00:00Z`,
+          `${pyVersion.end}T00:00:00Z`,
+        ),
         partial: pyVersion.partial,
         covered_from:
           pyVersion.version === "6.19.0"
@@ -315,25 +239,7 @@ export function runTimePeriods(): RunTimePeriod[] {
             : `${pyVersion.start}T08:12:00Z`,
       };
     }),
-    // API v2's only version starts after API v1's 6.20.0, on its own date.
-    ...(pyVersion.version === API_V2_PY_VERSION.version
-      ? RUN_TIME_REPORT_ROWS.map((row) => ({
-          ...period(
-            "py_version",
-            API_V2_ROW_IDS[row.id],
-            {
-              start: API_V2_PY_VERSION.start,
-              end: API_V2_PY_VERSION.end,
-              pyVersion: API_V2_PY_VERSION.version,
-            },
-            row.id === "uk_wide" ? API_V2_UK_WIDE_MONTH : API_V2_FEW_RUNS,
-            null,
-          ),
-          partial: true,
-          covered_from: API_V2_FIRST_RECORD_AT,
-        }))
-      : []),
-  ]);
+  );
   return [...weeks, ...months, ...versions];
 }
 
