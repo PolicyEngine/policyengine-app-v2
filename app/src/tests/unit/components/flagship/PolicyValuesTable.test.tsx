@@ -11,13 +11,19 @@ import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFi
 import {
   CTC_SCHEDULE,
   EITC_MAX_PATH,
+  ENACTED_DATED_PROVISION,
   ENACTED_PROVISION,
   FORMULA_PATH,
   fromDate,
+  LIST_PATH,
+  NO_OWN_LABEL_PATH,
   policyParameter,
   RATE_PATH,
+  RECORDED_ONLY_PROVISION,
   SWITCH_PATH,
   TRACKER_CHANGE,
+  UK_ALLOWANCE_PATH,
+  UK_PARAMETERS,
   UK_PROVISION,
   UK_YEAR_START_PROVISION,
   UNLABELLED_PATH,
@@ -210,6 +216,23 @@ describe('PolicyValuesTable', () => {
       // When
       render(
         <PolicyValuesTable
+          columns={[provisionsColumn([RECORDED_ONLY_PROVISION], 'After')]}
+          recorded={[RECORDED_ONLY_PROVISION]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('Maximum credit')).toBeInTheDocument();
+      expect(within(name).getByText('State credits → Family credit')).toBeInTheDocument();
+      expect(cellRows()[0].slice(0, 2)).toEqual(['$400', '$500']);
+    });
+
+    test('given the CTC base amount then it reads as reports name it', () => {
+      // When
+      render(
+        <PolicyValuesTable
           columns={[provisionsColumn([US_PROVISION], 'After')]}
           recorded={[US_PROVISION]}
           parameters={US_PARAMETERS}
@@ -217,11 +240,30 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      // The CTC's base amount reads as the report names it.
       expect(
         within(screen.getByRole('rowheader')).getByText('Maximum credit per child')
       ).toBeInTheDocument();
       expect(cellRows()[0].slice(0, 2)).toEqual(['$2,000', '$2,500']);
+    });
+
+    test('given a parameter whose metadata has no label of its own then its path is its name', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(NO_OWN_LABEL_PATH, fromDate('2026-01-01', 0.2))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // Not "Refundability", its parent's label.
+      expect(screen.getByRole('rowheader').firstElementChild).toHaveTextContent(NO_OWN_LABEL_PATH);
+      expect(cellRows()[0].slice(0, 2)).toEqual(['15%', '20%']);
     });
 
     test('given no parameters prop then the names come from the loaded metadata', () => {
@@ -383,6 +425,26 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()).toEqual([['$1,800', '$2,500']]);
     });
 
+    test("given a UK change then current law is read on 30 April, after the tax year's rise", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_ALLOWANCE_PATH, fromDate('2026-04-06', 350))],
+            },
+          ]}
+          parameters={UK_PARAMETERS}
+        />,
+        'uk'
+      );
+
+      // Then
+      // 1 January 2026 would read £300, the 2025-26 value.
+      expect(cellRows()).toEqual([['£320', '£350', '6 Apr 2026', 'No end date']]);
+    });
+
     test('given a UK year then a change from the tax year counts in it', () => {
       // When
       render(
@@ -400,7 +462,76 @@ describe('PolicyValuesTable', () => {
     });
   });
 
+  describe('lists of variables', () => {
+    test('given a list a column does not set then that column reads no change', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [policyParameter(LIST_PATH, fromDate('2026-01-01', ['snap', 'ssi']))],
+            },
+            { heading: 'Reform', parameters: [] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['—', 'adds ssi', 'no change']]);
+    });
+
+    test("given an enacted bill's list that is already current law then its value lists the variables", () => {
+      // Given
+      const enactedList = {
+        path: LIST_PATH,
+        breadcrumb: 'Household → Benefits',
+        unit: 'list',
+        baselineValue: ['snap', 'ssi'],
+        value: ['snap', 'ssi'],
+        intervals: [fromDate('2026-01-01', ['snap', 'ssi'])],
+      };
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([enactedList], 'After')]}
+          recorded={[enactedList]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['—', 'snap, ssi', 'Jan 1, 2026', 'No end date']]);
+    });
+  });
+
   describe('an enacted bill', () => {
+    test('given dated values then each row reads the law before the bill on its own dates', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_DATED_PROVISION], 'After')]}
+          recorded={[ENACTED_DATED_PROVISION]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        ['$2,000', '$2,200', 'Jan 1, 2025', 'Dec 31, 2025'],
+        ['$1,000', '$2,300', 'Jan 1, 2026', 'No end date'],
+      ]);
+      expect(
+        screen.queryByText(/compare them with the law before the bill/)
+      ).not.toBeInTheDocument();
+    });
+
     test('given its value is already current law then the law before it reads unknown, under a note', () => {
       // Given
       const sameAsToday = { ...ENACTED_PROVISION, baselineValue: 2200 };

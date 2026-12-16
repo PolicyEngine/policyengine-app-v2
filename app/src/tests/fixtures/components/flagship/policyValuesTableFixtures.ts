@@ -11,6 +11,11 @@ export const RATE_PATH = 'gov.irs.income.bracket.rates.1';
 export const SWITCH_PATH = 'gov.contrib.ubi_center.flat_tax.in_effect';
 export const FORMULA_PATH = 'gov.states.md.tax.income.credits.ctc.amount';
 export const UNLABELLED_PATH = 'gov.hmrc.income_tax.allowances.personal_allowance.amount';
+/** In the metadata, under labelled parents, but with no label of its own. */
+export const NO_OWN_LABEL_PATH = 'gov.irs.credits.ctc.refundable.phase_in.rate';
+/** A list of variables: the benefits a household counts. */
+export const LIST_PATH = 'gov.household.household_benefits';
+export const UK_ALLOWANCE_PATH = 'gov.dwp.universal_credit.elements.child.amount';
 
 /**
  * US parameters as the model's metadata gives them: labels down each
@@ -73,6 +78,31 @@ export const US_PARAMETERS: ParameterMetadataCollection = {
     // From 2027 the law leaves the amount to a formula.
     values: { '2024-01-01': 500, '2027-01-01': null },
   },
+  [NO_OWN_LABEL_PATH]: {
+    label: '',
+    type: 'parameter',
+    parameter: NO_OWN_LABEL_PATH,
+    unit: '/1',
+    values: { '2024-01-01': 0.15 },
+  },
+  [LIST_PATH]: {
+    label: 'Benefits',
+    type: 'parameter',
+    parameter: LIST_PATH,
+    unit: 'list',
+    values: { '2020-01-01': ['snap'] },
+  },
+};
+
+/** A UK amount current law raises when the tax year starts on 6 April. */
+export const UK_PARAMETERS: ParameterMetadataCollection = {
+  [UK_ALLOWANCE_PATH]: {
+    label: 'Child element',
+    type: 'parameter',
+    parameter: UK_ALLOWANCE_PATH,
+    unit: 'currency-GBP',
+    values: { '2025-04-06': 300, '2026-04-06': 320 },
+  },
 };
 
 /** A value set from `startDate` with no end date. */
@@ -129,6 +159,37 @@ export const ENACTED_PROVISION: RunReportProvision = {
   baselineValue: 2000,
   value: 2200,
   intervals: [fromDate('2026-01-01', 2200)],
+};
+
+/**
+ * An enacted bill with a value for each year: today's law is the bill's,
+ * and the tracker recorded the law before it by the same dates.
+ */
+export const ENACTED_DATED_PROVISION: RunReportProvision = {
+  path: CTC_MAX_PATH,
+  breadcrumb: 'IRS → Credits → Child Tax Credit → Refundability → Maximum refundable amount',
+  unit: 'currency-USD',
+  // The law before the bill in its run year, 2026.
+  baselineValue: 1000,
+  value: 2300,
+  intervals: [
+    { startDate: '2025-01-01', endDate: '2025-12-31', value: 2200 },
+    fromDate('2026-01-01', 2300),
+  ],
+  baselineIntervals: [
+    { startDate: '2025-01-01', endDate: '2025-12-31', value: 2000 },
+    fromDate('2026-01-01', 1000),
+  ],
+};
+
+/** A state credit the metadata lacks, named only by the tracker's breadcrumb. */
+export const RECORDED_ONLY_PROVISION: RunReportProvision = {
+  path: 'gov.contrib.states.xx.family_credit.max',
+  breadcrumb: 'State credits → Family credit → Maximum credit',
+  unit: 'currency-USD',
+  baselineValue: 400,
+  value: 500,
+  intervals: [fromDate('2026-01-01', 500)],
 };
 
 /** The tracker's write-up of a bill's change, naming the parameter it sets. */
