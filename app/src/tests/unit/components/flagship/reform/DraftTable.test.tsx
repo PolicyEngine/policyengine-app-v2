@@ -756,6 +756,18 @@ describe('DraftTable', () => {
     expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
   });
 
+  test('given a lone parameter then its current law under its name sets no display of its own, so a wide table hides it', () => {
+    // When
+    render(<TableHarness />);
+
+    // Then: an inline display would win over the class that hides it from 640 px.
+    const law = within(screen.getByRole('button', { name: 'Open Base amount' })).getByText(
+      /^Baseline: /
+    );
+    expect(law.style.display).toBe('');
+    expect(law.className).toContain('tw:@min-[640px]:hidden');
+  });
+
   test('given a list-valued parameter then its current law under its name is clipped to the row', () => {
     // Given: a list's names, joined with no spaces, give the text no place to wrap.
     const list = ['employee_social_security_tax', 'employee_medicare_tax'];

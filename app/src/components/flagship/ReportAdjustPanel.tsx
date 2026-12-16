@@ -144,6 +144,14 @@ function differencesFromReport(report: DraftProvision[], current: DraftProvision
   return { removed, changed };
 }
 
+/** Whether the report has `provision`, with the same dated values. */
+function asReportHasIt(provision: DraftProvision, report: DraftProvision[]): boolean {
+  const original = report.find((candidate) => candidate.path === provision.path);
+  return (
+    !!original && sameParameterValue(provisionIntervals(provision), provisionIntervals(original))
+  );
+}
+
 /** Where a removed provision's last state is kept: its list and its path. */
 const removedCopyKey = (list: DraftList, path: string) => `${list}:${path}`;
 
@@ -464,11 +472,17 @@ function AdjustPanel({
   }
 
   // What a recompute sends: the draft's provisions and model assumptions,
-  // each with its dated values, but not one set back to current law with
-  // no dated values (Build's "Reset to current law"), which would otherwise
-  // be sent as the report year's current-law value until 2100.
-  const provisionsToSend = draftProvisions.filter(provisionChanged);
-  const dynamicsToSend = draftDynamics.filter(provisionChanged);
+  // each with its dated values, but not one the panel set back to current
+  // law with no dated values (Build's "Reset to current law"), which would
+  // otherwise be sent as the report year's current-law value until 2100.
+  // One the report already had that way stays, as the report ran it (a
+  // bill can hold an amount at today's law that current law raises later).
+  const provisionsToSend = draftProvisions.filter(
+    (provision) => provisionChanged(provision) || asReportHasIt(provision, provisions)
+  );
+  const dynamicsToSend = draftDynamics.filter(
+    (dynamic) => provisionChanged(dynamic) || asReportHasIt(dynamic, reportDynamics)
+  );
 
   // Current law for a provision: the parameter's own history, or, before
   // the metadata has it, the current law the report recorded, for every year.

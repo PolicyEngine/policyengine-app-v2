@@ -423,8 +423,14 @@ export default function DraftTable({
                 {lone && (
                   <span
                     id={lawId}
-                    className="tw:@min-[640px]:hidden"
+                    // Its display comes from classes only: an inline one would
+                    // win over the class that hides it from 640 px.
+                    className="tw:block tw:@min-[640px]:hidden"
+                    title={baselineText}
                     style={{
+                      // Clipped, as the wide column is: a list runs to dozens of names.
+                      ...truncate,
+                      maxWidth: '100%',
                       fontSize: typography.fontSize.xs,
                       color: colors.text.tertiary,
                     }}
