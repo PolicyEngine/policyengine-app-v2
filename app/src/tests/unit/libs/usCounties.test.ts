@@ -13,7 +13,7 @@ import {
 describe('US county lists', () => {
   test('given the county files then every county is in its state, once, under a five-digit code', () => {
     // Given
-    const byState = counties as Record<string, [string, string][]>;
+    const byState: Record<string, string[][]> = counties;
     const prefixes = stateFips as Record<string, string>;
     const everyCode = Object.values(byState).flatMap((list) => list.map(([fips]) => fips));
 

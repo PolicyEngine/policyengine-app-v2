@@ -113,7 +113,7 @@ describe('axes requests require current model metadata and actual household geog
 
   test.each([
     ['state-only', undefined, /Choose a national or local poverty threshold/],
-    ['local-threshold (no county)', COUNTY_SPM, SPM_COUNTY_SELECTION_MESSAGE],
+    ['local-threshold (no county)', COUNTY_SPM, new RegExp(SPM_COUNTY_SELECTION_MESSAGE)],
   ] as const)(
     'given an actual %s household then the axes POST stays blocked',
     async (_name, spm, message) => {

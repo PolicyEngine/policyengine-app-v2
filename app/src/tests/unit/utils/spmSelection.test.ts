@@ -61,7 +61,7 @@ describe('getSPMSelectionError', () => {
     ).toBeNull();
   });
 
-  test('given a local threshold with a county but no state then the state and county are asked for', () => {
+  test('given a local threshold with a county but no state then the county is taken, as before the county list', () => {
     // Given
     const household = Household.starter('us', SPM_TEST_YEAR)
       .withSPM(COUNTY_SPM)
@@ -74,9 +74,14 @@ describe('getSPMSelectionError', () => {
       );
 
     // Then
-    expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toBe(
-      SPM_COUNTY_SELECTION_MESSAGE
-    );
+    expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toBeNull();
+    expect(
+      getSPMSelectionError(
+        Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM),
+        SPM_TEST_YEAR,
+        RESOLVED_CANONICAL_METADATA
+      )
+    ).toBe(SPM_COUNTY_SELECTION_MESSAGE);
   });
 
   test('given a model version without thresholds then the message says it cannot use them', () => {

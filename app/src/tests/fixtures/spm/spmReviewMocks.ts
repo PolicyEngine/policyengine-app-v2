@@ -27,6 +27,26 @@ export const reviewMetadata = {
   entities: { person: { plural: 'people' }, household: { plural: 'households' } },
 };
 
+/** reviewMetadata with the State field, so a new household can choose its state, then its county. */
+export const reviewMetadataWithState = {
+  ...reviewMetadata,
+  basicInputs: ['state_name'],
+  variables: {
+    ...reviewMetadata.variables,
+    state_name: {
+      name: 'state_name',
+      entity: 'household',
+      label: 'State',
+      isInputVariable: true,
+      valueType: 'Enum',
+      possibleValues: [
+        { value: 'CA', label: 'California' },
+        { value: 'NY', label: 'New York' },
+      ],
+    },
+  },
+};
+
 export const reviewHousehold = stateOnlyHousehold()
   .withId('review-household')
   .withLabel('Review household')

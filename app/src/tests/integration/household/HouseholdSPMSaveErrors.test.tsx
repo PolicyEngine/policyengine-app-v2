@@ -10,6 +10,7 @@ import {
   reviewAssociation,
   reviewHousehold,
   reviewMetadata,
+  reviewMetadataWithState,
   spmSaveErrors,
 } from '@/tests/fixtures/spm/spmReviewMocks';
 import type { MetadataState } from '@/types/metadata';
@@ -22,6 +23,14 @@ async function openAdvancedFeatures(user: ReturnType<typeof userEvent.setup>) {
   if (toggle.getAttribute('aria-expanded') !== 'true') {
     await user.click(toggle);
   }
+}
+
+/** Chooses a new household's state in the builder's State field (reviewMetadataWithState). */
+async function chooseCalifornia(user: ReturnType<typeof userEvent.setup>) {
+  // The app v2 builder names its fields beside them, not on the inputs: the row holds both.
+  const stateRow = screen.getByText('State').closest('.tw\\:flex') as HTMLElement;
+  await user.click(within(stateRow).getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: 'California' }));
 }
 
 /** Chooses local thresholds, then the household's county from its state's list. */
@@ -83,6 +92,12 @@ describe('Household SPM save errors through the real API and builder UI', () => 
   beforeEach(() => {
     mockMetadata = reviewMetadata;
     vi.stubGlobal('fetch', mockFetch);
+    // jsdom omits pointer capture used by the State field's Radix Select trigger.
+    Object.defineProperties(HTMLElement.prototype, {
+      hasPointerCapture: { configurable: true, value: () => false },
+      setPointerCapture: { configurable: true, value: () => {} },
+      releasePointerCapture: { configurable: true, value: () => {} },
+    });
     mockFetch.mockReset();
     vi.spyOn(LocalStorageHouseholdStore.prototype, 'findById').mockResolvedValue(reviewAssociation);
     vi.spyOn(LocalStorageHouseholdStore.prototype, 'create').mockResolvedValue(reviewAssociation);
@@ -125,6 +140,9 @@ describe('Household SPM save errors through the real API and builder UI', () => 
     clients.splice(0).forEach((client) => client.clear());
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    ['hasPointerCapture', 'setPointerCapture', 'releasePointerCapture'].forEach((key) => {
+      Reflect.deleteProperty(HTMLElement.prototype, key);
+    });
   });
 
   test.each(['create', 'replace', 'pathway', 'pathway-create'] as const)(
@@ -135,6 +153,8 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       mockFetch.mockResolvedValueOnce(
         new Response(JSON.stringify({ errors: [spmSaveErrors[0]] }), { status: 400 })
       );
+      // A new household starts with no state: it is chosen before its county.
+      mockMetadata = mode === 'pathway-create' ? reviewMetadataWithState : reviewMetadata;
       renderBuilder(mode, onSaved);
       if (mode === 'pathway-create') {
         await user.click(screen.getByText('Click to name your household...'));
@@ -142,6 +162,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
           screen.getByPlaceholderText('Enter household name...'),
           'Review household{Enter}'
         );
+        await chooseCalifornia(user);
       }
       if (mode === 'replace' || mode === 'pathway-create') {
         await chooseCountyThreshold(user);
@@ -215,6 +236,8 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       mockFetch.mockResolvedValueOnce(
         new Response(JSON.stringify({ errors: [SPM_YEAR_ERROR] }), { status: 400 })
       );
+      // A new household starts with no state: it is chosen before its county.
+      mockMetadata = mode === 'pathway-create' ? reviewMetadataWithState : reviewMetadata;
       renderBuilder(mode, onSaved);
       if (mode === 'pathway-create') {
         await user.click(screen.getByText('Click to name your household...'));
@@ -222,6 +245,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
           screen.getByPlaceholderText('Enter household name...'),
           'Review household{Enter}'
         );
+        await chooseCalifornia(user);
       }
       await chooseCountyThreshold(user);
       const save = screen.getByRole('button', {
