@@ -9,7 +9,9 @@ The counties of each US state, for the household builder's county choice. With l
 
 ## Source
 
-policyengine-us's `policyengine_us/data/county_fips_2020.csv.gz` (columns `state`, `county_name`, `county_fips`), the 2020 county list that the model's `county_fips` input and its local SPM thresholds use. The files here were built from policyengine-us 2.180.7; the source file is the same in every release from 1.764.6 to 2.180.7.
+policyengine-us's `policyengine_us/data/county_fips_2020.csv.gz` (columns `state`, `county_name`, `county_fips`), the 2020 county list that the model's `county_fips` input uses. The files here were built from policyengine-us 2.180.7; the source file is the same in every release from 1.764.6 to 2.180.7.
+
+The list is wider than the counties that have local SPM thresholds. API v1 assigns a county to its SPM area with spm-calculator, whose county assignments (version 1.0.0) cover only the counties of the 50 states and the District of Columbia. It refuses a county in a territory (for example Puerto Rico, `72xxx`) with `SPM_GEOGRAPHY_UNAVAILABLE`, though this list offers one.
 
 ## Updating
 
