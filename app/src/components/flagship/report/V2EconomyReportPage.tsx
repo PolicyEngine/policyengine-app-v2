@@ -122,7 +122,9 @@ interface V2EconomyReportPageProps {
  * V2BudgetWindowRunContext). Its title and source note come from the
  * run's details in this session, else from the saved report (the owner's,
  * for a shared link, or this session's record). Its changes come from the
- * reform simulation's v2 policy, which the results do not wait for.
+ * reform simulation's v2 policy, which the results do not wait for. Its
+ * Python tab holds code that calculates the report at the shown run with
+ * .py, from each side's policy and dynamic (useV2ReportSideValues).
  */
 export default function V2EconomyReportPage({
   link,

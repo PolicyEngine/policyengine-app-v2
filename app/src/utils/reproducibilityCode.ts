@@ -745,7 +745,8 @@ export const ECONOMY_REPRODUCTION_REASONS = {
   NO_YEAR: 'This report has no saved calculation year. Exact reproduction is unavailable.',
   NO_VERSIONS:
     "This report's run records no package versions, so code for it can't pin the packages it ran with.",
-  NOT_LOADED: "Load this report's policies and dynamics to generate its code.",
+  NOT_LOADED:
+    "This report's policies and dynamics haven't loaded yet, so its code can't be written.",
   NO_DATASET: "This report names no dataset, so code for it can't load the data it ran on.",
   SPM: 'This report ran with SPM settings, and its run records no SPM receipt or runtime versions, so exact reproduction is unavailable.',
   UK_EARLIER_BUDGET:

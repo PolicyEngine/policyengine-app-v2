@@ -321,12 +321,13 @@ describe('FlagshipReportPage on the v2 report routes, an API v1 report', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given an API v1 report then its page has no Python tab', async () => {
+  test("given an API v1 report's link naming the Python tab then its page has no Python tab, and opens the Overview", async () => {
     // When
-    renderPage(EXISTING_REPORT_ID, '');
+    renderPage(EXISTING_REPORT_ID, '?tab=python');
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Python' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeInTheDocument();
   });
 });
