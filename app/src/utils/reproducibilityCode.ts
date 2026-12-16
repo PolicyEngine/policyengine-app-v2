@@ -855,7 +855,7 @@ export function getEconomyReproducibilityCode(
   const taxTerms: [string, string][] = isUK
     ? [['household', 'gov_tax']]
     : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!.map((term) => [
-        'household',
+        term.entity,
         term.variable,
       ]);
   const benefitTerms: [string, string][] = isUK
