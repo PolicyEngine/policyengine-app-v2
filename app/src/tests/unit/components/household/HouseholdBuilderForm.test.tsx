@@ -319,6 +319,58 @@ describe('rankVariablesBySearch', () => {
     expect(optionsIn().sort()).toEqual(['Childcare', 'Rent']);
   });
 
+  test('given local thresholds then the household search does not offer the county code', () => {
+    // Given
+    const metadata = {
+      ...LOADED_US_BUILDER_METADATA,
+      variables: {
+        ...LOADED_US_BUILDER_METADATA.variables,
+        rent: {
+          name: 'rent',
+          label: 'Rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          defaultValue: 0,
+        },
+      },
+    };
+    const optionsIn = () =>
+      screen
+        .getAllByRole('option')
+        .filter((option) => option.hasAttribute('data-option'))
+        .map((option) => option.textContent);
+    const openSearch = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable to your household' }));
+      fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
+    };
+
+    // When the SPM choice's county list sets the county code
+    const { unmount } = renderForm({
+      household: Household.starter('us', YEAR).withSPM(COUNTY_SPM),
+      metadata,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+    });
+    openSearch();
+
+    // Then
+    expect(optionsIn()).toEqual(['Rent']);
+    unmount();
+
+    // When national thresholds leave it an ordinary input
+    renderForm({
+      household: Household.starter('us', YEAR).withSPM(NATIONAL_SPM),
+      metadata,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+    });
+    openSearch();
+
+    // Then
+    expect(optionsIn().sort()).toEqual(['County FIPS code', 'Rent']);
+  });
+
   test('given a picker opened and an input added then it says so once, by entity and source', () => {
     const variable = (name: string, label: string, entity: string) => ({
       name,

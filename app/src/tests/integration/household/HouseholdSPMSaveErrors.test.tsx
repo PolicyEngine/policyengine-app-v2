@@ -219,7 +219,9 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(screen.getByText(`Error code: ${detail.code}`)).toBeVisible();
       if (detail.code.startsWith('SPM_GEOGRAPHY_')) {
         expect(
-          screen.getByText('Review the county or choose another SPM geography, then save again.')
+          screen.getByText(
+            'Review the county under Advanced features, or choose another SPM geography, then save again.'
+          )
         ).toBeVisible();
       }
       await openAdvancedFeatures(userEvent.setup());
