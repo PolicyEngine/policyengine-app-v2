@@ -256,3 +256,69 @@ describe('PolicySubPage - Design 4 Table Format (No Current Law)', () => {
     });
   });
 });
+
+describe('PolicySubPage with a list of names', () => {
+  const SNAP_PATH = 'gov.usda.snap.categorical_eligibility';
+  const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
+
+  test("given a reform's shorter list then current law and the reform read by label, with no code", () => {
+    // Given: the store as API v1's metadata fills it, with the variables' labels.
+    const store = configureStore({
+      reducer: {
+        metadata: (
+          state = {
+            parameters: {
+              [SNAP_PATH]: {
+                parameter: SNAP_PATH,
+                label: 'Categorical eligibility',
+                type: 'parameter',
+                unit: null,
+                values: { '2009-01-01': SNAP_PROGRAMS },
+              },
+            },
+            loading: false,
+            error: null,
+            currentCountry: 'us',
+            variables: {
+              ssi: { label: 'SSI' },
+              is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
+              tanf: { label: 'TANF' },
+            },
+            entities: {},
+            variableModules: {},
+            economyOptions: { region: [], time_period: [], datasets: [] },
+            currentLawId: 0,
+            basicInputs: [],
+            modelledPolicies: { core: {}, filtered: {} },
+            version: null,
+            parameterTree: null,
+          },
+          _action: any
+        ) => state,
+      },
+    });
+    const reform = {
+      ...mockReformPolicy,
+      parameters: [
+        {
+          name: SNAP_PATH,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf'] }],
+        },
+      ],
+    };
+
+    // When
+    render(
+      <Provider store={store}>
+        <PolicySubPage policies={[reform]} reportType="household" />
+      </Provider>
+    );
+
+    // Then
+    expect(
+      screen.getByText('SSI, Eligibility for TANF non-cash benefit, TANF')
+    ).toBeInTheDocument();
+    expect(screen.getByText('SSI, TANF')).toBeInTheDocument();
+    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+});

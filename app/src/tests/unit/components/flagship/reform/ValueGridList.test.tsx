@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { render, screen, userEvent } from '@test-utils';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import ValueGrid from '@/components/flagship/reform/ValueGrid';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+
+const SNAP_PATH = 'gov.usda.snap.categorical_eligibility';
+const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
+const PARAMETERS = {
+  [SNAP_PATH]: {
+    parameter: SNAP_PATH,
+    label: 'Categorical eligibility',
+    type: 'parameter',
+    unit: null,
+    values: { '2009-01-01': SNAP_PROGRAMS, '2028-01-01': ['ssi', 'tanf'] },
+  },
+} as unknown as ParameterMetadataCollection;
+
+const seedLabels = () =>
+  seedMetadata({
+    countryId: 'us',
+    parameters: PARAMETERS,
+    variables: {
+      ssi: { label: 'SSI' },
+      is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
+      tanf: { label: 'TANF' },
+    },
+    regions: [],
+    firstYear: 2025,
+    lastYear: 2035,
+  });
+
+/** Current law on 1 January of a year. */
+const lawIn = (year: number) => (year >= 2028 ? ['ssi', 'tanf'] : SNAP_PROGRAMS);
+
+/** A lone list's one value, whose year the test can move, as "Applies from" does. */
+function InlineHarness() {
+  const [year, setYear] = useState(2026);
+  return (
+    <>
+      <button type="button" onClick={() => setYear(2028)}>
+        Move to 2028
+      </button>
+      <ValueGrid
+        members={[{ path: SNAP_PATH, label: 'Categorical eligibility' }]}
+        years={[year]}
+        openEnded
+        inline
+        parameters={PARAMETERS}
+        valueAt={(_path, at) => lawIn(at)}
+        baselineAt={(_path, at) => lawIn(at)}
+        onChange={vi.fn()}
+        focusedPath={SNAP_PATH}
+        onFocus={vi.fn()}
+      />
+    </>
+  );
+}
+
+describe('ValueGrid with a list of names', () => {
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given one value on a line then current law reads by label, with no code', () => {
+    seedLabels();
+
+    render(<InlineHarness />);
+
+    expect(
+      screen.getByText('SSI, Eligibility for TANF non-cash benefit, TANF')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  test("given the year moves then the checklist starts again on that year's names", async () => {
+    const user = userEvent.setup();
+    seedLabels();
+    render(<InlineHarness />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+
+    await user.click(screen.getByRole('button', { name: 'Move to 2028' }));
+
+    // 2028's current law lists two programs; 2026's third isn't kept from the old year.
+    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.title)).toEqual([
+      'ssi',
+      expect.stringMatching(/^tanf/),
+    ]);
+  });
+
+  test('given a table of years then current law reads by label, in its cells and hover text', () => {
+    seedLabels();
+
+    render(
+      <ValueGrid
+        members={[{ path: SNAP_PATH, label: 'Categorical eligibility' }]}
+        years={[2026, 2027]}
+        openEnded
+        parameters={PARAMETERS}
+        valueAt={(_path, at) => (at === 2026 ? ['ssi', 'tanf'] : lawIn(at))}
+        baselineAt={(_path, at) => lawIn(at)}
+        onChange={vi.fn()}
+        focusedPath={SNAP_PATH}
+        onFocus={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getAllByText('SSI, Eligibility for TANF non-cash benefit, TANF').length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+    for (const element of document.querySelectorAll('[title]')) {
+      expect(element.getAttribute('title')).not.toMatch(/ssi, is_tanf_non_cash_eligible/);
+    }
+  });
+});

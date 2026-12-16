@@ -78,11 +78,81 @@ describe('ValueInput for a list of names', () => {
 
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-    // A variable reads by its label, with its name beside it.
-    expect(screen.getByRole('checkbox', { name: /^SSI\s*ssi$/ })).toBeChecked();
+    // A variable reads by its label only; its code is in the row's hover text.
+    const ssi = screen.getByRole('checkbox', { name: 'SSI' });
+    expect(ssi).toBeChecked();
+    expect(ssi.closest('label')).toHaveAttribute('title', 'ssi');
     expect(
-      screen.getByRole('checkbox', { name: /Eligibility for TANF non-cash benefit/ })
+      screen.getByRole('checkbox', { name: 'Eligibility for TANF non-cash benefit' })
     ).toBeChecked();
+    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  test("given a name stays ticked then its row's hover text gives its code, then why", () => {
+    seedVariables();
+    render(<Harness initial={['ssi', 'tanf']} onCommit={vi.fn()} />);
+
+    const tanf = screen.getByRole('checkbox', { name: 'TANF' });
+    expect(tanf).toBeDisabled();
+    expect(tanf.closest('label')?.getAttribute('title')).toBe(
+      "tanf\nKeep at least one name besides SSI: the model can't calculate this list with only SSI."
+    );
+  });
+
+  test("given a name current law lacks on the checklist's date then it isn't offered", () => {
+    seedVariables();
+    // Today's current law, and another year's, hold a name this year's doesn't.
+    render(
+      <ValueInput
+        param={categoricalEligibility({
+          '2009-01-01': SNAP_PROGRAMS,
+          '2030-01-01': [...SNAP_PROGRAMS, 'state_program'],
+        })}
+        value={['ssi', 'tanf']}
+        baseline={['ssi', 'tanf']}
+        listNames={[...SNAP_PROGRAMS, 'state_program']}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByRole('checkbox').map((box) => box.closest('label')?.title)).toEqual([
+      'ssi',
+      'tanf',
+    ]);
+  });
+
+  test('given a list current law leaves empty then it says there is nothing to remove', () => {
+    render(
+      <ValueInput
+        param={categoricalEligibility({ '2009-01-01': [] })}
+        value={[]}
+        baseline={[]}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByText(/nothing to remove/)).toBeInTheDocument();
+  });
+
+  test('given the dates a change runs over then a name stays ticked where a later list would break a lock', () => {
+    seedVariables();
+    // From 2029 current law drops TANF non-cash: unticking TANF then leaves SSI alone.
+    render(
+      <ValueInput
+        param={categoricalEligibility({
+          '2009-01-01': SNAP_PROGRAMS,
+          '2029-01-01': ['ssi', 'tanf'],
+        })}
+        value={SNAP_PROGRAMS}
+        baseline={SNAP_PROGRAMS}
+        dates={{ from: '2026-01-01', to: '2100-12-31' }}
+        onChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'TANF' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'SSI' })).not.toBeDisabled();
   });
 
   test('given TANF non-cash eligibility is unticked then the value drops it and keeps the order', async () => {
@@ -92,7 +162,7 @@ describe('ValueInput for a list of names', () => {
     render(<Harness onCommit={onCommit} />);
 
     await user.click(
-      screen.getByRole('checkbox', { name: /Eligibility for TANF non-cash benefit/ })
+      screen.getByRole('checkbox', { name: 'Eligibility for TANF non-cash benefit' })
     );
 
     // USDA's proposed rule: SNAP no longer counts TANF-funded non-cash benefits.

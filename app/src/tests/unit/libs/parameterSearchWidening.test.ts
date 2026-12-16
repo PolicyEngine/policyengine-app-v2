@@ -75,9 +75,9 @@ describe('isDraftableValue', () => {
     expect(isDraftableValue('CITIZEN')).toBe(false);
   });
 
-  test('given an empty list or a list of numbers then search leaves it out', () => {
-    // An empty list offers no names to keep or drop; numbers are a schedule.
-    expect(isDraftableValue([])).toBe(false);
+  test('given an empty list then search offers it, as on API v2; a list of numbers it leaves out', () => {
+    // API v2's search file can't tell an empty list from a full one; numbers are a schedule.
+    expect(isDraftableValue([])).toBe(true);
     expect(isDraftableValue([0, 1.33, 1.5])).toBe(false);
   });
 });

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { render, screen, userEvent } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
 import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
@@ -209,5 +212,81 @@ describe('Adjust panel rows for a list of names', () => {
     expect(screen.getByTestId('periods')).toHaveTextContent(
       '[["door","heat_pump"],["door","heat_pump","heat_pump"]]'
     );
+  });
+});
+
+describe('Adjust panel rows for a list of names, by label', () => {
+  /** The report's run, as the panel would send it: its dated lists. */
+  function IntervalsHarness() {
+    const rows = useAdjustRows([NO_BBCE]);
+    return (
+      <>
+        <AdjustRowList
+          rows={rows}
+          countryId="us"
+          noun="provision"
+          allRemoved="All removed"
+          runYear={2026}
+        />
+        <output data-testid="intervals">
+          {JSON.stringify(rows.adjusted(2026, 'us')[0].intervals)}
+        </output>
+      </>
+    );
+  }
+
+  const seedSnap = (values: Record<string, string[]>) =>
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [NO_BBCE.path]: {
+          parameter: NO_BBCE.path,
+          label: 'Categorical eligibility',
+          type: 'parameter',
+          unit: null,
+          values,
+        },
+      },
+      variables: {
+        ssi: { label: 'SSI' },
+        is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
+        tanf: { label: 'TANF' },
+        state_program: { label: 'State program' },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test("given the model's labels then a row's checklist and current law read by label, with no code", () => {
+    seedSnap({ '2009-01-01': SNAP_PROGRAMS });
+
+    render(<Harness />);
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Eligibility for TANF non-cash benefit' })
+    ).not.toBeChecked();
+    expect(
+      screen.getByText(/SSI, Eligibility for TANF non-cash benefit, TANF/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  test('given a name unticked then the run removes it from each list current law takes from the report year', async () => {
+    const user = userEvent.setup();
+    // Current law gains a state program in 2028.
+    seedSnap({ '2009-01-01': SNAP_PROGRAMS, '2028-01-01': [...SNAP_PROGRAMS, 'state_program'] });
+    render(<IntervalsHarness />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'SSI' }));
+
+    expect(JSON.parse(screen.getByTestId('intervals').textContent!)).toEqual([
+      { startDate: '2026-01-01', endDate: '2027-12-31', value: ['tanf'] },
+      { startDate: '2028-01-01', endDate: '2100-12-31', value: ['tanf', 'state_program'] },
+    ]);
   });
 });

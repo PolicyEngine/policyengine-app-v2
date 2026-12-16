@@ -1,10 +1,18 @@
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
+import { FOREVER } from '@/constants';
 import {
+  applyNameListChange,
   canEmptyNameList,
   checkedNameList,
+  listsFromYear,
   lockedNameListItems,
   mergeNameLists,
+  NAME_LIST_LOCKS,
+  nameListChange,
+  nameListChangeBreaksLock,
+  nameListChangePeriods,
+  nameListChangeStartYear,
   nameListOptions,
   nameListOrigin,
   nameListOriginAt,
@@ -14,6 +22,25 @@ import {
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
+const SNAP_PATH = 'gov.usda.snap.categorical_eligibility';
+
+/** The deductions if itemizing, as current law lists them in 2026 and from 2029. */
+const ITEMIZING_PATH = 'gov.irs.deductions.deductions_if_itemizing';
+const ITEMIZING_2026 = [
+  'qualified_business_income_deduction',
+  'wagering_losses_deduction',
+  'itemized_taxable_income_deductions',
+  'tip_income_deduction',
+  'overtime_income_deduction',
+  'senior_deduction',
+  'auto_loan_interest_deduction',
+];
+const ITEMIZING_2029 = [
+  'qualified_business_income_deduction',
+  'wagering_losses_deduction',
+  'itemized_taxable_income_deductions',
+];
+const ITEMIZING_VALUES = { '2026-01-01': ITEMIZING_2026, '2029-01-01': ITEMIZING_2029 };
 
 describe('nameListOptions', () => {
   test('given current law then the checklist offers its names in its order', () => {
@@ -218,22 +245,313 @@ describe('canEmptyNameList', () => {
 
 describe('lockedNameListItems', () => {
   test('given SNAP categorical eligibility with only ssi and tanf then tanf is locked while ssi can toggle', () => {
-    const locked = lockedNameListItems(new Set(['ssi', 'tanf']), {
-      parameter: 'gov.usda.snap.categorical_eligibility',
+    const locked = lockedNameListItems(['ssi', 'tanf'], {
+      parameter: SNAP_PATH,
       values: { '2009-01-01': SNAP_PROGRAMS },
     });
 
-    expect(locked.has('tanf')).toBe(true);
+    expect(locked.get('tanf')).toEqual({ kind: 'alone', names: ['ssi'] });
     expect(locked.has('ssi')).toBe(false);
   });
 
   test('given SNAP categorical eligibility with all three checked then nothing is locked', () => {
-    const locked = lockedNameListItems(new Set(SNAP_PROGRAMS), {
-      parameter: 'gov.usda.snap.categorical_eligibility',
+    const locked = lockedNameListItems(SNAP_PROGRAMS, {
+      parameter: SNAP_PATH,
       values: { '2009-01-01': SNAP_PROGRAMS },
     });
 
     expect(locked.size).toBe(0);
+  });
+
+  test('given one name is left then it is locked, as current law never empties the list', () => {
+    const locked = lockedNameListItems(['tanf'], {
+      parameter: SNAP_PATH,
+      values: { '2009-01-01': SNAP_PROGRAMS },
+    });
+
+    expect(locked.get('tanf')).toEqual({ kind: 'empty' });
+  });
+
+  test("given a change from 2026 then a name is locked where a later year's list would break a lock", () => {
+    // From 2029 current law keeps three names; unticking the itemized
+    // deductions there would leave the QBI deduction alone.
+    const param = { parameter: ITEMIZING_PATH, values: ITEMIZING_VALUES };
+    const ticked = ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction');
+
+    const fromChecklistYear = lockedNameListItems(ticked, param, ITEMIZING_2026);
+    const fromWindow = lockedNameListItems(ticked, param, ITEMIZING_2026, {
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    // 2026's list keeps other names, so the year alone locks nothing.
+    expect(fromChecklistYear.has('itemized_taxable_income_deductions')).toBe(false);
+    expect(fromWindow.get('itemized_taxable_income_deductions')).toEqual({
+      kind: 'alone',
+      names: NAME_LIST_LOCKS[ITEMIZING_PATH].failAlone,
+    });
+    // A name current law ends after 2028 can go: 2029's list doesn't hold it.
+    expect(fromWindow.has('tip_income_deduction')).toBe(false);
+  });
+
+  test('given a change that a later year would break then that year is said to break a lock', () => {
+    const param = { parameter: ITEMIZING_PATH, values: ITEMIZING_VALUES };
+    const change = nameListChange(ITEMIZING_2029, ['qualified_business_income_deduction']);
+
+    expect(nameListChangeBreaksLock(param, change, { from: '2029-01-01', to: FOREVER })).toBe(true);
+    expect(
+      nameListChangeBreaksLock(param, nameListChange(ITEMIZING_2029, ITEMIZING_2029.slice(1)), {
+        from: '2029-01-01',
+        to: FOREVER,
+      })
+    ).toBe(false);
+  });
+});
+
+describe('NAME_LIST_LOCKS', () => {
+  const OTHER_NAME = 'a_name_no_lock_holds';
+  const OTHER_NAME_TOO = 'another_name_no_lock_holds';
+  const entries = Object.entries(NAME_LIST_LOCKS);
+
+  test('given the checks then the table holds a lock for SNAP, the itemizing deductions and the UK', () => {
+    expect(NAME_LIST_LOCKS[SNAP_PATH]).toEqual({ failAlone: ['ssi'] });
+    expect(NAME_LIST_LOCKS[ITEMIZING_PATH]?.failAlone).toContain(
+      'qualified_business_income_deduction'
+    );
+    expect(entries.length).toBeGreaterThanOrEqual(16);
+  });
+
+  const withNeeded = entries.filter(([, lock]) => (lock.needed ?? []).length > 0);
+  const withFailAlone = entries.filter(([, lock]) => (lock.failAlone ?? []).length > 0);
+
+  test.each(withNeeded)('given %s then each name it needs stays ticked', (path, lock) => {
+    const law = [...(lock.needed ?? []), ...(lock.failAlone ?? []), OTHER_NAME, OTHER_NAME_TOO];
+    const param = { parameter: path, values: { '2026-01-01': law } };
+
+    const locked = lockedNameListItems(law, param, law);
+
+    for (const name of lock.needed ?? []) {
+      expect(locked.get(name)).toEqual({ kind: 'needed' });
+    }
+  });
+
+  test.each(withFailAlone)(
+    'given %s then a name stays ticked when only names that fail alone would be left',
+    (path, lock) => {
+      const failAlone = lock.failAlone ?? [];
+      const law = [...failAlone, OTHER_NAME, OTHER_NAME_TOO];
+      const param = { parameter: path, values: { '2026-01-01': law } };
+
+      // Every name that fails alone, and one other: that other can't go.
+      const locked = lockedNameListItems([...failAlone, OTHER_NAME], param, law);
+      // With two others, either can go.
+      const roomy = lockedNameListItems(law, param, law);
+
+      expect(locked.get(OTHER_NAME)).toEqual({ kind: 'alone', names: failAlone });
+      expect(roomy.has(OTHER_NAME)).toBe(false);
+      expect(roomy.has(OTHER_NAME_TOO)).toBe(false);
+    }
+  );
+});
+
+describe('listsFromYear', () => {
+  test('given a name removed in 2026 then each later list current law takes loses it too', () => {
+    const intervals = listsFromYear({
+      intervals: [],
+      values: ITEMIZING_VALUES,
+      baseline: ITEMIZING_2026,
+      ticked: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    expect(intervals).toEqual([
+      {
+        startDate: '2026-01-01',
+        endDate: '2028-12-31',
+        value: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      },
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+  });
+
+  test('given every name ticked again then the reform leaves current law there', () => {
+    const removed = listsFromYear({
+      intervals: [],
+      values: ITEMIZING_VALUES,
+      baseline: ITEMIZING_2026,
+      ticked: ITEMIZING_2026.slice(1),
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    expect(
+      listsFromYear({
+        intervals: removed,
+        values: ITEMIZING_VALUES,
+        baseline: ITEMIZING_2026,
+        ticked: ITEMIZING_2026,
+        from: '2026-01-01',
+        to: FOREVER,
+      })
+    ).toEqual([]);
+  });
+
+  test('given a range then the reform keeps its lists before and after it', () => {
+    const intervals = listsFromYear({
+      intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: ['ssi'] }],
+      values: { '2009-01-01': SNAP_PROGRAMS },
+      baseline: SNAP_PROGRAMS,
+      ticked: ['ssi', 'tanf'],
+      from: '2027-01-01',
+      to: '2027-12-31',
+    });
+
+    expect(intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi'] },
+      { startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      { startDate: '2028-01-01', endDate: FOREVER, value: ['ssi'] },
+    ]);
+  });
+
+  test('given a UK name current law gains before 30 April then it is never added to the months before', () => {
+    // The checklist shows current law on 30 April, which holds the new name.
+    const values = {
+      '2020-01-01': ['carers_allowance', 'jsa_contrib'],
+      '2026-04-06': ['carers_allowance', 'jsa_contrib', 'new_benefit'],
+    };
+
+    const intervals = listsFromYear({
+      intervals: [],
+      values,
+      baseline: values['2026-04-06'],
+      ticked: ['jsa_contrib', 'new_benefit'],
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    expect(intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-04-05', value: ['jsa_contrib'] },
+      { startDate: '2026-04-06', endDate: FOREVER, value: ['jsa_contrib', 'new_benefit'] },
+    ]);
+  });
+
+  test('given a saved name the list already holds later then it is not added twice', () => {
+    // A saved reform added `state_program`; current law gains it in 2028.
+    const values = {
+      '2009-01-01': SNAP_PROGRAMS,
+      '2028-01-01': [...SNAP_PROGRAMS, 'state_program'],
+    };
+
+    const intervals = listsFromYear({
+      intervals: [],
+      values,
+      baseline: SNAP_PROGRAMS,
+      ticked: ['ssi', 'tanf', 'state_program'],
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    // From 2028 current law holds it: the same list, so one interval.
+    expect(intervals).toEqual([
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['ssi', 'tanf', 'state_program'] },
+    ]);
+  });
+
+  test('given "Applies from" moves to 2029 then the same change is written from 2029, not the old list', () => {
+    const in2026 = ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction');
+    const change = nameListChange(ITEMIZING_2026, in2026);
+
+    const intervals = listsFromYear({
+      intervals: [],
+      values: ITEMIZING_VALUES,
+      baseline: ITEMIZING_2029,
+      ticked: applyNameListChange(ITEMIZING_2029, change),
+      from: '2029-01-01',
+      to: FOREVER,
+    });
+
+    expect(intervals).toEqual([
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+  });
+});
+
+describe('nameListChangeStartYear', () => {
+  const readDate = (year: number) => `${year}-01-01`;
+
+  test('given the lists one change from a year writes then that is its year', () => {
+    const intervals = listsFromYear({
+      intervals: [],
+      values: ITEMIZING_VALUES,
+      baseline: ITEMIZING_2026,
+      ticked: ITEMIZING_2026.slice(1),
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    expect(nameListChangeStartYear(intervals, ITEMIZING_VALUES, readDate)).toBe(2026);
+  });
+
+  test("given one list to 2100, as Max's editor wrote it, then it is no change from a year", () => {
+    const intervals = [
+      { startDate: '2026-01-01', endDate: FOREVER, value: ITEMIZING_2026.slice(1) },
+    ];
+
+    expect(nameListChangeStartYear(intervals, ITEMIZING_VALUES, readDate)).toBeNull();
+  });
+});
+
+describe('nameListChangePeriods', () => {
+  test('given one change through a change in the law then it reads as one period', () => {
+    const intervals = listsFromYear({
+      intervals: [],
+      values: ITEMIZING_VALUES,
+      baseline: ITEMIZING_2026,
+      ticked: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      from: '2026-01-01',
+      to: FOREVER,
+    });
+
+    const periods = nameListChangePeriods(intervals, ITEMIZING_VALUES);
+
+    expect(periods.map(({ startDate, endDate }) => [startDate, endDate])).toEqual([
+      ['2026-01-01', FOREVER],
+    ]);
+  });
+
+  test("given one list to 2100, as Max's editor wrote it, then the years after the law changes read apart", () => {
+    const intervals = [
+      {
+        startDate: '2026-01-01',
+        endDate: FOREVER,
+        value: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      },
+    ];
+
+    const periods = nameListChangePeriods(intervals, ITEMIZING_VALUES);
+
+    expect(periods).toHaveLength(2);
+    expect(periods[0]).toMatchObject({ startDate: '2026-01-01', endDate: '2028-12-31' });
+    expect(nameListChange(periods[0].baseline, periods[0].value)).toEqual({
+      removed: new Set(['wagering_losses_deduction']),
+      added: [],
+    });
+    expect(periods[1]).toMatchObject({ startDate: '2029-01-01', endDate: FOREVER });
+    expect(nameListChange(periods[1].baseline, periods[1].value).added).toEqual([
+      'tip_income_deduction',
+      'overtime_income_deduction',
+      'senior_deduction',
+      'auto_loan_interest_deduction',
+    ]);
   });
 });
 

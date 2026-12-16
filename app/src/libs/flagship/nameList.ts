@@ -240,3 +240,73 @@ export function nameListOriginAt(
 export function nameListOriginNames(origin: readonly ValueInterval[] | undefined): string[] {
   return namesInLists(...(origin ?? []).map((interval) => interval.value));
 }
+
+// Stubs for the failing tests: replaced by the change in the next commit.
+
+export interface NameListLock {
+  needed?: readonly string[];
+  failAlone?: readonly string[];
+}
+
+export const NAME_LIST_LOCKS: Readonly<Record<string, NameListLock>> = {};
+
+export interface NameListChange {
+  removed: ReadonlySet<string>;
+  added: readonly string[];
+}
+
+export function nameListChange(_baseline: unknown, _ticked: unknown): NameListChange {
+  return { removed: new Set(), added: [] };
+}
+
+export function applyNameListChange(list: readonly string[], _change: NameListChange): string[] {
+  return [...list];
+}
+
+export interface NameListWindow {
+  from: string;
+  to: string;
+}
+
+export function listsFromYear(_args: {
+  intervals: readonly ValueInterval[];
+  values: ValuesList | undefined | null;
+  baseline: unknown;
+  ticked: unknown;
+  from: string;
+  to: string;
+}): ValueInterval[] {
+  return [];
+}
+
+export function nameListChangeBreaksLock(
+  _param: unknown,
+  _change: NameListChange,
+  _window: NameListWindow
+): boolean {
+  return false;
+}
+
+export interface NameListChangePeriod {
+  startDate: string;
+  endDate: string;
+  baseline: string[];
+  value: string[];
+}
+
+export function nameListChangePeriods(
+  _intervals: readonly ValueInterval[],
+  _values: ValuesList | undefined | null,
+  _fallback?: unknown
+): NameListChangePeriod[] {
+  return [];
+}
+
+export function nameListChangeStartYear(
+  _intervals: readonly ValueInterval[],
+  _values: ValuesList | undefined | null,
+  _readDate: (year: number) => string,
+  _fallback?: unknown
+): number | null {
+  return null;
+}

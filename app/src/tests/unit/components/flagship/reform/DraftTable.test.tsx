@@ -740,23 +740,28 @@ describe('DraftTable', () => {
     });
     render(<TableHarness />);
 
-    // A checklist is too tall for the row: its summary opens the details.
+    // A checklist is too tall for the row: its summary, by label, opens the details.
     expect(screen.queryByText(/can.t be changed here/i)).not.toBeInTheDocument();
     await user.click(
-      screen.getByRole('button', { name: 'employee_social_security_tax, employee_medicare_tax' })
+      screen.getByRole('button', { name: 'employee_social_security_tax, Employee Medicare tax' })
     );
     // A list sets one value or dated values: no value per year, no chart of its history.
     expect(screen.getByText('Custom dates')).toBeInTheDocument();
     expect(screen.queryByText('By year')).not.toBeInTheDocument();
     expect(screen.queryByText(/historic values/i)).not.toBeInTheDocument();
-    // A variable reads by its label, with its name beside it.
-    const medicare = screen.getByRole('checkbox', { name: /Employee Medicare tax/ });
+    // A variable reads by its label.
+    const medicare = screen.getByRole('checkbox', { name: 'Employee Medicare tax' });
     expect(medicare).toBeChecked();
     await user.click(medicare);
 
     expect(provision(LIST_PATH)?.intervals).toEqual([
       { startDate: '2026-01-01', endDate: FOREVER, value: ['employee_social_security_tax'] },
     ]);
+    // The row says what the change removes, by label.
+    expect(
+      screen.getByRole('button', { name: 'removes Employee Medicare tax from 2026' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/employee_medicare_tax/)).not.toBeInTheDocument();
     // The last name stays ticked: the model reads an empty list as none at all.
     expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
     // Ticked again, the list returns to current law with no retained interval overriding future law.
@@ -792,10 +797,12 @@ describe('DraftTable', () => {
     render(<TableHarness />);
     await user.click(screen.getByRole('button', { name: 'Show Added details' }));
 
-    // Unticked for 2026 and added; then ticked again and added.
+    // Unticked for 2026 and added: 2026 is current law again. Then ticked again and added.
     await user.click(screen.getByRole('checkbox', { name: extra }));
     await user.click(screen.getByRole('button', { name: 'Add change' }));
-    expect(provision(LIST_PATH)?.intervals?.[0].value).toEqual(lawNames);
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+    ]);
     await user.click(screen.getByRole('checkbox', { name: extra }));
     await user.click(screen.getByRole('button', { name: 'Add change' }));
 
@@ -905,5 +912,136 @@ describe('DraftTable', () => {
 
     expect(offered).toContain(CTC_PATH);
     expect(offered).toContain(LIST_PATH);
+  });
+});
+
+describe('DraftTable with a list that current law changes', () => {
+  const ITEMIZING_PATH = 'gov.irs.deductions.deductions_if_itemizing';
+  const ITEMIZING_2026 = [
+    'qualified_business_income_deduction',
+    'wagering_losses_deduction',
+    'itemized_taxable_income_deductions',
+    'tip_income_deduction',
+    'overtime_income_deduction',
+    'senior_deduction',
+    'auto_loan_interest_deduction',
+  ];
+  // Current law ends the four new deductions after 2028.
+  const ITEMIZING_2029 = ITEMIZING_2026.slice(0, 3);
+  const LABELS: Record<string, string> = {
+    qualified_business_income_deduction: 'Qualified business income deduction for tax unit',
+    wagering_losses_deduction: 'Wagering losses deduction',
+    itemized_taxable_income_deductions: 'Itemized taxable income deductions',
+    tip_income_deduction: 'Tip income deduction',
+    overtime_income_deduction: 'Overtime income deduction',
+    senior_deduction: 'Senior deduction',
+    auto_loan_interest_deduction: 'Auto loan interest deduction',
+  };
+  const pick = async (user: ReturnType<typeof userEvent.setup>, menu: string, option: string) => {
+    await user.click(screen.getByRole('combobox', { name: menu }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  };
+
+  beforeEach(() => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [ITEMIZING_PATH]: {
+          parameter: ITEMIZING_PATH,
+          label: 'Deductions if itemizing',
+          type: 'parameter',
+          unit: 'list',
+          economy: true,
+          household: true,
+          values: { '2026-01-01': ITEMIZING_2026, '2029-01-01': ITEMIZING_2029 },
+        },
+      },
+      variables: Object.fromEntries(
+        Object.entries(LABELS).map(([name, label]) => [name, { label }])
+      ),
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearProvisionFocus();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: ITEMIZING_PATH,
+      breadcrumb: 'IRS → Deductions → Deductions if itemizing',
+      unit: 'list',
+      baselineValue: ITEMIZING_2026,
+      value: [...ITEMIZING_2026],
+    });
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given a name unticked then moved to 2029 then the same name goes from 2029, by label', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    // Current law's cell names the list by label.
+    expect(screen.queryByText(/wagering_losses_deduction/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+    // Each list current law takes loses it: the four new deductions still end after 2028.
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      {
+        startDate: '2026-01-01',
+        endDate: '2028-12-31',
+        value: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      },
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+    expect(screen.getByText('removes Wagering losses deduction from 2026')).toBeInTheDocument();
+
+    await pick(user, 'Applies from', '2029');
+
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+    // 2029's checklist: current law's three names, without the four it ends.
+    expect(
+      screen.getAllByRole('checkbox').map((box) => box.closest('label')?.getAttribute('title'))
+    ).toEqual(
+      expect.arrayContaining([
+        'qualified_business_income_deduction',
+        'wagering_losses_deduction',
+        expect.stringMatching(/^itemized_taxable_income_deductions/),
+      ])
+    );
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByText('removes Wagering losses deduction from 2029')).toBeInTheDocument();
+    // Unticking the itemized deductions would leave the QBI deduction alone.
+    expect(
+      screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' })
+    ).toBeDisabled();
+    expect(screen.queryByText(/_deduction\b/)).not.toBeInTheDocument();
+  });
+
+  test('given a change from 2026 then a name whose removal breaks a lock in 2029 stays ticked', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+
+    // 2026 keeps five other names, but 2029 would keep only the QBI deduction.
+    const itemized = screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' });
+    expect(itemized).toBeDisabled();
+    expect(itemized.closest('label')?.getAttribute('title')).toMatch(
+      /^itemized_taxable_income_deductions\nKeep at least one name besides Qualified business income deduction for tax unit/
+    );
   });
 });

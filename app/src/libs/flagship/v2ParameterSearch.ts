@@ -163,3 +163,8 @@ export function buildV2SearchCatalog(
   byDate.set(date, catalog);
   return catalog;
 }
+
+// Stub for the failing tests: replaced by the change in the next commit.
+export function isNameListInFile(_parameter: ParameterSearchFileParameter): boolean {
+  return false;
+}
