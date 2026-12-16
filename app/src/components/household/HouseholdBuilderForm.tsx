@@ -469,12 +469,14 @@ export default function HouseholdBuilderForm({
       );
   };
 
-  // Exclude basic inputs which are shown permanently.
+  // Exclude basic inputs which are shown permanently, and the county code
+  // while the SPM geography choice's county list sets it (local thresholds).
+  const spmSetsCounty = household.spm?.geography_kind === 'county';
   const householdLevelVariables = useMemo(() => {
     return household
       .getHouseholdLevelVariables()
       .filter(({ name }) => {
-        if (basicNonPersonFields.includes(name)) {
+        if (basicNonPersonFields.includes(name) || (spmSetsCounty && name === 'county_fips')) {
           return false;
         }
 
@@ -486,7 +488,7 @@ export default function HouseholdBuilderForm({
           `${inputVariableLookup.get(right.name)?.label || right.name}:${right.entityName}`
         )
       );
-  }, [basicNonPersonFields, household, inputVariableLookup, metadata]);
+  }, [basicNonPersonFields, household, inputVariableLookup, metadata, spmSetsCounty]);
 
   // Handle opening person search
   const handleOpenPersonSearch = (person: string) => {
