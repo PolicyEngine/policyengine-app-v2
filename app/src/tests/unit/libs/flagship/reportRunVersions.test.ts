@@ -184,6 +184,14 @@ describe('runDetailsParts', () => {
     // Then
     expect(runDetailsParts(run, 'us')).toEqual(['Calculated Dec. 16, 2026']);
   });
+
+  test("given a run whose date can't be read then only the .py version is given", () => {
+    // Given
+    const run = reportRunItem({ completed_at: 'not a date' });
+
+    // Then
+    expect(runDetailsParts(run, 'us')).toEqual(['policyengine.py v. 4.18.11']);
+  });
 });
 
 describe('runStatusLabel', () => {
