@@ -28,6 +28,12 @@ export interface PolicyValuesColumn {
   heading: string;
   /** The parameters the policy sets, each with its dated values. */
   parameters: Parameter[];
+  /**
+   * What the other policies are compared with, such as a report's custom
+   * baseline: its values show plain, as current law's do. The other
+   * columns' values are teal and bold.
+   */
+  comparedWith?: boolean;
 }
 
 /** Whether the parameters' names, units and current law have loaded. */

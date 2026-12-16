@@ -64,6 +64,19 @@ function foldLines(name: HTMLElement): string[] {
   return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => line.textContent ?? '');
 }
 
+/** The texts a row's name cell shows teal and bold: the narrow fold's policy values. */
+function boldTexts(name: HTMLElement): string[] {
+  return [...name.querySelectorAll('span')]
+    .filter((span) => span.style.fontWeight === String(typography.fontWeight.semibold))
+    .map((span) => span.textContent ?? '');
+}
+
+/** A value shown plain, as current law is: the secondary colour, not bold. */
+function expectPlain(cell: HTMLElement) {
+  expect(cell).toHaveStyle({ color: colors.text.secondary });
+  expect(cell.style.fontWeight).toBe('');
+}
+
 /** The new value's look in the narrow fold, as the old changes card had it. */
 const NEW_VALUE_STYLE = {
   color: colors.primary[700],
@@ -881,12 +894,12 @@ describe('PolicyValuesTable', () => {
       expect(within(name).getByText('$2,500')).toHaveStyle(NEW_VALUE_STYLE);
     });
 
-    test('given a baseline and a reform with dates then the narrow fold reads current law, the baseline, then the reform teal and bold', () => {
+    test('given a baseline and a reform with dates then the narrow fold reads current law, the baseline plain, then the reform teal and bold', () => {
       // When
       render(
         <PolicyValuesTable
           columns={[
-            { heading: 'Plan B', parameters: [EITC_BASELINE] },
+            { heading: 'Plan B', parameters: [EITC_BASELINE], comparedWith: true },
             { heading: 'After', parameters: [EITC_REFORM] },
           ]}
           parameters={US_PARAMETERS}
@@ -905,16 +918,44 @@ describe('PolicyValuesTable', () => {
       const name = screen.getByRole('rowheader');
       expect(foldLines(name)).toEqual(['$632 → $1,000 → $2,000']);
       expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
+      expect(boldTexts(name)).toEqual(['$2,000']);
     });
 
-    test("given several columns in a year then the narrow fold shows each column's value teal and bold, under its heading", () => {
+    test("given a baseline and a reform then the baseline's column is plain, as current law's is, and only the reform's is teal and bold", () => {
       // When
       render(
         <PolicyValuesTable
           columns={[
-            { heading: 'Baseline', parameters: [EITC_BASELINE] },
-            { heading: 'Reform', parameters: [EITC_REFORM] },
+            { heading: 'Plan B', parameters: [EITC_BASELINE], comparedWith: true },
+            { heading: 'After', parameters: [EITC_REFORM] },
           ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const [currentLaw, baseline, reform] = within(screen.getAllByRole('row')[1]).getAllByRole(
+        'cell'
+      );
+      expectPlain(currentLaw);
+      expectPlain(baseline);
+      expect(baseline).toHaveTextContent('$1,000');
+      expect(reform).toHaveStyle(NEW_VALUE_STYLE);
+    });
+
+    test("given a report's baseline and reform in a year then the narrow fold shows the baseline plain and the reform teal and bold, each under its heading", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={reportPolicyColumns({
+            baselinePolicyId: 'baseline',
+            reformPolicyId: 'reform',
+            currentLawPolicyId: 'current-law',
+            policies: [
+              { id: 'baseline', parameters: [EITC_BASELINE] },
+              { id: 'reform', parameters: [EITC_REFORM] },
+            ],
+          })}
           parameters={US_PARAMETERS}
           year={2026}
         />
@@ -922,8 +963,25 @@ describe('PolicyValuesTable', () => {
 
       // Then
       const name = screen.getByRole('rowheader');
-      expect(within(name).getByText('$1,000')).toHaveStyle(NEW_VALUE_STYLE);
-      expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
+      expect(foldLines(name)).toEqual(['Current law: $632', 'Baseline: $1,000', 'Reform: $2,000']);
+      expect(boldTexts(name)).toEqual(['$2,000']);
+      const [, baseline, reform] = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+      expectPlain(baseline);
+      expect(reform).toHaveStyle(NEW_VALUE_STYLE);
+    });
+
+    test('given only a baseline it is compared with then its values are plain too', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Baseline', parameters: [EITC_BASELINE], comparedWith: true }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(boldTexts(screen.getByRole('rowheader'))).toEqual([]);
+      expectPlain(within(screen.getAllByRole('row')[1]).getAllByRole('cell')[1]);
     });
   });
 
@@ -1068,6 +1126,8 @@ describe('reportPolicyColumns', () => {
 
     // Then
     expect(columns.map((column) => column.heading)).toEqual(['Baseline', 'Reform']);
+    // The report is compared with the baseline: its values show plain.
+    expect(columns.map((column) => column.comparedWith ?? false)).toEqual([true, false]);
     expect(columns[0].parameters).toEqual(REPORT_POLICIES[0].parameters);
   });
 
@@ -1081,6 +1141,6 @@ describe('reportPolicyColumns', () => {
     });
 
     // Then
-    expect(columns).toEqual([{ heading: 'Baseline', parameters: [] }]);
+    expect(columns).toEqual([{ heading: 'Baseline', parameters: [], comparedWith: true }]);
   });
 });

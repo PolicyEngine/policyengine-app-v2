@@ -6,6 +6,7 @@ import ReportView from '@/components/flagship/report/ReportView';
 import { BillExternalEstimates } from '@/components/flagship/ValidationPanel';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { colors } from '@/designTokens';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import {
   NATIONAL_UK_BODY_FROM_BREAKDOWN_RELEASE,
@@ -203,6 +204,11 @@ describe('ReportView compared with a saved reform', () => {
       ['$2,000', '$2,200', '$2,500'],
       ['$632', '$700', '$632'],
     ]);
+    // Only the reform's values are teal and bold; Plan B's are plain, as current law's.
+    const [, planB, after] = within(within(card).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(planB).toHaveStyle({ color: colors.text.secondary });
+    expect(planB.style.fontWeight).toBe('');
+    expect(after).toHaveStyle({ color: colors.primary[700] });
   });
 
   test('given current law then the changes table also reads current law and after', () => {
