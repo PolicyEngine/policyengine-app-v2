@@ -175,6 +175,8 @@ export const GRACE_SAVED_ITEMS: UserSavedItems = {
 export const SAVED_POLICY_PARAMETER = {
   NAME: 'gov.irs.credits.ctc.amount.base',
   LABEL: 'Child tax credit base amount',
+  /** Its name in a policy's table, as reports name the CTC's base amount. */
+  REPORT_NAME: 'Maximum credit per child',
   CURRENT_LAW_2026: '$2,200',
 } as const;
 

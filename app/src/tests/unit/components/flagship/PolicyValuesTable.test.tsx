@@ -1,0 +1,644 @@
+import { render, screen, userEvent, within } from '@test-utils';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import PolicyValuesTable, {
+  provisionsColumn,
+  reportPolicyColumns,
+} from '@/components/flagship/PolicyValuesTable';
+import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  CTC_SCHEDULE,
+  EITC_MAX_PATH,
+  ENACTED_PROVISION,
+  FORMULA_PATH,
+  fromDate,
+  policyParameter,
+  RATE_PATH,
+  SWITCH_PATH,
+  TRACKER_CHANGE,
+  UK_PROVISION,
+  UK_YEAR_START_PROVISION,
+  UNLABELLED_PATH,
+  US_PARAMETERS,
+  US_PROVISION,
+} from '@/tests/fixtures/components/flagship/policyValuesTableFixtures';
+
+/** Each body row's value and date cells, as text; the name is the row's header. */
+function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .queryAllByRole('cell')
+        .map((cell) => cell.textContent ?? '')
+    );
+}
+
+function columnHeadings(table: HTMLElement = screen.getByRole('table')): string[] {
+  return within(table)
+    .getAllByRole('columnheader')
+    .map((heading) => heading.textContent ?? '');
+}
+
+describe('PolicyValuesTable', () => {
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  describe('dated values', () => {
+    test('given a UK change in "GBP" then its values read in pounds and its date day first', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([UK_PROVISION], 'After')]}
+          recorded={[UK_PROVISION]}
+          parameters={{}}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['£16,000', '£15,000', '6 Apr 2026', 'No end date']]);
+      expect(screen.getByText('From 6 Apr 2026')).toBeInTheDocument();
+      expect(screen.getByText('£16,000 → £15,000')).toBeInTheDocument();
+    });
+
+    test("given a UK change from a year's start then it reads as the tax year, in pence", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([UK_YEAR_START_PROVISION], 'After')]}
+          recorded={[UK_YEAR_START_PROVISION]}
+          parameters={{}}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['£434.67', '£424.90', '2027-28', '2028-29']]);
+      expect(screen.getByText('2027-28 – 2028-29')).toBeInTheDocument();
+      expect(screen.queryByText('1 Jan 2027')).not.toBeInTheDocument();
+    });
+
+    test('given a US change then its date reads month first, as before', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([US_PROVISION], 'After')]}
+          recorded={[US_PROVISION]}
+          parameters={{}}
+        />,
+        'us'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$2,000', '$2,500', 'Jan 1, 2026', 'No end date']]);
+      expect(screen.getByText('From Jan 1, 2026')).toBeInTheDocument();
+    });
+
+    test("given a schedule then each dated value is a row, read against current law in its start date's year", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Reform', 'Start', 'End']);
+      expect(cellRows()).toEqual([
+        ['$1,700', '$2,000', 'Jan 1, 2026', 'Dec 31, 2029'],
+        ['$1,800', '$2,500', 'Jan 1, 2030', 'No end date'],
+      ]);
+      expect(screen.getAllByRole('rowheader')).toHaveLength(1);
+    });
+
+    test('given a provision with no dates then it applies from this year with no end date', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            provisionsColumn([{ path: EITC_MAX_PATH, value: 700, intervals: undefined }], 'After'),
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$632', '$700', `Jan 1, ${CURRENT_YEAR}`, 'No end date']]);
+    });
+
+    test('given a parameter set with no values then its row reads current law and dashes', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [policyParameter(EITC_MAX_PATH)] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$632', '—', '—', '—']]);
+    });
+  });
+
+  describe('names', () => {
+    test("given a parameter's metadata then its name leads and its description sits under it", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('Maximum refundable amount')).toBeInTheDocument();
+      expect(
+        within(name).getByText('Maximum refundable portion of the Child Tax Credit, per child.')
+      ).toBeInTheDocument();
+    });
+
+    test('given no description then its place in the model sits under the name', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 700))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('Maximum EITC for 0 children')).toBeInTheDocument();
+      expect(
+        within(name).getByText('IRS → Credits → Earned Income Tax Credit')
+      ).toBeInTheDocument();
+    });
+
+    test('given a parameter without metadata then its path is its name, as it is', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UNLABELLED_PATH, fromDate('2026-01-01', 15000))],
+            },
+          ]}
+          parameters={{}}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(within(screen.getByRole('rowheader')).getByText(UNLABELLED_PATH)).toBeInTheDocument();
+      expect(cellRows()).toEqual([['—', '15000', '2026-27', 'No end date']]);
+    });
+
+    test('given a recorded provision the metadata lacks then its breadcrumb names it and its current law shows', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([US_PROVISION], 'After')]}
+          recorded={[US_PROVISION]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // The CTC's base amount reads as the report names it.
+      expect(
+        within(screen.getByRole('rowheader')).getByText('Maximum credit per child')
+      ).toBeInTheDocument();
+      expect(cellRows()[0].slice(0, 2)).toEqual(['$2,000', '$2,500']);
+    });
+
+    test('given no parameters prop then the names come from the loaded metadata', () => {
+      // Given
+      seedMetadata({
+        countryId: 'us',
+        parameters: US_PARAMETERS,
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2035,
+      });
+
+      // When
+      render(<PolicyValuesTable columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]} />);
+
+      // Then
+      expect(
+        within(screen.getByRole('rowheader')).getByText('Maximum refundable amount')
+      ).toBeInTheDocument();
+      expect(cellRows()[0][0]).toBe('$1,700');
+    });
+  });
+
+  describe('values', () => {
+    test('given a percentage then it reads with a percent sign', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(RATE_PATH, fromDate('2026-01-01', 0.12))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['10%', '12%']);
+    });
+
+    test('given a switch then its values read True and False', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SWITCH_PATH, fromDate('2026-01-01', true))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['False', 'True']);
+    });
+
+    test('given current law leaves the amount to a formula then the current law cell says so', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(FORMULA_PATH, fromDate('2028-01-01', 650))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['Set by formula (not legislated)', '$650']);
+    });
+  });
+
+  describe('several policies', () => {
+    const BASELINE = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000));
+    const REFORM = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 2000));
+
+    test('given a baseline and a reform that differ then each has a column after current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Baseline', parameters: [BASELINE] },
+            { heading: 'Reform', parameters: [REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
+      expect(cellRows()).toEqual([['$632', '$1,000', '$2,000']]);
+      expect(screen.getByText('Baseline: $1,000')).toBeInTheDocument();
+    });
+
+    test('given a baseline and a reform with the same values then they share one column', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Baseline', parameters: [BASELINE] },
+            { heading: 'Reform', parameters: [BASELINE] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Baseline / Reform']);
+      expect(cellRows()).toEqual([['$632', '$1,000']]);
+    });
+
+    test('given parameters across policies then each shows once, and a column that does not set one shows current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Baseline', parameters: [BASELINE] },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(RATE_PATH, fromDate('2026-01-01', 0.12))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(screen.getAllByRole('rowheader')).toHaveLength(2);
+      expect(cellRows()).toEqual([
+        ['$632', '$1,000', '$632'],
+        ['10%', '10%', '12%'],
+      ]);
+    });
+  });
+
+  describe('a year', () => {
+    test('given a year then each column shows its value that year, with no dates', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={US_PARAMETERS}
+          year="2030"
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Reform']);
+      expect(cellRows()).toEqual([['$1,800', '$2,500']]);
+    });
+
+    test('given a UK year then a change from the tax year counts in it', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([UK_PROVISION], 'Reform')]}
+          recorded={[UK_PROVISION]}
+          parameters={{}}
+          year={2026}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['£16,000', '£15,000']]);
+    });
+  });
+
+  describe('an enacted bill', () => {
+    test('given its value is already current law then the law before it reads unknown, under a note', () => {
+      // Given
+      const sameAsToday = { ...ENACTED_PROVISION, baselineValue: 2200 };
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([sameAsToday], 'After')]}
+          recorded={[sameAsToday]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Before the bill', 'After', 'Start', 'End']);
+      expect(cellRows()).toEqual([['—', '$2,200', 'Jan 1, 2026', 'No end date']]);
+      expect(screen.getByText(/compare them with the law before the bill/)).toBeInTheDocument();
+    });
+
+    test('given the law before it is recorded then it shows, with no note', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_PROVISION], 'After')]}
+          recorded={[ENACTED_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$2,000', '$2,200', 'Jan 1, 2026', 'No end date']]);
+      expect(
+        screen.queryByText(/compare them with the law before the bill/)
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("a tracked bill's write-up", () => {
+    test('given the tracker wrote up the changes then its rows show them, dated by the parameters they name', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_PROVISION], 'After')]}
+          recorded={[ENACTED_PROVISION]}
+          billChanges={[TRACKER_CHANGE]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('Refundable Child Tax Credit')).toBeInTheDocument();
+      expect(
+        within(name).getByText('Raises the refundable portion of the credit.')
+      ).toBeInTheDocument();
+      expect(within(name).getByText('Section 2')).toBeInTheDocument();
+      expect(cellRows()).toEqual([['$1,700', '$2,200', 'Jan 1, 2026', 'No end date']]);
+    });
+
+    test("given a change that names no parameter then it takes the bill's shared dates", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_PROVISION], 'After')]}
+          billChanges={[{ ...TRACKER_CHANGE, parameter: undefined }]}
+          parameters={US_PARAMETERS}
+          status="loading"
+        />
+      );
+
+      // Then
+      // The write-up needs no metadata, so it shows while the parameters load.
+      expect(cellRows()).toEqual([['$1,700', '$2,200', 'Jan 1, 2026', 'No end date']]);
+    });
+  });
+
+  describe('load states', () => {
+    test('given the parameters still loading then the rows hold their places, without paths', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={{}}
+          status="loading"
+        />
+      );
+
+      // Then
+      expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.queryByText(/gov\./)).not.toBeInTheDocument();
+    });
+
+    test('given the parameters fail to load then it says so and try again asks again', async () => {
+      // Given
+      const user = userEvent.setup();
+      const onRetry = vi.fn();
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          status="error"
+          onRetry={onRetry}
+        />
+      );
+      expect(screen.getByText('Could not load the parameters')).toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      // Then
+      expect(onRetry).toHaveBeenCalledOnce();
+    });
+
+    test('given no column sets a parameter then the empty text shows', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [] }]}
+          emptyText="No policy changes for this report"
+        />
+      );
+
+      // Then
+      expect(screen.getByText('No policy changes for this report')).toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+
+    test('given no columns and no empty text then nothing draws', () => {
+      // When
+      const { container } = render(<PolicyValuesTable columns={[]} />);
+
+      // Then
+      expect(container.textContent).toBe('');
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+  });
+
+  test('given a title then the table sits in a section under that heading', () => {
+    // When
+    render(
+      <PolicyValuesTable
+        title="Policy changes"
+        columns={[{ heading: 'After', parameters: [CTC_SCHEDULE] }]}
+        parameters={US_PARAMETERS}
+      />
+    );
+
+    // Then
+    const section = screen.getByRole('region', { name: 'Policy changes' });
+    expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent('Policy changes');
+    expect(within(section).getByRole('table', { name: 'Policy changes' })).toBeInTheDocument();
+  });
+
+  test('given no title then the table is named Parameters, with its headings in order', () => {
+    // When
+    render(
+      <PolicyValuesTable
+        columns={[{ heading: 'Your reform', parameters: [CTC_SCHEDULE] }]}
+        parameters={US_PARAMETERS}
+      />
+    );
+
+    // Then
+    expect(columnHeadings(screen.getByRole('table', { name: 'Parameters' }))).toEqual([
+      'Change',
+      'Current law',
+      'Your reform',
+      'Start',
+      'End',
+    ]);
+  });
+});
+
+describe('provisionsColumn', () => {
+  test("given provisions then the column holds each one's dated values, or its value from this year", () => {
+    // When
+    const column = provisionsColumn([US_PROVISION, { path: EITC_MAX_PATH, value: 700 }], 'After');
+
+    // Then
+    expect(column).toEqual({
+      heading: 'After',
+      parameters: [
+        { name: US_PROVISION.path, values: US_PROVISION.intervals },
+        {
+          name: EITC_MAX_PATH,
+          values: [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: 700 }],
+        },
+      ],
+    });
+  });
+});
+
+describe('reportPolicyColumns', () => {
+  const POLICIES = [
+    { id: 'baseline', parameters: [policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000))] },
+    { id: 'reform', parameters: [CTC_SCHEDULE] },
+  ];
+
+  test('given the baseline is current law then only the reform has a column', () => {
+    // When
+    const columns = reportPolicyColumns({
+      baselinePolicyId: '2',
+      reformPolicyId: 'reform',
+      currentLawPolicyId: '2',
+      policies: POLICIES,
+    });
+
+    // Then
+    expect(columns).toEqual([{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]);
+  });
+
+  test('given another baseline then it comes first, then the reform', () => {
+    // When
+    const columns = reportPolicyColumns({
+      baselinePolicyId: 'baseline',
+      reformPolicyId: 'reform',
+      currentLawPolicyId: '2',
+      policies: POLICIES,
+    });
+
+    // Then
+    expect(columns.map((column) => column.heading)).toEqual(['Baseline', 'Reform']);
+    expect(columns[0].parameters).toEqual(POLICIES[0].parameters);
+  });
+
+  test('given no reform then only the baseline has a column, and a policy not loaded sets nothing', () => {
+    // When
+    const columns = reportPolicyColumns({
+      baselinePolicyId: 'missing',
+      reformPolicyId: null,
+      currentLawPolicyId: '2',
+      policies: POLICIES,
+    });
+
+    // Then
+    expect(columns).toEqual([{ heading: 'Baseline', parameters: [] }]);
+  });
+});

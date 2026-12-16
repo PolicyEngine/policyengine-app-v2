@@ -165,10 +165,10 @@ describe('ReportView compared with a saved reform', () => {
     expect(valueHeadings()).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
   });
 
-  test('given current law then the changes table reads before and after, as before', () => {
+  test('given current law then the changes table also reads current law and after', () => {
     renderWith();
 
-    expect(valueHeadings()).toEqual(['Change', 'Before', 'After', 'Start', 'End']);
+    expect(valueHeadings()).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
   });
 });
 

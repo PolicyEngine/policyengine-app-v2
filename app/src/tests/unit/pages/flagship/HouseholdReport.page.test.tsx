@@ -412,8 +412,9 @@ describe('HouseholdReportPage', () => {
 
     const inputs = await screen.findByRole('region', { name: 'Household inputs' });
     expect(inputs).toHaveTextContent('Population information');
+    // The reform here sets no parameters.
     expect(await screen.findByRole('region', { name: 'Policy' })).toHaveTextContent(
-      'Policy information'
+      'No policy changes for this report'
     );
     const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
     expect(within(reproduce).getByRole('heading', { name: 'Baseline simulation' })).toBeVisible();

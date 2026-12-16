@@ -108,20 +108,23 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
 
     // Then
     const policy = await screen.findByRole('region', { name: 'Policy' });
-    expect(await within(policy).findByText('Policy information')).toBeVisible();
-    expect(policy).toHaveTextContent(HOUSEHOLD_REFORM_POLICY_VALUE);
+    const table = await within(policy).findByRole('table', { name: 'Parameters' });
+    expect(within(table).getByText(HOUSEHOLD_REFORM_POLICY_VALUE)).toBeVisible();
     expect(policy).not.toHaveTextContent('No policy changes for this report');
   });
 
-  test("given current law named by API v2's own ID then the Policy section's baseline column is current law", async () => {
+  test("given current law named by API v2's own ID then the Policy section compares the reform with current law alone", async () => {
     // When
     await calculateReport(V2_CURRENT_LAW_POLICY_ID);
 
     // Then
     const policy = await screen.findByRole('region', { name: 'Policy' });
-    expect(await within(policy).findByText('Policy information')).toBeVisible();
-    expect(policy).toHaveTextContent('(CURRENT LAW / BASELINE)');
-    expect(policy).not.toHaveTextContent('(BASELINE)');
+    const table = await within(policy).findByRole('table', { name: 'Parameters' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Current law', 'Reform']);
   });
 
   test('given a reform saved as a /v2/policies record then its Python block reproduces it, and the baseline block does not', async () => {
