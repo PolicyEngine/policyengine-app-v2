@@ -739,7 +739,7 @@ describe('PolicyValuesTable', () => {
       // Then
       // The pages' style sheet gives every row a white background.
       for (const row of screen.getAllByRole('row')) {
-        expect(row).toHaveStyle({ backgroundColor: 'transparent' });
+        expect(row.style.backgroundColor).toBe('transparent');
       }
     });
 

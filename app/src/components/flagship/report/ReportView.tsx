@@ -272,6 +272,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  baselineProvisions,
   baselineUnknown = false,
   baseline,
   runsBlocked = false,
@@ -302,6 +303,11 @@ export default function ReportView({
   externalEstimatesNote,
 }: ReportViewProps) {
   const calculationRoutes = useReportCalculationRoutes();
+  // The saved reform the results are compared with, when it changes anything.
+  const comparedProvisions =
+    customBaselineLabel && baselineProvisions && baselineProvisions.length > 0
+      ? baselineProvisions
+      : undefined;
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before
@@ -525,8 +531,17 @@ export default function ReportView({
                     {overviewLead}
                     <PolicyValuesTable
                       title="Policy changes"
-                      columns={[provisionsColumn(provisions, 'After')]}
-                      recorded={provisions}
+                      columns={
+                        comparedProvisions
+                          ? [
+                              provisionsColumn(comparedProvisions, customBaselineLabel!),
+                              provisionsColumn(provisions, 'After'),
+                            ]
+                          : [provisionsColumn(provisions, 'After')]
+                      }
+                      recorded={
+                        comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
+                      }
                       billChanges={changes}
                       priorLawBaseline={priorLawBaseline}
                       currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}

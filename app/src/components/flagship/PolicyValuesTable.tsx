@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
@@ -173,6 +173,18 @@ const foldLine: React.CSSProperties = {
   marginTop: spacing.xs,
   color: colors.text.secondary,
 };
+
+/** A policy's value as the old changes card showed it: teal and bold. */
+const newValue: React.CSSProperties = {
+  color: colors.primary[700],
+  fontWeight: typography.fontWeight.semibold,
+};
+
+/**
+ * Every row: no background of its own, so the table shows the page or
+ * card it sits on (the pages' style sheet makes rows white).
+ */
+const transparentRow: React.CSSProperties = { backgroundColor: 'transparent' };
 
 const foldDates: React.CSSProperties = {
   marginTop: 2,
@@ -619,11 +631,17 @@ export default function PolicyValuesTable({
       : displayValue(cell.value, group.unit);
   };
 
+  /**
+   * The narrow screen's lines under a name. One column: current law, then
+   * the value. Several, with dates: current law, then each column's value
+   * in turn. Several in a year: each value under its column's heading.
+   * The policies' values are teal and bold, as in the columns.
+   */
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
       return [
         <span key="values" className="tw:block tw:sm:hidden" style={foldLine}>
-          {`${group.written.before} → ${group.written.after}`}
+          {group.written.before} → <span style={newValue}>{group.written.after}</span>
         </span>,
         group.written.dates && (
           <span key="dates" className="tw:block tw:md:hidden" style={foldDates}>
@@ -635,34 +653,33 @@ export default function PolicyValuesTable({
     return group.rows.map((row, rowIndex) => {
       const law = currentLawCell(group, row);
       const contents = row.values.map((cell) => valueCellContent(group, row, cell));
-      const allText = contents.every((content) => typeof content === 'string');
       return (
         <span key={rowIndex}>
-          {shownColumns.length === 1 ? (
+          {shownColumns.length === 1 || dated ? (
             <span className="tw:block tw:sm:hidden" style={foldLine}>
-              {allText ? (
-                `${law} → ${contents[0] as string}`
-              ) : (
-                <>
-                  {law} → {contents[0]}
-                </>
-              )}
+              {law}
+              {contents.map((content, index) => (
+                <Fragment key={index}>
+                  {' → '}
+                  {index === contents.length - 1 ? (
+                    <span style={newValue}>{content}</span>
+                  ) : (
+                    content
+                  )}
+                </Fragment>
+              ))}
             </span>
           ) : (
-            [
-              { heading: currentLawHeading, content: law as ReactNode },
-              ...valueHeadings.map((heading, index) => ({ heading, content: contents[index] })),
-            ].map(({ heading, content }, lineIndex) => (
-              <span key={lineIndex} className="tw:block tw:sm:hidden" style={foldLine}>
-                {typeof content === 'string' ? (
-                  `${heading}: ${content}`
-                ) : (
-                  <>
-                    {heading}: {content}
-                  </>
-                )}
+            <>
+              <span className="tw:block tw:sm:hidden" style={foldLine}>
+                {`${currentLawHeading}: ${law}`}
               </span>
-            ))
+              {valueHeadings.map((heading, index) => (
+                <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>
+                  {heading}: <span style={newValue}>{contents[index]}</span>
+                </span>
+              ))}
+            </>
           )}
           {row.period && (
             <span className="tw:block tw:md:hidden" style={foldDates}>
@@ -766,7 +783,7 @@ export default function PolicyValuesTable({
           }}
         >
           <thead>
-            <tr>
+            <tr style={transparentRow}>
               <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
                 Change
               </th>
@@ -801,7 +818,10 @@ export default function PolicyValuesTable({
           <tbody>
             {groups.map((group) =>
               group.written ? (
-                <tr key={group.key} style={{ borderTop: `1px solid ${colors.border.light}` }}>
+                <tr
+                  key={group.key}
+                  style={{ ...transparentRow, borderTop: `1px solid ${colors.border.light}` }}
+                >
                   {nameCell(group, 1)}
                   <td
                     className={WIDE_ONLY}
@@ -830,6 +850,7 @@ export default function PolicyValuesTable({
                   <tr
                     key={`${group.key}-${rowIndex}`}
                     style={{
+                      ...transparentRow,
                       borderTop: rowIndex === 0 ? `1px solid ${colors.border.light}` : undefined,
                     }}
                   >

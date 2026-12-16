@@ -313,6 +313,11 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const customBaselineLabel = baselineUnknown
     ? UNKNOWN_BASELINE_LABEL
     : reportBaselineLabel(meta, baselinePolicy);
+  // What a saved reform it is compared with changes, for the changes card.
+  const baselineProvisions =
+    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
+      ? provisionsFromPolicy(baselinePolicy, parameters, changesYear, reportCountryId)
+      : [];
   // Adjusted, the report keeps what it was compared with; an unknown one gives it nothing to keep.
   const runBaseline = baselineUnknown
     ? undefined
@@ -729,6 +734,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
         </>
       }
       customBaselineLabel={customBaselineLabel}
+      baselineProvisions={baselineProvisions}
       baselineUnknown={baselineUnknown}
       baseline={runBaseline}
       runsBlocked={runsBlocked}
