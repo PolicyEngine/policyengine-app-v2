@@ -242,6 +242,8 @@ describe('FlagshipReportPage', () => {
 
         renderPage();
 
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
         expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
         expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
       });
@@ -252,6 +254,8 @@ describe('FlagshipReportPage', () => {
 
         renderPage();
 
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
         expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
         expect(screen.queryByText(/Changing the Child Tax Credit/)).not.toBeInTheDocument();
       });
