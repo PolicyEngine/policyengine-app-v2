@@ -826,7 +826,7 @@ describe('PolicyValuesTable', () => {
               heading: 'A saved reform with a name long enough to need two lines',
               parameters: [EITC_BASELINE],
             },
-            { heading: 'After', parameters: [EITC_REFORM] },
+            { heading: 'EITC_phase_in_2027_with_full_refundability_v2', parameters: [EITC_REFORM] },
           ]}
           parameters={US_PARAMETERS}
         />
@@ -838,6 +838,15 @@ describe('PolicyValuesTable', () => {
           name: 'A saved reform with a name long enough to need two lines',
         })
       ).toHaveStyle({ whiteSpace: 'normal' });
+      // A name without spaces breaks anywhere rather than widen its column.
+      const unbroken = screen.getByRole('columnheader', {
+        name: 'EITC_phase_in_2027_with_full_refundability_v2',
+      });
+      expect(unbroken.style.overflowWrap).toBe('anywhere');
+      // Current law's heading and the dates' stay on one line.
+      expect(screen.getByRole('columnheader', { name: 'Current law' })).toHaveStyle({
+        whiteSpace: 'nowrap',
+      });
     });
 
     test('given a table then its rows have no background of their own, so it shows what it sits on', () => {
