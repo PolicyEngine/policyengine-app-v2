@@ -190,6 +190,10 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(
       adjustParameters.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+    expect(
+      section.compareDocumentPosition(screen.getByRole('button', { name: /recompute/i })) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
     // Each section's header is a button named by it, open to start.
     expect(
@@ -231,10 +235,12 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       adjustParameters.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     // Its section holds the button alone, before the panel's Recompute.
+    const recompute = screen.getByRole('button', { name: /recompute/i });
     expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button.parentElement).not.toContainElement(
-      screen.getByRole('button', { name: /recompute/i })
-    );
+    expect(button.parentElement).not.toContainElement(recompute);
+    expect(
+      button.compareDocumentPosition(recompute) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(button).toHaveClass('tw:w-full');
     expect(button).toHaveStyle({ color: colors.text.primary });
     expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();

@@ -1103,6 +1103,22 @@ describe('ReportAdjustPanel', () => {
       expect(mockSearchCatalog.retry).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     });
+
+    test('given Adjust parameters closed and the parameters failed to load then the panel still says so, offering to try again', async () => {
+      // Given
+      mockSearchCatalog.failed = true;
+      const user = userEvent.setup();
+      await renderPanel();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Adjust parameters', expanded: true }));
+
+      // Then: why Recompute is off stays on screen.
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not load the parameters');
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(mockSearchCatalog.retry).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    });
   });
 
   describe('given what the report holds changes after the panel starts', () => {
