@@ -409,7 +409,7 @@ function RunTimesTable({
             </th>
             <th
               scope="col"
-              title="The API that served production reports in this period"
+              title="Whose runs the row counts: API v1's before API v2 took over production reports, API v2's after"
               className={head}
             >
               API

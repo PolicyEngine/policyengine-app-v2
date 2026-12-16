@@ -775,8 +775,8 @@ const SWITCH_FIXTURE_ROWS: RunsTableRow[] = [
   }),
   // The week of the switch, UK-wide. Counted: an API v1 call before it and an
   // API v2 report run after it, on the same .py version. Not counted: an API
-  // v2 report run before the switch, and an API v1 call after it, on a .py
-  // version no other call used.
+  // v2 report run before the switch, on the .py version of Utah's later
+  // runs, and an API v1 call after it, on a .py version no other call used.
   apiV1Row({
     finishedAt: "2026-11-24T10:00:00Z",
     durationSeconds: 200,
@@ -785,6 +785,7 @@ const SWITCH_FIXTURE_ROWS: RunsTableRow[] = [
   apiV2Row("report-run-before-the-switch", {
     finishedAt: "2026-11-25T10:00:00Z",
     durationSeconds: 999,
+    pyVersion: "6.20.6",
   }),
   apiV1Row({
     finishedAt: "2026-11-26T09:00:00Z",
@@ -794,6 +795,50 @@ const SWITCH_FIXTURE_ROWS: RunsTableRow[] = [
   apiV2Row("report-run-after-the-switch", {
     finishedAt: "2026-11-26T10:00:00Z",
     durationSeconds: 400,
+  }),
+  // The week of the switch, California: an API v2 report run that finished
+  // exactly at the switch counts, and an API v1 call that did doesn't.
+  apiV2Row("report-run-at-the-switch", {
+    finishedAt: API_V2_SWITCHED_AT,
+    durationSeconds: 250,
+    country: "us",
+    region: "state/ca",
+  }),
+  apiV1Row({
+    finishedAt: API_V2_SWITCHED_AT,
+    durationSeconds: 650,
+    country: "us",
+    region: "state/ca",
+  }),
+  // The week of the switch, Utah: a report run whose short record finished
+  // before the switch and whose long one, which decides it, after it. It
+  // counts, with the long one's time.
+  apiV2Row("report-run-across-the-switch", {
+    finishedAt: "2026-11-25T11:59:00Z",
+    durationSeconds: 2,
+    country: "us",
+    region: "state/ut",
+  }),
+  apiV2Row("report-run-across-the-switch", {
+    finishedAt: "2026-11-25T12:30:00Z",
+    durationSeconds: 500,
+    country: "us",
+    region: "state/ut",
+  }),
+  // The week of the switch, Rhode Island: a report run whose long record,
+  // which decides it, finished before the switch, and whose short one after
+  // it. It doesn't count.
+  apiV2Row("report-run-decided-before-the-switch", {
+    finishedAt: "2026-11-25T11:00:00Z",
+    durationSeconds: 600,
+    country: "us",
+    region: "state/ri",
+  }),
+  apiV2Row("report-run-decided-before-the-switch", {
+    finishedAt: "2026-11-25T12:10:00Z",
+    durationSeconds: 1,
+    country: "us",
+    region: "state/ri",
   }),
   // UK-wide, week of 30 November.
   apiV2Row("report-run-uk-wide", {
@@ -919,9 +964,10 @@ const SWITCH_FIXTURE_ROWS: RunsTableRow[] = [
 ];
 
 // Runs counted in the weekly view: API v1's two calls before the switch, and
-// API v2's report runs after it: UK-wide's two, US nationwide's, Rhode
-// Island's, UK local areas', California's and Utah's.
-const RUNS_COUNTED_ACROSS_THE_SWITCH = 9;
+// API v2's report runs from it: in the week of the switch, UK-wide's,
+// California's and Utah's; then UK-wide's, US nationwide's, Rhode Island's,
+// UK local areas', California's and Utah's.
+const RUNS_COUNTED_ACROSS_THE_SWITCH = 11;
 
 describe.skipIf(!BIGQUERY_TEST_PROJECT)(
   "run-times summary query across the switch to API v2",
@@ -948,6 +994,37 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
         max_seconds: "400.0",
       });
       expect(switchWeek?.api).toBe("both");
+    });
+
+    test("given an API v2 report run and an API v1 call that finished exactly at the switch then only the report run counts", () => {
+      expect(
+        measures(periodRow(switchRows, "week", "2026-11-23", "california")),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "250.0",
+        p50_seconds: "250.0",
+        p95_seconds: null,
+        max_seconds: "250.0",
+      });
+    });
+
+    test("given report runs with records on both sides of the switch then the side of each one's deciding record decides whether it counts", () => {
+      expect(
+        measures(periodRow(switchRows, "week", "2026-11-23", "utah")),
+      ).toEqual({
+        runs: "1",
+        failed_runs: "0",
+        successful_runs: "1",
+        min_seconds: "500.0",
+        p50_seconds: "500.0",
+        p95_seconds: null,
+        max_seconds: "500.0",
+      });
+      expect(
+        periodRow(switchRows, "week", "2026-11-23", "rhode_island")?.runs,
+      ).toBe("0");
     });
 
     test("given an API v1 call after the switch then no row counts it", () => {
@@ -1016,7 +1093,12 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
         runs: "4",
         partial: "false",
       });
-      expect(versionRow(switchRows, "6.20.6", "utah")?.runs).toBe("1");
+      // From Utah's report runs; the API v2 report run on it before the switch
+      // doesn't count.
+      expect(versionRow(switchRows, "6.20.6", "utah")).toMatchObject({
+        period_start: "2026-12-10",
+        runs: "1",
+      });
     });
 
     test("given a report run with a second call's short successful record then it counts once, with its longest successful record's time", () => {
@@ -1105,6 +1187,34 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       expect(new Set(switchRows.map((row) => row.data_through))).toEqual(
         new Set([SWITCH_COPY_RAN_AT]),
       );
+    });
+  },
+);
+
+describe.skipIf(!BIGQUERY_TEST_PROJECT)(
+  "run-times summary query with the switch at the start of a week",
+  () => {
+    let weekStartRows: BigQueryRow[] = [];
+
+    beforeAll(() => {
+      weekStartRows = runBigQuery(
+        summarySql(EDGE_FIXTURE_ROWS, "2026-11-09T00:00:00Z"),
+      );
+    }, 120_000);
+
+    test("given the switch at a Monday's start then the week before it is API v1's and the week from it API v2's, with no week of both", () => {
+      expect(
+        Object.fromEntries(
+          rowsOfView(weekStartRows, "week")
+            .filter((row) => row.row_id === "uk_wide")
+            .map((row) => [row.period_start, `${row.api} ${row.runs}`]),
+        ),
+      ).toEqual({
+        // The table's first record; the call across the week's end counts
+        // nowhere, as its last attempt finished after the switch.
+        "2026-11-02": "v1 1",
+        "2026-11-09": "v2 0",
+      });
     });
   },
 );

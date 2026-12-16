@@ -91,7 +91,8 @@ that finished earlier, count nowhere.
 
 Until that deployment, `api_v2_switch` holds a placeholder time after every
 record, so the summary counts API v1's calls only, and the text check in
-`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the deployment's time, in UTC, before the change that added the switch is merged.
+`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the
+deployment's time, in UTC, before the change that added the switch is merged.
 
 BigQuery's JSON export writes one object per row, in no fixed order, and
 writes the INT64 columns (`runs`, `failed_runs`, `successful_runs`) as strings,
@@ -122,12 +123,12 @@ statement builds the file's one document, `{"generated_at": ..., "rows":
 period start, .py version and `row_id`, in `summary.sql`'s order of report
 rows.
 
-1. Save the scheduled query's current text and settings. The second command
-   lists the config's name:
+1. Save the scheduled query's current text and settings. The first command
+   lists the config's name, which the second needs:
 
    ```bash
-   bq show --format=prettyjson --transfer_config <config name>
    bq ls --transfer_config --transfer_location=us --project_id=<project>
+   bq show --format=prettyjson --transfer_config <config name>
    ```
 
 2. In that text, replace only the `EXPORT DATA` statement's subquery with the
