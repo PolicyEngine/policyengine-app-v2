@@ -21,7 +21,7 @@ export const FORMATTED_STATUS = {
 } as const;
 
 // Calculation progress percentages
-export const PROGRESS = {
+const PROGRESS = {
   ZERO: 0,
   HALF: 50,
   ALMOST_DONE: 95,

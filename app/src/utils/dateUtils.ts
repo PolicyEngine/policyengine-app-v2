@@ -13,7 +13,6 @@ export type DateFormatType =
 /**
  * Convert a Date object to ISO date string (YYYY-MM-DD) in UTC
  * Use for API calls, data storage, and serialization
- * WARNING: Do not use for UI date pickers - use toLocalDateString instead
  * @param value - Date object, ISO string, or null
  * @returns ISO date string (YYYY-MM-DD) in UTC, or empty string if null
  */
@@ -30,7 +29,6 @@ export function toISODateString(value: Date | string | null): string {
 /**
  * Convert ISO date string to Date object (interprets as UTC)
  * Use for API responses and stored data
- * WARNING: Do not use for UI date pickers - use fromLocalDateString instead
  * @param isoString - ISO date string (YYYY-MM-DD)
  * @returns Date object (UTC interpretation), or undefined
  */

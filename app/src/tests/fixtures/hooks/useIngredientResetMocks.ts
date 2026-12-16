@@ -1,17 +1,3 @@
-import { vi } from 'vitest';
-
-// Create a mock dispatch function
-export const createMockDispatch = () => vi.fn();
-
-// Create a mock store
-export const createMockStore = (dispatch: ReturnType<typeof vi.fn>) => ({
-  getState: vi.fn(),
-  dispatch,
-  subscribe: vi.fn(),
-  replaceReducer: vi.fn(),
-  [Symbol.observable]: vi.fn(),
-});
-
 // Test constants
 export const TEST_COUNTRY_ID = 'us';
 

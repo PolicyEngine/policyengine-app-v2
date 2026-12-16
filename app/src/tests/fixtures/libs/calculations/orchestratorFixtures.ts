@@ -47,42 +47,6 @@ export const createMockCalcConfig = (overrides?: Partial<CalcStartConfig>): Calc
 });
 
 /**
- * Create mock complete CalcStatus
- */
-export const createMockCompleteStatus = (calcId: string): CalcStatus => ({
-  status: 'complete',
-  result: {
-    budget: {
-      budgetary_impact: 1000,
-    },
-  } as any,
-  metadata: {
-    calcId,
-    calcType: 'societyWide',
-    targetType: 'report',
-    startedAt: Date.now(),
-  },
-});
-
-/**
- * Create mock error CalcStatus
- */
-export const createMockErrorStatus = (calcId: string): CalcStatus => ({
-  status: 'error',
-  error: {
-    message: 'Test calculation error',
-    code: 'CALCULATION_FAILED',
-    retryable: false,
-  },
-  metadata: {
-    calcId,
-    calcType: 'societyWide',
-    targetType: 'report',
-    startedAt: Date.now(),
-  },
-});
-
-/**
  * Create mock computing CalcStatus
  */
 export const createMockComputingStatus = (calcId: string, progress: number = 50): CalcStatus => ({

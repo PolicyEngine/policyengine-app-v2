@@ -100,18 +100,6 @@ export const DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
 };
 
 /**
- * Default props for PolicyReproducibility component
- */
-export const DEFAULT_POLICY_REPRODUCIBILITY_PROPS = {
-  countryId: TEST_COUNTRIES.US,
-  policy: MOCK_POLICY_V1,
-  region: TEST_COUNTRIES.US,
-  dataset: null,
-  isDefaultDataset: true,
-  policyengineVersion: null,
-};
-
-/**
  * UK variant props for HouseholdReproducibility
  */
 export const UK_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
@@ -125,18 +113,6 @@ export const UK_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
       policy: MOCK_POLICY_V1.reform.data,
     },
   ] satisfies HouseholdReproduction[],
-};
-
-/**
- * UK variant props for PolicyReproducibility
- */
-export const UK_POLICY_REPRODUCIBILITY_PROPS = {
-  countryId: TEST_COUNTRIES.UK,
-  policy: MOCK_POLICY_V1,
-  region: TEST_COUNTRIES.UK,
-  dataset: null,
-  isDefaultDataset: true,
-  policyengineVersion: null,
 };
 
 /**

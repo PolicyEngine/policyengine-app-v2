@@ -24,14 +24,6 @@ export const TEST_YEARS = {
 } as const;
 
 /**
- * Empty policy (current law baseline, no reform)
- */
-export const EMPTY_POLICY: PolicyV1Format = {
-  baseline: { data: {} },
-  reform: { data: {} },
-};
-
-/**
  * Policy with only reform parameters (common case)
  */
 export const REFORM_ONLY_POLICY: PolicyV1Format = {
@@ -40,57 +32,6 @@ export const REFORM_ONLY_POLICY: PolicyV1Format = {
     data: {
       'gov.irs.credits.ctc.amount.base': {
         '2024-01-01.2100-12-31': 3000,
-      },
-    },
-  },
-};
-
-/**
- * Policy with both baseline and reform parameters
- */
-export const BASELINE_AND_REFORM_POLICY: PolicyV1Format = {
-  baseline: {
-    data: {
-      'gov.irs.income.standard_deduction.amount': {
-        '2024-01-01.2100-12-31': 15000,
-      },
-    },
-  },
-  reform: {
-    data: {
-      'gov.irs.credits.ctc.amount.base': {
-        '2024-01-01.2100-12-31': 3000,
-      },
-      'gov.irs.credits.ctc.phase_out.threshold.joint': {
-        '2024-01-01.2100-12-31': 500000,
-      },
-    },
-  },
-};
-
-/**
- * Policy with Infinity values (tests numpy import)
- */
-export const POLICY_WITH_INFINITY: PolicyV1Format = {
-  baseline: { data: {} },
-  reform: {
-    data: {
-      'gov.irs.credits.ctc.phase_out.threshold.joint': {
-        '2024-01-01.2100-12-31': Infinity,
-      },
-    },
-  },
-};
-
-/**
- * Policy with negative Infinity values
- */
-export const POLICY_WITH_NEGATIVE_INFINITY: PolicyV1Format = {
-  baseline: { data: {} },
-  reform: {
-    data: {
-      'gov.some.parameter': {
-        '2024-01-01.2100-12-31': -Infinity,
       },
     },
   },
@@ -326,17 +267,6 @@ export const V2_POLICIES_BOTH_CUSTOM = [
 ];
 
 /**
- * Dataset constants (names match metadata economy_options.datasets)
- */
-export const TEST_DATASETS = {
-  CPS: 'cps',
-  ENHANCED_CPS: 'enhanced_cps',
-  ENHANCED_FRS_PRIVATE_URL:
-    'hf://policyengine/policyengine-uk-data-private/enhanced_frs_2023_24.h5@1.40.3',
-  UNKNOWN_DATASET: 'unknown_dataset',
-} as const;
-
-/**
  * Region constants (values match metadata region.name format)
  */
 export const TEST_REGIONS = {
@@ -385,12 +315,3 @@ export const MULTI_YEAR_HOUSEHOLD = Household.fromV1CreationPayload({
     },
   },
 });
-
-export const POLICY_WITH_STRING_INFINITY: PolicyV1Format = {
-  baseline: {
-    data: {
-      'gov.irs.credits.ctc.phase_out.threshold.joint': { '2024-01-01.2100-12-31': 'Infinity' },
-    },
-  },
-  reform: { data: {} },
-};

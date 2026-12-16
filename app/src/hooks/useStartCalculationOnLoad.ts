@@ -50,7 +50,7 @@ interface UseStartCalculationOnLoadParams {
  * handle waiting in the background while the UI shows progress.
  *
  * @example
- * // In ReportOutput.page:
+ * // In app v3's report page (Report.page):
  * useStartCalculationOnLoad({
  *   enabled: !!report && !!calcConfigs,
  *   configs: calcConfigs || [],

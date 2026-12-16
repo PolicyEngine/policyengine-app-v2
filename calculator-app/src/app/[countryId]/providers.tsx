@@ -6,7 +6,6 @@ import { QueryNormalizerProvider } from "@normy/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, useDispatch } from "react-redux";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AppProvider } from "@/contexts/AppContext";
 import { CalcOrchestratorProvider } from "@/contexts/CalcOrchestratorContext";
 import { useCurrentCountry } from "@/hooks/useCurrentCountry";
 import { useFetchMetadata } from "@/hooks/useMetadata";
@@ -56,25 +55,23 @@ export function CalculatorProviders({
   }, [queryClient]);
 
   return (
-    <AppProvider mode="calculator">
-      <Provider store={store}>
-        <QueryNormalizerProvider
-          queryClient={queryClient}
-          normalizerConfig={{
-            devLogging: process.env.NODE_ENV !== "production",
-          }}
-        >
-          <QueryClientProvider client={queryClient}>
-            <TooltipProvider>
-              <CalcOrchestratorProvider>
-                <MetadataBootstrap>{children}</MetadataBootstrap>
-                <DevTools />
-              </CalcOrchestratorProvider>
-            </TooltipProvider>
-          </QueryClientProvider>
-        </QueryNormalizerProvider>
-      </Provider>
-    </AppProvider>
+    <Provider store={store}>
+      <QueryNormalizerProvider
+        queryClient={queryClient}
+        normalizerConfig={{
+          devLogging: process.env.NODE_ENV !== "production",
+        }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <CalcOrchestratorProvider>
+              <MetadataBootstrap>{children}</MetadataBootstrap>
+              <DevTools />
+            </CalcOrchestratorProvider>
+          </TooltipProvider>
+        </QueryClientProvider>
+      </QueryNormalizerProvider>
+    </Provider>
   );
 }
 
