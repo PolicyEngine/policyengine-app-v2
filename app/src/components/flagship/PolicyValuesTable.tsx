@@ -84,7 +84,7 @@ export function reportPolicyColumns({
   return [
     ...(baselinePolicyId === currentLawPolicyId
       ? []
-      : [{ heading: 'Baseline', parameters: parametersOf(baselinePolicyId) }]),
+      : [{ heading: 'Baseline', parameters: parametersOf(baselinePolicyId), comparedWith: true }]),
     ...(reformPolicyId === null
       ? []
       : [{ heading: 'Reform', parameters: parametersOf(reformPolicyId) }]),
@@ -197,6 +197,9 @@ const newValue: React.CSSProperties = {
   fontWeight: typography.fontWeight.semibold,
 };
 
+/** Current law's look, and that of what the policies are compared with: plain. */
+const plainValue: React.CSSProperties = { color: colors.text.secondary };
+
 /**
  * Every row: no background of its own, so the table shows the page or
  * card it sits on (the pages' style sheet makes rows white).
@@ -285,6 +288,8 @@ interface ParameterGroup {
 interface ShownColumn {
   heading: string;
   values: Map<string, ValueInterval[]>;
+  /** Only what the other policies are compared with: its values show plain. */
+  comparedWith: boolean;
 }
 
 const byStartDate = (a: ValueInterval, b: ValueInterval) =>
@@ -336,8 +341,12 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
 
 /** The columns to show: those holding the same values share one, under each heading. */
 function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
-  const shown: Array<{ headings: string[]; key: string; values: Map<string, ValueInterval[]> }> =
-    [];
+  const shown: Array<{
+    headings: string[];
+    key: string;
+    values: Map<string, ValueInterval[]>;
+    comparedWith: boolean;
+  }> = [];
   for (const column of columns) {
     const values = new Map(
       column.parameters.map((parameter) => [parameter.name, effectiveIntervals(parameter.values)])
@@ -346,11 +355,17 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
     const same = shown.find((candidate) => candidate.key === key);
     if (same) {
       same.headings.push(column.heading);
+      // A column a policy shares with what it is compared with is that policy's.
+      same.comparedWith = same.comparedWith && !!column.comparedWith;
     } else {
-      shown.push({ headings: [column.heading], key, values });
+      shown.push({ headings: [column.heading], key, values, comparedWith: !!column.comparedWith });
     }
   }
-  return shown.map(({ headings, values }) => ({ heading: headings.join(' / '), values }));
+  return shown.map(({ headings, values, comparedWith }) => ({
+    heading: headings.join(' / '),
+    values,
+    comparedWith,
+  }));
 }
 
 /** Every parameter a column sets, once each, in the order the columns give them. */
@@ -711,7 +726,8 @@ export default function PolicyValuesTable({
    * The narrow screen's lines under a name. One column: current law, then
    * the value. Several, with dates: current law, then each column's value
    * in turn. Several in a year: each value under its column's heading.
-   * The policies' values are teal and bold, as in the columns.
+   * The policies' values are teal and bold, as in the columns; what they
+   * are compared with is plain, as current law is.
    */
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
@@ -737,10 +753,10 @@ export default function PolicyValuesTable({
               {contents.map((content, index) => (
                 <Fragment key={index}>
                   {' → '}
-                  {index === contents.length - 1 ? (
-                    <span style={newValue}>{content}</span>
-                  ) : (
+                  {shownColumns[index].comparedWith ? (
                     content
+                  ) : (
+                    <span style={newValue}>{content}</span>
                   )}
                 </Fragment>
               ))}
@@ -752,7 +768,12 @@ export default function PolicyValuesTable({
               </span>
               {valueHeadings.map((heading, index) => (
                 <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>
-                  {heading}: <span style={newValue}>{contents[index]}</span>
+                  {heading}:{' '}
+                  {shownColumns[index].comparedWith ? (
+                    contents[index]
+                  ) : (
+                    <span style={newValue}>{contents[index]}</span>
+                  )}
                 </span>
               ))}
             </>
@@ -932,10 +953,7 @@ export default function PolicyValuesTable({
                     }}
                   >
                     {rowIndex === 0 && nameCell(group, group.rows.length)}
-                    <td
-                      className={WIDE_ONLY}
-                      style={{ ...bodyCell, ...valueCell, color: colors.text.secondary }}
-                    >
+                    <td className={WIDE_ONLY} style={{ ...bodyCell, ...valueCell, ...plainValue }}>
                       {currentLawCell(group, row)}
                     </td>
                     {row.values.map((cell, index) => (
@@ -946,8 +964,7 @@ export default function PolicyValuesTable({
                           ...bodyCell,
                           ...valueCell,
                           ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
-                          color: colors.primary[700],
-                          fontWeight: typography.fontWeight.semibold,
+                          ...(shownColumns[index].comparedWith ? plainValue : newValue),
                         }}
                       >
                         {valueCellContent(group, row, cell)}

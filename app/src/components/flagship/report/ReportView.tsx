@@ -534,7 +534,10 @@ export default function ReportView({
                       columns={
                         comparedProvisions
                           ? [
-                              provisionsColumn(comparedProvisions, customBaselineLabel!),
+                              {
+                                ...provisionsColumn(comparedProvisions, customBaselineLabel!),
+                                comparedWith: true,
+                              },
                               provisionsColumn(provisions, 'After'),
                             ]
                           : [provisionsColumn(provisions, 'After')]
