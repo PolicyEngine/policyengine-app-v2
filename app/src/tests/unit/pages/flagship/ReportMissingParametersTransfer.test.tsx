@@ -25,6 +25,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * The report page when its policies set parameters the model no longer
  * has: a report this browser saved offers to transfer it, and any other
