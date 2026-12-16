@@ -100,7 +100,10 @@ interface ReportAdjustPanelProps {
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
-  /** The report's year, so a recompute simulates the same year. */
+  /**
+   * The year the report shows (in a report of several years, the one chosen
+   * in its year switcher), so a recompute simulates that year.
+   */
   year?: string;
   /** What the report is compared with, so a recompute is too; current law when unset. */
   baseline?: RunReportBaseline;

@@ -8,7 +8,7 @@ import {
   DraftProvision,
   DraftReform,
   draftYear,
-  isEditableValue,
+  isEditableCurrentLaw,
   isUnlimitedValue,
   provisionChanged,
   provisionIntervals,
@@ -458,9 +458,10 @@ export default function DraftTable({
                       >
                         {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
                       </SummaryButton>
-                    ) : !isEditableValue(lone.baselineValue) ? (
-                      // Only numbers and switches can be offered; this one came
-                      // from an older saved reform.
+                    ) : !isEditableCurrentLaw(lone.baselineValue) ? (
+                      // Only numbers and switches can be offered (or an amount
+                      // current law leaves to a formula); this one came from an
+                      // older saved reform.
                       <span
                         title={baselineText}
                         style={{
