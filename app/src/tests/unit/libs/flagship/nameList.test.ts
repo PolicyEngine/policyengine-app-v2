@@ -263,6 +263,27 @@ describe('lockedNameListItems', () => {
     expect(locked.size).toBe(0);
   });
 
+  test('given a saved list already lacking a needed name then the other names are not locked for it', () => {
+    const kentuckyPath = 'gov.states.ky.tax.income.credits.non_refundable';
+    const kentuckyLaw = [
+      'ky_personal_tax_credits',
+      'ky_tuition_tax_credit',
+      'ky_family_size_tax_credit',
+      'ky_cdcc',
+    ];
+    // A saved policy without the personal tax credits, which the model needs.
+    const ticked = ['ky_tuition_tax_credit', 'ky_family_size_tax_credit', 'ky_cdcc'];
+
+    const locked = lockedNameListItems(
+      ticked,
+      { parameter: kentuckyPath, values: { '2026-01-01': kentuckyLaw } },
+      kentuckyLaw,
+      { from: '2026-01-01', to: FOREVER }
+    );
+
+    expect(locked.size).toBe(0);
+  });
+
   test('given one name is left then it is locked, as current law never empties the list', () => {
     const locked = lockedNameListItems(['tanf'], {
       parameter: SNAP_PATH,

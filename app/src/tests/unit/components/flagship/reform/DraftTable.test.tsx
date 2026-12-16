@@ -7,6 +7,7 @@ import {
   clearDraftReform,
   getDraftReform,
   loadProvisionsIntoDraft,
+  setDraftProvisionIntervals,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -1066,6 +1067,22 @@ describe('DraftTable with a list that current law changes', () => {
         /From Jan 1, 2029 this change leaves a list the model can't calculate\. Keep at least one name besides Qualified business income deduction for tax unit/
       )
     ).toBeInTheDocument();
+  });
+
+  test("given one list kept to 2100, as Max's editor wrote it, then moving Applies from moves the list", async () => {
+    const user = userEvent.setup();
+    // 2026's list kept from 2026 on: it keeps the four deductions current law ends after 2028.
+    setDraftProvisionIntervals('us', provision(ITEMIZING_PATH)!, [
+      { startDate: '2026-01-01', endDate: FOREVER, value: [...ITEMIZING_2026] },
+    ]);
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await pick(user, 'Applies from', '2027');
+
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      { startDate: '2027-01-01', endDate: FOREVER, value: ITEMIZING_2026 },
+    ]);
   });
 
   test('given a change from 2026 then a name whose removal breaks a lock in 2029 stays ticked', async () => {
