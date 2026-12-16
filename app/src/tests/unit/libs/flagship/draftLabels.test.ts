@@ -6,6 +6,7 @@ import {
   describeChange,
   periodLabel,
   provisionName,
+  reportProvisionName,
   reportYearLabel,
   reportYearSpanLabel,
   summarizeIntervals,
@@ -75,6 +76,34 @@ describe('provisionName', () => {
         breadcrumb: 'IRS → Credits → EITC maximum → Bracket 2 → Amount',
       })
     ).toBe('EITC maximum · Bracket 2 amount');
+  });
+});
+
+describe('reportProvisionName', () => {
+  test("given the CTC's base amount for young children then it reads as the maximum credit per child", () => {
+    for (const path of [
+      'gov.irs.credits.ctc.amount.base',
+      'gov.irs.credits.ctc.amount.base[0].amount',
+    ]) {
+      expect(reportProvisionName({ path, breadcrumb: 'IRS → Credits → CTC → Base' })).toBe(
+        'Maximum credit per child'
+      );
+    }
+  });
+
+  test("given another field of the CTC's base schedule then it keeps its own name", () => {
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[1].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 2 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 2 threshold');
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[0].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 1 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 1 threshold');
   });
 });
 

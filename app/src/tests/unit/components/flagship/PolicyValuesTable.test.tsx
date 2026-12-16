@@ -9,12 +9,14 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
+  CTC_AGE_LIMIT_PROVISION,
   CTC_SCHEDULE,
   EITC_BASELINE,
   EITC_MAX_PATH,
   EITC_REFORM,
   ENACTED_DATED_NO_PRIOR_LAW_PROVISION,
   ENACTED_DATED_PROVISION,
+  ENACTED_EARLIER_VALUE_PROVISION,
   ENACTED_LIST_PROVISION,
   ENACTED_MID_YEAR_PROVISION,
   ENACTED_NO_PRIOR_LAW_PROVISION,
@@ -128,6 +130,12 @@ describe('PolicyValuesTable', () => {
         ['$1,800', '$2,500', 'Jan 1, 2030', 'No end date'],
       ]);
       expect(screen.getAllByRole('rowheader')).toHaveLength(1);
+      // On a narrow screen each dated value folds under the name, with its dates.
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('$1,700 → $2,000')).toBeInTheDocument();
+      expect(within(name).getByText('Jan 1, 2026 – Dec 31, 2029')).toBeInTheDocument();
+      expect(within(name).getByText('$1,800 → $2,500')).toBeInTheDocument();
+      expect(within(name).getByText('From Jan 1, 2030')).toBeInTheDocument();
     });
 
     test('given a provision with no dates then it applies from this year with no end date', () => {
@@ -156,6 +164,53 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['$632', '—', '—', '—']]);
+    });
+
+    test("given a UK change then current law is read on 30 April, after the tax year's rise", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_ALLOWANCE_PATH, fromDate('2026-04-06', 350))],
+            },
+          ]}
+          parameters={UK_PARAMETERS}
+        />,
+        'uk'
+      );
+
+      // Then
+      // 1 January 2026 would read £300, the 2025-26 value.
+      expect(cellRows()).toEqual([['£320', '£350', '6 Apr 2026', 'No end date']]);
+    });
+
+    test('given a policy saved in another country then its dates read as that country writes them', () => {
+      // When
+      // A US policy on the UK admin page: its calendar year is no UK tax year.
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(EITC_MAX_PATH, {
+                  startDate: '2026-01-01',
+                  endDate: '2026-12-31',
+                  value: 700,
+                }),
+              ],
+            },
+          ]}
+          parameters={{}}
+          countryId="us"
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['—', '700', 'Jan 1, 2026', 'Dec 31, 2026']]);
     });
   });
 
@@ -251,6 +306,23 @@ describe('PolicyValuesTable', () => {
         within(screen.getByRole('rowheader')).getByText('Maximum credit per child')
       ).toBeInTheDocument();
       expect(cellRows()[0].slice(0, 2)).toEqual(['$2,000', '$2,500']);
+    });
+
+    test("given another field of the CTC's base schedule then it keeps its own name", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([CTC_AGE_LIMIT_PROVISION], 'After')]}
+          recorded={[CTC_AGE_LIMIT_PROVISION]}
+          parameters={{}}
+        />
+      );
+
+      // Then
+      // Not "Maximum credit per child", the base amount's name.
+      expect(screen.getByRole('rowheader').firstElementChild).toHaveTextContent(
+        'Child tax credit base amount · Bracket 2 threshold'
+      );
     });
 
     test('given a parameter whose metadata has no label of its own then its path is its name', () => {
@@ -429,26 +501,6 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()).toEqual([['$1,800', '$2,500']]);
     });
 
-    test("given a UK change then current law is read on 30 April, after the tax year's rise", () => {
-      // When
-      render(
-        <PolicyValuesTable
-          columns={[
-            {
-              heading: 'Reform',
-              parameters: [policyParameter(UK_ALLOWANCE_PATH, fromDate('2026-04-06', 350))],
-            },
-          ]}
-          parameters={UK_PARAMETERS}
-        />,
-        'uk'
-      );
-
-      // Then
-      // 1 January 2026 would read £300, the 2025-26 value.
-      expect(cellRows()).toEqual([['£320', '£350', '6 Apr 2026', 'No end date']]);
-    });
-
     test('given a UK year then a change from the tax year counts in it', () => {
       // When
       render(
@@ -579,6 +631,25 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()).toEqual([
         ['$2,000', '$2,200', 'Jan 1, 2026', 'Jun 30, 2026'],
         ['$2,100', '$2,400', 'Jul 1, 2026', 'No end date'],
+      ]);
+    });
+
+    test("given a value before the law the tracker recorded then it reads the bill run year's law", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_EARLIER_VALUE_PROVISION], 'After')]}
+          recorded={[ENACTED_EARLIER_VALUE_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // The tracker recorded the law from 2026 only: 2025 reads the run year's, $2,000.
+      expect(cellRows()).toEqual([
+        ['$2,000', '$2,100', 'Jan 1, 2025', 'Dec 31, 2025'],
+        ['$2,000', '$2,200', 'Jan 1, 2026', 'No end date'],
       ]);
     });
 

@@ -80,6 +80,18 @@ describe('billReportProvisions', () => {
     ).toBeUndefined();
   });
 
+  test('given a bill not yet law whose parameter the metadata lacks then it keeps the tracker’s baseline by date', () => {
+    const baselineIntervals = [{ startDate: '2026-01-01', endDate: '2100-12-31', value: false }];
+
+    const [provision] = billReportProvisions(
+      [{ path: 'gov.contrib.states.sc.h4216.in_effect', value: true, baselineIntervals }],
+      PARAMETERS,
+      2026
+    );
+
+    expect(provision.baselineIntervals).toEqual(baselineIntervals);
+  });
+
   test('given a parameter missing from metadata then the tracker’s baseline stands in', () => {
     const [provision] = billReportProvisions(
       [

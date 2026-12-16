@@ -812,14 +812,15 @@ describe('AdminUserSavedItems policies and reports', () => {
     }).toEqual({
       note: 'This policy was saved in the United Kingdom. This page loads the United States model only, so its parameters show by their paths, without current law or units.',
       rows: [
+        // Its dates read as the United Kingdom writes them: tax years.
         [
           'gov.hmrc.income_tax.allowances.personal_allowance.amount',
           '—',
           '15000',
-          'Jan 1, 2026',
+          '2026-27',
           'No end date',
         ],
-        [SAVED_POLICY_PARAMETER.NAME, '—', '3000', 'Jan 1, 2026', 'No end date'],
+        [SAVED_POLICY_PARAMETER.NAME, '—', '3000', '2026-27', 'No end date'],
       ],
       reads: [`/uk/policy/${SAVED_TARGET_IDS.V1_POLICY}`],
     });

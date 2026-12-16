@@ -128,6 +128,11 @@ interface PolicyValuesTableProps {
   emptyText?: string;
   /** Draws the table in a card under this heading, as the economy report shows it. */
   title?: string;
+  /**
+   * The country whose dates the values follow: a policy saved in another
+   * country than the page's. The page's country when unset.
+   */
+  countryId?: string;
 }
 
 /** Columns that show from the small breakpoint up; below it the values fold under the name. */

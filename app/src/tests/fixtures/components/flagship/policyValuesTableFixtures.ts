@@ -153,7 +153,8 @@ export const US_PROVISION: RunReportProvision = {
 
 /**
  * An enacted bill's provision, as billReportProvisions gives it: the
- * tracker recorded the law before it, $2,000, and today's law is its $2,200.
+ * tracker recorded the law before it, $2,000, by date. With a prior-law
+ * baseline the table reads only this, not the metadata's current law.
  */
 export const ENACTED_PROVISION: RunReportProvision = {
   path: CTC_MAX_PATH,
@@ -167,7 +168,7 @@ export const ENACTED_PROVISION: RunReportProvision = {
 
 /**
  * An enacted bill the tracker recorded no law before: billReportProvisions
- * falls back to today's law, which is the bill's own value.
+ * falls back to today's law, which is the bill's own value, $2,200.
  */
 export const ENACTED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
   path: CTC_MAX_PATH,
@@ -180,8 +181,8 @@ export const ENACTED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
 
 /**
  * The same, with a value for each year: the provision's value is the
- * earliest, 2025's, and today's law in its run year, 2026, is the bill's
- * 2026 value.
+ * earliest, 2025's, as provisionsFromReformParams gives it, and today's
+ * law in its run year, 2026, is the bill's 2026 value.
  */
 export const ENACTED_DATED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
   path: CTC_MAX_PATH,
@@ -193,6 +194,33 @@ export const ENACTED_DATED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
     { startDate: '2025-01-01', endDate: '2025-12-31', value: 2200 },
     fromDate('2026-01-01', 2300),
   ],
+};
+
+/**
+ * An enacted bill with a 2025 value, whose law before it the tracker
+ * recorded from 2026 only: 2025 reads the run year's recorded law.
+ */
+export const ENACTED_EARLIER_VALUE_PROVISION: RunReportProvision = {
+  path: CTC_MAX_PATH,
+  breadcrumb: ENACTED_PROVISION.breadcrumb,
+  unit: 'currency-USD',
+  baselineValue: 2000,
+  value: 2100,
+  intervals: [
+    { startDate: '2025-01-01', endDate: '2025-12-31', value: 2100 },
+    fromDate('2026-01-01', 2200),
+  ],
+  baselineIntervals: [fromDate('2026-01-01', 2000)],
+};
+
+/** The CTC base schedule's age limit for its second bracket, which the metadata lacks. */
+export const CTC_AGE_LIMIT_PROVISION: RunReportProvision = {
+  path: 'gov.irs.credits.ctc.amount.base[1].threshold',
+  breadcrumb: 'IRS → Credits → Child tax credit base amount → Bracket 2 → Threshold',
+  unit: 'year',
+  baselineValue: 17,
+  value: 18,
+  intervals: [fromDate('2026-01-01', 18)],
 };
 
 /** An enacted bill changing mid-year, with the law before it recorded by the same dates. */
@@ -212,7 +240,7 @@ export const ENACTED_MID_YEAR_PROVISION: RunReportProvision = {
   ],
 };
 
-/** An enacted bill's list of variables that today's law already has. */
+/** An enacted bill's list of variables, with no law before it recorded. */
 export const ENACTED_LIST_PROVISION: RunReportProvision = {
   path: LIST_PATH,
   breadcrumb: 'Household → Benefits',
