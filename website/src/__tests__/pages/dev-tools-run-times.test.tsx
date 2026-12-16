@@ -194,6 +194,36 @@ describe("Run times page", () => {
     ]);
   });
 
+  test("given the weekly and monthly views then each period's name in the table is kept on one line", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+    const periodNames = (tableName: string) =>
+      dataRows(screen.getByRole("table", { name: tableName })).map(
+        (row) => within(row).getByRole("rowheader").firstElementChild,
+      );
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    const weekNames = periodNames("UK-wide run times by week");
+
+    // When
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+    const monthNames = periodNames("UK-wide run times by month");
+
+    // Then
+    expect(weekNames.map((name) => name?.textContent)).toEqual([
+      "Nov 23, 2026",
+      "Nov 16, 2026",
+      "Nov 9, 2026",
+      "Nov 2, 2026",
+    ]);
+    expect(monthNames.map((name) => name?.textContent)).toEqual([
+      "November 2026",
+    ]);
+    for (const name of [...weekNames, ...monthNames]) {
+      expect(name).toHaveClass("tw:whitespace-nowrap");
+    }
+  });
+
   test("given the weekly view then each report row has one table, whose API column names the API that served each week", async () => {
     // Given
     stubFetch(runTimesSummary());
@@ -292,7 +322,7 @@ describe("Run times page", () => {
     );
   });
 
-  test("given the .py version view then no chart draws the line or its caption, and the table names each version's API", async () => {
+  test("given the .py version view then each chart draws the line at the first .py version that ran on API v2, with its caption, and the table names each version's API", async () => {
     // Given
     stubFetch(runTimesSummary());
     render(<RunTimesPage />);
@@ -306,8 +336,15 @@ describe("Run times page", () => {
     const chart = await screen.findByRole("figure", {
       name: "UK-wide: p50 and p95 run times by .py version",
     });
-    expect(switchLines(chart)).toEqual([]);
-    expect(chartCaption(chart)).toBeNull();
+    const [switchLine, ...otherLines] = switchLines(chart);
+    expect(otherLines).toEqual([]);
+    expect(Number(switchLine?.getAttribute("x1"))).toBe(
+      horizontalTickPositions(chart)["6.20.0"],
+    );
+    expect(switchLine).toHaveAttribute("stroke", colors.gray[500]);
+    expect(chartCaption(chart)).toBe(
+      "The gray vertical line marks the first .py version that ran on API v2.",
+    );
     const table = screen.getByRole("table", {
       name: "UK-wide run times by .py version",
     });
