@@ -9,6 +9,9 @@ import {
   EXPECTED_IMPORTS,
   HOUSEHOLD_WITH_NULLS,
   MULTI_YEAR_HOUSEHOLD,
+  POLICY_WITH_INFINITY,
+  POLICY_WITH_NEGATIVE_INFINITY,
+  POLICY_WITH_STRING_INFINITY,
   REFORM_ONLY_POLICY,
   SIMPLE_HOUSEHOLD,
   TEST_YEARS,
@@ -343,5 +346,64 @@ describe('getHouseholdReproducibilityCode household situations', () => {
     expect(code).toContain('you');
     expect(code).toContain('your_partner');
     expect(code).toContain('child_1');
+  });
+
+  /**
+   * Checks that brackets and parentheses are balanced in generated Python.
+   * Counts (), {}, and [] pairs: any mismatch means invalid syntax.
+   */
+  function expectBalancedBrackets(code: string) {
+    const depths = { '(': 0, '{': 0, '[': 0 };
+    const opening = { ')': '(', '}': '{', ']': '[' } as const;
+    for (const character of code) {
+      if (character in depths) {
+        depths[character as keyof typeof depths] += 1;
+      } else if (character in opening) {
+        const opener = opening[character as keyof typeof opening];
+        depths[opener] -= 1;
+        // A closing bracket never comes before its opening one.
+        expect(depths[opener]).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(depths).toEqual({ '(': 0, '{': 0, '[': 0 });
+  }
+
+  test.each([false, true])(
+    'given a reform policy and earning variation %s then generated code has balanced brackets',
+    (earningVariation) => {
+      expectBalancedBrackets(
+        householdCode(
+          TEST_COUNTRIES.US,
+          SIMPLE_HOUSEHOLD,
+          { policy: REFORM_ONLY_POLICY.reform.data },
+          earningVariation
+        )
+      );
+    }
+  );
+
+  test('given a saved string Infinity baseline policy then emits an imported unbounded value', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      role: 'baseline',
+      policy: POLICY_WITH_STRING_INFINITY.baseline.data,
+    });
+    expect(code).toContain(EXPECTED_IMPORTS.NUMPY_IMPORT);
+    expect(code).toContain('"2024-01-01.2100-12-31": np.inf');
+  });
+
+  test('given policy with Infinity then adds numpy import', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      policy: POLICY_WITH_INFINITY.reform.data,
+    });
+    expect(code).toContain(EXPECTED_IMPORTS.NUMPY_IMPORT);
+    expect(code).toContain('"2024-01-01.2100-12-31": np.inf');
+  });
+
+  test('given policy with negative Infinity then adds numpy import', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      policy: POLICY_WITH_NEGATIVE_INFINITY.reform.data,
+    });
+    expect(code).toContain(EXPECTED_IMPORTS.NUMPY_IMPORT);
+    expect(code).toContain('"2024-01-01.2100-12-31": -np.inf');
   });
 });

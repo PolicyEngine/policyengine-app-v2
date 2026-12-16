@@ -315,3 +315,40 @@ export const MULTI_YEAR_HOUSEHOLD = Household.fromV1CreationPayload({
     },
   },
 });
+
+/**
+ * Policy with Infinity values (tests numpy import)
+ */
+export const POLICY_WITH_INFINITY: PolicyV1Format = {
+  baseline: { data: {} },
+  reform: {
+    data: {
+      'gov.irs.credits.ctc.phase_out.threshold.joint': {
+        '2024-01-01.2100-12-31': Infinity,
+      },
+    },
+  },
+};
+
+/**
+ * Policy with negative Infinity values
+ */
+export const POLICY_WITH_NEGATIVE_INFINITY: PolicyV1Format = {
+  baseline: { data: {} },
+  reform: {
+    data: {
+      'gov.some.parameter': {
+        '2024-01-01.2100-12-31': -Infinity,
+      },
+    },
+  },
+};
+
+export const POLICY_WITH_STRING_INFINITY: PolicyV1Format = {
+  baseline: {
+    data: {
+      'gov.irs.credits.ctc.phase_out.threshold.joint': { '2024-01-01.2100-12-31': 'Infinity' },
+    },
+  },
+  reform: { data: {} },
+};

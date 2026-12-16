@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
 // Mock function for createSimulation
-const mockCreateSimulationFn = vi.fn();
+export const mockCreateSimulationFn = vi.fn();
 
 // Default mock return value
 export const DEFAULT_USE_CREATE_SIMULATION_RETURN = {

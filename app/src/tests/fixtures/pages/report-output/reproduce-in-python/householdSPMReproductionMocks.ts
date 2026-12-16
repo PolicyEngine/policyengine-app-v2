@@ -149,9 +149,12 @@ export function reproductionSimulationsWithRuntimeVersions(
 }
 
 /**
- * Each simulation's reproduction, as a report page passes them to
- * `HouseholdReproducibility`: its own household and policy, found by ID, and
- * the SPM settings, receipt and package versions its saved output recorded.
+ * `HouseholdReproducibility`'s input built from saved simulations, as app v2's
+ * household report built it: each simulation's own household and policy,
+ * found by ID, and the SPM settings, receipt and package versions its saved
+ * output recorded, with the US model's version. App v3's household report
+ * gives both reproductions the one household it sent; the component's
+ * behaviour for each block is the same either way.
  */
 export function reproductionsFrom(
   simulations: Simulation[] = REPRODUCTION_SIMULATIONS,

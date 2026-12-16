@@ -5,7 +5,8 @@ import { ReportOutputSocietyWideUS } from '@/types/metadata/ReportOutputSocietyW
 // Test constants
 export const TEST_REPORT_ID_1 = '123';
 export const TEST_REPORT_ID_2 = '456';
-const TEST_SIMULATION_ID_1 = '1';
+export const TEST_SIMULATION_ID_1 = '1';
+export const TEST_SIMULATION_ID_2 = '2';
 export const TEST_SIMULATION_ID_3 = '3';
 export const TEST_TIMESTAMP_CREATED = `${CURRENT_YEAR}-01-15T10:00:00.000Z`;
 export const TEST_TIMESTAMP_UPDATED = `${CURRENT_YEAR}-01-15T10:30:00.000Z`;
@@ -227,6 +228,51 @@ export const MOCK_EMPTY_REPORT = {
   output: null,
   createdAt: TEST_TIMESTAMP_CREATED,
   updatedAt: TEST_TIMESTAMP_CREATED,
+  activeSimulationPosition: 0 as 0 | 1,
+  mode: 'standalone' as 'standalone' | 'report',
+};
+
+export const MOCK_PENDING_REPORT = {
+  id: TEST_REPORT_ID_1,
+  label: null,
+  countryId: 'us' as 'us' | 'uk' | 'ca' | 'ng' | 'il',
+  year: '2024',
+  apiVersion: 'v1',
+  simulationIds: [TEST_SIMULATION_ID_1],
+  status: 'pending' as const,
+  output: null,
+  createdAt: TEST_TIMESTAMP_CREATED,
+  updatedAt: TEST_TIMESTAMP_CREATED,
+  activeSimulationPosition: 0 as 0 | 1,
+  mode: 'standalone' as 'standalone' | 'report',
+};
+
+export const MOCK_COMPLETE_REPORT = {
+  id: TEST_REPORT_ID_1,
+  label: 'Test Report',
+  countryId: 'us' as 'us' | 'uk' | 'ca' | 'ng' | 'il',
+  year: '2024',
+  apiVersion: 'v1',
+  simulationIds: [TEST_SIMULATION_ID_1, TEST_SIMULATION_ID_2],
+  status: 'complete' as const,
+  output: MOCK_REPORT_OUTPUT,
+  createdAt: TEST_TIMESTAMP_CREATED,
+  updatedAt: TEST_TIMESTAMP_UPDATED,
+  activeSimulationPosition: 0 as 0 | 1,
+  mode: 'standalone' as 'standalone' | 'report',
+};
+
+export const MOCK_ERROR_REPORT = {
+  id: TEST_REPORT_ID_2,
+  label: null,
+  countryId: 'uk' as 'us' | 'uk' | 'ca' | 'ng' | 'il',
+  year: '2024',
+  apiVersion: 'v2',
+  simulationIds: [TEST_SIMULATION_ID_1, TEST_SIMULATION_ID_2, TEST_SIMULATION_ID_3],
+  status: 'error' as const,
+  output: null,
+  createdAt: TEST_TIMESTAMP_CREATED,
+  updatedAt: TEST_TIMESTAMP_UPDATED,
   activeSimulationPosition: 0 as 0 | 1,
   mode: 'standalone' as 'standalone' | 'report',
 };
