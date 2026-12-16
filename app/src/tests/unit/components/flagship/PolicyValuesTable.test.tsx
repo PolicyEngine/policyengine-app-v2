@@ -82,6 +82,61 @@ describe('PolicyValuesTable', () => {
   });
 
   describe('dated values', () => {
+    test('given values that overlap, as a phase-in writes them, then each later value applies from its start', () => {
+      // When
+      // Each runs to no end; the model lets each replace the one before from its start.
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(
+                  EITC_MAX_PATH,
+                  fromDate('2026-01-01', 2500),
+                  fromDate('2027-01-01', 3000),
+                  fromDate('2028-01-01', 3500)
+                ),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        ['$632', '$2,500', 'Jan 1, 2026', 'Dec 31, 2026'],
+        ['$632', '$3,000', 'Jan 1, 2027', 'Dec 31, 2027'],
+        ['$632', '$3,500', 'Jan 1, 2028', 'No end date'],
+      ]);
+    });
+
+    test('given values that overlap and a year then the value the later one sets that year shows', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(
+                  EITC_MAX_PATH,
+                  fromDate('2026-01-01', 2500),
+                  fromDate('2027-01-01', 3000)
+                ),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2027}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$632', '$3,000']]);
+    });
+
     test('given a UK change in "GBP" then its values read in pounds and its date day first', () => {
       // When
       render(
@@ -762,6 +817,29 @@ describe('PolicyValuesTable', () => {
   });
 
   describe('look', () => {
+    test("given a long policy name then its column's heading wraps, so the table keeps to its card", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'A saved reform with a name long enough to need two lines',
+              parameters: [EITC_BASELINE],
+            },
+            { heading: 'After', parameters: [EITC_REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(
+        screen.getByRole('columnheader', {
+          name: 'A saved reform with a name long enough to need two lines',
+        })
+      ).toHaveStyle({ whiteSpace: 'normal' });
+    });
+
     test('given a table then its rows have no background of their own, so it shows what it sits on', () => {
       // When
       render(
