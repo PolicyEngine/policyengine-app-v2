@@ -111,6 +111,13 @@ describe('HouseholdBuilderForm', () => {
       const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
       // No note: the fields sit straight under the heading, as People's cards do.
       expect(householdDetails.queryByText('These apply to everyone in the household')).toBeNull();
+      const childCount = householdDetails.getByRole('textbox', { name: 'Number of children' });
+      const rent = householdDetails.getByRole('textbox', { name: 'Rent' });
+      let fieldRow = childCount.parentElement;
+      while (fieldRow && !fieldRow.contains(rent)) {
+        fieldRow = fieldRow.parentElement;
+      }
+      expect(fieldRow?.parentElement?.firstElementChild).toBe(fieldRow);
       expect(householdDetails.getByRole('combobox', { name: 'Marital status' })).toBeVisible();
       for (const field of ['Number of children', 'State', 'Rent']) {
         expect(householdDetails.getByRole('textbox', { name: field })).toBeVisible();
