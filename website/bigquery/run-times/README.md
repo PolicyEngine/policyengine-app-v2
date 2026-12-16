@@ -80,23 +80,10 @@ What counts for API v2:
   finished before the switch, made while API v1 served production reports;
   and, as for API v1, other scopes, regions and simulation years.
 
-## The switch to API v2
-
-`summary.sql`'s `api_v2_switch` holds the time API v2 began serving production
-reports: the time of app v3's first production deployment that sends its
-reports to API v2. API v1's calls count before that time, and API v2's report
-runs from it. A call of API v1 that finished later, and a report run of API v2
-that finished earlier, count nowhere.
-
-Until that deployment, `api_v2_switch` holds a placeholder time after every
-record, so the summary counts API v1's calls only, and the text check in
-`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the
-deployment's time, in UTC, before the change that added the switch is merged.
-
-BigQuery's JSON export writes one object per row, in no fixed order, and
-writes the INT64 columns (`runs`, `failed_runs`, `successful_runs`) as strings,
-such as `"5"`; the seconds columns are numbers. Readers should sort the rows and
-convert the counts.
+The scheduled query writes the file as one JSON document, `{"generated_at":
+..., "rows": [...]}`, with the rows in order (see "Replacing the scheduled
+query" below). Each column keeps its type: the counts and seconds are numbers,
+`partial` is true or false, and blank values are null.
 
 Three known limits:
 
@@ -109,6 +96,19 @@ Three known limits:
   seconds and is recorded as a success, and nothing marks it. Keeping the
   longest successful record leaves it out, except when the report run itself
   failed: the short record then counts that run as a success.
+
+## The switch to API v2
+
+`summary.sql`'s `api_v2_switch` holds the time API v2 began serving production
+reports: the time of app v3's first production deployment that sends its
+reports to API v2. API v1's calls count before that time, and API v2's report
+runs from it. A call of API v1 that finished later, and a report run of API v2
+that finished earlier, count nowhere.
+
+Until that deployment, `api_v2_switch` holds a placeholder time after every
+record, so the summary counts API v1's calls only, and the text check in
+`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the
+deployment's time, in UTC, before the change that added the switch is merged.
 
 ## Replacing the scheduled query
 

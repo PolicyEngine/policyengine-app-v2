@@ -1097,6 +1097,12 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
           .map((row) => row.py_version)
           .sort(),
       ).toEqual(["6.16.0", "6.20.5", "6.20.6"]);
+      // From the table's first record only: the API v1 call on it after the
+      // switch (US nationwide, 8 December) leaves its dates alone.
+      expect(versionRow(switchRows, "6.16.0", "uk_wide")).toMatchObject({
+        period_start: "2026-11-02",
+        period_end: "2026-11-02",
+      });
       // From the API v1 call before the switch to the API v2 report run after
       // the copy, with the two report runs between them; the API v2 report
       // run before the switch doesn't count.
