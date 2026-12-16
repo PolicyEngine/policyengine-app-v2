@@ -137,7 +137,18 @@ describe('ReportView compared with a saved reform', () => {
     baselineValue: 2000,
     value: 2500,
   };
-  const renderWith = (customBaselineLabel?: string) => {
+  /** The saved reform it is compared with: a smaller CTC rise, and the EITC. */
+  const PLAN_B_PROVISIONS: RunReportProvision[] = [
+    { ...PROVISION, value: 2200 },
+    {
+      path: 'gov.irs.credits.eitc.max[0].amount',
+      breadcrumb: 'IRS → Credits → EITC maximum → Bracket 1 → Amount',
+      unit: 'currency-USD',
+      baselineValue: 632,
+      value: 700,
+    },
+  ];
+  const renderWith = (customBaselineLabel?: string, baselineProvisions?: RunReportProvision[]) => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -146,6 +157,7 @@ describe('ReportView compared with a saved reform', () => {
           sourceNote="Hand-built"
           provisions={[PROVISION]}
           customBaselineLabel={customBaselineLabel}
+          baselineProvisions={baselineProvisions}
           year="2026"
           output={null}
           calibration={null}
@@ -163,6 +175,28 @@ describe('ReportView compared with a saved reform', () => {
     renderWith('Plan B');
 
     expect(valueHeadings()).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
+  });
+
+  test("given the saved reform's changes then the changes table shows them in a column of its own, between current law and after", () => {
+    renderWith('Plan B', PLAN_B_PROVISIONS);
+
+    const card = screen.getByRole('region', { name: 'Policy changes' });
+    expect(valueHeadings()).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+    // Every change either makes; current law where one of them makes none.
+    expect(
+      within(card)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole('cell')
+            .slice(0, 3)
+            .map((cell) => cell.textContent)
+        )
+    ).toEqual([
+      ['$2,000', '$2,200', '$2,500'],
+      ['$632', '$700', '$632'],
+    ]);
   });
 
   test('given current law then the changes table also reads current law and after', () => {

@@ -5,6 +5,7 @@ import PolicyValuesTable, {
   reportPolicyColumns,
 } from '@/components/flagship/PolicyValuesTable';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors, typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -52,6 +53,17 @@ function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
     );
 }
 
+/** The lines a narrow screen shows under a parameter's name, as text. */
+function foldLines(name: HTMLElement): string[] {
+  return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => line.textContent ?? '');
+}
+
+/** The new value's look in the narrow fold, as the old changes card had it. */
+const NEW_VALUE_STYLE = {
+  color: colors.primary[700],
+  fontWeight: String(typography.fontWeight.semibold),
+};
+
 function columnHeadings(table: HTMLElement = screen.getByRole('table')): string[] {
   return within(table)
     .getAllByRole('columnheader')
@@ -78,7 +90,7 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([['£16,000', '£15,000', '6 Apr 2026', 'No end date']]);
       expect(screen.getByText('From 6 Apr 2026')).toBeInTheDocument();
-      expect(screen.getByText('£16,000 → £15,000')).toBeInTheDocument();
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual(['£16,000 → £15,000']);
     });
 
     test("given a UK change from a year's start then it reads as the tax year, in pence", () => {
@@ -132,9 +144,8 @@ describe('PolicyValuesTable', () => {
       expect(screen.getAllByRole('rowheader')).toHaveLength(1);
       // On a narrow screen each dated value folds under the name, with its dates.
       const name = screen.getByRole('rowheader');
-      expect(within(name).getByText('$1,700 → $2,000')).toBeInTheDocument();
+      expect(foldLines(name)).toEqual(['$1,700 → $2,000', '$1,800 → $2,500']);
       expect(within(name).getByText('Jan 1, 2026 – Dec 31, 2029')).toBeInTheDocument();
-      expect(within(name).getByText('$1,800 → $2,500')).toBeInTheDocument();
       expect(within(name).getByText('From Jan 1, 2030')).toBeInTheDocument();
     });
 
@@ -439,7 +450,11 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(columnHeadings()).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
       expect(cellRows()).toEqual([['$632', '$1,000', '$2,000']]);
-      expect(screen.getByText('Baseline: $1,000')).toBeInTheDocument();
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        'Current law: $632',
+        'Baseline: $1,000',
+        'Reform: $2,000',
+      ]);
     });
 
     test('given a baseline and a reform with the same values then they share one column', () => {
@@ -708,6 +723,85 @@ describe('PolicyValuesTable', () => {
       // Then
       // The write-up needs no metadata, so it shows while the parameters load.
       expect(cellRows()).toEqual([['$1,700', '$2,200', 'Jan 1, 2026', 'No end date']]);
+    });
+  });
+
+  describe('look', () => {
+    test('given a table then its rows have no background of their own, so it shows what it sits on', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // The pages' style sheet gives every row a white background.
+      for (const row of screen.getAllByRole('row')) {
+        expect(row).toHaveStyle({ backgroundColor: 'transparent' });
+      }
+    });
+
+    test('given one column then the narrow fold shows the new value teal and bold, after current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(foldLines(name)).toEqual(['$1,700 → $2,000', '$1,800 → $2,500']);
+      expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
+      expect(within(name).getByText('$2,500')).toHaveStyle(NEW_VALUE_STYLE);
+    });
+
+    test('given a baseline and a reform with dates then the narrow fold reads current law, the baseline, then the reform teal and bold', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Plan B', parameters: [EITC_BASELINE] },
+            { heading: 'After', parameters: [EITC_REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Plan B',
+        'After',
+        'Start',
+        'End',
+      ]);
+      const name = screen.getByRole('rowheader');
+      expect(foldLines(name)).toEqual(['$632 → $1,000 → $2,000']);
+      expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
+    });
+
+    test("given several columns in a year then the narrow fold shows each column's value teal and bold, under its heading", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
+            { heading: 'Reform', parameters: [EITC_REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      const name = screen.getByRole('rowheader');
+      expect(within(name).getByText('$1,000')).toHaveStyle(NEW_VALUE_STYLE);
+      expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
     });
   });
 

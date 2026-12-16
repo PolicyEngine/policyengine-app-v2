@@ -230,6 +230,38 @@ describe('FlagshipReportPage', () => {
           result: createMockSocietyWideOutput(),
         });
 
+      test("given a saved reform then the changes card shows that reform's values between current law and the reform's", () => {
+        mockMeta = PLAN_B_META;
+        mockPolicies.current = [
+          CTC_REFORM_POLICY,
+          {
+            id: '2',
+            label: 'Plan B',
+            parameters: [
+              {
+                name: CTC_PATH,
+                values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2300 }],
+              },
+            ],
+          },
+        ];
+        complete();
+
+        renderPage();
+
+        const card = screen.getByRole('region', { name: 'Policy changes' });
+        expect(
+          within(card)
+            .getAllByRole('columnheader')
+            .map((heading) => heading.textContent)
+        ).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+        expect(
+          within(card)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent)
+        ).toEqual(['$2,200', '$2,300', '$2,500', 'Jan 1, 2026', 'No end date']);
+      });
+
       test('given current law then the cover says which way it moves', () => {
         mockMeta = META;
         complete();

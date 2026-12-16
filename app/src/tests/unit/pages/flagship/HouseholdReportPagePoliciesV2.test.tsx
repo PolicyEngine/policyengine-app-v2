@@ -109,7 +109,11 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     // Then
     const policy = await screen.findByRole('region', { name: 'Policy' });
     const table = await within(policy).findByRole('table', { name: 'Parameters' });
-    expect(within(table).getByText(HOUSEHOLD_REFORM_POLICY_VALUE)).toBeVisible();
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toContain(HOUSEHOLD_REFORM_POLICY_VALUE);
     expect(policy).not.toHaveTextContent('No policy changes for this report');
   });
 

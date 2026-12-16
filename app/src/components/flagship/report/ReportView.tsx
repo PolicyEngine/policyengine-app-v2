@@ -168,6 +168,11 @@ export interface ReportViewProps {
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
   /**
+   * What that saved reform changes, against current law: the changes
+   * card shows its values in a column of their own, under its name.
+   */
+  baselineProvisions?: RunReportProvision[];
+  /**
    * The baseline policy could not be loaded: the adjust panel cannot
    * recompute against it.
    */
