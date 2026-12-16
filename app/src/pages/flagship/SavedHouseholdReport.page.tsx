@@ -478,7 +478,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       <Title order={1} style={{ margin: 0 }}>
         {name}
       </Title>
-      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} tone="page" />}
+      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
     </Stack>
   );
 

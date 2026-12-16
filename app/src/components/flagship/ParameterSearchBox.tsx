@@ -42,6 +42,11 @@ interface ParameterSearchBoxProps {
   placeholder?: string;
   /** Formatted current value for a result row, e.g. "$2,000" */
   currentValueFor?: (entry: ParameterSearchEntry) => string | null;
+  /**
+   * Told which parameters have rows on screen, each time they change, so
+   * a page that holds only some parameters' values can load theirs.
+   */
+  onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
   /** Derived concept clusters for variant-aware matching */
   clusters?: string[][];
   /** State code → name, so the scope filter reads "California", not "CA only" */
@@ -150,6 +155,8 @@ const CONTRIB_EXPLANATION =
   'experimental provisions that are not current law.';
 
 const RESULT_LIMIT = 20;
+/** No rows on screen: one array, so an unchanged empty list is not news. */
+const NO_SHOWN_ENTRIES: readonly ParameterSearchEntry[] = [];
 
 const badgeStyle: React.CSSProperties = {
   fontSize: 10,
@@ -341,6 +348,7 @@ export default function ParameterSearchBox({
   onSelect,
   placeholder = 'Search any parameter, e.g. child tax credit amount',
   currentValueFor,
+  onShownEntriesChange,
   clusters = [],
   stateLabels = {},
   resultsInFlow = false,
@@ -594,6 +602,14 @@ export default function ParameterSearchBox({
   useEffect(() => {
     onActiveChange?.(active);
   }, [active, onActiveChange]);
+
+  // The rows on screen: a folder's parameters, or the results once the
+  // search has caught up with the query.
+  const shownEntries =
+    resultsShown && (browsing !== null || !search.stale) ? flatEntries : NO_SHOWN_ENTRIES;
+  useEffect(() => {
+    onShownEntriesChange?.(shownEntries);
+  }, [shownEntries, onShownEntriesChange]);
 
   return (
     <div style={{ position: 'relative' }}>

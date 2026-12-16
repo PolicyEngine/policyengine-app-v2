@@ -82,13 +82,59 @@ export function runVersionsText(run: RunVersions, countryId: string): string | n
   return `PolicyEngine.py ${run.policyengine_version}, policyengine-${countryId} ${run.country_package_version}`;
 }
 
+/** The locale a country writes dates in. */
+const dateLocale = (countryId: string) => (countryId === 'uk' ? 'en-GB' : 'en-US');
+
 /** A run's date, the way the country writes dates: "November 12, 2026", "12 November 2026". */
 export function runDateText(timestamp: string, countryId: string): string {
-  return new Date(timestamp).toLocaleDateString(countryId === 'uk' ? 'en-GB' : 'en-US', {
+  return new Date(timestamp).toLocaleDateString(dateLocale(countryId), {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
+}
+
+/**
+ * A date as the country writes it, with the month shortened: "Dec. 16,
+ * 2026" in the US, "16 Dec. 2026" in the UK. A shortened month ends in a
+ * full stop; a month whose short form is its whole name (May) has none.
+ */
+export function shortDateText(timestamp: string, countryId: string): string {
+  const date = new Date(timestamp);
+  const locale = dateLocale(countryId);
+  const fullMonth = date.toLocaleDateString(locale, { month: 'long' });
+  return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' })
+    .formatToParts(date)
+    .map((part) => {
+      if (part.type !== 'month') {
+        return part.value;
+      }
+      const month = part.value.replace(/\.$/, '');
+      return month === fullMonth ? month : `${month}.`;
+    })
+    .join('');
+}
+
+/** The run a report page shows, as its details read it. */
+export interface RunDetails extends RunVersions {
+  created_at: string;
+  completed_at: string | null;
+}
+
+/**
+ * What a report page says of the run it shows, after the report's place
+ * and year: the .py version it ran on, then the day it was calculated
+ * ("policyengine.py v. 6.25.2", "Calculated Dec. 16, 2026"). A run that
+ * names no .py version has only the day. The country package's version is
+ * left out; the Run history tab names it.
+ */
+export function runDetailsParts(run: RunDetails, countryId: string): string[] {
+  const parts: string[] = [];
+  if (run.policyengine_version) {
+    parts.push(`policyengine.py v. ${run.policyengine_version}`);
+  }
+  parts.push(`Calculated ${shortDateText(run.completed_at ?? run.created_at, countryId)}`);
+  return parts;
 }
 
 const STATUS_LABELS: Record<RunStatus, string> = {

@@ -63,6 +63,7 @@ import {
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
+import { reportCoverHeading } from '@/libs/flagship/reportCoverHeading';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -624,15 +625,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
     );
   }
 
-  const singleProvision = provisions.length === 1 ? provisions[0] : null;
-  const isSingleCtc = singleProvision?.path.startsWith('gov.irs.credits.ctc.amount.base');
-  // Against a saved reform, current law says nothing of the direction.
-  const coverTitle =
-    isSingleCtc && singleProvision
-      ? customBaselineLabel
-        ? 'Changing the Child Tax Credit'
-        : `${Number(singleProvision.value) > Number(singleProvision.baselineValue) ? 'Increasing' : Number(singleProvision.value) < Number(singleProvision.baselineValue) ? 'Reducing' : 'Setting'} the Child Tax Credit`
-      : title;
+  const coverTitle = reportCoverHeading(provisions, customBaselineLabel, title);
 
   const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : reportYear);
   const allYears = shownView === ALL_YEARS;

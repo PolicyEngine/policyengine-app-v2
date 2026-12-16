@@ -175,8 +175,11 @@ describe('runDetailsParts', () => {
   });
 
   test('given a run that names no .py version then only the day is given', () => {
-    // Given
-    const run = reportRunItem({ policyengine_version: null, completed_at: '2026-12-16T12:00:00Z' });
+    // Given: a budget window's run, which names no versions
+    const run = {
+      ...reportRunItem({ completed_at: '2026-12-16T12:00:00Z' }),
+      policyengine_version: null,
+    };
 
     // Then
     expect(runDetailsParts(run, 'us')).toEqual(['Calculated Dec. 16, 2026']);

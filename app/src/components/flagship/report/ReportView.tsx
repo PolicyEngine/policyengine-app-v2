@@ -214,11 +214,11 @@ export interface ReportViewProps {
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
   /**
-   * Under the cover's heading and population, e.g. the versions of the
-   * model that ran (ReportRunVersions). Each line of text in it should be
-   * trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own are.
+   * The shown run's details, after the population and year on the cover's
+   * line, each after an interpunct: its .py version and the day it was
+   * calculated (runDetailsParts).
    */
-  coverDetails?: ReactNode;
+  coverRunDetails?: readonly string[];
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
    * other sections. Without it the report has no such tab, and an address
@@ -286,7 +286,7 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
-  coverDetails,
+  coverRunDetails,
   runHistory,
   notice,
   coverActions,
@@ -477,6 +477,12 @@ export default function ReportView({
                     {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
                       .filter(Boolean)
                       .join(' · ')}
+                    {coverRunDetails && coverRunDetails.length > 0 && (
+                      <>
+                        {' · '}
+                        <span>{coverRunDetails.join(' · ')}</span>
+                      </>
+                    )}
                   </Text>
                 )}
                 {isUK && (
@@ -491,7 +497,6 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
-                {coverDetails}
               </div>
               {coverActions && <div>{coverActions}</div>}
             </header>

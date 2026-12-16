@@ -24,7 +24,6 @@ import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedN
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
-import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
@@ -67,6 +66,7 @@ import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
+import { reportCoverHeading } from '@/libs/flagship/reportCoverHeading';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import {
   householdRunMovesShown,
@@ -74,6 +74,7 @@ import {
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -895,6 +896,8 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
                 title={title}
+                // Headed as on the API v1 routes (FlagshipReportPage).
+                heading={reportCoverHeading(provisions, customBaselineLabel, title)}
                 coverActions={
                   reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined
                 }
@@ -999,11 +1002,7 @@ export default function V2EconomyReportPage({
                 calibration={calibration}
                 calibrationPin={pin}
                 trackRecord={trackRecord}
-                coverDetails={
-                  report?.run ? (
-                    <ReportRunVersions countryId={countryId} shownRun={report.run} />
-                  ) : undefined
-                }
+                coverRunDetails={report?.run ? runDetailsParts(report.run, countryId) : undefined}
                 runHistory={
                   report?.run && hasRunHistory ? (
                     <ReportRunHistory
