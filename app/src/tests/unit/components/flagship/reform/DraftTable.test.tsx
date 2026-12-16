@@ -1100,3 +1100,74 @@ describe('DraftTable with a list that current law changes', () => {
     );
   });
 });
+
+describe('DraftTable with a group of lists changed from different years', () => {
+  const NORTH = 'gov.test.region.counties.NORTH';
+  const SOUTH = 'gov.test.region.counties.SOUTH';
+  const listMetadata = (path: string, names: string[]) => ({
+    parameter: path,
+    label: path.split('.').pop(),
+    type: 'parameter',
+    unit: 'list',
+    economy: true,
+    household: true,
+    values: { '2020-01-01': names },
+  });
+
+  beforeEach(() => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        'gov.test.region.counties': {
+          parameter: 'gov.test.region.counties',
+          label: 'Counties',
+          type: 'parameterNode',
+        },
+        [NORTH]: listMetadata(NORTH, ['n1', 'n2', 'n3']),
+        [SOUTH]: listMetadata(SOUTH, ['s1', 's2', 's3']),
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearProvisionFocus();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const [path, names] of [
+      [NORTH, ['n1', 'n2', 'n3']],
+      [SOUTH, ['s1', 's2', 's3']],
+    ] as const) {
+      addDraftProvision('us', {
+        path,
+        breadcrumb: path,
+        unit: 'list',
+        baselineValue: [...names],
+        value: [...names],
+      });
+    }
+    // NORTH changes from 2026, SOUTH from 2028.
+    setDraftProvisionIntervals('us', provision(NORTH)!, [
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['n1', 'n2'] },
+    ]);
+    setDraftProvisionIntervals('us', provision(SOUTH)!, [
+      { startDate: '2028-01-01', endDate: FOREVER, value: ['s1', 's2'] },
+    ]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given members changed from different years then the group opens on its dates, not one year', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    // One year's checklist would show SOUTH's 2028 change as no change.
+    expect(screen.getByRole('tab', { name: 'Custom dates' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
+  });
+});

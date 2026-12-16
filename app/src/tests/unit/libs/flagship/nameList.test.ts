@@ -11,6 +11,7 @@ import {
   NAME_LIST_LOCKS,
   nameListChange,
   nameListChangeBreaksLock,
+  nameListChangeLock,
   nameListChangePeriods,
   nameListChangeStartYear,
   nameListOptions,
@@ -19,6 +20,7 @@ import {
   nameListOriginNames,
   namesInLists,
 } from '@/libs/flagship/nameList';
+import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
@@ -376,6 +378,26 @@ describe('NAME_LIST_LOCKS', () => {
 });
 
 describe('listsFromYear', () => {
+  test('given a range ending on the day current law changes the list then no one-day interval is written', () => {
+    const law = { '2026-01-01': ['aa', 'bb', 'cc', 'dd'], '2029-01-01': ['aa', 'bb'] };
+
+    const intervals = listsFromYear({
+      intervals: [],
+      values: law,
+      baseline: law['2026-01-01'],
+      ticked: ['bb', 'cc', 'dd'],
+      from: '2026-01-01',
+      to: '2029-01-01',
+    });
+
+    // The app's dated values hold no interval that starts and ends on one day.
+    expect(intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2028-12-31', value: ['bb', 'cc', 'dd'] },
+    ]);
+    const reform = new ValueIntervalCollection(law);
+    expect(() => intervals.forEach((interval) => reform.addInterval(interval))).not.toThrow();
+  });
+
   test('given a name removed in 2026 then each later list current law takes loses it too', () => {
     const intervals = listsFromYear({
       intervals: [],
@@ -503,6 +525,29 @@ describe('listsFromYear', () => {
         value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
       },
     ]);
+  });
+});
+
+describe('nameListChangeLock', () => {
+  test('given a saved list already lacking a needed name then a change to other names breaks no lock', () => {
+    const kentuckyPath = 'gov.states.ky.tax.income.credits.non_refundable';
+    const kentuckyLaw = [
+      'ky_personal_tax_credits',
+      'ky_tuition_tax_credit',
+      'ky_family_size_tax_credit',
+      'ky_cdcc',
+    ];
+    // Saved without the personal tax credits; the family size credit unticked now.
+    const ticked = ['ky_tuition_tax_credit', 'ky_cdcc'];
+
+    const lock = nameListChangeLock(
+      { parameter: kentuckyPath, values: { '2026-01-01': kentuckyLaw } },
+      nameListChange(kentuckyLaw, ticked),
+      { from: '2026-01-01', to: FOREVER },
+      kentuckyLaw
+    );
+
+    expect(lock).toBeNull();
   });
 });
 
