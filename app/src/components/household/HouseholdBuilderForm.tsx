@@ -412,6 +412,10 @@ export default function HouseholdBuilderForm({
     );
   }, [personSearchValue, scopedInputs, suggestedOrder, activePersonSearch, household]);
 
+  // Under local thresholds the SPM geography choice's county list sets the
+  // household's county code, so neither the search nor the added fields list it.
+  const spmSetsCounty = household.spm?.geography_kind === 'county';
+
   // Memoized filtered variables for household search
   const filteredHouseholdVariables = useMemo(() => {
     // Scoped, the search leaves out what the household already has.
@@ -423,11 +427,14 @@ export default function HouseholdBuilderForm({
           ]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       householdSearchValue,
       has.size > 0 ? scopedInputs.group.filter((v) => !has.has(v.name)) : scopedInputs.group
     );
-  }, [householdSearchValue, scopedInputs, suggestedOrder, household]);
+  }, [householdSearchValue, scopedInputs, suggestedOrder, household, spmSetsCounty]);
 
   const resolveDefaultGroupInstanceName = (variableName: string): string | undefined => {
     const entityInfo = resolveEntity(variableName, metadata);
@@ -470,8 +477,7 @@ export default function HouseholdBuilderForm({
   };
 
   // Exclude basic inputs which are shown permanently, and the county code
-  // while the SPM geography choice's county list sets it (local thresholds).
-  const spmSetsCounty = household.spm?.geography_kind === 'county';
+  // while the county list sets it (see spmSetsCounty).
   const householdLevelVariables = useMemo(() => {
     return household
       .getHouseholdLevelVariables()
