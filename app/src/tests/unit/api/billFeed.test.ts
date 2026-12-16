@@ -95,6 +95,23 @@ describe('provisionsFromReformParams', () => {
     ]);
   });
 
+  test('given a model change turned on by name and its stored switch then the switch is kept as stored', () => {
+    const provisions = provisionsFromReformParams({
+      'gov.contrib.states.ut.hb210.in_effect': { '2026-01-01.2100-12-31': true },
+      _use_reform: 'ut_hb210',
+      _skip_params: [],
+      'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE': {
+        '2026-01-01.2100-12-31': 27000,
+      },
+    });
+
+    expect(provisions[0]).toEqual({
+      path: 'gov.contrib.states.ut.hb210.in_effect',
+      value: true,
+      intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: true }],
+    });
+  });
+
   test('given the tracker’s run settings and bracket names then only model parameters remain', () => {
     const provisions = provisionsFromReformParams({
       _skip_params: [],
