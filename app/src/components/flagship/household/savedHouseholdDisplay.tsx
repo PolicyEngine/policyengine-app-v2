@@ -52,15 +52,12 @@ export function savedHouseholdsNotice({
   isLoading,
   error,
   count,
-  year,
 }: {
   available: boolean;
   isLoading: boolean;
   error: Error | null;
   /** How many saved households there are to show. */
   count: number;
-  /** The year the saved households shown are set up for, when only those are shown. */
-  year?: string;
 }): ReactElement | null {
   if (!available) {
     return <Text style={quietText}>{SAVED_HOUSEHOLDS_UNAVAILABLE}</Text>;
@@ -81,11 +78,7 @@ export function savedHouseholdsNotice({
     );
   }
   if (count === 0) {
-    return (
-      <Text style={quietText}>
-        {year === undefined ? 'No saved households yet.' : `No saved households for ${year}.`}
-      </Text>
-    );
+    return <Text style={quietText}>No saved households yet.</Text>;
   }
   return null;
 }

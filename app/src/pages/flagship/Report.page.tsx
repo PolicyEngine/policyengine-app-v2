@@ -12,6 +12,8 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import LeadError from '@/components/flagship/report/LeadError';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
+import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportDetailsError from '@/components/flagship/report/ReportDetailsError';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportNotSocietyWide from '@/components/flagship/report/ReportNotSocietyWide';
@@ -26,7 +28,7 @@ import { ErrorState } from '@/components/flagship/states';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
-import { colors, spacing } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
@@ -36,6 +38,7 @@ import {
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
+import { useReportCopy } from '@/hooks/useReportCopy';
 import { reportChangedPaths, useReportLiveValidation } from '@/hooks/useReportLiveValidation';
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useReportYearEconomies } from '@/hooks/useReportYearEconomy';
@@ -44,7 +47,6 @@ import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
-import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
@@ -60,6 +62,7 @@ import {
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
+import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -67,7 +70,6 @@ import {
   readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
 } from '@/libs/flagship/runReport';
-import { signedInRequestedYears } from '@/libs/flagship/signedInRequestedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 import type { CalcStartConfig } from '@/types/calculation';
@@ -82,23 +84,9 @@ import { allSimulationsLoaded } from '@/utils/reportSimulations';
  */
 const sharedLinkRequestedYears = new Map<string, string[]>();
 
-/** Where a link's requested years are kept, when not in this browser's storage. */
-interface RequestedYearsStore {
-  get: (link: string) => string[] | undefined;
-  set: (link: string, years: string[]) => void;
-}
-
 interface FlagshipReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   userReportId?: string;
-  /**
-   * On the v2 routes, a numbered link opens its API v1 report here with
-   * accounts too: API v2 keeps no record of which of its reports an API v1
-   * report became. A reader's saved row it finds may also name an API v2
-   * report, which the one-time migration linked; that row is offered no
-   * transfer (readsV2Report).
-   */
-  openNumberedLink?: boolean;
 }
 
 /**
@@ -109,7 +97,7 @@ interface FlagshipReportPageProps {
  * machinery.
  */
 
-function FlagshipReportPage({ userReportId: propId, openNumberedLink }: FlagshipReportPageProps) {
+function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();
   const userReportId = propId ?? params.userReportId ?? '';
   // On v2, the variables (household builder, breakdown, programme names) start loading at once.
@@ -120,9 +108,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // accounts exist, such a link is an old one and no longer opens, nor does
   // an old browser-only "sur-" link.
   const { isAccount } = useFlagshipReportStore();
-  const signedIn = useAuthStatus().status === 'signed_in';
   const sharedLink = isAccountId(userReportId);
-  const browserLink = (!isAccount || !!openNumberedLink) && isApiReportId(userReportId);
+  const browserLink = !isAccount && isApiReportId(userReportId);
   const unresolvable = !!userReportId && !sharedLink && !browserLink;
   const sharedQuery = useSharedReport(sharedLink ? userReportId : undefined);
   const shared = sharedQuery.data ?? null;
@@ -351,15 +338,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // The years asked for keep running on the server after the page closes,
   // so the browser remembers them: back on the report, they show where they
   // stand rather than as never run. A saved report's link keeps them for
-  // this page session only (see sharedLinkRequestedYears); a signed-in
-  // session, which writes nothing to this browser's storage, keeps a
-  // numbered link's until it ends (see signedInRequestedYears).
+  // this page session only (see sharedLinkRequestedYears).
   const yearsKey = `pe-flagship-report-years-${userReportId}`;
-  const yearsInMemory: RequestedYearsStore | null = sharedLink
-    ? sharedLinkRequestedYears
-    : signedIn
-      ? signedInRequestedYears
-      : null;
+  const yearsInMemory = sharedLink ? sharedLinkRequestedYears : null;
   const [requestedYears, setRequestedYearsState] = useState<string[]>(() => {
     if (yearsInMemory) {
       return yearsInMemory.get(userReportId) ?? [];
@@ -415,6 +396,57 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
   const title = reformLabel || 'Impact report';
 
+  // What a reader's copy of a shared report (Save to my reports) is made
+  // from: the same API v1 report, with user-policy associations of their
+  // own for its reform and for a baseline that isn't current law. Known
+  // once the report's policies and current law are in. On the API v2
+  // routes, a shared user-report association that names only an API v1
+  // report (not yet migrated) offers no copy.
+  const copySource = useMemo((): ReportCopySource | null => {
+    const apiReportId = shared?.record.apiReportId;
+    if (
+      V3_API_ROUTES !== 'v1' ||
+      !shared ||
+      !apiReportId ||
+      !report ||
+      !reformPolicyId ||
+      !baselinePolicyId ||
+      !policiesChecked ||
+      !currentLawId
+    ) {
+      return null;
+    }
+    return {
+      countryId: report.countryId,
+      target: {
+        apiReportId,
+        reportId: null,
+        reportRunId: null,
+        budgetWindowYears: shared.record.budgetWindowYears ?? null,
+      },
+      shared: shared.record,
+      ...reportCopyPolicies(shared, {
+        reformPolicyId: String(reformPolicyId),
+        baselinePolicyId: String(baselinePolicyId),
+        currentLawId: String(currentLawId),
+        reformPolicy,
+        baselinePolicy,
+        title,
+      }),
+    };
+  }, [
+    shared,
+    report,
+    reformPolicyId,
+    baselinePolicyId,
+    policiesChecked,
+    currentLawId,
+    reformPolicy,
+    baselinePolicy,
+    title,
+  ]);
+  const reportCopy = useReportCopy(sharedLink ? userReportId : undefined, copySource);
+
   // Until the results are in, the page is the wait (or what went wrong):
   // adjusting a reform that has no results yet has nothing to adjust
   // against, so the side panel comes with the finished report.
@@ -445,8 +477,9 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     />
   );
 
-  // Unreadable stored provenance says so, until the report is opened without it.
-  if (unreadableMeta.error) {
+  // Unreadable stored provenance says so, until the report is opened without
+  // it; a link that no longer opens says that instead (below).
+  if (unreadableMeta.error && !unresolvable) {
     return layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
         <Title order={1} style={{ margin: 0 }}>
@@ -484,19 +517,11 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
   // Until the policies are checked, nothing on the page may calculate: the
   // results wait, as they wait for the policies' details.
   if (!output || isLoading || !policiesChecked) {
+    // A link that no longer opens says so on the page's default background,
+    // as the errors below do.
     if (unresolvable) {
       return layout(
-        <Stack
-          style={{
-            width: `calc(100% + ${spacing['2xl']} + ${spacing['2xl']})`,
-            minWidth: 0,
-            minHeight: `calc(100vh - ${spacing['2xl']})`,
-            margin: `-${spacing['2xl']} -${spacing['2xl']} 0`,
-            padding: spacing['2xl'],
-            gap: spacing.xl,
-            background: `linear-gradient(155deg, ${colors.primary[50]} 0%, ${colors.gray[50]} 65%)`,
-          }}
-        >
+        <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
           <Title order={1} style={{ margin: 0 }}>
             {title}
           </Title>
@@ -658,6 +683,8 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
     <ReportView
       title={title}
       heading={coverTitle}
+      coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
+      notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
       populationLabel={regionLabel ?? nationalPopulationLabel(report?.countryId)}
       // A window asked for in Build opens running.
@@ -770,9 +797,10 @@ function FlagshipReportPage({ userReportId: propId, openNumberedLink }: Flagship
 /**
  * The report page on the v2 routes: a link is resolved to a v2 report
  * (V2ReportLinkPage), at the run its `?run=` names, or to the v1 report
- * page above for what is not on v2 yet. The query string is the app's
- * location (as the report's tabs read theirs), which the Next.js routes
- * provide as well as react-router.
+ * page above for a link that isn't a UUID (which opens only where accounts
+ * don't exist) or a saved report that names only its v1 report. The query
+ * string is the app's location (as the report's tabs read theirs), which
+ * the Next.js routes provide as well as react-router.
  */
 function V2RoutesReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const params = useParams<{ userReportId: string }>();

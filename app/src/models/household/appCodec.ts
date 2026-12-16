@@ -5,6 +5,7 @@ import type {
   AppHouseholdInputGroup,
   AppHouseholdInputGroupMap,
   HouseholdFieldValue,
+  HouseholdScalar,
 } from './appTypes';
 import { parseNamedPeople, validateNamedGroupCollection } from './namedCodecHelpers';
 import {
@@ -130,10 +131,69 @@ function buildV1FieldValueFromAppInput(
   return wrapForYear(normalizedValue, year);
 }
 
+// Geography ids whose codes can start with a zero, with each code's width: a
+// county FIPS code (state and county), a census tract GEOID and a census block
+// GEOID. A JSON number drops the leading zeros.
+const ZERO_PADDED_GEOGRAPHY_ID_WIDTHS = new Map<string, number>([
+  ['county_fips', 5],
+  ['tract_geoid', 11],
+  ['block_geoid', 15],
+]);
+
+/**
+ * Writes a numeric geography id as the code it stands for: the number 6037 is
+ * county "06037". Text and null go out as they are, for the API to check.
+ * Zero, negative, fractional and over-long numbers stand for no code, so they
+ * throw rather than being guessed at.
+ */
+function canonicalizeGeographyId(
+  value: HouseholdScalar,
+  width: number,
+  context: string
+): HouseholdScalar {
+  if (value === null || typeof value === 'string') {
+    return value;
+  }
+
+  const largest = 10 ** width - 1;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= largest) {
+    return String(value).padStart(width, '0');
+  }
+
+  throw new Error(
+    `${context} must be a string or a whole number from 1 to ${largest}, not ${value}`
+  );
+}
+
+/**
+ * Applies canonicalizeGeographyId to each year of a household-group variable
+ * that is a zero-padded geography id, and returns any other variable's year map
+ * as it is. The v1 payload and the Python package payload both call it, so they
+ * send the same codes.
+ */
+export function canonicalizeGeographyIdYearMap(
+  fieldKey: string,
+  yearMap: Record<string, HouseholdScalar>,
+  context: string
+): Record<string, HouseholdScalar> {
+  const width = ZERO_PADDED_GEOGRAPHY_ID_WIDTHS.get(fieldKey);
+  if (width === undefined) {
+    return yearMap;
+  }
+
+  return Object.fromEntries(
+    Object.entries(yearMap).map(([yearKey, value]) => [
+      yearKey,
+      canonicalizeGeographyId(value, width, `${context} in ${yearKey}`),
+    ])
+  );
+}
+
 function buildV1GroupMapFromAppInput(
   groupMap: Record<string, AppHouseholdInputGroup> | undefined,
   year: number | null,
-  context: string
+  context: string,
+  geographyIdsAsHeld: boolean
 ): Record<string, V1HouseholdGroupData> | undefined {
   if (!groupMap) {
     return undefined;
@@ -145,10 +205,17 @@ function buildV1GroupMapFromAppInput(
       const groupData: V1HouseholdGroupData = {
         members: cloneValue(members),
         ...Object.fromEntries(
-          Object.entries(rawValues).map(([fieldKey, fieldValue]) => [
-            fieldKey,
-            buildV1FieldValueFromAppInput(fieldValue, year, `${context}.${groupName}.${fieldKey}`),
-          ])
+          Object.entries(rawValues).map(([fieldKey, fieldValue]) => {
+            const fieldContext = `${context}.${groupName}.${fieldKey}`;
+            const yearMap = buildV1FieldValueFromAppInput(fieldValue, year, fieldContext);
+
+            return [
+              fieldKey,
+              geographyIdsAsHeld
+                ? yearMap
+                : canonicalizeGeographyIdYearMap(fieldKey, yearMap, fieldContext),
+            ];
+          })
         ),
       };
 
@@ -163,6 +230,13 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
   label?: string | null;
   spm?: SPMSelection;
   year?: number | null;
+  /**
+   * Keep each geography id as the household holds it rather than as its
+   * code. Only the two stored-content comparisons in v2DocumentCodec.ts set
+   * it, for both households they compare. Every payload that is sent leaves
+   * it unset.
+   */
+  geographyIdsAsHeld?: boolean;
 }): V1HouseholdCreateEnvelope {
   const clonedData = cloneAppHouseholdInputData(args.householdData);
   const countryId = normalizeCountryId(args.countryId);
@@ -190,7 +264,8 @@ export function buildV1CreateEnvelopeFromAppInput(args: {
     const groupMap = buildV1GroupMapFromAppInput(
       clonedData[definition.appKey],
       year,
-      `Household input.${definition.appKey}`
+      `Household input.${definition.appKey}`,
+      args.geographyIdsAsHeld ?? false
     );
 
     if (groupMap) {

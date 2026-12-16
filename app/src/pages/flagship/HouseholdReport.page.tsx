@@ -31,6 +31,7 @@ import {
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs, newV3Household } from '@/libs/flagship/householdReport';
 import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
+import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
 import { getTaxYears } from '@/libs/metadataUtils';
 import type { Household } from '@/models/Household';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
@@ -170,7 +171,7 @@ export default function HouseholdReportPage({
   savedHousehold: initialSaved = null,
   baselinePolicyId: givenBaselinePolicyId,
   baselineLabel = 'current law',
-  reformPolicyId,
+  reformPolicyId: givenReformPolicyId,
   reformLabel,
   reformId,
   baselineReformId,
@@ -179,7 +180,18 @@ export default function HouseholdReportPage({
   const yearId = useId();
   const metadata = useSelector((state: RootState) => state.metadata);
   const taxYears = useSelector(getTaxYears);
-  const baselinePolicyId = givenBaselinePolicyId ?? String(metadata.currentLawId);
+  // Current law under one ID, the model's current-law ID, however it was
+  // named (API v2's own 'current-law', say): the Policy section knows it as
+  // current law only by that ID.
+  const currentLawPolicyId = String(metadata.currentLawId);
+  const baselinePolicyId =
+    givenBaselinePolicyId && !isV2CurrentLawPolicy(givenBaselinePolicyId, metadata.currentLawId)
+      ? givenBaselinePolicyId
+      : currentLawPolicyId;
+  const reformPolicyId =
+    givenReformPolicyId && isV2CurrentLawPolicy(givenReformPolicyId, metadata.currentLawId)
+      ? currentLawPolicyId
+      : givenReformPolicyId;
   const runsReform = !!reformPolicyId && reformPolicyId !== baselinePolicyId;
   const [opening] = useState(() =>
     openingHousehold(

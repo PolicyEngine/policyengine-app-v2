@@ -6,7 +6,6 @@ import V2EconomyReportPage from '@/components/flagship/report/V2EconomyReportPag
 import { Stack } from '@/components/ui';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { isApiReportId } from '@/hooks/useFlagshipReport';
 import { useFlagshipReportStore, useSharedReport } from '@/hooks/useFlagshipStores';
 import { useNewestV2ReportRun, useV2Report } from '@/hooks/useV2Reports';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
@@ -16,11 +15,11 @@ interface V2ReportLinkPageProps {
   /** The run the link's `?run=` names; none when it names none. */
   runId: string | null;
   /**
-   * The v1 report page, for a report not on v2: a numbered link, or a
-   * saved report that names only its v1 report. It opens a numbered link
-   * with accounts too.
+   * The v1 report page, for a link that isn't a UUID, or a saved report
+   * that names only its v1 report. It opens a numbered link only where
+   * accounts don't exist; elsewhere it says the link no longer opens.
    */
-  renderV1Report: (props: { userReportId: string; openNumberedLink: boolean }) => ReactNode;
+  renderV1Report: (props: { userReportId: string }) => ReactNode;
 }
 
 function Loading() {
@@ -39,9 +38,12 @@ function NotFound() {
 /**
  * A report link on the v2 routes, opened by what it names:
  *
- * - `/{c}/report/{number}`, a v1 report output's number: the v1 report, as
- *   it shows today. API v2 keeps no record of which of its reports an API v1 report
- *   became, so a numbered link always opens its v1 report.
+ * - Anything that isn't a UUID goes to the v1 report page. A numbered link
+ *   (`/{c}/report/{number}`, a v1 report output's number) opens its v1
+ *   report there only where accounts don't exist, as a report saved only
+ *   in this browser links it; where accounts exist, it is an old link the
+ *   v1 page says no longer opens. Any other link that isn't a UUID (an old
+ *   browser-only "sur-" link) never opens.
  * - A UUID, where accounts exist (the session has an account store), is a
  *   saved report's ID (`/v2/shared-reports`), never a report's: the v2
  *   report it names, with its owner's title and changes, at the run
@@ -53,7 +55,6 @@ function NotFound() {
  *   links it, at the run `?run=` names; without one, at the report's
  *   newest run, whatever its status, where the v2 routes serve the
  *   country (elsewhere it is not found).
- * - Anything else is an old link the v1 page says no longer opens.
  *
  * A v2 report that is a household report opens on the household report
  * page (SavedHouseholdReportPage), with the same link and `?run=`. Its kind
@@ -86,11 +87,8 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   });
   const isHousehold = reportRead.kind === 'household';
 
-  if (isApiReportId(link)) {
-    return renderV1Report({ userReportId: link, openNumberedLink: true });
-  }
   if (!uuidLink) {
-    return renderV1Report({ userReportId: link, openNumberedLink: false });
+    return renderV1Report({ userReportId: link });
   }
   if (!isAccount) {
     if (runId) {
@@ -127,7 +125,7 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     return <NotFound />;
   }
   if (!shared.record.reportId) {
-    return renderV1Report({ userReportId: link, openNumberedLink: false });
+    return renderV1Report({ userReportId: link });
   }
   if (isHousehold) {
     return <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />;
