@@ -7,17 +7,9 @@ import { CalculatorProviders } from '../../../../../calculator-app/src/app/[coun
 const routesSetting = vi.hoisted(() => ({ value: 'v1' as V3ApiRoutes }));
 const mockUseFetchMetadata = vi.hoisted(() => vi.fn());
 
-// The Build page's segments below `[countryId]`.
-vi.mock('next/navigation', () => ({
-  useSelectedLayoutSegments: () => ['(workspace)', 'build'],
-}));
-
 vi.mock('@/hooks/useMetadata', () => ({
   useFetchMetadata: mockUseFetchMetadata,
 }));
-
-// Outside production the providers load the journey profiler, which needs a window.
-vi.mock('@/utils/journeyProfiler', () => ({}));
 
 /** The setting each test names: the constant in v3ApiRoutes.ts, read when a page renders. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => {

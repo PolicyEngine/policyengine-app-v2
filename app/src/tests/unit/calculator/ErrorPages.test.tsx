@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { countryIds } from '@/libs/countries';
-import CountryError from '../../../../../calculator-app/src/app/[countryId]/(calculator)/error';
 import WorkspaceError from '../../../../../calculator-app/src/app/[countryId]/(workspace)/error';
 import GlobalError from '../../../../../calculator-app/src/app/error';
 import { firstPathSegment, reportsHref } from '../../../../../calculator-app/src/app/reportsHref';
@@ -198,43 +197,39 @@ describe('calculator error pages', () => {
     });
   });
 
-  // The workspace routes' error page re-exports the calculator routes' one.
-  describe.each([
-    ['calculator', CountryError],
-    ['workspace', WorkspaceError],
-  ])('%s routes error page', (_group, ErrorPage) => {
+  describe('country routes error page', () => {
     test.each(countryIds)('given the country %s then it links to its Reports page', (countryId) => {
       mockParams = { countryId };
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       expect(reportsLink()).toHaveAttribute('href', `/${countryId}/reports`);
     });
 
     test('given a country segment that is not a supported country then it links to the US Reports page', () => {
       mockParams = { countryId: 'xx' };
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       expect(reportsLink()).toHaveAttribute('href', '/us/reports');
     });
 
     test('given no country in the route then it links to the US Reports page', () => {
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       expect(reportsLink()).toHaveAttribute('href', '/us/reports');
     });
 
     test('given the route country then it is taken from the route, not the path', () => {
       mockParams = { countryId: 'uk' };
       mockPathname = '/us/reports';
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       expect(reportsLink()).toHaveAttribute('href', '/uk/reports');
     });
 
     test('given the Reports link then it is a plain link, not a client-side one', () => {
       mockParams = { countryId: 'uk' };
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       expect(reportsLink()).not.toHaveAttribute('data-next-link');
     });
 
     test('given Try again is clicked then the page resets', () => {
-      render(<ErrorPage error={error} reset={reset} />);
+      render(<WorkspaceError error={error} reset={reset} />);
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
       expect(reset).toHaveBeenCalledTimes(1);
     });

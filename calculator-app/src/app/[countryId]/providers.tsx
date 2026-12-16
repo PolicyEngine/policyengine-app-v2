@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { useSelectedLayoutSegments } from "next/navigation";
 import { QueryNormalizerProvider } from "@normy/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider, useDispatch } from "react-redux";
@@ -11,7 +10,7 @@ import { AppProvider } from "@/contexts/AppContext";
 import { CalcOrchestratorProvider } from "@/contexts/CalcOrchestratorContext";
 import { useCurrentCountry } from "@/hooks/useCurrentCountry";
 import { useFetchMetadata } from "@/hooks/useMetadata";
-import { metadataRoutesForPage } from "@/libs/flagship/v3ApiRoutes";
+import { V3_API_ROUTES } from "@/libs/flagship/v3ApiRoutes";
 import { setCurrentCountry } from "@/reducers/metadataReducer";
 import { AppDispatch, store } from "@/store";
 import { cacheMonitor } from "@/utils/cacheMonitor";
@@ -56,14 +55,6 @@ export function CalculatorProviders({
     cacheMonitor.init(queryClient);
   }, [queryClient]);
 
-  // Development only: registers window.__journeyProfiler for profiling the
-  // report journey from the browser console (see utils/journeyProfiler.ts).
-  useEffect(() => {
-    if (process.env.NODE_ENV !== "production") {
-      void import("@/utils/journeyProfiler");
-    }
-  }, []);
-
   return (
     <AppProvider mode="calculator">
       <Provider store={store}>
@@ -88,21 +79,18 @@ export function CalculatorProviders({
 }
 
 /**
- * Syncs the country to Redux and triggers a non-blocking metadata fetch.
- * The v3 workspace route group loads from the routes V3_API_ROUTES names;
- * the older report builder always loads from v1; after the switch, a page
- * that only redirects into v3 loads nothing (see metadataRoutesForPage).
+ * Syncs the country to Redux and triggers a non-blocking metadata fetch
+ * from the routes V3_API_ROUTES names, the one setting for every page.
  */
 function MetadataBootstrap({ children }: { children: React.ReactNode }) {
   const countryId = useCurrentCountry();
   const dispatch = useDispatch<AppDispatch>();
-  const routes = metadataRoutesForPage(useSelectedLayoutSegments());
 
   useEffect(() => {
     dispatch(setCurrentCountry(countryId));
   }, [countryId, dispatch]);
 
-  useFetchMetadata(countryId, routes);
+  useFetchMetadata(countryId, V3_API_ROUTES);
 
   return <>{children}</>;
 }
