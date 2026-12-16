@@ -101,8 +101,9 @@ interface PolicyValuesTableProps {
   currentLawHeading?: string;
   /**
    * Shows each column's value in this year, read on `yearReadDate`, with no
-   * dates. Without it, each dated value is a row with its dates, against
-   * current law in its start date's year.
+   * dates. Without it, each period between the dates the columns' values
+   * start and end is a row with its dates, against current law in its
+   * start date's year.
    */
   year?: string | number;
   /**
@@ -147,6 +148,12 @@ const headerCell: React.CSSProperties = {
   fontWeight: typography.fontWeight.medium,
   color: colors.text.secondary,
   whiteSpace: 'nowrap',
+};
+
+/** A policy's name, which may be long: it wraps within its values' width. */
+const policyHeading: React.CSSProperties = {
+  whiteSpace: 'normal',
+  maxWidth: 220,
 };
 
 const bodyCell: React.CSSProperties = {
@@ -273,6 +280,36 @@ interface ShownColumn {
 const byStartDate = (a: ValueInterval, b: ValueInterval) =>
   a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
 
+/**
+ * A parameter's values as the model reads them, in date order: each value
+ * replaces those before it in the list over its own dates, so values that
+ * overlap (a phase-in whose values each run to no end) end where the next
+ * starts.
+ */
+function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] {
+  let effective: ValueInterval[] = [];
+  for (const interval of intervals) {
+    effective = [
+      ...effective.flatMap((earlier) => {
+        if (earlier.endDate < interval.startDate || earlier.startDate > interval.endDate) {
+          return [earlier];
+        }
+        const before =
+          earlier.startDate < interval.startDate
+            ? [{ ...earlier, endDate: shiftedDate(interval.startDate, -1) }]
+            : [];
+        const after =
+          earlier.endDate > interval.endDate
+            ? [{ ...earlier, startDate: shiftedDate(interval.endDate, 1) }]
+            : [];
+        return [...before, ...after];
+      }),
+      interval,
+    ];
+  }
+  return effective.sort(byStartDate);
+}
+
 /** A column's values by parameter, in a form two columns with the same values share. */
 function columnKey(values: Map<string, ValueInterval[]>): string {
   return JSON.stringify(
@@ -291,10 +328,7 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
     [];
   for (const column of columns) {
     const values = new Map(
-      column.parameters.map((parameter) => [
-        parameter.name,
-        [...parameter.values].sort(byStartDate),
-      ])
+      column.parameters.map((parameter) => [parameter.name, effectiveIntervals(parameter.values)])
     );
     const key = columnKey(values);
     const same = shown.find((candidate) => candidate.key === key);
@@ -326,7 +360,7 @@ function shiftedDate(date: string, days: number): string {
  * The periods several columns' dated values make together, in date
  * order: a new one wherever any column's value starts or ends, so rows
  * never overlap. A period in which no column sets a value is left out.
- * With one column, they are its own dated values.
+ * With one column, they are its own dated values, as the model reads them.
  */
 function datedPeriods(intervalsByColumn: ValueInterval[][]): Span[] {
   const intervals = intervalsByColumn.flat();
@@ -826,6 +860,7 @@ export default function PolicyValuesTable({
                   className={WIDE_ONLY}
                   style={{
                     ...headerCell,
+                    ...policyHeading,
                     ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
                   }}
                 >
