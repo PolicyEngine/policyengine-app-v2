@@ -15,14 +15,8 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
-import {
-  namesParameter,
-  parameterRequestsNaming,
-  SEARCH_FILE_PATH,
-} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
 const mockCalibrationMatchesForPaths = vi.fn();
 
@@ -145,7 +139,6 @@ describe('BillReportPage with v3 on the v2 routes', () => {
           message: null,
           result: catalogParametersResult(url.searchParams.getAll('name')),
         }),
-      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
     });
     await seedV2ModelCatalog();
 
@@ -153,23 +146,20 @@ describe('BillReportPage with v3 on the v2 routes', () => {
     renderReport();
 
     // Then
-    await waitFor(() => expect(parameterRequestsNaming(fetchStub, BILL_PARAMETER)).toHaveLength(1));
-    expect(
-      parameterRequestsNaming(fetchStub, BILL_PARAMETER)[0].searchParams.getAll('name')
-    ).toEqual([BILL_PARAMETER]);
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
+      BILL_PARAMETER,
+    ]);
   });
 
   test('given the parameters failed to load then try again asks for them again', async () => {
     // Given
     const user = userEvent.setup();
-    // The bill's parameters fail once; the Adjust panel's own requests are answered.
     let attempts = 0;
     const fetchStub = stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) => {
-        if (namesParameter(url, BILL_PARAMETER)) {
-          attempts += 1;
-        }
-        return namesParameter(url, BILL_PARAMETER) && attempts === 1
+        attempts += 1;
+        return attempts === 1
           ? jsonResponse({ status: 'error', message: 'Unavailable' }, 503)
           : jsonResponse({
               status: 'ok',
@@ -177,7 +167,6 @@ describe('BillReportPage with v3 on the v2 routes', () => {
               result: catalogParametersResult(url.searchParams.getAll('name')),
             });
       },
-      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
     });
     await seedV2ModelCatalog();
     renderReport();
@@ -188,7 +177,7 @@ describe('BillReportPage with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
-    await waitFor(() => expect(parameterRequestsNaming(fetchStub, BILL_PARAMETER)).toHaveLength(2));
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2));
     await waitFor(() =>
       expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument()
     );

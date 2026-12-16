@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { colors, spacing, typography } from '@/designTokens';
@@ -8,12 +8,13 @@ import {
   DraftProvision,
   DraftReform,
   draftYear,
-  isEditableCurrentLaw,
+  isEditableValue,
   isUnlimitedValue,
   provisionChanged,
   provisionIntervals,
   provisionValueInYear,
   provisionVariesOverTime,
+  removeDraftProvision,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
@@ -158,20 +159,15 @@ function SummaryButton({
  * The reform as a table: one row per parameter — or per breakdown, its
  * members together — with current law, the new value typed in place,
  * and when it applies. A pick opens its row — one open at a time — to
- * the ways of setting its value, with the value focused. It writes
- * through the editor's writer: the browser's draft in Build, the report
- * panel's own draft there.
+ * the ways of setting its value, with the value focused.
  */
 export default function DraftTable({
   draft,
   addRow,
-  emptyText,
 }: {
   draft: DraftReform;
   /** The table's last row: where the next parameter is added. */
   addRow?: React.ReactNode;
-  /** What an empty table says; "No parameters yet." or "No assumptions yet." unless given. */
-  emptyText?: string;
 }) {
   // The reform's changes, or the run's model assumptions: the same table edits either.
   const editor = useDraftListEditor();
@@ -185,8 +181,6 @@ export default function DraftTable({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
-  // Names the current-law text under each lone row's name, which describes its button.
-  const lawIdPrefix = useId();
   const year = draftYear(draft);
   // A row reads as the report year stands, as its details do: current law
   // then, and the reform's value then — not the values on the day it was added.
@@ -348,8 +342,7 @@ export default function DraftTable({
             color: colors.text.secondary,
           }}
         >
-          {emptyText ??
-            (editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.')}
+          {editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.'}
         </p>
       )}
 
@@ -374,7 +367,6 @@ export default function DraftTable({
         const whenTitle =
           whens.length === 1 ? (changed.find((c) => c.when === when)?.whenFull ?? when) : when;
         const baselineText = lone ? formatRowValue(currentLawInYear(lone), lone.unit) : '';
-        const lawId = `${lawIdPrefix}-law-${index}`;
 
         return (
           <Fragment key={row.key}>
@@ -394,8 +386,6 @@ export default function DraftTable({
                 onClick={() => toggle(row.key)}
                 aria-expanded={open}
                 aria-label={`${open ? 'Close' : 'Open'} ${name}`}
-                // The label replaces the button's text, so current law under the name describes it.
-                aria-describedby={lone ? lawId : undefined}
                 className="tw:cursor-pointer"
                 style={{
                   display: 'flex',
@@ -419,24 +409,6 @@ export default function DraftTable({
                 >
                   {name}
                 </span>
-                {/* Narrow, the current-law column is gone: current law reads under the name. */}
-                {lone && (
-                  <span
-                    id={lawId}
-                    // Its display comes from classes only: an inline one would
-                    // win over the class that hides it from 640 px.
-                    className="tw:block tw:@min-[640px]:hidden"
-                    style={{
-                      // Clipped, as the wide column is: a list runs to dozens of names.
-                      ...truncate,
-                      maxWidth: '100%',
-                      fontSize: typography.fontSize.xs,
-                      color: colors.text.tertiary,
-                    }}
-                  >
-                    {`${DRAFT_LIST_WORDS[editor.noun].baselineBeside}: ${baselineText}`}
-                  </span>
-                )}
               </button>
 
               {/* Open, the row keeps its columns, read-only: the details below edit them. */}
@@ -463,10 +435,9 @@ export default function DraftTable({
                       >
                         {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
                       </SummaryButton>
-                    ) : !isEditableCurrentLaw(lone.baselineValue) ? (
-                      // Only numbers and switches can be offered (or an amount
-                      // current law leaves to a formula); this one came from an
-                      // older saved reform.
+                    ) : !isEditableValue(lone.baselineValue) ? (
+                      // Only numbers and switches can be offered; this one came
+                      // from an older saved reform.
                       <span
                         title={baselineText}
                         style={{
@@ -512,7 +483,6 @@ export default function DraftTable({
                               parameters: parameters ?? {},
                               lastYear,
                               list: editor.list,
-                              writer: editor.writer,
                             })
                           }
                           ariaLabel={`New value for ${name}`}
@@ -579,7 +549,7 @@ export default function DraftTable({
                 <button
                   type="button"
                   onClick={() =>
-                    row.provisions.forEach((p) => editor.writer.remove(p.path, editor.list))
+                    row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
                   }
                   aria-label={`Remove ${name}`}
                   className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}

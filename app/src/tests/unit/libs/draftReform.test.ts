@@ -17,9 +17,6 @@ import {
   setDraftYear,
   startDraftReform,
   updateDraftProvisionValue,
-  withoutProvision,
-  withProvisionIntervals,
-  type DraftReform,
 } from '@/libs/draftReform';
 import {
   LEGACY_NORTHERN_IRELAND_REGION_CODE,
@@ -355,83 +352,5 @@ describe('draftReform Northern Ireland region', () => {
     localStorage.setItem('pe-draft-reform:uk', JSON.stringify(legacyNorthernIrelandDraft));
 
     expect(resumeDraftFor('uk')?.population.region).toBe(NORTHERN_IRELAND_REGION_CODE);
-  });
-});
-
-describe('draftReform edits that write nothing', () => {
-  /** A draft held outside the browser's storage, as the report's Adjust panel holds one. */
-  const HELD_DRAFT: DraftReform = {
-    countryId: 'us',
-    label: 'CTC expansion',
-    provisions: [{ ...CTC_PROVISION, value: 2500 }],
-    population: { scope: 'national' },
-    source: 'manual',
-    year: 2027,
-  };
-  const FROM_2027 = [{ startDate: '2027-01-01', endDate: '2100-12-31', value: 3000 }];
-  const ELASTICITY = {
-    path: 'gov.simulation.labor_supply_responses.elasticities.income',
-    breadcrumb: 'Simulation → Labor supply responses → Income elasticity',
-    unit: '/1',
-    baselineValue: 0,
-    value: -0.1,
-  };
-
-  beforeEach(() => {
-    clearDraftReform();
-  });
-
-  it('given a provision the list lacks then withProvisionIntervals adds it with its dates', () => {
-    const next = withProvisionIntervals(HELD_DRAFT, EITC_PROVISION, FROM_2027);
-
-    expect(next.provisions.map((provision) => provision.path)).toEqual([
-      CTC_PROVISION.path,
-      EITC_PROVISION.path,
-    ]);
-    expect(next.provisions[1]).toMatchObject({ intervals: FROM_2027, value: 3000 });
-    expect(getDraftReform()).toBeNull();
-  });
-
-  it('given a provision the list has then withProvisionIntervals sets its dates in place', () => {
-    const next = withProvisionIntervals(HELD_DRAFT, HELD_DRAFT.provisions[0], FROM_2027);
-
-    expect(next.provisions).toHaveLength(1);
-    expect(next.provisions[0]).toMatchObject({ intervals: FROM_2027, value: 3000 });
-    expect(HELD_DRAFT.provisions[0].value).toBe(2500);
-  });
-
-  it('given no dates then withProvisionIntervals sets the provision back to current law', () => {
-    const next = withProvisionIntervals(
-      { ...HELD_DRAFT, provisions: [{ ...CTC_PROVISION, value: 2500, intervals: FROM_2027 }] },
-      CTC_PROVISION,
-      []
-    );
-
-    expect(next.provisions[0]).toMatchObject({ value: 2000, intervals: undefined });
-  });
-
-  it('given a provision the list has then withoutProvision takes it out', () => {
-    const next = withoutProvision(HELD_DRAFT, CTC_PROVISION.path);
-
-    expect(next.provisions).toEqual([]);
-    expect(next.label).toBe('CTC expansion');
-    expect(getDraftReform()).toBeNull();
-  });
-
-  it('given a provision the list lacks then withoutProvision leaves the list as it is', () => {
-    const next = withoutProvision(HELD_DRAFT, EITC_PROVISION.path);
-
-    expect(next.provisions).toEqual(HELD_DRAFT.provisions);
-  });
-
-  it('given the last model assumption removed then withoutProvision leaves no dynamics list', () => {
-    const next = withoutProvision(
-      { ...HELD_DRAFT, dynamics: [ELASTICITY] },
-      ELASTICITY.path,
-      'dynamics'
-    );
-
-    expect(next).not.toHaveProperty('dynamics');
-    expect(next.provisions).toEqual(HELD_DRAFT.provisions);
   });
 });

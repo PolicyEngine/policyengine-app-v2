@@ -1,13 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
-import {
-  addDraftProvision,
-  clearDraftReform,
-  getDraftReform,
-  startDraftReform,
-} from '@/libs/draftReform';
+import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import {
   provisionPeriods,
   type RunReportBaseline,
@@ -15,10 +10,13 @@ import {
 } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { UK_REGIONS, US_REGIONS } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
-  CTC_BASE_LABEL,
-  failedAdjustPanelSearchCatalog,
+  seedDeductionMetadata,
+  seedModelYears,
+  UK_REGIONS,
+  US_REGIONS,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
   FLAT_3000_REFORM,
   FLAT_CTC_PROVISION,
   PAST_REPORT_YEAR,
@@ -26,13 +24,9 @@ import {
   PHASED_CTC_PROVISION,
   PHASED_CTC_REFORM,
   PHASED_REPORT_YEAR,
-  READY_ADJUST_PANEL_SEARCH_CATALOG,
-  seedAdjustPanelMetadata,
-  SNAP_ALLOTMENT_PATH,
   TEN_YEAR_WINDOW_FROM_2026,
   UK_PERSONAL_ALLOWANCE_PROVISION,
   UK_WINDOW_CHOICES_TO_2032,
-  UNSAVED_STANDARD_DEDUCTION,
 } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
 import {
   UK_FIRST_SUPPORTED_YEAR,
@@ -52,16 +46,6 @@ import {
 const mockRun = vi.fn();
 const mockFindMine = vi.fn();
 const mockCreate = vi.fn();
-
-/** The parameter search catalog, which groups a breakdown's rows: in, unless a test fails it. */
-const mockSearchCatalog = vi.hoisted(() => ({ failed: false, retry: vi.fn() }));
-vi.mock('@/hooks/useV3SearchCatalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useV3SearchCatalog')>()),
-  useV3SearchCatalog: () =>
-    mockSearchCatalog.failed
-      ? failedAdjustPanelSearchCatalog(mockSearchCatalog.retry)
-      : READY_ADJUST_PANEL_SEARCH_CATALOG,
-}));
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -137,34 +121,16 @@ async function renderPanel({
   return result;
 }
 
-/**
- * Opens the credit's row and types a value in its details, from `year`
- * on: a change that starts in another year than the report's shows only
- * its summary in the row, as in Build.
- */
-async function setCreditInDetails(
-  user: ReturnType<typeof userEvent.setup>,
-  year: string | number,
-  value: string
-) {
-  await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
-  const box = within(screen.getByLabelText(`${CTC_BASE_LABEL}, ${year}`)).getByRole('spinbutton');
-  await user.clear(box);
-  await user.type(box, value);
-}
-
 describe('ReportAdjustPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFindMine.mockResolvedValue([]);
-    mockSearchCatalog.failed = false;
-    seedAdjustPanelMetadata();
   });
 
   test('given the panel then provisions are editable and recompute waits for a change', async () => {
     await renderPanel();
 
-    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(2500);
+    expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
     // What it was reads beside the editor, with no Before and After labels.
     expect(screen.getByText('Baseline: $2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
@@ -176,7 +142,9 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel({ region: 'state/va', year: '2027' });
 
-    await setCreditInDetails(user, 2027, '3600');
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -226,7 +194,7 @@ describe('ReportAdjustPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
 
     // Then
-    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(2500);
+    expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
     expect(screen.getByRole('textbox', { name: 'Reform name' })).toHaveValue('CTC expansion');
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
@@ -253,7 +221,9 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel({ region: 'state/de', year: '2027' });
 
-    await setCreditInDetails(user, 2027, '3600');
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /edit in build/i }));
 
     expect(mockPush).toHaveBeenCalledWith('/us/build');
@@ -278,7 +248,7 @@ describe('ReportAdjustPanel', () => {
       const user = userEvent.setup();
       await renderPanel({ baseline: PLAN_B });
 
-      const input = screen.getByLabelText(/new value for base amount/i);
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
       await user.clear(input);
       await user.type(input, '3600');
       await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -324,10 +294,7 @@ describe('ReportAdjustPanel', () => {
     );
     await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
 
-    // Its details open on its years; one value replaces them.
-    await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
-    await user.click(screen.getByRole('tab', { name: 'New value' }));
-    const input = within(screen.getByLabelText(`${CTC_BASE_LABEL}, 2026`)).getByRole('spinbutton');
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -356,7 +323,7 @@ describe('ReportAdjustPanel', () => {
   });
 
   test('given another population is chosen then recompute runs on it', async () => {
-    seedAdjustPanelMetadata({ regions: US_REGIONS });
+    seedDeductionMetadata({ regions: US_REGIONS });
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
     const user = userEvent.setup();
     await renderPanel({ region: 'us', year: '2026' });
@@ -382,7 +349,9 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel({ region: 'state/va', year: '2027' });
 
-    await setCreditInDetails(user, 2027, '3612');
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '3612');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -410,7 +379,7 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel({ region: 'us', year: '2026' });
 
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -427,7 +396,7 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -456,7 +425,7 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -501,7 +470,7 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -537,7 +506,7 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -557,7 +526,7 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     // Removing every provision but one leaves a set an empty reform must not match
-    const input = screen.getByLabelText(/new value for base amount/i);
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -585,14 +554,14 @@ describe('ReportAdjustPanel', () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    await user.click(screen.getByRole('button', { name: /remove base amount/i }));
+    await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
     expect(screen.getByText(/all provisions removed/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: /restore 2 removed provisions/i }));
-    expect(screen.getByLabelText(/new value for base amount/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/new value for maximum credit per child/i)).toBeInTheDocument();
   });
 
   test('given every value is back at current law then recompute waits, and says why', async () => {
@@ -601,7 +570,7 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     // When: one provision removed, the other set back to its current-law value
-    await user.click(screen.getByRole('button', { name: /remove base amount/i }));
+    await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
     const allotment = screen.getByLabelText(/new value for maximum allotment/i);
     await user.clear(allotment);
     await user.type(allotment, '300');
@@ -637,69 +606,6 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
   });
 
-  describe("given the panel's sections", () => {
-    test('given the panel then Modify reform holds the name, population and years, and Adjust parameters below it holds only the parameters', async () => {
-      // When
-      await renderPanel();
-
-      // Then
-      const modifyReform = screen.getByRole('region', { name: 'Modify reform' });
-      expect(within(modifyReform).getByLabelText('Reform name')).toHaveValue('CTC expansion');
-      expect(
-        within(modifyReform).getByRole('button', { name: 'Population: Nationwide' })
-      ).toBeInTheDocument();
-      expect(within(modifyReform).getByRole('combobox', { name: 'Years' })).toBeInTheDocument();
-      expect(
-        within(modifyReform).queryByRole('button', { name: 'Open Base amount' })
-      ).not.toBeInTheDocument();
-      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-      expect(
-        within(adjustParameters).getByRole('button', { name: 'Open Base amount' })
-      ).toBeInTheDocument();
-      expect(
-        within(adjustParameters).getByRole('button', { name: 'Open Maximum allotment' })
-      ).toBeInTheDocument();
-      expect(within(adjustParameters).queryByLabelText('Reform name')).not.toBeInTheDocument();
-      expect(
-        within(adjustParameters).queryByRole('combobox', { name: 'Years' })
-      ).not.toBeInTheDocument();
-      expect(
-        modifyReform.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
-      // On the v1 routes the panel offers no model assumptions.
-      expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', { name: 'Add model assumptions' })
-      ).not.toBeInTheDocument();
-    });
-
-    test('given Adjust parameters closed and opened again then its parameters hide and return with their edits, and the rest of the panel stays', async () => {
-      // Given: the section open to start, with a value typed in it.
-      const user = userEvent.setup();
-      await renderPanel();
-      const toggle = screen.getByRole('button', { name: 'Adjust parameters', expanded: true });
-      const input = screen.getByLabelText(/new value for base amount/i);
-      await user.clear(input);
-      await user.type(input, '3600');
-
-      // When
-      await user.click(toggle);
-
-      // Then
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByRole('button', { name: 'Open Base amount' })).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Reform name')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /recompute/i })).toBeEnabled();
-
-      // When
-      await user.click(toggle);
-
-      // Then
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(3600);
-    });
-  });
-
   describe('given the report year and the provision’s dates', () => {
     function renderOne(provision: RunReportProvision, year: string) {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -718,7 +624,9 @@ describe('ReportAdjustPanel', () => {
     async function editAndRecompute(value: string) {
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
-      await setCreditInDetails(user, PAST_REPORT_YEAR, value);
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
+      await user.clear(input);
+      await user.type(input, value);
       await user.click(screen.getByRole('button', { name: /recompute/i }));
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
     }
@@ -758,15 +666,13 @@ describe('ReportAdjustPanel', () => {
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
       await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
 
-      // When: its details open by year, from the report's year; each later year set.
-      await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
-      for (const year of [2027, 2028, 2029, 2030, 2031]) {
-        const box = within(screen.getByLabelText(`${CTC_BASE_LABEL}, ${year}`)).getByRole(
-          'spinbutton'
-        );
-        await user.clear(box);
-        await user.type(box, '3600');
-      }
+      // Then — one box per period, named by its dates
+      expect(screen.getByLabelText(/maximum credit per child, 2026 only/i)).toBeInTheDocument();
+      const later = screen.getByLabelText(/maximum credit per child, from 2027/i);
+
+      // When
+      await user.clear(later);
+      await user.type(later, '3600');
       await user.click(screen.getByRole('button', { name: /recompute/i }));
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
 
@@ -832,7 +738,9 @@ describe('ReportAdjustPanel', () => {
       );
 
       // When
-      await setCreditInDetails(user, 2026, '2600');
+      const input = screen.getByLabelText(/maximum credit per child, 2026 only/i);
+      await user.clear(input);
+      await user.type(input, '2600');
       await user.click(screen.getByRole('button', { name: /recompute/i }));
 
       // Then
@@ -842,7 +750,7 @@ describe('ReportAdjustPanel', () => {
 
     test('given only the population changes then a saved reform with other dates is not reused', async () => {
       // Given
-      seedAdjustPanelMetadata({ regions: US_REGIONS });
+      seedDeductionMetadata({ regions: US_REGIONS });
       mockFindMine.mockResolvedValue([FLAT_3000_REFORM]);
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
@@ -864,7 +772,7 @@ describe('ReportAdjustPanel', () => {
 
     test('given no saved match then the saved reform has the dates that ran', async () => {
       // Given
-      seedAdjustPanelMetadata({ regions: US_REGIONS });
+      seedDeductionMetadata({ regions: US_REGIONS });
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
@@ -887,7 +795,7 @@ describe('ReportAdjustPanel', () => {
 
     test('given the same dated reform is saved then it is reused', async () => {
       // Given
-      seedAdjustPanelMetadata({ regions: US_REGIONS });
+      seedDeductionMetadata({ regions: US_REGIONS });
       mockFindMine.mockResolvedValue([FLAT_3000_REFORM, PHASED_CTC_REFORM]);
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
@@ -910,7 +818,7 @@ describe('ReportAdjustPanel', () => {
       // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
       Element.prototype.scrollIntoView ??= vi.fn();
       Element.prototype.hasPointerCapture ??= vi.fn(() => false);
-      seedAdjustPanelMetadata({
+      seedModelYears({
         countryId: 'uk',
         firstYear: UK_FIRST_SUPPORTED_YEAR,
         lastYear: UK_LAST_SUPPORTED_YEAR,
@@ -991,7 +899,8 @@ describe('ReportAdjustPanel', () => {
       // Given: the US model's years run to 2035
       Element.prototype.scrollIntoView ??= vi.fn();
       Element.prototype.hasPointerCapture ??= vi.fn(() => false);
-      seedAdjustPanelMetadata({
+      seedModelYears({
+        countryId: 'us',
         firstYear: US_FIRST_SUPPORTED_YEAR,
         lastYear: US_LAST_SUPPORTED_YEAR,
         regions: US_REGIONS,
@@ -1007,258 +916,5 @@ describe('ReportAdjustPanel', () => {
         await screen.findByRole('option', { name: '2026–2035 · 10 years' })
       ).toBeInTheDocument();
     });
-  });
-
-  describe("given Build's table in the panel", () => {
-    test("given a value changed in the panel then Build's unsaved reform stays as it was", async () => {
-      // Given: a reform left unsaved in Build.
-      clearDraftReform();
-      startDraftReform('us', 'manual');
-      addDraftProvision('us', UNSAVED_STANDARD_DEDUCTION);
-      const unsaved = structuredClone(getDraftReform());
-      const user = userEvent.setup();
-      await renderPanel();
-
-      // When
-      const input = screen.getByLabelText(/new value for base amount/i);
-      await user.clear(input);
-      await user.type(input, '3600');
-      await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
-
-      // Then
-      expect(getDraftReform()).toEqual(unsaved);
-      clearDraftReform();
-    });
-
-    test("given a row opened then Build's details set another value for a later year", async () => {
-      // Given
-      clearDraftReform();
-      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
-      const user = userEvent.setup();
-      await renderPanel({ year: '2026' });
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
-      await user.click(screen.getByRole('tab', { name: 'By year' }));
-      const in2028 = within(screen.getByLabelText(`${CTC_BASE_LABEL}, 2028`)).getByRole(
-        'spinbutton'
-      );
-      await user.clear(in2028);
-      await user.type(in2028, '3000');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
-
-      // Then
-      await waitFor(() => expect(mockRun).toHaveBeenCalled());
-      expect(provisionPeriods(mockRun.mock.calls[0][2][0])).toEqual({
-        '2026-01-01.2027-12-31': 2500,
-        '2028-01-01.2028-12-31': 3000,
-        '2029-01-01.2100-12-31': 2500,
-      });
-      // The details wrote the panel's draft, not the browser's.
-      expect(getDraftReform()).toBeNull();
-    });
-
-    test('given the panel then it offers no row for adding a parameter', async () => {
-      // When
-      await renderPanel();
-
-      // Then
-      expect(screen.queryByLabelText('Search parameters')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
-    });
-
-    test('given a provision set back to current law in its details then a recompute leaves it out', async () => {
-      // Given
-      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
-      const user = userEvent.setup();
-      await renderPanel();
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
-      await user.click(screen.getByRole('button', { name: /reset to current law/i }));
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
-
-      // Then
-      await waitFor(() => expect(mockRun).toHaveBeenCalled());
-      const [, , runProvisions] = mockRun.mock.calls[0];
-      expect(runProvisions.map((provision: RunReportProvision) => provision.path)).toEqual([
-        SNAP_ALLOTMENT_PATH,
-      ]);
-      expect(
-        mockCreate.mock.calls[0][0].parameters.map((parameter: { name: string }) => parameter.name)
-      ).toEqual([SNAP_ALLOTMENT_PATH]);
-    });
-
-    test('given the parameter search catalog fails to load then the panel says so, offers to try again, and recompute is off', async () => {
-      // Given
-      mockSearchCatalog.failed = true;
-      const user = userEvent.setup();
-      await renderPanel();
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Try again' }));
-
-      // Then
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not load the parameters');
-      expect(mockSearchCatalog.retry).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
-    });
-
-    test('given Adjust parameters closed and the parameters failed to load then the panel still says so, offering to try again', async () => {
-      // Given
-      mockSearchCatalog.failed = true;
-      const user = userEvent.setup();
-      await renderPanel();
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Adjust parameters', expanded: true }));
-
-      // Then: why Recompute is off stays on screen.
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not load the parameters');
-      await user.click(screen.getByRole('button', { name: 'Try again' }));
-      expect(mockSearchCatalog.retry).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
-    });
-  });
-
-  describe('given what the report holds changes after the panel starts', () => {
-    const panelFor = (
-      queryClient: QueryClient,
-      { year, provisions = PROVISIONS }: { year?: string; provisions?: RunReportProvision[] }
-    ) => (
-      <QueryClientProvider client={queryClient}>
-        <ReportAdjustPanel
-          title="CTC expansion"
-          sourceNote="Federal · Introduced"
-          provisions={provisions}
-          year={year}
-        />
-      </QueryClientProvider>
-    );
-
-    test('given another of the report’s years shown then the panel stays open and keeps its edits', async () => {
-      // Given: a value typed while the report shows 2026.
-      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
-      const user = userEvent.setup();
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const { rerender } = render(panelFor(queryClient, { year: '2026' }));
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
-      const input = screen.getByLabelText(/new value for base amount/i);
-      await user.clear(input);
-      await user.type(input, '3600');
-
-      // When: the report's year switcher shows 2027.
-      rerender(panelFor(queryClient, { year: '2027' }));
-
-      // Then
-      expect(
-        screen.getByRole('button', { name: /collapse adjust parameters/i })
-      ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
-      await waitFor(() => expect(mockRun).toHaveBeenCalled());
-      const [, , runProvisions, , year] = mockRun.mock.calls[0];
-      expect(year).toBe(2027);
-      expect(provisionPeriods(runProvisions[0])).toEqual({ '2026-01-01.2100-12-31': 3600 });
-    });
-
-    test('given the parameters’ names and units arrive after the panel then its rows and Build get them', async () => {
-      // Given: a bill's provisions before their metadata: the path for a name, no unit.
-      clearDraftReform();
-      const beforeMetadata = PROVISIONS.map((provision) => ({
-        ...provision,
-        breadcrumb: provision.path,
-        unit: null,
-        baselineValue: undefined,
-      }));
-      const user = userEvent.setup();
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const { rerender } = render(panelFor(queryClient, { provisions: beforeMetadata }));
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
-
-      // When
-      rerender(panelFor(queryClient, { provisions: PROVISIONS }));
-      await user.click(screen.getByRole('button', { name: /edit in build/i }));
-
-      // Then
-      expect(screen.getByRole('button', { name: 'Open Base amount' })).toBeInTheDocument();
-      expect(getDraftReform()?.provisions[0]).toMatchObject({
-        breadcrumb: PROVISIONS[0].breadcrumb,
-        unit: 'currency-USD',
-        baselineValue: 2000,
-      });
-      clearDraftReform();
-    });
-  });
-
-  test('given a value typed and its provision removed then restoring it brings back the typed value', async () => {
-    // Given
-    const user = userEvent.setup();
-    await renderPanel();
-    const input = screen.getByLabelText(/new value for base amount/i);
-    await user.clear(input);
-    await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /remove base amount/i }));
-
-    // When
-    await user.click(screen.getByRole('button', { name: /restore 1 removed provision/i }));
-
-    // Then
-    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(3600);
-  });
-
-  test('given a provision whose current law that year is left to a formula then its row offers the value box', async () => {
-    // Given: no amount in current law for the report's year.
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ReportAdjustPanel
-          title="CTC expansion"
-          sourceNote="Federal · Introduced"
-          provisions={[{ ...PROVISIONS[0], baselineValue: null }]}
-        />
-      </QueryClientProvider>
-    );
-
-    // When
-    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
-
-    // Then
-    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(2500);
-    expect(screen.queryByText("Can't be changed here")).not.toBeInTheDocument();
-  });
-
-  test("given a bill's undated value equal to current law then a recompute still sends it", async () => {
-    // Given: the bill holds SNAP's allotment at today's $300, with no dates.
-    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
-    const heldAtCurrentLaw = { ...PROVISIONS[1], value: 300 };
-    const user = userEvent.setup();
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <ReportAdjustPanel
-          title="CTC expansion"
-          sourceNote="Federal · Introduced"
-          provisions={[PROVISIONS[0], heldAtCurrentLaw]}
-        />
-      </QueryClientProvider>
-    );
-    await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
-
-    // When
-    const input = screen.getByLabelText(/new value for base amount/i);
-    await user.clear(input);
-    await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
-
-    // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalled());
-    const [, , runProvisions] = mockRun.mock.calls[0];
-    expect(runProvisions.map((provision: RunReportProvision) => provision.path)).toEqual([
-      PROVISIONS[0].path,
-      SNAP_ALLOTMENT_PATH,
-    ]);
-    expect(
-      mockCreate.mock.calls[0][0].parameters.map((parameter: { name: string }) => parameter.name)
-    ).toEqual([PROVISIONS[0].path, SNAP_ALLOTMENT_PATH]);
   });
 });

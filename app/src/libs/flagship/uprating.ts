@@ -3,9 +3,9 @@ import { CountryId } from '@/libs/countries';
 import {
   DraftList,
   DraftProvision,
-  DraftWriter,
   provisionChanged,
   provisionIntervals,
+  setDraftProvisionIntervals,
   yearReadDate,
 } from '@/libs/draftReform';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -318,7 +318,6 @@ export function grownIntervals(
 /**
  * Sets a provision's value from `year` on, moving after it by `growth`
  * and `timing`. Changes before `year` stay; everything from it is rewritten.
- * `writer` says which draft takes the change (see DraftWriter).
  */
 export function setValueFromYear({
   countryId,
@@ -332,7 +331,6 @@ export function setValueFromYear({
   parameters,
   lastYear,
   list = 'provisions',
-  writer,
 }: {
   countryId: CountryId;
   provision: Omit<DraftProvision, 'intervals'> & { intervals?: ValueInterval[] };
@@ -348,8 +346,6 @@ export function setValueFromYear({
   lastYear: number;
   /** The draft's list the provision is in: the reform's changes unless given. */
   list?: DraftList;
-  /** Writes the draft the editor shows: the browser's in Build, the panel's own on a report. */
-  writer: DraftWriter;
 }): void {
   const effective = typeof value === 'number' && canGrow(param) ? growth : 'fixed';
   const when = growthTiming(
@@ -377,7 +373,7 @@ export function setValueFromYear({
   )) {
     collection.addInterval(interval);
   }
-  writer.setIntervals(
+  setDraftProvisionIntervals(
     countryId,
     provision,
     collection.getIntervals(),

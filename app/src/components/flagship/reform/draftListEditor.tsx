@@ -1,46 +1,11 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useV3SearchCatalog, type V3SearchCatalog } from '@/hooks/useV3SearchCatalog';
-import {
-  removeDraftProvision,
-  setDraftProvisionIntervals,
-  withoutProvision,
-  withProvisionIntervals,
-  type DraftList,
-  type DraftReform,
-  type DraftWriter,
-} from '@/libs/draftReform';
+import type { DraftList } from '@/libs/draftReform';
 import type { RootState } from '@/store';
 import type { ParameterTreeNode } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-
-/** The browser's draft, which Build edits and which outlasts the page. */
-export const BROWSER_DRAFT_WRITER: DraftWriter = {
-  setIntervals: setDraftProvisionIntervals,
-  remove: removeDraftProvision,
-};
-
-/**
- * A draft kept in React state, for an editor that must leave the browser's
- * draft alone: the draft, a writer that edits it, and its setter. Each write
- * applies to the latest state, so several writes in one event (removing
- * each member of a breakdown, setting each member's growth) all take effect.
- */
-export function useDraftInState(initial: DraftReform | (() => DraftReform)) {
-  const [draft, setDraft] = useState<DraftReform>(initial);
-  const writer = useMemo<DraftWriter>(
-    () => ({
-      setIntervals: (_countryId, provision, intervals, growth, timing, list) =>
-        setDraft((latest) =>
-          withProvisionIntervals(latest, provision, intervals, growth, timing, list)
-        ),
-      remove: (path, list) => setDraft((latest) => withoutProvision(latest, path, list)),
-    }),
-    []
-  );
-  return { draft, writer, setDraft };
-}
 
 /**
  * What Build's reform editor (its table, a row's details and the search
@@ -52,8 +17,6 @@ export function useDraftInState(initial: DraftReform | (() => DraftReform)) {
  */
 export interface DraftListEditor {
   list: DraftList;
-  /** Writes the draft the table shows: the browser's, unless a provider gives another. */
-  writer: DraftWriter;
   /** What a row is: a policy parameter, or a model assumption. */
   noun: 'parameter' | 'assumption';
   /**
@@ -124,13 +87,7 @@ export function useDraftListEditor(): DraftListEditor {
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const catalog = useV3SearchCatalog();
   const reform = useMemo<DraftListEditor>(
-    () => ({
-      list: 'provisions',
-      noun: 'parameter',
-      parameters,
-      catalog,
-      writer: BROWSER_DRAFT_WRITER,
-    }),
+    () => ({ list: 'provisions', noun: 'parameter', parameters, catalog }),
     [parameters, catalog]
   );
   return provided ?? reform;
@@ -150,7 +107,6 @@ export function useAssumptionsEditor(): DraftListEditor {
     () => ({
       list: 'dynamics',
       noun: 'assumption',
-      writer: BROWSER_DRAFT_WRITER,
       parameters: { ...policyParameters, ...catalog.parameters },
       catalog: {
         status,

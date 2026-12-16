@@ -1,10 +1,5 @@
 import { act, fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import {
-  DraftListEditorProvider,
-  useDraftInState,
-  useDraftListEditor,
-} from '@/components/flagship/reform/draftListEditor';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
 import {
@@ -57,20 +52,6 @@ const SINGLE = {
 function TableHarness() {
   const draft = useDraftReform();
   return draft ? <DraftTable draft={draft} /> : null;
-}
-
-/**
- * The table over a copy of the browser's draft kept in React state, as the
- * report's Adjust panel draws it: its own writer, so edits stay out of the browser's draft.
- */
-function HeldTableHarness({ emptyText }: { emptyText?: string }) {
-  const { draft, writer } = useDraftInState(() => structuredClone(getDraftReform()!));
-  const editor = useDraftListEditor();
-  return (
-    <DraftListEditorProvider value={{ ...editor, writer }}>
-      <DraftTable draft={draft} emptyText={emptyText} />
-    </DraftListEditorProvider>
-  );
 }
 
 const provision = (path: string) => getDraftReform()!.provisions.find((p) => p.path === path);
@@ -756,37 +737,6 @@ describe('DraftTable', () => {
     expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
   });
 
-  test('given a lone parameter then its current law under its name sets no display of its own, so a wide table hides it', () => {
-    // When
-    render(<TableHarness />);
-
-    // Then: an inline display would win over the class that hides it from 640 px.
-    const law = within(screen.getByRole('button', { name: 'Open Base amount' })).getByText(
-      /^Baseline: /
-    );
-    expect(law.style.display).toBe('');
-    expect(law.className).toContain('tw:@min-[640px]:hidden');
-  });
-
-  test('given a list-valued parameter then its current law under its name is clipped to the row', () => {
-    // Given: a list's names, joined with no spaces, give the text no place to wrap.
-    const list = ['employee_social_security_tax', 'employee_medicare_tax'];
-    addDraftProvision('us', {
-      path: LIST_PATH,
-      breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
-      unit: 'list',
-      baselineValue: list,
-      value: [...list],
-    });
-
-    // When
-    render(<TableHarness />);
-
-    // Then
-    const law = within(screen.getByRole('button', { name: 'Open Added' })).getByText(/^Baseline: /);
-    expect(law).toHaveStyle({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
-  });
-
   test('given a parameter current law leaves without a limit then its row sets one in place', () => {
     addDraftProvision('us', {
       path: NO_LIMIT_PATH,
@@ -832,72 +782,5 @@ describe('DraftTable', () => {
 
     expect(offered).toContain(CTC_PATH);
     expect(offered).not.toContain(LIST_PATH);
-  });
-  describe('given a writer that is not the browser draft', () => {
-    test('then a typed value changes the table and leaves the browser draft as it was', () => {
-      // Given
-      render(<HeldTableHarness />);
-
-      // When
-      fireEvent.change(rowValue(CTC_PATH), { target: { value: '3000' } });
-
-      // Then
-      expect(rowValue(CTC_PATH).value).toBe('3000');
-      expect(provision(CTC_PATH)?.intervals).toBeUndefined();
-    });
-
-    test('then removing a breakdown takes out all its members there, and none from the browser draft', async () => {
-      // Given
-      addDraftProvision('us', { ...SINGLE, path: JOINT_PATH, breadcrumb: 'IRS → JOINT' });
-      const user = userEvent.setup();
-      render(<HeldTableHarness emptyText="All provisions removed — restore some to recompute." />);
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Remove Standard deduction amount' }));
-      await user.click(screen.getByRole('button', { name: 'Remove Base amount' }));
-
-      // Then
-      expect(
-        screen.getByText('All provisions removed — restore some to recompute.')
-      ).toBeInTheDocument();
-      expect(getDraftReform()?.provisions.map((p) => p.path)).toEqual([
-        CTC_PATH,
-        SINGLE_PATH,
-        JOINT_PATH,
-      ]);
-    });
-  });
-
-  test('given no emptyText then an empty table says no parameters yet', () => {
-    // Given
-    clearDraftReform();
-    startDraftReform('us', 'manual');
-
-    // When
-    render(<TableHarness />);
-
-    // Then
-    expect(screen.getByText('No parameters yet.')).toBeInTheDocument();
-  });
-
-  test('given a lone parameter then current law reads under its name, for a table under 640 px wide', () => {
-    // When
-    render(<TableHarness />);
-
-    // Then
-    const baseline = within(screen.getByRole('button', { name: 'Open Base amount' })).getByText(
-      'Baseline: $2,200'
-    );
-    expect(baseline).toHaveClass('tw:@min-[640px]:hidden');
-  });
-
-  test("given a lone parameter then its current law describes its row's button to screen readers", () => {
-    // When
-    render(<TableHarness />);
-
-    // Then
-    expect(screen.getByRole('button', { name: 'Open Base amount' })).toHaveAccessibleDescription(
-      'Baseline: $2,200'
-    );
   });
 });

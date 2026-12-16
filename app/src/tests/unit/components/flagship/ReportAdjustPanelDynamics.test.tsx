@@ -1,14 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
-import { clearMetadata } from '@/reducers/metadataReducer';
-import { store } from '@/store';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
   REPLACEMENT_V2_DYNAMIC_ID,
@@ -16,10 +13,6 @@ import {
   savedDynamic,
   V2_DYNAMIC_ID,
 } from '@/tests/fixtures/api/savedDynamicMocks';
-import {
-  READY_ADJUST_PANEL_SEARCH_CATALOG,
-  seedAdjustPanelMetadata,
-} from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
 import {
   loadedUsModelAssumptions,
   loadingModelAssumptions,
@@ -38,26 +31,6 @@ vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
   useV3ModelAssumptions: () =>
     mockModelAssumptions.loading ? loadingModelAssumptions() : loadedUsModelAssumptions(),
-}));
-
-/** The parameter search catalog, which groups a breakdown's rows: in. */
-vi.mock('@/hooks/useV3SearchCatalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useV3SearchCatalog')>()),
-  useV3SearchCatalog: () => READY_ADJUST_PANEL_SEARCH_CATALOG,
-}));
-
-/**
- * The panel's parameters are in, as the seeded metadata holds them: on the
- * v2 routes the panel also asks for the growth indexes a value can move with.
- */
-vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useV3Parameters')>()),
-  useEnsureV3Parameters: () => ({
-    status: 'ready',
-    message: null,
-    waiting: false,
-    retry: () => undefined,
-  }),
 }));
 
 const mockRun = vi.fn();
@@ -128,20 +101,15 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
 
 /** Changes the child tax credit's value, so the panel has something to recompute. */
 async function changeCreditValue(user: ReturnType<typeof userEvent.setup>) {
-  const input = screen.getByLabelText(/^new value for base amount/i);
+  const input = screen.getByLabelText(/^new value for maximum credit per child/i);
   await user.clear(input);
   await user.type(input, '3000');
 }
 
 describe('ReportAdjustPanel with v3 on the v2 routes', () => {
-  afterEach(() => {
-    store.dispatch(clearMetadata());
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockModelAssumptions.loading = false;
-    seedAdjustPanelMetadata();
     clearDraftReform();
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
@@ -182,68 +150,16 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByText(/^Baseline:/)).toBeInTheDocument();
   });
 
-  test('given the report has model assumptions then they are a section under Adjust parameters that closes and opens as it does', async () => {
+  test('given the Model assumptions section collapsed then its rows hide', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const section = screen.getByRole('region', { name: 'Model assumptions' });
-    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-    expect(
-      adjustParameters.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(
-      section.compareDocumentPosition(screen.getByRole('button', { name: /recompute/i })) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
-    // Each section's header is a button named by it, open to start.
-    expect(
-      within(adjustParameters).getByRole('button', { name: 'Adjust parameters', expanded: true })
-    ).toBeInTheDocument();
-    const toggle = within(section).getByRole('button', {
-      name: 'Model assumptions',
-      expanded: true,
-    });
 
     // When
-    await user.click(toggle);
+    await user.click(within(section).getByRole('button', { name: /^Collapse model assumptions/ }));
 
     // Then
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(section).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
-    expect(
-      within(adjustParameters).getByRole('button', { name: 'Open Base amount' })
-    ).toBeInTheDocument();
-
-    // When
-    await user.click(toggle);
-
-    // Then
-    expect(within(section).getByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
-  });
-
-  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text, in its own section under Adjust parameters', async () => {
-    // When
-    await renderPanel([CTC_PROVISION]);
-
-    // Then
-    const button = screen.getByRole('button', { name: 'Add model assumptions' });
-    const modifyReform = screen.getByRole('region', { name: 'Modify reform' });
-    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-    expect(modifyReform).not.toContainElement(button);
-    expect(adjustParameters).not.toContainElement(button);
-    expect(
-      adjustParameters.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    // Its section holds the button alone, before the panel's Recompute.
-    const recompute = screen.getByRole('button', { name: /recompute/i });
-    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button.parentElement).not.toContainElement(recompute);
-    expect(
-      button.compareDocumentPosition(recompute) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(button).toHaveClass('tw:w-full');
-    expect(button).toHaveStyle({ color: colors.text.primary });
-    expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
   });
 
   test('given a report with no model assumptions then Add model assumptions takes the reform to Build, asking for the assumptions panel', async () => {
