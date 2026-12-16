@@ -1,19 +1,30 @@
 import { useState } from 'react';
-import { render, screen, userEvent, within } from '@test-utils';
-import { describe, expect, test, vi } from 'vitest';
+import { render, screen, userEvent, waitFor } from '@test-utils';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import SPMGeographyChoice from '@/components/household/SPMGeographyChoice';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Household } from '@/models/Household';
 import {
+  allowSharedSelectPointerEvents,
+  chooseCounty,
+  chooseThreshold,
+} from '@/tests/fixtures/spm/spmChoiceActions';
+import {
   ALAMEDA_COUNTY,
   CALIFORNIA_COUNTY_COUNT,
+  COUNTIES_IN_MODEL_STATES,
+  COUNTY_SEARCH_PLACEHOLDER,
   COUNTY_SPM,
+  FIRST_COUNTY_WITHOUT_STATE,
   householdInState,
+  LOCAL_THRESHOLD,
   LOS_ANGELES_COUNTY,
   NATIONAL_SPM,
+  NATIONAL_THRESHOLD,
   NEW_YORK_COUNTY,
   RESOLVED_CANONICAL_METADATA,
   RESOLVED_LEGACY_METADATA,
+  SELECT_PLACEHOLDER,
   SPM_GEOGRAPHY_DESCRIPTION,
   SPM_GEOGRAPHY_LABEL,
   SPM_RECEIPT,
@@ -36,7 +47,17 @@ function Choice({ initial = stateOnlyHousehold() }: { initial?: Household }) {
   );
 }
 
+/** Opens a county list once its counties have loaded, and gives the options it shows. */
+async function countyOptions(user: ReturnType<typeof userEvent.setup>, list: string = 'County') {
+  const trigger = screen.getByRole('combobox', { name: list });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  await user.click(trigger);
+  return screen.getAllByRole('option').map((option) => option.textContent);
+}
+
 describe('SPM geography choice', () => {
+  beforeAll(allowSharedSelectPointerEvents);
+
   test.each([
     ['pending', { ...RESOLVED_CANONICAL_METADATA, loading: true }, /Wait for model information/],
     ['failed', { ...RESOLVED_CANONICAL_METADATA, error: 'Network error' }, /Reload the page/],
@@ -61,14 +82,32 @@ describe('SPM geography choice', () => {
     }
   );
 
-  test('given a state-only household then national thresholds require a visible selection', async () => {
+  test('given a state-only household then the threshold list shows Select, as the State list does, until one is chosen', async () => {
+    // Given
     const user = userEvent.setup();
     render(<Choice />);
-    const select = screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL });
-    expect(select).toHaveValue('');
-    await user.selectOptions(select, 'national');
-    expect(select).toHaveValue('national');
+    const threshold = screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL });
+    expect(threshold).toHaveTextContent(SELECT_PLACEHOLDER);
+    expect(threshold).toHaveAttribute('data-placeholder');
+
+    // When
+    await chooseThreshold(user, NATIONAL_THRESHOLD);
+
+    // Then
+    expect(threshold).toHaveTextContent(NATIONAL_THRESHOLD);
     expect(screen.queryByRole('combobox', { name: 'County' })).not.toBeInTheDocument();
+  });
+
+  test('given the choice then its lists are the shared drop-down list, at most 320 px wide', () => {
+    // Given
+    render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
+
+    // Then
+    for (const list of [SPM_GEOGRAPHY_LABEL, 'County']) {
+      const trigger = screen.getByRole('combobox', { name: list });
+      expect(trigger).toHaveAttribute('data-slot', 'select-trigger');
+      expect(trigger).toHaveClass('tw:w-full', 'tw:max-w-80', 'tw:px-3');
+    }
   });
 
   test("given local thresholds then the county list holds the household's state's counties, by name, and keeps the chosen one's code", async () => {
@@ -83,18 +122,19 @@ describe('SPM geography choice', () => {
         onChange={onChange}
       />
     );
-    const county = screen.getByRole('combobox', { name: 'County' });
 
     // When
-    await within(county).findByRole('option', { name: LOS_ANGELES_COUNTY.name });
-    await user.selectOptions(county, LOS_ANGELES_COUNTY.name);
+    const options = await countyOptions(user);
 
     // Then
-    const options = within(county).getAllByRole('option');
-    expect(options[0]).toHaveTextContent('Choose a county');
-    expect(options).toHaveLength(CALIFORNIA_COUNTY_COUNT + 1);
-    expect(options[1]).toHaveTextContent(ALAMEDA_COUNTY.name);
-    expect(within(county).queryByRole('option', { name: NEW_YORK_COUNTY.name })).toBeNull();
+    expect(options).toHaveLength(CALIFORNIA_COUNTY_COUNT);
+    expect(options[0]).toBe(ALAMEDA_COUNTY.name);
+    expect(options).not.toContain(NEW_YORK_COUNTY.name);
+
+    // When
+    await user.click(screen.getByRole('option', { name: LOS_ANGELES_COUNTY.name }));
+
+    // Then
     const chosen = onChange.mock.lastCall?.[0] as Household;
     expect(
       chosen.getGroupVariableAtYear('households', 'your household', 'county_fips', SPM_TEST_YEAR)
@@ -111,34 +151,85 @@ describe('SPM geography choice', () => {
     );
 
     // Then
-    expect(screen.getByRole('combobox', { name: 'County' })).toHaveValue(LOS_ANGELES_COUNTY.fips);
+    expect(screen.getByRole('combobox', { name: 'County' })).toHaveTextContent(
+      LOS_ANGELES_COUNTY.name
+    );
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   test("given another state then the county list holds that state's counties", async () => {
     // Given
+    const user = userEvent.setup();
     render(<Choice initial={householdInState(NEW_YORK_COUNTY.state).withSPM(COUNTY_SPM)} />);
 
+    // When
+    const options = await countyOptions(user);
+
     // Then
-    const county = screen.getByRole('combobox', { name: 'County' });
-    expect(await within(county).findByRole('option', { name: NEW_YORK_COUNTY.name })).toHaveValue(
-      NEW_YORK_COUNTY.fips
-    );
-    expect(within(county).queryByRole('option', { name: LOS_ANGELES_COUNTY.name })).toBeNull();
+    expect(options).toContain(NEW_YORK_COUNTY.name);
+    expect(options).not.toContain(LOS_ANGELES_COUNTY.name);
   });
 
-  test('given no state then the county list waits for one', () => {
+  test('given the county list then it can be searched', async () => {
     // Given
-    render(<Choice initial={Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM)} />);
+    const user = userEvent.setup();
+    render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
+    await countyOptions(user);
+
+    // When
+    await user.type(screen.getByPlaceholderText(COUNTY_SEARCH_PLACEHOLDER), 'Alam');
 
     // Then
-    const county = screen.getByRole('combobox', { name: 'County' });
-    expect(county).toBeDisabled();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      ALAMEDA_COUNTY.name,
+    ]);
+  });
+
+  test('given no state then every county is listed with its state, and choosing one sets the state too', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SPMGeographyChoice
+        household={Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM)}
+        year={SPM_TEST_YEAR}
+        metadata={RESOLVED_CANONICAL_METADATA}
+        onChange={onChange}
+      />
+    );
+
+    // When
+    const options = await countyOptions(user);
+
+    // Then
+    expect(options).toHaveLength(COUNTIES_IN_MODEL_STATES);
+    expect(options[0]).toBe(FIRST_COUNTY_WITHOUT_STATE);
+    expect(options).toContain(NEW_YORK_COUNTY.withState);
+
+    // When
+    await user.type(screen.getByPlaceholderText(COUNTY_SEARCH_PLACEHOLDER), 'Los Angeles');
+    await user.click(screen.getByRole('option', { name: LOS_ANGELES_COUNTY.withState }));
+
+    // Then
+    const chosen = onChange.mock.lastCall?.[0] as Household;
     expect(
-      within(county)
-        .getAllByRole('option')
-        .map((option) => option.textContent)
-    ).toEqual(['Choose your state first']);
+      chosen.getGroupVariableAtYear('households', 'your household', 'county_fips', SPM_TEST_YEAR)
+    ).toBe(LOS_ANGELES_COUNTY.fips);
+    expect(
+      chosen.getGroupVariableAtYear('households', 'your household', 'state_name', SPM_TEST_YEAR)
+    ).toBe(LOS_ANGELES_COUNTY.state);
+  });
+
+  test('given the county list with nothing chosen then it shows Select, as the State list does, and no other words', async () => {
+    // Given
+    render(<Choice initial={Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM)} />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+
+    // Then
+    await waitFor(() => expect(county).toBeEnabled());
+    expect(county).toHaveTextContent(SELECT_PLACEHOLDER);
+    expect(county).toHaveAttribute('data-placeholder');
+    expect(screen.queryByText(/Choose/)).not.toBeInTheDocument();
   });
 
   test("given a county outside the household's state then no county is chosen", async () => {
@@ -153,14 +244,34 @@ describe('SPM geography choice', () => {
         LOS_ANGELES_COUNTY.fips
       );
     render(<Choice initial={household} />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+
+    // Then
+    await waitFor(() => expect(county).toBeEnabled());
+    expect(county).toHaveTextContent(SELECT_PLACEHOLDER);
+  });
+
+  test('given a county chosen with no state then the list shows it with its state', async () => {
+    // Given
+    const household = Household.starter('us', SPM_TEST_YEAR)
+      .withSPM(COUNTY_SPM)
+      .setGroupVariableAtYear(
+        'households',
+        'your household',
+        'county_fips',
+        SPM_TEST_YEAR,
+        LOS_ANGELES_COUNTY.fips
+      );
+    render(<Choice initial={household} />);
 
     // Then
     const county = screen.getByRole('combobox', { name: 'County' });
-    await within(county).findByRole('option', { name: NEW_YORK_COUNTY.name });
-    expect(county).toHaveValue('');
+    await waitFor(() => expect(county).toHaveTextContent(LOS_ANGELES_COUNTY.withState));
   });
 
-  test('given the choice then its label, explanation and choices say what each threshold does', () => {
+  test('given the choice then its label, explanation and choices say what each threshold does', async () => {
+    // Given
+    const user = userEvent.setup();
     const areaHousehold = stateOnlyHousehold().withSPM({
       geography_kind: 'metro',
       geography_id: SPM_AREA_ID,
@@ -174,12 +285,15 @@ describe('SPM geography choice', () => {
       />
     );
 
+    // When
+    await user.click(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL }));
+
+    // Then
     expect(screen.getByText(SPM_GEOGRAPHY_LABEL)).toBeInTheDocument();
     expect(screen.getByText(SPM_GEOGRAPHY_DESCRIPTION)).toBeInTheDocument();
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Choose a threshold',
-      'National threshold',
-      'Local threshold for your county',
+      NATIONAL_THRESHOLD,
+      LOCAL_THRESHOLD,
       `Local threshold for SPM area ${SPM_AREA_ID}`,
     ]);
   });
@@ -187,9 +301,24 @@ describe('SPM geography choice', () => {
   test('given one household then the county list is named without its key', async () => {
     const user = userEvent.setup();
     render(<Choice />);
-    await user.selectOptions(screen.getByRole('combobox'), 'county');
+    await chooseThreshold(user, LOCAL_THRESHOLD);
 
     expect(screen.getByRole('combobox', { name: 'County' })).toBeVisible();
+  });
+
+  test('given local thresholds chosen then a county can be chosen from the list', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Choice />);
+
+    // When
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    await chooseCounty(user, LOS_ANGELES_COUNTY.name);
+
+    // Then
+    expect(screen.getByRole('combobox', { name: 'County' })).toHaveTextContent(
+      LOS_ANGELES_COUNTY.name
+    );
   });
 
   test('given two households then each county list is named with its key', () => {

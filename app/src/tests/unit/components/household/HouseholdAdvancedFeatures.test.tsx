@@ -4,8 +4,10 @@ import HouseholdAdvancedFeatures from '@/components/household/HouseholdAdvancedF
 import { Household } from '@/models/Household';
 import {
   NATIONAL_SPM,
+  NATIONAL_THRESHOLD,
   RESOLVED_CANONICAL_METADATA,
   RESOLVED_LEGACY_METADATA,
+  SELECT_PLACEHOLDER,
   SPM_GEOGRAPHY_LABEL,
   SPM_TEST_YEAR,
   stateOnlyHousehold,
@@ -42,7 +44,9 @@ describe('HouseholdAdvancedFeatures', () => {
 
     // Then
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+      NATIONAL_THRESHOLD
+    );
   });
 
   test('given a household with no threshold chosen then the section starts open, at the choice', () => {
@@ -51,7 +55,9 @@ describe('HouseholdAdvancedFeatures', () => {
 
     // Then
     expect(screen.getByRole('button', ADVANCED_FEATURES)).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+      SELECT_PLACEHOLDER
+    );
   });
 
   test('given the threshold is cleared while the section is closed then the section opens', () => {

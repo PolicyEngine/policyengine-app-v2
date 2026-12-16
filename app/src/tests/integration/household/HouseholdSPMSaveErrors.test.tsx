@@ -5,7 +5,19 @@ import { LocalStorageHouseholdStore } from '@/api/householdAssociation';
 import { HouseholdCreationModal } from '@/pages/reportBuilder/modals/HouseholdCreationModal';
 import HouseholdBuilderView from '@/pathways/report/views/population/HouseholdBuilderView';
 import { SPM_YEAR_ERROR } from '@/tests/fixtures/spm/reportErrorMocks';
-import { ALAMEDA_COUNTY, SPM_GEOGRAPHY_LABEL, SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
+import {
+  allowSharedSelectPointerEvents,
+  chooseCounty,
+  chooseThreshold,
+} from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  ALAMEDA_COUNTY,
+  LOCAL_THRESHOLD,
+  NATIONAL_THRESHOLD,
+  SELECT_PLACEHOLDER,
+  SPM_GEOGRAPHY_LABEL,
+  SPM_TEST_YEAR,
+} from '@/tests/fixtures/spm/spmMocks';
 import {
   reviewAssociation,
   reviewHousehold,
@@ -36,10 +48,8 @@ async function chooseCalifornia(user: ReturnType<typeof userEvent.setup>) {
 /** Chooses local thresholds, then the household's county from its state's list. */
 async function chooseCountyThreshold(user: ReturnType<typeof userEvent.setup>) {
   await openAdvancedFeatures(user);
-  await user.selectOptions(screen.getByLabelText(SPM_GEOGRAPHY_LABEL), 'county');
-  const county = screen.getByRole('combobox', { name: 'County' });
-  await within(county).findByRole('option', { name: ALAMEDA_COUNTY.name });
-  await user.selectOptions(county, ALAMEDA_COUNTY.name);
+  await chooseThreshold(user, LOCAL_THRESHOLD);
+  await chooseCounty(user, ALAMEDA_COUNTY.name);
 }
 
 vi.mock('react-redux', async (importOriginal) => ({
@@ -92,12 +102,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
   beforeEach(() => {
     mockMetadata = reviewMetadata;
     vi.stubGlobal('fetch', mockFetch);
-    // jsdom omits pointer capture used by the State field's Radix Select trigger.
-    Object.defineProperties(HTMLElement.prototype, {
-      hasPointerCapture: { configurable: true, value: () => false },
-      setPointerCapture: { configurable: true, value: () => {} },
-      releasePointerCapture: { configurable: true, value: () => {} },
-    });
+    allowSharedSelectPointerEvents();
     mockFetch.mockReset();
     vi.spyOn(LocalStorageHouseholdStore.prototype, 'findById').mockResolvedValue(reviewAssociation);
     vi.spyOn(LocalStorageHouseholdStore.prototype, 'create').mockResolvedValue(reviewAssociation);
@@ -133,7 +138,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       refreshMetadata();
       await waitFor(() => expect(save).toBeEnabled());
       await openAdvancedFeatures(userEvent.setup());
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('national');
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
     }
   );
   afterEach(() => {
@@ -187,9 +192,9 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         'aria-expanded',
         'true'
       );
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('');
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(SELECT_PLACEHOLDER);
       expect(save).toBeDisabled();
-      await user.selectOptions(screen.getByLabelText(SPM_GEOGRAPHY_LABEL), 'national');
+      await chooseThreshold(user, NATIONAL_THRESHOLD);
       mockFetch.mockResolvedValueOnce(
         new Response(JSON.stringify({ result: { household_id: 'corrected-household' } }), {
           status: 200,
@@ -225,7 +230,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         ).toBeVisible();
       }
       await openAdvancedFeatures(userEvent.setup());
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('national');
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
       expect(save).toBeEnabled();
     }
   );
@@ -267,8 +272,10 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(
         screen.queryByRole('button', { name: 'Choose SPM settings again' })
       ).not.toBeInTheDocument();
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('county');
-      expect(screen.getByRole('combobox', { name: 'County' })).toHaveValue(ALAMEDA_COUNTY.fips);
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(LOCAL_THRESHOLD);
+      expect(screen.getByRole('combobox', { name: 'County' })).toHaveTextContent(
+        ALAMEDA_COUNTY.name
+      );
       expect(onSaved).not.toHaveBeenCalled();
       expect(LocalStorageHouseholdStore.prototype.update).not.toHaveBeenCalled();
     }

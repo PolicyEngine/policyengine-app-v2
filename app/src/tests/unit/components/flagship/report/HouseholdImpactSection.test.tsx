@@ -23,8 +23,11 @@ import {
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
 import {
+  LOCAL_THRESHOLD,
   LOS_ANGELES_COUNTY,
+  NATIONAL_THRESHOLD,
   SPM_GEOGRAPHY_LABEL,
   SPM_RECEIPT,
 } from '@/tests/fixtures/spm/spmMocks';
@@ -254,6 +257,8 @@ describe('HouseholdImpactSection', () => {
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    Element.prototype.setPointerCapture ??= vi.fn();
+    Element.prototype.releasePointerCapture ??= vi.fn();
   });
 
   afterEach(() => {
@@ -537,7 +542,9 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+      NATIONAL_THRESHOLD
+    );
   });
 
   test('given local thresholds and a county then the household is sent with them', async () => {
@@ -545,10 +552,8 @@ describe('HouseholdImpactSection', () => {
     renderSection();
 
     await user.click(screen.getByRole('button', { name: 'Live in California' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL }), 'county');
-    const county = screen.getByRole('combobox', { name: 'County' });
-    await within(county).findByRole('option', { name: LOS_ANGELES_COUNTY.name });
-    await user.selectOptions(county, LOS_ANGELES_COUNTY.name);
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    await chooseCounty(user, LOS_ANGELES_COUNTY.name);
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
