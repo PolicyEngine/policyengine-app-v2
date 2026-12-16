@@ -637,6 +637,69 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
   });
 
+  describe("given the panel's sections", () => {
+    test('given the panel then Modify reform holds the name, population and years, and Adjust parameters below it holds only the parameters', async () => {
+      // When
+      await renderPanel();
+
+      // Then
+      const modifyReform = screen.getByRole('region', { name: 'Modify reform' });
+      expect(within(modifyReform).getByLabelText('Reform name')).toHaveValue('CTC expansion');
+      expect(
+        within(modifyReform).getByRole('button', { name: 'Population: Nationwide' })
+      ).toBeInTheDocument();
+      expect(within(modifyReform).getByRole('combobox', { name: 'Years' })).toBeInTheDocument();
+      expect(
+        within(modifyReform).queryByRole('button', { name: 'Open Base amount' })
+      ).not.toBeInTheDocument();
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      expect(
+        within(adjustParameters).getByRole('button', { name: 'Open Base amount' })
+      ).toBeInTheDocument();
+      expect(
+        within(adjustParameters).getByRole('button', { name: 'Open Maximum allotment' })
+      ).toBeInTheDocument();
+      expect(within(adjustParameters).queryByLabelText('Reform name')).not.toBeInTheDocument();
+      expect(
+        within(adjustParameters).queryByRole('combobox', { name: 'Years' })
+      ).not.toBeInTheDocument();
+      expect(
+        modifyReform.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      // On the v1 routes the panel offers no model assumptions.
+      expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Add model assumptions' })
+      ).not.toBeInTheDocument();
+    });
+
+    test('given Adjust parameters closed and opened again then its parameters hide and return with their edits, and the rest of the panel stays', async () => {
+      // Given: the section open to start, with a value typed in it.
+      const user = userEvent.setup();
+      await renderPanel();
+      const toggle = screen.getByRole('button', { name: 'Adjust parameters', expanded: true });
+      const input = screen.getByLabelText(/new value for base amount/i);
+      await user.clear(input);
+      await user.type(input, '3600');
+
+      // When
+      await user.click(toggle);
+
+      // Then
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Open Base amount' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Reform name')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /recompute/i })).toBeEnabled();
+
+      // When
+      await user.click(toggle);
+
+      // Then
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(3600);
+    });
+  });
+
   describe('given the report year and the provision’s dates', () => {
     function renderOne(provision: RunReportProvision, year: string) {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

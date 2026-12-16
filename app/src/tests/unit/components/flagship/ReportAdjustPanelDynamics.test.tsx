@@ -3,6 +3,7 @@ import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -181,16 +182,62 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByText(/^Baseline:/)).toBeInTheDocument();
   });
 
-  test('given the Model assumptions section collapsed then its rows hide', async () => {
+  test('given the report has model assumptions then they are a section under Adjust parameters that closes and opens as it does', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const section = screen.getByRole('region', { name: 'Model assumptions' });
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(
+      adjustParameters.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
+    // Each section's header is a button named by it, open to start.
+    expect(
+      within(adjustParameters).getByRole('button', { name: 'Adjust parameters', expanded: true })
+    ).toBeInTheDocument();
+    const toggle = within(section).getByRole('button', {
+      name: 'Model assumptions',
+      expanded: true,
+    });
 
     // When
-    await user.click(within(section).getByRole('button', { name: /^Collapse model assumptions/ }));
+    await user.click(toggle);
 
     // Then
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(section).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
+    expect(
+      within(adjustParameters).getByRole('button', { name: 'Open Base amount' })
+    ).toBeInTheDocument();
+
+    // When
+    await user.click(toggle);
+
+    // Then
+    expect(within(section).getByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
+  });
+
+  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text, in its own section under Adjust parameters', async () => {
+    // When
+    await renderPanel([CTC_PROVISION]);
+
+    // Then
+    const button = screen.getByRole('button', { name: 'Add model assumptions' });
+    const modifyReform = screen.getByRole('region', { name: 'Modify reform' });
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(modifyReform).not.toContainElement(button);
+    expect(adjustParameters).not.toContainElement(button);
+    expect(
+      adjustParameters.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    // Its section holds the button alone, before the panel's Recompute.
+    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
+    expect(button.parentElement).not.toContainElement(
+      screen.getByRole('button', { name: /recompute/i })
+    );
+    expect(button).toHaveClass('tw:w-full');
+    expect(button).toHaveStyle({ color: colors.text.primary });
+    expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
   });
 
   test('given a report with no model assumptions then Add model assumptions takes the reform to Build, asking for the assumptions panel', async () => {
