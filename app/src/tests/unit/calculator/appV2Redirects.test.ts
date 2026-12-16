@@ -1,19 +1,12 @@
 // @vitest-environment node
-import { getRedirectStatus } from 'next/dist/lib/redirect-status';
-import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
-import { prepareDestination } from 'next/dist/shared/lib/router/utils/prepare-destination';
+import {
+  getRedirectUrl,
+  unstable_getResponseFromNextConfig,
+} from 'next/experimental/testing/server';
 import { describe, expect, test } from 'vitest';
 import calculatorConfig from '../../../../../calculator-app/next.config';
 
-/** A redirect as next.config.ts declares it. */
-interface ConfigRedirect {
-  source: string;
-  destination: string;
-  permanent?: boolean;
-  statusCode?: number;
-}
-
-/** What the app answers to one request: a redirect's status and address, or no redirect. */
+/** What the app answers to one request: a redirect's status and address. */
 interface Answer {
   status: number;
   location: string;
@@ -33,61 +26,22 @@ const SHARE_VALUE = 'eyJ1c2VyUmVwb3J0Ijp7InJlcG9ydElkIjoiNjE1In19';
 /** A bill in the tracker. */
 const TRACKED_BILL = 'ny-s9077';
 
-async function configRedirects(): Promise<ConfigRedirect[]> {
-  if (!calculatorConfig.redirects) {
-    return [];
-  }
-  return (await calculatorConfig.redirects()) as ConfigRedirect[];
-}
-
-// Next's parsed query keeps repeated keys as arrays.
-function toQuery(searchParams: URLSearchParams) {
-  const query: Record<string, string | string[]> = {};
-  for (const key of new Set(searchParams.keys())) {
-    const values = searchParams.getAll(key);
-    query[key] = values.length > 1 ? values : values[0];
-  }
-  return query;
-}
-
 /**
- * The answer to a request for `address`: the first of the config's redirects
- * whose source matches, with its destination and status, as Next's router
- * works them out (getPathMatch with the options of its router server, and
- * prepareDestination as it calls it for a redirect). Matching is
- * case-sensitive, as on Vercel. Null when no redirect matches.
+ * The redirect that answers a request for `address`, as Next.js's own
+ * routing works it out from the calculator's config, or null when no
+ * redirect answers it.
  */
 async function answer(address: string): Promise<Answer | null> {
-  const url = new URL(address, ORIGIN);
-  for (const redirect of await configRedirects()) {
-    const params = getPathMatch(redirect.source, {
-      strict: true,
-      removeUnnamedParams: true,
-      sensitive: true,
-    })(url.pathname);
-    if (!params) {
-      continue;
-    }
-    const { parsedDestination } = prepareDestination({
-      appendParamsToQuery: false,
-      destination: redirect.destination,
-      params,
-      query: toQuery(url.searchParams),
-    });
-    const location = new URL(parsedDestination.pathname ?? '/', ORIGIN);
-    for (const [key, value] of Object.entries(parsedDestination.query)) {
-      for (const item of [value].flat()) {
-        if (item !== undefined) {
-          location.searchParams.append(key, String(item));
-        }
-      }
-    }
-    return {
-      status: getRedirectStatus(redirect),
-      location: `${location.pathname}${location.search}`,
-    };
+  const response = await unstable_getResponseFromNextConfig({
+    url: new URL(address, ORIGIN).toString(),
+    nextConfig: calculatorConfig,
+  });
+  const redirect = getRedirectUrl(response);
+  if (!redirect) {
+    return null;
   }
-  return null;
+  const location = new URL(redirect, ORIGIN);
+  return { status: response.status, location: `${location.pathname}${location.search}` };
 }
 
 /**

@@ -108,7 +108,8 @@ Set `POLICYENGINE_API_URL` to the staging API for previews and local work
 - App v2's pages (policies, households, simulations and reports built
   outside the workspace) no longer open: `calculator-app/next.config.ts`
   redirects each of their addresses to an app v3 page. The work they saved
-  in localStorage stays there, unread: v3 never reads or writes that storage.
+  in localStorage stays there, unread: app v3 never reads or writes that
+  storage.
 
 ## Project structure
 
