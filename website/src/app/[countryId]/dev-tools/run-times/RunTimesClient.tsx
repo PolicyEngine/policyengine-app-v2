@@ -72,6 +72,16 @@ const PERIOD_HEADINGS: Record<RunTimeView, string> = {
   py_version: ".py version",
 };
 
+// The API column heading's hover text. A period's API describes the whole
+// period, not one report's runs in it.
+const PERIOD_API_TITLES: Record<RunTimeView, string> = {
+  week: "Which API served production reports that week: Both when API v2 took over during it",
+  month:
+    "Which API served production reports that month: Both when API v2 took over during it",
+  py_version:
+    "Which API served production reports while this .py version was in use: Both when API v2 took over during that time",
+};
+
 // What a row says when a view has no period for it: weeks and months
 // appear once complete, and .py versions once a counted run recorded one.
 const NO_PERIODS_TEXT: Record<RunTimeView, string> = {
@@ -363,6 +373,18 @@ function RunTimesChart({
           />
         </LineChart>
       </ResponsiveContainer>
+      {switchIndex !== null && (
+        <figcaption
+          style={{
+            color: colors.text.secondary,
+            fontSize: typography.fontSize.xs,
+            marginTop: spacing.xs,
+          }}
+        >
+          The gray vertical line marks the {VIEW_NAMES[view]} API v2 took over
+          production reports from API v1.
+        </figcaption>
+      )}
     </figure>
   );
 }
@@ -407,11 +429,7 @@ function RunTimesTable({
             <th scope="col" className={head}>
               {PERIOD_HEADINGS[view]}
             </th>
-            <th
-              scope="col"
-              title="Whose runs the row counts: API v1's before API v2 took over production reports, API v2's after"
-              className={head}
-            >
+            <th scope="col" title={PERIOD_API_TITLES[view]} className={head}>
               API
             </th>
             {measureHeadings.map((heading) => (

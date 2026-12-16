@@ -32,24 +32,28 @@ switch to API v2" below). The week and month that contain the switch count
 both together. The rows of a complete period are all present, with 0 runs
 where nothing ran. Periods begin with the table's first record.
 
-| Column            | Meaning                                                                                                                                                                                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `view`            | `week`, `month` or `py_version`.                                                                                                                                                                                                                                                       |
-| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its first record in the table that names it: API v1's `run_simulation` records before the switch, and API v2's records of report runs after it.                                                             |
-| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest such record.                                                                                                                                                                                      |
-| `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                                                                                            |
-| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                                                                                                                                                                                  |
-| `api`             | Whose runs the row counts: `v1`, `v2` or `both`. A week or month is `v1` when it ended by the switch, `v2` when it began at or after it, and `both` when it contains it; a .py version is decided by its first and latest records. A file without the column holds API v1's runs only. |
-| `runs`            | API v1's calls before the switch and API v2's report runs after it, whatever their outcome.                                                                                                                                                                                            |
-| `failed_runs`     | Those whose deciding record didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                                                                                         |
-| `successful_runs` | Those whose deciding record succeeded.                                                                                                                                                                                                                                                 |
-| `min_seconds`     | The shortest run time of the successful ones that recorded one, in seconds, rounded to 0.1 s. Blank when there is none.                                                                                                                                                                |
-| `p50_seconds`     | The median of those run times (exact, interpolated between the two middle values).                                                                                                                                                                                                     |
-| `p95_seconds`     | The 95th percentile of those run times; blank below 20 of them.                                                                                                                                                                                                                        |
-| `max_seconds`     | The longest of those run times.                                                                                                                                                                                                                                                        |
-| `partial`         | True when the period began before the table's first record, or when the .py version's first record is less than 24 hours after the table's first record (the version then probably ran before the table begins).                                                                       |
-| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, its first record in the table.                                                                                                                |
-| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                                                                                                   |
+| Column            | Meaning                                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view`            | `week`, `month` or `py_version`.                                                                                                                                                                                                                  |
+| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its first record in the table that names it: API v1's `run_simulation` records before the switch, and API v2's records of report runs after it.                        |
+| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest such record.                                                                                                                                                 |
+| `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                                                       |
+| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                                                                                                                                             |
+| `api`             | Which API served production reports in the period: `v1`, `v2` or `both`. A week or month is `v1` when it ended by the switch, `v2` when it began at or after it, and `both` when it holds it. A file without the column holds API v1's runs only. |
+| `runs`            | API v1's calls before the switch and API v2's report runs after it, whatever their outcome.                                                                                                                                                       |
+| `failed_runs`     | Those whose deciding record didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                                                    |
+| `successful_runs` | Those whose deciding record succeeded.                                                                                                                                                                                                            |
+| `min_seconds`     | The shortest run time of the successful ones that recorded one, in seconds, rounded to 0.1 s. Blank when there is none.                                                                                                                           |
+| `p50_seconds`     | The median of those run times (exact, interpolated between the two middle values).                                                                                                                                                                |
+| `p95_seconds`     | The 95th percentile of those run times; blank below 20 of them.                                                                                                                                                                                   |
+| `max_seconds`     | The longest of those run times.                                                                                                                                                                                                                   |
+| `partial`         | True when the period began before the table's first record, or when the .py version's first record (as `period_start` describes it) is less than 24 hours after the table's first record (the version then probably ran before the table begins). |
+| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, the time of its first record as `period_start` describes it.                                             |
+| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                                                              |
+
+A .py version's `api` comes from the first and latest records that its
+`period_start` and `period_end` describe. Those can be other reports' records,
+so a version marked `both` can hold only one API's runs for a given report.
 
 An API v1 run time is the worker's own measure (`duration_ms`). It leaves out
 saving the report, API v1's handling of the request, Modal's scheduling and the
@@ -134,13 +138,15 @@ rows.
 2. In that text, replace only the `EXPORT DATA` statement's subquery with the
    new `summary.sql`, with `{{run_table}}` filled in. Leave the weekly copy as
    it is.
-3. Update the scheduled query, with the new text written as a JSON string
-   (its quotes and line breaks escaped). It runs as its own service account,
-   which `--service_account_name` keeps; the account making the change must be
-   allowed to act as it:
+3. Save the new text in a file, and update the scheduled query from it.
+   `jq` writes the text as the JSON object the command takes, so its quotes,
+   apostrophes and line breaks need no escaping by hand. The query runs as its
+   own service account, which `--service_account_name` keeps; the account
+   making the change must be allowed to act as it:
 
    ```bash
-   bq update --transfer_config --params='{"query": "<new text>"}' \
+   bq update --transfer_config \
+     --params="$(jq -Rs '{query: .}' <file with the new text>)" \
      --service_account_name=<its service account> <config name>
    ```
 
@@ -152,7 +158,8 @@ rows.
    ```
 
 To undo it, replace only the `EXPORT DATA` statement's subquery with the one
-in the saved text, and run it again. Putting back the whole saved text would
+in the saved text, update the scheduled query from that text as step 3 does,
+and run it again as step 4 does. Putting back the whole saved text would
 also undo any change made to the weekly copy since.
 
 ## Tests
