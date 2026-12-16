@@ -476,9 +476,29 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     );
   });
 
-  test("given periods and .py versions before API v2 began serving production reports then each row says API v1 served it", () => {
+  test("given any output row then it has the summary's columns and none naming an API", () => {
     expect(summaryRows.length).toBeGreaterThan(0);
-    expect(new Set(summaryRows.map((row) => row.api))).toEqual(new Set(["v1"]));
+    for (const row of summaryRows) {
+      expect(Object.keys(row).sort()).toEqual(
+        [
+          "view",
+          "period_start",
+          "period_end",
+          "py_version",
+          "row_id",
+          "runs",
+          "failed_runs",
+          "successful_runs",
+          "min_seconds",
+          "p50_seconds",
+          "p95_seconds",
+          "max_seconds",
+          "partial",
+          "covered_from",
+          "data_through",
+        ].sort(),
+      );
+    }
   });
 
   test("given a week with no runs then its row shows no runs and blank times", () => {
@@ -993,7 +1013,6 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
         p95_seconds: null,
         max_seconds: "400.0",
       });
-      expect(switchWeek?.api).toBe("both");
     });
 
     test("given an API v2 report run and an API v1 call that finished exactly at the switch then only the report run counts", () => {
@@ -1034,34 +1053,32 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       expect(versionRow(switchRows, "6.20.9", "uk_wide")).toBeUndefined();
     });
 
-    test("given the weeks then each is named by the API that served production reports in it, and only the week of the table's first record is partial", () => {
-      const weekApis = Object.fromEntries(
+    test("given the weeks on either side of the switch then each complete week has a row, and only the week of the table's first record is partial", () => {
+      const weekPartials = Object.fromEntries(
         rowsOfView(switchRows, "week")
           .filter((row) => row.row_id === "uk_wide")
-          .map((row) => [row.period_start, `${row.api} ${row.partial}`]),
+          .map((row) => [row.period_start, row.partial]),
       );
-      expect(weekApis).toEqual({
-        "2026-11-02": "v1 true",
-        "2026-11-09": "v1 false",
-        "2026-11-16": "v1 false",
-        "2026-11-23": "both false",
-        "2026-11-30": "v2 false",
-        "2026-12-07": "v2 false",
+      expect(weekPartials).toEqual({
+        "2026-11-02": "true",
+        "2026-11-09": "false",
+        "2026-11-16": "false",
+        "2026-11-23": "false",
+        "2026-11-30": "false",
+        "2026-12-07": "false",
       });
       expect(rowIdsByWeek(switchRows)["2026-12-07"]).toEqual(
         [...REPORT_ROW_IDS].sort(),
       );
     });
 
-    test("given the month of the switch then it counts both APIs' runs together and is named by both", () => {
+    test("given the month of the switch then it counts both APIs' runs together, in one row per report row", () => {
       const november = periodRow(switchRows, "month", "2026-11-01", "uk_wide");
       expect(
         rowsOfView(switchRows, "month")
-          .map((row) => `${row.period_start} ${row.row_id} ${row.api}`)
+          .map((row) => `${row.period_start} ${row.row_id}`)
           .sort(),
-      ).toEqual(
-        REPORT_ROW_IDS.map((rowId) => `2026-11-01 ${rowId} both`).sort(),
-      );
+      ).toEqual(REPORT_ROW_IDS.map((rowId) => `2026-11-01 ${rowId}`).sort());
       expect(measures(november)).toEqual({
         runs: "3",
         failed_runs: "0",
@@ -1073,17 +1090,13 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       });
     });
 
-    test("given .py versions on either side of the switch then each is named by the API whose runs it holds", () => {
-      const versionApis = Object.fromEntries(
+    test("given .py versions on either side of the switch then each spans its API v1 records before the switch and its API v2 records after it", () => {
+      expect(
         rowsOfView(switchRows, "py_version")
           .filter((row) => row.row_id === "uk_wide")
-          .map((row) => [row.py_version, row.api]),
-      );
-      expect(versionApis).toEqual({
-        "6.16.0": "v1",
-        "6.20.5": "both",
-        "6.20.6": "v2",
-      });
+          .map((row) => row.py_version)
+          .sort(),
+      ).toEqual(["6.16.0", "6.20.5", "6.20.6"]);
       // From the API v1 call before the switch to the API v2 report run after
       // the copy, with the two report runs between them; the API v2 report
       // run before the switch doesn't count.
@@ -1202,18 +1215,18 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
       );
     }, 120_000);
 
-    test("given the switch at a Monday's start then the week before it is API v1's and the week from it API v2's, with no week of both", () => {
+    test("given the switch at a Monday's start then the week before it counts API v1's call and the week from it counts no API v1 call", () => {
       expect(
         Object.fromEntries(
           rowsOfView(weekStartRows, "week")
             .filter((row) => row.row_id === "uk_wide")
-            .map((row) => [row.period_start, `${row.api} ${row.runs}`]),
+            .map((row) => [row.period_start, row.runs]),
         ),
       ).toEqual({
         // The table's first record; the call across the week's end counts
         // nowhere, as its last attempt finished after the switch.
-        "2026-11-02": "v1 1",
-        "2026-11-09": "v2 0",
+        "2026-11-02": "1",
+        "2026-11-09": "0",
       });
     });
   },

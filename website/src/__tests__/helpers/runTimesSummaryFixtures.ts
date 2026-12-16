@@ -2,12 +2,9 @@
 // server route returns it. The values follow production's November 2026
 // weeks; the records start on 2 November 2026 at 13:34 UTC, and the copy
 // that ran on 2 December 2026 makes November's weeks and month complete.
-// API v2 begins serving production reports on 18 November 2026, so the week
-// of 16 November, the month and .py version 6.20.0 hold both APIs' runs.
 import {
   RUN_TIME_REPORT_ROWS,
   type RunTimePeriod,
-  type RunTimePeriodApi,
   type RunTimeRowId,
   type RunTimesSummary,
   type RunTimeView,
@@ -18,7 +15,6 @@ export const SUMMARY_FILE_URL =
 export const GENERATED_AT = "2026-12-02T14:41:12Z";
 export const DATA_THROUGH = "2026-12-02T14:40:00Z";
 export const FIRST_RECORD_AT = "2026-11-02T13:34:00Z";
-export const API_V2_SWITCHED_AT = "2026-11-18T09:05:00Z";
 
 export const WEEK_STARTS = [
   "2026-11-02",
@@ -154,14 +150,6 @@ function addDays(date: string, days: number): string {
   return result.toISOString().slice(0, 10);
 }
 
-// Which API served production reports from `startTime` until `endTime`, as
-// the summary query names it.
-function servingApi(startTime: string, endTime: string): RunTimePeriodApi {
-  if (Date.parse(endTime) <= Date.parse(API_V2_SWITCHED_AT)) return "v1";
-  if (Date.parse(startTime) >= Date.parse(API_V2_SWITCHED_AT)) return "v2";
-  return "both";
-}
-
 function period(
   view: RunTimeView,
   rowId: RunTimeRowId,
@@ -175,11 +163,6 @@ function period(
     period_end: dates.end,
     py_version: dates.pyVersion ?? null,
     row_id: rowId,
-    // A week or month runs to the end of its last day.
-    api: servingApi(
-      `${dates.start}T00:00:00Z`,
-      `${addDays(dates.end, 1)}T00:00:00Z`,
-    ),
     ...measures,
     partial: coveredFrom !== null,
     covered_from: coveredFrom ?? `${dates.start}T00:00:00Z`,
@@ -224,14 +207,9 @@ export function runTimePeriods(): RunTimePeriod[] {
           : FEW_RUNS,
         null,
       );
-      // A version's rows cover it from its first record, and its API is
-      // decided by its first and latest records' days.
+      // A version's rows cover it from its first record.
       return {
         ...versionPeriod,
-        api: servingApi(
-          `${pyVersion.start}T00:00:00Z`,
-          `${pyVersion.end}T00:00:00Z`,
-        ),
         partial: pyVersion.partial,
         covered_from:
           pyVersion.version === "6.19.0"

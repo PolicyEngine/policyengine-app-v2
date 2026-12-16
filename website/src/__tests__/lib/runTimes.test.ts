@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest";
 import {
   RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
-  apiV2SwitchPeriodIndex,
   loadRunTimesSummary,
   parseRunTimesSummary,
   seriesForView,
@@ -119,47 +118,6 @@ describe("parseRunTimesSummary", () => {
 
     // Then
     expect(summary.periods).toHaveLength(runTimePeriods().length);
-  });
-
-  test("given each row's API then it is kept: API v1's, API v2's, or both for the period of the switch", () => {
-    // When
-    const summary = parseRunTimesSummary(summaryFile());
-
-    // Then
-    expect(
-      ["2026-11-09", "2026-11-16", "2026-11-23"].map(
-        (weekStart) =>
-          findPeriod(summary.periods, "week", "uk_wide", weekStart)?.api,
-      ),
-    ).toEqual(["v1", "both", "v2"]);
-  });
-
-  test("given a file without the API column, as published before the summary named it, then every period is API v1's", () => {
-    // Given
-    const file = summaryFile();
-    file.rows = file.rows.map((summaryRow) => {
-      const rowWithoutApi = { ...summaryRow };
-      delete rowWithoutApi.api;
-      return rowWithoutApi;
-    });
-
-    // When
-    const summary = parseRunTimesSummary(file);
-
-    // Then
-    expect(summary.periods).toHaveLength(runTimePeriods().length);
-    expect(
-      new Set(summary.periods.map((summaryPeriod) => summaryPeriod.api)),
-    ).toEqual(new Set(["v1"]));
-  });
-
-  test("given an API the page doesn't know then the file is refused", () => {
-    // Given
-    const file = summaryFile();
-    file.rows[0] = { ...file.rows[0], api: "v3" };
-
-    // Then
-    expect(() => parseRunTimesSummary(file)).toThrow(RunTimesSummaryError);
   });
 
   test("given a document without rows then it is refused", () => {
@@ -321,37 +279,6 @@ describe("seriesForView", () => {
     expect(
       ukWide?.periods.map((versionPeriod) => versionPeriod.py_version),
     ).toEqual(["6.9.0", "6.10.0"]);
-  });
-});
-
-describe("apiV2SwitchPeriodIndex", () => {
-  function periodsServedBy(apis: RunTimePeriod["api"][]): RunTimePeriod[] {
-    const [firstWeek] = runTimePeriods();
-    return apis.map((api, index) => ({
-      ...firstWeek,
-      period_start: `2026-11-0${index + 1}`,
-      api,
-    }));
-  }
-
-  test("given a period holding both APIs' runs then the switch is at it", () => {
-    expect(
-      apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1", "both", "v2"])),
-    ).toBe(2);
-  });
-
-  test("given API v1's periods and then API v2's then the switch is at API v2's first", () => {
-    expect(
-      apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1", "v2", "v2"])),
-    ).toBe(2);
-  });
-
-  test("given only API v1's periods then there is no switch", () => {
-    expect(apiV2SwitchPeriodIndex(periodsServedBy(["v1", "v1"]))).toBeNull();
-  });
-
-  test("given only API v2's periods then the switch is before them and isn't shown", () => {
-    expect(apiV2SwitchPeriodIndex(periodsServedBy(["v2", "v2"]))).toBeNull();
   });
 });
 
