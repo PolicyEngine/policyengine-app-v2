@@ -209,18 +209,19 @@ describe('BuildPage with v3 on the v2 routes', () => {
   });
 
   test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
-    // Given: the first pick's request fails; the second's answer is held until released
+    // Given: requests for parameters fail (the search results' current-law
+    // values, then the first pick's) until just before the second pick,
+    // whose answer is held until released
     const user = userEvent.setup();
     let releaseSecondPick: () => void = () => {};
     const secondPickAnswered = new Promise<void>((resolve) => {
       releaseSecondPick = resolve;
     });
-    let parameterRequests = 0;
+    let holdAnswers = false;
     stubPublicApiFetch({
       [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
       [PARAMETERS_PATH]: async (url) => {
-        parameterRequests += 1;
-        if (parameterRequests === 1) {
+        if (!holdAnswers) {
           return jsonResponse({ status: 'error', message: 'Unavailable' }, 503);
         }
         await secondPickAnswered;
@@ -241,7 +242,9 @@ describe('BuildPage with v3 on the v2 routes', () => {
     // When
     await user.clear(search);
     await user.type(search, 'standard deduction');
-    await user.click((await screen.findAllByRole('option'))[0]);
+    const options = await screen.findAllByRole('option');
+    holdAnswers = true;
+    await user.click(options[0]);
 
     // Then
     expect(
