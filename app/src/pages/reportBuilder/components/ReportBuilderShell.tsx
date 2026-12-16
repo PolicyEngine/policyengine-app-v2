@@ -49,7 +49,7 @@ export function ReportBuilderShell({
       ? 'Choose a supported report year and copy the household inputs to that year before submitting again.'
       : submissionErrorCode === 'SPM_GEOGRAPHY_REQUIRED' ||
           submissionErrorCode === 'SPM_GEOGRAPHY_UNAVAILABLE'
-        ? 'Edit the household to review its county FIPS code or choose another SPM geography, then submit again.'
+        ? 'Edit the household to review its county or choose another SPM geography, then submit again.'
         : submissionErrorCode === 'SPM_COMPOSITION_REQUIRED'
           ? 'Edit the household to review its members and required inputs, then submit again.'
           : submissionErrorCode === 'SPM_SETTINGS_INVALID'

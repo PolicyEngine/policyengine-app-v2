@@ -1,3 +1,4 @@
+import { isCountyInState } from '@/libs/usCounties';
 import type { Household } from '@/models/Household';
 import type { MetadataState } from '@/types/metadata';
 
@@ -35,7 +36,13 @@ export function offersSPMGeographyChoice(
   );
 }
 
-/** Builder readiness only: the API resolves county availability and SPM dependencies. */
+/**
+ * Builder readiness only: the API resolves county availability and SPM
+ * dependencies. With local thresholds, each household needs a five-digit
+ * county code, in its state when it has one (the builder's county list offers
+ * only those). A household saved with a county and no state is taken as it
+ * was before the list: the model then uses its own default state.
+ */
 export function getSPMSelectionError(
   household: Household,
   year: string,
@@ -59,16 +66,17 @@ export function getSPMSelectionError(
   }
   if (household.spm.geography_kind === 'county') {
     const groups = household.getGroups('households');
-    if (
-      !groups.length ||
-      groups.some(
-        ({ key }) =>
-          !/^\d{5}$/.test(
-            String(household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? '')
-          )
-      )
-    ) {
-      return "Enter your county's five-digit FIPS code to use a local poverty threshold.";
+    const hasCounty = (key: string) => {
+      const state = household.getGroupVariableAtYear('households', key, 'state_name', year);
+      const county = String(
+        household.getGroupVariableAtYear('households', key, 'county_fips', year) ?? ''
+      );
+      return typeof state === 'string' && state
+        ? isCountyInState(county, state)
+        : /^\d{5}$/.test(county);
+    };
+    if (!groups.length || groups.some(({ key }) => !hasCounty(key))) {
+      return 'Choose your state and county to use a local poverty threshold.';
     }
   }
   return null;

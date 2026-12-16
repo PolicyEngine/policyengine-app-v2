@@ -16,7 +16,7 @@ export default function HouseholdSaveError({
     code === 'SPM_YEAR_UNAVAILABLE'
       ? 'Return to report setup and select a year supported by the SPM artifact, then save again.'
       : code === 'SPM_GEOGRAPHY_UNAVAILABLE' || code === 'SPM_GEOGRAPHY_REQUIRED'
-        ? 'Review the county FIPS code or choose another SPM geography, then save again.'
+        ? 'Review the county or choose another SPM geography, then save again.'
         : code === 'SPM_COMPOSITION_REQUIRED'
           ? 'Review the household members and required inputs, then save again.'
           : code === 'SPM_SETTINGS_INVALID'

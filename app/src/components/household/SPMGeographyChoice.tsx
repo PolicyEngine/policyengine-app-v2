@@ -1,11 +1,14 @@
 import { useId } from 'react';
-import { Input, Label, Stack, Text } from '@/components/ui';
+import { Label, Stack, Text } from '@/components/ui';
+import { countiesOfState, useUSCounties } from '@/libs/usCounties';
 import type { Household } from '@/models/Household';
 import {
   getModelMetadataError,
   offersSPMGeographyChoice,
   type SPMModelMetadata,
 } from '@/utils/spmSelection';
+
+const SELECT_CLASSES = 'tw:w-full tw:rounded-md tw:border tw:border-input tw:bg-background tw:p-sm';
 
 interface Props {
   household: Household;
@@ -25,6 +28,10 @@ export default function SPMGeographyChoice({
   isReadOnly,
 }: Props) {
   const id = useId();
+  // The county lists load only once local thresholds are chosen.
+  const { counties, failed: countiesFailed } = useUSCounties(
+    household.countryId === 'us' && household.spm?.geography_kind === 'county'
+  );
   const metadataError = getModelMetadataError(household.countryId, metadata);
   if (metadataError) {
     return (
@@ -50,7 +57,7 @@ export default function SPMGeographyChoice({
       </Text>
       <select
         id={id}
-        className="tw:w-full tw:rounded-md tw:border tw:border-input tw:bg-background tw:p-sm"
+        className={SELECT_CLASSES}
         value={selection?.geography_kind ?? ''}
         disabled={disabled || isReadOnly || unavailable}
         onChange={(event) => {
@@ -76,27 +83,39 @@ export default function SPMGeographyChoice({
         </Text>
       )}
       {selection?.geography_kind === 'county' &&
-        households.map((group) => {
+        households.map((group, index) => {
+          // The household's State field lists its counties; the choice writes the
+          // chosen county's FIPS code, which the model's local thresholds read.
+          const state = household.getGroupVariableAtYear(
+            'households',
+            group.key,
+            'state_name',
+            year
+          );
+          const stateCode = typeof state === 'string' && state ? state : null;
           const county = household.getGroupVariableAtYear(
             'households',
             group.key,
             'county_fips',
             year
           );
-          const countyId = `${id}-${group.key}`;
+          const stateCounties = counties ? countiesOfState(counties, stateCode) : [];
+          // A county outside the state (the state changed since) is not chosen.
+          const chosen = stateCounties.find(({ fips }) => fips === String(county ?? ''));
+          const countyId = `${id}-county-${index}`;
           return (
             <Stack key={group.key} gap="xs">
               <Label htmlFor={countyId}>
                 {/* The household's key only tells one from another. */}
-                County FIPS code{households.length > 1 && ` (${group.key})`}
+                County{households.length > 1 && ` (${group.key})`}
               </Label>
-              <Input
+              <select
                 id={countyId}
-                value={county === undefined || county === null ? '' : String(county)}
-                inputMode="numeric"
-                maxLength={5}
-                placeholder="Five digits, for example 06037"
-                disabled={disabled || isReadOnly || unavailable}
+                className={SELECT_CLASSES}
+                value={chosen?.fips ?? ''}
+                disabled={
+                  disabled || isReadOnly || unavailable || !stateCode || stateCounties.length === 0
+                }
                 onChange={(event) =>
                   onChange(
                     household.setGroupVariableAtYear(
@@ -108,10 +127,32 @@ export default function SPMGeographyChoice({
                     )
                   )
                 }
-              />
+              >
+                <option value="" disabled>
+                  {!stateCode
+                    ? 'Choose your state first'
+                    : countiesFailed
+                      ? 'No counties loaded'
+                      : !counties
+                        ? 'Loading counties…'
+                        : stateCounties.length === 0
+                          ? 'No counties listed for this state'
+                          : 'Choose a county'}
+                </option>
+                {stateCounties.map(({ fips, name }) => (
+                  <option key={fips} value={fips}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </Stack>
           );
         })}
+      {selection?.geography_kind === 'county' && countiesFailed && (
+        <Text size="sm" role="alert">
+          The list of counties could not be loaded. Reload the page to try again.
+        </Text>
+      )}
     </Stack>
   );
 }
