@@ -26,9 +26,12 @@ export interface ProvisionListItem {
 export default function ProvisionList({
   provisions,
   sameValueNote = 'current law',
+  priorLaw = false,
 }: {
   provisions: ProvisionListItem[];
   sameValueNote?: string;
+  /** Each `baselineValue` is the law before a bill already in law, which today's values include. */
+  priorLaw?: boolean;
 }) {
   return (
     <div
@@ -104,6 +107,7 @@ export default function ProvisionList({
                     intervals={provision.intervals}
                     value={provision.value}
                     baselineValue={provision.baselineValue}
+                    baselineThroughout={priorLaw}
                   />
                 </span>
               ) : unchanged ? (

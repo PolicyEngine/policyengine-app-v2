@@ -8,6 +8,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
 import {
+  currentLawLists,
   listsFromYear,
   nameListOrigin,
   nameListOriginAt,
@@ -42,6 +43,28 @@ function periodBaseline(
   return (
     (values ? new ValueIntervalCollection(values).getValueAtDate(startDate) : undefined) ?? fallback
   );
+}
+
+/**
+ * A list's dated values for the run: what its checklists wrote, or, where
+ * they wrote none (every name ticked back), current law's lists over the
+ * same dates. A run reads no dated values as the provision's one value
+ * from the current year on, which would send the report's list again.
+ */
+function listIntervalsToSend(
+  written: ValueInterval[],
+  values: Record<string, any> | undefined,
+  from: string,
+  to: string,
+  fallback: unknown
+): ValueInterval[] {
+  if (written.length > 0) {
+    return written;
+  }
+  const currentLaw = currentLawLists(values, from, to, fallback);
+  return currentLaw.length > 0
+    ? currentLaw
+    : [{ startDate: from, endDate: to, value: fallback as ValueInterval['value'] }];
 }
 
 /** No dated growth: a value set from one year on no longer grows as the old one did. */
@@ -103,14 +126,14 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         if (!periodChanged(provision)) {
           return { ...provision };
         }
-        const intervals = periods.reduce<ValueInterval[]>((written, period, index) => {
+        const written = periods.reduce<ValueInterval[]>((sofar, period, index) => {
           const value = periodValues[provision.path][index];
           if (sameParameterValue(value, period.value)) {
-            return written;
+            return sofar;
           }
           if (isNameList(value)) {
             return listsFromYear({
-              intervals: written,
+              intervals: sofar,
               values,
               baseline: periodBaseline(values, period.startDate, provision.baselineValue),
               ticked: value,
@@ -118,10 +141,17 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
               to: period.endDate,
             });
           }
-          return written.map((interval) =>
+          return sofar.map((interval) =>
             interval.startDate === period.startDate ? { ...interval, value } : interval
           );
         }, periods);
+        const intervals = listIntervalsToSend(
+          written,
+          values,
+          periods[0].startDate,
+          periods[periods.length - 1].endDate,
+          provision.baselineValue
+        );
         const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
           yearReadDate(runYear ?? CURRENT_YEAR, countryId)
         );
@@ -138,14 +168,21 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         return { ...provision };
       }
       if (isNameList(value)) {
-        const intervals = listsFromYear({
-          intervals: provisionIntervals(provision),
+        const from = `${runYear ?? CURRENT_YEAR}-01-01`;
+        const intervals = listIntervalsToSend(
+          listsFromYear({
+            intervals: provisionIntervals(provision),
+            values,
+            baseline: provision.baselineValue,
+            ticked: value,
+            from,
+            to: FOREVER,
+          }),
           values,
-          baseline: provision.baselineValue,
-          ticked: value,
-          from: `${runYear ?? CURRENT_YEAR}-01-01`,
-          to: FOREVER,
-        });
+          from,
+          FOREVER,
+          provision.baselineValue
+        );
         const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
           yearReadDate(runYear ?? CURRENT_YEAR, countryId)
         );

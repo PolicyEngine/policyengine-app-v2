@@ -160,7 +160,8 @@ describe('A list in a bill already in law', () => {
 
     render(<ReportChanges provisions={[ENACTED]} priorLawBaseline />);
 
-    expect(screen.getByText(/adds Tip income deduction/)).toBeInTheDocument();
+    // The row reads in the table and in its narrow-screen card.
+    expect(screen.getAllByText(/adds Tip income deduction/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/no change/)).not.toBeInTheDocument();
   });
 });

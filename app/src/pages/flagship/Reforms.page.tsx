@@ -646,6 +646,12 @@ export default function ReformsPage() {
   // ---- Detail: a tracked bill ----
   if (selectedBill) {
     const provisions = billProvisions(selectedBill);
+    // A bill already in law reads against the law the tracker compared it with.
+    const billIsLaw = billAlreadyCurrentLaw(
+      selectedBill.provisions,
+      parameters,
+      billRunYear(selectedBill.provisions)
+    );
     const scoresOtherChange = billScoresOtherChange(selectedBill);
     const impact = selectedBill.impactData;
     const winners = impact?.winnersLosers;
@@ -720,7 +726,7 @@ export default function ReformsPage() {
           ) : provisions.length > 0 ? (
             // A bill's value in today's law has passed, and was scored against the law
             // before it, so "current law" would mislead; the value reads alone.
-            <ProvisionList provisions={provisions} sameValueNote="" />
+            <ProvisionList provisions={provisions} sameValueNote="" priorLaw={billIsLaw} />
           ) : (
             <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
               Parameter mapping for this bill hasn't been published yet — report and draft actions

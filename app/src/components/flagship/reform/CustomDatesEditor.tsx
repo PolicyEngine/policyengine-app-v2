@@ -4,9 +4,13 @@ import { Button } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useNameLabels } from '@/hooks/useNameLabels';
+import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
 import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+import { isNameList } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
+import { lockReasonText } from './ListValueInput';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
 import ValueGrid, { ValueGridMember } from './ValueGrid';
 
@@ -68,6 +72,24 @@ export default function CustomDatesEditor({
   );
   const ordered = startDate <= endDate;
   const count = Object.keys(typed).length;
+  // A list's checklist locks names for the dates it had; dates widened
+  // after unticking can reach a year whose list the model can't calculate.
+  const labels = useNameLabels();
+  const listLock = Object.entries(typed)
+    .filter(([, value]) => isNameList(value))
+    .map(([path, value]) => {
+      const baseline = baselineOn(path, startDate);
+      const lock = nameListChangeLock(
+        parameters[path],
+        nameListChange(baseline, value),
+        { from: startDate, to: endDate },
+        baseline
+      );
+      return lock
+        ? `From ${formatPolicyDate(lock.date, countryId)} this change leaves a list the model can't calculate. ${lockReasonText(lock.reason, labels.forList(path, value, baseline))}`
+        : null;
+    })
+    .find((text) => text !== null);
   const rangeLabel =
     endDate === FOREVER
       ? `${formatPolicyDate(startDate, countryId)} onward`
@@ -169,7 +191,7 @@ export default function CustomDatesEditor({
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
         <Button
           size="sm"
-          disabled={count === 0 || !ordered}
+          disabled={count === 0 || !ordered || Boolean(listLock)}
           onClick={() => {
             onAdd(startDate, endDate, typed);
             setTyped({});
@@ -180,6 +202,14 @@ export default function CustomDatesEditor({
         {count === 0 && (
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Type {members.length > 1 ? 'the values' : 'a value'} for these dates.
+          </span>
+        )}
+        {listLock && (
+          <span
+            role="status"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+          >
+            {listLock}
           </span>
         )}
       </div>

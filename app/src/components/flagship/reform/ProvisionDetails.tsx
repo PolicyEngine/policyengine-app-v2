@@ -34,6 +34,7 @@ import {
   listsFromYear,
   nameListChange,
   nameListChangeBreaksLock,
+  nameListChangeFits,
   nameListChangeStartYear,
   nameListOriginAt,
   nameListOriginNames,
@@ -466,19 +467,26 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         ]
       : [];
   });
-  // A year where the same change to a list would break a lock isn't offered.
+  // A year where the same change to a list would break a lock isn't
+  // offered, nor one whose current law lacks a name it removes (or holds
+  // one it adds): its checklist couldn't show the change, which would be lost.
   const fromOptions = Array.from(
     { length: Math.max(Math.min(lastYear, year + 10) - firstYear + 1, 1) },
     (_, i) => firstYear + i
   ).filter(
     (option) =>
       option === fromYear ||
-      !listChanges.some(({ path: memberPath, change }) =>
-        nameListChangeBreaksLock(parameters[memberPath], change, {
-          from: `${option}-01-01`,
-          to: FOREVER,
-        })
-      )
+      !listChanges.some(({ path: memberPath, change }) => {
+        const baseline = baselineAt(memberPath, option);
+        return (
+          !isNameList(baseline) ||
+          !nameListChangeFits(baseline, change) ||
+          nameListChangeBreaksLock(parameters[memberPath], change, {
+            from: `${option}-01-01`,
+            to: FOREVER,
+          })
+        );
+      })
   );
   const changeFromYear = (next: number) => {
     const when = growthTiming(next, {});

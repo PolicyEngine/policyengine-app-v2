@@ -175,6 +175,7 @@ export default function ReportChanges({
                 intervals={provision.intervals}
                 value={provision.value}
                 baselineValue={provision.baselineValue}
+                baselineThroughout={priorLawBaseline}
               />
             ) : isNameList(provision.value) ? (
               <ListText path={provision.path} list={provision.value} />

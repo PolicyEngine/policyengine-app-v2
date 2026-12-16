@@ -53,23 +53,32 @@ export function listChangeLines(
  * non-cash benefit from 2026", a line for each period it changes the list
  * differently. On API v2 it waits for the labels, and says so if they fail.
  * Current law's dated values come from the metadata store, which every
- * page that shows it loads; without them, `baselineValue` holds throughout.
+ * page that shows it loads; without them, or with `baselineThroughout`,
+ * `baselineValue` holds throughout.
  */
 export default function ListChangeText({
   path,
   intervals,
   value,
   baselineValue,
+  baselineThroughout = false,
 }: {
   path: string;
   /** The reform's dated lists; without them, `value` from this year on. */
   intervals?: readonly ValueInterval[];
   value?: unknown;
   baselineValue?: unknown;
+  /**
+   * Compare with `baselineValue` on every date, not current law's dated
+   * values: a bill already in law, which today's values include, reads
+   * against the law before it.
+   */
+  baselineThroughout?: boolean;
 }) {
   const countryId = useCurrentCountry();
   const labels = useNameLabels();
-  const values = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
+  const storedValues = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
+  const values = baselineThroughout ? undefined : storedValues;
   if (labels.status === 'loading') {
     return <VariableNamesLoading />;
   }

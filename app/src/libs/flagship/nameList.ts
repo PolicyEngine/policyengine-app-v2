@@ -537,6 +537,31 @@ export function lockedNameListItems(
   return locked;
 }
 
+/** The first list a change writes that breaks a lock: from which date, and why. */
+export interface NameListChangeLock {
+  date: string;
+  reason: NameListLockReason;
+}
+
+/**
+ * The first lock a change would break if it applied from `from` to `to`
+ * (see `listsFromYear`), or null.
+ */
+export function nameListChangeLock(
+  param: Pick<ParameterMetadata, 'parameter' | 'values'> | undefined,
+  change: NameListChange,
+  window: NameListWindow,
+  fallback?: unknown
+): NameListChangeLock | null {
+  for (const list of writtenNameLists(param?.values, change, window.from, window.to, fallback)) {
+    const reason = brokenNameListLock(param?.parameter, list.value, list.currentLaw, param?.values);
+    if (reason) {
+      return { date: list.startDate, reason };
+    }
+  }
+  return null;
+}
+
 /**
  * Whether a change would break a lock if it applied from `from` to `to`:
  * "Applies from" doesn't offer such a year.
@@ -546,8 +571,18 @@ export function nameListChangeBreaksLock(
   change: NameListChange,
   window: NameListWindow
 ): boolean {
-  return writtenNameLists(param?.values, change, window.from, window.to).some((list) =>
-    Boolean(brokenNameListLock(param?.parameter, list.value, list.currentLaw, param?.values))
+  return nameListChangeLock(param, change, window) !== null;
+}
+
+/**
+ * Whether a checklist showing `list` as current law can show the whole
+ * change: `list` holds every name it removes and none it adds. Where it
+ * can't, the change written from there would lose those names.
+ */
+export function nameListChangeFits(list: readonly string[], change: NameListChange): boolean {
+  return (
+    [...change.removed].every((name) => list.includes(name)) &&
+    change.added.every((name) => !list.includes(name))
   );
 }
 
