@@ -105,6 +105,7 @@ describe('a saved reform and a run of it', () => {
       })),
       currentLawId: 1,
       parameters: UK_PARAMETERS,
+      routes: 'v1',
     });
 
     // Then

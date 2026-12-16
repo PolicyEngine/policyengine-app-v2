@@ -21,6 +21,7 @@ import {
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Label, Spinner, Stack, Text, Title } from '@/components/ui';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
@@ -32,6 +33,7 @@ import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs, newV3Household } from '@/libs/flagship/householdReport';
 import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
 import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getTaxYears } from '@/libs/metadataUtils';
 import type { Household } from '@/models/Household';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
@@ -163,8 +165,20 @@ function ReportSection({ label, children }: { label: string; children: ReactNode
  * then keeps at the run it calculated, without calculating it again, and
  * through API v1's `/{country}/household` routes at 'v1'. No route
  * renders it yet: see `pages/flagship/householdEntryPoints.ts`.
+ *
+ * Its policies are on the API app v3 uses (V3_API_ROUTES), so its
+ * sections calculate there (ReportCalculationRoutesContext).
  */
-export default function HouseholdReportPage({
+export default function HouseholdReportPage(props: HouseholdReportPageProps) {
+  return (
+    <ReportCalculationRoutesContext.Provider value={V3_API_ROUTES}>
+      <HouseholdReportContent {...props} />
+    </ReportCalculationRoutesContext.Provider>
+  );
+}
+
+/** The standalone household report, inside HouseholdReportPage's context. */
+function HouseholdReportContent({
   countryId,
   year: initialYear,
   household: initialHousehold,
