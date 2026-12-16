@@ -516,19 +516,14 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
-    ).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: 'Poverty threshold' })).toHaveValue('national');
   });
 
   test('given local thresholds and a county then the household is sent with them', async () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' }),
-      'county'
-    );
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Poverty threshold' }), 'county');
     await user.type(screen.getByRole('textbox', { name: /County FIPS code/ }), '06037');
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
@@ -934,9 +929,7 @@ describe('HouseholdImpactSection', () => {
     test('then no SPM geography choice shows', () => {
       renderSection({ countryId: 'uk' });
 
-      expect(
-        screen.queryByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Poverty threshold' })).not.toBeInTheDocument();
     });
 
     test("then the picker features the UK's inputs", () => {

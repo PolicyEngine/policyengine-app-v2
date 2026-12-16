@@ -44,7 +44,7 @@ describe('household SPM settings', () => {
   test('given canonical availability then a state-only household requires an explicit choice', () => {
     const household = stateOnlyHousehold();
     expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toContain(
-      'choose national or local'
+      'Choose a national or local poverty threshold'
     );
     expect(
       HouseholdValidation.isReadyForSimulation(
@@ -74,7 +74,7 @@ describe('household SPM settings', () => {
         'LOS_ANGELES_COUNTY_CA'
       );
     expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toContain(
-      'five-digit county'
+      'five-digit FIPS code'
     );
     const withCounty = household.setGroupVariableAtYear(
       'households',
@@ -92,7 +92,7 @@ describe('household SPM settings', () => {
         ...RESOLVED_LEGACY_METADATA,
         spm: { available: false },
       })
-    ).toContain('certified model release');
+    ).toContain("can't use these thresholds");
   });
 
   test('given legacy metadata or UK then existing households stay unchanged', () => {

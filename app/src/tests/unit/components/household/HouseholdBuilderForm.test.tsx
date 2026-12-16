@@ -9,7 +9,7 @@ import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
 vi.mock('@/components/household/SPMGeographyChoice', () => ({
-  default: () => <div>Supplemental Poverty Measure geography</div>,
+  default: () => <div>Poverty threshold</div>,
 }));
 
 const YEAR = '2026';
@@ -36,7 +36,7 @@ describe('HouseholdBuilderForm', () => {
   test('given no layout props then the SPM choice and the stacked sections show, as before', () => {
     renderForm();
 
-    expect(screen.getByText('Supplemental Poverty Measure geography')).toBeInTheDocument();
+    expect(screen.getByText('Poverty threshold')).toBeInTheDocument();
     expect(screen.getByRole('separator', { hidden: true })).toBeInTheDocument();
   });
 
@@ -44,7 +44,7 @@ describe('HouseholdBuilderForm', () => {
     // @ts-expect-error Every builder shows the SPM choice; it cannot be hidden.
     renderForm({ hideSpmGeography: true });
 
-    expect(screen.getByText('Supplemental Poverty Measure geography')).toBeInTheDocument();
+    expect(screen.getByText('Poverty threshold')).toBeInTheDocument();
   });
 
   test('given the columns layout then the number of children is typed, any whole number to 10', () => {

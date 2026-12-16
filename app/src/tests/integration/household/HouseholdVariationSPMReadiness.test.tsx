@@ -111,8 +111,8 @@ describe('axes requests require current model metadata and actual household geog
   );
 
   test.each([
-    ['state-only', undefined, /choose national or local/],
-    ['county without FIPS', COUNTY_SPM, /five-digit county/],
+    ['state-only', undefined, /Choose a national or local poverty threshold/],
+    ['county without FIPS', COUNTY_SPM, /five-digit FIPS code/],
   ] as const)(
     'given an actual %s household then the axes POST stays blocked',
     async (_name, spm, message) => {
@@ -165,7 +165,9 @@ describe('axes requests require current model metadata and actual household geog
         )
       );
     });
-    expect(await screen.findByText(/choose national or local/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Choose a national or local poverty threshold/)
+    ).toBeInTheDocument();
     expect(axesRequests()).toHaveLength(0);
   });
 

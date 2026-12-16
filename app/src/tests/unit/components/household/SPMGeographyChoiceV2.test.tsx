@@ -16,7 +16,7 @@ import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 const YEAR = '2026';
 const US_HOUSEHOLD = Household.starter('us', YEAR);
-const SPM_GEOGRAPHY_CHOICE = { name: 'Supplemental Poverty Measure geography' };
+const SPM_GEOGRAPHY_CHOICE = { name: 'Poverty threshold' };
 
 function renderChoice() {
   return render(

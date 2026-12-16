@@ -100,9 +100,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       mockMetadata = reviewMetadata;
       refreshMetadata();
       await waitFor(() => expect(save).toBeEnabled());
-      expect(screen.getByLabelText('Supplemental Poverty Measure geography')).toHaveValue(
-        'national'
-      );
+      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('national');
     }
   );
   afterEach(() => {
@@ -128,10 +126,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         );
       }
       if (mode === 'replace' || mode === 'pathway-create') {
-        await user.selectOptions(
-          screen.getByLabelText('Supplemental Poverty Measure geography'),
-          'county'
-        );
+        await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'county');
         await user.type(screen.getByLabelText(/County FIPS code/), '06001');
       }
       const save = screen.getByRole('button', {
@@ -149,12 +144,9 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(onSaved).not.toHaveBeenCalled();
       expect(LocalStorageHouseholdStore.prototype.update).not.toHaveBeenCalled();
       await user.click(screen.getByRole('button', { name: 'Choose SPM settings again' }));
-      expect(screen.getByLabelText('Supplemental Poverty Measure geography')).toHaveValue('');
+      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('');
       expect(save).toBeDisabled();
-      await user.selectOptions(
-        screen.getByLabelText('Supplemental Poverty Measure geography'),
-        'national'
-      );
+      await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'national');
       mockFetch.mockResolvedValueOnce(
         new Response(JSON.stringify({ result: { household_id: 'corrected-household' } }), {
           status: 200,
@@ -182,9 +174,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       await userEvent.click(save);
       expect(await screen.findByText(detail.message)).toBeVisible();
       expect(screen.getByText(`Error code: ${detail.code}`)).toBeVisible();
-      expect(screen.getByLabelText('Supplemental Poverty Measure geography')).toHaveValue(
-        'national'
-      );
+      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('national');
       expect(save).toBeEnabled();
     }
   );
@@ -205,10 +195,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
           'Review household{Enter}'
         );
       }
-      await user.selectOptions(
-        screen.getByLabelText('Supplemental Poverty Measure geography'),
-        'county'
-      );
+      await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'county');
       await user.type(screen.getByLabelText(/County FIPS code/), '06001');
       const save = screen.getByRole('button', {
         name:
@@ -227,7 +214,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(
         screen.queryByRole('button', { name: 'Choose SPM settings again' })
       ).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Supplemental Poverty Measure geography')).toHaveValue('county');
+      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('county');
       expect(screen.getByLabelText(/County FIPS code/)).toHaveValue('06001');
       expect(onSaved).not.toHaveBeenCalled();
       expect(LocalStorageHouseholdStore.prototype.update).not.toHaveBeenCalled();
