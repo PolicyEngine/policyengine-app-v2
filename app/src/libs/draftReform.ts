@@ -654,10 +654,74 @@ export function updateDraftProvisionValue(path: string, value: any): void {
   });
 }
 
+/** When a growth applies to a provision's dated changes, and how its values round. */
+export interface ProvisionGrowthTiming {
+  start: number;
+  base: number;
+  roundTo?: number;
+  round?: 'nearest' | 'down' | 'up';
+}
+
 /**
- * Sets a provision's dated changes, adding the provision first when it is
- * not in the draft yet (editing a sibling in a breakdown grid adds it).
- * An empty list resets the provision to current law.
+ * The draft with a provision's dated changes set, adding the provision
+ * first when it is not in `list` yet (editing a sibling in a breakdown
+ * grid adds it). An empty list resets the provision to current law.
+ * Writes nothing: Build's draft and the report's Adjust panel each keep
+ * the result where they keep their draft.
+ */
+export function withProvisionIntervals(
+  draft: DraftReform,
+  provision: Omit<DraftProvision, 'intervals'>,
+  intervals: ValueInterval[],
+  /** The growth the intervals follow; omitted, a hand-set schedule clears it. */
+  growth?: string,
+  /** When that growth applies, and how its values round, if it moves the value. */
+  timing?: ProvisionGrowthTiming,
+  list: DraftList = 'provisions'
+): DraftReform {
+  const existing = draftListOf(draft, list);
+  const changes = existing.some((p) => p.path === provision.path)
+    ? existing
+    : [...existing, provision];
+  const year = draftYear(draft);
+  return withDraftList(
+    draft,
+    list,
+    changes.map((p) => {
+      if (p.path !== provision.path) {
+        return p;
+      }
+      if (intervals.length === 0) {
+        return {
+          ...p,
+          value: p.baselineValue,
+          intervals: undefined,
+          growth: undefined,
+          growthStart: undefined,
+          growthBase: undefined,
+          growthRoundTo: undefined,
+          growthRound: undefined,
+        };
+      }
+      const inYear = provisionValueInYear({ value: p.value, intervals }, year);
+      return {
+        ...p,
+        intervals,
+        value: inYear ?? p.baselineValue,
+        growth,
+        growthStart: timing?.start,
+        growthBase: timing?.base,
+        growthRoundTo: timing?.roundTo,
+        growthRound: timing?.round,
+      };
+    })
+  );
+}
+
+/**
+ * Sets a provision's dated changes in the browser's draft (see
+ * withProvisionIntervals), starting the country's draft, or resuming the
+ * one set aside for it, first.
  */
 export function setDraftProvisionIntervals(
   countryId: CountryId,
@@ -666,54 +730,11 @@ export function setDraftProvisionIntervals(
   /** The growth the intervals follow; omitted, a hand-set schedule clears it. */
   growth?: string,
   /** When that growth applies, and how its values round, if it moves the value. */
-  timing?: {
-    start: number;
-    base: number;
-    roundTo?: number;
-    round?: 'nearest' | 'down' | 'up';
-  },
+  timing?: ProvisionGrowthTiming,
   list: DraftList = 'provisions'
 ): void {
-  addDraftProvision(countryId, provision, 'manual', undefined, list);
-  const draft = getSnapshot();
-  if (!draft) {
-    return;
-  }
-  const year = draftYear(draft);
-  writeDraft(
-    withDraftList(
-      draft,
-      list,
-      draftListOf(draft, list).map((p) => {
-        if (p.path !== provision.path) {
-          return p;
-        }
-        if (intervals.length === 0) {
-          return {
-            ...p,
-            value: p.baselineValue,
-            intervals: undefined,
-            growth: undefined,
-            growthStart: undefined,
-            growthBase: undefined,
-            growthRoundTo: undefined,
-            growthRound: undefined,
-          };
-        }
-        const inYear = provisionValueInYear({ value: p.value, intervals }, year);
-        return {
-          ...p,
-          intervals,
-          value: inYear ?? p.baselineValue,
-          growth,
-          growthStart: timing?.start,
-          growthBase: timing?.base,
-          growthRoundTo: timing?.roundTo,
-          growthRound: timing?.round,
-        };
-      })
-    )
-  );
+  const draft = resumeDraftFor(countryId) ?? startDraftReform(countryId, 'manual');
+  writeDraft(withProvisionIntervals(draft, provision, intervals, growth, timing, list));
 }
 
 /**
@@ -835,25 +856,43 @@ function hasDraftSettings(draft: DraftReform): boolean {
 }
 
 /**
- * Removes a provision. Removing the last one clears a draft that is only
- * its parameters; one with settings of its own — or a saved reform being
- * edited — stays, empty, so the parameter can be swapped for another.
+ * The draft without the provision at `path` in `list`; a draft left with
+ * no model assumptions has no list for them. Writes nothing.
+ */
+export function withoutProvision(
+  draft: DraftReform,
+  path: string,
+  list: DraftList = 'provisions'
+): DraftReform {
+  return withDraftList(
+    draft,
+    list,
+    draftListOf(draft, list).filter((p) => p.path !== path)
+  );
+}
+
+/**
+ * Removes a provision from the browser's draft. Removing the last of its
+ * changes clears a draft that is only its parameters; one with settings
+ * of its own — or a saved reform being edited — stays, empty, so the
+ * parameter can be swapped for another.
  */
 export function removeDraftProvision(path: string, list: DraftList = 'provisions'): void {
-  if (list === 'dynamics') {
-    removeDraftDynamic(path);
-    return;
-  }
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
-  const provisions = draft.provisions.filter((p) => p.path !== path);
-  if (provisions.length === 0 && !draft.editingReformId && !hasDraftSettings(draft)) {
+  const next = withoutProvision(draft, path, list);
+  if (
+    list === 'provisions' &&
+    next.provisions.length === 0 &&
+    !next.editingReformId &&
+    !hasDraftSettings(next)
+  ) {
     writeDraft(null);
     return;
   }
-  writeDraft({ ...draft, provisions });
+  writeDraft(next);
 }
 
 export function setDraftLabel(label: string): void {

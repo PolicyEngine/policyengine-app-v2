@@ -14,7 +14,6 @@ import {
   provisionIntervals,
   provisionValueInYear,
   provisionVariesOverTime,
-  removeDraftProvision,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
@@ -159,15 +158,20 @@ function SummaryButton({
  * The reform as a table: one row per parameter — or per breakdown, its
  * members together — with current law, the new value typed in place,
  * and when it applies. A pick opens its row — one open at a time — to
- * the ways of setting its value, with the value focused.
+ * the ways of setting its value, with the value focused. It writes
+ * through the editor's writer: the browser's draft in Build, the report
+ * panel's own draft there.
  */
 export default function DraftTable({
   draft,
   addRow,
+  emptyText,
 }: {
   draft: DraftReform;
   /** The table's last row: where the next parameter is added. */
   addRow?: React.ReactNode;
+  /** What an empty table says; "No parameters yet." or "No assumptions yet." unless given. */
+  emptyText?: string;
 }) {
   // The reform's changes, or the run's model assumptions: the same table edits either.
   const editor = useDraftListEditor();
@@ -342,7 +346,8 @@ export default function DraftTable({
             color: colors.text.secondary,
           }}
         >
-          {editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.'}
+          {emptyText ??
+            (editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.')}
         </p>
       )}
 
@@ -409,6 +414,18 @@ export default function DraftTable({
                 >
                   {name}
                 </span>
+                {/* Narrow, the current-law column is gone: current law reads under the name. */}
+                {lone && (
+                  <span
+                    className="tw:@min-[640px]:hidden"
+                    style={{
+                      fontSize: typography.fontSize.xs,
+                      color: colors.text.tertiary,
+                    }}
+                  >
+                    {`${DRAFT_LIST_WORDS[editor.noun].baselineBeside}: ${baselineText}`}
+                  </span>
+                )}
               </button>
 
               {/* Open, the row keeps its columns, read-only: the details below edit them. */}
@@ -483,6 +500,7 @@ export default function DraftTable({
                               parameters: parameters ?? {},
                               lastYear,
                               list: editor.list,
+                              writer: editor.writer,
                             })
                           }
                           ariaLabel={`New value for ${name}`}
@@ -549,7 +567,7 @@ export default function DraftTable({
                 <button
                   type="button"
                   onClick={() =>
-                    row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
+                    row.provisions.forEach((p) => editor.writer.remove(p.path, editor.list))
                   }
                   aria-label={`Remove ${name}`}
                   className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}

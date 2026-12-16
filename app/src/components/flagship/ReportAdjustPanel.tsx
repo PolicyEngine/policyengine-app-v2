@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
@@ -27,12 +27,18 @@ import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import {
+  draftListOf,
   loadProvisionsIntoDraft,
   provisionAdjusts,
+  provisionChanged,
   provisionIntervals,
+  sameParameterValue,
   separateDynamics,
+  type DraftList,
   type DraftProvision,
+  type DraftReform,
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
 import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
@@ -46,17 +52,29 @@ import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { draftParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
-import { AdjustRowList, useAdjustRows, type AdjustRowsState } from './AdjustRows';
 import ProvisionSkeleton from './ProvisionSkeleton';
+import {
+  DraftListEditorProvider,
+  useAssumptionsEditor,
+  useDraftInState,
+  useDraftListEditor,
+  type DraftListEditor,
+} from './reform/draftListEditor';
+import DraftTable from './reform/DraftTable';
+import ParametersStatus from './reform/ParametersStatus';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
 /** Years a recompute can score: the report's year alone, or a common scoring window. */
 const WINDOW_CHOICES = [1, 3, 5, 10];
+
+/** One empty list, so a draft with no model assumptions gives the same array each render. */
+const NO_DYNAMICS: DraftProvision[] = [];
 
 interface ReportAdjustPanelProps {
   /** Title of the report being adjusted; the recomputed one appends "(adjusted)". */
@@ -99,22 +117,112 @@ interface ReportAdjustPanelProps {
   runsBlocked?: boolean;
 }
 
-/**
- * The report's companion panel: every provision stays editable (or
- * removable) beside the results. Recompute first reconciles with the
- * reforms this browser saved — an exact match is reused, anything new
- * is saved as its own reform — then runs the pipeline and lands on the
- * new report, linked to that reform. Collapses to a slim edge tab.
- *
- * It starts over from the reform whenever the reform changes: a shared
- * link's provisions can arrive after the results, and the values and
- * name it edits must be theirs, not those of the empty reform before.
- */
 /** "2026 only", or "2026–2035 · 10 years". */
 function yearsText(start: number, size: number): string {
   return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
 }
 
+/**
+ * How one of the panel's lists differs from the report's: the report's
+ * provisions taken out of it, and those whose dated values differ from the
+ * report's, or that the report doesn't have (a breakdown's other member,
+ * set in its row's details).
+ */
+function differencesFromReport(report: DraftProvision[], current: DraftProvision[]) {
+  const currentPaths = new Set(current.map((provision) => provision.path));
+  const removed = report.filter((provision) => !currentPaths.has(provision.path));
+  const changed = current.filter((provision) => {
+    const original = report.find((candidate) => candidate.path === provision.path);
+    return original
+      ? !sameParameterValue(provisionIntervals(provision), provisionIntervals(original))
+      : provisionChanged(provision);
+  });
+  return { removed, changed };
+}
+
+/**
+ * The draft with the report's removed provisions back in `list`, each with
+ * the report's values, in the report's order; anything set here that the
+ * report doesn't have stays after them.
+ */
+function withRemovedRestored(
+  draft: DraftReform,
+  list: DraftList,
+  report: DraftProvision[]
+): DraftReform {
+  const current = draftListOf(draft, list);
+  const restored = [
+    ...report.map(
+      (provision) =>
+        current.find((candidate) => candidate.path === provision.path) ?? { ...provision }
+    ),
+    ...current.filter(
+      (provision) => !report.some((candidate) => candidate.path === provision.path)
+    ),
+  ];
+  return list === 'dynamics'
+    ? { ...draft, dynamics: restored }
+    : { ...draft, provisions: restored };
+}
+
+/** How Build indexed each of the report's changes, as one comparable string. */
+function growthSettingsOf(provisions: DraftProvision[]): string {
+  return JSON.stringify(
+    provisions.map((provision) => [
+      provision.path,
+      provision.growth ?? null,
+      provision.growthStart ?? null,
+      provision.growthBase ?? null,
+      provision.growthRoundTo ?? null,
+      provision.growthRound ?? null,
+    ])
+  );
+}
+
+/**
+ * The draft with the report's growth settings on each provision whose
+ * dated values the panel hasn't changed. A saved report's record, which
+ * keeps how Build indexed a change, can be read after the report's policy,
+ * and the panel must not start over (and fold) when it is.
+ */
+function withReportGrowth(draft: DraftReform, report: DraftProvision[]): DraftReform {
+  return {
+    ...draft,
+    provisions: draft.provisions.map((provision) => {
+      const original = report.find((candidate) => candidate.path === provision.path);
+      if (
+        !original ||
+        !sameParameterValue(provisionIntervals(provision), provisionIntervals(original))
+      ) {
+        return provision;
+      }
+      return {
+        ...provision,
+        growth: original.growth,
+        growthStart: original.growthStart,
+        growthBase: original.growthBase,
+        growthRoundTo: original.growthRoundTo,
+        growthRound: original.growthRound,
+      };
+    }),
+  };
+}
+
+/**
+ * The report's companion panel: every provision stays editable (or
+ * removable) beside the results, in Build's table and its rows' details.
+ * The panel keeps the report's reform and model assumptions as a draft of
+ * its own, so editing here never changes the reform left in Build; only
+ * "Edit in Build" writes Build's draft. Recompute first reconciles with the
+ * reforms this browser saved — an exact match is reused, anything new
+ * is saved as its own reform — then runs the pipeline and lands on the
+ * new report, linked to that reform. Collapses to a slim edge tab.
+ *
+ * It starts over from the reform whenever the reform or the report's year
+ * changes: a shared link's provisions can arrive after the results, and
+ * the values and name it edits must be theirs, not those of the empty
+ * reform before.
+ */
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
   // can set dynamic parameters in its reform: they move into the panel's
@@ -136,6 +244,7 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   ];
   const reform = JSON.stringify([
     props.title,
+    props.year ?? null,
     [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
@@ -175,11 +284,62 @@ function AdjustPanel({
   const countryId = useCurrentCountry();
   const store = useReformStore();
   const queryClient = useQueryClient();
-  // The reform's changes, and apart from them the run's model assumptions:
-  // the same rows, edited and removed the same way.
-  const provisionRows = useAdjustRows(provisions);
-  const { removed } = provisionRows;
-  const dynamicRows = useAdjustRows(reportDynamics);
+  // The year a recompute simulates; the current year when the report has none.
+  const runYear = year ? Number(year) : undefined;
+  // The report's reform and model assumptions, as a draft the panel keeps
+  // to itself: Build's table edits it here as it edits Build's own.
+  const { draft, writer, setDraft } = useDraftInState(() => ({
+    countryId,
+    label: title,
+    provisions: provisions.map((provision) => ({ ...provision })),
+    ...(reportDynamics.length > 0
+      ? { dynamics: reportDynamics.map((dynamic) => ({ ...dynamic })) }
+      : {}),
+    population: { scope: 'national' },
+    source: 'manual',
+    year: runYear ?? Number(CURRENT_YEAR),
+  }));
+  // Growth settings that arrive after the panel go onto the changes it hasn't edited.
+  const reportGrowth = growthSettingsOf(provisions);
+  const [growthApplied, setGrowthApplied] = useState(reportGrowth);
+  if (reportGrowth !== growthApplied) {
+    setGrowthApplied(reportGrowth);
+    setDraft((latest) => withReportGrowth(latest, provisions));
+  }
+  const draftProvisions = draft.provisions;
+  const draftDynamics = draft.dynamics ?? NO_DYNAMICS;
+  const provisionDifferences = differencesFromReport(provisions, draftProvisions);
+  const dynamicDifferences = differencesFromReport(reportDynamics, draftDynamics);
+  const removedCount = provisionDifferences.removed.length;
+  const valuesChanged = provisionDifferences.changed.length > 0;
+
+  // Build's editors, each writing the panel's draft in place of the browser's.
+  const reformEditor = useDraftListEditor();
+  const assumptionsEditor = useAssumptionsEditor();
+  const provisionEditor = useMemo<DraftListEditor>(
+    () => ({ ...reformEditor, writer }),
+    [reformEditor, writer]
+  );
+  const dynamicsEditor = useMemo<DraftListEditor>(
+    () => ({ ...assumptionsEditor, writer }),
+    [assumptionsEditor, writer]
+  );
+  // The table waits as Build's does: for the search catalog, which groups
+  // a breakdown's members into one row, then (on the API v2 routes) for the
+  // draft's parameters, with their groups and the indexes a value can grow with.
+  const catalog = reformEditor.catalog;
+  const draftNames = useMemo(
+    () => draftParameterNames(draftProvisions, catalog.addablePaths, countryId),
+    [draftProvisions, catalog.addablePaths, countryId]
+  );
+  const draftParameters = useEnsureV3Parameters(draftNames);
+  const tableLoader =
+    catalog.status !== 'ready'
+      ? catalog
+      : draftParameters.status !== 'ready'
+        ? draftParameters
+        : null;
+
   // The name the model assumptions are saved under; none typed, they are
   // saved unnamed (or a saved dynamic with their values is used as it is).
   const [assumptionsName, setAssumptionsName] = useState('');
@@ -187,8 +347,8 @@ function AdjustPanel({
     ? { label: assumptionsName }
     : undefined;
   const dynamicsChanged =
-    dynamicRows.removed.size > 0 ||
-    reportDynamics.some(dynamicRows.valueChanged) ||
+    dynamicDifferences.removed.length > 0 ||
+    dynamicDifferences.changed.length > 0 ||
     savedDynamic !== undefined;
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
@@ -209,8 +369,6 @@ function AdjustPanel({
   const [name, setName] = useState(title);
   const renamed = name.trim() !== '' && name.trim() !== title.trim();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
-  // The year a recompute simulates; the current year when the report has none.
-  const runYear = year ? Number(year) : undefined;
   const windowStart = budgetWindow?.startYear ?? runYear ?? Number(CURRENT_YEAR);
   // How many years a recompute scores, from the report's year: the report's own to start.
   // No window runs past the last year the model and data cover (from the
@@ -230,23 +388,25 @@ function AdjustPanel({
   );
 
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
-  const { active } = provisionRows;
   const isDirty =
     dynamicsChanged ||
-    removed.size > 0 ||
+    removedCount > 0 ||
+    valuesChanged ||
     renamed ||
     population !== reportRegion ||
-    windowYears !== reportWindow ||
-    provisions.some(provisionRows.edited);
+    windowYears !== reportWindow;
   const busy = isReconciling || runReport.isRunning;
 
   if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
-  // The reform's changes and model assumptions as the panel has them (see useAdjustRows).
-  const adjustedProvisions = () => provisionRows.adjusted(runYear, countryId);
-  const dynamics = dynamicRows.adjusted(runYear, countryId);
+  // What a recompute sends: the draft's provisions and model assumptions,
+  // each with its dated values, but not one set back to current law with
+  // no dated values (Build's "Reset to current law"), which would otherwise
+  // be sent as the report year's current-law value until 2100.
+  const provisionsToSend = draftProvisions.filter(provisionChanged);
+  const dynamicsToSend = draftDynamics.filter(provisionChanged);
 
   // Current law for a provision: the parameter's own history, or, before
   // the metadata has it, the current law the report recorded, for every year.
@@ -262,20 +422,21 @@ function AdjustPanel({
       ? { '0001-01-01': dynamic.baselineValue }
       : undefined);
   // A recompute with nothing differing from current law has no report to run.
-  const changesLaw = adjustedProvisions().some((provision) =>
+  const changesLaw = provisionsToSend.some((provision) =>
     provisionAdjusts(provision, currentLawFor(provision))
   );
 
   // Back to Build with the reform as the panel has it, to add to it there.
+  // This is the one place the panel writes the browser's draft.
   const editInBuild = () => {
     const label = name.trim() || title;
-    loadProvisionsIntoDraft(countryId, adjustedProvisions(), {
+    loadProvisionsIntoDraft(countryId, draftProvisions, {
       label: isUntitledReform(label) ? '' : label,
       year: runYear,
       region: population,
       baselineReformId: baseline?.reformId,
       windowYears: windowYears > 1 ? windowYears : undefined,
-      dynamics,
+      dynamics: draftDynamics,
       savedDynamic,
     });
     nav.push(`/${countryId}/build`);
@@ -286,18 +447,20 @@ function AdjustPanel({
     requestAssumptionsPanel();
     editInBuild();
   };
+  const restoreRemoved = (list: DraftList) =>
+    setDraft((latest) =>
+      withRemovedRestored(latest, list, list === 'dynamics' ? reportDynamics : provisions)
+    );
 
   const recompute = async () => {
     // What the reader changed, sent once per click: kinds of change and counts, no values.
     trackReportAdjusted({
       countryId,
       regionKind: regionKindOf(population, countryId),
-      valuesChanged: provisions.some(
-        (provision) => !removed.has(provision.path) && provisionRows.valueChanged(provision)
-      ),
+      valuesChanged,
       yearsChanged: windowYears !== reportWindow,
       regionChanged: population !== reportRegion,
-      provisionsRemoved: removed.size,
+      provisionsRemoved: removedCount,
       renamed,
     });
     setReconcileError(null);
@@ -308,13 +471,12 @@ function AdjustPanel({
       const dynamicSave = await saveDynamics({
         countryId,
         year: runYear ?? Number(CURRENT_YEAR),
-        dynamics,
+        dynamics: dynamicsToSend,
         savedDynamic,
       });
-      const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
-      const parameters = adjusted.map((provision) => ({
+      const parameters = provisionsToSend.map((provision) => ({
         name: provision.path,
         values: provisionIntervals(provision),
       }));
@@ -324,10 +486,7 @@ function AdjustPanel({
       const match = findMatchingReform(await store.findMine(countryId), parameters);
 
       // Only more or fewer years: the same reform, under its own name.
-      const onlyYears =
-        removed.size === 0 &&
-        population === reportRegion &&
-        provisions.every((provision) => !provisionRows.valueChanged(provision));
+      const onlyYears = removedCount === 0 && population === reportRegion && !valuesChanged;
       const label = renamed ? name.trim() : onlyYears ? title : `${title} (adjusted)`;
       let reformId: string;
       let runTitle: string;
@@ -351,13 +510,13 @@ function AdjustPanel({
         reformPolicies = created;
       }
 
-      await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
+      await runReport.run(runTitle, sourceNote, provisionsToSend, reformId, runYear, {
         reformPolicies,
         region: population,
         baseline,
         // The years chosen here; the report's own unless changed.
         windowYears: windowYears > 1 ? windowYears : undefined,
-        dynamics: dynamics.length > 0 ? dynamics : undefined,
+        dynamics: dynamicsToSend.length > 0 ? dynamicsToSend : undefined,
         dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
     } catch (error) {
@@ -374,7 +533,7 @@ function AdjustPanel({
   return (
     <SidePanel
       title="Adjust parameters"
-      meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
+      meta={`${draftProvisions.length} provision${draftProvisions.length === 1 ? '' : 's'}`}
       defaultOpen={false}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
@@ -431,7 +590,9 @@ function AdjustPanel({
           <button
             type="button"
             onClick={addAssumptionsInBuild}
-            disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+            disabled={
+              loading || runsBlocked || dynamicsUnknown || busy || draftProvisions.length === 0
+            }
             // Boxed like the population and years pickers above it.
             className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
             style={{
@@ -445,29 +606,39 @@ function AdjustPanel({
           </button>
         )}
       </div>
-      {loading ? (
-        <div style={{ padding: `0 ${spacing.lg}` }}>
-          <ProvisionSkeleton count={active.length} />
-        </div>
-      ) : (
-        <AdjustRowList
-          rows={provisionRows}
-          countryId={countryId}
-          noun="provision"
-          allRemoved="All provisions removed — restore some to recompute."
-        />
-      )}
+      {/* The reform's changes in Build's table, with no row for adding one: that is Build's. */}
+      <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
+        {loading || tableLoader?.status === 'loading' ? (
+          <ProvisionSkeleton count={draftProvisions.length} />
+        ) : tableLoader ? (
+          <ParametersStatus loader={tableLoader} />
+        ) : (
+          <DraftListEditorProvider value={provisionEditor}>
+            <DraftTable
+              draft={draft}
+              emptyText="All provisions removed — restore some to recompute."
+            />
+          </DraftListEditorProvider>
+        )}
+      </div>
+      <RestoreButton
+        count={removedCount}
+        noun="provision"
+        onRestore={() => restoreRemoved('provisions')}
+      />
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
         <AssumptionsSection
-          rows={dynamicRows}
-          countryId={countryId}
+          draft={draft}
+          editor={dynamicsEditor}
           loading={loading}
           name={assumptionsName}
           onNameChange={setAssumptionsName}
           changed={
-            dynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
+            draftDynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
               .length
           }
+          removedCount={dynamicDifferences.removed.length}
+          onRestore={() => restoreRemoved('dynamics')}
         />
       )}
 
@@ -494,7 +665,7 @@ function AdjustPanel({
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {!baselineUnknown && isDirty && active.length > 0 && !changesLaw && (
+        {!baselineUnknown && isDirty && draftProvisions.length > 0 && !changesLaw && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Nothing differs from current law. Change a value to recompute.
           </Text>
@@ -503,6 +674,7 @@ function AdjustPanel({
           onClick={recompute}
           disabled={
             loading ||
+            tableLoader !== null ||
             runsBlocked ||
             baselineUnknown ||
             dynamicsUnknown ||
@@ -517,7 +689,9 @@ function AdjustPanel({
         <Button
           variant="outline"
           onClick={editInBuild}
-          disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+          disabled={
+            loading || runsBlocked || dynamicsUnknown || busy || draftProvisions.length === 0
+          }
         >
           <IconPencil size={16} />
           Edit in Build
@@ -527,27 +701,68 @@ function AdjustPanel({
   );
 }
 
+/** Puts the report's removed provisions, or model assumptions, back: "Restore 2 removed provisions". */
+function RestoreButton({
+  count,
+  noun,
+  onRestore,
+}: {
+  count: number;
+  noun: 'provision' | 'assumption';
+  onRestore: () => void;
+}) {
+  if (count === 0) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onRestore}
+      className="tw:max-sm:min-h-10"
+      style={{
+        border: 'none',
+        background: 'none',
+        cursor: 'pointer',
+        color: colors.text.secondary,
+        fontSize: typography.fontSize.xs,
+        fontFamily: typography.fontFamily.primary,
+        padding: `${spacing.sm} ${spacing.lg}`,
+        textAlign: 'left',
+      }}
+    >
+      Restore {count} removed {noun}
+      {count === 1 ? '' : 's'}
+    </button>
+  );
+}
+
 /**
- * The report's model assumptions, under its reform's changes and like
- * them: one row each, edited and removed the same way, with the name they
- * are saved under. Its header collapses it and counts those that differ
- * from current law. New ones are added in Build.
+ * The report's model assumptions, under its reform's changes and in the
+ * same table: edited and removed the same way, with the name they are
+ * saved under. Its header collapses it and counts those that differ from
+ * current law. New ones are added in Build.
  */
 function AssumptionsSection({
-  rows,
-  countryId,
+  draft,
+  editor,
   loading,
   name,
   onNameChange,
   changed,
+  removedCount,
+  onRestore,
 }: {
-  rows: AdjustRowsState;
-  countryId: string;
+  draft: DraftReform;
+  /** Build's model assumptions editor, writing the panel's draft. */
+  editor: DraftListEditor;
   loading: boolean;
   name: string;
   onNameChange: (name: string) => void;
   /** How many differ from current law. */
   changed: number;
+  /** How many of the report's model assumptions are removed here. */
+  removedCount: number;
+  onRestore: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
@@ -615,20 +830,19 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          <div style={{ borderTop: `1px solid ${colors.border.light}` }}>
+          <div style={{ padding: `${spacing.sm} ${spacing.lg} 0` }}>
             {loading ? (
-              <div style={{ padding: `0 ${spacing.lg}` }}>
-                <ProvisionSkeleton count={rows.active.length} />
-              </div>
+              <ProvisionSkeleton count={draft.dynamics?.length ?? 0} />
             ) : (
-              <AdjustRowList
-                rows={rows}
-                countryId={countryId}
-                noun="assumption"
-                allRemoved="All model assumptions removed: a recompute runs without them."
-              />
+              <DraftListEditorProvider value={editor}>
+                <DraftTable
+                  draft={draft}
+                  emptyText="All model assumptions removed: a recompute runs without them."
+                />
+              </DraftListEditorProvider>
             )}
           </div>
+          <RestoreButton count={removedCount} noun="assumption" onRestore={onRestore} />
         </>
       )}
     </section>

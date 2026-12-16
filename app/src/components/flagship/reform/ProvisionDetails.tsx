@@ -24,7 +24,6 @@ import {
   provisionValueInYear,
   provisionVariesOverTime,
   sameParameterValue,
-  setDraftProvisionIntervals,
 } from '@/libs/draftReform';
 import { periodLabel } from '@/libs/flagship/draftLabels';
 import { humanizeSegment, ParameterGroup } from '@/libs/flagship/parameterGroups';
@@ -231,7 +230,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const writeIntervals = (memberPath: string, intervals: ValueInterval[]) => {
     const base = baseProvision(memberPath);
     if (base) {
-      setDraftProvisionIntervals(
+      editor.writer.setIntervals(
         draft.countryId,
         base,
         intervals,
@@ -302,6 +301,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       parameters,
       lastYear,
       list: editor.list,
+      writer: editor.writer,
     });
   };
   const growthMenu = growthOptions(
@@ -349,7 +349,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         }
         const value = valueAt(member.path, fromYear);
         if (sameParameterValue(value, baselineAt(member.path, fromYear))) {
-          setDraftProvisionIntervals(
+          editor.writer.setIntervals(
             draft.countryId,
             provision,
             [],
