@@ -15,6 +15,78 @@ export interface USCounty {
 /** Each state's counties, keyed by the state's two-letter code, as [FIPS code, name] pairs. */
 export type USCountiesByState = Record<string, string[][]>;
 
+/** A county as the county list offers it. */
+export interface USCountyChoice extends USCounty {
+  /** Its state's two-letter code, as the model's State input (`state_name`) takes it. */
+  state: string;
+  /** What the list shows: the county's name, then its state's with no State chosen. */
+  label: string;
+}
+
+/**
+ * The full names of the states and territories the model's State input
+ * (`state_name`) offers and the county lists hold, as the model names them.
+ * American Samoa (AS) and the U.S. Minor Outlying Islands (UM) have counties
+ * in the lists but no State in the model, so they have no name here.
+ */
+export const US_STATE_NAMES: Record<string, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DC: 'District of Columbia',
+  DE: 'Delaware',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+  GU: 'Guam',
+  MP: 'Northern Mariana Islands',
+  PR: 'Puerto Rico',
+  VI: 'Virgin Islands',
+};
+
 const STATE_FIPS_BY_CODE: Record<string, string> = STATE_FIPS;
 
 let loading: Promise<USCountiesByState> | null = null;
@@ -40,9 +112,44 @@ export function loadUSCounties(): Promise<USCountiesByState> {
   return loading;
 }
 
-/** A state's counties, in alphabetical order of name; none without a state, or for a code with none. */
-export function countiesOfState(all: USCountiesByState, stateCode: string | null): USCounty[] {
-  return (stateCode ? (all[stateCode] ?? []) : []).map(([fips, name]) => ({ fips, name }));
+const choicesByList = new WeakMap<USCountiesByState, Map<string, USCountyChoice[]>>();
+
+/**
+ * The county list's choices. With a state: its counties, in alphabetical
+ * order of name (none for a code with none). Without one: every county in a
+ * state the model's State input offers, in alphabetical order of the state's
+ * full name, each named with it ("Los Angeles County, California"). Each
+ * list is made once and kept.
+ */
+export function countyChoices(all: USCountiesByState, stateCode: string | null): USCountyChoice[] {
+  let lists = choicesByList.get(all);
+  if (!lists) {
+    lists = new Map();
+    choicesByList.set(all, lists);
+  }
+  const key = stateCode ?? '';
+  let choices = lists.get(key);
+  if (!choices) {
+    choices = stateCode
+      ? (all[stateCode] ?? []).map(([fips, name]) => ({
+          fips,
+          name,
+          state: stateCode,
+          label: name,
+        }))
+      : Object.keys(US_STATE_NAMES)
+          .sort((left, right) => US_STATE_NAMES[left].localeCompare(US_STATE_NAMES[right]))
+          .flatMap((state) =>
+            (all[state] ?? []).map(([fips, name]) => ({
+              fips,
+              name,
+              state,
+              label: `${name}, ${US_STATE_NAMES[state]}`,
+            }))
+          );
+    lists.set(key, choices);
+  }
+  return choices;
 }
 
 /** Whether a county's five-digit FIPS code is one of the state's, by the state's two digits. */

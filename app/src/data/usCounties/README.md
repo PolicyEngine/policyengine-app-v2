@@ -1,6 +1,6 @@
 # US counties
 
-The counties of each US state, for the household builder's county choice. With local poverty thresholds chosen (the "Supplemental Poverty Measure (SPM) geography" choice, under "Advanced features"), the builder lists the counties of the household's state by name, and writes the chosen county's five-digit FIPS code to the household's `county_fips`. `libs/usCounties.ts` reads these files.
+The counties of each US state, for the household builder's county choice. With local poverty thresholds chosen (the "Supplemental Poverty Measure (SPM) geography" choice, under "Advanced features"), the builder's County list holds the counties of the household's state by name, or, with no State chosen, every county named with its state ("Los Angeles County, California"). It writes the chosen county's five-digit FIPS code to the household's `county_fips`, and the county's state to `state_name` when none was chosen. `libs/usCounties.ts` reads these files, and holds the states' full names (`US_STATE_NAMES`). American Samoa (AS) and the U.S. Minor Outlying Islands (UM) are left out of the list of every county, because the model's State input has no value for them.
 
 | File | What it holds |
 |---|---|

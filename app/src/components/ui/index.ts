@@ -70,6 +70,7 @@ export {
   SelectScrollUpButton,
   SelectScrollDownButton,
 } from './select';
+export { SearchableSelect, type SearchableSelectOption } from './searchable-select';
 export { Separator } from './separator';
 export {
   Sheet,

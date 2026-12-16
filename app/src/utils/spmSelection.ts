@@ -76,7 +76,7 @@ export function getSPMSelectionError(
         : /^\d{5}$/.test(county);
     };
     if (!groups.length || groups.some(({ key }) => !hasCounty(key))) {
-      return 'Choose your state and county to use a local poverty threshold.';
+      return 'Select your county to use a local poverty threshold.';
     }
   }
   return null;

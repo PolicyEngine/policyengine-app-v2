@@ -218,7 +218,8 @@ describe('SPM geography choice', () => {
     expect(
       chosen.getGroupVariableAtYear('households', 'your household', 'state_name', SPM_TEST_YEAR)
     ).toBe(LOS_ANGELES_COUNTY.state);
-  });
+    // Listing every county (3,229) in jsdom takes a few seconds.
+  }, 20_000);
 
   test('given the county list with nothing chosen then it shows Select, as the State list does, and no other words', async () => {
     // Given
@@ -291,7 +292,7 @@ describe('SPM geography choice', () => {
     // Then
     expect(screen.getByText(SPM_GEOGRAPHY_LABEL)).toBeInTheDocument();
     expect(screen.getByText(SPM_GEOGRAPHY_DESCRIPTION)).toBeInTheDocument();
-    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       NATIONAL_THRESHOLD,
       LOCAL_THRESHOLD,
       `Local threshold for SPM area ${SPM_AREA_ID}`,
