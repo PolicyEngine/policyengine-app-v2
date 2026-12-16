@@ -9,7 +9,7 @@ here so that they are reviewed and versioned; BigQuery runs copies of them.
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `runs-table.sql`  | Creates the runs table: one row per completion record of API v1's `run_simulation` calls and of API v2's simulation runtime.                                                                                       |
 | `weekly-copy.sql` | The scheduled query, run early each Monday (UTC). It adds every production completion record that the 30-day log view holds and the table doesn't, and stamps each new row with the copy's run time (`copied_at`). |
-| `summary.sql`     | Run counts, failures and run times per complete week, complete month and .py version, for six reports on each of API v1 and API v2. Its comments say what counts.                                                  |
+| `summary.sql`     | Run counts, failures and run times per complete week, complete month and .py version, for six reports: API v1's runs until API v2 began serving production reports, then API v2's. Its comments say what counts.   |
 
 ## Placeholders
 
@@ -26,29 +26,30 @@ BigQuery scheduled queries of the observability Google Cloud project.
 ## The summary's rows
 
 One row per view, period or .py version, and report row. Each of the six
-reports has two report rows: one for API v1's `run_simulation` calls and one,
-whose ID starts with `api_v2_`, for API v2's report runs. The rows of an API's
-complete period are all present, with 0 runs where nothing ran. API v1's
-periods begin with the table's first record, and API v2's with its first
-counted report run.
+reports has one series: API v1's `run_simulation` calls until API v2 began
+serving production reports, and API v2's report runs from then on (see "The
+switch to API v2" below). The week and month that contain the switch count
+both together. The rows of a complete period are all present, with 0 runs
+where nothing ran. Periods begin with the table's first record.
 
-| Column            | Meaning                                                                                                                                                                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `view`            | `week`, `month` or `py_version`.                                                                                                                                                                                                                                   |
-| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its API's first record in the table that names it (a `run_simulation` record for API v1, a record of a report run for API v2).                                                          |
-| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its API's latest such record.                                                                                                                                                            |
-| `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                                                                        |
-| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island` for API v1's runs; the same IDs with `api_v2_` in front, such as `api_v2_uk_wide`, for API v2's.                                                                              |
-| `runs`            | API v1's calls or API v2's report runs counted, whatever their outcome.                                                                                                                                                                                            |
-| `failed_runs`     | Those whose deciding record didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                                                                     |
-| `successful_runs` | Those whose deciding record succeeded.                                                                                                                                                                                                                             |
-| `min_seconds`     | The shortest run time of the successful ones that recorded one, in seconds, rounded to 0.1 s. Blank when there is none.                                                                                                                                            |
-| `p50_seconds`     | The median of those run times (exact, interpolated between the two middle values).                                                                                                                                                                                 |
-| `p95_seconds`     | The 95th percentile of those run times; blank below 20 of them.                                                                                                                                                                                                    |
-| `max_seconds`     | The longest of those run times.                                                                                                                                                                                                                                    |
-| `partial`         | True when the period began before its API's first record (the table's first record for API v1, its first counted report run for API v2), or when the .py version's first record is less than 24 hours after that record (the version then probably ran before it). |
-| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or its API's first record if later; for a .py version, its first record in the table.                                                                                              |
-| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                                                                               |
+| Column            | Meaning                                                                                                                                                                                                                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view`            | `week`, `month` or `py_version`.                                                                                                                                                                                                                                                       |
+| `period_start`    | The week's Monday or the month's first day; for a .py version, the date of its first record in the table that names it: API v1's `run_simulation` records before the switch, and API v2's records of report runs after it.                                                             |
+| `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest such record.                                                                                                                                                                                      |
+| `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                                                                                            |
+| `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                                                                                                                                                                                  |
+| `api`             | Whose runs the row counts: `v1`, `v2` or `both`. A week or month is `v1` when it ended by the switch, `v2` when it began at or after it, and `both` when it contains it; a .py version is decided by its first and latest records. A file without the column holds API v1's runs only. |
+| `runs`            | API v1's calls before the switch and API v2's report runs after it, whatever their outcome.                                                                                                                                                                                            |
+| `failed_runs`     | Those whose deciding record didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                                                                                         |
+| `successful_runs` | Those whose deciding record succeeded.                                                                                                                                                                                                                                                 |
+| `min_seconds`     | The shortest run time of the successful ones that recorded one, in seconds, rounded to 0.1 s. Blank when there is none.                                                                                                                                                                |
+| `p50_seconds`     | The median of those run times (exact, interpolated between the two middle values).                                                                                                                                                                                                     |
+| `p95_seconds`     | The 95th percentile of those run times; blank below 20 of them.                                                                                                                                                                                                                        |
+| `max_seconds`     | The longest of those run times.                                                                                                                                                                                                                                                        |
+| `partial`         | True when the period began before the table's first record, or when the .py version's first record is less than 24 hours after the table's first record (the version then probably ran before the table begins).                                                                       |
+| `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, its first record in the table.                                                                                                                |
+| `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                                                                                                   |
 
 An API v1 run time is the worker's own measure (`duration_ms`). It leaves out
 saving the report, API v1's handling of the request, Modal's scheduling and the
@@ -59,10 +60,11 @@ An API v2 run time is the `duration_ms` of the call that runs the whole report:
 its `stage12_coordinator_execution` record. It includes waiting for the
 simulation workers' containers to start and storing the results, and API v2's
 UK local-area report run calculates the whole report as well. So the two APIs'
-times measure different work. It leaves out the handling of the request by API
-v2's `/v2/reports` route, Modal's scheduling of the call and the app's polling.
+times measure different work, though the page shows them as one series. It
+leaves out the handling of the request by API v2's `/v2/reports` route, Modal's
+scheduling of the call and the app's polling.
 
-What API v2's rows count:
+What counts for API v2:
 
 - One per report run: the record names its row of `report_runs`
   (`database_table` and `database_row_id`). A report run's longest successful
@@ -75,10 +77,21 @@ What API v2's rows count:
   results are compared with API v1's; household report runs, whose records
   are named `v2_household_execution` and which the weekly copy doesn't keep;
   the simulation workers' records; a year of a multi-year report
-  (`report_type` `budget_window_year`); and, as for API v1, other scopes,
-  regions and simulation years. API v2's first counted report run finished on
-  6 December 2026, and its earlier records are comparison runs, so its rows
-  begin with the week of 30 November 2026.
+  (`report_type` `budget_window_year`); report runs whose deciding record
+  finished before the switch, made while API v1 served production reports;
+  and, as for API v1, other scopes, regions and simulation years.
+
+## The switch to API v2
+
+`summary.sql`'s `api_v2_switch` holds the time API v2 began serving production
+reports: the time of app v3's first production deployment that sends its
+reports to API v2. API v1's calls count before that time, and API v2's report
+runs from it. A call of API v1 that finished later, and a report run of API v2
+that finished earlier, count nowhere.
+
+Until that deployment, `api_v2_switch` holds a placeholder time after every
+record, so the summary counts API v1's calls only, and the text check in
+`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the deployment's time, in UTC, before the change that added the switch is merged.
 
 BigQuery's JSON export writes one object per row, in no fixed order, and
 writes the INT64 columns (`runs`, `failed_runs`, `successful_runs`) as strings,
@@ -105,8 +118,9 @@ statement that writes the summary file. No workflow deploys it, so a change to
 `summary.sql` is copied into it by hand. The `EXPORT DATA` statement's
 subquery is `summary.sql` with `{{run_table}}` filled in; around it, the
 statement builds the file's one document, `{"generated_at": ..., "rows":
-[...]}`, ordering the rows by view, period start, .py version and `row_id`, in
-`summary.sql`'s order of report rows.
+[...]}`, from every column of each row (`TO_JSON`), ordering the rows by view,
+period start, .py version and `row_id`, in `summary.sql`'s order of report
+rows.
 
 1. Save the scheduled query's current text and settings. The second command
    lists the config's name:
@@ -117,8 +131,8 @@ statement builds the file's one document, `{"generated_at": ..., "rows":
    ```
 
 2. In that text, replace only the `EXPORT DATA` statement's subquery with the
-   new `summary.sql`, with `{{run_table}}` filled in, and list every `row_id`
-   in its `ORDER BY`. Leave the weekly copy as it is.
+   new `summary.sql`, with `{{run_table}}` filled in. Leave the weekly copy as
+   it is.
 3. Update the scheduled query, with the new text written as a JSON string
    (its quotes and line breaks escaped). It runs as its own service account,
    which `--service_account_name` keeps; the account making the change must be

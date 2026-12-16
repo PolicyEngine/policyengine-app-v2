@@ -85,7 +85,10 @@ describe("run-times SQL files", () => {
     expect(switchedAt).toBeGreaterThanOrEqual(
       Date.parse(API_V2_SWITCH_NOT_BEFORE),
     );
-    expect(switchedAt).toBeLessThanOrEqual(Date.now());
+    expect(
+      switchedAt,
+      "summary.sql's api_v2_switch still holds its placeholder: set it to the time of app v3's first production deployment that sends its reports to API v2",
+    ).toBeLessThanOrEqual(Date.now());
   });
 
   test("given the weekly copy then it reads the log view and writes the runs table through placeholders", () => {

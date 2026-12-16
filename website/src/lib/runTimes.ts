@@ -1,6 +1,7 @@
-// Run times of API v1's and API v2's simulation workers, for the developer
-// tools' Run times page. A weekly BigQuery job writes a public summary file; the
-// website's server route reads it from the address in RUN_TIMES_SUMMARY_URL.
+// Run times of API v1's and then API v2's simulation workers, for the
+// developer tools' Run times page. A weekly BigQuery job writes a public
+// summary file; the website's server route reads it from the address in
+// RUN_TIMES_SUMMARY_URL.
 // Isomorphic types; the loader takes an injected `fetch` so it can be tested
 // without the network.
 
@@ -11,11 +12,6 @@ export const RUN_TIMES_SUMMARY_URL_ENV = "RUN_TIMES_SUMMARY_URL";
 export const RUN_TIME_VIEWS = ["week", "month", "py_version"] as const;
 export type RunTimeView = (typeof RUN_TIME_VIEWS)[number];
 
-// The APIs whose runs the summary counts, in the order the page shows them.
-export const RUN_TIME_APIS = ["v1", "v2"] as const;
-export type RunTimeApi = (typeof RUN_TIME_APIS)[number];
-
-// The summary's rows: six reports on API v1, then the same six on API v2.
 export const RUN_TIME_ROW_IDS = [
   "uk_wide",
   "uk_local_areas",
@@ -23,66 +19,30 @@ export const RUN_TIME_ROW_IDS = [
   "california",
   "utah",
   "rhode_island",
-  "api_v2_uk_wide",
-  "api_v2_uk_local_areas",
-  "api_v2_us_nationwide",
-  "api_v2_california",
-  "api_v2_utah",
-  "api_v2_rhode_island",
 ] as const;
 export type RunTimeRowId = (typeof RUN_TIME_ROW_IDS)[number];
 
-// A report is named by its row of API v1's runs.
-export type RunTimeReportId = Exclude<RunTimeRowId, `api_v2_${string}`>;
+// The API that served production reports in a period: API v1 before API v2
+// took over, API v2 after it, or both in the period that holds the switch.
+export const RUN_TIME_PERIOD_APIS = ["v1", "v2", "both"] as const;
+export type RunTimePeriodApi = (typeof RUN_TIME_PERIOD_APIS)[number];
 
 export type RunTimeCountry = "uk" | "us";
 
 export interface RunTimeReportRow {
-  id: RunTimeReportId;
+  id: RunTimeRowId;
   label: string;
   country: RunTimeCountry;
-  // The summary's row of each API's runs of this report.
-  rowIds: Record<RunTimeApi, RunTimeRowId>;
 }
 
 // The six report rows, in the order the page shows them.
 export const RUN_TIME_REPORT_ROWS: readonly RunTimeReportRow[] = [
-  {
-    id: "uk_wide",
-    label: "UK-wide",
-    country: "uk",
-    rowIds: { v1: "uk_wide", v2: "api_v2_uk_wide" },
-  },
-  {
-    id: "uk_local_areas",
-    label: "UK-wide local areas",
-    country: "uk",
-    rowIds: { v1: "uk_local_areas", v2: "api_v2_uk_local_areas" },
-  },
-  {
-    id: "us_nationwide",
-    label: "US nationwide",
-    country: "us",
-    rowIds: { v1: "us_nationwide", v2: "api_v2_us_nationwide" },
-  },
-  {
-    id: "california",
-    label: "California",
-    country: "us",
-    rowIds: { v1: "california", v2: "api_v2_california" },
-  },
-  {
-    id: "utah",
-    label: "Utah",
-    country: "us",
-    rowIds: { v1: "utah", v2: "api_v2_utah" },
-  },
-  {
-    id: "rhode_island",
-    label: "Rhode Island",
-    country: "us",
-    rowIds: { v1: "rhode_island", v2: "api_v2_rhode_island" },
-  },
+  { id: "uk_wide", label: "UK-wide", country: "uk" },
+  { id: "uk_local_areas", label: "UK-wide local areas", country: "uk" },
+  { id: "us_nationwide", label: "US nationwide", country: "us" },
+  { id: "california", label: "California", country: "us" },
+  { id: "utah", label: "Utah", country: "us" },
+  { id: "rhode_island", label: "Rhode Island", country: "us" },
 ];
 
 // One summary row: a report row's runs in one week, month or .py version.
@@ -94,6 +54,8 @@ export interface RunTimePeriod {
   period_end: string;
   py_version: string | null;
   row_id: RunTimeRowId;
+  // Whose runs the period counts.
+  api: RunTimePeriodApi;
   runs: number;
   failed_runs: number;
   successful_runs: number;
@@ -116,16 +78,10 @@ export interface RunTimesSummary {
   periods: RunTimePeriod[];
 }
 
-// One API's periods of a report row in one view, oldest first.
-export interface RunTimeApiSeries {
-  api: RunTimeApi;
-  periods: RunTimePeriod[];
-}
-
-// One report row's periods in one view: API v1's, then API v2's.
+// One report row's periods in one view, oldest first.
 export interface RunTimeRowSeries {
   row: RunTimeReportRow;
-  apis: RunTimeApiSeries[];
+  periods: RunTimePeriod[];
 }
 
 export class RunTimesSummaryError extends Error {}
@@ -145,6 +101,10 @@ function isRunTimeView(value: unknown): value is RunTimeView {
 
 function isRunTimeRowId(value: unknown): value is RunTimeRowId {
   return (RUN_TIME_ROW_IDS as readonly unknown[]).includes(value);
+}
+
+function isRunTimePeriodApi(value: unknown): value is RunTimePeriodApi {
+  return (RUN_TIME_PERIOD_APIS as readonly unknown[]).includes(value);
 }
 
 function refuse(field: string, value: unknown): never {
@@ -234,9 +194,8 @@ const VIEW_ORDER: Record<RunTimeView, number> = {
   py_version: 2,
 };
 
-// API v1's six rows, then API v2's, as the summary query orders them.
 const ROW_ORDER = new Map(
-  RUN_TIME_ROW_IDS.map((rowId, index) => [rowId, index]),
+  RUN_TIME_REPORT_ROWS.map((row, index) => [row.id, index]),
 );
 
 // Compares .py versions part by part, so 6.9.0 comes before 6.10.0.
@@ -270,12 +229,16 @@ function readPeriod(summaryRow: Record<string, unknown>, view: RunTimeView) {
       : null;
   const partial = summaryRow.partial ?? false;
   if (typeof partial !== "boolean") refuse("partial", partial);
+  // Files published before the summary named the API hold API v1's runs only.
+  const api = summaryRow.api ?? "v1";
+  if (!isRunTimePeriodApi(api)) refuse("api", api);
   return {
     view,
     period_start: readDate(summaryRow.period_start, "period_start"),
     period_end: readDate(summaryRow.period_end, "period_end"),
     py_version: pyVersion,
     row_id: summaryRow.row_id as RunTimeRowId,
+    api,
     runs: readCount(summaryRow.runs, "runs"),
     failed_runs: readCount(summaryRow.failed_runs, "failed_runs"),
     successful_runs: readCount(summaryRow.successful_runs, "successful_runs"),
@@ -342,23 +305,33 @@ export async function loadRunTimesSummary(
   return parseRunTimesSummary(await response.json());
 }
 
-// The six report rows in page order, each with each API's periods in one
-// view, oldest first.
+// The six report rows in page order, each with its periods in one view,
+// oldest first.
 export function seriesForView(
   summary: RunTimesSummary,
   view: RunTimeView,
 ): RunTimeRowSeries[] {
   return RUN_TIME_REPORT_ROWS.map((row) => ({
     row,
-    apis: RUN_TIME_APIS.map((api) => ({
-      api,
-      periods: summary.periods
-        .filter(
-          (runTimePeriod) =>
-            runTimePeriod.view === view &&
-            runTimePeriod.row_id === row.rowIds[api],
-        )
-        .sort(comparePeriodsInView),
-    })),
+    periods: summary.periods
+      .filter(
+        (runTimePeriod) =>
+          runTimePeriod.view === view && runTimePeriod.row_id === row.id,
+      )
+      .sort(comparePeriodsInView),
   }));
+}
+
+// Where a row's weeks or months show API v2 taking over production reports:
+// the period that holds both APIs' runs, or else API v2's first period right
+// after one of API v1's. Null when the periods don't show the switch.
+export function apiV2SwitchPeriodIndex(
+  periods: readonly RunTimePeriod[],
+): number | null {
+  const switchIndex = periods.findIndex(
+    (runTimePeriod, periodIndex) =>
+      runTimePeriod.api === "both" ||
+      (runTimePeriod.api === "v2" && periods[periodIndex - 1]?.api === "v1"),
+  );
+  return switchIndex === -1 ? null : switchIndex;
 }

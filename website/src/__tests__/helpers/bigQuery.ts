@@ -58,9 +58,7 @@ const API_V2_SWITCH_TIME_PATTERN = /TIMESTAMP '([^']*)' AS switched_at/g;
 
 /** Every API v2 switch time a SQL file's text holds, as written. */
 export function apiV2SwitchTimesIn(sql: string): string[] {
-  return [...sql.matchAll(API_V2_SWITCH_TIME_PATTERN)].map(
-    (match) => match[1],
-  );
+  return [...sql.matchAll(API_V2_SWITCH_TIME_PATTERN)].map((match) => match[1]);
 }
 
 /**

@@ -471,9 +471,9 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times summary query", () => {
     expect(periodRow(summaryRows, "week", "2026-11-30", "uk_wide")?.runs).toBe(
       "0",
     );
-    expect(
-      new Set(summaryRows.map((row) => row.row_id)),
-    ).toEqual(new Set(REPORT_ROW_IDS));
+    expect(new Set(summaryRows.map((row) => row.row_id))).toEqual(
+      new Set(REPORT_ROW_IDS),
+    );
   });
 
   test("given periods and .py versions before API v2 began serving production reports then each row says API v1 served it", () => {
@@ -1090,9 +1090,9 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)(
     });
 
     test("given a household report run, a comparison run and a simulation worker's record then no row counts them", () => {
-      expect(
-        periodRow(switchRows, "week", "2026-12-07", "uk_wide")?.runs,
-      ).toBe("0");
+      expect(periodRow(switchRows, "week", "2026-12-07", "uk_wide")?.runs).toBe(
+        "0",
+      );
       expect(totalRuns(rowsOfView(switchRows, "week"))).toBe(
         RUNS_COUNTED_ACROSS_THE_SWITCH,
       );
