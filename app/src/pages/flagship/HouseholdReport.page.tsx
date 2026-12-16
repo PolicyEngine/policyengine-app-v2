@@ -492,6 +492,8 @@ export default function HouseholdReportPage({
             </ReportSection>
 
             <ReportSection label="Policy">
+              {/* Headed as the sections beside it are, which their own components head. */}
+              <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900 tw:mb-md">Policy</h2>
               {policyQuery.error ? (
                 <ErrorState
                   compact
