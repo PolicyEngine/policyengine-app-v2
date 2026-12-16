@@ -16,15 +16,16 @@ import {
   EXPECTED_STATE_REVENUE_ROWS,
   EXPECTED_UK_BUDGET_ROWS,
   EXPECTED_US_STATE_ECONOMY_CODE,
+  HOUSEHOLD_TAX_TERM,
   HOUSEHOLD_WITH_NULLS,
   INCOME_ELASTICITY,
   MULTI_YEAR_HOUSEHOLD,
+  PERSON_TAX_TERM,
   POLICY_WITH_INFINITY,
   POLICY_WITH_NEGATIVE_INFINITY,
   POLICY_WITH_STRING_INFINITY,
   REFORM_ONLY_POLICY,
   SECOND_TAX_ENTRY_VERSION,
-  SECOND_US_TAX_VARIABLE,
   SIMPLE_HOUSEHOLD,
   storedParameterValue,
   SUBSTITUTION_ELASTICITY,
@@ -1051,25 +1052,25 @@ describe('getSideReformCode', () => {
 
 describe('usBudgetTaxVariables', () => {
   test("given a run before the second entry's version then it gets the first entry's variables", () => {
-    expect(usBudgetTaxVariables('6.29.9', TWO_ENTRY_US_TAX_TABLE)).toEqual(['household_tax']);
+    expect(usBudgetTaxVariables('6.29.9', TWO_ENTRY_US_TAX_TABLE)).toEqual([HOUSEHOLD_TAX_TERM]);
   });
 
   test("given a run on the second entry's version then it gets the second entry's variables", () => {
     expect(usBudgetTaxVariables(SECOND_TAX_ENTRY_VERSION, TWO_ENTRY_US_TAX_TABLE)).toEqual([
-      'household_tax',
-      SECOND_US_TAX_VARIABLE,
+      HOUSEHOLD_TAX_TERM,
+      PERSON_TAX_TERM,
     ]);
   });
 
   test("given a run after the second entry's version, compared as numbers, then it gets the second entry's variables", () => {
     expect(usBudgetTaxVariables('6.100.0', TWO_ENTRY_US_TAX_TABLE)).toEqual([
-      'household_tax',
-      SECOND_US_TAX_VARIABLE,
+      HOUSEHOLD_TAX_TERM,
+      PERSON_TAX_TERM,
     ]);
   });
 
   test("given today's table then every run totals household_tax", () => {
-    expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual(['household_tax']);
+    expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual([HOUSEHOLD_TAX_TERM]);
   });
 });
 
@@ -1210,7 +1211,7 @@ describe('getEconomyReproducibilityCode', () => {
     ]);
   });
 
-  test('given a US run that gets two tax variables then the code adds a row for each', () => {
+  test('given a US run that gets a household term and a person term then the code adds a row for each, on its own entity', () => {
     // When
     const code = getEconomyReproducibilityCode(
       economyReproduction({ policyengineVersion: SECOND_TAX_ENTRY_VERSION }),
@@ -1221,8 +1222,8 @@ describe('getEconomyReproducibilityCode', () => {
     const taxStart = code.indexOf('    tax_revenue_change = (');
     expect(code.slice(taxStart, taxStart + 4)).toEqual([
       '    tax_revenue_change = (',
-      '        change(baseline, reformed, "household", "household_tax")',
-      `        + change(baseline, reformed, "household", "${SECOND_US_TAX_VARIABLE}")`,
+      `        change(baseline, reformed, "household", "${HOUSEHOLD_TAX_TERM.variable}")`,
+      `        + change(baseline, reformed, "person", "${PERSON_TAX_TERM.variable}")`,
       '    )',
     ]);
   });

@@ -7,6 +7,7 @@ import type { V1HouseholdData } from '@/models/household/v1Types';
 import type {
   EconomyReproduction,
   StoredParameterValue,
+  UsBudgetTaxTerm,
   UsBudgetTaxVariablesEntry,
 } from '@/utils/reproducibilityCode';
 import { TEST_COUNTRIES } from '../constants';
@@ -577,11 +578,20 @@ export const EXPECTED_STATE_REVENUE_ROWS = [
 
 /** The first .py version, in the test table below, whose US budget figure counts a second tax. */
 export const SECOND_TAX_ENTRY_VERSION = '6.30.0';
-/** A second US tax variable the test table adds from that version. */
-export const SECOND_US_TAX_VARIABLE = 'employer_social_security_tax';
 
-/** A table of US budget tax variables with two entries, for tests. */
+/** The tax every US budget figure counts: the change in each household's taxes. */
+export const HOUSEHOLD_TAX_TERM: UsBudgetTaxTerm = {
+  entity: 'household',
+  variable: 'household_tax',
+};
+/** A second US tax, on each person, that the test table adds from that version. */
+export const PERSON_TAX_TERM: UsBudgetTaxTerm = {
+  entity: 'person',
+  variable: 'employer_social_security_tax',
+};
+
+/** A table of US budget tax terms with two entries, for tests. */
 export const TWO_ENTRY_US_TAX_TABLE: readonly UsBudgetTaxVariablesEntry[] = [
-  { fromVersion: '0.0.0', variables: ['household_tax'] },
-  { fromVersion: SECOND_TAX_ENTRY_VERSION, variables: ['household_tax', SECOND_US_TAX_VARIABLE] },
+  { fromVersion: '0.0.0', terms: [HOUSEHOLD_TAX_TERM] },
+  { fromVersion: SECOND_TAX_ENTRY_VERSION, terms: [HOUSEHOLD_TAX_TERM, PERSON_TAX_TERM] },
 ];

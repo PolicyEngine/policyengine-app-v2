@@ -671,19 +671,25 @@ export interface EconomyReproduction {
   stateRevenue: boolean;
 }
 
-/** From which .py version on a US run's budget figure counts these tax variables. */
+/** A variable whose change counts towards a US run's tax revenue, and the entity whose table holds it. */
+export interface UsBudgetTaxTerm {
+  entity: string;
+  variable: string;
+}
+
+/** From which .py version on a US run's budget figure counts these tax terms. */
 export interface UsBudgetTaxVariablesEntry {
   fromVersion: string;
-  variables: readonly string[];
+  terms: readonly UsBudgetTaxTerm[];
 }
 
 /**
- * The household variables whose change is the tax side of a US run's budget
- * figure, by the .py version the run used, in version order. Each entry
- * holds from its version until the next entry's.
+ * The variables whose changes are the tax side of a US run's budget figure,
+ * each with its entity, by the .py version the run used, in version order.
+ * Each entry holds from its version until the next entry's.
  */
 export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
-  { fromVersion: '0.0.0', variables: ['household_tax'] },
+  { fromVersion: '0.0.0', terms: [{ entity: 'household', variable: 'household_tax' }] },
 ];
 
 /** A version as three numbers, or none when it isn't three numbers. */
@@ -706,26 +712,26 @@ function versionBefore(
 }
 
 /**
- * The tax variables of a US run's budget figure: those of the last entry of
+ * The tax terms of a US run's budget figure: those of the last entry of
  * `table` whose `fromVersion` is at or before the run's .py version,
  * compared as three numbers. None when the version isn't three numbers.
  */
 export function usBudgetTaxVariables(
   policyengineVersion: string,
   table: readonly UsBudgetTaxVariablesEntry[] = US_BUDGET_TAX_VARIABLES
-): readonly string[] | null {
+): readonly UsBudgetTaxTerm[] | null {
   const runVersion = versionNumbers(policyengineVersion);
   if (!runVersion) {
     return null;
   }
-  let variables: readonly string[] = [];
+  let terms: readonly UsBudgetTaxTerm[] = [];
   for (const entry of table) {
     const entryVersion = versionNumbers(entry.fromVersion);
     if (entryVersion && !versionBefore(runVersion, entryVersion)) {
-      variables = entry.variables;
+      terms = entry.terms;
     }
   }
-  return variables;
+  return terms;
 }
 
 /**
@@ -848,9 +854,9 @@ export function getEconomyReproducibilityCode(
   );
   const taxTerms: [string, string][] = isUK
     ? [['household', 'gov_tax']]
-    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!.map((variable) => [
+    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!.map((term) => [
         'household',
-        variable,
+        term.variable,
       ]);
   const benefitTerms: [string, string][] = isUK
     ? [
