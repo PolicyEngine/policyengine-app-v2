@@ -72,6 +72,15 @@ const PERIOD_HEADINGS: Record<RunTimeView, string> = {
   py_version: ".py version",
 };
 
+// What the text under a chart says its switch line marks.
+const SWITCH_CAPTIONS: Record<RunTimeView, string> = {
+  week: "The gray vertical line marks the week API v2 took over production reports from API v1.",
+  month:
+    "The gray vertical line marks the month API v2 took over production reports from API v1.",
+  py_version:
+    "The gray vertical line marks the first .py version that ran on API v2.",
+};
+
 // The API column heading's hover text. A period's API describes the whole
 // period, not one report's runs in it.
 const PERIOD_API_TITLES: Record<RunTimeView, string> = {
@@ -95,8 +104,8 @@ const BLANK = "—";
 const CHART_HEIGHT = 220;
 
 // The vertical line at the week or month in which API v2 took over
-// production reports: gray, and partly see-through so the lines behind it
-// show.
+// production reports, or at the first .py version that ran on API v2: gray,
+// and partly see-through so the lines behind it show.
 const SWITCH_LINE_STYLE = {
   stroke: colors.gray[500],
   strokeOpacity: 0.3,
@@ -281,9 +290,7 @@ function RunTimesChart({
   const tickByName = new Map(
     chartData.map((point) => [point.name, point.tick]),
   );
-  // Versions aren't in time order, so only weeks and months show the switch.
-  const switchIndex =
-    view === "py_version" ? null : apiV2SwitchPeriodIndex(series.periods);
+  const switchIndex = apiV2SwitchPeriodIndex(series.periods);
   const timeTicks = timeAxisTicks(
     Math.max(
       0,
@@ -381,8 +388,7 @@ function RunTimesChart({
             marginTop: spacing.xs,
           }}
         >
-          The gray vertical line marks the {VIEW_NAMES[view]} API v2 took over
-          production reports from API v1.
+          {SWITCH_CAPTIONS[view]}
         </figcaption>
       )}
     </figure>
@@ -454,7 +460,13 @@ function RunTimesTable({
                 scope="row"
                 className="tw:px-3 tw:py-2 tw:text-left tw:align-top tw:font-normal"
               >
-                <div style={{ fontFamily: typography.fontFamily.mono }}>
+                {/* Kept on one line, so the API column doesn't make a week's
+                    or month's row twice as tall at narrow widths; the table
+                    scrolls sideways instead. */}
+                <div
+                  className="tw:whitespace-nowrap"
+                  style={{ fontFamily: typography.fontFamily.mono }}
+                >
                   {periodName(runTimePeriod, view)}
                 </div>
                 {view === "py_version" && (
