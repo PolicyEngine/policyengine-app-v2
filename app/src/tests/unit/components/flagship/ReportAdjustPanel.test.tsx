@@ -697,6 +697,29 @@ describe('ReportAdjustPanel', () => {
         within(adjustParameters).getByLabelText(/new value for maximum allotment/i)
       ).toHaveValue(350);
     });
+
+    test('given Adjust parameters open and then closed then its header names its rows only while they are shown', async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel();
+
+      // Then: open, it names the element holding the rows.
+      const controlledId = screen
+        .getByRole('button', { name: 'Collapse Adjust parameters' })
+        .getAttribute('aria-controls');
+      expect(controlledId).not.toBeNull();
+      expect(document.getElementById(controlledId!)).toContainElement(
+        screen.getByLabelText(/new value for maximum credit per child/i)
+      );
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Collapse Adjust parameters' }));
+
+      // Then: closed, it names no element, since the rows are gone.
+      expect(screen.getByRole('button', { name: 'Expand Adjust parameters' })).not.toHaveAttribute(
+        'aria-controls'
+      );
+    });
   });
 
   describe('given the report year and the provision’s dates', () => {
