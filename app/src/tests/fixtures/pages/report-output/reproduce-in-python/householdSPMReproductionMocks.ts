@@ -2,9 +2,9 @@ import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import { Household } from '@/models/Household';
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import type { Policy } from '@/types/ingredients/Policy';
-import type { Report } from '@/types/ingredients/Report';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import type { SPMSelection } from '@/types/spm';
+import { convertPoliciesToV1Format, type HouseholdReproduction } from '@/utils/reproducibilityCode';
 
 export const REPRODUCTION_YEAR = '2026';
 // Synthetic artifact hashes and package versions; never published artifact pins.
@@ -98,16 +98,6 @@ export const REPRODUCTION_SIMULATIONS: Simulation[] = ['baseline', 'reform'].map
     },
   },
 }));
-export const REPRODUCTION_REPORT: Report = {
-  id: 'report-reproduction',
-  countryId: 'us',
-  year: REPRODUCTION_YEAR,
-  apiVersion: null,
-  simulationIds: REPRODUCTION_SIMULATIONS.map((simulation) => simulation.id!),
-  status: 'complete',
-  outputType: 'household',
-  output: null,
-};
 
 export function reproductionSimulationsWithOutput(
   overrides: Partial<HouseholdCalculationResult>
@@ -155,5 +145,37 @@ export function reproductionSimulationsWithRuntimeVersions(
       ...output.spm_provenance!,
       runtime_versions: { ...output.spm_provenance!.runtime_versions, ...versions },
     },
+  });
+}
+
+/**
+ * Each simulation's reproduction, as a report page passes them to
+ * `HouseholdReproducibility`: its own household and policy, found by ID, and
+ * the SPM settings, receipt and package versions its saved output recorded.
+ */
+export function reproductionsFrom(
+  simulations: Simulation[] = REPRODUCTION_SIMULATIONS,
+  policies: Policy[] = REPRODUCTION_POLICIES
+): HouseholdReproduction[] {
+  return simulations.map((simulation, index) => {
+    const household =
+      REPRODUCTION_HOUSEHOLDS.find((candidate) => candidate.id === simulation.populationId) ?? null;
+    const policy = policies.find((candidate) => candidate.id === simulation.policyId);
+    const output = simulation.output as Partial<HouseholdCalculationResult> | null;
+    return {
+      role: index === 0 ? 'baseline' : 'reform',
+      household,
+      policy: policy ? convertPoliciesToV1Format([policy]).baseline.data : null,
+      spmConfig: output?.spm_config,
+      spmProvenance: output?.spm_provenance,
+      policyengineVersion:
+        output?.policyengine_bundle?.policyengine_version ??
+        output?.spm_provenance?.runtime_versions?.policyengine ??
+        null,
+      modelVersion:
+        output?.policyengine_bundle?.model_version ??
+        output?.spm_provenance?.runtime_versions?.['policyengine-us'] ??
+        null,
+    };
   });
 }

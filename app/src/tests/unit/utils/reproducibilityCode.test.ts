@@ -1,8 +1,18 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import type { Household } from '@/models/Household';
 import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
 import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/reproducibilityMocks';
+import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import {
+  COMPLEX_HOUSEHOLD,
   EXPECTED_COLAB_LINKS,
+  EXPECTED_IMPORTS,
+  HOUSEHOLD_WITH_NULLS,
+  MULTI_YEAR_HOUSEHOLD,
+  REFORM_ONLY_POLICY,
+  SIMPLE_HOUSEHOLD,
+  TEST_YEARS,
+  UK_SIMPLE_HOUSEHOLD,
   V2_POLICIES_BOTH_CUSTOM,
   V2_POLICIES_EMPTY,
   V2_POLICIES_WITH_REFORM,
@@ -12,6 +22,7 @@ import {
   getColabLink,
   getHouseholdReproducibilityCode,
   sanitizeStringToPython,
+  type HouseholdReproduction,
 } from '@/utils/reproducibilityCode';
 
 describe('reproducibilityCode', () => {
@@ -210,5 +221,127 @@ describe('getHouseholdReproducibilityCode with a pandas DataFrame (issue #1095)'
 
     expect(code).toContain('# Reform earning variation');
     expect(code).not.toContain('pandas');
+  });
+});
+
+describe('getHouseholdReproducibilityCode household situations', () => {
+  function householdCode(
+    countryId: string,
+    household: Household,
+    reproduction: Partial<HouseholdReproduction> = {},
+    earningVariation = false
+  ): string {
+    return getHouseholdReproducibilityCode(
+      countryId,
+      { role: 'reform', household, policy: {}, modelVersion: '8.1.0', ...reproduction },
+      TEST_YEARS.DEFAULT,
+      { earningVariation }
+    ).join('\n');
+  }
+
+  test('given SPM settings then reproduction preserves geography and emits Python None without rewriting strings', () => {
+    const spmConfig = {
+      geography_kind: 'national',
+      forecast_content_sha256: SPM_RECEIPT.forecast_sha256,
+      scenario: 'test_null_scenario',
+      as_of: null,
+    } as const;
+    const code = householdCode(
+      TEST_COUNTRIES.US,
+      SIMPLE_HOUSEHOLD.withSPM({ geography_kind: 'national' }),
+      {
+        spmConfig,
+        spmProvenance: {
+          ...SPM_RECEIPT,
+          scenario: spmConfig.scenario,
+          runtime_versions: { 'policyengine-core': '7.1.0', 'spm-calculator': '6.1.0' },
+        },
+      }
+    );
+    expect(code).toContain(
+      `spm={"geography_kind": "national", "forecast_content_sha256": "${SPM_RECEIPT.forecast_sha256}", "scenario": "test_null_scenario", "as_of": None}`
+    );
+    expect(code).not.toContain('"as_of": null');
+  });
+
+  test('given US household with empty policy then generates basic simulation code', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD);
+    expect(code).toContain(EXPECTED_IMPORTS.US_HOUSEHOLD);
+    expect(code).toContain('situation =');
+    expect(code).toContain('simulation = Simulation(');
+    expect(code).toContain('situation=situation');
+    expect(code).toContain('simulation.calculate("household_net_income"');
+    expect(code).not.toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
+  });
+
+  test('given household simulation then serializes through the Python package boundary', () => {
+    const toV1CreationPayloadSpy = vi.spyOn(SIMPLE_HOUSEHOLD, 'toV1CreationPayload');
+    const toPythonPackageSpy = vi.spyOn(SIMPLE_HOUSEHOLD, 'toPythonPackage');
+    try {
+      householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD);
+      expect(toPythonPackageSpy).toHaveBeenCalledOnce();
+      expect(toV1CreationPayloadSpy).not.toHaveBeenCalled();
+    } finally {
+      toPythonPackageSpy.mockRestore();
+      toV1CreationPayloadSpy.mockRestore();
+    }
+  });
+
+  test('given UK household then uses policyengine_uk import', () => {
+    expect(householdCode(TEST_COUNTRIES.UK, UK_SIMPLE_HOUSEHOLD)).toContain(
+      EXPECTED_IMPORTS.UK_HOUSEHOLD
+    );
+  });
+
+  test('given household with reform policy then includes reform code', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      policy: REFORM_ONLY_POLICY.reform.data,
+    });
+    expect(code).toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
+    expect(code).toContain('reform = Reform.from_dict(');
+    expect(code).toContain('reform=reform');
+  });
+
+  test('given UK policyengine version then installs UK extra before import', () => {
+    const code = householdCode(TEST_COUNTRIES.UK, UK_SIMPLE_HOUSEHOLD, {
+      policyengineVersion: '3.4.0',
+    });
+    expect(code).toContain('%pip install "policyengine[uk]==3.4.0"');
+    expect(code.indexOf('policyengine[uk]==3.4.0')).toBeLessThan(
+      code.indexOf(EXPECTED_IMPORTS.UK_HOUSEHOLD)
+    );
+  });
+
+  test('given household with earning variation then adds axes', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {}, true);
+    expect(code).toContain('axes');
+    expect(code).toContain('employment_income');
+    expect(code).toContain('count');
+    expect(code).toContain('401');
+  });
+
+  test('given null requested outputs and other-year inputs then preserves inputs and the original household', () => {
+    const original = MULTI_YEAR_HOUSEHOLD.toJSON();
+    const code = householdCode(TEST_COUNTRIES.US, MULTI_YEAR_HOUSEHOLD);
+    expect(code).toContain('"true-null-person"');
+    expect(code).toContain('"false-household"');
+    expect(code).toContain('"2023": 34');
+    expect(code).toContain('"2023": "06037"');
+    expect(code).not.toContain('"2024": None');
+    expect(MULTI_YEAR_HOUSEHOLD.toJSON()).toEqual(original);
+  });
+
+  test('given household input with null values then cleans them up', () => {
+    const code = householdCode(TEST_COUNTRIES.US, HOUSEHOLD_WITH_NULLS);
+    expect(code).not.toContain('some_null_variable');
+    expect(code).toContain('age');
+    expect(code).toContain('employment_income');
+  });
+
+  test('given complex household then includes all people', () => {
+    const code = householdCode(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD);
+    expect(code).toContain('you');
+    expect(code).toContain('your_partner');
+    expect(code).toContain('child_1');
   });
 });
