@@ -599,13 +599,14 @@ export default function HouseholdBuilderForm({
   const modelMetadataError = getModelMetadataError(household.countryId, metadata);
 
   return (
-    // In columns, the family and household sections share a row; the people
-    // follow across the full width, one card each, up to four to a row.
+    // In columns, the family and household sections share a row, their fields
+    // as far apart as the family's own (16px); the people follow across the
+    // full width, one card each, up to four to a row.
     <Stack
       gap="lg"
       className={
         columns
-          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-6 tw:lg:gap-y-2'
+          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-4 tw:lg:gap-y-2'
           : undefined
       }
     >
@@ -881,8 +882,10 @@ export default function HouseholdBuilderForm({
         <AccordionItem
           value="household-vars"
           // In columns, the household's fields join the family's row, and its
-          // add link starts the next line at the left.
-          className={columns ? 'tw:lg:contents' : undefined}
+          // add link starts the next line at the left. The heading's own box
+          // hides with its button, so it adds no empty item, and no second
+          // gap, between the family's fields and the household's.
+          className={columns ? 'tw:lg:contents tw:lg:[&>h3]:hidden' : undefined}
         >
           {/* In columns, the household's fields sit beside the family's, under their own labels. */}
           <AccordionTrigger className={columns ? 'tw:lg:hidden' : undefined}>
