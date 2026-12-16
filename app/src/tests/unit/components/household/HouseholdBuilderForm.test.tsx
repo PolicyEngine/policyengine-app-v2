@@ -109,7 +109,8 @@ describe('HouseholdBuilderForm', () => {
       renderColumns();
 
       const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
-      expect(householdDetails.getByText('These apply to everyone in the household')).toBeVisible();
+      // No note: the fields sit straight under the heading, as People's cards do.
+      expect(householdDetails.queryByText('These apply to everyone in the household')).toBeNull();
       expect(householdDetails.getByRole('combobox', { name: 'Marital status' })).toBeVisible();
       for (const field of ['Number of children', 'State', 'Rent']) {
         expect(householdDetails.getByRole('textbox', { name: field })).toBeVisible();
@@ -127,7 +128,7 @@ describe('HouseholdBuilderForm', () => {
       renderColumns();
 
       const people = within(screen.getByRole('region', { name: 'People' }));
-      // Only Household details has a note; People's heading says enough.
+      // No note: the cards sit straight under the heading.
       expect(people.queryByText('These apply to one person')).toBeNull();
       for (const field of ['Age, you', 'Tip income, you', 'Age, your first dependent']) {
         expect(people.getByRole('textbox', { name: field })).toBeVisible();
@@ -145,18 +146,16 @@ describe('HouseholdBuilderForm', () => {
       renderColumns();
 
       const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
-      // The note, the fields, the add button and the SPM choice: 12 px (gap-3) between each.
-      const sectionRows = householdDetails.getByText(
-        'These apply to everyone in the household'
-      ).parentElement;
-      expect(sectionRows).toHaveClass('tw:gap-3');
-      // The fields wrap onto new rows as the section narrows; those rows are 12 px apart too.
+      // The row that holds the family's fields and the household's.
       const childCount = householdDetails.getByRole('textbox', { name: 'Number of children' });
       const rent = householdDetails.getByRole('textbox', { name: 'Rent' });
       let fieldRow = childCount.parentElement;
       while (fieldRow && !fieldRow.contains(rent)) {
         fieldRow = fieldRow.parentElement;
       }
+      // The fields, the add button and the SPM choice: 12 px (gap-3) between each.
+      expect(fieldRow?.parentElement).toHaveClass('tw:gap-3');
+      // The fields wrap onto new rows as the section narrows; those rows are 12 px apart too.
       expect(fieldRow).toHaveClass('tw:gap-y-3');
       expect(fieldRow).not.toHaveClass('tw:gap-4');
       // The SPM choice's own parts (label, description, select, county box): 12 px apart.
