@@ -325,8 +325,9 @@ export function seriesForView(
 // Where a row's periods show API v2 taking over production reports: the period
 // that holds both APIs' runs, or else API v2's first period right after one of
 // API v1's. For .py versions, which are ordered by their first record, that is
-// the first version that ran on API v2. Null when the periods don't show the
-// switch.
+// the first version that served production reports on API v2; when two
+// versions hold both APIs' runs, the older one, since the summary doesn't say
+// which of them API v2 ran first. Null when the periods don't show the switch.
 export function apiV2SwitchPeriodIndex(
   periods: readonly RunTimePeriod[],
 ): number | null {

@@ -78,7 +78,7 @@ const SWITCH_CAPTIONS: Record<RunTimeView, string> = {
   month:
     "The gray vertical line marks the month API v2 took over production reports from API v1.",
   py_version:
-    "The gray vertical line marks the first .py version that ran on API v2.",
+    "The gray vertical line marks the first .py version that served production reports on API v2.",
 };
 
 // The API column heading's hover text. A period's API describes the whole
@@ -104,8 +104,8 @@ const BLANK = "—";
 const CHART_HEIGHT = 220;
 
 // The vertical line at the week or month in which API v2 took over
-// production reports, or at the first .py version that ran on API v2: gray,
-// and partly see-through so the lines behind it show.
+// production reports, or at the first .py version that served production
+// reports on API v2: gray, and partly see-through so the lines behind it show.
 const SWITCH_LINE_STYLE = {
   stroke: colors.gray[500],
   strokeOpacity: 0.3,
