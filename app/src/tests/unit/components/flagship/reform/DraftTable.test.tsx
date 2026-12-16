@@ -859,4 +859,14 @@ describe('DraftTable', () => {
     );
     expect(baseline).toHaveClass('tw:@min-[640px]:hidden');
   });
+
+  test("given a lone parameter then its current law describes its row's button to screen readers", () => {
+    // When
+    render(<TableHarness />);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Open Base amount' })).toHaveAccessibleDescription(
+      'Baseline: $2,200'
+    );
+  });
 });

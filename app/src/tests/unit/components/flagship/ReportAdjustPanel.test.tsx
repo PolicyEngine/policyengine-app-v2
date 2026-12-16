@@ -1038,4 +1038,89 @@ describe('ReportAdjustPanel', () => {
       expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     });
   });
+
+  describe('given what the report holds changes after the panel starts', () => {
+    const panelFor = (
+      queryClient: QueryClient,
+      { year, provisions = PROVISIONS }: { year?: string; provisions?: RunReportProvision[] }
+    ) => (
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel
+          title="CTC expansion"
+          sourceNote="Federal · Introduced"
+          provisions={provisions}
+          year={year}
+        />
+      </QueryClientProvider>
+    );
+
+    test('given another of the report’s years shown then the panel stays open and keeps its edits', async () => {
+      // Given: a value typed while the report shows 2026.
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+      const user = userEvent.setup();
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { rerender } = render(panelFor(queryClient, { year: '2026' }));
+      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      const input = screen.getByLabelText(/new value for base amount/i);
+      await user.clear(input);
+      await user.type(input, '3600');
+
+      // When: the report's year switcher shows 2027.
+      rerender(panelFor(queryClient, { year: '2027' }));
+
+      // Then
+      expect(
+        screen.getByRole('button', { name: /collapse adjust parameters/i })
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await waitFor(() => expect(mockRun).toHaveBeenCalled());
+      const [, , runProvisions, , year] = mockRun.mock.calls[0];
+      expect(year).toBe(2027);
+      expect(provisionPeriods(runProvisions[0])).toEqual({ '2026-01-01.2100-12-31': 3600 });
+    });
+
+    test('given the parameters’ names and units arrive after the panel then its rows and Build get them', async () => {
+      // Given: a bill's provisions before their metadata: the path for a name, no unit.
+      clearDraftReform();
+      const beforeMetadata = PROVISIONS.map((provision) => ({
+        ...provision,
+        breadcrumb: provision.path,
+        unit: null,
+        baselineValue: undefined,
+      }));
+      const user = userEvent.setup();
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { rerender } = render(panelFor(queryClient, { provisions: beforeMetadata }));
+      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+
+      // When
+      rerender(panelFor(queryClient, { provisions: PROVISIONS }));
+      await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Open Base amount' })).toBeInTheDocument();
+      expect(getDraftReform()?.provisions[0]).toMatchObject({
+        breadcrumb: PROVISIONS[0].breadcrumb,
+        unit: 'currency-USD',
+        baselineValue: 2000,
+      });
+      clearDraftReform();
+    });
+  });
+
+  test('given a value typed and its provision removed then restoring it brings back the typed value', async () => {
+    // Given
+    const user = userEvent.setup();
+    await renderPanel();
+    const input = screen.getByLabelText(/new value for base amount/i);
+    await user.clear(input);
+    await user.type(input, '3600');
+    await user.click(screen.getByRole('button', { name: /remove base amount/i }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: /restore 1 removed provision/i }));
+
+    // Then
+    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(3600);
+  });
 });
