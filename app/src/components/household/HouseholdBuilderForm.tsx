@@ -59,8 +59,6 @@ export interface HouseholdBuilderFormProps {
   onNumChildrenChange: (num: number) => void;
   disabled?: boolean;
   isReadOnly?: boolean;
-  /** "columns" sets the sections side by side on a wide screen; stacked by default. */
-  layout?: 'stacked' | 'columns';
   /** Variables to list first in the variable search, in order, under their own heading. */
   suggestedVariables?: string[];
   /** The heading over the suggested variables. */
@@ -165,7 +163,7 @@ export function rankVariablesBySearch(variables: VariableInfo[], search: string)
 const MAX_TYPED_CHILDREN = 10;
 
 /**
- * In columns, the people's cards by the width the Individuals section has:
+ * The people's cards by the width the Individuals section has:
  * one column, then two, three and at most four. Each step is where one more
  * card of at least 260px fits, with the 12px gaps. A wider section spreads
  * four cards out rather than adding a fifth or sixth, so the values typed
@@ -257,7 +255,6 @@ export default function HouseholdBuilderForm({
   onChange,
   onMaritalStatusChange,
   onNumChildrenChange,
-  layout = 'stacked',
   suggestedVariables,
   suggestedLabel = 'Suggested',
   searchRanking = 'substring',
@@ -592,19 +589,14 @@ export default function HouseholdBuilderForm({
     onChange(newHousehold);
   };
 
-  const columns = layout === 'columns';
   const childCountId = useId();
 
   return (
-    // In columns, the family and household sections share a row; the people
-    // follow across the full width, one card each, up to four to a row.
+    // On a wide screen the family and household sections share a row; the
+    // people follow across the full width, one card each, up to four to a row.
     <Stack
       gap="lg"
-      className={
-        columns
-          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-6 tw:lg:gap-y-2'
-          : undefined
-      }
+      className="tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-6 tw:lg:gap-y-2"
     >
       <SPMGeographyChoice
         household={household}
@@ -651,13 +643,7 @@ export default function HouseholdBuilderForm({
       {/* Household Information */}
       <Stack gap="md">
         {/* Marital Status and Children - side by side */}
-        <div
-          className={
-            columns
-              ? 'tw:flex tw:flex-wrap tw:items-end tw:gap-4'
-              : 'tw:grid tw:grid-cols-2 tw:gap-4'
-          }
-        >
+        <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-4">
           <div className="tw:flex tw:flex-col tw:gap-[6px]">
             <Label>Marital status</Label>
             <Select
@@ -668,7 +654,7 @@ export default function HouseholdBuilderForm({
               disabled={disabled}
             >
               <SelectTrigger
-                className={columns ? 'tw:w-40' : undefined}
+                className="tw:w-40"
                 aria-label={labelInputs ? 'Marital status' : undefined}
               >
                 <SelectValue />
@@ -681,52 +667,28 @@ export default function HouseholdBuilderForm({
           </div>
 
           <div className="tw:flex tw:flex-col tw:gap-[6px]">
-            <Label htmlFor={columns ? childCountId : undefined}>Number of children</Label>
-            {columns ? (
-              <ChildCountInput
-                id={childCountId}
-                value={numChildren}
-                onChange={onNumChildrenChange}
-                disabled={disabled}
-              />
-            ) : (
-              <Select
-                value={numChildren.toString()}
-                onValueChange={(val) => onNumChildrenChange(parseInt(val || '0', 10))}
-                disabled={disabled}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
+            <Label htmlFor={childCountId}>Number of children</Label>
+            <ChildCountInput
+              id={childCountId}
+              value={numChildren}
+              onChange={onNumChildrenChange}
+              disabled={disabled}
+            />
           </div>
         </div>
       </Stack>
-
-      {!columns && <hr className="tw:border-border-light" />}
 
       {/* Main Accordion Sections - all open by default */}
       <Accordion
         type="multiple"
         defaultValue={['individuals', 'household-vars']}
-        className={columns ? 'tw:lg:contents' : undefined}
+        className="tw:lg:contents"
       >
         {/* Individuals / Members Section */}
         <AccordionItem
           value="individuals"
           // The section's own width sets how many people's cards share a row.
-          className={
-            columns ? 'tw:@container tw:lg:order-last tw:lg:w-full tw:border-b-0' : undefined
-          }
+          className="tw:@container tw:lg:order-last tw:lg:w-full tw:border-b-0"
         >
           <AccordionTrigger>
             <Text fw={typography.fontWeight.medium}>Individuals</Text>
@@ -736,7 +698,7 @@ export default function HouseholdBuilderForm({
               type="multiple"
               key={people.join(',')}
               defaultValue={people}
-              className={columns ? PEOPLE_GRID_CLASSES : undefined}
+              className={PEOPLE_GRID_CLASSES}
             >
               {people.map((person) => {
                 const personVars = getPersonVariables(person);
@@ -745,11 +707,7 @@ export default function HouseholdBuilderForm({
                   <AccordionItem
                     key={person}
                     value={person}
-                    className={
-                      columns
-                        ? 'tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3'
-                        : undefined
-                    }
+                    className="tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3"
                   >
                     <AccordionTrigger>
                       <Text fw={typography.fontWeight.semibold} size="sm">
@@ -776,8 +734,7 @@ export default function HouseholdBuilderForm({
                               onChange={onChange}
                               disabled={disabled}
                               showRemoveColumn
-                              stacked={columns}
-                              wholeNumbers={columns}
+                              wholeNumbers
                               inputLabel={inputLabelOf(field, person)}
                             />
                           );
@@ -806,8 +763,7 @@ export default function HouseholdBuilderForm({
                                   : () => handleRemovePersonVariable(varName, person)
                               }
                               disabled={disabled}
-                              stacked={columns}
-                              wholeNumbers={columns}
+                              wholeNumbers
                             />
                           );
                         })}
@@ -857,12 +813,8 @@ export default function HouseholdBuilderForm({
                             variant="ghost"
                             size="sm"
                             onClick={() => handleOpenPersonSearch(person)}
-                            // In columns, a long name wraps in a narrow card rather than being cut off.
-                            className={
-                              columns
-                                ? 'tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left'
-                                : 'tw:self-start'
-                            }
+                            // A long name wraps in a narrow card rather than being cut off.
+                            className="tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left"
                           >
                             <IconPlus size={14} />
                             Add variable to {getPersonDisplayName(person)}
@@ -880,29 +832,21 @@ export default function HouseholdBuilderForm({
         {/* Household Variables Section */}
         <AccordionItem
           value="household-vars"
-          // In columns, the household's fields join the family's row, and its
-          // add link starts the next line at the left.
-          className={columns ? 'tw:lg:contents' : undefined}
+          // On a wide screen the household's fields join the family's row, and
+          // its add link starts the next line at the left.
+          className="tw:lg:contents"
         >
-          {/* In columns, the household's fields sit beside the family's, under their own labels. */}
-          <AccordionTrigger className={columns ? 'tw:lg:hidden' : undefined}>
-            <Text fw={typography.fontWeight.medium}>
-              {columns ? 'Household details' : 'Household'}
-            </Text>
+          {/* On a wide screen the household's fields sit beside the family's, under their own labels. */}
+          <AccordionTrigger className="tw:lg:hidden">
+            <Text fw={typography.fontWeight.medium}>Household details</Text>
           </AccordionTrigger>
           <AccordionContent
-            className={
-              columns ? 'tw:lg:contents tw:flex tw:flex-wrap tw:items-end tw:gap-4' : undefined
-            }
-            style={columns ? { display: 'contents' } : undefined}
+            className="tw:lg:contents tw:flex tw:flex-wrap tw:items-end tw:gap-4"
+            style={{ display: 'contents' }}
           >
             <div
-              className={
-                // Never wider than the screen: an open search list would widen it.
-                columns
-                  ? 'tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-3 tw:lg:contents'
-                  : 'tw:flex tw:flex-col tw:gap-3'
-              }
+              // Never wider than the screen: an open search list would widen it.
+              className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-3 tw:lg:contents"
             >
               {/* Basic household inputs (like state_name) */}
               {basicNonPersonFields.map((fieldName) => {
@@ -924,9 +868,8 @@ export default function HouseholdBuilderForm({
                     onChange={onChange}
                     disabled={disabled}
                     showRemoveColumn
-                    stacked={columns}
-                    wholeNumbers={columns}
-                    width={columns ? 208 : undefined}
+                    wholeNumbers
+                    width={208}
                   />
                 );
               })}
@@ -954,9 +897,8 @@ export default function HouseholdBuilderForm({
                         : () => handleRemoveHouseholdVariable(varName, entityName)
                     }
                     disabled={disabled}
-                    stacked={columns}
-                    wholeNumbers={columns}
-                    width={columns ? 208 : undefined}
+                    wholeNumbers
+                    width={208}
                   />
                 );
               })}
@@ -964,11 +906,11 @@ export default function HouseholdBuilderForm({
               {/* Add variable search or link */}
               {!isReadOnly && isHouseholdSearchActive ? (
                 <>
-                  {/* In columns, the search takes the add link's place: a line of
-                      its own under the fields. A width cap alone keeps it in their
-                      row, where it has no label and sits above their boxes. */}
-                  {columns && <div aria-hidden className="tw:basis-full tw:h-0" />}
-                  <div className={columns ? 'tw:w-full tw:max-w-[42rem]' : undefined}>
+                  {/* The search takes the add link's place: a line of its own under
+                      the fields. A width cap alone keeps it in their row, where it
+                      has no label and sits above their boxes. */}
+                  <div aria-hidden className="tw:basis-full tw:h-0" />
+                  <div className="tw:w-full tw:max-w-[42rem]">
                     <VariableSearchDropdown
                       searchValue={householdSearchValue}
                       onSearchChange={setHouseholdSearchValue}
@@ -1006,8 +948,8 @@ export default function HouseholdBuilderForm({
                 </>
               ) : !isReadOnly ? (
                 <>
-                  {/* In columns, the add link starts a line of its own, under the fields. */}
-                  {columns && <div aria-hidden className="tw:basis-full tw:h-0" />}
+                  {/* The add link starts a line of its own, under the fields. */}
+                  <div aria-hidden className="tw:basis-full tw:h-0" />
                   <Button
                     variant="ghost"
                     size="sm"
