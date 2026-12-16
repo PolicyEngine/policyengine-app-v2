@@ -104,6 +104,8 @@ export type SavedReformChanges =
       onRetryMetadata: () => void;
       /** Shows the parameters by their paths, without current law. */
       withoutMetadata?: boolean;
+      /** The country it was saved in, whose dates its values follow; the page's when unset. */
+      countryId?: string;
     }
   | { read: false; unavailable: boolean; placeholder: ReactNode };
 
@@ -173,6 +175,7 @@ export default function SavedReformView({
           parameters={changes.withoutMetadata ? NO_PARAMETER_METADATA : undefined}
           status={changes.metadataFailed ? 'error' : changes.metadataReady ? 'ready' : 'loading'}
           onRetry={changes.onRetryMetadata}
+          countryId={changes.countryId}
         />
       ) : (
         changes.placeholder

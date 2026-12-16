@@ -80,6 +80,7 @@ export default function SavedPolicyDetails({
           metadataFailed: inPageCountry && metadata.status === 'error',
           onRetryMetadata: metadata.retry,
           withoutMetadata: !inPageCountry,
+          countryId: policy.country_id,
         };
   const reports = readableReports(
     savedItems.reports

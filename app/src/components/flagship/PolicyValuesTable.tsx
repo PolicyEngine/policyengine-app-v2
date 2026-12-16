@@ -342,8 +342,10 @@ export default function PolicyValuesTable({
   onRetry,
   emptyText,
   title,
+  countryId: policyCountryId,
 }: PolicyValuesTableProps) {
-  const countryId = useCurrentCountry();
+  const pageCountryId = useCurrentCountry();
+  const countryId = policyCountryId ?? pageCountryId;
   const storeParameters = useSelector(selectParameters);
   const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
   const headingId = useId();
