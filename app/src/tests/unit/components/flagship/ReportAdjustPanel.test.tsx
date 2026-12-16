@@ -1147,4 +1147,39 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(2500);
     expect(screen.queryByText("Can't be changed here")).not.toBeInTheDocument();
   });
+
+  test("given a bill's undated value equal to current law then a recompute still sends it", async () => {
+    // Given: the bill holds SNAP's allotment at today's $300, with no dates.
+    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+    const heldAtCurrentLaw = { ...PROVISIONS[1], value: 300 };
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel
+          title="CTC expansion"
+          sourceNote="Federal · Introduced"
+          provisions={[PROVISIONS[0], heldAtCurrentLaw]}
+        />
+      </QueryClientProvider>
+    );
+    await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+
+    // When
+    const input = screen.getByLabelText(/new value for base amount/i);
+    await user.clear(input);
+    await user.type(input, '3600');
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalled());
+    const [, , runProvisions] = mockRun.mock.calls[0];
+    expect(runProvisions.map((provision: RunReportProvision) => provision.path)).toEqual([
+      PROVISIONS[0].path,
+      SNAP_ALLOTMENT_PATH,
+    ]);
+    expect(
+      mockCreate.mock.calls[0][0].parameters.map((parameter: { name: string }) => parameter.name)
+    ).toEqual([PROVISIONS[0].path, SNAP_ALLOTMENT_PATH]);
+  });
 });

@@ -756,6 +756,25 @@ describe('DraftTable', () => {
     expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
   });
 
+  test('given a list-valued parameter then its current law under its name is clipped to the row', () => {
+    // Given: a list's names, joined with no spaces, give the text no place to wrap.
+    const list = ['employee_social_security_tax', 'employee_medicare_tax'];
+    addDraftProvision('us', {
+      path: LIST_PATH,
+      breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
+      unit: 'list',
+      baselineValue: list,
+      value: [...list],
+    });
+
+    // When
+    render(<TableHarness />);
+
+    // Then
+    const law = within(screen.getByRole('button', { name: 'Open Added' })).getByText(/^Baseline: /);
+    expect(law).toHaveStyle({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+  });
+
   test('given a parameter current law leaves without a limit then its row sets one in place', () => {
     addDraftProvision('us', {
       path: NO_LIMIT_PATH,
