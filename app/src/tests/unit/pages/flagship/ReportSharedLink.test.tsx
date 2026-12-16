@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
@@ -116,6 +116,18 @@ function renderPage() {
 const openPanel = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
 
+/**
+ * The exemption's value in the report's year, from its row's details: a
+ * schedule shows only its summary in the row, as in Build, and its details
+ * open by year, from the report's.
+ */
+async function exemptionBoxInReportYear(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Open Personal exemption amount' }));
+  return within(screen.getByLabelText(`Personal exemption amount, ${REPORT_YEAR_2028}`)).getByRole(
+    'spinbutton'
+  );
+}
+
 describe('FlagshipReportPage from a shared link', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -139,7 +151,7 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
+    expect(await exemptionBoxInReportYear(user)).toHaveValue(8000);
     expect(
       screen.getByText(`Baseline: $${EXEMPTION_CURRENT_LAW_2028.toLocaleString('en-US')}`)
     ).toBeInTheDocument();
@@ -209,7 +221,7 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
+    expect(await exemptionBoxInReportYear(user)).toHaveValue(8000);
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
 

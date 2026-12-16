@@ -15,7 +15,10 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import {
+  STANDARD_DEDUCTION_SINGLE,
+  US_SEARCH_FILE,
+} from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { REFORM_POLICY } from '@/tests/fixtures/api/publicApi/v2ReportPolicyMocks';
 import {
   EXISTING_REPORT,
@@ -23,6 +26,11 @@ import {
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  namesParameter,
+  parameterRequestsNaming,
+  SEARCH_FILE_PATH,
+} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const mockUseFlagshipReport = vi.fn();
@@ -139,30 +147,40 @@ describe('FlagshipReportPage with v3 on the v2 routes', () => {
 
   test("given the report's policies then its reform's parameters load in one request", async () => {
     // Given
-    const fetchStub = stubPublicApiFetch({ [PARAMETERS_PATH]: answerParameters });
+    const fetchStub = stubPublicApiFetch({
+      [PARAMETERS_PATH]: answerParameters,
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+    });
     await seedV2ModelCatalog();
 
     // When
     renderPage(EXISTING_REPORT_ID);
 
     // Then
-    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
-    expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
-      STANDARD_DEDUCTION_SINGLE,
-    ]);
+    await waitFor(() =>
+      expect(parameterRequestsNaming(fetchStub, STANDARD_DEDUCTION_SINGLE)).toHaveLength(1)
+    );
+    expect(
+      parameterRequestsNaming(fetchStub, STANDARD_DEDUCTION_SINGLE)[0].searchParams.getAll('name')
+    ).toEqual([STANDARD_DEDUCTION_SINGLE]);
   });
 
   test('given the parameters failed then the overview says so and try again asks again', async () => {
     // Given
     const user = userEvent.setup();
+    // The report's parameters fail once; the panel's own requests are answered.
     let attempts = 0;
     const fetchStub = stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) => {
+        if (!namesParameter(url, STANDARD_DEDUCTION_SINGLE)) {
+          return answerParameters(url);
+        }
         attempts += 1;
         return attempts === 1
           ? jsonResponse({ status: 'error', message: 'Unavailable' }, 503)
           : answerParameters(url);
       },
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
     });
     await seedV2ModelCatalog();
     renderPage(EXISTING_REPORT_ID);
@@ -172,7 +190,9 @@ describe('FlagshipReportPage with v3 on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
-    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2));
+    await waitFor(() =>
+      expect(parameterRequestsNaming(fetchStub, STANDARD_DEDUCTION_SINGLE)).toHaveLength(2)
+    );
     await waitFor(() =>
       expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument()
     );

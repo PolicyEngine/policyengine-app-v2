@@ -1,6 +1,12 @@
+import type { components } from '@/api/publicApi/schema';
 import type { V2BudgetWindowReportItem } from '@/api/v2Reports';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
-import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  jsonResponse,
+  requestsTo,
+  type stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_ECONOMY_REPORT_ID,
   V2_LEGACY_REPORT_NUMBER,
@@ -12,6 +18,12 @@ import {
 
 /** The parameter the report's reform changes: the Child Tax Credit's base amount. */
 export const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
+
+/** Where the catalog answers parameters by name. */
+export const CATALOG_PARAMETERS_PATH = '/v2/model-catalog/parameters';
+
+/** Where the parameter search file downloads from. */
+export const SEARCH_FILE_PATH = '/v2/parameters/search-file';
 
 export const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
 export const sharedReportPath = (rowId: string) => `/v2/shared-reports/${rowId}`;
@@ -38,18 +50,55 @@ export const V2_REFORM_POLICY = {
   ],
 };
 
+/** Current law for the Child Tax Credit's base amount, as the catalog dates it: $2,000. */
+export const CTC_AMOUNT_PARAMETER: components['schemas']['MetadataCatalogParameter'] = {
+  id: 'c0000000-0000-4000-8000-000000000001',
+  name: CTC_AMOUNT,
+  label: 'Child Tax Credit base amount',
+  description: null,
+  data_type: 'float',
+  unit: 'currency-USD',
+  economy: true,
+  household: true,
+  values: [{ start_date: '2024-01-01T00:00:00', end_date: null, value: 2000 }],
+};
+
+/**
+ * What `GET /v2/model-catalog/parameters` answers on a report page: the
+ * catalog's parameters, with the Child Tax Credit's base amount among them.
+ */
+export function reportPageParametersResult(names: string[]) {
+  const result = catalogParametersResult(names.filter((name) => name !== CTC_AMOUNT));
+  if (!names.includes(CTC_AMOUNT)) {
+    return result;
+  }
+  return {
+    ...result,
+    parameters: [...result.parameters, CTC_AMOUNT_PARAMETER],
+    node_labels: {
+      ...result.node_labels,
+      gov: 'Government',
+      'gov.irs': 'IRS',
+      'gov.irs.credits.ctc': 'Child Tax Credit',
+      'gov.irs.credits.ctc.amount.base': 'Child Tax Credit base amount',
+    },
+  };
+}
+
 /**
  * The routes every v2 report page test answers: the reform's policy, its
- * parameters from the catalog, and no saved report under the report's own ID.
+ * parameters from the catalog, the parameter search file the Adjust panel's
+ * table groups its rows with, and no saved report under the report's own ID.
  */
 export const V2_REPORT_PAGE_ROUTES = {
   [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(V2_REFORM_POLICY)),
-  '/v2/model-catalog/parameters': (url: URL) =>
+  [CATALOG_PARAMETERS_PATH]: (url: URL) =>
     jsonResponse({
       status: 'ok',
       message: null,
-      result: catalogParametersResult(url.searchParams.getAll('name')),
+      result: reportPageParametersResult(url.searchParams.getAll('name')),
     }),
+  [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
   [sharedReportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ErrorBody('Not found'), 404),
 };
 
@@ -71,4 +120,20 @@ export function budgetWindowPageRoutes(windowRead: () => V2BudgetWindowReportIte
       );
     },
   };
+}
+
+/** Whether a catalog request asks for `name`. */
+export const namesParameter = (url: URL, name: string) =>
+  url.searchParams.getAll('name').includes(name);
+
+/**
+ * The page's catalog requests that ask for `name`. The Adjust panel, drawn
+ * folded beside the results, asks apart for the indexes a value can grow
+ * with and for the other members of a changed parameter's breakdown.
+ */
+export function parameterRequestsNaming(
+  fetchStub: ReturnType<typeof stubPublicApiFetch>,
+  name: string
+): URL[] {
+  return requestsTo(fetchStub, CATALOG_PARAMETERS_PATH).filter((url) => namesParameter(url, name));
 }

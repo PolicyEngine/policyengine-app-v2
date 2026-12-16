@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  DraftListEditorProvider,
+  useDraftInState,
+  useDraftListEditor,
+} from '@/components/flagship/reform/draftListEditor';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
 import {
@@ -52,6 +57,20 @@ const SINGLE = {
 function TableHarness() {
   const draft = useDraftReform();
   return draft ? <DraftTable draft={draft} /> : null;
+}
+
+/**
+ * The table over a copy of the browser's draft kept in React state, as the
+ * report's Adjust panel draws it: its own writer, so edits stay out of the browser's draft.
+ */
+function HeldTableHarness({ emptyText }: { emptyText?: string }) {
+  const { draft, writer } = useDraftInState(() => structuredClone(getDraftReform()!));
+  const editor = useDraftListEditor();
+  return (
+    <DraftListEditorProvider value={{ ...editor, writer }}>
+      <DraftTable draft={draft} emptyText={emptyText} />
+    </DraftListEditorProvider>
+  );
 }
 
 const provision = (path: string) => getDraftReform()!.provisions.find((p) => p.path === path);
@@ -782,5 +801,62 @@ describe('DraftTable', () => {
 
     expect(offered).toContain(CTC_PATH);
     expect(offered).not.toContain(LIST_PATH);
+  });
+  describe('given a writer that is not the browser draft', () => {
+    test('then a typed value changes the table and leaves the browser draft as it was', () => {
+      // Given
+      render(<HeldTableHarness />);
+
+      // When
+      fireEvent.change(rowValue(CTC_PATH), { target: { value: '3000' } });
+
+      // Then
+      expect(rowValue(CTC_PATH).value).toBe('3000');
+      expect(provision(CTC_PATH)?.intervals).toBeUndefined();
+    });
+
+    test('then removing a breakdown takes out all its members there, and none from the browser draft', async () => {
+      // Given
+      addDraftProvision('us', { ...SINGLE, path: JOINT_PATH, breadcrumb: 'IRS → JOINT' });
+      const user = userEvent.setup();
+      render(<HeldTableHarness emptyText="All provisions removed — restore some to recompute." />);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Remove Standard deduction amount' }));
+      await user.click(screen.getByRole('button', { name: 'Remove Base amount' }));
+
+      // Then
+      expect(
+        screen.getByText('All provisions removed — restore some to recompute.')
+      ).toBeInTheDocument();
+      expect(getDraftReform()?.provisions.map((p) => p.path)).toEqual([
+        CTC_PATH,
+        SINGLE_PATH,
+        JOINT_PATH,
+      ]);
+    });
+  });
+
+  test('given no emptyText then an empty table says no parameters yet', () => {
+    // Given
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+
+    // When
+    render(<TableHarness />);
+
+    // Then
+    expect(screen.getByText('No parameters yet.')).toBeInTheDocument();
+  });
+
+  test('given a lone parameter then current law reads under its name, for a table under 640 px wide', () => {
+    // When
+    render(<TableHarness />);
+
+    // Then
+    const baseline = within(screen.getByRole('button', { name: 'Open Base amount' })).getByText(
+      'Baseline: $2,200'
+    );
+    expect(baseline).toHaveClass('tw:@min-[640px]:hidden');
   });
 });

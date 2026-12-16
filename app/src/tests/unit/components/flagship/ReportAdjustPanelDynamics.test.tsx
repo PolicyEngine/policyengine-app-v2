@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
   REPLACEMENT_V2_DYNAMIC_ID,
@@ -13,6 +15,10 @@ import {
   savedDynamic,
   V2_DYNAMIC_ID,
 } from '@/tests/fixtures/api/savedDynamicMocks';
+import {
+  READY_ADJUST_PANEL_SEARCH_CATALOG,
+  seedAdjustPanelMetadata,
+} from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
 import {
   loadedUsModelAssumptions,
   loadingModelAssumptions,
@@ -31,6 +37,26 @@ vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
   useV3ModelAssumptions: () =>
     mockModelAssumptions.loading ? loadingModelAssumptions() : loadedUsModelAssumptions(),
+}));
+
+/** The parameter search catalog, which groups a breakdown's rows: in. */
+vi.mock('@/hooks/useV3SearchCatalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3SearchCatalog')>()),
+  useV3SearchCatalog: () => READY_ADJUST_PANEL_SEARCH_CATALOG,
+}));
+
+/**
+ * The panel's parameters are in, as the seeded metadata holds them: on the
+ * v2 routes the panel also asks for the growth indexes a value can move with.
+ */
+vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3Parameters')>()),
+  useEnsureV3Parameters: () => ({
+    status: 'ready',
+    message: null,
+    waiting: false,
+    retry: () => undefined,
+  }),
 }));
 
 const mockRun = vi.fn();
@@ -101,15 +127,20 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
 
 /** Changes the child tax credit's value, so the panel has something to recompute. */
 async function changeCreditValue(user: ReturnType<typeof userEvent.setup>) {
-  const input = screen.getByLabelText(/^new value for maximum credit per child/i);
+  const input = screen.getByLabelText(/^new value for base amount/i);
   await user.clear(input);
   await user.type(input, '3000');
 }
 
 describe('ReportAdjustPanel with v3 on the v2 routes', () => {
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockModelAssumptions.loading = false;
+    seedAdjustPanelMetadata();
     clearDraftReform();
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });

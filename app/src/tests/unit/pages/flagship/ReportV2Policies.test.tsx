@@ -7,9 +7,12 @@ import { store } from '@/store';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
-  requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  STANDARD_DEDUCTION_SINGLE,
+  US_SEARCH_FILE,
+} from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   CURRENT_LAW_POLICY_METADATA,
   REFORM_POLICY_METADATA,
@@ -22,6 +25,11 @@ import {
   REFORM_SIMULATION_ID,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  namesParameter,
+  parameterRequestsNaming,
+  SEARCH_FILE_PATH,
+} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 /**
@@ -102,11 +110,14 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
   test("given the reform policy's parameters fail to load then the page says so and try again loads them", async () => {
     // Given
     const user = userEvent.setup();
+    // The reform's parameters fail once; the Adjust panel's own requests are answered.
     let attempts = 0;
     const fetchStub = stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) => {
-        attempts += 1;
-        return attempts === 1
+        if (namesParameter(url, STANDARD_DEDUCTION_SINGLE)) {
+          attempts += 1;
+        }
+        return namesParameter(url, STANDARD_DEDUCTION_SINGLE) && attempts === 1
           ? jsonResponse({ status: 'error', message: 'Unavailable' }, 503)
           : jsonResponse({
               status: 'ok',
@@ -114,6 +125,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
               result: catalogParametersResult(url.searchParams.getAll('name')),
             });
       },
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
     });
     await seedV2ModelCatalog();
     renderPage();
@@ -126,7 +138,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     await waitFor(() =>
       expect(screen.queryByText('Could not load the reform policy')).not.toBeInTheDocument()
     );
-    expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
+    expect(parameterRequestsNaming(fetchStub, STANDARD_DEDUCTION_SINGLE)).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
