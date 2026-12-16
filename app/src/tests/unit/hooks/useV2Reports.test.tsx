@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { focusManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
+import { V2_CURRENT_LAW_POLICY_ID, type V2EconomyReportItem } from '@/api/v2Reports';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2BudgetWindowContext } from '@/contexts/V2BudgetWindowContext';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
@@ -563,12 +563,18 @@ describe('useV2ReportYearEconomies', () => {
     expect((await submittedBodies(fetchStub)).map((body) => [body.kind, body.year])).toEqual([
       ['economy', 2027],
     ]);
-    expect(comparisonReports.year(COMPARISON, 2027)).toBe(V2_SECOND_YEAR_REPORT_ID);
+    expect(comparisonReports.year(COMPARISON, 2027)).toEqual({
+      reportId: V2_SECOND_YEAR_REPORT_ID,
+      runId: V2_REPORT_RUN_ID,
+    });
   });
 
   test('given a year already submitted this session then its report is read again', async () => {
     // Given
-    comparisonReports.rememberYear(COMPARISON, 2027, V2_SECOND_YEAR_REPORT_ID);
+    comparisonReports.rememberYear(COMPARISON, 2027, {
+      reportId: V2_SECOND_YEAR_REPORT_ID,
+      runId: V2_REPORT_RUN_ID,
+    });
     const fetchStub = stubPublicApiFetch({
       [reportPath(V2_SECOND_YEAR_REPORT_ID)]: () =>
         jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ id: V2_SECOND_YEAR_REPORT_ID }))),
@@ -593,6 +599,94 @@ describe('useV2ReportYearEconomies', () => {
       expect(requestsTo(fetchStub, reportPath(V2_SECOND_YEAR_REPORT_ID)).length).toBeGreaterThan(0)
     );
     expect(await submittedBodies(fetchStub)).toEqual([]);
+  });
+
+  describe('with a run on an older model version that succeeded', () => {
+    /**
+     * API v2 after a model release: submitting the year starts a run on the
+     * new version, and a read that names no run answers the newest run that
+     * succeeded, which is the old version's until the new run finishes.
+     */
+    function reportWithAnOlderRun({ newRunReads }: { newRunReads: V2EconomyReportItem[] }) {
+      const readsOfNewRun = [...newRunReads];
+      return stubPublicApiFetch({
+        '/v2/reports': () => jsonResponse(v2ItemEnvelope(newRunReads[0]), 201),
+        [reportPath(V2_ECONOMY_REPORT_ID)]: (url) => {
+          const namesNewRun = url.searchParams.get('run_id') === V2_OTHER_REPORT_RUN_ID;
+          const answer = namesNewRun
+            ? (readsOfNewRun.shift() ?? newRunReads[newRunReads.length - 1])
+            : v2EconomyReport();
+          return jsonResponse(v2ItemEnvelope(answer));
+        },
+      });
+    }
+    const NEW_RUN_CALCULATING = v2RunningEconomyReport({
+      run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, status: 'running', completed_at: null }),
+    });
+    const NEW_RUN_FINISHED = v2EconomyReport({ run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID }) });
+    const renderYear = () =>
+      renderHook(
+        () =>
+          useV2ReportYearEconomies({
+            countryId: 'us',
+            reformPolicyId: V2_REFORM_POLICY_ID,
+            baselinePolicyId: V2_CURRENT_LAW_POLICY_ID,
+            region: V2_REPORT_REGION,
+            years: ['2026'],
+          }),
+        { wrapper: wrapperFor() }
+      );
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test('given the year is submitted then the run that started is followed until it succeeds, never showing the older one', async () => {
+      // Given
+      const fetchStub = reportWithAnOlderRun({
+        newRunReads: [NEW_RUN_CALCULATING, NEW_RUN_FINISHED],
+      });
+      const { result } = renderYear();
+      await waitFor(() => expect(result.current['2026']?.report).toBeDefined());
+
+      // When: the first read after the submission
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      // Then
+      expect(result.current['2026']?.status).toBe('pending');
+
+      // When: the next read
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      // Then
+      await waitFor(() => expect(result.current['2026']?.status).toBe('complete'));
+      expect(result.current['2026']?.report?.run?.id).toBe(V2_OTHER_REPORT_RUN_ID);
+      expect(
+        requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).map((url) =>
+          url.searchParams.get('run_id')
+        )
+      ).toEqual([V2_OTHER_REPORT_RUN_ID, V2_OTHER_REPORT_RUN_ID]);
+    });
+
+    test('given the year is shown again later this session, its answer no longer kept, then the run that started is read', async () => {
+      // Given
+      reportWithAnOlderRun({ newRunReads: [NEW_RUN_CALCULATING] });
+      const firstView = renderYear();
+      await waitFor(() => expect(firstView.result.current['2026']?.report).toBeDefined());
+      firstView.unmount();
+
+      // When: shown again with nothing cached
+      const { result } = renderYear();
+
+      // Then
+      await waitFor(() => expect(result.current['2026']?.report).toBeDefined());
+      expect(result.current['2026']?.report?.run?.id).toBe(V2_OTHER_REPORT_RUN_ID);
+      expect(result.current['2026']?.status).toBe('pending');
+    });
   });
 
   test('given the API refuses the year then it is not submitted again', async () => {

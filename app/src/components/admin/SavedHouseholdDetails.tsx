@@ -4,6 +4,7 @@ import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useAdminSavedHousehold, type AdminSavedHousehold } from '@/hooks/useAdminSavedHousehold';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import type { Household, HouseholdVariableEntry } from '@/models/Household';
 import { flattenForYear } from '@/models/household/utils';
 import type { RootState } from '@/store';
@@ -220,9 +221,12 @@ function HouseholdValues({
  * the inputs set for each person and for each group, in its year. Labels,
  * units and options come from the page's country's model, so a household
  * saved in another country shows its inputs by their names in the model,
- * and says so.
+ * and says so. On API v2 the model's variables load in the background once
+ * the dialog opens; until they are in, and if they fail to load, the inputs
+ * show the same way.
  */
 export default function SavedHouseholdDetails({ household }: { household: AdminSavedHousehold }) {
+  useV3VariablesInBackground();
   const countryId = useCurrentCountry();
   const pageVariables = useSelector((state: RootState) => state.metadata.variables);
   const inThisCountry = household.country_id === countryId;

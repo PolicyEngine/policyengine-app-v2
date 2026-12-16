@@ -1,8 +1,14 @@
 import { render, screen } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import { FOREVER } from '@/constants';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 /** A UK capital limit the live metadata gives the unit "GBP", from the tax year's start. */
 const UK_PROVISION: RunReportProvision = {

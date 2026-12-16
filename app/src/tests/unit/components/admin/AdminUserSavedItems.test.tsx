@@ -8,6 +8,11 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
+  EDITED_FAMILY_HOUSEHOLD,
+  V2_HOUSEHOLD_IDS,
+  v2HouseholdItem,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
   ALAN,
   answerAdminApi,
   answerAsDemotedAdmin,
@@ -21,6 +26,7 @@ import {
   answerReportReads,
   answerSavedItems,
   answerSimulationReads,
+  answerV2HouseholdReads,
   GRACE_SAVED_ITEMS,
   GRACE_V2_POLICY,
   HOUSEHOLD_VARIABLES,
@@ -1453,14 +1459,42 @@ describe('AdminUserSavedItems policies and reports', () => {
     expect(await within(panel).findByRole('table', { name: 'You' })).toBeInTheDocument();
   });
 
-  test('given a household saved only as a v2 household then the panel says it cannot show it and reads nothing', async () => {
+  test('given a household saved only as an API v2 household then the panel reads it from API v2 and shows its inputs', async () => {
     // Given
+    store.dispatch(clearMetadata());
+    seedDeductionMetadata({ variables: HOUSEHOLD_VARIABLES });
     const v2Household = savedHousehold({
       name: SAVED_ITEM_NAMES.HOUSEHOLD,
-      household_id: 'b2000000-0000-4000-8000-000000000001',
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
     });
     const { user, householdReads } = await showSavedItems(GRACE.email!, {
       savedItems: savedItemsWithHousehold(v2Household),
+    });
+    const v2HouseholdReads = answerV2HouseholdReads(fetchMock, {
+      [V2_HOUSEHOLD_IDS.EDITED_FAMILY]: v2HouseholdItem(
+        EDITED_FAMILY_HOUSEHOLD,
+        V2_HOUSEHOLD_IDS.EDITED_FAMILY
+      ),
+    });
+
+    // When
+    const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
+
+    // Then
+    const you = await within(panel).findByRole('table', { name: 'You' });
+    expect(within(you).getByRole('row', { name: /Employment income/ })).toHaveTextContent(
+      '$65,000'
+    );
+    expect({ v1Reads: householdReads, v2Reads: v2HouseholdReads }).toEqual({
+      v1Reads: [],
+      v2Reads: [`/v2/households/${V2_HOUSEHOLD_IDS.EDITED_FAMILY}`],
+    });
+  });
+
+  test('given a household record that points to no household then the panel says so and reads nothing', async () => {
+    // Given
+    const { user, householdReads } = await showSavedItems(GRACE.email!, {
+      savedItems: savedItemsWithHousehold(savedHousehold({ name: SAVED_ITEM_NAMES.HOUSEHOLD })),
     });
 
     // When
@@ -1468,7 +1502,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
-      'This household is a v2 household, which this page cannot show yet.'
+      'This saved household points to no household.'
     );
     expect({
       v1Reads: householdReads,

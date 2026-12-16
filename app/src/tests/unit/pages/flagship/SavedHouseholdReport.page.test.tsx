@@ -75,6 +75,17 @@ const mockRerunReport = vi.fn();
 const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
+
+/**
+ * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
+ * Policy section names are the store's, not loaded from API v2's catalog.
+ * The page itself says its sections calculate on API v2 at either setting.
+ */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useFlagshipReportStore: () => ({
@@ -122,15 +133,28 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
   useV3Variables: () => ({ status: mockVariablesStatus, message: null, retry: vi.fn() }),
 }));
-// The breakdowns, tested on their own: a stand-in shows the policies they are given.
-vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/components/flagship/report/household/HouseholdBreakdowns')
-  >()),
-  default: ({ source }: { source: { baselinePolicyId: string; reformPolicyId: string } }) => (
-    <div aria-label="Breakdown">{`${source.baselinePolicyId} · ${source.reformPolicyId}`}</div>
-  ),
-}));
+// The breakdowns, tested on their own: a stand-in shows the policies they
+// are given, and the API it is told the report's policies are on.
+vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => {
+  const { useReportCalculationRoutes } = await import('@/contexts/ReportCalculationRoutesContext');
+  return {
+    ...(await importOriginal<
+      typeof import('@/components/flagship/report/household/HouseholdBreakdowns')
+    >()),
+    default: function BreakdownStandIn({
+      source,
+    }: {
+      source: { baselinePolicyId: string; reformPolicyId: string };
+    }) {
+      return (
+        <>
+          <div aria-label="Breakdown">{`${source.baselinePolicyId} · ${source.reformPolicyId}`}</div>
+          <div>{`Breakdowns calculate on API ${useReportCalculationRoutes()}`}</div>
+        </>
+      );
+    },
+  };
+});
 
 /** The saved report, naming the household report and its current run. */
 function savedReportRecord(
@@ -423,6 +447,21 @@ describe('SavedHouseholdReportPage', () => {
     // Then
     expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
       `${TEST_CURRENT_LAW_ID} · ${householdReportItem().reform_simulation?.policy_id}`
+    );
+  });
+
+  test("given a saved report then its breakdowns are told the report's policies are on API v2, whatever V3_API_ROUTES is", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSavedReport({ link: SAVED_REPORT_ID });
+    const result = await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+
+    // Then
+    expect(screen.getByText(/^Breakdowns calculate on API v[12]$/)).toHaveTextContent(
+      'Breakdowns calculate on API v2'
     );
   });
 

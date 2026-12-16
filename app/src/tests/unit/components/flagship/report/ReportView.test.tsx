@@ -43,6 +43,12 @@ import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrati
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 // US reports read the 50 states and DC; other countries read their own regions as before.
 vi.mock('@/hooks/useRegions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/hooks/useRegions')>();
