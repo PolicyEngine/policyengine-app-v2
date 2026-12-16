@@ -426,7 +426,6 @@ export default function DraftTable({
                     // Its display comes from classes only: an inline one would
                     // win over the class that hides it from 640 px.
                     className="tw:block tw:@min-[640px]:hidden"
-                    title={baselineText}
                     style={{
                       // Clipped, as the wide column is: a list runs to dozens of names.
                       ...truncate,
