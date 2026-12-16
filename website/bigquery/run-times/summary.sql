@@ -57,20 +57,16 @@
 --     computed from its own runs: weekly percentiles can't be combined. The
 --     week and month that contain the switch count API v1's calls before it
 --     and API v2's report runs after it together.
---   * Each row's api names the API that served production reports in its
---     period: v1 before the switch, v2 after it, and both for a period that
---     contains it.
 --   * A week or month is complete once it ended at or before the latest copy's
 --     run time (data_through); later ones are left out. Every complete period
 --     has a row for each report row, with 0 runs if none.
 --   * A period that began before the table's first record is partial, and
 --     covered_from says where its data starts.
 --   * A .py version row covers all of the version's calls the table holds:
---     API v1's records before the switch and API v2's after it. Its api is v1
---     when they all came before the switch, v2 when they all came after it,
---     and both otherwise. It is partial when the version's first record in
---     the table is less than 24 hours after the table's first record, since
---     the version then probably ran before the table begins.
+--     API v1's records before the switch and API v2's after it. It is partial
+--     when the version's first such record is less than 24 hours after the
+--     table's first record, since the version then probably ran before the
+--     table begins.
 WITH
 -- When API v2 began serving production reports: the time of app v3's first
 -- production deployment that sends its reports to API v2.
@@ -347,19 +343,11 @@ output_periods AS (
     complete_periods.period_start,
     complete_periods.period_end,
     CAST(NULL AS STRING) AS py_version,
-    CASE
-      WHEN TIMESTAMP(DATE_ADD(complete_periods.period_end, INTERVAL 1 DAY))
-        <= api_v2_switch.switched_at THEN 'v1'
-      WHEN TIMESTAMP(complete_periods.period_start) >= api_v2_switch.switched_at
-        THEN 'v2'
-      ELSE 'both'
-    END AS api,
     TIMESTAMP(complete_periods.period_start) < table_coverage.covered_from AS partial,
     GREATEST(TIMESTAMP(complete_periods.period_start), table_coverage.covered_from)
       AS covered_from
   FROM complete_periods
   CROSS JOIN table_coverage
-  CROSS JOIN api_v2_switch
   UNION ALL
   SELECT
     'py_version',
@@ -367,17 +355,11 @@ output_periods AS (
     DATE(version_spans.first_run_at),
     DATE(version_spans.latest_run_at),
     version_spans.py_version,
-    CASE
-      WHEN version_spans.latest_run_at < api_v2_switch.switched_at THEN 'v1'
-      WHEN version_spans.first_run_at >= api_v2_switch.switched_at THEN 'v2'
-      ELSE 'both'
-    END,
     version_spans.first_run_at
       < TIMESTAMP_ADD(table_coverage.covered_from, INTERVAL 1 DAY),
     version_spans.first_run_at
   FROM version_spans
   CROSS JOIN table_coverage
-  CROSS JOIN api_v2_switch
 )
 
 SELECT
@@ -386,7 +368,6 @@ SELECT
   output_periods.period_end,
   output_periods.py_version,
   report_rows.row_id,
-  output_periods.api,
   IFNULL(period_counts.runs, 0) AS runs,
   IFNULL(period_counts.failed_runs, 0) AS failed_runs,
   IFNULL(period_counts.successful_runs, 0) AS successful_runs,

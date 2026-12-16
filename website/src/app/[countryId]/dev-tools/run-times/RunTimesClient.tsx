@@ -12,7 +12,6 @@ import {
   Legend,
   Line,
   LineChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,12 +29,10 @@ import {
 } from "@/components/ui";
 import { colors, spacing, typography } from "@/designTokens";
 import {
-  apiV2SwitchPeriodIndex,
   isRecord,
   seriesForView,
   type RunTimeCountry,
   type RunTimePeriod,
-  type RunTimePeriodApi,
   type RunTimeRowSeries,
   type RunTimesSummary,
   type RunTimeView,
@@ -45,13 +42,6 @@ const COUNTRY_SECTIONS: { country: RunTimeCountry; label: string }[] = [
   { country: "uk", label: "United Kingdom" },
   { country: "us", label: "United States" },
 ];
-
-// What a table's API column says for each period.
-const PERIOD_API_NAMES: Record<RunTimePeriodApi, string> = {
-  v1: "API v1",
-  v2: "API v2",
-  both: "Both",
-};
 
 const VIEW_OPTIONS: { value: RunTimeView; label: string }[] = [
   { value: "week", label: "Weekly" },
@@ -72,25 +62,6 @@ const PERIOD_HEADINGS: Record<RunTimeView, string> = {
   py_version: ".py version",
 };
 
-// What the text under a chart says its switch line marks.
-const SWITCH_CAPTIONS: Record<RunTimeView, string> = {
-  week: "The gray vertical line marks the week API v2 took over production reports from API v1.",
-  month:
-    "The gray vertical line marks the month API v2 took over production reports from API v1.",
-  py_version:
-    "The gray vertical line marks the first .py version that served production reports on API v2.",
-};
-
-// The API column heading's hover text. A period's API describes the whole
-// period, not one report's runs in it.
-const PERIOD_API_TITLES: Record<RunTimeView, string> = {
-  week: "Which API served production reports that week: Both when API v2 took over during it",
-  month:
-    "Which API served production reports that month: Both when API v2 took over during it",
-  py_version:
-    "Which API served production reports while this .py version was in use: Both when API v2 took over during that time",
-};
-
 // What a row says when a view has no period for it: weeks and months
 // appear once complete, and .py versions once a counted run recorded one.
 const NO_PERIODS_TEXT: Record<RunTimeView, string> = {
@@ -102,15 +73,6 @@ const NO_PERIODS_TEXT: Record<RunTimeView, string> = {
 const BLANK = "—";
 
 const CHART_HEIGHT = 220;
-
-// The vertical line at the week or month in which API v2 took over
-// production reports, or at the first .py version that served production
-// reports on API v2: gray, and partly see-through so the lines behind it show.
-const SWITCH_LINE_STYLE = {
-  stroke: colors.gray[500],
-  strokeOpacity: 0.3,
-  strokeWidth: 4,
-};
 
 // The vertical axis's tick steps in seconds, each a whole number of minutes.
 const TIME_AXIS_STEPS = [60, 120, 180, 240, 300, 600, 900, 1200, 1800, 3600];
@@ -290,7 +252,6 @@ function RunTimesChart({
   const tickByName = new Map(
     chartData.map((point) => [point.name, point.tick]),
   );
-  const switchIndex = apiV2SwitchPeriodIndex(series.periods);
   const timeTicks = timeAxisTicks(
     Math.max(
       0,
@@ -353,12 +314,6 @@ function RunTimesChart({
             }
           />
           <Legend {...LEGEND_STYLE} />
-          {switchIndex !== null && (
-            <ReferenceLine
-              x={chartData[switchIndex].name}
-              {...SWITCH_LINE_STYLE}
-            />
-          )}
           <Line
             dataKey="p50"
             name="p50"
@@ -380,17 +335,6 @@ function RunTimesChart({
           />
         </LineChart>
       </ResponsiveContainer>
-      {switchIndex !== null && (
-        <figcaption
-          style={{
-            color: colors.text.secondary,
-            fontSize: typography.fontSize.xs,
-            marginTop: spacing.xs,
-          }}
-        >
-          {SWITCH_CAPTIONS[view]}
-        </figcaption>
-      )}
     </figure>
   );
 }
@@ -435,9 +379,6 @@ function RunTimesTable({
             <th scope="col" className={head}>
               {PERIOD_HEADINGS[view]}
             </th>
-            <th scope="col" title={PERIOD_API_TITLES[view]} className={head}>
-              API
-            </th>
             {measureHeadings.map((heading) => (
               <th
                 key={heading.label}
@@ -460,13 +401,7 @@ function RunTimesTable({
                 scope="row"
                 className="tw:px-3 tw:py-2 tw:text-left tw:align-top tw:font-normal"
               >
-                {/* Kept on one line, so the API column doesn't make a week's
-                    or month's row twice as tall at narrow widths; the table
-                    scrolls sideways instead. */}
-                <div
-                  className="tw:whitespace-nowrap"
-                  style={{ fontFamily: typography.fontFamily.mono }}
-                >
+                <div style={{ fontFamily: typography.fontFamily.mono }}>
                   {periodName(runTimePeriod, view)}
                 </div>
                 {view === "py_version" && (
@@ -478,9 +413,6 @@ function RunTimesTable({
                   </div>
                 )}
               </th>
-              <td className="tw:px-3 tw:py-2 tw:align-top tw:text-left tw:whitespace-nowrap">
-                {PERIOD_API_NAMES[runTimePeriod.api]}
-              </td>
               <td className={cell}>{runTimePeriod.runs}</td>
               <td className={cell}>{runTimePeriod.failed_runs}</td>
               <td className={cell}>

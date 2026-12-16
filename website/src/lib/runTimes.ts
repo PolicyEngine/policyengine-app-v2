@@ -22,11 +22,6 @@ export const RUN_TIME_ROW_IDS = [
 ] as const;
 export type RunTimeRowId = (typeof RUN_TIME_ROW_IDS)[number];
 
-// The API that served production reports in a period: API v1 before API v2
-// took over, API v2 after it, or both in the period that holds the switch.
-export const RUN_TIME_PERIOD_APIS = ["v1", "v2", "both"] as const;
-export type RunTimePeriodApi = (typeof RUN_TIME_PERIOD_APIS)[number];
-
 export type RunTimeCountry = "uk" | "us";
 
 export interface RunTimeReportRow {
@@ -54,8 +49,6 @@ export interface RunTimePeriod {
   period_end: string;
   py_version: string | null;
   row_id: RunTimeRowId;
-  // Whose runs the period counts.
-  api: RunTimePeriodApi;
   runs: number;
   failed_runs: number;
   successful_runs: number;
@@ -101,10 +94,6 @@ function isRunTimeView(value: unknown): value is RunTimeView {
 
 function isRunTimeRowId(value: unknown): value is RunTimeRowId {
   return (RUN_TIME_ROW_IDS as readonly unknown[]).includes(value);
-}
-
-function isRunTimePeriodApi(value: unknown): value is RunTimePeriodApi {
-  return (RUN_TIME_PERIOD_APIS as readonly unknown[]).includes(value);
 }
 
 function refuse(field: string, value: unknown): never {
@@ -229,16 +218,12 @@ function readPeriod(summaryRow: Record<string, unknown>, view: RunTimeView) {
       : null;
   const partial = summaryRow.partial ?? false;
   if (typeof partial !== "boolean") refuse("partial", partial);
-  // Files published before the summary named the API hold API v1's runs only.
-  const api = summaryRow.api ?? "v1";
-  if (!isRunTimePeriodApi(api)) refuse("api", api);
   return {
     view,
     period_start: readDate(summaryRow.period_start, "period_start"),
     period_end: readDate(summaryRow.period_end, "period_end"),
     py_version: pyVersion,
     row_id: summaryRow.row_id as RunTimeRowId,
-    api,
     runs: readCount(summaryRow.runs, "runs"),
     failed_runs: readCount(summaryRow.failed_runs, "failed_runs"),
     successful_runs: readCount(summaryRow.successful_runs, "successful_runs"),
@@ -320,21 +305,4 @@ export function seriesForView(
       )
       .sort(comparePeriodsInView),
   }));
-}
-
-// Where a row's periods show API v2 taking over production reports: the period
-// that holds both APIs' runs, or else API v2's first period right after one of
-// API v1's. For .py versions, which are ordered by their first record, that is
-// the first version that served production reports on API v2; when two
-// versions hold both APIs' runs, the older one, since the summary doesn't say
-// which of them API v2 ran first. Null when the periods don't show the switch.
-export function apiV2SwitchPeriodIndex(
-  periods: readonly RunTimePeriod[],
-): number | null {
-  const switchIndex = periods.findIndex(
-    (runTimePeriod, periodIndex) =>
-      runTimePeriod.api === "both" ||
-      (runTimePeriod.api === "v2" && periods[periodIndex - 1]?.api === "v1"),
-  );
-  return switchIndex === -1 ? null : switchIndex;
 }

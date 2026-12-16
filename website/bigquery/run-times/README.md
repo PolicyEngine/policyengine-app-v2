@@ -39,7 +39,6 @@ where nothing ran. Periods begin with the table's first record.
 | `period_end`      | The week's Sunday or the month's last day; for a .py version, the date of its latest such record.                                                                                                                                                 |
 | `py_version`      | The .py version, in `py_version` rows only.                                                                                                                                                                                                       |
 | `row_id`          | `uk_wide`, `uk_local_areas`, `us_nationwide`, `california`, `utah` or `rhode_island`.                                                                                                                                                             |
-| `api`             | Which API served production reports in the period: `v1`, `v2` or `both`. A week or month is `v1` when it ended by the switch, `v2` when it began at or after it, and `both` when it holds it. A file without the column holds API v1's runs only. |
 | `runs`            | API v1's calls before the switch and API v2's report runs after it, whatever their outcome.                                                                                                                                                       |
 | `failed_runs`     | Those whose deciding record didn't succeed: it ended in an error, was interrupted, or has no outcome recorded.                                                                                                                                    |
 | `successful_runs` | Those whose deciding record succeeded.                                                                                                                                                                                                            |
@@ -50,10 +49,6 @@ where nothing ran. Periods begin with the table's first record.
 | `partial`         | True when the period began before the table's first record, or when the .py version's first record (as `period_start` describes it) is less than 24 hours after the table's first record (the version then probably ran before the table begins). |
 | `covered_from`    | Where the period's data starts, as an ISO 8601 time in UTC: the period's start, or the table's first record if later; for a .py version, the time of its first record as `period_start` describes it.                                             |
 | `data_through`    | The latest copy's run time, as an ISO 8601 time in UTC. The same on every row: the data is complete up to this time.                                                                                                                              |
-
-A .py version's `api` comes from the first and latest records that its
-`period_start` and `period_end` describe. Those can be other reports' records,
-so a version marked `both` can hold only one API's runs for a given report.
 
 An API v1 run time is the worker's own measure (`duration_ms`). It leaves out
 saving the report, API v1's handling of the request, Modal's scheduling and the
