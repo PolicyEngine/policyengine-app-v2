@@ -10,7 +10,7 @@ The `/:countryId` URL segment is the single source of truth for the current coun
 /:countryId/*
 ```
 
-Every country-specific calculator route sits under the country segment, for example `/us/reports` or `/uk/policies`. The supported countries are `countryIds` in `src/libs/countries.ts`.
+Every country-specific calculator route sits under the country segment, for example `/us/build` or `/uk/reforms`. The supported countries are `countryIds` in `src/libs/countries.ts`.
 
 ## Country layout
 

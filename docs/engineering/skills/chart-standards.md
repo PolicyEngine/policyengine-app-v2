@@ -222,21 +222,17 @@ These charts remain on Plotly (`react-plotly.js`):
 | `website/src/components/blog/MarkdownFormatter.tsx` | Legacy posts embed native Plotly JSON; new posts use ` ```chart ` blocks |
 | `website/src/components/blog/NotebookRenderer.tsx`  | Notebooks embed native Plotly JSON                                       |
 
-For these files, continue using the Plotly patterns:
+Both draw Plotly through the blog's `LazyPlot`, which loads `react-plotly.js` only in the browser:
 
 ```tsx
-import type { Layout } from "plotly.js";
-import Plot from "react-plotly.js";
-import {
-  DEFAULT_CHART_CONFIG,
-  getClampedChartHeight,
-} from "@/utils/chartUtils";
+import { LazyPlot } from "./LazyPlot";
 
-<Plot
+<LazyPlot
   data={chartData}
   layout={layout}
-  config={DEFAULT_CHART_CONFIG}
-  style={{ width: "100%", height: chartHeight }}
+  config={{ displayModeBar: false, responsive: true }}
+  style={{ width: "100%" }}
+  useResizeHandler
 />;
 ```
 

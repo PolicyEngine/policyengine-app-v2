@@ -47,7 +47,7 @@ The calculation system orchestrates policy impact calculations for both househol
 **Direct URL Load (via useStartCalculationOnLoad):**
 
 ```typescript
-// User loads /report-output/:id → auto-start if needed
+// A report page loads with no calculation running → auto-start if needed
 useStartCalculationOnLoad({
   enabled: !!report && !!calcConfig,
   config: calcConfig,
