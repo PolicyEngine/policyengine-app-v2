@@ -236,27 +236,24 @@ describe('FlagshipReportPage', () => {
           result: createMockSocietyWideOutput(),
         });
 
-      test('given current law then the cover says which way it moves', () => {
+      test("given current law then the cover is headed by the report's name, not by the change to the credit", () => {
         mockMeta = META;
         complete();
 
         renderPage();
 
-        expect(
-          screen.getByRole('heading', { level: 1, name: 'Increasing the Child Tax Credit' })
-        ).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
+        expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
       });
 
-      test('given a saved reform then the cover does not read the move against current law', () => {
+      test("given a saved reform then the cover is headed by the report's name", () => {
         mockMeta = PLAN_B_META;
         complete();
 
         renderPage();
 
-        expect(
-          screen.getByRole('heading', { level: 1, name: 'Changing the Child Tax Credit' })
-        ).toBeInTheDocument();
-        expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
+        expect(screen.queryByText(/Changing the Child Tax Credit/)).not.toBeInTheDocument();
       });
     });
 

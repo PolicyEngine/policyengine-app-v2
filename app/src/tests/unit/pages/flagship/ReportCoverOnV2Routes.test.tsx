@@ -13,6 +13,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -48,6 +49,9 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 }));
 
 const PARAMETERS_PATH = '/v2/model-catalog/parameters';
+
+/** The saved report's name (its user-report association's), which heads the report. */
+const SAVED_REPORT_NAME = sharedReportItem().name;
 
 /** Current law for the Child Tax Credit's base amount, below the reform's $2,500. */
 const CTC_CURRENT_LAW: components['schemas']['MetadataCatalogParameter'] = {
@@ -115,18 +119,17 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
     vi.unstubAllGlobals();
   });
 
-  test("given a reform that raises only the Child Tax Credit's base amount then the cover's heading says so, as on the API v1 routes", async () => {
+  test("given a reform that raises only the Child Tax Credit's base amount then the cover is headed by the report's name, once the changes have loaded", async () => {
     // When
     renderPage();
 
-    // Then
-    const cover = await screen.findByRole('banner');
+    // Then: the reform's change has loaded, with its current-law value
+    expect((await screen.findAllByText('Maximum credit per child')).length).toBeGreaterThan(0);
+    const cover = screen.getByRole('banner');
     expect(
-      await within(cover).findByRole('heading', {
-        level: 1,
-        name: 'Increasing the Child Tax Credit',
-      })
+      within(cover).getByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
     ).toBeInTheDocument();
+    expect(within(cover).queryByText(/the Child Tax Credit$/)).not.toBeInTheDocument();
   });
 
   test("given the run shown then the cover's place and year go on to its .py version and the day it was calculated, without the country package's version", async () => {
