@@ -23,15 +23,6 @@ import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
 import { getNiceTicks, getReformPolicyLabel, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatParameterValue, getRechartsTickFormatter } from '@/utils/chartValueUtils';
-import { capitalize } from '@/utils/stringUtils';
-
-interface PolicyParameterSelectorHistoricalValuesProps {
-  param: ParameterMetadata;
-  baseValues: ValueIntervalCollection;
-  reformValues?: ValueIntervalCollection;
-  policyLabel?: string | null;
-  policyId?: string | null;
-}
 
 interface ParameterOverTimeChartProps {
   param: ParameterMetadata;
@@ -41,31 +32,6 @@ interface ParameterOverTimeChartProps {
   policyId?: string | null;
   /** What the line of the values before any change is called, in the tooltip and legend. */
   baselineLabel?: string;
-}
-
-export default function PolicyParameterSelectorHistoricalValues(
-  props: PolicyParameterSelectorHistoricalValuesProps
-) {
-  const {
-    param,
-    baseValues = new ValueIntervalCollection(),
-    reformValues,
-    policyLabel,
-    policyId,
-  } = props;
-
-  return (
-    <div className="tw:flex tw:flex-col tw:gap-sm">
-      <p>{capitalize(param.label)} over time</p>
-      <ParameterOverTimeChart
-        param={param}
-        baseValuesCollection={baseValues}
-        reformValuesCollection={reformValues}
-        policyLabel={policyLabel}
-        policyId={policyId}
-      />
-    </div>
-  );
 }
 
 function HistoricalTooltip({ active, payload, label, param }: any) {

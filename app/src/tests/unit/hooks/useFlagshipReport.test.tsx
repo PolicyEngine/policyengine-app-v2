@@ -45,11 +45,6 @@ vi.mock('@/api/policy', async (importOriginal) => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 
-// Old association links are not under test here.
-vi.mock('@/hooks/useUserReports', () => ({
-  useUserReportById: () => ({ report: undefined, simulations: [], policies: [], isLoading: false }),
-}));
-
 function renderReportHook(id: string, queryClient = noRetryClient()) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>

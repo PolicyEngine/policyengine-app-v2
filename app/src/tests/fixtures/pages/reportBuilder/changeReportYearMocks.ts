@@ -1,11 +1,8 @@
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputData } from '@/models/household/appTypes';
-import type { ReportBuilderState } from '@/pages/reportBuilder/types';
-import type { PolicyStateProps } from '@/types/pathwayState';
 import type { SPMSelection } from '@/types/spm';
 
 export const YEAR_COPY_SOURCE = '2026';
-export const YEAR_COPY_REFORM_SOURCE = '2025';
 export const YEAR_COPY_TARGET = '2023';
 export const YEAR_COPY_MEMBERS = ['you', 'Sam false null'];
 // Synthetic artifact identity, owned by the saved household's explicit selection.
@@ -132,51 +129,4 @@ export function yearCopyHouseholdWithoutYearAnchor(
     spm: { geography_kind: 'national' },
     householdData,
   });
-}
-
-export const YEAR_COPY_POLICIES: PolicyStateProps[] = [
-  {
-    id: 'custom-baseline-policy',
-    label: 'Original baseline policy',
-    parameters: [
-      {
-        name: 'gov.irs.credits.ctc.amount.base',
-        values: [
-          { startDate: '2020-01-01', endDate: '2024-12-31', value: 2000 },
-          { startDate: '2025-01-01', endDate: '2100-12-31', value: 2800 },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'custom-reform-policy',
-    label: 'Original reform policy',
-    parameters: [
-      {
-        name: 'gov.irs.credits.ctc.amount.base',
-        values: [{ startDate: '2026-01-01', endDate: '2027-12-31', value: 3900 }],
-      },
-    ],
-  },
-];
-
-export function yearCopyReportState(
-  households: Household[] = [
-    yearCopyHousehold(),
-    yearCopyHousehold(YEAR_COPY_REFORM_SOURCE, 'saved-reform-household'),
-  ]
-): ReportBuilderState {
-  return {
-    id: 'original-report',
-    label: 'Original 2026 report',
-    year: YEAR_COPY_SOURCE,
-    simulations: households.map((household, index) => ({
-      id: `saved-simulation-${index}`,
-      label: index === 0 ? 'Baseline' : 'Reform',
-      policy: YEAR_COPY_POLICIES[index],
-      status: 'complete',
-      output: { result: { people: {} }, receipt: `original-result-${index}` },
-      population: { label: household.label, type: 'household', household, geography: null },
-    })),
-  };
 }

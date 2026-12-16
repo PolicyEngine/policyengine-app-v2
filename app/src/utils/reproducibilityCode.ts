@@ -1,12 +1,3 @@
-/**
- * Utility functions for generating Python code that reproduces
- * PolicyEngine simulation results.
- *
- * Ported from policyengine-app v1:
- * https://github.com/PolicyEngine/policyengine-app/blob/main/src/data/reformDefinitionCode.js
- */
-
-import { CURRENT_YEAR, MICROCOSM_US_DEFAULT_DATASET_URI } from '@/constants';
 import type { Household } from '@/models/Household';
 import {
   addVariationAxesToPythonPackageHouseholdData,
@@ -14,9 +5,6 @@ import {
 } from '@/models/household/pythonPackageCodec';
 import type { PythonPackageHouseholdSituation } from '@/models/household/pythonPackageTypes';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
-
-// Default year fallback - use the app's current year constant
-const DEFAULT_YEAR = parseInt(CURRENT_YEAR, 10);
 
 type PolicyData = { baseline: { data: any }; reform: { data: any } };
 
@@ -34,69 +22,6 @@ export interface HouseholdReproduction {
 // Country releases can allow a range of core versions, so pin the returned receipt.
 const SPM_RUNTIME_PACKAGES = ['policyengine-core', 'spm-calculator'] as const;
 
-// Maps region prefixes (from metadata) to HuggingFace subfolder names.
-// Note: place/ is NOT included — places use the parent state's dataset + filtering.
-const US_REGION_PREFIX_TO_FOLDER: Record<string, string> = {
-  'state/': 'states',
-  'congressional_district/': 'districts',
-};
-
-function normalizeDatasetUrlForReproducibility(countryId: string, datasetName: string): string {
-  if (countryId === 'uk') {
-    return datasetName.replace(
-      'hf://policyengine/policyengine-uk-data-private/',
-      'hf://policyengine/policyengine-uk-data/'
-    );
-  }
-  return datasetName;
-}
-
-/**
- * Build a HuggingFace dataset URL for a US national-level dataset.
- *
- * A fully-qualified URI (e.g. the exact `hf://...` the backend ran against) is
- * returned verbatim. For a bare US national dataset name, emit the certified
- * `populace-us` URI rather than a legacy `policyengine-us-data/{name}_{year}.h5`
- * path: that repo is deprecated/archived and policyengine.py no longer resolves
- * it as the default, so a copied snippet must point at the certified dataset.
- * Ported from policyengine-app v1 PR #2846.
- */
-function getDatasetUrl(countryId: string, datasetName: string): string | null {
-  if (datasetName.includes('://')) {
-    return normalizeDatasetUrlForReproducibility(countryId, datasetName);
-  }
-
-  if (countryId === 'us') {
-    return MICROCOSM_US_DEFAULT_DATASET_URI;
-  }
-  return null;
-}
-
-/**
- * Build a HuggingFace dataset URL for a US sub-national region.
- * Region values from metadata always use the pattern: "prefix/code"
- *   - "state/ca" → states/CA.h5
- *   - "congressional_district/CA-01" → districts/CA-01.h5
- * Note: place/ regions are handled separately via getPlaceStateDatasetUrl.
- *
- * These `policyengine-us-data/{states,districts}/*.h5` paths are the geography-
- * scoped fallback used only when a non-default subnational dataset is selected.
- * They intentionally still reference the legacy repo pending Microcosm geo scoping;
- * see policyengine-app-v2#1079. Default state/CD runs already use national Microcosm
- * scoping via getScopedUsRegionImplementationCode, so they do not hit this path.
- */
-function getSubnationalDatasetUrl(region: string): string | null {
-  for (const [prefix, folder] of Object.entries(US_REGION_PREFIX_TO_FOLDER)) {
-    if (region.startsWith(prefix)) {
-      const code = region.slice(prefix.length);
-      const filename = folder === 'states' ? code.toUpperCase() : code;
-      return `hf://policyengine/policyengine-us-data/${folder}/${filename}.h5`;
-    }
-  }
-
-  return null;
-}
-
 function isDefaultUsScopedRegion(
   countryId: string,
   region: string,
@@ -112,37 +37,6 @@ function isDefaultUsScopedRegion(
     (region.startsWith('state/') || region.startsWith('congressional_district/')) &&
     (!dataset || isDefaultDataset || isResolvedMicrocosmDefault)
   );
-}
-
-/**
- * For place/ regions, get the parent state's dataset URL.
- * "place/NJ-57000" → states/NJ.h5
- *
- * Places load the parent state's `policyengine-us-data` H5 and filter by
- * place_fips because the certified Microcosm export does not yet carry place
- * geography. This legacy reference is deliberately retained pending Microcosm
- * place scoping; see policyengine-app-v2#1079.
- */
-function getPlaceStateDatasetUrl(region: string): string | null {
-  if (!region.startsWith('place/')) {
-    return null;
-  }
-  const code = region.slice('place/'.length);
-  const stateCode = code.split('-')[0];
-  return `hf://policyengine/policyengine-us-data/states/${stateCode.toUpperCase()}.h5`;
-}
-
-/**
- * Extract the FIPS code from a place region string.
- * "place/NJ-57000" → "57000"
- */
-function getPlaceFips(region: string): string | null {
-  if (!region.startsWith('place/')) {
-    return null;
-  }
-  const code = region.slice('place/'.length);
-  const parts = code.split('-');
-  return parts.length > 1 ? parts[1] : null;
 }
 
 /**
@@ -278,17 +172,6 @@ function getReformCode(policy: PolicyData, countryId: string): string[] {
   const lines = [''].concat(jsonStr.split('\n'));
   lines[1] = `reform = Reform.from_dict(${lines[1]}`;
   lines[lines.length - 1] = `${lines[lines.length - 1]}, country_id="${countryId}")`;
-  return lines;
-}
-
-function getPolicyDictCode(policyData: Record<string, any>, variableName: string): string[] {
-  if (Object.keys(policyData).length === 0) {
-    return [];
-  }
-  let jsonStr = serializePolicyData(policyData);
-  jsonStr = sanitizeStringToPython(jsonStr);
-  const lines = [''].concat(jsonStr.split('\n'));
-  lines[1] = `${variableName} = ${lines[1]}`;
   return lines;
 }
 
@@ -531,185 +414,6 @@ export function getHouseholdReproducibilityCode(
       spmConfig
     ),
     ...(includeDataFrame ? getDataFrameCode(year!, earningVariation) : []),
-  ];
-}
-
-/**
- * Generate implementation code for policy/microsimulation
- */
-function getImplementationCode(
-  type: 'household' | 'policy',
-  region: string,
-  countryId: string,
-  timePeriod: number,
-  policy: { baseline: { data: any }; reform: { data: any } },
-  dataset: string | null,
-  isDefaultDataset: boolean
-): string[] {
-  if (type !== 'policy') {
-    return [];
-  }
-
-  const hasBaseline = Object.keys(policy?.baseline?.data || {}).length > 0;
-  const hasReform = Object.keys(policy?.reform?.data || {}).length > 0;
-
-  const isNational = region === countryId;
-  const year = timePeriod || DEFAULT_YEAR;
-  const resolvedDatasetUrl =
-    dataset && !isDefaultDataset ? getDatasetUrl(countryId, dataset) : null;
-
-  if (isDefaultUsScopedRegion(countryId, region, dataset, isDefaultDataset)) {
-    return getScopedUsRegionImplementationCode(region, year, hasBaseline, hasReform);
-  }
-
-  // Place regions use state dataset + place_fips filtering
-  if (countryId === 'us' && region.startsWith('place/')) {
-    return getPlaceImplementationCode(region, year, hasBaseline, hasReform, resolvedDatasetUrl);
-  }
-
-  let datasetText = '';
-
-  if (countryId === 'us' && !isNational) {
-    // Prefer an explicitly resolved dataset URL when the backend pinned one.
-    datasetText = resolvedDatasetUrl || getSubnationalDatasetUrl(region) || '';
-  } else if (resolvedDatasetUrl) {
-    // Non-default dataset explicitly selected: include the dataset URL
-    datasetText = resolvedDatasetUrl;
-  }
-  // Default dataset or no dataset: omit dataset= (matches API behavior)
-
-  const datasetSpecifier = datasetText ? `dataset="${datasetText}"` : '';
-
-  const baselineSpecifier = hasBaseline ? 'reform=baseline' : '';
-  const baselineComma = hasBaseline && datasetText ? ', ' : '';
-
-  const reformSpecifier = hasReform ? 'reform=reform' : '';
-  const reformComma = hasReform && datasetText ? ', ' : '';
-
-  return [
-    '',
-    '',
-    `baseline = Microsimulation(${baselineSpecifier}${baselineComma}${datasetSpecifier})`,
-    `reformed = Microsimulation(${reformSpecifier}${reformComma}${datasetSpecifier})`,
-    `baseline_income = baseline.calculate("household_net_income", period=${year})`,
-    `reformed_income = reformed.calculate("household_net_income", period=${year})`,
-    'difference_income = reformed_income - baseline_income',
-  ];
-}
-
-function getScopedUsRegionImplementationCode(
-  region: string,
-  year: number,
-  hasBaseline: boolean,
-  hasReform: boolean
-): string[] {
-  const baselinePolicyArg = hasBaseline ? '    policy=baseline_policy,' : '';
-  const reformPolicyArg = hasReform ? '    policy=reform_policy,' : '';
-
-  return [
-    '',
-    '',
-    `datasets = pe.us.ensure_datasets(years=[${year}])`,
-    'dataset = next(iter(datasets.values()))',
-    `region = pe.us.model.region_registry.get("${region}")`,
-    '',
-    'baseline = Simulation(',
-    '    dataset=dataset,',
-    '    tax_benefit_model_version=pe.us.model,',
-    baselinePolicyArg,
-    '    scoping_strategy=region.scoping_strategy,',
-    ')',
-    'reformed = Simulation(',
-    '    dataset=dataset,',
-    '    tax_benefit_model_version=pe.us.model,',
-    reformPolicyArg,
-    '    scoping_strategy=region.scoping_strategy,',
-    ')',
-    'baseline.ensure()',
-    'reformed.ensure()',
-    'baseline_income = baseline.output_dataset.data.household["household_net_income"]',
-    'reformed_income = reformed.output_dataset.data.household["household_net_income"]',
-    'difference_income = reformed_income - baseline_income',
-  ].filter((line) => line !== '');
-}
-
-/**
- * Generate place-level implementation code.
- * Places use the parent state's dataset and filter by place_fips,
- * matching the policyengine package's _filter_us_simulation_by_place().
- */
-function getPlaceImplementationCode(
-  region: string,
-  year: number,
-  hasBaseline: boolean,
-  hasReform: boolean,
-  datasetUrl: string | null = null
-): string[] {
-  const stateDatasetUrl = datasetUrl || getPlaceStateDatasetUrl(region) || '';
-  const placeFips = getPlaceFips(region) || '';
-
-  const baselineReformArg = hasBaseline ? ', reform=baseline' : '';
-  const reformReformArg = hasReform ? ', reform=reform' : '';
-
-  return [
-    '',
-    '',
-    '# Load state-level dataset',
-    `sim = Microsimulation(dataset="${stateDatasetUrl}")`,
-    '',
-    `# Filter to place (FIPS ${placeFips})`,
-    'hh_place_fips = sim.calculate("place_fips").values',
-    'hh_ids = sim.calculate("household_id").values',
-    `matching_ids = set(hh_ids[(hh_place_fips == "${placeFips}") | (hh_place_fips == b"${placeFips}")])`,
-    'person_hh_ids = sim.calculate("household_id", map_to="person").values',
-    'person_mask = pd.Series(person_hh_ids).isin(matching_ids)',
-    'subset_df = sim.to_input_dataframe().loc[person_mask]',
-    '',
-    '# Run simulations on filtered data',
-    `baseline = Microsimulation(dataset=subset_df${baselineReformArg})`,
-    `reformed = Microsimulation(dataset=subset_df${reformReformArg})`,
-    `baseline_income = baseline.calculate("household_net_income", period=${year})`,
-    `reformed_income = reformed.calculate("household_net_income", period=${year})`,
-    'difference_income = reformed_income - baseline_income',
-  ];
-}
-
-/**
- * Main function to generate the reproducibility code block
- * Ported directly from v1's getReproducibilityCodeBlock
- */
-export function getReproducibilityCodeBlock(
-  type: 'household' | 'policy',
-  countryId: string,
-  policy: PolicyData,
-  region: string,
-  year: number,
-  dataset: string | null = null,
-  household: Household | null = null,
-  earningVariation: boolean = false,
-  isDefaultDataset: boolean = true,
-  policyengineVersion: string | null = null
-): string[] {
-  const usesScopedRegion =
-    type === 'policy' && isDefaultUsScopedRegion(countryId, region, dataset, isDefaultDataset);
-  return [
-    ...getHeaderCode(
-      type,
-      countryId,
-      policy,
-      region,
-      dataset,
-      isDefaultDataset,
-      policyengineVersion
-    ),
-    ...(usesScopedRegion
-      ? getPolicyDictCode(policy.baseline.data, 'baseline_policy')
-      : getBaselineCode(policy, countryId)),
-    ...(usesScopedRegion
-      ? getPolicyDictCode(policy.reform.data, 'reform_policy')
-      : getReformCode(policy, countryId)),
-    ...getSituationCode(type, policy, countryId, year, household, earningVariation),
-    ...getImplementationCode(type, region, countryId, year, policy, dataset, isDefaultDataset),
   ];
 }
 

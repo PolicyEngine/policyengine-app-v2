@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext } from 'react';
+import { createContext, ReactNode } from 'react';
 
 /**
  * App Mode Context
@@ -24,23 +24,6 @@ import { createContext, ReactNode, useContext } from 'react';
 export type AppMode = 'website' | 'calculator';
 
 const AppContext = createContext<AppMode | null>(null);
-
-/**
- * Hook to access the current app mode.
- *
- * @throws Error if used outside of AppProvider
- * @returns 'website' or 'calculator'
- */
-export function useAppMode(): AppMode {
-  const context = useContext(AppContext);
-  if (context === null) {
-    throw new Error(
-      'useAppMode must be used within an AppProvider. ' +
-        'Wrap your app with <AppProvider mode="website"> or <AppProvider mode="calculator">.'
-    );
-  }
-  return context;
-}
 
 interface AppProviderProps {
   mode: AppMode;
