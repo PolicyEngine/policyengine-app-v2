@@ -113,7 +113,7 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     expect(policy).not.toHaveTextContent('No policy changes for this report');
   });
 
-  test('given a calculated report then its Policy section is headed, as the other sections are', async () => {
+  test('given a calculated report then its Policy section has the heading Policy', async () => {
     // When
     await calculateReport();
 

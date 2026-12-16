@@ -437,7 +437,7 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
   });
 
-  test('given a saved report then its Policy section is headed, as the other sections are', async () => {
+  test('given a saved report then its Policy section has the heading Policy', async () => {
     // When
     renderSavedReport({ link: SAVED_REPORT_ID });
 

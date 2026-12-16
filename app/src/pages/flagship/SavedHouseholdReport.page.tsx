@@ -635,8 +635,8 @@ export default function SavedHouseholdReportPage({
           <HouseholdSubPage baselineHousehold={household} />
         </ReportSection>
         <ReportSection label="Policy">
-          {/* Headed as the sections beside it are, which their own components head. */}
-          <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900 tw:mb-md">Policy</h2>
+          {/* The other sections' components draw their own h2; the table draws none. */}
+          <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>
           {policiesFailed ? (
             <ErrorState
               compact
