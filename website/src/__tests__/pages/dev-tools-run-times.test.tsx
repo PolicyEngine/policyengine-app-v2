@@ -322,7 +322,7 @@ describe("Run times page", () => {
     );
   });
 
-  test("given the .py version view then each chart draws the line at the first .py version that ran on API v2, with its caption, and the table names each version's API", async () => {
+  test("given the .py version view then each chart draws the line at the first .py version that served production reports on API v2, with its caption, and the table names each version's API", async () => {
     // Given
     stubFetch(runTimesSummary());
     render(<RunTimesPage />);
@@ -343,7 +343,7 @@ describe("Run times page", () => {
     );
     expect(switchLine).toHaveAttribute("stroke", colors.gray[500]);
     expect(chartCaption(chart)).toBe(
-      "The gray vertical line marks the first .py version that ran on API v2.",
+      "The gray vertical line marks the first .py version that served production reports on API v2.",
     );
     const table = screen.getByRole("table", {
       name: "UK-wide run times by .py version",
@@ -401,6 +401,31 @@ describe("Run times page", () => {
     });
 
     // Then
+    expect(switchLines(chart)).toEqual([]);
+    expect(chartCaption(chart)).toBeNull();
+  });
+
+  test("given .py versions that API v1 served only then the .py version chart draws no line or caption", async () => {
+    // Given
+    const summary = runTimesSummary();
+    stubFetch({
+      ...summary,
+      periods: summary.periods.map((summaryPeriod) => ({
+        ...summaryPeriod,
+        api: "v1",
+      })),
+    });
+    render(<RunTimesPage />);
+
+    // When
+    fireEvent.mouseDown(
+      await screen.findByRole("tab", { name: "By .py version" }),
+    );
+
+    // Then
+    const chart = await screen.findByRole("figure", {
+      name: "UK-wide: p50 and p95 run times by .py version",
+    });
     expect(switchLines(chart)).toEqual([]);
     expect(chartCaption(chart)).toBeNull();
   });
