@@ -63,7 +63,6 @@ import {
   UNKNOWN_BASELINE_LABEL,
 } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
-import { reportCoverHeading } from '@/libs/flagship/reportCoverHeading';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
@@ -625,8 +624,6 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
     );
   }
 
-  const coverTitle = reportCoverHeading(provisions, customBaselineLabel, title);
-
   const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : reportYear);
   const allYears = shownView === ALL_YEARS;
   const year = allYears || !windowYears.includes(shownView) ? reportYear : shownView;
@@ -675,7 +672,6 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const reportView = (
     <ReportView
       title={title}
-      heading={coverTitle}
       coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
       notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}

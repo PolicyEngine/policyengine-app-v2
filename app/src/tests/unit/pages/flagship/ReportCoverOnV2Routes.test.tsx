@@ -51,7 +51,7 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 const PARAMETERS_PATH = '/v2/model-catalog/parameters';
 
 /** The saved report's name (its user-report association's), which heads the report. */
-const SAVED_REPORT_NAME = sharedReportItem().name;
+const SAVED_REPORT_NAME = sharedReportItem().name ?? '';
 
 /** Current law for the Child Tax Credit's base amount, below the reform's $2,500. */
 const CTC_CURRENT_LAW: components['schemas']['MetadataCatalogParameter'] = {

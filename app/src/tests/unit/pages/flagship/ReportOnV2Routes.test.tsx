@@ -9,13 +9,11 @@ import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
-import { STANDARD_DEDUCTION_SINGLE_ID } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
@@ -49,7 +47,6 @@ import {
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
-  V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
@@ -157,30 +154,6 @@ const runListEnvelope = (
     },
   },
 });
-
-/**
- * The reform policy's route, answering with a reform that changes the
- * single filer's standard deduction: its cover is headed by the report's
- * title, where a reform changing only the Child Tax Credit's base amount
- * (V2_REFORM_POLICY) is headed by what it does to the credit once the
- * changes load (reportCoverHeading).
- */
-const TITLE_HEADED_REFORM_ROUTE = {
-  [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
-    jsonResponse(
-      v2ItemEnvelope({
-        ...V2_REFORM_POLICY,
-        parameter_values: [
-          {
-            ...V2_REFORM_POLICY.parameter_values[0],
-            parameter_id: STANDARD_DEDUCTION_SINGLE_ID,
-            parameter_name: STANDARD_DEDUCTION_SINGLE,
-            value: 16000,
-          },
-        ],
-      })
-    ),
-};
 
 describe('FlagshipReportPage on the v2 report routes', () => {
   beforeEach(async () => {
@@ -353,7 +326,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // Given: this browser ran the report twice, the newer record of another run
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
-      ...TITLE_HEADED_REFORM_ROUTE,
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
     const browserStore = new LocalStorageFlagshipReportStore('v2');
@@ -524,7 +496,6 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // Given: a reader with an account (signed out, this browser's unauthenticated user)
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
-      ...TITLE_HEADED_REFORM_ROUTE,
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
         jsonResponse(
           v2ItemEnvelope(
@@ -1079,7 +1050,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
     renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
-    await screen.findByRole('tab', { name: 'Validation' });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
 
     // When
     await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
@@ -1108,7 +1079,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     });
     clearDraftReform();
     renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
-    await screen.findByRole('tab', { name: 'Validation' });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
     await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
     await screen.findByDisplayValue('2500');
 

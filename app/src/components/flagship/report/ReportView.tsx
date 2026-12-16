@@ -126,10 +126,8 @@ const US_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
 };
 
 export interface ReportViewProps {
-  /** The reform's name, for the adjust panel. */
+  /** The report's name: the cover's heading, and the adjust panel's name for it. */
   title: string;
-  /** The cover heading; defaults to the title. */
-  heading?: string;
   /** How the reform came about, e.g. "Hand-built"; carried to the adjust panel's runs. */
   sourceNote: string;
   /**
@@ -256,7 +254,6 @@ export interface ReportViewProps {
  */
 export default function ReportView({
   title,
-  heading = title,
   sourceNote,
   populationLabel,
   budgetWindow,
@@ -459,7 +456,7 @@ export default function ReportView({
                     letterSpacing: '-0.035em',
                   }}
                 >
-                  {heading}
+                  {title}
                 </Title>
                 {customBaselineLabel && (
                   <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
