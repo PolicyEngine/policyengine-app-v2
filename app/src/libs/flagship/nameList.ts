@@ -315,15 +315,22 @@ export function canEmptyNameList(values: ValuesList | undefined | null): boolean
 /**
  * The lock a list a reform would write breaks, if any: `list` is the
  * reform's list for some dates, `currentLaw` current law's on those dates.
+ * A needed name in `alreadyMissing` (one a saved list lacks before any
+ * edit) isn't counted against the list.
  */
 export function brokenNameListLock(
   path: string | undefined,
   list: readonly string[],
   currentLaw: readonly string[],
-  values: ValuesList | undefined | null
+  values: ValuesList | undefined | null,
+  alreadyMissing: readonly string[] = []
 ): NameListLockReason | null {
   const lock = (path && NAME_LIST_LOCKS[path]) || {};
-  if ((lock.needed ?? []).some((name) => currentLaw.includes(name) && !list.includes(name))) {
+  if (
+    (lock.needed ?? []).some(
+      (name) => currentLaw.includes(name) && !list.includes(name) && !alreadyMissing.includes(name)
+    )
+  ) {
     return { kind: 'needed' };
   }
   if (list.length === 0) {
@@ -516,6 +523,11 @@ export function lockedNameListItems(
 ): ReadonlyMap<string, NameListLockReason> {
   const locked = new Map<string, NameListLockReason>();
   const shown = isNameList(baseline) ? baseline : ticked;
+  // A needed name the list lacks already locks none of the others: only
+  // the names whose own removal breaks a lock stay ticked.
+  const alreadyMissing = (NAME_LIST_LOCKS[param?.parameter ?? '']?.needed ?? []).filter(
+    (name) => !ticked.includes(name)
+  );
   for (const name of new Set(ticked)) {
     const rest = ticked.filter((other) => other !== name);
     const lists = window
@@ -526,7 +538,8 @@ export function lockedNameListItems(
         param?.parameter,
         list.value,
         list.currentLaw,
-        param?.values
+        param?.values,
+        alreadyMissing
       );
       if (broken) {
         locked.set(name, broken);

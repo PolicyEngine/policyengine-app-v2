@@ -454,11 +454,23 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     ...taxYears.map((taxYear) => Number(taxYear.value)).filter(Number.isFinite)
   );
   // A list's change at "Applies from": the names it removes from current
-  // law then, and adds (see listsFromYear).
+  // law then, and adds (see listsFromYear). Only a list that is one such
+  // change from a year on: another (one list kept to 2100, as the earlier
+  // editor wrote it) moves as its list, as a number does.
+  const isChangeFromYear = (memberPath: string, provision: DraftProvision) =>
+    nameListChangeStartYear(
+      provisionIntervals(provision),
+      parameters[memberPath]?.values,
+      (at) => yearReadDate(at, draft.countryId),
+      provision.baselineValue
+    ) !== null;
   const listChanges = members.flatMap((member) => {
     const provision = provisionFor(member.path);
     const value = valueAt(member.path, fromYear);
-    return provision && provisionChanged(provision) && isNameList(value)
+    return provision &&
+      provisionChanged(provision) &&
+      isNameList(value) &&
+      isChangeFromYear(member.path, provision)
       ? [
           {
             path: member.path,
