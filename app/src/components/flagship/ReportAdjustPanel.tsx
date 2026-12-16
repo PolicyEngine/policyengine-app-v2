@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
@@ -617,96 +617,106 @@ function AdjustPanel({
       meta={`${draftProvisions.length} provision${draftProvisions.length === 1 ? '' : 's'}`}
       defaultOpen={false}
     >
-      {/* The name and population are adjustable too: the same reform, named or run anew. */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing.sm,
-          padding: `${spacing.md} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
-        }}
-      >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Reform name
-          </span>
-          <Input value={name} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <PopulationPicker
-          value={population ?? ''}
-          onChange={(next) => {
-            setPopulationChosen(true);
-            setPopulation(next);
+      {/* The name, population and years are adjustable too: the same reform, named or run anew. */}
+      <PanelSection title="Modify reform">
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: spacing.sm,
+            padding: `0 ${spacing.lg}`,
           }}
-          regions={regions}
-          countryId={countryId}
-        />
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Years
-          </span>
-          <Select
-            value={String(windowYears)}
-            onValueChange={(next) => setChosenWindow(Number(next))}
-          >
-            <SelectTrigger
-              aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500"
-              style={{ fontFamily: typography.fontFamily.primary }}
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+              Reform name
+            </span>
+            <Input value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <PopulationPicker
+            value={population ?? ''}
+            onChange={(next) => {
+              setPopulationChosen(true);
+              setPopulation(next);
+            }}
+            regions={regions}
+            countryId={countryId}
+          />
+          <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+              Years
+            </span>
+            <Select
+              value={String(windowYears)}
+              onValueChange={(next) => setChosenWindow(Number(next))}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {windowChoices.map((size) => (
-                <SelectItem key={size} value={String(size)} className="tw:cursor-pointer">
-                  {yearsText(windowStart, size)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        {/* With none, model assumptions are added in Build's assumptions panel. */}
-        {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+              <SelectTrigger
+                aria-label="Years"
+                className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500"
+                style={{ fontFamily: typography.fontFamily.primary }}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {windowChoices.map((size) => (
+                  <SelectItem key={size} value={String(size)} className="tw:cursor-pointer">
+                    {yearsText(windowStart, size)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </label>
+        </div>
+      </PanelSection>
+      {/* The reform's changes in Build's table, with no row for adding one: that is Build's. */}
+      <PanelSection title="Adjust parameters" collapsible>
+        <div style={{ padding: `0 ${spacing.lg}` }}>
+          {loading || tableLoader?.status === 'loading' ? (
+            <ProvisionSkeleton count={draftProvisions.length} />
+          ) : tableLoader ? (
+            <ParametersStatus loader={tableLoader} />
+          ) : (
+            <DraftListEditorProvider value={provisionEditor}>
+              <DraftTable
+                draft={draft}
+                emptyText="All provisions removed — restore some to recompute."
+              />
+            </DraftListEditorProvider>
+          )}
+        </div>
+        <RestoreButton
+          count={removedCount}
+          noun="provision"
+          onRestore={() => restoreRemoved('provisions')}
+        />
+      </PanelSection>
+      {/* With none, model assumptions are added in Build's assumptions panel. */}
+      {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+        <div
+          style={{
+            padding: `${spacing.md} ${spacing.lg}`,
+            borderBottom: `1px solid ${colors.border.light}`,
+          }}
+        >
           <button
             type="button"
             onClick={addAssumptionsInBuild}
             disabled={
               loading || runsBlocked || dynamicsUnknown || busy || draftProvisions.length === 0
             }
-            // Boxed like the population and years pickers above it.
-            className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
+            // Boxed like the population and years pickers, the panel's width.
+            className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
             style={{
               gap: spacing.xs,
               fontFamily: typography.fontFamily.primary,
-              color: colors.text.secondary,
+              color: colors.text.primary,
             }}
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
           </button>
-        )}
-      </div>
-      {/* The reform's changes in Build's table, with no row for adding one: that is Build's. */}
-      <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
-        {loading || tableLoader?.status === 'loading' ? (
-          <ProvisionSkeleton count={draftProvisions.length} />
-        ) : tableLoader ? (
-          <ParametersStatus loader={tableLoader} />
-        ) : (
-          <DraftListEditorProvider value={provisionEditor}>
-            <DraftTable
-              draft={draft}
-              emptyText="All provisions removed — restore some to recompute."
-            />
-          </DraftListEditorProvider>
-        )}
-      </div>
-      <RestoreButton
-        count={removedCount}
-        noun="provision"
-        onRestore={() => restoreRemoved('provisions')}
-      />
+        </div>
+      )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
         <AssumptionsSection
           draft={draft}
@@ -818,10 +828,85 @@ function RestoreButton({
 }
 
 /**
+ * One of the panel's sections, under a header that names it: "Modify
+ * reform", "Adjust parameters" or "Model assumptions". A collapsible one's
+ * header is a button that closes and opens it, open to start. The button
+ * is named by the section alone, with aria-expanded saying which way it
+ * stands: "Collapse Adjust parameters" already names the panel's own button.
+ */
+function PanelSection({
+  title,
+  aside,
+  collapsible = false,
+  children,
+}: {
+  title: string;
+  /** On the header's right, such as "1 changed". */
+  aside?: ReactNode;
+  collapsible?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(true);
+  const titleId = useId();
+  const shown = !collapsible || open;
+  const titleStyle = {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    fontFamily: typography.fontFamily.primary,
+    color: colors.text.primary,
+  };
+  return (
+    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+          padding: `${spacing.md} ${spacing.lg} ${shown ? spacing.sm : spacing.md}`,
+        }}
+      >
+        {collapsible ? (
+          <button
+            type="button"
+            onClick={() => setOpen((current) => !current)}
+            aria-expanded={open}
+            className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+            style={{
+              ...titleStyle,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: spacing.xs,
+              marginLeft: `-${spacing.xs}`,
+              padding: `2px ${spacing.xs}`,
+              border: 'none',
+              background: 'transparent',
+            }}
+          >
+            {open ? (
+              <IconChevronDown size={16} aria-hidden style={{ color: colors.text.secondary }} />
+            ) : (
+              <IconChevronRight size={16} aria-hidden style={{ color: colors.text.secondary }} />
+            )}
+            <span id={titleId}>{title}</span>
+          </button>
+        ) : (
+          <span id={titleId} style={titleStyle}>
+            {title}
+          </span>
+        )}
+        {aside}
+      </div>
+      {shown && <div style={{ paddingBottom: spacing.md }}>{children}</div>}
+    </section>
+  );
+}
+
+/**
  * The report's model assumptions, under its reform's changes and in the
  * same table: edited and removed the same way, with the name they are
- * saved under. Its header collapses it and counts those that differ from
- * current law. New ones are added in Build.
+ * saved under. A section like "Adjust parameters", whose header counts
+ * those that differ from current law. New ones are added in Build.
  */
 function AssumptionsSection({
   draft,
@@ -845,87 +930,49 @@ function AssumptionsSection({
   removedCount: number;
   onRestore: () => void;
 }) {
-  const [open, setOpen] = useState(true);
-  const titleId = useId();
   return (
-    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
-          padding: `${spacing.md} ${spacing.lg} ${open ? spacing.sm : spacing.md}`,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: spacing.xs,
-            marginLeft: `-${spacing.xs}`,
-            padding: `2px ${spacing.xs}`,
-            border: 'none',
-            background: 'transparent',
-            fontSize: typography.fontSize.sm,
-            fontWeight: typography.fontWeight.semibold,
-            fontFamily: typography.fontFamily.primary,
-            color: colors.text.primary,
-          }}
-        >
-          {open ? (
-            <IconChevronDown size={16} aria-hidden style={{ color: colors.text.secondary }} />
-          ) : (
-            <IconChevronRight size={16} aria-hidden style={{ color: colors.text.secondary }} />
-          )}
-          <span id={titleId}>Model assumptions</span>
-        </button>
-        {changed > 0 && (
+    <PanelSection
+      title="Model assumptions"
+      collapsible
+      aside={
+        changed > 0 && (
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             {changed} changed
           </span>
+        )
+      }
+    >
+      <label
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: spacing.xs,
+          padding: `0 ${spacing.lg} ${spacing.sm}`,
+        }}
+      >
+        <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+          Assumptions name
+        </span>
+        <Input
+          value={name}
+          maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
+          placeholder={UNTITLED_ASSUMPTIONS}
+          onChange={(event) => onNameChange(event.target.value)}
+        />
+      </label>
+      <div style={{ padding: `${spacing.sm} ${spacing.lg} 0` }}>
+        {loading ? (
+          <ProvisionSkeleton count={draft.dynamics?.length ?? 0} />
+        ) : (
+          <DraftListEditorProvider value={editor}>
+            <DraftTable
+              draft={draft}
+              emptyText="All model assumptions removed: a recompute runs without them."
+            />
+          </DraftListEditorProvider>
         )}
       </div>
-      {open && (
-        <>
-          <label
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: spacing.xs,
-              padding: `0 ${spacing.lg} ${spacing.sm}`,
-            }}
-          >
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-              Assumptions name
-            </span>
-            <Input
-              value={name}
-              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
-              placeholder={UNTITLED_ASSUMPTIONS}
-              onChange={(event) => onNameChange(event.target.value)}
-            />
-          </label>
-          <div style={{ padding: `${spacing.sm} ${spacing.lg} 0` }}>
-            {loading ? (
-              <ProvisionSkeleton count={draft.dynamics?.length ?? 0} />
-            ) : (
-              <DraftListEditorProvider value={editor}>
-                <DraftTable
-                  draft={draft}
-                  emptyText="All model assumptions removed: a recompute runs without them."
-                />
-              </DraftListEditorProvider>
-            )}
-          </div>
-          <RestoreButton count={removedCount} noun="assumption" onRestore={onRestore} />
-        </>
-      )}
-    </section>
+      <RestoreButton count={removedCount} noun="assumption" onRestore={onRestore} />
+    </PanelSection>
   );
 }
