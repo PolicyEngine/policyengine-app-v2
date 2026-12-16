@@ -6,6 +6,7 @@ import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdN
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import SaveHouseholdForm from '@/components/flagship/household/SaveHouseholdForm';
 import SaveHouseholdReportForm from '@/components/flagship/household/SaveHouseholdReportForm';
+import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
@@ -21,7 +22,6 @@ import {
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Label, Spinner, Stack, Text, Title } from '@/components/ui';
-import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipHouseholdPolicies,
@@ -35,7 +35,6 @@ import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
 import { getTaxYears } from '@/libs/metadataUtils';
 import type { Household } from '@/models/Household';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
 import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
 import { copyHouseholdToYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
@@ -509,9 +508,16 @@ export default function HouseholdReportPage({
                   <Text style={quietText}>Loading the report&apos;s policies...</Text>
                 </div>
               ) : (
-                <ReportYearProvider year={year}>
-                  <PolicySubPage policies={policyQuery.policies} reportType="household" />
-                </ReportYearProvider>
+                <PolicyValuesTable
+                  columns={reportPolicyColumns({
+                    baselinePolicyId,
+                    reformPolicyId: runsReform ? (reformPolicyId ?? null) : null,
+                    currentLawPolicyId,
+                    policies: policyQuery.policies,
+                  })}
+                  year={year}
+                  emptyText="No policy changes for this report"
+                />
               )}
             </ReportSection>
 

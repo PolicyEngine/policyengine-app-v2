@@ -18,6 +18,7 @@ import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
@@ -39,7 +40,6 @@ import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Spinner, Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
-import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipReportStore,
@@ -62,9 +62,7 @@ import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
 import type { RootState } from '@/store';
-import type { Policy } from '@/types/ingredients/Policy';
 import type { MetadataState } from '@/types/metadata';
 
 export interface SavedHouseholdReportPageProps {
@@ -572,18 +570,14 @@ export default function SavedHouseholdReportPage({
       ? (report.data.reform_simulation?.policy_id ?? currentLaw)
       : baselinePolicyId;
     const summary = `${describeHousehold(household, year, countryId, metadata?.variables)} · ${year}`;
-    // The Policy section's policies, baseline first; current law is the
-    // catalog's current-law policy, which sets nothing.
-    const policyFor = (policyId: string): Policy[] => {
-      if (policyId === currentLaw) {
-        return [{ id: currentLaw, countryId: countryId as CountryId, parameters: [] }];
-      }
-      const policy = reportPolicies.policies.find((loaded) => loaded.id === policyId);
-      return policy ? [policy] : [];
-    };
-    const shownPolicies = (
-      runsReform ? [baselinePolicyId, reformPolicyId] : [baselinePolicyId]
-    ).flatMap(policyFor);
+    // The Policy section's columns: the baseline unless it is current law,
+    // then the reform when the report runs one.
+    const policyColumns = reportPolicyColumns({
+      baselinePolicyId,
+      reformPolicyId: runsReform ? reformPolicyId : null,
+      currentLawPolicyId: currentLaw,
+      policies: reportPolicies.policies,
+    });
     const policiesFailed =
       reportPolicies.failedPolicyIds.length > 0 || policyParameters.status === 'error';
     const retryPolicies = () => {
@@ -655,9 +649,11 @@ export default function SavedHouseholdReportPage({
           ) : reportPolicies.isLoading || policyParameters.waiting ? (
             <LoadingStatus>Loading the report&apos;s policies</LoadingStatus>
           ) : (
-            <ReportYearProvider year={year}>
-              <PolicySubPage policies={shownPolicies} reportType="household" />
-            </ReportYearProvider>
+            <PolicyValuesTable
+              columns={policyColumns}
+              year={year}
+              emptyText="No policy changes for this report"
+            />
           )}
         </ReportSection>
       </V3VariablesGate>

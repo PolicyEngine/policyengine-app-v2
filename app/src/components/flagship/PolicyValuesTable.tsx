@@ -1,49 +1,827 @@
+import { useId, type ReactNode } from 'react';
+import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
+import { useSelector } from 'react-redux';
 import type { BillChange } from '@/api/billFeed';
+import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
+import { ErrorState } from '@/components/flagship/states';
+import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
+import { FOREVER } from '@/constants';
+import { colors, spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV3Variables } from '@/hooks/useV3Variables';
+import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
+import { changeNamesPath } from '@/libs/flagship/billProvisions';
+import { changeDateLabel, describeChange, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
+import { ValueIntervalCollection, type ValueInterval } from '@/types/subIngredients/valueInterval';
+import { parameterBreadcrumb } from '@/utils/parameterLabels';
+import { displayValue, formatCurrentLaw } from '@/utils/parameterValues';
 
 /** One policy's values: a column of the table, under its heading. */
 export interface PolicyValuesColumn {
+  /** The column's heading, such as "Reform", "Baseline" or "Your reform". */
   heading: string;
+  /** The parameters the policy sets, each with its dated values. */
   parameters: Parameter[];
 }
 
 /** Whether the parameters' names, units and current law have loaded. */
 export type PolicyValuesStatus = 'ready' | 'loading' | 'error';
 
-/** Not built yet: the tests that describe it come first. */
+/** When a value applies: its first and last day. */
+type Span = Pick<ValueInterval, 'startDate' | 'endDate'>;
+
+/**
+ * Report provisions as a column: each provision's dated values, or its one
+ * value from this year on (`provisionIntervals`).
+ */
 export function provisionsColumn(
-  _provisions: ReadonlyArray<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>,
+  provisions: ReadonlyArray<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>,
   heading: string
 ): PolicyValuesColumn {
-  return { heading, parameters: [] };
+  return {
+    heading,
+    parameters: provisions.map((provision) => ({
+      name: provision.path,
+      values: provisionIntervals(provision),
+    })),
+  };
 }
 
-/** Not built yet: the tests that describe it come first. */
-export function reportPolicyColumns(_report: {
+/**
+ * A report's policies as columns: "Baseline" unless the baseline is current
+ * law, then "Reform" when the report runs one, each with the parameters its
+ * policy sets. Current law, or a policy not among `policies`, sets none.
+ */
+export function reportPolicyColumns({
+  baselinePolicyId,
+  reformPolicyId,
+  currentLawPolicyId,
+  policies,
+}: {
   baselinePolicyId: string;
+  /** The reform's policy; null when the report runs none. */
   reformPolicyId: string | null;
+  /** The ID current law goes by. */
   currentLawPolicyId: string;
   policies: Array<Pick<Policy, 'id' | 'parameters'>>;
 }): PolicyValuesColumn[] {
-  return [];
+  const parametersOf = (policyId: string): Parameter[] =>
+    policyId === currentLawPolicyId
+      ? []
+      : (policies.find((policy) => policy.id === policyId)?.parameters ?? []);
+  return [
+    ...(baselinePolicyId === currentLawPolicyId
+      ? []
+      : [{ heading: 'Baseline', parameters: parametersOf(baselinePolicyId) }]),
+    ...(reformPolicyId === null
+      ? []
+      : [{ heading: 'Reform', parameters: parametersOf(reformPolicyId) }]),
+  ];
 }
 
-/** Not built yet: the tests that describe it come first. */
-export default function PolicyValuesTable(_props: {
+interface PolicyValuesTableProps {
+  /**
+   * The policies, one column each, after current law. Columns that hold the
+   * same values share one column, under their headings joined with " / ".
+   */
   columns: PolicyValuesColumn[];
+  /**
+   * Where names, units, descriptions and current law are read; the loaded
+   * metadata (`state.metadata.parameters`) when unset. An empty collection
+   * shows each parameter by its path, without current law or units.
+   */
   parameters?: ParameterMetadataCollection;
+  /** The first value column's heading. */
   currentLawHeading?: string;
+  /**
+   * Shows each column's value in this year, read on `yearReadDate`, with no
+   * dates. Without it, each dated value is a row with its dates, against
+   * current law in its start date's year.
+   */
   year?: string | number;
+  /**
+   * The provisions a report or a bill recorded. Each names a parameter the
+   * metadata lacks by its breadcrumb, and gives current law where the
+   * metadata lacks the parameter, or, with `priorLawBaseline`, the law
+   * before the bill.
+   */
   recorded?: RunReportProvision[];
+  /**
+   * The values compare with the law before them, which today's law already
+   * includes: an enacted bill. Current law is `recorded`'s, and where that
+   * is the bill's own value, no law before the bill is known.
+   */
   priorLawBaseline?: boolean;
+  /** A tracked bill's changes as the tracker wrote them, shown in place of the parameters' rows. */
   billChanges?: BillChange[];
+  /** 'loading' holds the rows' places; 'error' says so, with `onRetry`. */
   status?: PolicyValuesStatus;
   onRetry?: () => unknown;
+  /** Shown when no column sets a parameter; without it, nothing is drawn then. */
   emptyText?: string;
+  /** Draws the table in a card under this heading, as the economy report shows it. */
   title?: string;
-}) {
-  return null;
+}
+
+/** Columns that show from the small breakpoint up; below it the values fold under the name. */
+const WIDE_ONLY = 'tw:hidden tw:sm:table-cell';
+/** The date columns need more room: they show from the medium breakpoint up. */
+const DATES_WIDE = 'tw:hidden tw:md:table-cell';
+
+const headerCell: React.CSSProperties = {
+  padding: `0 ${spacing.md} ${spacing.sm}`,
+  textAlign: 'right',
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.secondary,
+  whiteSpace: 'nowrap',
+};
+
+const bodyCell: React.CSSProperties = {
+  padding: `${spacing.md} ${spacing.md}`,
+  verticalAlign: 'top',
+};
+
+/** Values: right-aligned like the numbers they mostly are, wrapping when long. */
+const valueCell: React.CSSProperties = {
+  textAlign: 'right',
+  minWidth: 88,
+  maxWidth: 220,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+const dateCell: React.CSSProperties = {
+  textAlign: 'right',
+  whiteSpace: 'nowrap',
+  color: colors.text.secondary,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+const foldLine: React.CSSProperties = {
+  marginTop: spacing.xs,
+  color: colors.text.secondary,
+};
+
+const foldDates: React.CSSProperties = {
+  marginTop: 2,
+  fontSize: typography.fontSize.xs,
+  color: colors.text.secondary,
+};
+
+/** The pages' metadata, read once: the table's default `parameters`. */
+const selectParameters = (state: RootState) => state.metadata.parameters;
+
+/** Current law as text: a formula's amount says so, and a switch reads True or False. */
+function currentLawText(value: unknown, unit: string | null): string {
+  return typeof value === 'boolean' ? displayValue(value, unit) : formatCurrentLaw(value, unit);
+}
+
+/** A list of variables' change, by their names once the model's variables have loaded. */
+function ListChange({ currentLaw, value }: { currentLaw: unknown[]; value: unknown[] }) {
+  const variables = useSelector((state: RootState) => state.metadata.variables);
+  // On API v2 the variables load in the background: a list of them waits for their labels.
+  const variablesStatus = useV3Variables();
+  if (variablesStatus.status === 'loading') {
+    return <VariableNamesLoading />;
+  }
+  if (variablesStatus.status === 'error') {
+    return <VariableNamesFailed onRetry={variablesStatus.retry} />;
+  }
+  return (
+    <>{describeChange(currentLaw, value, String, (name) => variables?.[name]?.label ?? name)}</>
+  );
+}
+
+/** A column's value in a row: as the policy sets it, or current law where it sets nothing. */
+interface CellValue {
+  value: unknown;
+  /** The policy sets no value here: the cell holds current law. */
+  currentLaw: boolean;
+}
+
+/** One line of a parameter: a dated value, or, with a year, its value that year. */
+interface PeriodRow {
+  /** Its dates, in dated rows; absent for a year's values or an undated parameter. */
+  period?: Span;
+  /** Current law for it; undefined where it is not known. */
+  currentLaw: unknown;
+  /** Each column's value. */
+  values: CellValue[];
+}
+
+/** A parameter's rows, under its name. */
+interface ParameterGroup {
+  key: string;
+  name: string;
+  /** Under the name: the parameter's description, or its place in the model. */
+  detail?: string;
+  /** Where in a bill, e.g. "Section 1, amending C.G.S. § 12-700". */
+  section?: string;
+  /** The full breadcrumb, for the name's tooltip. */
+  breadcrumb?: string;
+  /** A path with no label wraps anywhere rather than running into the next column. */
+  unlabelled?: boolean;
+  unit: string | null;
+  /** Its values list variables: each cell says what the policy takes out and puts in. */
+  list?: boolean;
+  /** No law before the bill is known (an enacted bill's own value): current law reads "—". */
+  priorLawUnknown?: boolean;
+  rows: PeriodRow[];
+  /** A tracker row's written values, in place of `rows`' values. */
+  written?: { before: string; after: string; dates?: Span };
+}
+
+/** A column as the table shows it: its values by parameter, after equal columns are joined. */
+interface ShownColumn {
+  heading: string;
+  values: Map<string, ValueInterval[]>;
+}
+
+const byStartDate = (a: ValueInterval, b: ValueInterval) =>
+  a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
+
+/** A column's values by parameter, in a form two columns with the same values share. */
+function columnKey(values: Map<string, ValueInterval[]>): string {
+  return JSON.stringify(
+    [...values.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, intervals]) => [
+        name,
+        intervals.map((interval) => [interval.startDate, interval.endDate, interval.value]),
+      ])
+  );
+}
+
+/** The columns to show: those holding the same values share one, under each heading. */
+function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
+  const shown: Array<{ headings: string[]; key: string; values: Map<string, ValueInterval[]> }> =
+    [];
+  for (const column of columns) {
+    const values = new Map(
+      column.parameters.map((parameter) => [
+        parameter.name,
+        [...parameter.values].sort(byStartDate),
+      ])
+    );
+    const key = columnKey(values);
+    const same = shown.find((candidate) => candidate.key === key);
+    if (same) {
+      same.headings.push(column.heading);
+    } else {
+      shown.push({ headings: [column.heading], key, values });
+    }
+  }
+  return shown.map(({ headings, values }) => ({ heading: headings.join(' / '), values }));
+}
+
+/** Every parameter a column sets, once each, in the order the columns give them. */
+function parameterNames(columns: ShownColumn[]): string[] {
+  return [...new Set(columns.flatMap((column) => [...column.values.keys()]))];
+}
+
+/** The dates several spans cover together, from the first start to the last end. */
+function combinedSpan(spans: Span[]): Span | null {
+  if (spans.length === 0) {
+    return null;
+  }
+  return {
+    startDate: spans.reduce(
+      (min, span) => (span.startDate < min ? span.startDate : min),
+      spans[0].startDate
+    ),
+    endDate: spans.reduce(
+      (max, span) => (span.endDate > max ? span.endDate : max),
+      spans[0].endDate
+    ),
+  };
+}
+
+/**
+ * A policy's values beside current law, read only, in the economy report's
+ * form: each change's name with the parameter's description under it,
+ * current law, a column for each policy, then when each value starts and
+ * ends. A parameter with several dated values has a row for each, read
+ * against current law in its start date's year; with `year`, each column
+ * shows its value in that year instead, with no dates. A column shows
+ * current law where its policy sets nothing. On a narrow screen the values
+ * and dates fold under the name.
+ *
+ * The Reforms page, the admin pages, the paused Ask page, and economy and
+ * household reports all draw it.
+ */
+export default function PolicyValuesTable({
+  columns,
+  parameters,
+  currentLawHeading = 'Current law',
+  year,
+  recorded,
+  priorLawBaseline = false,
+  billChanges,
+  status = 'ready',
+  onRetry,
+  emptyText,
+  title,
+}: PolicyValuesTableProps) {
+  const countryId = useCurrentCountry();
+  const storeParameters = useSelector(selectParameters);
+  const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
+  const headingId = useId();
+  // Dates as the country writes them: "Jan 1, 2026" in the US; in the UK,
+  // the tax year ("2026-27") for a change from a year's start, else "1 Apr 2026".
+  const dateText = (date: string) => changeDateLabel(date, countryId);
+  const endText = (date: string) => (date === FOREVER ? 'No end date' : dateText(date));
+  const spanText = ({ startDate, endDate }: Span) =>
+    endDate === FOREVER
+      ? `From ${dateText(startDate)}`
+      : `${dateText(startDate)} – ${dateText(endDate)}`;
+
+  const shownColumns = joinEqualColumns(columns);
+  const recordedByPath = new Map((recorded ?? []).map((provision) => [provision.path, provision]));
+  const dated = year === undefined;
+
+  /** Current law for a parameter in `lawYear`: the law before the bill, the metadata's, or recorded. */
+  const currentLawFor = (path: string, lawYear: string | number): unknown => {
+    const recordedProvision = recordedByPath.get(path);
+    if (priorLawBaseline && recordedProvision) {
+      return recordedProvision.baselineValue;
+    }
+    const values = metadata[path]?.values;
+    if (values) {
+      return currentLawIn(values, String(lawYear), countryId);
+    }
+    return recordedProvision?.baselineValue;
+  };
+
+  /** A column's value on `date`, or current law where it sets nothing then. */
+  const cellOn = (
+    column: ShownColumn,
+    path: string,
+    date: string,
+    currentLaw: unknown
+  ): CellValue => {
+    const intervals = column.values.get(path);
+    const value = intervals
+      ? new ValueIntervalCollection(intervals).getValueAtDate(date)
+      : undefined;
+    return value === undefined
+      ? { value: currentLaw, currentLaw: true }
+      : { value, currentLaw: false };
+  };
+
+  const rowsFor = (path: string): PeriodRow[] => {
+    if (year !== undefined) {
+      const currentLaw = currentLawFor(path, year);
+      const readDate = yearReadDate(year, countryId);
+      return [
+        {
+          currentLaw,
+          values: shownColumns.map((column) => cellOn(column, path, readDate, currentLaw)),
+        },
+      ];
+    }
+    // Every dated value any column sets, once each, in date order.
+    const periods = new Map<string, Span>();
+    for (const column of shownColumns) {
+      for (const interval of column.values.get(path) ?? []) {
+        periods.set(`${interval.startDate}|${interval.endDate}`, {
+          startDate: interval.startDate,
+          endDate: interval.endDate,
+        });
+      }
+    }
+    if (periods.size === 0) {
+      // A parameter set with no dated values: current law alone, today.
+      const currentLaw = currentLawFor(path, new Date().getFullYear());
+      return [
+        { currentLaw, values: shownColumns.map(() => ({ value: undefined, currentLaw: false })) },
+      ];
+    }
+    return [...periods.values()]
+      .sort((a, b) =>
+        a.startDate === b.startDate
+          ? a.endDate.localeCompare(b.endDate)
+          : a.startDate.localeCompare(b.startDate)
+      )
+      .map((period) => {
+        // Current law where the change starts, not today.
+        const currentLaw = currentLawFor(path, period.startDate.slice(0, 4));
+        return {
+          period,
+          currentLaw,
+          values: shownColumns.map((column) => {
+            const own = column.values
+              .get(path)
+              ?.find(
+                (interval) =>
+                  interval.startDate === period.startDate && interval.endDate === period.endDate
+              );
+            return own
+              ? { value: own.value, currentLaw: false }
+              : cellOn(column, path, period.startDate, currentLaw);
+          }),
+        };
+      });
+  };
+
+  const parameterGroup = (path: string): ParameterGroup => {
+    const recordedProvision = recordedByPath.get(path);
+    const breadcrumb =
+      parameterBreadcrumb(path, metadata, recordedProvision?.breadcrumb) ||
+      recordedProvision?.breadcrumb ||
+      path;
+    const labelled = breadcrumb !== path;
+    const rows = rowsFor(path);
+    const list = rows.some((row) => row.values.some((cell) => Array.isArray(cell.value)));
+    return {
+      key: path,
+      name: labelled ? reportProvisionName({ path, breadcrumb }) : path,
+      detail:
+        metadata[path]?.description ||
+        (labelled ? breadcrumb.split(' → ').slice(0, -1).join(' → ') : '') ||
+        undefined,
+      breadcrumb,
+      unlabelled: !labelled,
+      unit: metadata[path]?.unit ?? recordedProvision?.unit ?? null,
+      list,
+      priorLawUnknown:
+        priorLawBaseline &&
+        !!recordedProvision &&
+        sameParameterValue(recordedProvision.baselineValue, recordedProvision.value),
+      rows,
+    };
+  };
+
+  // A tracker row has no dates of its own: it takes those of the parameters
+  // it names, or the bill's when every parameter shares one range.
+  const parameterSpans = [...(shownColumns[0]?.values.entries() ?? [])].flatMap(
+    ([path, intervals]) => {
+      const span = combinedSpan(intervals);
+      return span ? [{ path, span }] : [];
+    }
+  );
+  const sharedSpan =
+    parameterSpans.length > 0 &&
+    parameterSpans.every(
+      ({ span }) =>
+        span.startDate === parameterSpans[0].span.startDate &&
+        span.endDate === parameterSpans[0].span.endDate
+    )
+      ? parameterSpans[0].span
+      : undefined;
+  const changeDates = (change: BillChange): Span | undefined => {
+    const named = change.parameter
+      ? parameterSpans.filter(({ path }) => changeNamesPath(change.parameter!, path))
+      : [];
+    return combinedSpan(named.map(({ span }) => span)) ?? sharedSpan;
+  };
+
+  const scored = Boolean(billChanges && billChanges.length > 0);
+  const groups: ParameterGroup[] = scored
+    ? billChanges!.map((change, index) => ({
+        key: `${change.label}-${index}`,
+        name: change.label,
+        detail: change.explanation,
+        section: change.section,
+        unit: null,
+        rows: [],
+        written: { before: change.before, after: change.after, dates: changeDates(change) },
+      }))
+    : parameterNames(shownColumns).map(parameterGroup);
+
+  const frame = (content: ReactNode) =>
+    title ? (
+      <section
+        aria-labelledby={headingId}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: spacing.md,
+          padding: spacing['2xl'],
+          border: `1px solid ${colors.border.light}`,
+          borderRadius: spacing.radius.feature,
+          background: colors.background.primary,
+          fontFamily: typography.fontFamily.primary,
+        }}
+      >
+        <h2
+          id={headingId}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: spacing.md,
+            margin: 0,
+            fontSize: typography.fontSize.lg,
+            fontWeight: typography.fontWeight.semibold,
+            color: colors.text.primary,
+          }}
+        >
+          <IconAdjustmentsHorizontal
+            size={24}
+            stroke={1.5}
+            color={colors.primary[700]}
+            aria-hidden
+          />
+          {title}
+        </h2>
+        {content}
+      </section>
+    ) : (
+      content
+    );
+
+  if (status === 'error') {
+    return frame(<ErrorState compact title="Could not load the parameters" onRetry={onRetry} />);
+  }
+  if (groups.length === 0) {
+    return emptyText
+      ? frame(
+          <p
+            style={{
+              margin: 0,
+              fontSize: typography.fontSize.sm,
+              fontStyle: 'italic',
+              color: colors.text.tertiary,
+            }}
+          >
+            {emptyText}
+          </p>
+        )
+      : null;
+  }
+  // The tracker's write-up needs no metadata; rows read from parameters do.
+  if (status === 'loading' && !scored) {
+    return frame(<ProvisionSkeleton count={groups.length} />);
+  }
+
+  const showsPriorLawNote = priorLawBaseline && !scored && groups.some((g) => g.priorLawUnknown);
+  const valueHeadings = shownColumns.map((column) => column.heading);
+
+  /** A cell's text or element, and the same as one line of text for the narrow fold. */
+  const currentLawCell = (group: ParameterGroup, row: PeriodRow): string =>
+    group.priorLawUnknown || group.list || row.currentLaw === undefined
+      ? '—'
+      : currentLawText(row.currentLaw, group.unit);
+  const valueCellContent = (group: ParameterGroup, row: PeriodRow, cell: CellValue): ReactNode => {
+    if (cell.currentLaw) {
+      return currentLawText(cell.value, group.unit);
+    }
+    // A list of variables reads as what the policy takes out and puts in.
+    if (group.list && Array.isArray(cell.value) && Array.isArray(row.currentLaw)) {
+      return <ListChange currentLaw={row.currentLaw} value={cell.value} />;
+    }
+    return displayValue(cell.value, group.unit);
+  };
+
+  const foldFor = (group: ParameterGroup) => {
+    if (group.written) {
+      return [
+        <span key="values" className="tw:block tw:sm:hidden" style={foldLine}>
+          {`${group.written.before} → ${group.written.after}`}
+        </span>,
+        group.written.dates && (
+          <span key="dates" className="tw:block tw:md:hidden" style={foldDates}>
+            {spanText(group.written.dates)}
+          </span>
+        ),
+      ];
+    }
+    return group.rows.map((row, rowIndex) => {
+      const law = currentLawCell(group, row);
+      const contents = row.values.map((cell) => valueCellContent(group, row, cell));
+      const allText = contents.every((content) => typeof content === 'string');
+      return (
+        <span key={rowIndex}>
+          {shownColumns.length === 1 ? (
+            <span className="tw:block tw:sm:hidden" style={foldLine}>
+              {allText ? (
+                `${law} → ${contents[0] as string}`
+              ) : (
+                <>
+                  {law} → {contents[0]}
+                </>
+              )}
+            </span>
+          ) : (
+            [
+              { heading: currentLawHeading, content: law as ReactNode },
+              ...valueHeadings.map((heading, index) => ({ heading, content: contents[index] })),
+            ].map(({ heading, content }, lineIndex) => (
+              <span key={lineIndex} className="tw:block tw:sm:hidden" style={foldLine}>
+                {typeof content === 'string' ? (
+                  `${heading}: ${content}`
+                ) : (
+                  <>
+                    {heading}: {content}
+                  </>
+                )}
+              </span>
+            ))
+          )}
+          {row.period && (
+            <span className="tw:block tw:md:hidden" style={foldDates}>
+              {spanText(row.period)}
+            </span>
+          )}
+        </span>
+      );
+    });
+  };
+
+  const nameCell = (group: ParameterGroup, rowSpan: number) => (
+    <th
+      scope="row"
+      rowSpan={rowSpan > 1 ? rowSpan : undefined}
+      style={{
+        ...bodyCell,
+        paddingLeft: 0,
+        textAlign: 'left',
+        fontWeight: typography.fontWeight.normal,
+      }}
+    >
+      <span
+        title={group.breadcrumb}
+        style={{
+          display: 'block',
+          fontWeight: typography.fontWeight.medium,
+          color: colors.text.primary,
+          // A dotted path wraps rather than running into the next column.
+          overflowWrap: group.unlabelled ? 'anywhere' : undefined,
+        }}
+      >
+        {group.name}
+      </span>
+      {group.detail && (
+        <span
+          style={{
+            display: 'block',
+            marginTop: 2,
+            lineHeight: typography.lineHeight.relaxed,
+            color: colors.text.secondary,
+          }}
+        >
+          {group.detail}
+        </span>
+      )}
+      {group.section && (
+        <span
+          style={{
+            display: 'block',
+            marginTop: 2,
+            fontSize: typography.fontSize.xs,
+            color: colors.text.tertiary,
+          }}
+        >
+          {group.section}
+        </span>
+      )}
+      {/* Narrow screens: the values and dates under the name, not in columns. */}
+      {foldFor(group)}
+    </th>
+  );
+
+  const dateCells = (period: Span | undefined) =>
+    dated && (
+      <>
+        <td className={DATES_WIDE} style={{ ...bodyCell, ...dateCell }}>
+          {period ? dateText(period.startDate) : '—'}
+        </td>
+        <td className={DATES_WIDE} style={{ ...bodyCell, ...dateCell, paddingRight: 0 }}>
+          {period ? endText(period.endDate) : '—'}
+        </td>
+      </>
+    );
+
+  // Without dates, the last value column ends the row.
+  const lastColumnPadding = dated ? undefined : { paddingRight: 0 };
+
+  return frame(
+    <>
+      {showsPriorLawNote && (
+        <p
+          style={{
+            margin: 0,
+            fontSize: typography.fontSize.sm,
+            lineHeight: typography.lineHeight.relaxed,
+            color: colors.text.secondary,
+          }}
+        >
+          The values this bill sets. The estimates compare them with the law before the bill.
+        </p>
+      )}
+      <div style={{ overflowX: 'auto' }}>
+        <table
+          aria-label={title ?? 'Parameters'}
+          style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontSize: typography.fontSize.sm,
+            fontFamily: typography.fontFamily.primary,
+          }}
+        >
+          <thead>
+            <tr>
+              <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
+                Change
+              </th>
+              <th scope="col" className={WIDE_ONLY} style={headerCell}>
+                {currentLawHeading}
+              </th>
+              {valueHeadings.map((heading, index) => (
+                <th
+                  key={heading}
+                  scope="col"
+                  className={WIDE_ONLY}
+                  style={{
+                    ...headerCell,
+                    ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
+                  }}
+                >
+                  {heading}
+                </th>
+              ))}
+              {dated && (
+                <>
+                  <th scope="col" className={DATES_WIDE} style={headerCell}>
+                    Start
+                  </th>
+                  <th scope="col" className={DATES_WIDE} style={{ ...headerCell, paddingRight: 0 }}>
+                    End
+                  </th>
+                </>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) =>
+              group.written ? (
+                <tr key={group.key} style={{ borderTop: `1px solid ${colors.border.light}` }}>
+                  {nameCell(group, 1)}
+                  <td
+                    className={WIDE_ONLY}
+                    style={{ ...bodyCell, ...valueCell, color: colors.text.secondary }}
+                  >
+                    {group.written.before}
+                  </td>
+                  {valueHeadings.map((heading, index) => (
+                    <td
+                      key={heading}
+                      className={WIDE_ONLY}
+                      style={{
+                        ...bodyCell,
+                        ...valueCell,
+                        color: colors.primary[700],
+                        fontWeight: typography.fontWeight.semibold,
+                      }}
+                    >
+                      {index === 0 ? group.written!.after : '—'}
+                    </td>
+                  ))}
+                  {dateCells(group.written.dates)}
+                </tr>
+              ) : (
+                group.rows.map((row, rowIndex) => (
+                  <tr
+                    key={`${group.key}-${rowIndex}`}
+                    style={{
+                      borderTop: rowIndex === 0 ? `1px solid ${colors.border.light}` : undefined,
+                    }}
+                  >
+                    {rowIndex === 0 && nameCell(group, group.rows.length)}
+                    <td
+                      className={WIDE_ONLY}
+                      style={{ ...bodyCell, ...valueCell, color: colors.text.secondary }}
+                    >
+                      {currentLawCell(group, row)}
+                    </td>
+                    {row.values.map((cell, index) => (
+                      <td
+                        key={valueHeadings[index]}
+                        className={WIDE_ONLY}
+                        style={{
+                          ...bodyCell,
+                          ...valueCell,
+                          ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
+                          color: colors.primary[700],
+                          fontWeight: typography.fontWeight.semibold,
+                        }}
+                      >
+                        {valueCellContent(group, row, cell)}
+                      </td>
+                    ))}
+                    {dateCells(row.period)}
+                  </tr>
+                ))
+              )
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }

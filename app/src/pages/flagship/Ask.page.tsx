@@ -16,6 +16,7 @@ import {
   toolActivityLabel,
 } from '@/api/askChat';
 import ChatComposer from '@/components/flagship/ChatComposer';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import { ErrorState } from '@/components/flagship/states';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Stack, Text, Title } from '@/components/ui';
@@ -540,31 +541,10 @@ export default function AskPage() {
             >
               Reform validated by the model
             </Text>
-            {chat.bridge.provisions.map((provision) => (
-              <div
-                key={provision.path}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  gap: spacing.md,
-                }}
-              >
-                <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.primary }}>
-                  {provision.breadcrumb}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: typography.fontSize.sm,
-                    color: colors.text.secondary,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {formatValue(provision.baselineValue, provision.unit)} →{' '}
-                  {formatValue(provision.value, provision.unit)}
-                </Text>
-              </div>
-            ))}
+            <PolicyValuesTable
+              columns={[provisionsColumn(chat.bridge.provisions, 'Reform')]}
+              recorded={chat.bridge.provisions}
+            />
             <button
               type="button"
               disabled={bridgeInDraft}

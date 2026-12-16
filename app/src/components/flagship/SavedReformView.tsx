@@ -1,10 +1,11 @@
 import dayjs from 'dayjs';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
-import ReformParameterTable from '@/components/flagship/ReformParameterTable';
+import PolicyValuesTable from '@/components/flagship/PolicyValuesTable';
 import ReformReports from '@/components/flagship/ReformReports';
 import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 
 /** "Oct 12, 2026", as a saved item's summary says when it was saved. */
@@ -81,6 +82,9 @@ export function SavedItemHeading({
     </Stack>
   );
 }
+
+/** No parameters' metadata, for a reform shown without it: its parameters by their paths. */
+const NO_PARAMETER_METADATA: ParameterMetadataCollection = {};
 
 /**
  * A saved reform's changes: read, so its parameters show, or not (still
@@ -164,13 +168,11 @@ export default function SavedReformView({
       )}
       {notes}
       {changes.read ? (
-        <ReformParameterTable
-          reformParameters={changes.parameters}
-          reformHeading={reformHeading}
-          metadataReady={changes.metadataReady}
-          metadataFailed={changes.metadataFailed}
-          onRetryMetadata={changes.onRetryMetadata}
-          withoutMetadata={changes.withoutMetadata}
+        <PolicyValuesTable
+          columns={[{ heading: reformHeading, parameters: changes.parameters }]}
+          parameters={changes.withoutMetadata ? NO_PARAMETER_METADATA : undefined}
+          status={changes.metadataFailed ? 'error' : changes.metadataReady ? 'ready' : 'loading'}
+          onRetry={changes.onRetryMetadata}
         />
       ) : (
         changes.placeholder
