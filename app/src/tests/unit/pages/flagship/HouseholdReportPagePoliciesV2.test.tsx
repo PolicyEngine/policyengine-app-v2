@@ -113,6 +113,15 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
     expect(policy).not.toHaveTextContent('No policy changes for this report');
   });
 
+  test('given a calculated report then its Policy section is headed, as the other sections are', async () => {
+    // When
+    await calculateReport();
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy' })).toBeVisible();
+  });
+
   test("given current law named by API v2's own ID then the Policy section compares the reform with current law alone", async () => {
     // When
     await calculateReport(V2_CURRENT_LAW_POLICY_ID);
