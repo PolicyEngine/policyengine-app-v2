@@ -1126,4 +1126,25 @@ describe('ReportAdjustPanel', () => {
     // Then
     expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(3600);
   });
+
+  test('given a provision whose current law that year is left to a formula then its row offers the value box', async () => {
+    // Given: no amount in current law for the report's year.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel
+          title="CTC expansion"
+          sourceNote="Federal · Introduced"
+          provisions={[{ ...PROVISIONS[0], baselineValue: null }]}
+        />
+      </QueryClientProvider>
+    );
+
+    // When
+    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+
+    // Then
+    expect(screen.getByLabelText(/new value for base amount/i)).toHaveValue(2500);
+    expect(screen.queryByText("Can't be changed here")).not.toBeInTheDocument();
+  });
 });
