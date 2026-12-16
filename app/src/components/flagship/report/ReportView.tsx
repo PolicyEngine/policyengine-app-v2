@@ -216,7 +216,8 @@ export interface ReportViewProps {
   /**
    * The shown run's details, after the population and year on the cover's
    * line, each after an interpunct: its .py version and the day it was
-   * calculated (runDetailsParts).
+   * calculated (runDetailsParts). That line shows only with a
+   * populationLabel.
    */
   coverRunDetails?: readonly string[];
   /**

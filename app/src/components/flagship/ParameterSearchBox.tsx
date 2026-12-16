@@ -43,8 +43,10 @@ interface ParameterSearchBoxProps {
   /** Formatted current value for a result row, e.g. "$2,000" */
   currentValueFor?: (entry: ParameterSearchEntry) => string | null;
   /**
-   * Told which parameters have rows on screen, each time they change, so
-   * a page that holds only some parameters' values can load theirs.
+   * Told which parameters have rows on screen, so a page that holds only
+   * some parameters' values can load theirs. Called after every render
+   * whose list of rows is a new array, which can hold the same rows as
+   * before (results narrowed by a filter): compare before acting on it.
    */
   onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
   /** Derived concept clusters for variant-aware matching */

@@ -125,15 +125,19 @@ export interface RunDetails extends RunVersions {
  * What a report page says of the run it shows, after the report's place
  * and year: the .py version it ran on, then the day it was calculated
  * ("policyengine.py v. 6.25.2", "Calculated Dec. 16, 2026"). A run that
- * names no .py version has only the day. The country package's version is
- * left out; the Run history tab names it.
+ * names no .py version has only the day, and one whose date can't be read
+ * only the version. The country package's version is left out; the Run
+ * history tab names it.
  */
 export function runDetailsParts(run: RunDetails, countryId: string): string[] {
   const parts: string[] = [];
   if (run.policyengine_version) {
     parts.push(`policyengine.py v. ${run.policyengine_version}`);
   }
-  parts.push(`Calculated ${shortDateText(run.completed_at ?? run.created_at, countryId)}`);
+  const calculatedAt = run.completed_at ?? run.created_at;
+  if (!Number.isNaN(new Date(calculatedAt).getTime())) {
+    parts.push(`Calculated ${shortDateText(calculatedAt, countryId)}`);
+  }
   return parts;
 }
 
