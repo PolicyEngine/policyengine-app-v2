@@ -114,7 +114,7 @@ function renderPage() {
 }
 
 const openPanel = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+  user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
 describe('FlagshipReportPage from a shared link', () => {
   beforeEach(() => {

@@ -3,6 +3,7 @@ import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -95,7 +96,7 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
     </QueryClientProvider>
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+  await user.click(screen.getByRole('button', { name: /open modify reform/i }));
   return user;
 }
 
@@ -175,6 +176,49 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       CTC_PROVISION.path,
     ]);
     expect(takeAssumptionsPanelRequest()).toBe(true);
+  });
+
+  test('given a report with model assumptions then they stay in Modify reform, edited with their own rows, above the Adjust parameters panel', async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    const assumptions = screen.getByRole('region', { name: 'Model assumptions' });
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(
+      assumptions.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      within(assumptions).getByRole('spinbutton', {
+        name: `New value for ${INCOME_ELASTICITY_LABEL}`,
+      })
+    ).toBeInTheDocument();
+    expect(within(adjustParameters).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
+    expect(
+      within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i)
+    ).toHaveValue(2500);
+    expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part of Modify reform, above the Adjust parameters panel', async () => {
+    // When
+    await renderPanel([CTC_PROVISION]);
+
+    // Then
+    const button = screen.getByRole('button', { name: 'Add model assumptions' });
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(adjustParameters).not.toContainElement(button);
+    expect(
+      button.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('combobox', { name: 'Years' }).compareDocumentPosition(button) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    // Its own part: the block holds the button alone, apart from the name, population and years.
+    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
+    expect(button).toHaveClass('tw:w-full');
+    expect(button).toHaveStyle({ color: colors.text.primary });
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {

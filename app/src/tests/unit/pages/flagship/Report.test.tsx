@@ -168,7 +168,7 @@ describe('FlagshipReportPage', () => {
     renderPage();
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
   });
 
@@ -183,7 +183,7 @@ describe('FlagshipReportPage', () => {
 
     renderPage();
 
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
   });
   describe('given what the report is compared with', () => {
     const PLAN_B_META: FlagshipReportMeta = {

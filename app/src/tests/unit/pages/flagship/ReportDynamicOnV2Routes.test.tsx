@@ -130,7 +130,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     await screen.findByRole('tab', { name: 'Validation' });
 
     // When
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
     const section = await screen.findByRole('region', { name: 'Model assumptions' });
@@ -147,7 +147,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // When
     const notice = await screen.findByText("Could not load the report's dynamics");
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(notice).toBeInTheDocument();
@@ -207,7 +207,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     await screen.findByRole('tab', { name: 'Validation' });
 
     // When
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(
