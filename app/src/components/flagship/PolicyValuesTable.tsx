@@ -9,7 +9,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3Variables } from '@/hooks/useV3Variables';
-import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
+import { provisionIntervals, yearReadDate } from '@/libs/draftReform';
 import { changeNamesPath } from '@/libs/flagship/billProvisions';
 import { changeDateLabel, describeChange, reportProvisionName } from '@/libs/flagship/draftLabels';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
@@ -114,8 +114,9 @@ interface PolicyValuesTableProps {
   recorded?: RunReportProvision[];
   /**
    * The values compare with the law before them, which today's law already
-   * includes: an enacted bill. Current law is `recorded`'s, and where that
-   * is the bill's own value, no law before the bill is known.
+   * includes: an enacted bill. Current law is the law before the bill that
+   * `recorded` keeps by date (`baselineIntervals`); where it keeps none, no
+   * law before the bill is known.
    */
   priorLawBaseline?: boolean;
   /** A tracked bill's changes as the tracker wrote them, shown in place of the parameters' rows. */
@@ -354,25 +355,33 @@ export default function PolicyValuesTable({
   const recordedByPath = new Map((recorded ?? []).map((provision) => [provision.path, provision]));
   const dated = year === undefined;
 
-  /** The law a recorded provision reads against in `lawYear`: by date where the tracker kept it. */
-  const recordedLawIn = (provision: RunReportProvision, lawYear: string | number): unknown => {
+  /** The law a recorded provision reads against on `date`: by date where the tracker kept it. */
+  const recordedLawOn = (provision: RunReportProvision, date: string): unknown => {
     const byDate = provision.baselineIntervals
-      ? intervalValueAt(provision.baselineIntervals, yearReadDate(lawYear, countryId))
+      ? intervalValueAt(provision.baselineIntervals, date)
       : undefined;
     return byDate === undefined ? provision.baselineValue : byDate;
   };
 
-  /** Current law for a parameter in `lawYear`: the law before the bill, the metadata's, or recorded. */
-  const currentLawFor = (path: string, lawYear: string | number): unknown => {
+  /**
+   * Current law for a parameter in `lawYear`: the law before the bill, the
+   * metadata's, or recorded. The tracker's law, kept by the bill's own
+   * dates, is read on `recordedDate`, a dated row's start.
+   */
+  const currentLawFor = (
+    path: string,
+    lawYear: string | number,
+    recordedDate: string = yearReadDate(lawYear, countryId)
+  ): unknown => {
     const recordedProvision = recordedByPath.get(path);
     if (priorLawBaseline && recordedProvision) {
-      return recordedLawIn(recordedProvision, lawYear);
+      return recordedLawOn(recordedProvision, recordedDate);
     }
     const values = metadata[path]?.values;
     if (values) {
       return currentLawIn(values, String(lawYear), countryId);
     }
-    return recordedProvision ? recordedLawIn(recordedProvision, lawYear) : undefined;
+    return recordedProvision ? recordedLawOn(recordedProvision, recordedDate) : undefined;
   };
 
   /** A column's value on `date`, or current law where it sets nothing then. */
@@ -427,7 +436,7 @@ export default function PolicyValuesTable({
       )
       .map((period) => {
         // Current law where the change starts, not today.
-        const currentLaw = currentLawFor(path, period.startDate.slice(0, 4));
+        const currentLaw = currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
         return {
           period,
           currentLaw,
@@ -469,12 +478,10 @@ export default function PolicyValuesTable({
       unlabelled: !labelled,
       unit: metadata[path]?.unit ?? recordedProvision?.unit ?? null,
       list,
-      // No law before the bill was recorded, and today's law is the bill's own value.
+      // The tracker recorded no law before the bill: today's law, which
+      // billReportProvisions falls back to, is the bill's own.
       priorLawUnknown:
-        priorLawBaseline &&
-        !!recordedProvision &&
-        !recordedProvision.baselineIntervals &&
-        sameParameterValue(recordedProvision.baselineValue, recordedProvision.value),
+        priorLawBaseline && !!recordedProvision && !recordedProvision.baselineIntervals,
       rows,
     };
   };
