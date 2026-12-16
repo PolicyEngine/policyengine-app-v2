@@ -160,8 +160,10 @@ describe('HouseholdBuilderForm', () => {
       expect(fieldRow).toHaveClass('tw:gap-y-3');
       expect(fieldRow).not.toHaveClass('tw:gap-4');
       // The SPM choice's own parts (label, description, select, county box): 12 px apart.
+      // Its wrapper draws no box, so it adds no gap where the choice shows nothing (the UK).
       expect(householdDetails.getByTestId(SPM_CHOICE_TEST_ID).parentElement).toHaveClass(
-        'tw:*:gap-3'
+        'tw:*:gap-3',
+        'tw:contents'
       );
     });
 
