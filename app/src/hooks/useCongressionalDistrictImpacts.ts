@@ -52,8 +52,9 @@ const NO_STATES: string[] = [];
  * report. Any other scope has none. Reads the report's scope, policies
  * and year from the CongressionalDistrictDataProvider around it.
  *
- * On an API v2 report page (ReportCalculationRoutesContext 'v2', with the
- * shown report in V2ShownReportContext) a nationwide report maps each
+ * On an API v2 report page, or a bill's page once its full results are in
+ * on API v2 (ReportCalculationRoutesContext 'v2', with the shown report in
+ * V2ShownReportContext), a nationwide report maps each
  * state's API v2 report instead (useV2StateDistrictRuns), asked for as
  * the page's reader while the view is open. Elsewhere on the API v2
  * routes the policies are v2 policies, which the states' API v1 runs
