@@ -780,11 +780,6 @@ export default function HouseholdBuilderForm({
         <Text fw={typography.fontWeight.medium}>{columns ? 'People' : 'Individuals'}</Text>
       </AccordionTrigger>
       <AccordionContent>
-        {columns && (
-          <Text size="sm" c="dimmed" className="tw:mb-3">
-            These apply to one person
-          </Text>
-        )}
         <Accordion
           type="multiple"
           key={people.join(',')}
@@ -1003,16 +998,19 @@ export default function HouseholdBuilderForm({
           </AccordionTrigger>
           <AccordionContent className={columns ? 'tw:px-4' : undefined}>
             {columns ? (
+              // Every row here is 12 px from the next, as the fields in a person's card are.
               <Stack gap="md">
                 <Text size="sm" c="dimmed">
                   These apply to everyone in the household
                 </Text>
-                <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-4">
+                <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-3">
                   {familyFields}
                   {householdFields}
                 </div>
                 {addHouseholdVariable}
-                {spmChoice}
+                {/* Spaces the SPM choice's own parts 12 px apart; it draws no box of its own.
+                    App v2's builder keeps the choice's 8 px. */}
+                <div className="tw:contents tw:*:gap-3">{spmChoice}</div>
               </Stack>
             ) : (
               <div className="tw:flex tw:flex-col tw:gap-3">
