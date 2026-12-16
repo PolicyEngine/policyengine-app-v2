@@ -70,7 +70,8 @@ export default function CustomDatesEditor({
         }
       : member
   );
-  const ordered = startDate <= endDate;
+  // Dated values span two days at least: a range of one day can't be held.
+  const ordered = startDate < endDate;
   const count = Object.keys(typed).length;
   // A list's checklist locks names for the dates it had; dates widened
   // after unticking can reach a year whose list the model can't calculate.

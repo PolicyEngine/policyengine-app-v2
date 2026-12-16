@@ -179,25 +179,26 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       return 'indexed';
     }
     // A list changed from one year on holds a list for each list current
-    // law takes then (see listsFromYear), but is still one value.
-    if (
-      nameList &&
-      provisions.some((provision) => provision && provisionChanged(provision)) &&
-      members.every((member) => {
+    // law takes then (see listsFromYear), but is still one value: when
+    // every changed member changes from the same year. Members changed from
+    // different years show on their dates, which one year's checklist can't.
+    if (nameList && provisions.some((provision) => provision && provisionChanged(provision))) {
+      const startYears = members.flatMap((member) => {
         const provision = provisionFor(member.path);
-        return (
-          !provision ||
-          !provisionChanged(provision) ||
-          nameListChangeStartYear(
-            provisionIntervals(provision),
-            parameters?.[member.path]?.values,
-            (at) => yearReadDate(at, draft.countryId),
-            provision.baselineValue
-          ) !== null
-        );
-      })
-    ) {
-      return 'one';
+        return provision && provisionChanged(provision)
+          ? [
+              nameListChangeStartYear(
+                provisionIntervals(provision),
+                parameters?.[member.path]?.values,
+                (at) => yearReadDate(at, draft.countryId),
+                provision.baselineValue
+              ),
+            ]
+          : [];
+      });
+      if (startYears.every((startYear) => startYear !== null)) {
+        return new Set(startYears).size === 1 ? 'one' : 'dates';
+      }
     }
     if (!provisions.every(fitsGrid)) {
       return 'dates';

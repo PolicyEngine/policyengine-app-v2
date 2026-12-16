@@ -390,7 +390,9 @@ export interface WrittenNameList extends ValueInterval {
  * Current law's lists between `from` and `to`, each on its own dates: a
  * new one on every date current law changes. Without current law's values,
  * `fallback` holds for every date. Dates where current law holds no list
- * of names are left out.
+ * of names are left out, and so is a period of one day (a range ending on
+ * the day current law changes the list), which the app's dated values
+ * can't hold: the change holds to the day before.
  */
 export function currentLawLists(
   values: ValuesList | undefined | null,
@@ -408,7 +410,7 @@ export function currentLawLists(
     const endDate = index + 1 < starts.length ? dayBefore(starts[index + 1]) : to;
     const key = dates.filter((date) => date <= startDate).pop();
     const value = key === undefined ? undefined : law[key];
-    return isNameList(value) ? [{ startDate, endDate, value }] : [];
+    return isNameList(value) && startDate < endDate ? [{ startDate, endDate, value }] : [];
   });
 }
 
@@ -500,7 +502,10 @@ export function listsFromYear({
     to,
     baseline
   ).map(({ startDate, endDate, value }) => ({ startDate, endDate, value }));
-  return joinedIntervals([...kept, ...written]);
+  // A piece of one day can't be held either: that day keeps current law.
+  return joinedIntervals([...kept, ...written]).filter(
+    (interval) => interval.startDate < interval.endDate
+  );
 }
 
 /** Where a checklist's change applies, for its locks: `from` to `to`. */
@@ -566,8 +571,19 @@ export function nameListChangeLock(
   window: NameListWindow,
   fallback?: unknown
 ): NameListChangeLock | null {
+  // The checklist never unticks a needed name, so one the change removes
+  // was missing from the saved list already, and locks nothing here.
+  const alreadyMissing = (NAME_LIST_LOCKS[param?.parameter ?? '']?.needed ?? []).filter((name) =>
+    change.removed.has(name)
+  );
   for (const list of writtenNameLists(param?.values, change, window.from, window.to, fallback)) {
-    const reason = brokenNameListLock(param?.parameter, list.value, list.currentLaw, param?.values);
+    const reason = brokenNameListLock(
+      param?.parameter,
+      list.value,
+      list.currentLaw,
+      param?.values,
+      alreadyMissing
+    );
     if (reason) {
       return { date: list.startDate, reason };
     }
