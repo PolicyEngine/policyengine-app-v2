@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { fileURLToPath } from "url";
+import { countryIds } from "../app/src/libs/countries";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -16,7 +17,7 @@ function envValue(...names: string[]): string {
 }
 
 /** The countries the app serves, as a pattern for a redirect's source. */
-const COUNTRY = ":countryId(us|uk)";
+const COUNTRY = `:countryId(${countryIds.join("|")})`;
 
 /** An app v2 report ID: a user-report association saved in the browser. */
 const APP_V2_REPORT_ID = ":userReportId(sur-[^/]+)";

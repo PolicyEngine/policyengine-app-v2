@@ -4,6 +4,7 @@ import {
   unstable_getResponseFromNextConfig,
 } from 'next/experimental/testing/server';
 import { describe, expect, test } from 'vitest';
+import { countryIds } from '@/libs/countries';
 import calculatorConfig from '../../../../../calculator-app/next.config';
 
 /** What the app answers to one request: a redirect's status and address. */
@@ -15,7 +16,8 @@ interface Answer {
 const ORIGIN = 'https://app.policyengine.org';
 const PERMANENT = 308;
 const TEMPORARY = 307;
-const COUNTRIES = ['us', 'uk'] as const;
+/** Every country the app serves. */
+const COUNTRIES = countryIds;
 
 /** An app v2 report ID: a user-report association saved in the browser. */
 const BROWSER_REPORT_ID = 'sur-mkr6zuakk0g9';
