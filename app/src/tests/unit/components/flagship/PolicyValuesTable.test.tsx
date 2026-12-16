@@ -457,6 +457,35 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test('given a baseline and a reform whose dates differ then the rows split at each date either changes, without overlapping', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Plan B', parameters: [EITC_BASELINE] },
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  EITC_MAX_PATH,
+                  { startDate: '2026-01-01', endDate: '2027-12-31', value: 2000 },
+                  fromDate('2028-01-01', 2500)
+                ),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // Plan B's one value, from 2026 with no end, sits beside each of the reform's.
+      expect(cellRows()).toEqual([
+        ['$632', '$1,000', '$2,000', 'Jan 1, 2026', 'Dec 31, 2027'],
+        ['$632', '$1,000', '$2,500', 'Jan 1, 2028', 'No end date'],
+      ]);
+    });
+
     test('given a baseline and a reform with the same values then they share one column', () => {
       // When
       render(
