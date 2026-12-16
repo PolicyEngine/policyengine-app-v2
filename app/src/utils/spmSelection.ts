@@ -33,13 +33,13 @@ export function getSPMSelectionError(
     return null;
   }
   if (household.spm && metadata?.spm?.available !== true) {
-    return 'These SPM settings require a certified model release.';
+    return "This version of the model can't use these thresholds.";
   }
   if (!metadata?.spm?.available) {
     return null;
   }
   if (!household.spm) {
-    return 'Edit your household to choose national or local Supplemental Poverty Measure thresholds before calculating.';
+    return 'Choose a national or local poverty threshold before calculating.';
   }
   if (household.spm.geography_kind === 'county') {
     const groups = household.getGroups('households');
@@ -52,7 +52,7 @@ export function getSPMSelectionError(
           )
       )
     ) {
-      return 'Enter a five-digit county FIPS code for each household to use local SPM thresholds.';
+      return "Enter your county's five-digit FIPS code to use a local poverty threshold.";
     }
   }
   return null;

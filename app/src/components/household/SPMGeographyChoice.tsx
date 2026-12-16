@@ -35,13 +35,14 @@ export default function SPMGeographyChoice({
 
   const selection = household.spm;
   const unavailable = metadata?.spm?.available !== true;
+  const households = household.getGroups('households');
   return (
     <Stack gap="sm">
-      <Label htmlFor={id}>Supplemental Poverty Measure geography</Label>
+      <Label htmlFor={id}>Poverty threshold</Label>
       <Text size="sm" c="dimmed">
-        Choose national poverty thresholds or local thresholds for your county. A state alone does
-        not identify a local SPM area. This choice affects poverty measures and related benefit
-        calculations.
+        The Supplemental Poverty Measure counts a household as poor when its resources are below a
+        threshold. Use the national threshold, or one adjusted for housing costs in your county.
+        Your choice affects poverty results and some benefits.
       </Text>
       <select
         id={id}
@@ -57,21 +58,21 @@ export default function SPMGeographyChoice({
         }}
       >
         <option value="" disabled>
-          Choose SPM geography
+          Choose a threshold
         </option>
-        <option value="national">National thresholds</option>
-        <option value="county">Local thresholds by county</option>
+        <option value="national">National threshold</option>
+        <option value="county">Local threshold for your county</option>
         {selection?.geography_kind === 'metro' && (
-          <option value="metro">SPM area: {selection.geography_id}</option>
+          <option value="metro">Local threshold for SPM area {selection.geography_id}</option>
         )}
       </select>
       {unavailable && (
         <Text size="sm" role="alert">
-          These SPM settings require a certified model release.
+          This version of the model can&apos;t use these thresholds.
         </Text>
       )}
       {selection?.geography_kind === 'county' &&
-        household.getGroups('households').map((group) => {
+        households.map((group) => {
           const county = household.getGroupVariableAtYear(
             'households',
             group.key,
@@ -81,13 +82,16 @@ export default function SPMGeographyChoice({
           const countyId = `${id}-${group.key}`;
           return (
             <Stack key={group.key} gap="xs">
-              <Label htmlFor={countyId}>County FIPS code ({group.key})</Label>
+              <Label htmlFor={countyId}>
+                {/* The household's key only tells one from another. */}
+                County FIPS code{households.length > 1 && ` (${group.key})`}
+              </Label>
               <Input
                 id={countyId}
                 value={county === undefined || county === null ? '' : String(county)}
                 inputMode="numeric"
                 maxLength={5}
-                placeholder="Five digits, including leading zeros"
+                placeholder="Five digits, for example 06037"
                 disabled={disabled || isReadOnly || unavailable}
                 onChange={(event) =>
                   onChange(
