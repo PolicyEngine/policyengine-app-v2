@@ -10,8 +10,14 @@ import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   CTC_SCHEDULE,
+  EITC_BASELINE,
   EITC_MAX_PATH,
+  EITC_REFORM,
+  ENACTED_DATED_NO_PRIOR_LAW_PROVISION,
   ENACTED_DATED_PROVISION,
+  ENACTED_LIST_PROVISION,
+  ENACTED_MID_YEAR_PROVISION,
+  ENACTED_NO_PRIOR_LAW_PROVISION,
   ENACTED_PROVISION,
   FORMULA_PATH,
   fromDate,
@@ -20,6 +26,7 @@ import {
   policyParameter,
   RATE_PATH,
   RECORDED_ONLY_PROVISION,
+  REPORT_POLICIES,
   SWITCH_PATH,
   TRACKER_CHANGE,
   UK_ALLOWANCE_PATH,
@@ -344,16 +351,13 @@ describe('PolicyValuesTable', () => {
   });
 
   describe('several policies', () => {
-    const BASELINE = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000));
-    const REFORM = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 2000));
-
     test('given a baseline and a reform that differ then each has a column after current law', () => {
       // When
       render(
         <PolicyValuesTable
           columns={[
-            { heading: 'Baseline', parameters: [BASELINE] },
-            { heading: 'Reform', parameters: [REFORM] },
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
+            { heading: 'Reform', parameters: [EITC_REFORM] },
           ]}
           parameters={US_PARAMETERS}
           year={2026}
@@ -371,8 +375,8 @@ describe('PolicyValuesTable', () => {
       render(
         <PolicyValuesTable
           columns={[
-            { heading: 'Baseline', parameters: [BASELINE] },
-            { heading: 'Reform', parameters: [BASELINE] },
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
+            { heading: 'Reform', parameters: [EITC_BASELINE] },
           ]}
           parameters={US_PARAMETERS}
           year={2026}
@@ -389,7 +393,7 @@ describe('PolicyValuesTable', () => {
       render(
         <PolicyValuesTable
           columns={[
-            { heading: 'Baseline', parameters: [BASELINE] },
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
             {
               heading: 'Reform',
               parameters: [policyParameter(RATE_PATH, fromDate('2026-01-01', 0.12))],
@@ -484,21 +488,11 @@ describe('PolicyValuesTable', () => {
     });
 
     test("given an enacted bill's list that is already current law then its value lists the variables", () => {
-      // Given
-      const enactedList = {
-        path: LIST_PATH,
-        breadcrumb: 'Household → Benefits',
-        unit: 'list',
-        baselineValue: ['snap', 'ssi'],
-        value: ['snap', 'ssi'],
-        intervals: [fromDate('2026-01-01', ['snap', 'ssi'])],
-      };
-
       // When
       render(
         <PolicyValuesTable
-          columns={[provisionsColumn([enactedList], 'After')]}
-          recorded={[enactedList]}
+          columns={[provisionsColumn([ENACTED_LIST_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_PROVISION]}
           priorLawBaseline
           parameters={US_PARAMETERS}
         />
@@ -533,14 +527,11 @@ describe('PolicyValuesTable', () => {
     });
 
     test('given its value is already current law then the law before it reads unknown, under a note', () => {
-      // Given
-      const sameAsToday = { ...ENACTED_PROVISION, baselineValue: 2200 };
-
       // When
       render(
         <PolicyValuesTable
-          columns={[provisionsColumn([sameAsToday], 'After')]}
-          recorded={[sameAsToday]}
+          columns={[provisionsColumn([ENACTED_NO_PRIOR_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_NO_PRIOR_LAW_PROVISION]}
           priorLawBaseline
           currentLawHeading="Before the bill"
           parameters={US_PARAMETERS}
@@ -551,6 +542,44 @@ describe('PolicyValuesTable', () => {
       expect(columnHeadings()).toEqual(['Change', 'Before the bill', 'After', 'Start', 'End']);
       expect(cellRows()).toEqual([['—', '$2,200', 'Jan 1, 2026', 'No end date']]);
       expect(screen.getByText(/compare them with the law before the bill/)).toBeInTheDocument();
+    });
+
+    test('given dated values and no law before it recorded then every row reads unknown, under a note', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_DATED_NO_PRIOR_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_DATED_NO_PRIOR_LAW_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // Today's $2,300 is the bill's own value, not the law before it.
+      expect(cellRows()).toEqual([
+        ['—', '$2,200', 'Jan 1, 2025', 'Dec 31, 2025'],
+        ['—', '$2,300', 'Jan 1, 2026', 'No end date'],
+      ]);
+      expect(screen.getByText(/compare them with the law before the bill/)).toBeInTheDocument();
+    });
+
+    test('given a value from mid-year then the law before it is read on that date', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_MID_YEAR_PROVISION], 'After')]}
+          recorded={[ENACTED_MID_YEAR_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        ['$2,000', '$2,200', 'Jan 1, 2026', 'Jun 30, 2026'],
+        ['$2,100', '$2,400', 'Jul 1, 2026', 'No end date'],
+      ]);
     });
 
     test('given the law before it is recorded then it shows, with no note', () => {
@@ -728,18 +757,13 @@ describe('provisionsColumn', () => {
 });
 
 describe('reportPolicyColumns', () => {
-  const POLICIES = [
-    { id: 'baseline', parameters: [policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000))] },
-    { id: 'reform', parameters: [CTC_SCHEDULE] },
-  ];
-
   test('given the baseline is current law then only the reform has a column', () => {
     // When
     const columns = reportPolicyColumns({
       baselinePolicyId: '2',
       reformPolicyId: 'reform',
       currentLawPolicyId: '2',
-      policies: POLICIES,
+      policies: REPORT_POLICIES,
     });
 
     // Then
@@ -752,12 +776,12 @@ describe('reportPolicyColumns', () => {
       baselinePolicyId: 'baseline',
       reformPolicyId: 'reform',
       currentLawPolicyId: '2',
-      policies: POLICIES,
+      policies: REPORT_POLICIES,
     });
 
     // Then
     expect(columns.map((column) => column.heading)).toEqual(['Baseline', 'Reform']);
-    expect(columns[0].parameters).toEqual(POLICIES[0].parameters);
+    expect(columns[0].parameters).toEqual(REPORT_POLICIES[0].parameters);
   });
 
   test('given no reform then only the baseline has a column, and a policy not loaded sets nothing', () => {
@@ -766,7 +790,7 @@ describe('reportPolicyColumns', () => {
       baselinePolicyId: 'missing',
       reformPolicyId: null,
       currentLawPolicyId: '2',
-      policies: POLICIES,
+      policies: REPORT_POLICIES,
     });
 
     // Then

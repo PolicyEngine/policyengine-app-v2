@@ -151,7 +151,10 @@ export const US_PROVISION: RunReportProvision = {
   intervals: [fromDate('2026-01-01', 2500)],
 };
 
-/** An enacted bill's provision: the law before it was $2,000, and today's law is its $2,200. */
+/**
+ * An enacted bill's provision, as billReportProvisions gives it: the
+ * tracker recorded the law before it, $2,000, and today's law is its $2,200.
+ */
 export const ENACTED_PROVISION: RunReportProvision = {
   path: CTC_MAX_PATH,
   breadcrumb: 'IRS → Credits → Child Tax Credit → Refundability → Maximum refundable amount',
@@ -159,7 +162,75 @@ export const ENACTED_PROVISION: RunReportProvision = {
   baselineValue: 2000,
   value: 2200,
   intervals: [fromDate('2026-01-01', 2200)],
+  baselineIntervals: [fromDate('2026-01-01', 2000)],
 };
+
+/**
+ * An enacted bill the tracker recorded no law before: billReportProvisions
+ * falls back to today's law, which is the bill's own value.
+ */
+export const ENACTED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
+  path: CTC_MAX_PATH,
+  breadcrumb: ENACTED_PROVISION.breadcrumb,
+  unit: 'currency-USD',
+  baselineValue: 2200,
+  value: 2200,
+  intervals: [fromDate('2026-01-01', 2200)],
+};
+
+/**
+ * The same, with a value for each year: the provision's value is the
+ * earliest, 2025's, and today's law in its run year, 2026, is the bill's
+ * 2026 value.
+ */
+export const ENACTED_DATED_NO_PRIOR_LAW_PROVISION: RunReportProvision = {
+  path: CTC_MAX_PATH,
+  breadcrumb: ENACTED_PROVISION.breadcrumb,
+  unit: 'currency-USD',
+  baselineValue: 2300,
+  value: 2200,
+  intervals: [
+    { startDate: '2025-01-01', endDate: '2025-12-31', value: 2200 },
+    fromDate('2026-01-01', 2300),
+  ],
+};
+
+/** An enacted bill changing mid-year, with the law before it recorded by the same dates. */
+export const ENACTED_MID_YEAR_PROVISION: RunReportProvision = {
+  path: CTC_MAX_PATH,
+  breadcrumb: ENACTED_PROVISION.breadcrumb,
+  unit: 'currency-USD',
+  baselineValue: 2000,
+  value: 2200,
+  intervals: [
+    { startDate: '2026-01-01', endDate: '2026-06-30', value: 2200 },
+    fromDate('2026-07-01', 2400),
+  ],
+  baselineIntervals: [
+    { startDate: '2026-01-01', endDate: '2026-06-30', value: 2000 },
+    fromDate('2026-07-01', 2100),
+  ],
+};
+
+/** An enacted bill's list of variables that today's law already has. */
+export const ENACTED_LIST_PROVISION: RunReportProvision = {
+  path: LIST_PATH,
+  breadcrumb: 'Household → Benefits',
+  unit: 'list',
+  baselineValue: ['snap', 'ssi'],
+  value: ['snap', 'ssi'],
+  intervals: [fromDate('2026-01-01', ['snap', 'ssi'])],
+};
+
+/** A household report's baseline and reform, each setting the EITC maximum. */
+export const EITC_BASELINE = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000));
+export const EITC_REFORM = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 2000));
+
+/** The policies a household report loaded, by ID. */
+export const REPORT_POLICIES = [
+  { id: 'baseline', parameters: [EITC_BASELINE] },
+  { id: 'reform', parameters: [CTC_SCHEDULE] },
+];
 
 /**
  * An enacted bill with a value for each year: today's law is the bill's,
