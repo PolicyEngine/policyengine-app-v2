@@ -312,6 +312,50 @@ function parameterNames(columns: ShownColumn[]): string[] {
   return [...new Set(columns.flatMap((column) => [...column.values.keys()]))];
 }
 
+/** The ISO date `days` days from `date`; `date` itself when it isn't one. */
+function shiftedDate(date: string, days: number): string {
+  const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) {
+    return date;
+  }
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+/**
+ * The periods several columns' dated values make together, in date
+ * order: a new one wherever any column's value starts or ends, so rows
+ * never overlap. A period in which no column sets a value is left out.
+ * With one column, they are its own dated values.
+ */
+function datedPeriods(intervalsByColumn: ValueInterval[][]): Span[] {
+  const intervals = intervalsByColumn.flat();
+  if (intervals.length === 0) {
+    return [];
+  }
+  const lastEnd = intervals.reduce(
+    (max, interval) => (interval.endDate > max ? interval.endDate : max),
+    intervals[0].endDate
+  );
+  const starts = [
+    ...new Set(
+      intervals.flatMap((interval) => [interval.startDate, shiftedDate(interval.endDate, 1)])
+    ),
+  ]
+    .filter((startDate) => startDate <= lastEnd)
+    .sort();
+  return starts.flatMap((startDate, index) => {
+    const set = intervals.some(
+      (interval) => interval.startDate <= startDate && startDate <= interval.endDate
+    );
+    if (!set) {
+      return [];
+    }
+    const endDate = index + 1 < starts.length ? shiftedDate(starts[index + 1], -1) : lastEnd;
+    return [{ startDate, endDate }];
+  });
+}
+
 /** The dates several spans cover together, from the first start to the last end. */
 function combinedSpan(spans: Span[]): Span | null {
   if (spans.length === 0) {
@@ -430,48 +474,33 @@ export default function PolicyValuesTable({
         },
       ];
     }
-    // Every dated value any column sets, once each, in date order.
-    const periods = new Map<string, Span>();
-    for (const column of shownColumns) {
-      for (const interval of column.values.get(path) ?? []) {
-        periods.set(`${interval.startDate}|${interval.endDate}`, {
-          startDate: interval.startDate,
-          endDate: interval.endDate,
-        });
-      }
-    }
-    if (periods.size === 0) {
+    const periods = datedPeriods(shownColumns.map((column) => column.values.get(path) ?? []));
+    if (periods.length === 0) {
       // A parameter set with no dated values: current law alone, this year.
       const currentLaw = currentLawFor(path, CURRENT_YEAR);
       return [
         { currentLaw, values: shownColumns.map(() => ({ value: undefined, currentLaw: false })) },
       ];
     }
-    return [...periods.values()]
-      .sort((a, b) =>
-        a.startDate === b.startDate
-          ? a.endDate.localeCompare(b.endDate)
-          : a.startDate.localeCompare(b.startDate)
-      )
-      .map((period) => {
-        // Current law where the change starts, not today.
-        const currentLaw = currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
-        return {
-          period,
-          currentLaw,
-          values: shownColumns.map((column) => {
-            const own = column.values
-              .get(path)
-              ?.find(
-                (interval) =>
-                  interval.startDate === period.startDate && interval.endDate === period.endDate
-              );
-            return own
-              ? { value: own.value, currentLaw: false }
-              : cellOn(column, path, period.startDate, currentLaw);
-          }),
-        };
-      });
+    return periods.map((period) => {
+      // Current law where the change starts, not today.
+      const currentLaw = currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
+      return {
+        period,
+        currentLaw,
+        values: shownColumns.map((column) => {
+          const own = column.values
+            .get(path)
+            ?.find(
+              (interval) =>
+                interval.startDate === period.startDate && interval.endDate === period.endDate
+            );
+          return own
+            ? { value: own.value, currentLaw: false }
+            : cellOn(column, path, period.startDate, currentLaw);
+        }),
+      };
+    });
   };
 
   const parameterGroup = (path: string): ParameterGroup => {
