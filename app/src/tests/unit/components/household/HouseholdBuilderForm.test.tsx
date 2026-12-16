@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, userEvent } from '@test-utils';
+import { fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdBuilderForm, {
   PEOPLE_GRID_CLASSES,
@@ -8,8 +8,12 @@ import { Household } from '@/models/Household';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
+// Tests of its place find it by its test ID, which stays when its words change.
+const SPM_CHOICE_TEST_ID = 'spm-geography-choice';
 vi.mock('@/components/household/SPMGeographyChoice', () => ({
-  default: () => <div>Supplemental Poverty Measure geography</div>,
+  default: () => (
+    <div data-testid="spm-geography-choice">Supplemental Poverty Measure geography</div>
+  ),
 }));
 
 const YEAR = '2026';
@@ -61,14 +65,99 @@ describe('HouseholdBuilderForm', () => {
     expect(onNumChildrenChange).toHaveBeenCalledTimes(1);
   });
 
-  test('given the columns layout then family and household share a row, the people follow as cards', () => {
-    const { container } = renderForm({ layout: 'columns' });
+  describe('given the columns layout', () => {
+    const variable = (name: string, label: string, entity: string) => ({
+      name,
+      label,
+      entity,
+      isInputVariable: true,
+      valueType: 'float',
+      defaultValue: 0,
+    });
+    const metadata = {
+      entities: {
+        person: { plural: 'people', label: 'Person', is_person: true },
+        household: { plural: 'households', label: 'Household' },
+      },
+      variables: {
+        age: variable('age', 'Age', 'person'),
+        tip_income: variable('tip_income', 'Tip income', 'person'),
+        state_code: variable('state_code', 'State', 'household'),
+        rent: variable('rent', 'Rent', 'household'),
+      },
+    };
+    // A parent and a child, with one input added to the parent and one to the household.
+    const household = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .withBuilderChildCount(YEAR, 1)
+      .setPersonVariableAtYear('you', 'tip_income', YEAR, 500)
+      .setGroupVariableAtYear('households', 'your household', 'rent', YEAR, 12000);
 
-    expect(container.firstElementChild).toHaveClass('tw:lg:flex-row');
-    expect(screen.queryByRole('separator', { hidden: true })).not.toBeInTheDocument();
-    expect(screen.getByText('Individuals')).toBeInTheDocument();
-    // Under the report tab's own "Household" heading, the section names its details.
-    expect(screen.getByText('Household details')).toBeInTheDocument();
+    function renderColumns() {
+      return renderForm({
+        layout: 'columns',
+        labelInputs: true,
+        metadata,
+        household,
+        numChildren: 1,
+        basicPersonFields: ['age'],
+        basicNonPersonFields: ['state_code'],
+      });
+    }
+
+    test('then the Household details region holds what applies to everyone', () => {
+      renderColumns();
+
+      const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
+      expect(householdDetails.getByText('These apply to everyone in the household')).toBeVisible();
+      expect(householdDetails.getByRole('combobox', { name: 'Marital status' })).toBeVisible();
+      for (const field of ['Number of children', 'State', 'Rent']) {
+        expect(householdDetails.getByRole('textbox', { name: field })).toBeVisible();
+      }
+      expect(
+        householdDetails.getByRole('button', { name: 'Add variable to your household' })
+      ).toBeVisible();
+      expect(householdDetails.getByTestId(SPM_CHOICE_TEST_ID)).toBeVisible();
+      for (const personField of [/^Age/, /^Tip income/]) {
+        expect(householdDetails.queryByRole('textbox', { name: personField })).toBeNull();
+      }
+    });
+
+    test("then the People region holds each person's card", () => {
+      renderColumns();
+
+      const people = within(screen.getByRole('region', { name: 'People' }));
+      expect(people.getByText('These apply to one person')).toBeVisible();
+      for (const field of ['Age, you', 'Tip income, you', 'Age, your first dependent']) {
+        expect(people.getByRole('textbox', { name: field })).toBeVisible();
+      }
+      for (const person of ['you', 'your first dependent']) {
+        expect(people.getByRole('button', { name: `Add variable to ${person}` })).toBeVisible();
+      }
+      for (const householdField of ['Number of children', 'State', 'Rent']) {
+        expect(people.queryByRole('textbox', { name: householdField })).toBeNull();
+      }
+      expect(people.queryByTestId(SPM_CHOICE_TEST_ID)).toBeNull();
+    });
+
+    test('then Household details comes before People at every width, each under its heading', () => {
+      renderColumns();
+
+      const householdHeading = screen.getByRole('heading', { name: 'Household details' });
+      const peopleHeading = screen.getByRole('heading', { name: 'People' });
+      expect(
+        householdHeading.compareDocumentPosition(peopleHeading) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      // Each heading opens and closes its section, and neither is hidden or moved on a wide screen.
+      for (const heading of [householdHeading, peopleHeading]) {
+        const toggle = within(heading).getByRole('button');
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        const section = heading.closest('[data-slot="accordion-item"]');
+        for (const element of [toggle, heading, section, section?.parentElement]) {
+          expect(element?.className).not.toMatch(/tw:lg:(hidden|contents|order-)/);
+        }
+      }
+    });
   });
 
   test('given the columns layout then the people sit at most four to a row, fewer as the section narrows', () => {
@@ -77,11 +166,9 @@ describe('HouseholdBuilderForm', () => {
     const peopleGrid = screen.getByText('You').closest('[data-slot="accordion"]');
     expect(peopleGrid).toHaveClass(...PEOPLE_GRID_CLASSES.split(' '));
     expect(peopleGrid?.className).not.toContain('auto-fill');
-    // The column counts follow the Individuals section's width, not the window's.
-    const individualsSection = screen
-      .getByText('Individuals')
-      .closest('[data-slot="accordion-item"]');
-    expect(individualsSection).toHaveClass('tw:@container');
+    // The column counts follow the People section's width, not the window's.
+    const peopleSection = screen.getByText('People').closest('[data-slot="accordion-item"]');
+    expect(peopleSection).toHaveClass('tw:@container');
   });
 
   test('given each width step of the people grid then it holds at most four cards of at least 260px', () => {
