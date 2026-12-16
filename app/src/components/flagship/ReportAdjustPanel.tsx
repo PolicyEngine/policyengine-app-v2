@@ -40,6 +40,7 @@ import {
   type DraftProvision,
   type DraftReform,
   type DraftSavedDynamic,
+  type DraftWriter,
 } from '@/libs/draftReform';
 import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
 import {
@@ -140,21 +141,30 @@ function differencesFromReport(report: DraftProvision[], current: DraftProvision
   return { removed, changed };
 }
 
+/** Where a removed provision's last state is kept: its list and its path. */
+const removedCopyKey = (list: DraftList, path: string) => `${list}:${path}`;
+
 /**
- * The draft with the report's removed provisions back in `list`, each with
- * the report's values, in the report's order; anything set here that the
- * report doesn't have stays after them.
+ * The draft with the report's removed provisions back in `list`, in the
+ * report's order, each as it was when removed here (`removedCopies`) or
+ * else with the report's values; anything set here that the report
+ * doesn't have stays after them.
  */
 function withRemovedRestored(
   draft: DraftReform,
   list: DraftList,
-  report: DraftProvision[]
+  report: DraftProvision[],
+  removedCopies: Record<string, DraftProvision>
 ): DraftReform {
   const current = draftListOf(draft, list);
   const restored = [
     ...report.map(
       (provision) =>
-        current.find((candidate) => candidate.path === provision.path) ?? { ...provision }
+        current.find((candidate) => candidate.path === provision.path) ??
+        withReportDetailsOn(
+          removedCopies[removedCopyKey(list, provision.path)] ?? { ...provision },
+          report
+        )
     ),
     ...current.filter(
       (provision) => !report.some((candidate) => candidate.path === provision.path)
@@ -165,46 +175,77 @@ function withRemovedRestored(
     : { ...draft, provisions: restored };
 }
 
-/** How Build indexed each of the report's changes, as one comparable string. */
-function growthSettingsOf(provisions: DraftProvision[]): string {
-  return JSON.stringify(
-    provisions.map((provision) => [
-      provision.path,
-      provision.growth ?? null,
-      provision.growthStart ?? null,
-      provision.growthBase ?? null,
-      provision.growthRoundTo ?? null,
-      provision.growthRound ?? null,
-    ])
-  );
+/**
+ * What the report holds that the panel's draft takes on in place, as one
+ * comparable string: the year the report shows, and each provision's
+ * name, unit, current law and growth settings. Each can arrive or change
+ * after the panel starts (a bill's parameter metadata, this browser's
+ * record of how Build indexed a change, another year chosen in a report
+ * of several years), and starting the panel over would drop its edits and
+ * fold it.
+ */
+function reportDetailsOf(
+  year: number,
+  provisions: DraftProvision[],
+  dynamics: DraftProvision[]
+): string {
+  const details = (provision: DraftProvision) => [
+    provision.path,
+    provision.breadcrumb,
+    provision.unit,
+    provision.baselineValue ?? null,
+    provision.growth ?? null,
+    provision.growthStart ?? null,
+    provision.growthBase ?? null,
+    provision.growthRoundTo ?? null,
+    provision.growthRound ?? null,
+  ];
+  return JSON.stringify([year, provisions.map(details), dynamics.map(details)]);
 }
 
 /**
- * The draft with the report's growth settings on each provision whose
- * dated values the panel hasn't changed. A saved report's record, which
- * keeps how Build indexed a change, can be read after the report's policy,
- * and the panel must not start over (and fold) when it is.
+ * A provision of the panel's draft with the report's name, unit and
+ * current law for it, and, while the panel hasn't changed its dated
+ * values, the report's growth settings too.
  */
-function withReportGrowth(draft: DraftReform, report: DraftProvision[]): DraftReform {
+function withReportDetailsOn(provision: DraftProvision, report: DraftProvision[]): DraftProvision {
+  const original = report.find((candidate) => candidate.path === provision.path);
+  if (!original) {
+    return provision;
+  }
+  const described = {
+    ...provision,
+    breadcrumb: original.breadcrumb,
+    unit: original.unit,
+    baselineValue: original.baselineValue,
+  };
+  if (!sameParameterValue(provisionIntervals(provision), provisionIntervals(original))) {
+    return described;
+  }
+  return {
+    ...described,
+    growth: original.growth,
+    growthStart: original.growthStart,
+    growthBase: original.growthBase,
+    growthRoundTo: original.growthRoundTo,
+    growthRound: original.growthRound,
+  };
+}
+
+/** The panel's draft in `year`, with the report's details on each provision (see reportDetailsOf). */
+function withReportDetails(
+  draft: DraftReform,
+  year: number,
+  provisions: DraftProvision[],
+  dynamics: DraftProvision[]
+): DraftReform {
   return {
     ...draft,
-    provisions: draft.provisions.map((provision) => {
-      const original = report.find((candidate) => candidate.path === provision.path);
-      if (
-        !original ||
-        !sameParameterValue(provisionIntervals(provision), provisionIntervals(original))
-      ) {
-        return provision;
-      }
-      return {
-        ...provision,
-        growth: original.growth,
-        growthStart: original.growthStart,
-        growthBase: original.growthBase,
-        growthRoundTo: original.growthRoundTo,
-        growthRound: original.growthRound,
-      };
-    }),
+    year,
+    provisions: draft.provisions.map((provision) => withReportDetailsOn(provision, provisions)),
+    ...(draft.dynamics
+      ? { dynamics: draft.dynamics.map((dynamic) => withReportDetailsOn(dynamic, dynamics)) }
+      : {}),
   };
 }
 
@@ -218,10 +259,11 @@ function withReportGrowth(draft: DraftReform, report: DraftProvision[]): DraftRe
  * is saved as its own reform — then runs the pipeline and lands on the
  * new report, linked to that reform. Collapses to a slim edge tab.
  *
- * It starts over from the reform whenever the reform or the report's year
- * changes: a shared link's provisions can arrive after the results, and
+ * It starts over from the reform whenever the reform's name or values
+ * change: a shared link's provisions can arrive after the results, and
  * the values and name it edits must be theirs, not those of the empty
- * reform before.
+ * reform before. What else can arrive later (names, units, current law,
+ * growth settings, the year shown) goes onto its draft in place.
  */
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
@@ -244,7 +286,6 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   ];
   const reform = JSON.stringify([
     props.title,
-    props.year ?? null,
     [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
@@ -284,8 +325,10 @@ function AdjustPanel({
   const countryId = useCurrentCountry();
   const store = useReformStore();
   const queryClient = useQueryClient();
-  // The year a recompute simulates; the current year when the report has none.
+  // The year a recompute simulates (the one the report shows); the current
+  // year when the report has none.
   const runYear = year ? Number(year) : undefined;
+  const draftYear = runYear ?? Number(CURRENT_YEAR);
   // The report's reform and model assumptions, as a draft the panel keeps
   // to itself: Build's table edits it here as it edits Build's own.
   const { draft, writer, setDraft } = useDraftInState(() => ({
@@ -297,15 +340,31 @@ function AdjustPanel({
       : {}),
     population: { scope: 'national' },
     source: 'manual',
-    year: runYear ?? Number(CURRENT_YEAR),
+    year: draftYear,
   }));
-  // Growth settings that arrive after the panel go onto the changes it hasn't edited.
-  const reportGrowth = growthSettingsOf(provisions);
-  const [growthApplied, setGrowthApplied] = useState(reportGrowth);
-  if (reportGrowth !== growthApplied) {
-    setGrowthApplied(reportGrowth);
-    setDraft((latest) => withReportGrowth(latest, provisions));
+  // The report's details that arrive or change later go onto the draft in place.
+  const reportDetails = reportDetailsOf(draftYear, provisions, reportDynamics);
+  const [detailsApplied, setDetailsApplied] = useState(reportDetails);
+  if (reportDetails !== detailsApplied) {
+    setDetailsApplied(reportDetails);
+    setDraft((latest) => withReportDetails(latest, draftYear, provisions, reportDynamics));
   }
+  // What each provision held when it was removed here, so restoring brings
+  // it back as it was. The panel's removals go through here to keep it.
+  const [removedCopies, setRemovedCopies] = useState<Record<string, DraftProvision>>({});
+  const panelWriter = useMemo<DraftWriter>(
+    () => ({
+      setIntervals: writer.setIntervals,
+      remove: (path, list = 'provisions') => {
+        const removing = draftListOf(draft, list).find((provision) => provision.path === path);
+        if (removing) {
+          setRemovedCopies((copies) => ({ ...copies, [removedCopyKey(list, path)]: removing }));
+        }
+        writer.remove(path, list);
+      },
+    }),
+    [writer, draft]
+  );
   const draftProvisions = draft.provisions;
   const draftDynamics = draft.dynamics ?? NO_DYNAMICS;
   const provisionDifferences = differencesFromReport(provisions, draftProvisions);
@@ -317,12 +376,12 @@ function AdjustPanel({
   const reformEditor = useDraftListEditor();
   const assumptionsEditor = useAssumptionsEditor();
   const provisionEditor = useMemo<DraftListEditor>(
-    () => ({ ...reformEditor, writer }),
-    [reformEditor, writer]
+    () => ({ ...reformEditor, writer: panelWriter }),
+    [reformEditor, panelWriter]
   );
   const dynamicsEditor = useMemo<DraftListEditor>(
-    () => ({ ...assumptionsEditor, writer }),
-    [assumptionsEditor, writer]
+    () => ({ ...assumptionsEditor, writer: panelWriter }),
+    [assumptionsEditor, panelWriter]
   );
   // The table waits as Build's does: for the search catalog, which groups
   // a breakdown's members into one row, then (on the API v2 routes) for the
@@ -449,7 +508,12 @@ function AdjustPanel({
   };
   const restoreRemoved = (list: DraftList) =>
     setDraft((latest) =>
-      withRemovedRestored(latest, list, list === 'dynamics' ? reportDynamics : provisions)
+      withRemovedRestored(
+        latest,
+        list,
+        list === 'dynamics' ? reportDynamics : provisions,
+        removedCopies
+      )
     );
 
   const recompute = async () => {

@@ -14,6 +14,10 @@ import { getCurrentValue } from '@/utils/parameterValues';
  * values inline; saving materializes it into the reform store. Persisted
  * in localStorage so it survives navigation between the flagship pages
  * (which are separate Next.js routes).
+ *
+ * The report's Adjust panel edits a `DraftReform` too, kept in React state
+ * instead (`useDraftInState`): the `with…` functions here change a draft
+ * without writing it, and a `DraftWriter` says which draft an editor writes.
  */
 export interface DraftProvision {
   path: string;
@@ -893,6 +897,19 @@ export function removeDraftProvision(path: string, list: DraftList = 'provisions
     return;
   }
   writeDraft(next);
+}
+
+/**
+ * Where an editor's writes go: the draft its table shows. Build writes the
+ * browser's draft (`setDraftProvisionIntervals`, `removeDraftProvision`);
+ * the report's Adjust panel writes a draft of its own, so editing a report
+ * never touches the reform left in Build.
+ */
+export interface DraftWriter {
+  /** Sets a provision's dated changes, with the parameters of setDraftProvisionIntervals. */
+  setIntervals: typeof setDraftProvisionIntervals;
+  /** Removes a provision, with the parameters of removeDraftProvision. */
+  remove: typeof removeDraftProvision;
 }
 
 export function setDraftLabel(label: string): void {

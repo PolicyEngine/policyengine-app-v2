@@ -9,22 +9,11 @@ import {
   withProvisionIntervals,
   type DraftList,
   type DraftReform,
+  type DraftWriter,
 } from '@/libs/draftReform';
 import type { RootState } from '@/store';
 import type { ParameterTreeNode } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-
-/**
- * Where the editor's writes go: the draft the table shows. Build writes the
- * browser's draft; the report's Adjust panel writes a draft of its own,
- * so editing a report never touches the reform left in Build.
- */
-export interface DraftWriter {
-  /** Sets a provision's dated changes, with the parameters of setDraftProvisionIntervals. */
-  setIntervals: typeof setDraftProvisionIntervals;
-  /** Removes a provision, with the parameters of removeDraftProvision. */
-  remove: typeof removeDraftProvision;
-}
 
 /** The browser's draft, which Build edits and which outlasts the page. */
 export const BROWSER_DRAFT_WRITER: DraftWriter = {

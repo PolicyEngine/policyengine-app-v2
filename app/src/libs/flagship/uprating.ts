@@ -1,9 +1,9 @@
-import type { DraftWriter } from '@/components/flagship/reform/draftListEditor';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import {
   DraftList,
   DraftProvision,
+  DraftWriter,
   provisionChanged,
   provisionIntervals,
   yearReadDate,

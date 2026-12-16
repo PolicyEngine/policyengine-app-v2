@@ -969,6 +969,7 @@ describe('ReportAdjustPanel', () => {
 
     test("given a row opened then Build's details set another value for a later year", async () => {
       // Given
+      clearDraftReform();
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
       await renderPanel({ year: '2026' });
@@ -990,6 +991,8 @@ describe('ReportAdjustPanel', () => {
         '2028-01-01.2028-12-31': 3000,
         '2029-01-01.2100-12-31': 2500,
       });
+      // The details wrote the panel's draft, not the browser's.
+      expect(getDraftReform()).toBeNull();
     });
 
     test('given the panel then it offers no row for adding a parameter', async () => {

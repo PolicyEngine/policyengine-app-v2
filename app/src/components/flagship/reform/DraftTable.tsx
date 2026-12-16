@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { colors, spacing, typography } from '@/designTokens';
@@ -185,6 +185,8 @@ export default function DraftTable({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
+  // Names the current-law text under each lone row's name, which describes its button.
+  const lawIdPrefix = useId();
   const year = draftYear(draft);
   // A row reads as the report year stands, as its details do: current law
   // then, and the reform's value then — not the values on the day it was added.
@@ -372,6 +374,7 @@ export default function DraftTable({
         const whenTitle =
           whens.length === 1 ? (changed.find((c) => c.when === when)?.whenFull ?? when) : when;
         const baselineText = lone ? formatRowValue(currentLawInYear(lone), lone.unit) : '';
+        const lawId = `${lawIdPrefix}-law-${index}`;
 
         return (
           <Fragment key={row.key}>
@@ -391,6 +394,8 @@ export default function DraftTable({
                 onClick={() => toggle(row.key)}
                 aria-expanded={open}
                 aria-label={`${open ? 'Close' : 'Open'} ${name}`}
+                // The label replaces the button's text, so current law under the name describes it.
+                aria-describedby={lone ? lawId : undefined}
                 className="tw:cursor-pointer"
                 style={{
                   display: 'flex',
@@ -417,6 +422,7 @@ export default function DraftTable({
                 {/* Narrow, the current-law column is gone: current law reads under the name. */}
                 {lone && (
                   <span
+                    id={lawId}
                     className="tw:@min-[640px]:hidden"
                     style={{
                       fontSize: typography.fontSize.xs,
