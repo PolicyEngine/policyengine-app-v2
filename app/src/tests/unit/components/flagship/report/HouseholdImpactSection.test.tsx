@@ -23,7 +23,11 @@ import {
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
+import {
+  LOS_ANGELES_COUNTY,
+  SPM_GEOGRAPHY_LABEL,
+  SPM_RECEIPT,
+} from '@/tests/fixtures/spm/spmMocks';
 
 const mockCreateHousehold = vi.fn();
 const mockFetchHouseholdCalculation = vi.fn();
@@ -116,6 +120,23 @@ function HouseholdBuilderStandIn({
       </button>
       <button type="button" onClick={() => onNumChildrenChange(2)}>
         Two children
+      </button>
+      {/* Like the builder's State field. */}
+      <button
+        type="button"
+        onClick={() =>
+          onChange(
+            household.setGroupVariableAtYear(
+              'households',
+              'your household',
+              'state_name',
+              year,
+              'CA'
+            )
+          )
+        }
+      >
+        Live in California
       </button>
       <button
         type="button"
@@ -516,22 +537,25 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(screen.getByRole('combobox', { name: 'Poverty threshold' })).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveValue('national');
   });
 
   test('given local thresholds and a county then the household is sent with them', async () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Poverty threshold' }), 'county');
-    await user.type(screen.getByRole('textbox', { name: /County FIPS code/ }), '06037');
+    await user.click(screen.getByRole('button', { name: 'Live in California' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL }), 'county');
+    const county = screen.getByRole('combobox', { name: 'County' });
+    await within(county).findByRole('option', { name: LOS_ANGELES_COUNTY.name });
+    await user.selectOptions(county, LOS_ANGELES_COUNTY.name);
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
     const sent = mockCreateHousehold.mock.calls[0][0];
     expect(sent.spm).toEqual({ geography_kind: 'county' });
     expect(sent.data.households['your household'].county_fips).toEqual({
-      [HOUSEHOLD_YEAR]: '06037',
+      [HOUSEHOLD_YEAR]: LOS_ANGELES_COUNTY.fips,
     });
   });
 
@@ -929,7 +953,7 @@ describe('HouseholdImpactSection', () => {
     test('then no SPM geography choice shows', () => {
       renderSection({ countryId: 'uk' });
 
-      expect(screen.queryByRole('combobox', { name: 'Poverty threshold' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).not.toBeInTheDocument();
     });
 
     test("then the picker features the UK's inputs", () => {

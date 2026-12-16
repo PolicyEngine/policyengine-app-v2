@@ -5,6 +5,7 @@ import {
   NATIONAL_SPM,
   RESOLVED_CANONICAL_METADATA,
   RESOLVED_LEGACY_METADATA,
+  SPM_COUNTY_SELECTION_MESSAGE,
   SPM_TEST_YEAR,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
@@ -73,8 +74,8 @@ describe('household SPM settings', () => {
         SPM_TEST_YEAR,
         'LOS_ANGELES_COUNTY_CA'
       );
-    expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toContain(
-      'five-digit FIPS code'
+    expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toBe(
+      SPM_COUNTY_SELECTION_MESSAGE
     );
     const withCounty = household.setGroupVariableAtYear(
       'households',

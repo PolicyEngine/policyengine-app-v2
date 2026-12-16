@@ -5,12 +5,19 @@ import HouseholdBuilderForm, {
   rankVariablesBySearch,
 } from '@/components/household/HouseholdBuilderForm';
 import { Household } from '@/models/Household';
+import {
+  LOADED_US_BUILDER_METADATA,
+  SPM_CHOICE_STAND_IN,
+} from '@/tests/fixtures/components/household/householdBuilderFormMocks';
+import { COUNTY_SPM, LOS_ANGELES_COUNTY, NATIONAL_SPM } from '@/tests/fixtures/spm/spmMocks';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
-vi.mock('@/components/household/SPMGeographyChoice', () => ({
-  default: () => <div>Poverty threshold</div>,
-}));
+vi.mock('@/components/household/SPMGeographyChoice', async () => {
+  const { SPM_CHOICE_STAND_IN: standIn } =
+    await import('@/tests/fixtures/components/household/householdBuilderFormMocks');
+  return { default: () => <div>{standIn}</div> };
+});
 
 const YEAR = '2026';
 
@@ -33,18 +40,83 @@ function renderForm(props: Partial<React.ComponentProps<typeof HouseholdBuilderF
 }
 
 describe('HouseholdBuilderForm', () => {
-  test('given no layout props then the SPM choice and the stacked sections show, as before', () => {
-    renderForm();
+  test('given no layout props then Advanced features and the stacked sections show, as before', () => {
+    renderForm({ metadata: LOADED_US_BUILDER_METADATA });
 
-    expect(screen.getByText('Poverty threshold')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Advanced features' })).toBeInTheDocument();
     expect(screen.getByRole('separator', { hidden: true })).toBeInTheDocument();
   });
 
-  test('given a request to hide the SPM choice then there is no such option, and the choice shows', () => {
+  test('given a request to hide the SPM choice then there is no such option, and the choice shows', async () => {
     // @ts-expect-error Every builder shows the SPM choice; it cannot be hidden.
-    renderForm({ hideSpmGeography: true });
+    renderForm({ hideSpmGeography: true, metadata: LOADED_US_BUILDER_METADATA });
 
-    expect(screen.getByText('Poverty threshold')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Advanced features' }));
+    expect(screen.getByText(SPM_CHOICE_STAND_IN)).toBeInTheDocument();
+  });
+
+  test.each(['columns', 'stacked'] as const)(
+    "given the %s layout then the SPM choice is in Advanced features, closed at the start, after the household's fields",
+    async (layout) => {
+      // Given
+      const user = userEvent.setup();
+      renderForm({ layout, metadata: LOADED_US_BUILDER_METADATA });
+      const advanced = screen.getByRole('button', { name: 'Advanced features' });
+      const addToHousehold = screen.getByRole('button', { name: 'Add variable to your household' });
+
+      // Then
+      expect(advanced).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText(SPM_CHOICE_STAND_IN)).not.toBeInTheDocument();
+      expect(
+        addToHousehold.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      // When
+      await user.click(advanced);
+
+      // Then
+      expect(advanced).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText(SPM_CHOICE_STAND_IN)).toBeVisible();
+    }
+  );
+
+  test('given model information still loading then the builder says so, with no Advanced features', () => {
+    renderForm({ metadata: { ...LOADED_US_BUILDER_METADATA, loading: true } });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Wait for model information to load before saving or calculating.'
+    );
+    expect(screen.queryByRole('button', { name: 'Advanced features' })).not.toBeInTheDocument();
+  });
+
+  test("given local thresholds then the county code is not listed again among the household's fields", () => {
+    // Given
+    const withCounty = (spm: typeof COUNTY_SPM) =>
+      Household.starter('us', YEAR)
+        .withSPM(spm)
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          YEAR,
+          LOS_ANGELES_COUNTY.fips
+        );
+
+    // When the SPM choice sets it
+    const { unmount } = renderForm({
+      household: withCounty(COUNTY_SPM),
+      metadata: LOADED_US_BUILDER_METADATA,
+    });
+
+    // Then
+    expect(screen.queryByText(/county fips code/i)).not.toBeInTheDocument();
+    unmount();
+
+    // When national thresholds leave it an added field, it is listed, and keeps its capitals
+    renderForm({ household: withCounty(NATIONAL_SPM), metadata: LOADED_US_BUILDER_METADATA });
+
+    // Then
+    expect(screen.getByText('County FIPS code')).toBeInTheDocument();
   });
 
   test('given the columns layout then the number of children is typed, any whole number to 10', () => {
@@ -69,6 +141,23 @@ describe('HouseholdBuilderForm', () => {
     expect(screen.getByText('Individuals')).toBeInTheDocument();
     // Under the report tab's own "Household" heading, the section names its details.
     expect(screen.getByText('Household details')).toBeInTheDocument();
+  });
+
+  test("given the columns layout then the household's fields follow the family's at the family's spacing", () => {
+    // Given
+    const { container } = renderForm({ layout: 'columns' });
+    const familyRow = screen.getByText('Marital status').parentElement?.parentElement;
+    const householdHeading = screen.getByRole('button', {
+      name: 'Household details',
+    }).parentElement;
+
+    // Then: on a wide screen the heading's own box hides with its button, so no
+    // empty box adds a second gap, and the shared row's gap is the family row's.
+    expect(familyRow).toHaveClass('tw:gap-4');
+    expect(container.firstElementChild).toHaveClass('tw:lg:gap-x-4');
+    expect(container.firstElementChild).not.toHaveClass('tw:lg:gap-x-6');
+    expect(householdHeading?.tagName).toBe('H3');
+    expect(householdHeading?.parentElement).toHaveClass('tw:lg:[&>h3]:hidden');
   });
 
   test('given the columns layout then the people sit at most four to a row, fewer as the section narrows', () => {

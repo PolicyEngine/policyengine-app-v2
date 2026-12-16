@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageHouseholdStore } from '@/api/householdAssociation';
 import { HouseholdCreationModal } from '@/pages/reportBuilder/modals/HouseholdCreationModal';
 import HouseholdBuilderView from '@/pathways/report/views/population/HouseholdBuilderView';
 import { SPM_YEAR_ERROR } from '@/tests/fixtures/spm/reportErrorMocks';
-import { SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
+import { ALAMEDA_COUNTY, SPM_GEOGRAPHY_LABEL, SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
 import {
   reviewAssociation,
   reviewHousehold,
@@ -15,6 +15,23 @@ import {
 import type { MetadataState } from '@/types/metadata';
 
 let mockMetadata: MetadataState = reviewMetadata;
+
+/** Opens the builder's Advanced features section, which holds the SPM geography choice, if it is closed. */
+async function openAdvancedFeatures(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = screen.getByRole('button', { name: 'Advanced features' });
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    await user.click(toggle);
+  }
+}
+
+/** Chooses local thresholds, then the household's county from its state's list. */
+async function chooseCountyThreshold(user: ReturnType<typeof userEvent.setup>) {
+  await openAdvancedFeatures(user);
+  await user.selectOptions(screen.getByLabelText(SPM_GEOGRAPHY_LABEL), 'county');
+  const county = screen.getByRole('combobox', { name: 'County' });
+  await within(county).findByRole('option', { name: ALAMEDA_COUNTY.name });
+  await user.selectOptions(county, ALAMEDA_COUNTY.name);
+}
 
 vi.mock('react-redux', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-redux')>()),
@@ -100,7 +117,8 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       mockMetadata = reviewMetadata;
       refreshMetadata();
       await waitFor(() => expect(save).toBeEnabled());
-      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('national');
+      await openAdvancedFeatures(userEvent.setup());
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('national');
     }
   );
   afterEach(() => {
@@ -126,8 +144,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         );
       }
       if (mode === 'replace' || mode === 'pathway-create') {
-        await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'county');
-        await user.type(screen.getByLabelText(/County FIPS code/), '06001');
+        await chooseCountyThreshold(user);
       }
       const save = screen.getByRole('button', {
         name:
@@ -144,9 +161,14 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(onSaved).not.toHaveBeenCalled();
       expect(LocalStorageHouseholdStore.prototype.update).not.toHaveBeenCalled();
       await user.click(screen.getByRole('button', { name: 'Choose SPM settings again' }));
-      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('');
+      // Advanced features opens by itself at the choice that now has to be made.
+      expect(screen.getByRole('button', { name: 'Advanced features' })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('');
       expect(save).toBeDisabled();
-      await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'national');
+      await user.selectOptions(screen.getByLabelText(SPM_GEOGRAPHY_LABEL), 'national');
       mockFetch.mockResolvedValueOnce(
         new Response(JSON.stringify({ result: { household_id: 'corrected-household' } }), {
           status: 200,
@@ -174,7 +196,13 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       await userEvent.click(save);
       expect(await screen.findByText(detail.message)).toBeVisible();
       expect(screen.getByText(`Error code: ${detail.code}`)).toBeVisible();
-      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('national');
+      if (detail.code.startsWith('SPM_GEOGRAPHY_')) {
+        expect(
+          screen.getByText('Review the county or choose another SPM geography, then save again.')
+        ).toBeVisible();
+      }
+      await openAdvancedFeatures(userEvent.setup());
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('national');
       expect(save).toBeEnabled();
     }
   );
@@ -195,8 +223,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
           'Review household{Enter}'
         );
       }
-      await user.selectOptions(screen.getByLabelText('Poverty threshold'), 'county');
-      await user.type(screen.getByLabelText(/County FIPS code/), '06001');
+      await chooseCountyThreshold(user);
       const save = screen.getByRole('button', {
         name:
           mode === 'replace'
@@ -214,8 +241,8 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(
         screen.queryByRole('button', { name: 'Choose SPM settings again' })
       ).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Poverty threshold')).toHaveValue('county');
-      expect(screen.getByLabelText(/County FIPS code/)).toHaveValue('06001');
+      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveValue('county');
+      expect(screen.getByRole('combobox', { name: 'County' })).toHaveValue(ALAMEDA_COUNTY.fips);
       expect(onSaved).not.toHaveBeenCalled();
       expect(LocalStorageHouseholdStore.prototype.update).not.toHaveBeenCalled();
     }

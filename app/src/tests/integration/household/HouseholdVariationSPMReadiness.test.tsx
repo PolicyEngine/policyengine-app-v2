@@ -12,6 +12,7 @@ import {
   COUNTY_SPM,
   NATIONAL_SPM,
   RESOLVED_LEGACY_METADATA,
+  SPM_COUNTY_SELECTION_MESSAGE,
   SPM_TEST_YEAR,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
@@ -112,7 +113,7 @@ describe('axes requests require current model metadata and actual household geog
 
   test.each([
     ['state-only', undefined, /Choose a national or local poverty threshold/],
-    ['county without FIPS', COUNTY_SPM, /five-digit FIPS code/],
+    ['local-threshold (no county)', COUNTY_SPM, SPM_COUNTY_SELECTION_MESSAGE],
   ] as const)(
     'given an actual %s household then the axes POST stays blocked',
     async (_name, spm, message) => {
