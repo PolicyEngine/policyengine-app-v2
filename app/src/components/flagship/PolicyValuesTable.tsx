@@ -150,9 +150,13 @@ const headerCell: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-/** A policy's name, which may be long: it wraps within its values' width. */
+/**
+ * A policy's name, which may be long: it wraps within its values' width,
+ * breaking a word without spaces where it must.
+ */
 const policyHeading: React.CSSProperties = {
   whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
   maxWidth: 220,
 };
 
@@ -284,7 +288,9 @@ const byStartDate = (a: ValueInterval, b: ValueInterval) =>
  * A parameter's values as the model reads them, in date order: each value
  * replaces those before it in the list over its own dates, so values that
  * overlap (a phase-in whose values each run to no end) end where the next
- * starts.
+ * starts. ValueIntervalCollection.addInterval does the same, but also
+ * joins equal neighbours and throws on dates it can't read, which a
+ * read-only table must not.
  */
 function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] {
   let effective: ValueInterval[] = [];
@@ -411,8 +417,9 @@ function combinedSpan(spans: Span[]): Span | null {
  * A policy's values beside current law, read only, in the economy report's
  * form: each change's name with the parameter's description under it,
  * current law, a column for each policy, then when each value starts and
- * ends. A parameter with several dated values has a row for each, read
- * against current law in its start date's year; with `year`, each column
+ * ends. A parameter has a row for each period between the dates its
+ * values start and end in any column, read against current law in the
+ * period's start year; with `year`, each column
  * shows its value in that year instead, with no dates. A column shows
  * current law where its policy sets nothing. On a narrow screen the values
  * and dates fold under the name.
