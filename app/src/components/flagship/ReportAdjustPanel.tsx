@@ -428,7 +428,11 @@ function AdjustPanel({
         </label>
       </div>
       {/* The reform's changes, in a panel of their own under Modify reform's fields. */}
-      <AdjustParametersPanel>
+      <AdjustParametersPanel
+        endsWithRow={
+          !loading && provisionRows.active.length > 0 && provisionRows.removed.size === 0
+        }
+      >
         {loading ? (
           <div style={{ padding: `0 ${spacing.lg}` }}>
             <ProvisionSkeleton count={active.length} />
@@ -543,16 +547,27 @@ function AdjustPanel({
  * provisions stays on Modify reform's header, folded or open). The header
  * closes and opens the panel, open to start; the rows keep their values
  * meanwhile, as their state (useAdjustRows) lives in AdjustPanel, not here.
- * Open, its last row draws the border under it; closed, the panel does.
+ * Open and ending in a row, that row draws the border under the panel;
+ * otherwise (closed, loading, or ending in the restore button or the "All
+ * provisions removed" text) the panel draws it.
  */
-function AdjustParametersPanel({ children }: { children: ReactNode }) {
+function AdjustParametersPanel({
+  endsWithRow,
+  children,
+}: {
+  /** Whether the open panel's last element is a row, which draws its own bottom border. */
+  endsWithRow: boolean;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
   const bodyId = useId();
   return (
     <section
       aria-labelledby={titleId}
-      style={{ borderBottom: open ? undefined : `1px solid ${colors.border.light}` }}
+      style={{
+        borderBottom: open && endsWithRow ? undefined : `1px solid ${colors.border.light}`,
+      }}
     >
       <button
         type="button"
