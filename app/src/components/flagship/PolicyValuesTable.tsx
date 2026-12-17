@@ -157,10 +157,18 @@ const headerCell: React.CSSProperties = {
 };
 
 /**
- * A policy's name, which may be long: it wraps within its values' width,
- * breaking a word without spaces where it must.
+ * A policy's name longer than this many characters wraps; a shorter one,
+ * such as "Your reform" or "Baseline / Reform", stays on one line even
+ * when the name column's descriptions press on it.
  */
-const policyHeading: React.CSSProperties = {
+const LONG_POLICY_HEADING = 24;
+
+/**
+ * A long policy name, such as a saved reform's: it wraps within its
+ * values' width, breaking a word without spaces where it must, so the
+ * table keeps to its card.
+ */
+const longPolicyHeading: React.CSSProperties = {
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
   maxWidth: 220,
@@ -894,7 +902,7 @@ export default function PolicyValuesTable({
                   className={WIDE_ONLY}
                   style={{
                     ...headerCell,
-                    ...policyHeading,
+                    ...(heading.length > LONG_POLICY_HEADING ? longPolicyHeading : undefined),
                     ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
                   }}
                 >
