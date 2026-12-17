@@ -39,6 +39,7 @@ export default function SPMGeographyChoice({
   isReadOnly,
 }: Props) {
   const id = useId();
+  const headingId = `${id}-heading`;
   // The county lists load only once local thresholds are chosen.
   const { counties, failed: countiesFailed } = useUSCounties(
     household.countryId === 'us' && household.spm?.geography_kind === 'county'
@@ -60,16 +61,24 @@ export default function SPMGeographyChoice({
   const households = household.getGroups('households');
   return (
     <Stack gap="sm">
-      <Label htmlFor={id}>Supplemental Poverty Measure (SPM) geography</Label>
+      <div id={headingId} className="tw:text-sm tw:leading-none">
+        Supplemental Poverty Measure (SPM) geography
+      </div>
       <Text size="sm" c="dimmed">
         The Supplemental Poverty Measure counts a household as in poverty when its resources are
         below a monetary threshold. Use the national threshold, or one adjusted for housing costs in
         your county. Your choice affects poverty results and some benefits.
       </Text>
-      {/* The threshold list and the County list sit side by side, level at
-          the bottom, and stack where the row is too narrow for both. */}
-      <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-2">
-        <div className={LIST_BOX}>
+      {/* The threshold list and the County list sit side by side, each under
+          its label and level at the bottom, and stack where the row is too
+          narrow for both. The heading names the group. */}
+      <div
+        role="group"
+        aria-labelledby={headingId}
+        className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-2"
+      >
+        <Stack gap="xs" className={LIST_BOX}>
+          <Label htmlFor={id}>Selection</Label>
           <Select
             value={selection?.geography_kind ?? ''}
             disabled={disabled || isReadOnly || unavailable}
@@ -93,7 +102,7 @@ export default function SPMGeographyChoice({
               )}
             </SelectContent>
           </Select>
-        </div>
+        </Stack>
         {selection?.geography_kind === 'county' &&
           households.map((group, index) => {
             // With a State, the list holds that state's counties; without one,
