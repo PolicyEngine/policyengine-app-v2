@@ -98,16 +98,22 @@ function HouseholdSimulationCode({
   includeDataFrame: boolean;
 }) {
   const [copied, setCopied] = useState(false);
-  const { policyengineVersion, modelVersion } = simulation;
   const title = simulation.role === 'baseline' ? 'Baseline simulation' : 'Reform simulation';
-  const lines = getHouseholdReproducibilityCode(countryId, simulation, year, {
-    earningVariation,
-    includeDataFrame,
-  });
-  const unavailableReason = getHouseholdReproductionUnavailableReason(countryId, simulation, year);
+  // Opening this view generates code during render, so handle refused inputs here.
+  let lines: string[] = [];
+  let unavailableReason: string | null;
+  try {
+    lines = getHouseholdReproducibilityCode(countryId, simulation, year, {
+      earningVariation,
+      includeDataFrame,
+    });
+    unavailableReason = getHouseholdReproductionUnavailableReason(countryId, simulation, year);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    unavailableReason = `Unable to generate Python code: ${message}`;
+  }
 
   const codeText = lines.join('\n');
-  const colabLink = getColabLink(countryId);
 
   const handleCopy = async () => {
     try {
@@ -125,67 +131,11 @@ function HouseholdSimulationCode({
       <h3 className="tw:text-xl tw:font-bold tw:text-gray-900 tw:mb-md">{title}</h3>
 
       <Stack className="tw:gap-lg">
-        {/* Instructions card */}
-        <div
-          className="tw:p-lg"
-          style={{
-            backgroundColor: colors.background.primary,
-            borderRadius: spacing.radius.container,
-            border: `1px solid ${colors.border.light}`,
-          }}
-        >
-          <Group className="tw:gap-md tw:items-center">
-            <div
-              className="tw:flex tw:items-center tw:justify-center tw:shrink-0"
-              style={{
-                width: 36,
-                height: 36,
-                backgroundColor: colors.gray[100],
-                borderRadius: spacing.radius.element,
-              }}
-            >
-              <IconCode size={20} color={colors.gray[600]} stroke={1.5} />
-            </div>
-            <div className="tw:flex-1">
-              {lines.length > 0 ? (
-                <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.primary }}>
-                  Run the code below in a{' '}
-                  {colabLink ? (
-                    <a
-                      href={colabLink}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="tw:text-primary-600 tw:hover:underline tw:text-sm"
-                    >
-                      Python notebook
-                      <IconExternalLink
-                        size={12}
-                        style={{
-                          marginLeft: spacing.xs,
-                          verticalAlign: 'middle',
-                          display: 'inline',
-                        }}
-                      />
-                    </a>
-                  ) : (
-                    'Python notebook'
-                  )}{' '}
-                  to reproduce the results.
-                </Text>
-              ) : null}
-              {policyengineVersion ? (
-                <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
-                  Resolved with policyengine.py {policyengineVersion}
-                </Text>
-              ) : null}
-              {modelVersion ? (
-                <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
-                  Resolved with policyengine-{countryId} {modelVersion}
-                </Text>
-              ) : null}
-            </div>
-          </Group>
-        </div>
+        <HouseholdCodeInstructions
+          countryId={countryId}
+          simulation={simulation}
+          hasCode={lines.length > 0}
+        />
 
         {lines.length === 0 ? (
           <Text role="status">{unavailableReason}</Text>
@@ -252,5 +202,80 @@ function HouseholdSimulationCode({
         )}
       </Stack>
     </section>
+  );
+}
+
+function HouseholdCodeInstructions({
+  countryId,
+  simulation,
+  hasCode,
+}: {
+  countryId: string;
+  simulation: HouseholdReproduction;
+  hasCode: boolean;
+}) {
+  const { policyengineVersion, modelVersion } = simulation;
+  const colabLink = getColabLink(countryId);
+  return (
+    <div
+      className="tw:p-lg"
+      style={{
+        backgroundColor: colors.background.primary,
+        borderRadius: spacing.radius.container,
+        border: `1px solid ${colors.border.light}`,
+      }}
+    >
+      <Group className="tw:gap-md tw:items-center">
+        <div
+          className="tw:flex tw:items-center tw:justify-center tw:shrink-0"
+          style={{
+            width: 36,
+            height: 36,
+            backgroundColor: colors.gray[100],
+            borderRadius: spacing.radius.element,
+          }}
+        >
+          <IconCode size={20} color={colors.gray[600]} stroke={1.5} />
+        </div>
+        <div className="tw:flex-1">
+          {hasCode ? (
+            <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.primary }}>
+              Run the code below in a{' '}
+              {colabLink ? (
+                <a
+                  href={colabLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="tw:text-primary-600 tw:hover:underline tw:text-sm"
+                >
+                  Python notebook
+                  <IconExternalLink
+                    size={12}
+                    style={{
+                      marginLeft: spacing.xs,
+                      verticalAlign: 'middle',
+                      display: 'inline',
+                    }}
+                  />
+                </a>
+              ) : (
+                'Python notebook'
+              )}{' '}
+              to reproduce the results.
+            </Text>
+          ) : null}
+          {policyengineVersion ? (
+            <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
+              Resolved with policyengine.py {policyengineVersion}
+            </Text>
+          ) : null}
+          {modelVersion ? (
+            <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
+              Resolved with policyengine-{countryId} {modelVersion}
+            </Text>
+          ) : null}
+        </div>
+      </Group>
+    </div>
   );
 }

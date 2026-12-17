@@ -99,6 +99,22 @@ export const DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
   ] satisfies HouseholdReproduction[],
 };
 
+export const REFUSED_GEOGRAPHY_REPRODUCIBILITY_PROPS = {
+  ...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS,
+  simulations: [
+    {
+      ...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS.simulations[0],
+      household: MOCK_HOUSEHOLD.setGroupVariableAtYear(
+        'households',
+        'your household',
+        'tract_geoid',
+        '2024',
+        0
+      ),
+    },
+  ],
+};
+
 /**
  * Default props for PolicyReproducibility component
  */

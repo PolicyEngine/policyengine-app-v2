@@ -186,7 +186,7 @@ export const SAVED_FAMILY_WITH_NUMERIC_TRACT = {
   household: FAMILY_WITH_NUMERIC_TRACT_HOUSEHOLD.withId(V2_HOUSEHOLD_IDS.FAMILY),
 };
 
-/** The family with its tract GEOID as 0, the value datasets use for "no value". */
+/** The family with its tract GEOID as 0: no code, so the codec refuses it. */
 const FAMILY_WITH_ZERO_TRACT_HOUSEHOLD = FAMILY_HOUSEHOLD.setGroupVariableAtYear(
   'households',
   'your household',
