@@ -223,8 +223,8 @@ export function parseSharedReportItem(
 
 /**
  * Whether a record is read through its v2 report: on the v2 routes, a
- * record naming one. Before the switch every record is read through its
- * v1 report, as it always has been.
+ * record naming one. With V3_API_ROUTES at 'v1', every record is read
+ * through its API v1 report.
  */
 export function readsV2Report(
   record: Pick<FlagshipReportRecord, 'reportId'>,
@@ -438,9 +438,10 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
 }
 
 /**
- * A row as the v1 store reads it: the v1 report only. A row the one-time
- * migration linked to a v2 report names both, and before the switch it
- * opens, lists and runs again through its v1 report, as it always has.
+ * A row as the API v1 store reads it: the API v1 report only. A row the
+ * one-time migration linked to an API v2 report names both, and with
+ * V3_API_ROUTES at 'v1' it opens, lists and runs again through its API v1
+ * report.
  */
 function onlyV1Report(item: UserReportItem): UserReportItem {
   return { ...item, report_id: null, current_run_id: null };

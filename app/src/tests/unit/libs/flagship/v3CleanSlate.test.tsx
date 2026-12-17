@@ -74,14 +74,14 @@ describe('v3 and the legacy calculator storage', () => {
       currentLawId: 2,
       routes: 'v1',
     });
-    await new LocalStorageReformStore().create({
+    await new LocalStorageReformStore({}, 'v1').create({
       countryId: 'us',
       label: 'CTC expansion',
       parameters: [],
       baseline: 'current-law',
       provenance: { source: 'manual' },
     });
-    await new LocalStorageFlagshipReportStore().findMine('us');
+    await new LocalStorageFlagshipReportStore('v1').findMine('us');
 
     // Then
     expect(touchedKeys.has('pe-flagship-reports')).toBe(true);
