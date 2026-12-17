@@ -18,10 +18,10 @@ describe('getSPMSelectionError', () => {
   test('given no threshold chosen then the message asks for a national or local one', () => {
     expect(
       getSPMSelectionError(stateOnlyHousehold(), SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)
-    ).toBe('Choose a national or local poverty threshold before calculating.');
+    ).toBe('Select a national or local poverty threshold before calculating.');
   });
 
-  test('given a local threshold without a county then the message asks for the state and county', () => {
+  test('given a local threshold without a county then the message asks for the county', () => {
     expect(
       getSPMSelectionError(
         stateOnlyHousehold().withSPM(COUNTY_SPM),

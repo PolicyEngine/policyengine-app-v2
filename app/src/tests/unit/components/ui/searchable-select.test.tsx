@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent } from '@test-utils';
+import { fireEvent, render, screen, userEvent } from '@test-utils';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import {
   SearchableSelect,
@@ -8,17 +8,23 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  type SearchableSelectOption,
 } from '@/components/ui';
-import { allowSharedSelectPointerEvents } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  allowSharedSelectPointerEvents,
+  CALIFORNIA_COUNTY_OPTIONS,
+  COUNTIES_WITH_STATES,
+  NO_MATCHING_COUNTY,
+  COUNTY_SEARCH as SEARCH,
+} from '@/tests/fixtures/components/ui/searchableSelectMocks';
 
-const COUNTIES = [
-  { value: '06001', label: 'Alameda County' },
-  { value: '06003', label: 'Alpine County' },
-  { value: '06037', label: 'Los Angeles County' },
-];
-const SEARCH = 'Search counties';
-
-function Chooser({ onValueChange = vi.fn() }: { onValueChange?: (value: string) => void }) {
+function Chooser({
+  onValueChange = vi.fn(),
+  options = CALIFORNIA_COUNTY_OPTIONS,
+}: {
+  onValueChange?: (value: string) => void;
+  options?: SearchableSelectOption[];
+}) {
   const [value, setValue] = useState('');
   return (
     <SearchableSelect
@@ -28,11 +34,18 @@ function Chooser({ onValueChange = vi.fn() }: { onValueChange?: (value: string) 
         setValue(chosen);
         onValueChange(chosen);
       }}
-      options={COUNTIES}
+      options={options}
       searchPlaceholder={SEARCH}
-      emptyMessage="No matching county"
+      emptyMessage={NO_MATCHING_COUNTY}
     />
   );
+}
+
+/** Opens the list, types the search in one go, and gives the options it shows. */
+async function optionsFor(user: ReturnType<typeof userEvent.setup>, search: string) {
+  await user.click(screen.getByRole('combobox', { name: 'County' }));
+  fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: search } });
+  return screen.queryAllByRole('option').map((option) => option.textContent);
 }
 
 describe('SearchableSelect', () => {
@@ -92,6 +105,73 @@ describe('SearchableSelect', () => {
     expect(county).not.toHaveAttribute('data-placeholder');
   });
 
+  test.each([
+    ['Los Angeles, California', 'Los Angeles County, California'],
+    ['Cook, Illinois', 'Cook County, Illinois'],
+    ['Harris County, TX', 'Harris County, Texas'],
+    ['Kings NY', 'Kings County, New York'],
+    ['miami dade', 'Miami-Dade County, Florida'],
+  ])(
+    'given the search %j then it finds %j, whatever its commas, hyphens or state code',
+    async (search, county) => {
+      // Given
+      const user = userEvent.setup();
+      render(<Chooser options={COUNTIES_WITH_STATES} />);
+
+      // When
+      const options = await optionsFor(user, search);
+
+      // Then
+      expect(options[0]).toBe(county);
+    }
+  );
+
+  test('given a search of whole words then counties named by them come before names that only start with them', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser options={COUNTIES_WITH_STATES} />);
+
+    // When
+    const options = await optionsFor(user, 'st louis');
+
+    // Then
+    expect(options.slice(0, 2)).toEqual([
+      'St. Louis County, Minnesota',
+      'St. Louis County, Missouri',
+    ]);
+  });
+
+  test('given a phone then the search box text is 16 px, so the browser does not zoom in to type', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser />);
+
+    // When
+    await user.click(screen.getByRole('combobox', { name: 'County' }));
+
+    // Then
+    expect(screen.getByPlaceholderText(SEARCH)).toHaveClass('tw:max-sm:text-base');
+  });
+
+  test('given the keyboard then it opens, searches, chooses with Enter and gives focus back', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(<Chooser onValueChange={onValueChange} />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+    county.focus();
+
+    // When
+    await user.keyboard('{Enter}');
+    await user.keyboard('Alp');
+    await user.keyboard('{Enter}');
+
+    // Then
+    expect(onValueChange).toHaveBeenCalledWith('06003');
+    expect(screen.queryByPlaceholderText(SEARCH)).not.toBeInTheDocument();
+    expect(county).toHaveFocus();
+  });
+
   test('given disabled then it does not open', async () => {
     // Given
     const user = userEvent.setup();
@@ -100,9 +180,9 @@ describe('SearchableSelect', () => {
         aria-label="County"
         value=""
         onValueChange={vi.fn()}
-        options={COUNTIES}
+        options={CALIFORNIA_COUNTY_OPTIONS}
         searchPlaceholder={SEARCH}
-        emptyMessage="No matching county"
+        emptyMessage={NO_MATCHING_COUNTY}
         disabled
       />
     );

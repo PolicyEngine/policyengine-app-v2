@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { fireEvent, render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import SPMGeographyChoice from '@/components/household/SPMGeographyChoice';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
@@ -220,6 +220,41 @@ describe('SPM geography choice', () => {
     ).toBe(LOS_ANGELES_COUNTY.state);
     // Listing every county (3,229) in jsdom takes a few seconds.
   }, 20_000);
+
+  test('given no state then the county list can be searched by county and state code', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Choice initial={Household.starter('us', SPM_TEST_YEAR).withSPM(COUNTY_SPM)} />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+    await waitFor(() => expect(county).toBeEnabled());
+
+    // When
+    await user.click(county);
+    fireEvent.change(screen.getByPlaceholderText(COUNTY_SEARCH_PLACEHOLDER), {
+      target: { value: 'Los Angeles, CA' },
+    });
+
+    // Then
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      LOS_ANGELES_COUNTY.withState,
+    ]);
+  });
+
+  test('given a state with no counties then the open list says so', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Choice initial={householdInState('AA').withSPM(COUNTY_SPM)} />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+    await waitFor(() => expect(county).toBeEnabled());
+
+    // When
+    await user.click(county);
+
+    // Then
+    expect(county).toHaveTextContent(SELECT_PLACEHOLDER);
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(screen.getByText('No counties listed for this state')).toBeVisible();
+  });
 
   test('given the county list with nothing chosen then it shows Select, as the State list does, and no other words', async () => {
     // Given

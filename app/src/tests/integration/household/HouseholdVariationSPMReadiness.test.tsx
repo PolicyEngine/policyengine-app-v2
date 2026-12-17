@@ -112,7 +112,7 @@ describe('axes requests require current model metadata and actual household geog
   );
 
   test.each([
-    ['state-only', undefined, /Choose a national or local poverty threshold/],
+    ['state-only', undefined, /Select a national or local poverty threshold/],
     ['local-threshold (no county)', COUNTY_SPM, new RegExp(SPM_COUNTY_SELECTION_MESSAGE)],
   ] as const)(
     'given an actual %s household then the axes POST stays blocked',
@@ -167,7 +167,7 @@ describe('axes requests require current model metadata and actual household geog
       );
     });
     expect(
-      await screen.findByText(/Choose a national or local poverty threshold/)
+      await screen.findByText(/Select a national or local poverty threshold/)
     ).toBeInTheDocument();
     expect(axesRequests()).toHaveLength(0);
   });

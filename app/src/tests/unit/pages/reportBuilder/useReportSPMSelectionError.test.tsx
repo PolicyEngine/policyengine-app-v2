@@ -82,7 +82,7 @@ describe('saved-household report readiness', () => {
 
   test('given a previously saved state-only household then a report requires an explicit SPM choice', () => {
     const { rerender, ui } = setup(RESOLVED_CANONICAL_METADATA);
-    expect(screen.getByText(/Choose a national or local poverty threshold/)).toBeInTheDocument();
+    expect(screen.getByText(/Select a national or local poverty threshold/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run report' })).toBeDisabled();
     rerender(ui(true));
     expect(screen.getByText('Ready to calculate')).toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('saved-household report readiness', () => {
         )
       );
     });
-    expect(screen.getByText(/Choose a national or local poverty threshold/)).toBeInTheDocument();
+    expect(screen.getByText(/Select a national or local poverty threshold/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Run report' })).toBeDisabled();
     rerender(ui(true));
     expect(screen.getByRole('button', { name: 'Run report' })).toBeEnabled();

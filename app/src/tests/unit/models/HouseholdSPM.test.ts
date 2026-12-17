@@ -45,7 +45,7 @@ describe('household SPM settings', () => {
   test('given canonical availability then a state-only household requires an explicit choice', () => {
     const household = stateOnlyHousehold();
     expect(getSPMSelectionError(household, SPM_TEST_YEAR, RESOLVED_CANONICAL_METADATA)).toContain(
-      'Choose a national or local poverty threshold'
+      'Select a national or local poverty threshold'
     );
     expect(
       HouseholdValidation.isReadyForSimulation(

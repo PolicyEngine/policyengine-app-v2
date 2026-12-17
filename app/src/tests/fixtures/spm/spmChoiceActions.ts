@@ -4,14 +4,7 @@ import { COUNTY_SEARCH_PLACEHOLDER, SPM_GEOGRAPHY_LABEL } from '@/tests/fixtures
 
 type TestUser = ReturnType<typeof userEvent.setup>;
 
-/** jsdom has no pointer capture, which the shared drop-down list (Radix Select) uses to open. */
-export function allowSharedSelectPointerEvents(): void {
-  Object.defineProperties(HTMLElement.prototype, {
-    hasPointerCapture: { configurable: true, value: () => false },
-    setPointerCapture: { configurable: true, value: () => {} },
-    releasePointerCapture: { configurable: true, value: () => {} },
-  });
-}
+export { allowSharedSelectPointerEvents } from '@/tests/fixtures/components/ui/searchableSelectMocks';
 
 /** Chooses a threshold from the SPM geography choice's list, by its words. */
 export async function chooseThreshold(user: TestUser, threshold: string): Promise<void> {

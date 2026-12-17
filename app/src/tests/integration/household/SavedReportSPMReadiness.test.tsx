@@ -117,7 +117,7 @@ describe('pending saved household reports wait before starting actual calculatio
       );
     });
     expect(screen.getByRole('status')).toHaveTextContent(
-      /Choose a national or local poverty threshold/
+      /Select a national or local poverty threshold/
     );
     expect(startReport).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Edit household inputs' }));
