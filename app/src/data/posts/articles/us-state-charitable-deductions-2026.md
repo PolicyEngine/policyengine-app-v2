@@ -1497,13 +1497,13 @@ For example, a 40-year-old single filer who earns $75,000 in wages and takes the
 | Colorado | $22.00 | $49.50 |
 | Iowa | $0 | $38.00 |
 | Arizona | $8.50 | $25.00 |
-| Alabama | $50.00 | $20.24 |
+| Alabama | $50.00 | $20.25 |
 | North Dakota | $0 | $19.50 |
 | Minnesota | $17.00 | $0 |
-| Missouri | $0 | -$1.56 |
+| Missouri | $0 | -$1.55 |
 | Every other state and DC | $0 | $0 |
 
-Alabama, Missouri and Oregon let filers deduct some or all of their federal income tax. When this filer pays $220 less federal tax, the filer can deduct less on those states' returns. Missouri gives the filer no deduction for the gift, so the filer pays $1.56 more Missouri tax. Alabama also lets the filer deduct only the part of the gift above 0.5% of AGI. Minnesota lets filers who take its standard deduction subtract half of their gifts above $500, and from 2026 above $500 plus 1% of AGI: $1,250 for this filer. Wisconsin credits 5% of deductions above its standard deduction, $7,344 at this income, and a $1,000 gift alone leaves this filer below that line.
+Alabama, Missouri and Oregon let filers deduct some or all of their federal income tax. When this filer pays $220 less federal tax, the filer can deduct less on those states' returns. Missouri gives the filer no deduction for the gift, so the filer pays $1.55 more Missouri tax. Alabama also lets the filer deduct only the part of the gift above 0.5% of AGI. Minnesota lets filers who take its standard deduction subtract half of their gifts above $500, and from 2026 above $500 plus 1% of AGI: $1,250 for this filer. Wisconsin credits 5% of deductions above its standard deduction, $7,344 at this income, and a $1,000 gift alone leaves this filer below that line.
 
 ## Federal and state savings by income
 
@@ -1813,8 +1813,8 @@ We also estimated how much federal and state income tax each tax unit would save
 
 We computed every figure with policyengine-us 2.229.6. For all but the single filer, we ran it on Microcosm, PolicyEngine's sample of 79,729 US tax units, weighted to represent all 165.4 million. We impute each tax unit's cash and non-cash gifts to charity in Microcosm. We count federal and state income taxes. We leave out local income taxes, such as New York City's, and Washington's tax on capital gains, which Washington levies as an excise tax.
 
-We publish our code, results and a summary of each state's law, with its sources, in [the study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/12f8c6b2874a382aa37db7fdbcbc6d6b401edadd).
+We publish our code, results and a summary of each state's law, with its sources, in [the study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/3a56e40312c3aa6e72cf2a7b8742e99225181f23).
 
 Try [GiveCalc](https://www.policyengine.org/us/givecalc) to see how much tax you would save on your own gift.
 
-[^1]: Each [state's page](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/12f8c6b2874a382aa37db7fdbcbc6d6b401edadd/law) in the study repository cites the sources for its rules and lists the points we could not confirm for 2026. Two bear on the table: whether Mississippi applies the 0.5% floor, as we assume, and whether Oregon itemizers can also keep the federal deduction for filers who don't itemize, which we assume they can't.
+[^1]: Each [state's page](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/3a56e40312c3aa6e72cf2a7b8742e99225181f23/law) in the study repository cites the sources for its rules and lists the points we could not confirm for 2026. Two bear on the table: whether Mississippi applies the 0.5% floor, as we assume, and whether Oregon itemizers can also keep the federal deduction for filers who don't itemize, which we assume they can't.
