@@ -731,6 +731,24 @@ describe('ReportAdjustPanel', () => {
       expect(within(adjustParameters).getByText(/all provisions removed/i)).toBeInTheDocument();
       expect(adjustParameters).toHaveStyle(border);
     });
+
+    test("given the report's changes still loading then Adjust parameters draws the border under their placeholders", async () => {
+      // Given
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ReportAdjustPanel title="Impact report" sourceNote="" provisions={[]} loading />
+        </QueryClientProvider>
+      );
+
+      // When
+      await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
+
+      // Then
+      expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle({
+        borderBottom: `1px solid ${colors.border.light}`,
+      });
+    });
   });
 
   describe('given the report year and the provision’s dates', () => {

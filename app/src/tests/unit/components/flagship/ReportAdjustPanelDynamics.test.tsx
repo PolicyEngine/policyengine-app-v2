@@ -242,6 +242,30 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
+  test('given Model assumptions ending in a row then only the row draws the border under them, and given them closed or ending in the restore button then the section does', async () => {
+    // Given: ending in a row, which draws the border itself.
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    const modelAssumptions = screen.getByRole('region', { name: 'Model assumptions' });
+    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
+    const border = `1px solid ${colors.border.light}`;
+    expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
+    // One border separates the assumptions' name from the subsection.
+    expect(adjustAssumptions).toHaveStyle({ borderTop: border });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse model assumptions' }));
+
+    // Then
+    expect(modelAssumptions).toHaveStyle({ borderBottom: border });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Expand model assumptions' }));
+    await user.click(screen.getByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` }));
+
+    // Then
+    expect(modelAssumptions).toHaveStyle({ borderBottom: border });
+  });
+
   test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part, after Adjust parameters and before Recompute and Edit in Build', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
