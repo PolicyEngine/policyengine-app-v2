@@ -16,6 +16,7 @@ import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import {
   OVERVIEW_SECTION,
+  PYTHON_CODE_SECTION,
   ReportRunHistorySection,
   ReportSectionHeading,
   ReportTabList,
@@ -204,7 +205,8 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /**
    * In place of the sections, e.g. a budget window's all-years view: alone,
-   * or, with `runHistory`, in an Overview tab beside the Run history tab.
+   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
+   * Python or Run history tab.
    */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
@@ -218,6 +220,13 @@ export interface ReportViewProps {
    * populationLabel.
    */
   coverRunDetails?: readonly string[];
+  /**
+   * Python code that calculates the report (PythonCodeBlock), in a "Python"
+   * tab after the other sections and before "Run history", also beside a
+   * view in their place (`sectionsOverride`). Without it the report has no
+   * such tab, and an address naming it opens the Overview.
+   */
+  pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
    * other sections. Without it the report has no such tab, and an address
@@ -285,6 +294,7 @@ export default function ReportView({
   coverYear,
   overviewFooter,
   coverRunDetails,
+  pythonCode,
   runHistory,
   notice,
   coverActions,
@@ -310,7 +320,7 @@ export default function ReportView({
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
-  // then the only section beside the run history.
+  // then the only section beside the Python code and the run history.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
@@ -320,6 +330,7 @@ export default function ReportView({
               ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
               : section
         )),
+    ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
@@ -503,7 +514,7 @@ export default function ReportView({
 
             {yearSwitcher}
 
-            {sectionsOverride && !runHistory ? (
+            {sectionsOverride && !pythonCode && !runHistory ? (
               sectionsOverride
             ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
@@ -726,6 +737,17 @@ export default function ReportView({
                     />
                   </Stack>
                 )}
+                {pythonCode &&
+                  tabPanel(
+                    PYTHON_CODE_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={PYTHON_CODE_SECTION.id}
+                        title={PYTHON_CODE_SECTION.label}
+                      />
+                      {pythonCode}
+                    </Stack>
+                  )}
                 {runHistory &&
                   tabPanel(
                     RUN_HISTORY_SECTION.id,
