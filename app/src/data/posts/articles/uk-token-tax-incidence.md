@@ -1,4 +1,4 @@
-Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions]([[FILL: paper link]]), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Family Resources Survey with PolicyEngine UK. No UK survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
+Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Family Resources Survey with PolicyEngine UK. No UK survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
 
 Key results for 2026, under the paper's central assumptions and a preliminary spending base of £3.6 billion. The household burden is what UK households lose through higher prices, lower returns on shares and the VAT charged on the tax; gross token tax is the tax charged, before any offsets. The results exclude changes in public services and any use of the revenue.
 
@@ -1168,4 +1168,4 @@ The main limits:
 - The analysis is static: it holds taxed spending fixed, applies to 2026 alone and includes no wage channel, no change in AI adoption and no general-equilibrium adjustment. Only the revenue calculation in Figure 12 allows a demand response.
 - The household figures exclude changes in public services and the use of the revenue.
 
-Read the full paper, with every input and its source: [Taxing AI tokens in the UK: incidence under alternative assumptions]([[FILL: paper link]]).
+Read the full paper, with every input and its source: [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax).
