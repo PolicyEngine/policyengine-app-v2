@@ -23,8 +23,11 @@ export function stubPublicApiFetch(handlers: Record<string, RouteHandler> = {}) 
     ...handlers,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // Without its signal: API v1's clients pass jsdom's, which Node's Request refuses.
     const request =
-      input instanceof Request ? input : new Request(absoluteUrl(String(input)), init);
+      input instanceof Request
+        ? input
+        : new Request(absoluteUrl(String(input)), { ...init, signal: undefined });
     const url = new URL(request.url);
     const publicApiPath = publicApiPathOf(url);
     const handler = routes[publicApiPath];

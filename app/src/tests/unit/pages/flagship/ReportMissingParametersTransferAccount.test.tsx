@@ -13,6 +13,12 @@ import {
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * The report page at a saved report's link where accounts exist: the
  * link is the saved report's row, which anyone can open, but only its

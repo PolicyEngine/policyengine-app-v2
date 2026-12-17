@@ -354,7 +354,8 @@ describe('useV2PageRerun', () => {
 
     // Then
     await waitFor(() => expect(onRerunSucceeded).toHaveBeenCalledTimes(1));
-    expect(result.current.state).toEqual({ status: 'idle' });
+    // The state goes back to idle in a render after the switch is announced.
+    await waitFor(() => expect(result.current.state).toEqual({ status: 'idle' }));
   });
 
   test('given API v2 started the run but could not answer it (502) then the re-run follows that run', async () => {

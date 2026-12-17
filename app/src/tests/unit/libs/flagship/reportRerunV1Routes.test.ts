@@ -4,7 +4,13 @@ import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { requestsTo, stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 
-describe('rerunSettings before the switch (V3_API_ROUTES v1)', () => {
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
+describe("rerunSettings on API v1's routes", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
