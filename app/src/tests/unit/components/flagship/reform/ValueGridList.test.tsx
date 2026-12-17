@@ -118,6 +118,45 @@ describe('ValueGrid with a list of names', () => {
     expect(firstItem.style.alignItems).toBe(firstRow.style.alignItems);
   });
 
+  test("given a phone's narrow row then current law's list and the checklist shrink to fit it", () => {
+    seedLabels();
+
+    render(<InlineHarness />);
+
+    // Each box is 320 px at most 100% of its field; a field may shrink below
+    // its box's width, so on a phone the box fits the row.
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    expect(currentLaw.style.maxWidth).toBe('100%');
+    expect(checklist.style.maxWidth).toBe('100%');
+    const fieldOf = (box: HTMLElement) => box.closest('[data-list-field]') as HTMLElement | null;
+    expect(fieldOf(currentLaw)?.style.minWidth).toBe('0px');
+    expect(fieldOf(checklist)?.style.minWidth).toBe('0px');
+  });
+
+  test('given a row too narrow for both side by side then each scrolls as a checklist does on its own', () => {
+    seedLabels();
+
+    render(<InlineHarness />);
+
+    // The two sit in a container of their own, which is side by side from
+    // two boxes and a gap wide: there every row shows, level; below, stacked,
+    // each long list scrolls past 240 px.
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement | null;
+    expect(pair).toHaveClass('tw:@container');
+    expect(pair).toContainElement(checklist);
+    for (const box of [currentLaw, checklist]) {
+      expect(box).toHaveClass(
+        'tw:max-h-60',
+        'tw:overflow-y-auto',
+        'tw:@min-[656px]:max-h-none',
+        'tw:@min-[656px]:overflow-visible'
+      );
+    }
+  });
+
   test("given the year moves then the checklist starts again on that year's names", async () => {
     const user = userEvent.setup();
     seedLabels();
