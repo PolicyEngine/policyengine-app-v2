@@ -186,10 +186,19 @@ const bodyCell: React.CSSProperties = {
 const DATED_ROW_GAP = '2px';
 
 /**
+ * Every row of a parameter but its last. Where the parameter's name and
+ * description are taller than its rows, Chrome spreads the extra height
+ * over the rows in proportion to their heights, moving the dated values
+ * apart; a 1 px height (a minimum, for a table row) gives it all to the
+ * last row instead, below the last value. Measured in Chrome only.
+ */
+const fitRow: React.CSSProperties = { height: '1px' };
+
+/**
  * A value or date cell's padding in a parameter's row `rowIndex` of
  * `rowCount`: the cells' padding above the first row and below the last
  * only, so a parameter's dated values sit as close as its name and its
- * description do.
+ * description do (with fitRow on every row but the last).
  */
 function rowPadding(rowIndex: number, rowCount: number): React.CSSProperties {
   return {
@@ -1002,6 +1011,7 @@ export default function PolicyValuesTable({
                     style={{
                       ...transparentRow,
                       borderTop: rowIndex === 0 ? `1px solid ${colors.border.light}` : undefined,
+                      ...(rowIndex < group.rows.length - 1 ? fitRow : undefined),
                     }}
                   >
                     {rowIndex === 0 && nameCell(group, group.rows.length)}
