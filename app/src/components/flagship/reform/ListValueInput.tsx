@@ -82,6 +82,7 @@ export function lockReasonText(reason: NameListLockReason, words: ListWords): st
  * own, and whether they stack.
  */
 export interface BesideLayout {
+  /** Side by side, each box's width; stacked, each is a scrollbar wider (see besideBoxWidth). */
   width: number;
   /** Stacked, on a row too narrow for both, each long list scrolls. */
   stacked: boolean;
@@ -99,19 +100,20 @@ const SCROLLBAR_ROOM = 16;
 /**
  * How much wider than they need stacked boxes' container must grow before
  * they go back side by side: the page's own scrollbar can come and go as
- * they stack, and Build's margins scale with the window, so a 17 px or
- * wider scrollbar can narrow the row by more than its own width.
+ * they stack, narrowing the row by nearly its own width (Build's margins
+ * scale with the window), and at 17 px or more it outgrows SCROLLBAR_ROOM.
+ * This covers scrollbars up to about 40 px.
  */
 const UNSTACK_SLACK = 40;
 /**
- * A row's width besides its label: the frame's border and padding, then
+ * A row's width other than its label: the frame's border and padding, then
  * the box (or current law's dot) and the gap after it.
  */
 const ROW_CHROME = 2 + 2 * parseFloat(spacing.sm) + 16 + parseFloat(spacing.sm);
 
 /**
- * The width of current law's list and of the checklist beside it: wide
- * enough that no option wraps, BESIDE_WIDTH at least. Labels are measured
+ * The width of current law's list and of the checklist beside it, side by
+ * side: wide enough that no option wraps, BESIDE_WIDTH at least. Labels are measured
  * as the charts measure text, with a little room for rounding or a web
  * font not yet loaded.
  */
@@ -226,7 +228,8 @@ const LIST_ROW: React.CSSProperties = {
 };
 
 /**
- * Current law's list beside its checklist (Build's opened row): an option
+ * Current law's list beside its checklist (Build's opened row, in New
+ * value and Custom dates): an option
  * a line, by label, in the order the checklist leads with (current law's
  * own), in the checklist's frame, width and row layout, so each option
  * sits level with its own box. Each line's hover text is its code, as on

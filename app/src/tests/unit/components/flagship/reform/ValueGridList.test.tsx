@@ -242,8 +242,8 @@ describe('ValueGrid with a list of names', () => {
     expect(direction()).toBe('column');
     resizeTo(needed + 15);
     expect(direction()).toBe('column');
-    // Build's margins scale with the window, so a 17 px scrollbar and wider
-    // ones can narrow the row by more than their own width.
+    // A page scrollbar narrows the row by nearly its own width, and at 17 px
+    // or more it outgrows the 16 px a stacked box gains.
     resizeTo(needed + 30);
     expect(direction()).toBe('column');
     resizeTo(needed + 45);
