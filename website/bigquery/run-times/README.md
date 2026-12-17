@@ -105,10 +105,11 @@ reports to API v2. API v1's calls count before that time, and API v2's report
 runs from it. A call of API v1 that finished later, and a report run of API v2
 that finished earlier, count nowhere.
 
-Until that deployment, `api_v2_switch` holds a placeholder time after every
-record, so the summary counts API v1's calls only, and the text check in
-`runTimesSqlFiles.test.ts` fails. The placeholder is replaced with the
-deployment's time, in UTC, before the change that added the switch is merged.
+That deployment began serving app v3's production address at 13:11:54.134
+UTC on 17 December 2026, the time its hosting provider records for assigning
+it the production address, and `api_v2_switch` holds that time. The text check
+in `runTimesSqlFiles.test.ts` checks that the file holds one switch time, no
+earlier than 16 December 2026 and not in the future.
 
 ## Replacing the scheduled query
 

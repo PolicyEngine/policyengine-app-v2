@@ -76,8 +76,9 @@ describe("run-times SQL files", () => {
   });
 
   // The time of app v3's first production deployment that sends its reports
-  // to API v2. Until that deployment the file holds a placeholder, and this
-  // test fails, so the summary can't be merged without the real time.
+  // to API v2. Until that deployment the file held a placeholder after every
+  // record, which this test failed on, so the summary couldn't be merged
+  // without the real time.
   test("given the summary query then it holds the time API v2 began serving production reports, once, and that time has passed", () => {
     const switchTimes = apiV2SwitchTimesIn(readRunTimesFile("summary.sql"));
     expect(switchTimes).toHaveLength(1);

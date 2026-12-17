@@ -68,13 +68,11 @@
 --     table's first record, since the version then probably ran before the
 --     table begins.
 WITH
--- When API v2 began serving production reports: the time of app v3's first
--- production deployment that sends its reports to API v2.
--- PLACEHOLDER until that deployment: a time after every record, so the
--- summary counts API v1's calls only. runTimesSqlFiles.test.ts fails until
--- the real time replaces it.
+-- When API v2 began serving production reports: the time app v3's first
+-- production deployment that sends its reports to API v2 began serving app
+-- v3's production address (17 December 2026, 13:11:54.134 UTC).
 api_v2_switch AS (
-  SELECT TIMESTAMP '2999-12-31T00:00:00Z' AS switched_at
+  SELECT TIMESTAMP '2026-12-17T13:11:54.134Z' AS switched_at
 ),
 
 table_coverage AS (
