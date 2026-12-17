@@ -96,9 +96,10 @@ const CTC_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
 /** The versions API v2 runs now: newer than the fixtures' runs. */
 const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version: '4.20.0' };
 const NEW_VERSIONS_TEXT = 'PolicyEngine.py 4.20.0, policyengine-us 1.430.0';
-const OLD_LINE =
-  'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026';
-const NEW_LINE = `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`;
+/** The cover's details of the stored run, after its place and year. */
+const OLD_LINE = 'policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026';
+/** The cover's details of the new run. */
+const NEW_LINE = 'policyengine.py v. 4.20.0 · Calculated Nov. 26, 2026';
 const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 /** The `?tab=` value of the Run history tab. */
 const RUN_HISTORY_TAB = 'runs';
@@ -345,8 +346,7 @@ const outOfDateWindow = () =>
       years: [2026, 2027, 2028].map((windowYear) => v2BudgetWindowYear(windowYear)),
     }),
   });
-const OLD_WINDOW_LINE =
-  'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026';
+const OLD_WINDOW_LINE = 'policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026';
 const newWindowRun = (overrides: Parameters<typeof v2BudgetWindowRun>[0] = {}) =>
   v2BudgetWindowRun({
     id: NEW_WINDOW_RUN_ID,

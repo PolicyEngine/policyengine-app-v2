@@ -127,10 +127,8 @@ const US_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
 };
 
 export interface ReportViewProps {
-  /** The reform's name, for the adjust panel. */
+  /** The report's name: the cover's heading, and the adjust panel's name for it. */
   title: string;
-  /** The cover heading; defaults to the title. */
-  heading?: string;
   /** How the reform came about, e.g. "Hand-built"; carried to the adjust panel's runs. */
   sourceNote: string;
   /**
@@ -216,11 +214,12 @@ export interface ReportViewProps {
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
   /**
-   * Under the cover's heading and population, e.g. the versions of the
-   * model that ran (ReportRunVersions). Each line of text in it should be
-   * trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own are.
+   * The shown run's details, after the population and year on the cover's
+   * line, each after an interpunct: its .py version and the day it was
+   * calculated (runDetailsParts). That line shows only with a
+   * populationLabel.
    */
-  coverDetails?: ReactNode;
+  coverRunDetails?: readonly string[];
   /**
    * Python code that calculates the report (PythonCodeBlock), in a "Python"
    * tab after the other sections and before "Run history", also beside a
@@ -264,7 +263,6 @@ export interface ReportViewProps {
  */
 export default function ReportView({
   title,
-  heading = title,
   sourceNote,
   populationLabel,
   budgetWindow,
@@ -295,7 +293,7 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
-  coverDetails,
+  coverRunDetails,
   pythonCode,
   runHistory,
   notice,
@@ -469,7 +467,7 @@ export default function ReportView({
                     letterSpacing: '-0.035em',
                   }}
                 >
-                  {heading}
+                  {title}
                 </Title>
                 {customBaselineLabel && (
                   <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
@@ -488,6 +486,12 @@ export default function ReportView({
                     {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
                       .filter(Boolean)
                       .join(' · ')}
+                    {coverRunDetails && coverRunDetails.length > 0 && (
+                      <>
+                        {' · '}
+                        <span>{coverRunDetails.join(' · ')}</span>
+                      </>
+                    )}
                   </Text>
                 )}
                 {isUK && (
@@ -502,7 +506,6 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
-                {coverDetails}
               </div>
               {coverActions && <div>{coverActions}</div>}
             </header>
