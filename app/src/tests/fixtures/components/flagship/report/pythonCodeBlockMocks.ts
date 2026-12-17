@@ -33,3 +33,6 @@ export const countryPackageVersionRow = (countryId: string) =>
 
 /** The padding around the code, the same above its first row and below its last. */
 export const CODE_PADDING = spacing.lg;
+
+/** The most height the code shows before it scrolls: 400 px of rows and both paddings. */
+export const CODE_MAX_HEIGHT = `calc(400px + 2 * ${CODE_PADDING})`;

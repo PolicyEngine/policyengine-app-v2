@@ -3,8 +3,8 @@ import { describe, expect, test } from 'vitest';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import {
   CODE_BLOCK_POLICYENGINE_VERSION,
+  CODE_MAX_HEIGHT,
   CODE_PADDING,
-  countryPackageVersionRow,
   formulatedWithRow,
   PYTHON_CODE_BLOCK_PROPS,
 } from '@/tests/fixtures/components/flagship/report/pythonCodeBlockMocks';
@@ -19,22 +19,20 @@ describe('PythonCodeBlock', () => {
       screen.getByText(formulatedWithRow(CODE_BLOCK_POLICYENGINE_VERSION))
     ).toBeInTheDocument();
     expect(screen.queryByText(/Resolved with/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(countryPackageVersionRow(PYTHON_CODE_BLOCK_PROPS.countryId))
-    ).not.toBeInTheDocument();
   });
 
   test('given code then it scrolls inside its own padding, so a row cut off at the bottom reaches the border', () => {
     // When
-    const { container } = render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} />);
+    render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} />);
 
     // Then
-    const code = container.querySelector('code');
-    expect(code).not.toBeNull();
+    const code = screen.getByText(PYTHON_CODE_BLOCK_PROPS.lines[0], { exact: false });
     // The code scrolls, and its padding is inside what scrolls: the same
-    // above its first row and below its last, with none around it.
-    expect(code?.style.overflow).toBe('auto');
-    expect(code?.style.padding).toBe(CODE_PADDING);
-    expect(code?.parentElement?.className ?? '').not.toMatch(/tw:p-/);
+    // above its first row and below its last, with none around it. Its
+    // height still leaves 400 px for rows between the paddings.
+    expect(code.style.overflow).toBe('auto');
+    expect(code.style.padding).toBe(CODE_PADDING);
+    expect(code.style.maxHeight).toBe(CODE_MAX_HEIGHT);
+    expect(code.parentElement?.className ?? '').not.toMatch(/tw:p-/);
   });
 });

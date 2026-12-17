@@ -36,6 +36,7 @@ import {
   countryPackageVersionRow,
   formulatedWithRow,
 } from '@/tests/fixtures/components/flagship/report/pythonCodeBlockMocks';
+import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
 import {
   EXISTING_REPORT_ID,
   EXISTING_SIMULATIONS,
@@ -203,7 +204,9 @@ describe("FlagshipReportPage on the v2 report routes, the report's Python code",
     expect(
       within(section).getByText(formulatedWithRow(V2_POLICYENGINE_VERSION))
     ).toBeInTheDocument();
-    expect(within(section).queryByText(countryPackageVersionRow('us'))).not.toBeInTheDocument();
+    expect(
+      within(section).queryByText(countryPackageVersionRow(TEST_COUNTRIES.US))
+    ).not.toBeInTheDocument();
   });
 
   test("given a link naming the report's older run then the code pins that run's versions", async () => {
