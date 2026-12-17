@@ -38,8 +38,7 @@ vi.mock("recharts", async (importOriginal) => {
   };
 });
 
-const DESCRIPTION =
-  "How long API v1's and API v2's simulation workers take to run economy-wide reports.";
+const DESCRIPTION = "How long PolicyEngine takes to run economy-wide reports.";
 
 const BLANK = "—";
 
