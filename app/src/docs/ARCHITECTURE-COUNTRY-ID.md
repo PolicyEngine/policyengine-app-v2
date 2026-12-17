@@ -43,7 +43,7 @@ Components read the country from this hook, not from Redux.
 
 `MetadataBootstrap` in `providers.tsx` copies the country into Redux with `setCurrentCountry(countryId)` and calls `useFetchMetadata(countryId, routes)`. Loading is non-blocking: pages render while metadata loads.
 
-`routes` is `V3_API_ROUTES` (`src/libs/flagship/v3ApiRoutes.ts`), the one setting that decides which metadata every page loads: `'v1'` loads `GET /{country}/metadata`, the whole model, and `'v2'` loads only the small `GET /v2/model-catalog`. With `'v2'`, v3 loads parameters on demand and every variable once in the background, after a page renders, from `GET /v2/model-catalog/variables`, skipping a model catalog of another country than the page's.
+`routes` is `V3_API_ROUTES` (`src/libs/flagship/v3ApiRoutes.ts`), the one setting that decides which metadata every page loads: `'v1'` loads API v1's `GET /{country}/metadata`, the whole model, and `'v2'`, the value app v3 uses, loads only the small `GET /v2/model-catalog`. With `'v2'`, app v3 loads parameters on demand and every variable once in the background, after a page renders, from `GET /v2/model-catalog/variables`, skipping a model catalog of another country than the page's.
 
 `useFetchMetadata` (`src/hooks/useMetadata.ts`) dispatches `fetchMetadataThunk(metadataRequest(countryId, routes))` only when there is no metadata yet, it belongs to another country, or it came from other routes, so moving between pages of one country does not refetch. Hooks that need metadata for the current country compare `metadata.currentCountry` with the country they were given.
 

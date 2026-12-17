@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { CountryProvider } from '@/contexts/CountryContext';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { clearMetadata, fetchMetadataThunk, metadataRequest } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 
@@ -26,6 +27,24 @@ export function v3Wrapper(queryClient: QueryClient = testQueryClient()) {
           <CountryProvider value="us">{children}</CountryProvider>
         </QueryClientProvider>
       </Provider>
+    );
+  };
+}
+
+/**
+ * v3Wrapper inside an API v2 report's page, which says its report's
+ * policies are API v2 policies (ReportCalculationRoutesContext 'v2'), as
+ * V2EconomyReportPage and SavedHouseholdReportPage do.
+ */
+export function v3WrapperOnApiV2Report(queryClient: QueryClient = testQueryClient()) {
+  const Wrapper = v3Wrapper(queryClient);
+  return function ApiV2ReportWrapper({ children }: { children: ReactNode }) {
+    return (
+      <Wrapper>
+        <ReportCalculationRoutesContext.Provider value="v2">
+          {children}
+        </ReportCalculationRoutesContext.Provider>
+      </Wrapper>
     );
   };
 }
