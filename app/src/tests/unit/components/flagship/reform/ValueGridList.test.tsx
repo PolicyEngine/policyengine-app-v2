@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent, within } from '@test-utils';
+import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ValueGrid from '@/components/flagship/reform/ValueGrid';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -69,13 +69,19 @@ function InlineHarness() {
  * jsdom lays nothing out: the container holding current law's list and the
  * checklist reports this width, as a browser would measure it.
  */
+let measuredPairWidth = 0;
 const pairWidthIs = (width: number) => {
+  measuredPairWidth = width;
+  if (vi.isMockFunction(HTMLElement.prototype.getBoundingClientRect)) {
+    return;
+  }
   const measured = HTMLElement.prototype.getBoundingClientRect;
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement
   ) {
+    const pairWidth = measuredPairWidth;
     return this.hasAttribute('data-list-pair')
-      ? ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 } as DOMRect)
+      ? ({ width: pairWidth, height: 0, top: 0, left: 0, right: pairWidth, bottom: 0 } as DOMRect)
       : measured.call(this);
   });
 };
@@ -84,6 +90,7 @@ describe('ValueGrid with a list of names', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   test('given one value on a line then current law lists its options a line each, by label, with no code', () => {
@@ -174,6 +181,71 @@ describe('ValueGrid with a list of names', () => {
       expect(box.style.maxHeight).toBe('240px');
       expect(box.style.overflowY).toBe('auto');
     }
+  });
+
+  test('given a changed checklist stacked then its tint is as wide as its box, not the row', () => {
+    seedLabels();
+    pairWidthIs(500);
+
+    render(<InlineHarness />);
+
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    // The wrapper that tints a changed value takes the box's width.
+    const wrapper = checklist.closest('[data-path]') as HTMLElement;
+    expect(wrapper.style.width).toBe(checklist.style.width);
+    expect(wrapper.style.maxWidth).toBe('100%');
+  });
+
+  test('given stacked boxes that scroll then each is wider by a scrollbar, so its longest option still fits', () => {
+    seedLabels();
+    pairWidthIs(500);
+
+    render(<InlineHarness />);
+
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
+    const sideBySideWidth = (parseFloat(pair.style.flexBasis) - 16) / 2;
+    expect(parseFloat(currentLaw.style.width)).toBe(sideBySideWidth + 16);
+    expect(checklist.style.width).toBe(currentLaw.style.width);
+  });
+
+  test('given the row widens just past side by side after stacking then the boxes stay stacked until it is a scrollbar wider', () => {
+    seedLabels();
+    // The page's scrollbar comes and goes as the boxes stack: going back
+    // side by side waits for more than its width, or the two would flip.
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    pairWidthIs(1200);
+    render(<InlineHarness />);
+    const pair = screen
+      .getByRole('list', { name: 'Current law' })
+      .closest('[data-list-pair]') as HTMLElement;
+    const needed = parseFloat(pair.style.flexBasis);
+    const direction = () => (pair.firstElementChild as HTMLElement).style.flexDirection;
+    const resizeTo = (width: number) => {
+      pairWidthIs(width);
+      act(() => resized.forEach((callback) => callback()));
+    };
+
+    resizeTo(needed - 10);
+    expect(direction()).toBe('column');
+    resizeTo(needed + 15);
+    expect(direction()).toBe('column');
+    resizeTo(needed + 30);
+    expect(direction()).toBe('row');
+    resizeTo(needed + 1);
+    expect(direction()).toBe('row');
   });
 
   test('given a row wide enough for both side by side then each shows every row, level with the other', () => {
