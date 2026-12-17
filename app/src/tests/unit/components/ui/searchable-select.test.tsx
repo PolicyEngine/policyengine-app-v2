@@ -193,6 +193,46 @@ describe('SearchableSelect', () => {
     ).toEqual(['St. Louis County, Minnesota', 'St. Louis County, Missouri']);
   });
 
+  test('given the list scrolled down then a new search shows its best match at the top', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser options={COUNTIES_WITH_STATES} />);
+    await user.click(screen.getByRole('combobox', { name: 'County' }));
+    const list = screen.getByRole('listbox');
+    list.scrollTop = 400;
+
+    // When
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: 'jefferson' } });
+
+    // Then
+    expect(list.scrollTop).toBe(0);
+  });
+
+  test('given the list closed or an option chosen then it opens again with an empty search and every option', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser />);
+    const county = screen.getByRole('combobox', { name: 'County' });
+    await optionsFor(user, 'alp');
+
+    // When: closed with Escape, then opened again
+    await user.keyboard('{Escape}');
+    await user.click(county);
+
+    // Then
+    expect(screen.getByPlaceholderText(SEARCH)).toHaveValue('');
+    expect(screen.getAllByRole('option')).toHaveLength(CALIFORNIA_COUNTY_OPTIONS.length);
+
+    // When: an option chosen after a search, then opened again
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: 'alp' } });
+    await user.click(screen.getByRole('option', { name: 'Alpine County' }));
+    await user.click(county);
+
+    // Then
+    expect(screen.getByPlaceholderText(SEARCH)).toHaveValue('');
+    expect(screen.getAllByRole('option')).toHaveLength(CALIFORNIA_COUNTY_OPTIONS.length);
+  });
+
   test('given a search of whole words then counties named by them come before names that only start with them', async () => {
     // Given
     const user = userEvent.setup();
