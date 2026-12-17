@@ -183,7 +183,7 @@ describe('ValueGrid with a list of names', () => {
     }
   });
 
-  test('given a changed checklist stacked then its tint is as wide as its box, not the row', () => {
+  test("given stacked boxes then the checklist's wrapper, which tints a changed value, is as wide as its box, not the row", () => {
     seedLabels();
     pairWidthIs(500);
 
@@ -210,7 +210,7 @@ describe('ValueGrid with a list of names', () => {
     expect(checklist.style.width).toBe(currentLaw.style.width);
   });
 
-  test('given the row widens just past side by side after stacking then the boxes stay stacked until it is a scrollbar wider', () => {
+  test('given the row widens just past side by side after stacking then the boxes stay stacked until it is well past a scrollbar wider', () => {
     seedLabels();
     // The page's scrollbar comes and goes as the boxes stack: going back
     // side by side waits for more than its width, or the two would flip.
@@ -242,7 +242,11 @@ describe('ValueGrid with a list of names', () => {
     expect(direction()).toBe('column');
     resizeTo(needed + 15);
     expect(direction()).toBe('column');
+    // Build's margins scale with the window, so a 17 px scrollbar and wider
+    // ones can narrow the row by more than their own width.
     resizeTo(needed + 30);
+    expect(direction()).toBe('column');
+    resizeTo(needed + 45);
     expect(direction()).toBe('row');
     resizeTo(needed + 1);
     expect(direction()).toBe('row');
