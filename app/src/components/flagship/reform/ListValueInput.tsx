@@ -42,8 +42,9 @@ interface ListValueInputProps {
   dates?: NameListWindow;
   /**
    * The checklist sits beside current law's list (see CurrentLawNameList):
-   * it takes that list's width and shows every row, without scrolling on
-   * its own, so each option stays level with current law's.
+   * it takes that list's width, and while the two sit side by side it shows
+   * every row, so each option stays level with current law's. Stacked, on a
+   * narrower row, it scrolls as it does on its own (see BESIDE_SCROLL).
    */
   besideCurrentLaw?: boolean;
 }
@@ -182,7 +183,15 @@ export function CurrentLawNameList({
     );
   }
   return (
-    <ul aria-label={label} className={frameClass(true)} style={frame}>
+    <ul
+      aria-label={label}
+      // Once stacked it scrolls, and its entries take no focus, so the list
+      // itself does: otherwise Safari's keyboard readers can't scroll it.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      className={frameClass(true)}
+      style={frame}
+    >
       {names.map((name) => (
         <li key={name} title={name} style={LIST_ROW}>
           {/* The checkbox's place, holding a dot: the line starts where a label does. */}
