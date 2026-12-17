@@ -21,16 +21,20 @@ export interface PythonCodeBlockProps {
   lines: readonly string[];
   /** Why there is no code, shown in place of it. */
   unavailableReason: string | null;
-  /** The .py version the code pins, if any. */
+  /** The .py version the code pins, if any, which the card names. */
   policyengineVersion?: string | null;
-  /** The country package version the code pins, if any. */
-  countryPackageVersion?: string | null;
 }
 
 /**
+ * The most height the code shows before it scrolls: 400 px of rows between
+ * its top and bottom padding.
+ */
+const CODE_MAX_HEIGHT = `calc(400px + 2 * ${spacing.lg})`;
+
+/**
  * One block of Python code in app v3: its title, the country's notebook
- * link and the versions the code pins, then the code with a copy button, or
- * the reason there is none. The household report's code and the API v2
+ * link and the .py version the code pins, then the code with a copy button,
+ * or the reason there is none. The household report's code and the API v2
  * economy report's Python tab both draw their blocks with it.
  */
 export default function PythonCodeBlock({
@@ -39,7 +43,6 @@ export default function PythonCodeBlock({
   lines,
   unavailableReason,
   policyengineVersion,
-  countryPackageVersion,
 }: PythonCodeBlockProps) {
   const [copied, setCopied] = useState(false);
   const codeText = lines.join('\n');
@@ -111,12 +114,7 @@ export default function PythonCodeBlock({
               ) : null}
               {policyengineVersion ? (
                 <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
-                  Resolved with policyengine.py {policyengineVersion}
-                </Text>
-              ) : null}
-              {countryPackageVersion ? (
-                <Text className="tw:text-sm tw:mb-xs" style={{ color: colors.text.secondary }}>
-                  Resolved with policyengine-{countryId} {countryPackageVersion}
+                  Formulated with policyengine.py {policyengineVersion}
                 </Text>
               ) : null}
             </div>
@@ -167,18 +165,20 @@ export default function PythonCodeBlock({
               </Tooltip>
             </Group>
 
-            {/* Code content */}
-            <div className="tw:p-lg" style={{ backgroundColor: colors.white }}>
+            {/* Code content. Its padding is inside what scrolls, so a row cut
+                off at the bottom runs to the border, and the space below the
+                last row matches the space above the first. */}
+            <div style={{ backgroundColor: colors.white }}>
               <code
                 className="tw:bg-transparent tw:block tw:text-sm tw:font-mono"
                 style={{
                   whiteSpace: 'pre',
                   overflow: 'auto',
-                  maxHeight: '400px',
+                  maxHeight: CODE_MAX_HEIGHT,
                   fontSize: typography.fontSize.sm,
                   lineHeight: typography.lineHeight.relaxed,
                   border: 'none',
-                  padding: 0,
+                  padding: spacing.lg,
                 }}
               >
                 {codeText}

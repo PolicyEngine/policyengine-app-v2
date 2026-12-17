@@ -937,7 +937,6 @@ export default function V2EconomyReportPage({
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
         policyengineVersion={reproduction.policyengineVersion}
-        countryPackageVersion={reproduction.countryPackageVersion}
       />
     </Stack>
   );

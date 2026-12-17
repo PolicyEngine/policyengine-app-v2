@@ -96,7 +96,6 @@ function HouseholdSimulationCode({
       lines={lines}
       unavailableReason={getHouseholdReproductionUnavailableReason(countryId, simulation, year)}
       policyengineVersion={simulation.policyengineVersion}
-      countryPackageVersion={simulation.modelVersion}
     />
   );
 }
