@@ -2,6 +2,10 @@ import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
 import {
+  countryPackageVersionRow,
+  formulatedWithRow,
+} from '@/tests/fixtures/components/flagship/report/pythonCodeBlockMocks';
+import {
   DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS,
   EXPECTED_CODE_SNIPPETS,
   EXPECTED_TEXT,
@@ -55,7 +59,7 @@ describe('HouseholdReproducibility', () => {
       expect(screen.getByRole('button', { name: /Copy code to clipboard/i })).toBeInTheDocument();
     });
 
-    test('given policyengine version then renders resolved bundle metadata', () => {
+    test('given policyengine version then the card says the code was formulated with it', () => {
       // When
       render(
         <HouseholdReproducibility
@@ -70,14 +74,32 @@ describe('HouseholdReproducibility', () => {
       );
 
       // Then
-      expect(
-        screen.getByText(
-          new RegExp(`${EXPECTED_TEXT.POLICYENGINE_VERSION_PREFIX} ${MOCK_POLICYENGINE_VERSION}`)
-        )
-      ).toBeInTheDocument();
+      expect(screen.getByText(formulatedWithRow(MOCK_POLICYENGINE_VERSION))).toBeInTheDocument();
       expect(
         screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.POLICYENGINE_INSTALL))
       ).toBeInTheDocument();
+    });
+
+    test('given a US model version then the card names no policyengine-us version', () => {
+      // When
+      render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
+
+      // Then
+      expect(
+        screen.queryByText(
+          countryPackageVersionRow(DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS.countryId)
+        )
+      ).not.toBeInTheDocument();
+    });
+
+    test('given a UK model version then the card names no policyengine-uk version', () => {
+      // When
+      render(<HouseholdReproducibility {...UK_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
+
+      // Then
+      expect(
+        screen.queryByText(countryPackageVersionRow(UK_HOUSEHOLD_REPRODUCIBILITY_PROPS.countryId))
+      ).not.toBeInTheDocument();
     });
 
     test('given US country then generates US-specific code', () => {

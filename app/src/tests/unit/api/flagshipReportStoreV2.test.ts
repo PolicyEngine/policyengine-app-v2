@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   ApiFlagshipReportStore,
   ApiV2FlagshipReportStore,
@@ -36,6 +36,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 import type { UserReportItem } from '@/types/v2User';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 /**
  * A report run on the v2 routes: it names the v2 economy report, and no v1
@@ -500,7 +506,7 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(context, 'v2')).toBeInstanceOf(ApiV2FlagshipReportStore);
   });
 
-  test('given an account and no routes then the store follows V3_API_ROUTES, v1 before the switch', () => {
+  test("given an account and no routes then the store follows V3_API_ROUTES, here 'v1'", () => {
     const { context } = createTestApiContext();
 
     expect(getFlagshipReportStore(context)).toBeInstanceOf(ApiFlagshipReportStore);

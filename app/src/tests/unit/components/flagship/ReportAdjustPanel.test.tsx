@@ -45,6 +45,12 @@ import {
   US_LAST_SUPPORTED_YEAR,
 } from '@/tests/fixtures/libs/flagship/supportedYearsMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockRun = vi.fn();
 const mockFindMine = vi.fn();
 const mockCreate = vi.fn();

@@ -123,7 +123,7 @@ export default function PolicyReproducibility({
             </Text>
             {policyengineVersion ? (
               <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-                Resolved with policyengine.py {policyengineVersion}
+                Formulated with policyengine.py {policyengineVersion}
               </Text>
             ) : null}
           </Group>

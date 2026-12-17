@@ -16,6 +16,7 @@ import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
 import ReportChanges from '@/components/flagship/report/ReportChanges';
 import {
   OVERVIEW_SECTION,
+  PYTHON_CODE_SECTION,
   ReportRunHistorySection,
   ReportSectionHeading,
   ReportTabList,
@@ -126,10 +127,8 @@ const US_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
 };
 
 export interface ReportViewProps {
-  /** The reform's name, for the adjust panel. */
+  /** The report's name: the cover's heading, and the adjust panel's name for it. */
   title: string;
-  /** The cover heading; defaults to the title. */
-  heading?: string;
   /** How the reform came about, e.g. "Hand-built"; carried to the adjust panel's runs. */
   sourceNote: string;
   /**
@@ -206,7 +205,8 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /**
    * In place of the sections, e.g. a budget window's all-years view: alone,
-   * or, with `runHistory`, in an Overview tab beside the Run history tab.
+   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
+   * Python or Run history tab.
    */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
@@ -214,11 +214,19 @@ export interface ReportViewProps {
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
   /**
-   * Under the cover's heading and population, e.g. the versions of the
-   * model that ran (ReportRunVersions). Each line of text in it should be
-   * trimmed to its letters (TRIMMED_TO_LETTERS), as the cover's own are.
+   * The shown run's details, after the population and year on the cover's
+   * line, each after an interpunct: its .py version and the day it was
+   * calculated (runDetailsParts). That line shows only with a
+   * populationLabel.
    */
-  coverDetails?: ReactNode;
+  coverRunDetails?: readonly string[];
+  /**
+   * Python code that calculates the report (PythonCodeBlock), in a "Python"
+   * tab after the other sections and before "Run history", also beside a
+   * view in their place (`sectionsOverride`). Without it the report has no
+   * such tab, and an address naming it opens the Overview.
+   */
+  pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
    * other sections. Without it the report has no such tab, and an address
@@ -255,7 +263,6 @@ export interface ReportViewProps {
  */
 export default function ReportView({
   title,
-  heading = title,
   sourceNote,
   populationLabel,
   budgetWindow,
@@ -286,7 +293,8 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
-  coverDetails,
+  coverRunDetails,
+  pythonCode,
   runHistory,
   notice,
   coverActions,
@@ -312,7 +320,7 @@ export default function ReportView({
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
-  // then the only section beside the run history.
+  // then the only section beside the Python code and the run history.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
@@ -322,6 +330,7 @@ export default function ReportView({
               ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
               : section
         )),
+    ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
@@ -458,7 +467,7 @@ export default function ReportView({
                     letterSpacing: '-0.035em',
                   }}
                 >
-                  {heading}
+                  {title}
                 </Title>
                 {customBaselineLabel && (
                   <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
@@ -477,6 +486,12 @@ export default function ReportView({
                     {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
                       .filter(Boolean)
                       .join(' · ')}
+                    {coverRunDetails && coverRunDetails.length > 0 && (
+                      <>
+                        {' · '}
+                        <span>{coverRunDetails.join(' · ')}</span>
+                      </>
+                    )}
                   </Text>
                 )}
                 {isUK && (
@@ -491,7 +506,6 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
-                {coverDetails}
               </div>
               {coverActions && <div>{coverActions}</div>}
             </header>
@@ -500,7 +514,7 @@ export default function ReportView({
 
             {yearSwitcher}
 
-            {sectionsOverride && !runHistory ? (
+            {sectionsOverride && !pythonCode && !runHistory ? (
               sectionsOverride
             ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
@@ -723,6 +737,17 @@ export default function ReportView({
                     />
                   </Stack>
                 )}
+                {pythonCode &&
+                  tabPanel(
+                    PYTHON_CODE_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={PYTHON_CODE_SECTION.id}
+                        title={PYTHON_CODE_SECTION.label}
+                      />
+                      {pythonCode}
+                    </Stack>
+                  )}
                 {runHistory &&
                   tabPanel(
                     RUN_HISTORY_SECTION.id,
