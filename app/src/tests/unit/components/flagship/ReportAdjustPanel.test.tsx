@@ -756,6 +756,28 @@ describe('ReportAdjustPanel', () => {
       // Then: open, its last row draws the border; closed, the panel draws it.
       expect(adjustParameters).toHaveStyle({ borderBottom: `1px solid ${colors.border.light}` });
     });
+
+    test('given Adjust parameters ending in its restore button rather than a row then the panel draws the border under it', async () => {
+      // Given: open and ending in a row, which draws the border itself.
+      const user = userEvent.setup();
+      await renderPanel();
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const border = { borderBottom: `1px solid ${colors.border.light}` };
+      expect(adjustParameters).not.toHaveStyle(border);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
+
+      // Then
+      expect(adjustParameters).toHaveStyle(border);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+
+      // Then
+      expect(within(adjustParameters).getByText(/all provisions removed/i)).toBeInTheDocument();
+      expect(adjustParameters).toHaveStyle(border);
+    });
   });
 
   describe('given the report year and the provision’s dates', () => {

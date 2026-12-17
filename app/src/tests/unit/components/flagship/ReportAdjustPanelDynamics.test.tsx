@@ -193,9 +193,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
       screen.getByRole('combobox', { name: 'Years' }),
-      adjustParameters,
+      screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
-      assumptions,
+      screen.getByRole('button', { name: 'Collapse model assumptions' }),
       assumptionValue,
       recompute,
       editInBuild,
@@ -219,7 +219,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(adjustParameters).not.toContainElement(button);
     expectEachAfterThePrevious([
       screen.getByRole('combobox', { name: 'Years' }),
-      adjustParameters,
+      screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
       screen.getByRole('button', { name: /recompute/i }),

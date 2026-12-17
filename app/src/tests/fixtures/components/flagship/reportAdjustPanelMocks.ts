@@ -73,16 +73,21 @@ export const UK_WINDOW_CHOICES_TO_2032 = [
 /** A ten-year window from 2026, as a report run before the cap could keep it. */
 export const TEN_YEAR_WINDOW_FROM_2026 = { startYear: 2026, windowSize: 10 };
 
-/** Checks that each element comes after the one before it in the page. */
+/**
+ * Checks that each element comes after the one before it in the page, and
+ * outside it: an element inside the one before it doesn't count as after it.
+ */
 export function expectEachAfterThePrevious(elements: Element[]): void {
+  const nameOf = (element: Element) =>
+    element.textContent || element.getAttribute('aria-label') || element.tagName;
   elements.slice(1).forEach((element, index) => {
     const previous = elements[index];
-    if (!(previous.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) {
-      throw new Error(
-        `Expected "${element.textContent || element.getAttribute('aria-label')}" to come after "${
-          previous.textContent || previous.getAttribute('aria-label')
-        }"`
-      );
+    const position = previous.compareDocumentPosition(element);
+    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error(`Expected "${nameOf(element)}" to come after "${nameOf(previous)}"`);
+    }
+    if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) {
+      throw new Error(`Expected "${nameOf(element)}" to be outside "${nameOf(previous)}"`);
     }
   });
 }
