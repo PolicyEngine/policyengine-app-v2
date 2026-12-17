@@ -159,6 +159,18 @@ describe('ValueGrid with a list of names', () => {
     }
   });
 
+  test("given current law's list scrolls once stacked then the keyboard can reach it to scroll it", () => {
+    seedLabels();
+
+    render(<InlineHarness />);
+
+    // Its entries can't take focus, so the list itself must, or a keyboard
+    // reader in Safari can't scroll past the first rows. The checklist's
+    // boxes already take focus and scroll into view.
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    expect(currentLaw).toHaveAttribute('tabindex', '0');
+  });
+
   test("given the year moves then the checklist starts again on that year's names", async () => {
     const user = userEvent.setup();
     seedLabels();
