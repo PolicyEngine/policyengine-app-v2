@@ -266,6 +266,20 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(modelAssumptions).toHaveStyle({ borderBottom: border });
   });
 
+  test('given the rows still loading then Adjust parameters and Model assumptions each draw the border under their placeholders', async () => {
+    // Given
+    mockModelAssumptions.loading = true;
+
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    expect(screen.queryByLabelText(/^new value for/i)).not.toBeInTheDocument();
+    const border = { borderBottom: `1px solid ${colors.border.light}` };
+    expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle(border);
+    expect(screen.getByRole('region', { name: 'Model assumptions' })).toHaveStyle(border);
+  });
+
   test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part, after Adjust parameters and before Recompute and Edit in Build', async () => {
     // When
     await renderPanel([CTC_PROVISION]);

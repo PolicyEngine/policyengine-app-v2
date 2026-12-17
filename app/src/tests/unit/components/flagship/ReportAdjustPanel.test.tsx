@@ -737,7 +737,7 @@ describe('ReportAdjustPanel', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
         <QueryClientProvider client={queryClient}>
-          <ReportAdjustPanel title="Impact report" sourceNote="" provisions={[]} loading />
+          <ReportAdjustPanel title="Impact report" sourceNote="" provisions={PROVISIONS} loading />
         </QueryClientProvider>
       );
 
