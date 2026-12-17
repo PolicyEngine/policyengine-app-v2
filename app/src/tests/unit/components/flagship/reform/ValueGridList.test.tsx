@@ -130,8 +130,8 @@ describe('ValueGrid with a list of names', () => {
     expect(currentLaw.style.maxWidth).toBe('100%');
     expect(checklist.style.maxWidth).toBe('100%');
     const fieldOf = (box: HTMLElement) => box.closest('[data-list-field]') as HTMLElement | null;
-    expect(fieldOf(currentLaw)?.style.minWidth).toBe('0px');
-    expect(fieldOf(checklist)?.style.minWidth).toBe('0px');
+    expect(fieldOf(currentLaw)?.style.minWidth).toMatch(/^0(px)?$/);
+    expect(fieldOf(checklist)?.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   test('given a row too narrow for both side by side then each scrolls as a checklist does on its own', () => {
@@ -146,6 +146,8 @@ describe('ValueGrid with a list of names', () => {
     const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
     const pair = currentLaw.closest('[data-list-pair]') as HTMLElement | null;
     expect(pair).toHaveClass('tw:@container');
+    // Its width before it grows is the width the classes below are written for.
+    expect(pair?.style.flexBasis).toBe('656px');
     expect(pair).toContainElement(checklist);
     for (const box of [currentLaw, checklist]) {
       expect(box).toHaveClass(

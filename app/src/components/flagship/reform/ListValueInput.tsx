@@ -80,12 +80,28 @@ export function lockReasonText(reason: NameListLockReason, words: ListWords): st
  * width, so a label wraps alike in both and each option sits level with
  * its own.
  */
-const BESIDE_WIDTH = 320;
+export const BESIDE_WIDTH = 320;
+/** The gap between current law's list and the checklist beside it. */
+export const BESIDE_GAP = 16;
+/**
+ * How wide the container holding current law's list and the checklist
+ * must be for them to sit side by side: two lists and the gap. The
+ * classes below say it as a number, since Tailwind reads them as written.
+ */
+export const BESIDE_PAIR_WIDTH = 2 * BESIDE_WIDTH + BESIDE_GAP;
+/**
+ * Side by side (their container at least BESIDE_PAIR_WIDTH wide) both
+ * lists show every row, so each option stays level with its own; stacked,
+ * on a narrower row, each long list scrolls as a checklist does on its own.
+ */
+const BESIDE_SCROLL =
+  'tw:max-h-60 tw:overflow-y-auto tw:@min-[656px]:max-h-none tw:@min-[656px]:overflow-visible';
 
 /**
  * A checklist's frame, which current law's list beside it shares. On its
- * own a long checklist scrolls; beside current law's list it shows every
- * row, so the two stay level.
+ * own a long checklist scrolls; beside current law's list it takes that
+ * list's width (at most its field's), and scrolls only once stacked under
+ * it (see BESIDE_SCROLL).
  */
 function listFrame(besideCurrentLaw: boolean): React.CSSProperties {
   return {
@@ -101,6 +117,10 @@ function listFrame(besideCurrentLaw: boolean): React.CSSProperties {
       : { maxHeight: 240, overflowY: 'auto' }),
   };
 }
+
+/** A frame's classes: a column, which beside current law scrolls only once stacked. */
+const frameClass = (besideCurrentLaw: boolean) =>
+  besideCurrentLaw ? `tw:flex tw:flex-col ${BESIDE_SCROLL}` : 'tw:flex tw:flex-col';
 
 /** A checklist's row: its box, then its label. Current law's lines lay out alike. */
 const LIST_ROW: React.CSSProperties = {
@@ -143,7 +163,7 @@ export function CurrentLawNameList({
   };
   if (labels.status !== 'ready') {
     return (
-      <div className="tw:flex tw:flex-col" style={frame}>
+      <div className={frameClass(true)} style={frame}>
         {labels.status === 'loading' ? (
           <VariableNamesLoading />
         ) : (
@@ -156,13 +176,13 @@ export function CurrentLawNameList({
   const names = nameListOptions(undefined, list);
   if (names.length === 0) {
     return (
-      <div className="tw:flex tw:flex-col" style={frame}>
+      <div className={frameClass(true)} style={frame}>
         {words.listText([])}
       </div>
     );
   }
   return (
-    <ul aria-label={label} className="tw:flex tw:flex-col" style={frame}>
+    <ul aria-label={label} className={frameClass(true)} style={frame}>
       {names.map((name) => (
         <li key={name} title={name} style={LIST_ROW}>
           {/* The checkbox's place, holding a dot: the line starts where a label does. */}
@@ -258,7 +278,7 @@ export default function ListValueInput({
   if (labels.status !== 'ready') {
     // On API v2 the names wait for their labels, rather than show codes.
     return (
-      <div className="tw:flex tw:flex-col" style={frame}>
+      <div className={frameClass(besideCurrentLaw)} style={frame}>
         {labels.status === 'loading' ? (
           <VariableNamesLoading />
         ) : (
@@ -273,7 +293,7 @@ export default function ListValueInput({
       <div
         role="group"
         aria-label={ariaLabel ?? `New value for ${param.label}`}
-        className="tw:flex tw:flex-col"
+        className={frameClass(besideCurrentLaw)}
         style={{ ...frame, color: colors.text.secondary }}
       >
         {NOTHING_TO_REMOVE}
@@ -286,7 +306,7 @@ export default function ListValueInput({
       role="group"
       aria-label={ariaLabel ?? `New value for ${param.label}`}
       aria-describedby={hints.length > 0 ? hintId : undefined}
-      className="tw:flex tw:flex-col"
+      className={frameClass(besideCurrentLaw)}
       style={frame}
     >
       {options.map((name) => {
