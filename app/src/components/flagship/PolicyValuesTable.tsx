@@ -175,9 +175,28 @@ const longPolicyHeading: React.CSSProperties = {
 };
 
 const bodyCell: React.CSSProperties = {
-  padding: `${spacing.md} ${spacing.md}`,
+  paddingTop: spacing.md,
+  paddingRight: spacing.md,
+  paddingBottom: spacing.md,
+  paddingLeft: spacing.md,
   verticalAlign: 'top',
 };
+
+/** The gap between a parameter's name and its description, and so between its dated rows. */
+const DATED_ROW_GAP = '2px';
+
+/**
+ * A value or date cell's padding in a parameter's row `rowIndex` of
+ * `rowCount`: the cells' padding above the first row and below the last
+ * only, so a parameter's dated values sit as close as its name and its
+ * description do.
+ */
+function rowPadding(rowIndex: number, rowCount: number): React.CSSProperties {
+  return {
+    paddingTop: rowIndex === 0 ? spacing.md : DATED_ROW_GAP,
+    paddingBottom: rowIndex === rowCount - 1 ? spacing.md : 0,
+  };
+}
 
 /** Values: right-aligned like the numbers they mostly are, wrapping when long. */
 const valueCell: React.CSSProperties = {
@@ -379,6 +398,11 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
 /** Every parameter a column sets, once each, in the order the columns give them. */
 function parameterNames(columns: ShownColumn[]): string[] {
   return [...new Set(columns.flatMap((column) => [...column.values.keys()]))];
+}
+
+/** `text` with its first letter lower case: "Current law" reads "current law" in brackets. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 /** The ISO date `days` days from `date`; `date` itself when it isn't one. */
@@ -733,10 +757,13 @@ export default function PolicyValuesTable({
   /**
    * The narrow screen's lines under a name. One column: current law, then
    * the value. Several, with dates: current law, then each column's value
-   * in turn. Several in a year: each value under its column's heading.
+   * in turn; when the first is what the others are compared with (a
+   * custom baseline), its value, then the others', then current law in
+   * brackets. Several in a year: each value under its column's heading.
    * The policies' values are teal and bold, as in the columns; what they
    * are compared with is plain, as current law is.
    */
+  const comparedFirst = dated && shownColumns.length > 1 && shownColumns[0].comparedWith;
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
       return [
@@ -755,7 +782,21 @@ export default function PolicyValuesTable({
       const contents = row.values.map((cell) => valueCellContent(group, row, cell));
       return (
         <span key={rowIndex}>
-          {shownColumns.length === 1 || dated ? (
+          {comparedFirst ? (
+            <span className="tw:block tw:sm:hidden" style={foldLine}>
+              {contents.map((content, index) => (
+                <Fragment key={index}>
+                  {index > 0 && ' → '}
+                  {shownColumns[index].comparedWith ? (
+                    content
+                  ) : (
+                    <span style={newValue}>{content}</span>
+                  )}
+                </Fragment>
+              ))}
+              {` (${lowerFirst(currentLawHeading)}: ${law})`}
+            </span>
+          ) : shownColumns.length === 1 || dated ? (
             <span className="tw:block tw:sm:hidden" style={foldLine}>
               {law}
               {contents.map((content, index) => (
@@ -848,13 +889,16 @@ export default function PolicyValuesTable({
     </th>
   );
 
-  const dateCells = (period: Span | undefined) =>
+  const dateCells = (period: Span | undefined, padding?: React.CSSProperties) =>
     dated && (
       <>
-        <td className={DATES_WIDE} style={{ ...bodyCell, ...dateCell }}>
+        <td className={DATES_WIDE} style={{ ...bodyCell, ...padding, ...dateCell }}>
           {period ? dateText(period.startDate) : '—'}
         </td>
-        <td className={DATES_WIDE} style={{ ...bodyCell, ...dateCell, paddingRight: 0 }}>
+        <td
+          className={DATES_WIDE}
+          style={{ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 }}
+        >
           {period ? endText(period.endDate) : '—'}
         </td>
       </>
@@ -961,7 +1005,15 @@ export default function PolicyValuesTable({
                     }}
                   >
                     {rowIndex === 0 && nameCell(group, group.rows.length)}
-                    <td className={WIDE_ONLY} style={{ ...bodyCell, ...valueCell, ...plainValue }}>
+                    <td
+                      className={WIDE_ONLY}
+                      style={{
+                        ...bodyCell,
+                        ...rowPadding(rowIndex, group.rows.length),
+                        ...valueCell,
+                        ...plainValue,
+                      }}
+                    >
                       {currentLawCell(group, row)}
                     </td>
                     {row.values.map((cell, index) => (
@@ -970,6 +1022,7 @@ export default function PolicyValuesTable({
                         className={WIDE_ONLY}
                         style={{
                           ...bodyCell,
+                          ...rowPadding(rowIndex, group.rows.length),
                           ...valueCell,
                           ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
                           ...(shownColumns[index].comparedWith ? plainValue : newValue),
@@ -978,7 +1031,7 @@ export default function PolicyValuesTable({
                         {valueCellContent(group, row, cell)}
                       </td>
                     ))}
-                    {dateCells(row.period)}
+                    {dateCells(row.period, rowPadding(rowIndex, group.rows.length))}
                   </tr>
                 ))
               )
