@@ -39,39 +39,41 @@ interface SearchableSelectProps {
  * A text's words, in lower case, without punctuation, apostrophes or accents,
  * so a search typed on any keyboard finds them: "St. Louis, MO" gives st,
  * louis, mo; "Prince George's" gives prince, georges; "Doña Ana" gives dona,
- * ana.
+ * ana. With `apostrophe` ' ', an apostrophe splits a word instead: "O'Brien"
+ * gives o, brien.
  */
-function wordsOf(text: string): string[] {
+function wordsOf(text: string, apostrophe: '' | ' ' = ''): string[] {
   return text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/['\u2019]/g, '')
+    .replace(/['\u2019]/g, apostrophe)
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
 
 /**
- * How well an option matches the search, for cmdk, which lists the best
- * first, keeps the list's order among equals, and leaves out 0. The search's
- * words are read as `wordsOf` gives them, against the option's label (cmdk's
- * first keyword) and its other keywords. From best to worst:
+ * How well an option matches the search: the list shows the best first, in
+ * the list's order among equals, and leaves out 0. The search's words are
+ * read as `wordsOf` gives them, against the option's label and its other
+ * keywords. From best to worst:
  * - the search starts the label, ending on a whole word ("king" for King
  *   County), or starts the value;
  * - the search starts the label, ending part way into a word ("king" for
  *   Kings County);
- * - every word is a whole word of the option, in any order ("harris tx");
+ * - every word is a whole word of the option, in any order ("harris tx",
+ *   or "o brien" for O'Brien);
  * - every word starts one ("st louis" also finds Louisiana's parishes).
- * Within the first two, shorter labels come first, so a county named by the
- * whole search leads. Not cmdk's fuzzy default, which matches scattered
- * letters.
+ * Within the first two, labels with fewer words after the search, before any
+ * comma, come first, so a county named by the whole search leads whatever its
+ * state's name. Not cmdk's fuzzy default, which matches scattered letters.
  */
-function optionFilter(value: string, search: string, keywords?: string[]): number {
+function optionFilter(search: string, option: SearchableSelectOption): number {
+  const { value, label, keywords: otherKeywords = [] } = option;
   const searchWords = wordsOf(search);
   if (searchWords.length === 0) {
     return 1;
   }
-  const [label = '', ...otherKeywords] = keywords ?? [];
   const labelWords = wordsOf(label);
   if (value.startsWith(search.trim())) {
     return 1;
@@ -81,11 +83,17 @@ function optionFilter(value: string, search: string, keywords?: string[]): numbe
     index < lastIndex ? labelWords[index] === word : labelWords[index]?.startsWith(word)
   );
   if (startsLabel) {
-    const wordsAfterSearch = Math.min(labelWords.length - searchWords.length, 50) / 1000;
+    const wordsBeforeComma = wordsOf(label.split(',')[0]).length;
+    const wordsAfterSearch =
+      Math.min(Math.max(wordsBeforeComma - searchWords.length, 0), 50) / 1000;
     const endsOnWholeWord = labelWords[lastIndex] === searchWords[lastIndex];
     return (endsOnWholeWord ? 1 : 0.9) - wordsAfterSearch;
   }
-  const optionWords = [...labelWords, ...otherKeywords.flatMap(wordsOf)];
+  const optionWords = [
+    ...labelWords,
+    ...wordsOf(label, ' '),
+    ...otherKeywords.flatMap((keyword) => wordsOf(keyword)),
+  ];
   if (searchWords.every((word) => optionWords.includes(word))) {
     return 0.8;
   }
@@ -113,8 +121,29 @@ function SearchableSelect({
   // Radix names the open list in aria-controls too; this states it here.
   const listId = React.useId();
   const chosen = value ? options.find((option) => option.value === value) : undefined;
+  const [search, setSearch] = React.useState('');
+  // The list filters and orders the options itself, not cmdk: cmdk leaves
+  // options that a shorter search shows again unsorted, after the matches it
+  // had sorted.
+  const shownOptions = React.useMemo(() => {
+    if (!search.trim()) {
+      return options;
+    }
+    return options
+      .map((option, place) => ({ option, place, score: optionFilter(search, option) }))
+      .filter(({ score }) => score > 0)
+      .sort((left, right) => right.score - left.score || left.place - right.place)
+      .map(({ option }) => option);
+  }, [options, search]);
+  const setListOpen = (next: boolean) => {
+    setOpen(next);
+    // Each opening starts with an empty search, as a new cmdk list would.
+    if (!next) {
+      setSearch('');
+    }
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setListOpen}>
       <PopoverTrigger asChild>
         <button
           id={id}
@@ -138,8 +167,10 @@ function SearchableSelect({
         align="start"
         className="tw:w-(--radix-popover-trigger-width) tw:min-w-[8rem] tw:p-0"
       >
-        <Command filter={optionFilter} label={searchPlaceholder}>
+        <Command shouldFilter={false} label={searchPlaceholder}>
           <CommandInput
+            value={search}
+            onValueChange={setSearch}
             placeholder={searchPlaceholder}
             // 16 px on a phone, so the browser does not zoom in to type.
             className="tw:max-sm:text-base"
@@ -147,15 +178,13 @@ function SearchableSelect({
           <CommandList>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
-              {options.map((option) => (
+              {shownOptions.map((option) => (
                 <CommandItem
                   key={option.value}
-                  // The search reads the option's words as well as its value.
                   value={option.value}
-                  keywords={[option.label, ...(option.keywords ?? [])]}
                   onSelect={() => {
                     onValueChange(option.value);
-                    setOpen(false);
+                    setListOpen(false);
                   }}
                   className="tw:pr-8"
                 >
