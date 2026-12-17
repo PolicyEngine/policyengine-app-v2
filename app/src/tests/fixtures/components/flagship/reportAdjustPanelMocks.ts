@@ -72,3 +72,17 @@ export const UK_WINDOW_CHOICES_TO_2032 = [
 
 /** A ten-year window from 2026, as a report run before the cap could keep it. */
 export const TEN_YEAR_WINDOW_FROM_2026 = { startYear: 2026, windowSize: 10 };
+
+/** Checks that each element comes after the one before it in the page. */
+export function expectEachAfterThePrevious(elements: Element[]): void {
+  elements.slice(1).forEach((element, index) => {
+    const previous = elements[index];
+    if (!(previous.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error(
+        `Expected "${element.textContent || element.getAttribute('aria-label')}" to come after "${
+          previous.textContent || previous.getAttribute('aria-label')
+        }"`
+      );
+    }
+  });
+}

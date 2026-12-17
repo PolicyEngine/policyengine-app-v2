@@ -14,6 +14,7 @@ import {
   savedDynamic,
   V2_DYNAMIC_ID,
 } from '@/tests/fixtures/api/savedDynamicMocks';
+import { expectEachAfterThePrevious } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
 import {
   loadedUsModelAssumptions,
   loadingModelAssumptions,
@@ -178,21 +179,29 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(takeAssumptionsPanelRequest()).toBe(true);
   });
 
-  test('given a report with model assumptions then they stay in Modify reform, edited with their own rows, above the Adjust parameters panel', async () => {
+  test('given a report with model assumptions then the order is Modify reform’s fields, Adjust parameters, the Model assumptions section, then Recompute and Edit in Build last', async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
     const assumptions = screen.getByRole('region', { name: 'Model assumptions' });
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-    expect(
-      assumptions.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(
-      within(assumptions).getByRole('spinbutton', {
-        name: `New value for ${INCOME_ELASTICITY_LABEL}`,
-      })
-    ).toBeInTheDocument();
+    const assumptionValue = within(assumptions).getByRole('spinbutton', {
+      name: `New value for ${INCOME_ELASTICITY_LABEL}`,
+    });
+    const recompute = screen.getByRole('button', { name: /recompute/i });
+    const editInBuild = screen.getByRole('button', { name: /edit in build/i });
+    expectEachAfterThePrevious([
+      screen.getByRole('combobox', { name: 'Years' }),
+      adjustParameters,
+      within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
+      assumptions,
+      assumptionValue,
+      recompute,
+      editInBuild,
+    ]);
+    expect(adjustParameters).not.toContainElement(assumptions);
+    expect(assumptions).not.toContainElement(recompute);
     expect(within(adjustParameters).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
     expect(
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i)
@@ -200,7 +209,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
   });
 
-  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part of Modify reform, above the Adjust parameters panel', async () => {
+  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part, after Adjust parameters and before Recompute and Edit in Build', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
 
@@ -208,13 +217,14 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const button = screen.getByRole('button', { name: 'Add model assumptions' });
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
     expect(adjustParameters).not.toContainElement(button);
-    expect(
-      button.compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('combobox', { name: 'Years' }).compareDocumentPosition(button) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expectEachAfterThePrevious([
+      screen.getByRole('combobox', { name: 'Years' }),
+      adjustParameters,
+      within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
+      button,
+      screen.getByRole('button', { name: /recompute/i }),
+      screen.getByRole('button', { name: /edit in build/i }),
+    ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
     expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
     expect(button).toHaveClass('tw:w-full');

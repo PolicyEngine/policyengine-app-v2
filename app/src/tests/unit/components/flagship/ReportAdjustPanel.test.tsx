@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
+import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import {
   provisionPeriods,
@@ -17,6 +18,7 @@ import {
   US_REGIONS,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
+  expectEachAfterThePrevious,
   FLAT_3000_REFORM,
   FLAT_CTC_PROVISION,
   PAST_REPORT_YEAR,
@@ -719,6 +721,40 @@ describe('ReportAdjustPanel', () => {
       expect(screen.getByRole('button', { name: 'Expand Adjust parameters' })).not.toHaveAttribute(
         'aria-controls'
       );
+    });
+
+    test('given the API v1 routes then the order is Modify reform’s fields, Adjust parameters, then Recompute and Edit in Build last', async () => {
+      // When
+      await renderPanel();
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const recompute = screen.getByRole('button', { name: /recompute/i });
+      const editInBuild = screen.getByRole('button', { name: /edit in build/i });
+      expectEachAfterThePrevious([
+        screen.getByLabelText(/reform name/i),
+        screen.getByRole('combobox', { name: 'Years' }),
+        screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
+        within(adjustParameters).getByLabelText(/new value for maximum credit per child/i),
+        recompute,
+        editInBuild,
+      ]);
+      expect(adjustParameters).not.toContainElement(recompute);
+      expect(adjustParameters).not.toContainElement(editInBuild);
+      expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+    });
+
+    test('given Adjust parameters closed then a border separates its header from the buttons under it', async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel();
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Collapse Adjust parameters' }));
+
+      // Then: open, its last row draws the border; closed, the panel draws it.
+      expect(adjustParameters).toHaveStyle({ borderBottom: `1px solid ${colors.border.light}` });
     });
   });
 
