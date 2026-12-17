@@ -98,7 +98,7 @@ describe('SPM geography choice', () => {
     expect(screen.queryByRole('combobox', { name: 'County' })).not.toBeInTheDocument();
   });
 
-  test('given the choice then its lists are the shared drop-down list, at most 320 px wide', () => {
+  test('given the choice then its lists are the shared drop-down list, 320 px wide or the width there is', () => {
     // Given
     render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
 
@@ -106,8 +106,27 @@ describe('SPM geography choice', () => {
     for (const list of [SPM_GEOGRAPHY_LABEL, 'County']) {
       const trigger = screen.getByRole('combobox', { name: list });
       expect(trigger).toHaveAttribute('data-slot', 'select-trigger');
-      expect(trigger).toHaveClass('tw:w-full', 'tw:max-w-80', 'tw:px-3');
+      expect(trigger).toHaveClass('tw:w-full', 'tw:px-3');
+      expect(trigger.closest('.tw\\:w-80')).toHaveClass('tw:max-w-full');
     }
+  });
+
+  test('given local thresholds then the threshold list and the County list sit side by side, and stack where they do not fit', () => {
+    // Given
+    render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
+    const threshold = screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL });
+    const county = screen.getByRole('combobox', { name: 'County' });
+
+    // When
+    let row = threshold.parentElement;
+    while (row && !row.contains(county)) {
+      row = row.parentElement;
+    }
+
+    // Then: one row that wraps, its lists' boxes level at the bottom, under
+    // the County label's height.
+    expect(row).toHaveClass('tw:flex', 'tw:flex-wrap', 'tw:items-end', 'tw:gap-x-4');
+    expect(row).not.toHaveClass('tw:flex-col');
   });
 
   test("given local thresholds then the county list holds the household's state's counties, by name, and keeps the chosen one's code", async () => {
@@ -238,7 +257,8 @@ describe('SPM geography choice', () => {
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       LOS_ANGELES_COUNTY.withState,
     ]);
-  });
+    // Listing every county takes seconds in jsdom.
+  }, 20_000);
 
   test('given a state with no counties then the open list says so', async () => {
     // Given

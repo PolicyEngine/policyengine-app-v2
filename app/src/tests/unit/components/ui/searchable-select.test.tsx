@@ -126,6 +126,42 @@ describe('SearchableSelect', () => {
     }
   );
 
+  test.each([
+    ['prince georges', "Prince George's County, Maryland"],
+    ['obrien', "O'Brien County, Iowa"],
+    ['dona ana', 'Doña Ana County, New Mexico'],
+    ['dona', 'Doña Ana County, New Mexico'],
+  ])(
+    'given the search %j, typed without an apostrophe or accent, then it finds %j',
+    async (search, county) => {
+      // Given
+      const user = userEvent.setup();
+      render(<Chooser options={COUNTIES_WITH_STATES} />);
+
+      // When
+      const options = await optionsFor(user, search);
+
+      // Then
+      expect(options[0]).toBe(county);
+    }
+  );
+
+  test("given one word that is a county's whole name then that county comes before longer names that start with it", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser options={COUNTIES_WITH_STATES} />);
+
+    // When
+    const options = await optionsFor(user, 'king');
+
+    // Then
+    expect(options).toEqual([
+      'King County, Washington',
+      'King George County, Virginia',
+      'Kings County, New York',
+    ]);
+  });
+
   test('given a search of whole words then counties named by them come before names that only start with them', async () => {
     // Given
     const user = userEvent.setup();

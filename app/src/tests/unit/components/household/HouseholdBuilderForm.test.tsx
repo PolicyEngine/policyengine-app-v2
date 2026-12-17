@@ -160,6 +160,49 @@ describe('HouseholdBuilderForm', () => {
     expect(householdHeading?.parentElement).toHaveClass('tw:lg:[&>h3]:hidden');
   });
 
+  test('given the columns layout then Advanced features is the last section at every width, after Individuals', () => {
+    // Given
+    renderForm({ layout: 'columns', metadata: LOADED_US_BUILDER_METADATA });
+    const individuals = screen.getByText('Individuals').closest('[data-slot="accordion-item"]');
+    const advanced = screen
+      .getByRole('button', { name: 'Advanced features' })
+      .closest('[data-slot="accordion"]');
+
+    // Then: narrow, the sections keep their order in the page, Advanced
+    // features last; wide, Individuals moves after the household's fields,
+    // and Advanced features, with the same order value and later in the page,
+    // follows it.
+    expect(individuals).toHaveClass('tw:lg:order-last');
+    expect(advanced).toHaveClass('tw:lg:order-last');
+    expect(
+      individuals!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test.each([
+    ['Advanced features follows', LOADED_US_BUILDER_METADATA, true],
+    ['nothing follows', { variables: {}, entities: {} }, false],
+  ] as const)(
+    "given the columns layout and %s Individuals then the gap above the next heading matches the household fields' gap",
+    (_name, metadata, followed) => {
+      // Given
+      renderForm({ layout: 'columns', metadata });
+      const individualsContent = screen
+        .getByText('You')
+        .closest('[data-slot="accordion"]')?.parentElement;
+
+      // Then: wide, the household's fields are 8 px plus the heading's 16 px
+      // from "Individuals"; the people's cards are as far from "Advanced
+      // features" only without Individuals' own 16 px bottom padding.
+      expect(individualsContent).toHaveClass('tw:pb-4');
+      if (followed) {
+        expect(individualsContent).toHaveClass('tw:lg:pb-0');
+      } else {
+        expect(individualsContent).not.toHaveClass('tw:lg:pb-0');
+      }
+    }
+  );
+
   test('given the columns layout then the people sit at most four to a row, fewer as the section narrows', () => {
     renderForm({ layout: 'columns' });
 
