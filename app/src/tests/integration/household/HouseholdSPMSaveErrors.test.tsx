@@ -15,8 +15,8 @@ import {
   LOCAL_THRESHOLD,
   NATIONAL_THRESHOLD,
   SELECT_PLACEHOLDER,
-  SPM_GEOGRAPHY_LABEL,
   SPM_TEST_YEAR,
+  SPM_THRESHOLD_LIST_LABEL,
 } from '@/tests/fixtures/spm/spmMocks';
 import {
   reviewAssociation,
@@ -138,7 +138,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       refreshMetadata();
       await waitFor(() => expect(save).toBeEnabled());
       await openAdvancedFeatures(userEvent.setup());
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
+      expect(screen.getByLabelText(SPM_THRESHOLD_LIST_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
     }
   );
   afterEach(() => {
@@ -192,7 +192,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         'aria-expanded',
         'true'
       );
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(SELECT_PLACEHOLDER);
+      expect(screen.getByLabelText(SPM_THRESHOLD_LIST_LABEL)).toHaveTextContent(SELECT_PLACEHOLDER);
       expect(save).toBeDisabled();
       await chooseThreshold(user, NATIONAL_THRESHOLD);
       mockFetch.mockResolvedValueOnce(
@@ -230,7 +230,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
         ).toBeVisible();
       }
       await openAdvancedFeatures(userEvent.setup());
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
+      expect(screen.getByLabelText(SPM_THRESHOLD_LIST_LABEL)).toHaveTextContent(NATIONAL_THRESHOLD);
       expect(save).toBeEnabled();
     }
   );
@@ -272,7 +272,7 @@ describe('Household SPM save errors through the real API and builder UI', () => 
       expect(
         screen.queryByRole('button', { name: 'Choose SPM settings again' })
       ).not.toBeInTheDocument();
-      expect(screen.getByLabelText(SPM_GEOGRAPHY_LABEL)).toHaveTextContent(LOCAL_THRESHOLD);
+      expect(screen.getByLabelText(SPM_THRESHOLD_LIST_LABEL)).toHaveTextContent(LOCAL_THRESHOLD);
       expect(screen.getByRole('combobox', { name: 'County' })).toHaveTextContent(
         ALAMEDA_COUNTY.name
       );

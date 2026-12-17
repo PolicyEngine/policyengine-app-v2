@@ -1,6 +1,6 @@
 import { screen, waitFor, type userEvent } from '@test-utils';
 import { expect } from 'vitest';
-import { COUNTY_SEARCH_PLACEHOLDER, SPM_GEOGRAPHY_LABEL } from '@/tests/fixtures/spm/spmMocks';
+import { COUNTY_SEARCH_PLACEHOLDER, SPM_THRESHOLD_LIST_LABEL } from '@/tests/fixtures/spm/spmMocks';
 
 type TestUser = ReturnType<typeof userEvent.setup>;
 
@@ -8,7 +8,7 @@ export { allowSharedSelectPointerEvents } from '@/tests/fixtures/components/ui/s
 
 /** Chooses a threshold from the SPM geography choice's list, by its words. */
 export async function chooseThreshold(user: TestUser, threshold: string): Promise<void> {
-  await user.click(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL }));
+  await user.click(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL }));
   await user.click(await screen.findByRole('option', { name: threshold }));
 }
 

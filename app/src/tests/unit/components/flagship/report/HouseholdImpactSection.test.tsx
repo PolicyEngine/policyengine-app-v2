@@ -28,8 +28,8 @@ import {
   LOCAL_THRESHOLD,
   LOS_ANGELES_COUNTY,
   NATIONAL_THRESHOLD,
-  SPM_GEOGRAPHY_LABEL,
   SPM_RECEIPT,
+  SPM_THRESHOLD_LIST_LABEL,
 } from '@/tests/fixtures/spm/spmMocks';
 
 const mockCreateHousehold = vi.fn();
@@ -542,7 +542,7 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
       NATIONAL_THRESHOLD
     );
   });
@@ -958,7 +958,9 @@ describe('HouseholdImpactSection', () => {
     test('then no SPM geography choice shows', () => {
       renderSection({ countryId: 'uk' });
 
-      expect(screen.queryByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })
+      ).not.toBeInTheDocument();
     });
 
     test("then the picker features the UK's inputs", () => {

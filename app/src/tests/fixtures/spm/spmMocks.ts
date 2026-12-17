@@ -88,7 +88,9 @@ export const COUNTY_SEARCH_PLACEHOLDER = 'Search counties';
 export const NATIONAL_THRESHOLD = 'National threshold';
 export const LOCAL_THRESHOLD = 'Local threshold for your county';
 
-/** The household builder's SPM geography choice: its label and the description under it. */
+/** The household builder's SPM geography choice: its heading and the description under it. */
 export const SPM_GEOGRAPHY_LABEL = 'Supplemental Poverty Measure (SPM) geography';
+/** The threshold list's own label, above it as "County" is above the county list. */
+export const SPM_THRESHOLD_LIST_LABEL = 'Selection';
 export const SPM_GEOGRAPHY_DESCRIPTION =
   'The Supplemental Poverty Measure counts a household as in poverty when its resources are below a monetary threshold. Use the national threshold, or one adjusted for housing costs in your county. Your choice affects poverty results and some benefits.';

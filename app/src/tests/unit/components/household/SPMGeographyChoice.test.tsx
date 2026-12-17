@@ -29,6 +29,7 @@ import {
   SPM_GEOGRAPHY_LABEL,
   SPM_RECEIPT,
   SPM_TEST_YEAR,
+  SPM_THRESHOLD_LIST_LABEL,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
 
@@ -86,7 +87,7 @@ describe('SPM geography choice', () => {
     // Given
     const user = userEvent.setup();
     render(<Choice />);
-    const threshold = screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL });
+    const threshold = screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL });
     expect(threshold).toHaveTextContent(SELECT_PLACEHOLDER);
     expect(threshold).toHaveAttribute('data-placeholder');
 
@@ -103,7 +104,7 @@ describe('SPM geography choice', () => {
     render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
 
     // Then
-    for (const list of [SPM_GEOGRAPHY_LABEL, 'County']) {
+    for (const list of [SPM_THRESHOLD_LIST_LABEL, 'County']) {
       const trigger = screen.getByRole('combobox', { name: list });
       expect(trigger).toHaveAttribute('data-slot', 'select-trigger');
       expect(trigger).toHaveClass('tw:w-full', 'tw:px-3');
@@ -111,10 +112,37 @@ describe('SPM geography choice', () => {
     }
   });
 
+  test('given the choice then the threshold list is labelled Selection above it, as County is, and the heading names both', () => {
+    // Given
+    render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
+
+    // When
+    const threshold = screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL });
+    const county = screen.getByRole('combobox', { name: 'County' });
+
+    // Then: each list's label is a label element just above it, in a box of
+    // the same kind, so the two boxes stay level side by side.
+    for (const [list, label] of [
+      [threshold, SPM_THRESHOLD_LIST_LABEL],
+      [county, 'County'],
+    ] as const) {
+      const labelElement = screen.getByText(label, { selector: 'label' });
+      expect(labelElement).toHaveAttribute('for', list.id);
+      expect(labelElement.parentElement).toBe(list.parentElement);
+      expect(labelElement.parentElement).toHaveClass('tw:w-80', 'tw:max-w-full');
+      expect(
+        labelElement.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+    const group = screen.getByRole('group', { name: SPM_GEOGRAPHY_LABEL });
+    expect(group).toContainElement(threshold);
+    expect(group).toContainElement(county);
+  });
+
   test('given local thresholds then the threshold list and the County list sit side by side, and stack where they do not fit', () => {
     // Given
     render(<Choice initial={stateOnlyHousehold().withSPM(COUNTY_SPM)} />);
-    const threshold = screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL });
+    const threshold = screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL });
     const county = screen.getByRole('combobox', { name: 'County' });
 
     // When
@@ -342,7 +370,7 @@ describe('SPM geography choice', () => {
     );
 
     // When
-    await user.click(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL }));
+    await user.click(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL }));
 
     // Then
     expect(screen.getByText(SPM_GEOGRAPHY_LABEL)).toBeInTheDocument();
@@ -414,7 +442,7 @@ describe('SPM geography choice', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       "This version of the model can't use these thresholds."
     );
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toBeDisabled();
   });
 
   test('given legacy metadata or UK then canonical selection is not offered', () => {

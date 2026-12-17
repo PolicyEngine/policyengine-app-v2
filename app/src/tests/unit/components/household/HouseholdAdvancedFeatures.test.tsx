@@ -8,8 +8,8 @@ import {
   RESOLVED_CANONICAL_METADATA,
   RESOLVED_LEGACY_METADATA,
   SELECT_PLACEHOLDER,
-  SPM_GEOGRAPHY_LABEL,
   SPM_TEST_YEAR,
+  SPM_THRESHOLD_LIST_LABEL,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
 import type { MetadataState } from '@/types/metadata';
@@ -37,14 +37,16 @@ describe('HouseholdAdvancedFeatures', () => {
     renderSection(stateOnlyHousehold().withSPM(NATIONAL_SPM));
     const toggle = screen.getByRole('button', ADVANCED_FEATURES);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })
+    ).not.toBeInTheDocument();
 
     // When
     await user.click(toggle);
 
     // Then
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
       NATIONAL_THRESHOLD
     );
   });
@@ -55,7 +57,7 @@ describe('HouseholdAdvancedFeatures', () => {
 
     // Then
     expect(screen.getByRole('button', ADVANCED_FEATURES)).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
       SELECT_PLACEHOLDER
     );
   });
@@ -77,7 +79,7 @@ describe('HouseholdAdvancedFeatures', () => {
 
     // Then
     expect(screen.getByRole('button', ADVANCED_FEATURES)).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: SPM_GEOGRAPHY_LABEL })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toBeVisible();
   });
 
   test.each([
