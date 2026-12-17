@@ -5,7 +5,7 @@ import PolicyValuesTable, {
   reportPolicyColumns,
 } from '@/components/flagship/PolicyValuesTable';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors, typography } from '@/designTokens';
+import { colors, spacing, typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -899,7 +899,61 @@ describe('PolicyValuesTable', () => {
       expect(within(name).getByText('$2,500')).toHaveStyle(NEW_VALUE_STYLE);
     });
 
-    test('given a baseline and a reform with dates then the narrow fold reads current law, the baseline plain, then the reform teal and bold', () => {
+    test("given a parameter's dated values then its rows sit as close as its name and description, with the cells' padding only above the first and below the last", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(
+                  EITC_MAX_PATH,
+                  { startDate: '2026-01-01', endDate: '2026-12-31', value: 2000 },
+                  { startDate: '2027-01-01', endDate: '2027-12-31', value: 2500 },
+                  fromDate('2028-01-01', 3000)
+                ),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // The 2 px between rows is the gap between a parameter's name and its description.
+      const paddings = screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole('cell')
+            .map((cell) => `${cell.style.paddingTop} ${cell.style.paddingBottom}`)
+        );
+      expect(paddings).toEqual([
+        Array(4).fill(`${spacing.md} 0px`),
+        Array(4).fill('2px 0px'),
+        Array(4).fill(`2px ${spacing.md}`),
+      ]);
+    });
+
+    test('given one dated value then its row keeps the padding above and below', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+      expect(cells.map((cell) => `${cell.style.paddingTop} ${cell.style.paddingBottom}`)).toEqual(
+        Array(4).fill(`${spacing.md} ${spacing.md}`)
+      );
+    });
+
+    test('given a baseline and a reform with dates then the narrow fold reads the baseline plain, then the reform teal and bold, then current law in brackets', () => {
       // When
       render(
         <PolicyValuesTable
@@ -921,7 +975,7 @@ describe('PolicyValuesTable', () => {
         'End',
       ]);
       const name = screen.getByRole('rowheader');
-      expect(foldLines(name)).toEqual(['$632 → $1,000 → $2,000']);
+      expect(foldLines(name)).toEqual(['$1,000 → $2,000 (current law: $632)']);
       expect(within(name).getByText('$2,000')).toHaveStyle(NEW_VALUE_STYLE);
       expect(boldTexts(name)).toEqual(['$2,000']);
     });
