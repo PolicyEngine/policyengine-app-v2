@@ -93,80 +93,99 @@ A distributional analysis of an indirect tax usually allocates the tax in propor
 
 The token tax project preferred the occupational exposure key. The headcount and occupational exposure keys share an exposure score that ranks administrative and secretarial occupations highest and elementary occupations lowest, at zero.
 
-When only households' own purchases are taxed, the whole household burden follows the key. Figure 2 shows the share that falls on the bottom and top income deciles under each key, for both designs. Deciles rank people by their household's equivalised Households Below Average Income (HBAI) net income, so they hold different numbers of households.
+When only households' own purchases are taxed, the whole household burden follows the key. Figure 2 shows the share that falls on the bottom and top income deciles under each key; choose either design above the chart. Deciles rank people by their household's equivalised Households Below Average Income (HBAI) net income, so they hold different numbers of households.
 
 ```chart
 {
   "type": "bar",
   "orientation": "horizontal",
   "title": "Figure 2: Bottom and top deciles' share of the household burden, by allocation key",
-  "subtitle": "Deciles rank people by their household's equivalised HBAI net income; an equal share is 10%. Shares do not depend on the tax rate.",
-  "xKey": "key",
+  "subtitle": "Top and bottom income deciles under each key; choose the design to show. Deciles rank people by their household's equivalised HBAI net income; an equal share is 10%. Shares do not depend on the tax rate.",
+  "xKey": "row",
   "series": [
     {
-      "key": "top_own",
-      "name": "Top decile, own purchases only",
-      "color": "primary"
+      "key": "own",
+      "name": "Households' own purchases only",
+      "color": "primary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      }
     },
     {
-      "key": "top_b2b",
-      "name": "Top decile, business purchases taxed",
-      "color": "secondary"
-    },
-    {
-      "key": "bot_own",
-      "name": "Bottom decile, own purchases only",
-      "color": "quinary"
-    },
-    {
-      "key": "bot_b2b",
-      "name": "Bottom decile, business purchases taxed",
-      "color": "quaternary"
+      "key": "b2b",
+      "name": "Business purchases taxed",
+      "color": "secondary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      }
     }
   ],
   "data": [
     {
-      "key": "Consumption",
-      "top_own": 16.2,
-      "top_b2b": 16.9,
-      "bot_own": 7.9,
-      "bot_b2b": 7.7
+      "row": "Consumption: top",
+      "own": 16.2,
+      "b2b": 16.9
     },
     {
-      "key": "Headcount",
-      "top_own": 16.3,
-      "top_b2b": 16.9,
-      "bot_own": 3.1,
-      "bot_b2b": 5.5
+      "row": "Consumption: bottom",
+      "own": 7.9,
+      "b2b": 7.7
     },
     {
-      "key": "Earnings",
-      "top_own": 30.3,
-      "top_b2b": 23.2,
-      "bot_own": 1.6,
-      "bot_b2b": 4.9
+      "row": "Headcount: top",
+      "own": 16.3,
+      "b2b": 16.9
     },
     {
-      "key": "Earnings × LLM exposure",
-      "top_own": 32.5,
-      "top_b2b": 24.2,
-      "bot_own": 1.5,
-      "bot_b2b": 4.8
+      "row": "Headcount: bottom",
+      "own": 3.1,
+      "b2b": 5.5
     },
     {
-      "key": "Occupational exposure",
-      "top_own": 34.0,
-      "top_b2b": 24.9,
-      "bot_own": 1.4,
-      "bot_b2b": 4.8
+      "row": "Earnings: top",
+      "own": 30.3,
+      "b2b": 23.2
+    },
+    {
+      "row": "Earnings: bottom",
+      "own": 1.6,
+      "b2b": 4.9
+    },
+    {
+      "row": "Earnings × LLM exposure: top",
+      "own": 32.5,
+      "b2b": 24.2
+    },
+    {
+      "row": "Earnings × LLM exposure: bottom",
+      "own": 1.5,
+      "b2b": 4.8
+    },
+    {
+      "row": "Occupational exposure: top",
+      "own": 34.0,
+      "b2b": 24.9
+    },
+    {
+      "row": "Occupational exposure: bottom",
+      "own": 1.4,
+      "b2b": 4.8
     }
   ],
-  "height": 500,
+  "height": 560,
   "format": {
     "decimals": 1,
     "suffix": "%"
   },
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25",
+  "legend": false,
+  "select": {
+    "label": "Design",
+    "default": "own"
+  },
+  "valueLabels": true
 }
 ```
 
@@ -186,12 +205,22 @@ Figure 3 shows the whole profile when only households' own purchases are taxed, 
     {
       "key": "occ",
       "name": "Occupational exposure key",
-      "color": "primary"
+      "color": "primary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      },
+      "yLabel": "Share of gross token tax"
     },
     {
       "key": "con",
       "name": "Consumption key",
-      "color": "quinary"
+      "color": "quinary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      },
+      "yLabel": "Share of gross token tax"
     }
   ],
   "data": [
@@ -246,14 +275,19 @@ Figure 3 shows the whole profile when only households' own purchases are taxed, 
       "con": 19.5
     }
   ],
-  "valueLabels": false,
+  "valueLabels": true,
   "height": 340,
   "format": {
     "decimals": 1,
     "suffix": "%"
   },
   "yLabel": "Share of gross token tax",
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25",
+  "select": {
+    "label": "Allocation key",
+    "default": "occ"
+  },
+  "legend": false
 }
 ```
 
@@ -371,12 +405,20 @@ Figures 5 and 6 give the decile profile under the occupational exposure key, at 
     {
       "key": "b2b",
       "name": "Business purchases taxed",
-      "color": "primary"
+      "color": "primary",
+      "format": {
+        "decimals": 2,
+        "prefix": "£"
+      }
     },
     {
       "key": "fco",
       "name": "Households' own purchases only",
-      "color": "secondary"
+      "color": "secondary",
+      "format": {
+        "decimals": 2,
+        "prefix": "£"
+      }
     }
   ],
   "data": [
@@ -436,7 +478,13 @@ Figures 5 and 6 give the decile profile under the occupational exposure key, at 
     "decimals": 2,
     "prefix": "£"
   },
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25",
+  "select": {
+    "label": "Design",
+    "default": "b2b"
+  },
+  "legend": false,
+  "valueLabels": true
 }
 ```
 
@@ -452,12 +500,20 @@ With business purchases taxed, households in the bottom decile lose £1.79 a yea
     {
       "key": "b2b",
       "name": "Business purchases taxed",
-      "color": "primary"
+      "color": "primary",
+      "format": {
+        "decimals": 3,
+        "suffix": "%"
+      }
     },
     {
       "key": "fco",
       "name": "Households' own purchases only",
-      "color": "secondary"
+      "color": "secondary",
+      "format": {
+        "decimals": 3,
+        "suffix": "%"
+      }
     }
   ],
   "data": [
@@ -512,13 +568,18 @@ With business purchases taxed, households in the bottom decile lose £1.79 a yea
       "fco": 0.005
     }
   ],
-  "valueLabels": false,
+  "valueLabels": true,
   "height": 340,
   "format": {
     "decimals": 3,
     "suffix": "%"
   },
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25",
+  "select": {
+    "label": "Design",
+    "default": "b2b"
+  },
+  "legend": false
 }
 ```
 
@@ -542,12 +603,20 @@ With business purchases taxed, 99.9% of people live in households with a loss, b
     {
       "key": "b2b",
       "name": "Business purchases taxed",
-      "color": "primary"
+      "color": "primary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      }
     },
     {
       "key": "fco",
       "name": "Households' own purchases only",
-      "color": "secondary"
+      "color": "secondary",
+      "format": {
+        "decimals": 1,
+        "suffix": "%"
+      }
     }
   ],
   "data": [
@@ -572,7 +641,13 @@ With business purchases taxed, 99.9% of people live in households with a loss, b
     "decimals": 1,
     "suffix": "%"
   },
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK; PolicyEngine UK 2.102.2 on the enhanced Family Resources Survey 2024-25",
+  "select": {
+    "label": "Design",
+    "default": "b2b"
+  },
+  "legend": false,
+  "valueLabels": true
 }
 ```
 
@@ -874,12 +949,22 @@ Gross revenue is the rate times the base (Figure 10). On the low and high bases,
     {
       "key": "b2b",
       "name": "Business purchases taxed",
-      "color": "primary"
+      "color": "primary",
+      "format": {
+        "decimals": 0,
+        "prefix": "£",
+        "suffix": "m"
+      }
     },
     {
       "key": "fco",
       "name": "Households' own purchases only",
-      "color": "secondary"
+      "color": "secondary",
+      "format": {
+        "decimals": 0,
+        "prefix": "£",
+        "suffix": "m"
+      }
     }
   ],
   "data": [
@@ -905,7 +990,13 @@ Gross revenue is the rate times the base (Figure 10). On the low and high bases,
     "prefix": "£",
     "suffix": "m"
   },
-  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK"
+  "source": "Ahmadi and Ghenis (2026), Taxing AI tokens in the UK",
+  "select": {
+    "label": "Design",
+    "default": "b2b"
+  },
+  "legend": false,
+  "valueLabels": true
 }
 ```
 
