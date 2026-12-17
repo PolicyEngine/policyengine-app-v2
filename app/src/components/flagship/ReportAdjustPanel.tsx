@@ -427,6 +427,21 @@ function AdjustPanel({
           </Select>
         </label>
       </div>
+      {/* The reform's changes, in a panel of their own under Modify reform's fields. */}
+      <AdjustParametersPanel>
+        {loading ? (
+          <div style={{ padding: `0 ${spacing.lg}` }}>
+            <ProvisionSkeleton count={active.length} />
+          </div>
+        ) : (
+          <AdjustRowList
+            rows={provisionRows}
+            countryId={countryId}
+            noun="provision"
+            allRemoved="All provisions removed — restore some to recompute."
+          />
+        )}
+      </AdjustParametersPanel>
       {/* With none, model assumptions are added in Build's assumptions panel. */}
       {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
         <div
@@ -518,39 +533,27 @@ function AdjustPanel({
           Edit in Build
         </Button>
       </Stack>
-
-      {/* The reform's changes, in a panel of their own under Modify reform's. */}
-      <AdjustParametersPanel>
-        {loading ? (
-          <div style={{ padding: `0 ${spacing.lg}` }}>
-            <ProvisionSkeleton count={active.length} />
-          </div>
-        ) : (
-          <AdjustRowList
-            rows={provisionRows}
-            countryId={countryId}
-            noun="provision"
-            allRemoved="All provisions removed — restore some to recompute."
-          />
-        )}
-      </AdjustParametersPanel>
     </SidePanel>
   );
 }
 
 /**
- * The reform's changes, in a panel under "Modify reform" with the same
- * header: a chevron and the panel's name (the count of provisions stays on
- * Modify reform's header, folded or open). The header closes and opens the
- * panel, open to start; the rows keep their values meanwhile, as their
- * state (useAdjustRows) lives in AdjustPanel, not here.
+ * The reform's changes, in a panel under Modify reform's fields with the
+ * same header as Modify reform: a chevron and the panel's name (the count of
+ * provisions stays on Modify reform's header, folded or open). The header
+ * closes and opens the panel, open to start; the rows keep their values
+ * meanwhile, as their state (useAdjustRows) lives in AdjustPanel, not here.
+ * Open, its last row draws the border under it; closed, the panel does.
  */
 function AdjustParametersPanel({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
   const bodyId = useId();
   return (
-    <section aria-labelledby={titleId} style={{ borderTop: `1px solid ${colors.border.light}` }}>
+    <section
+      aria-labelledby={titleId}
+      style={{ borderBottom: open ? undefined : `1px solid ${colors.border.light}` }}
+    >
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
@@ -568,7 +571,8 @@ function AdjustParametersPanel({ children }: { children: ReactNode }) {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: spacing.md,
-          padding: `${spacing.lg} ${spacing.lg} ${spacing.sm}`,
+          // Closed, as much space under the title as above it.
+          padding: `${spacing.lg} ${spacing.lg} ${open ? spacing.sm : spacing.lg}`,
         }}
       >
         <span style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.xs, minWidth: 0 }}>
@@ -604,8 +608,8 @@ function AdjustParametersPanel({ children }: { children: ReactNode }) {
 }
 
 /**
- * The report's model assumptions, in Modify reform above the reform's
- * changes and like them: one row each, edited and removed the same way,
+ * The report's model assumptions, under the reform's changes (Adjust
+ * parameters) and like them: one row each, edited and removed the same way,
  * with the name they are saved under. Its header collapses it and counts
  * those that differ from current law. New ones are added in Build.
  */
