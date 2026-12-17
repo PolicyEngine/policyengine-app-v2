@@ -56,6 +56,8 @@ interface AddParameterBarProps {
    * flow under it — scrolled into view — rather than over the page.
    */
   inTable?: boolean;
+  /** Text the search opens with; the bar opens active, its results showing. */
+  initialQuery?: string;
 }
 
 /**
@@ -68,6 +70,7 @@ export default function AddParameterBar({
   onPick,
   autoFocus = false,
   inTable = false,
+  initialQuery,
 }: AddParameterBarProps) {
   const countryId = useCurrentCountry();
   // The reform's parameters, or the run's model assumptions. The policy
@@ -122,7 +125,7 @@ export default function AddParameterBar({
 
   const containerRef = useRef<HTMLDivElement>(null);
   // Results show while the bar is in use; a click elsewhere puts them away.
-  const [active, setActive] = useState(autoFocus);
+  const [active, setActive] = useState(autoFocus || !!initialQuery);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [browsePath, setBrowsePath] = useState<string | null>(null);
 
@@ -222,7 +225,8 @@ export default function AddParameterBar({
           return label ? properNodeLabel(path, label) : null;
         }}
         backgroundSearch
-        autoFocus={autoFocus}
+        autoFocus={autoFocus || !!initialQuery}
+        initialQuery={initialQuery}
         placeholder={placeholder}
         searchLabel={assumptions ? 'Search model assumptions' : undefined}
         resultsNoun={assumptions ? 'model assumptions' : undefined}
