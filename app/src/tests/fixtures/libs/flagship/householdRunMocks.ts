@@ -18,8 +18,10 @@ export const BASELINE_RUN_BUNDLE: PolicyEngineBundle = {
   data_version: null,
   dataset: null,
 };
+/** The reform's bundle differs in both versions, so a test can tell which block shows which. */
 export const REFORM_RUN_BUNDLE: PolicyEngineBundle = {
   ...BASELINE_RUN_BUNDLE,
+  policyengine_version: '9.2.0',
   model_version: '8.2.0',
 };
 /** The SPM settings a US calculation response echoes. */

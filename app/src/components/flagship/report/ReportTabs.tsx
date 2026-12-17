@@ -3,6 +3,7 @@ import { Stack, TabsContent, TabsList, TabsTrigger, Title } from '@/components/u
 import { colors, spacing, typography } from '@/designTokens';
 import {
   REPORT_OVERVIEW_TAB,
+  REPORT_PYTHON_CODE_TAB,
   REPORT_RUN_HISTORY_TAB,
   useReportTabHistory,
 } from '@/hooks/useReportTabHistory';
@@ -21,6 +22,12 @@ export interface ReportTabSection {
 
 /** The tab a report opens on. */
 export const OVERVIEW_SECTION: ReportTabSection = { id: REPORT_OVERVIEW_TAB, label: 'Overview' };
+
+/** The tab holding Python code that calculates the report, after its sections and before Run history. */
+export const PYTHON_CODE_SECTION: ReportTabSection = {
+  id: REPORT_PYTHON_CODE_TAB,
+  label: 'Python',
+};
 
 /** The tab listing a report's runs, after the others, for a report with more than one. */
 export const RUN_HISTORY_SECTION: ReportTabSection = {
