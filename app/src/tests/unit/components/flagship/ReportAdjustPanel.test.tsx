@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
-import { colors } from '@/designTokens';
+import { colors, typography } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import {
   provisionPeriods,
@@ -608,8 +608,8 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
   });
 
-  describe('given the two panels, Modify reform and Adjust parameters', () => {
-    test("given the report then its panel is titled Modify reform, with the name, population and years, and the parameters' rows are in a second panel, Adjust parameters, under them", async () => {
+  describe('given Modify reform with its subsection Adjust parameters', () => {
+    test("given the report then its panel is titled Modify reform, and the parameters' rows are in its subsection Adjust parameters, under the name, population and years", async () => {
       // When
       await renderPanel();
 
@@ -619,6 +619,7 @@ describe('ReportAdjustPanel', () => {
         'true'
       );
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      expect(screen.getByLabelText('Modify reform')).toContainElement(adjustParameters);
       expect(
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i)
       ).toHaveValue(2500);
@@ -631,46 +632,28 @@ describe('ReportAdjustPanel', () => {
         within(adjustParameters).queryByRole('combobox', { name: 'Years' })
       ).not.toBeInTheDocument();
       expect(
-        screen.getByLabelText('Reform name').compareDocumentPosition(adjustParameters) &
+        screen.getByRole('combobox', { name: 'Years' }).compareDocumentPosition(adjustParameters) &
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The same header as Modify reform's, a chevron and the panel's name, open to start. The
-      // count of provisions stays on Modify reform's header, as today.
-      const header = within(adjustParameters).getByRole('button', {
-        name: 'Collapse Adjust parameters',
-      });
-      expect(header).toHaveAttribute('aria-expanded', 'true');
-      expect(header).toHaveTextContent(/^Adjust parameters$/);
+      // The count of provisions stays on Modify reform's header, as today.
       expect(screen.getByText('2 provisions')).toBeInTheDocument();
     });
 
-    test('given Adjust parameters closed with its chevron and opened again then its rows hide and come back with their values', async () => {
-      // Given
-      const user = userEvent.setup();
+    test('given the Adjust parameters subsection then nothing closes it, and its heading is a small label rather than a panel header', async () => {
+      // When
       await renderPanel();
-      const input = screen.getByLabelText(/new value for maximum credit per child/i);
-      await user.clear(input);
-      await user.type(input, '3600');
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Collapse Adjust parameters' }));
 
       // Then
-      expect(
-        screen.queryByLabelText(/new value for maximum credit per child/i)
-      ).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Expand Adjust parameters' })).toHaveAttribute(
-        'aria-expanded',
-        'false'
+      expect(screen.queryByRole('button', { name: /adjust parameters/i })).not.toBeInTheDocument();
+      const heading = within(screen.getByRole('region', { name: 'Adjust parameters' })).getByText(
+        'Adjust parameters'
       );
-      expect(screen.getByLabelText('Reform name')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /recompute/i })).toBeEnabled();
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Expand Adjust parameters' }));
-
-      // Then
-      expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(3600);
+      expect(heading.closest('button')).toBeNull();
+      expect(heading).toHaveStyle({
+        fontSize: typography.fontSize.xs,
+        textTransform: 'uppercase',
+        color: colors.text.secondary,
+      });
     });
 
     test('given a row removed in Adjust parameters then its restore button there brings it back with its value', async () => {
@@ -700,30 +683,7 @@ describe('ReportAdjustPanel', () => {
       ).toHaveValue(350);
     });
 
-    test('given Adjust parameters open and then closed then its header names its rows only while they are shown', async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderPanel();
-
-      // Then: open, it names the element holding the rows.
-      const controlledId = screen
-        .getByRole('button', { name: 'Collapse Adjust parameters' })
-        .getAttribute('aria-controls');
-      expect(controlledId).not.toBeNull();
-      expect(document.getElementById(controlledId!)).toContainElement(
-        screen.getByLabelText(/new value for maximum credit per child/i)
-      );
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Collapse Adjust parameters' }));
-
-      // Then: closed, it names no element, since the rows are gone.
-      expect(screen.getByRole('button', { name: 'Expand Adjust parameters' })).not.toHaveAttribute(
-        'aria-controls'
-      );
-    });
-
-    test('given the API v1 routes then the order is Modify reform’s fields, Adjust parameters, then Recompute and Edit in Build last', async () => {
+    test('given the API v1 routes then the order is Modify reform’s fields, its Adjust parameters subsection, then Recompute and Edit in Build last', async () => {
       // When
       await renderPanel();
 
@@ -734,7 +694,7 @@ describe('ReportAdjustPanel', () => {
       expectEachAfterThePrevious([
         screen.getByLabelText(/reform name/i),
         screen.getByRole('combobox', { name: 'Years' }),
-        screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
+        within(adjustParameters).getByText('Adjust parameters'),
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i),
         recompute,
         editInBuild,
@@ -744,21 +704,8 @@ describe('ReportAdjustPanel', () => {
       expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
     });
 
-    test('given Adjust parameters closed then a border separates its header from the buttons under it', async () => {
-      // Given
-      const user = userEvent.setup();
-      await renderPanel();
-      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-
-      // When
-      await user.click(screen.getByRole('button', { name: 'Collapse Adjust parameters' }));
-
-      // Then: open, its last row draws the border; closed, the panel draws it.
-      expect(adjustParameters).toHaveStyle({ borderBottom: `1px solid ${colors.border.light}` });
-    });
-
-    test('given Adjust parameters ending in its restore button rather than a row then the panel draws the border under it', async () => {
-      // Given: open and ending in a row, which draws the border itself.
+    test('given Adjust parameters ending in its restore button rather than a row then the subsection draws the border under it', async () => {
+      // Given: ending in a row, which draws the border itself.
       const user = userEvent.setup();
       await renderPanel();
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });

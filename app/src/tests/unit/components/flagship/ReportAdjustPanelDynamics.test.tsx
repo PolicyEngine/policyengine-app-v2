@@ -3,7 +3,7 @@ import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors } from '@/designTokens';
+import { colors, typography } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -179,27 +179,34 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(takeAssumptionsPanelRequest()).toBe(true);
   });
 
-  test('given a report with model assumptions then the order is Modify reform’s fields, Adjust parameters, the Model assumptions section, then Recompute and Edit in Build last', async () => {
+  test('given a report with model assumptions then the order is Modify reform’s fields, its Adjust parameters subsection, the Model assumptions section with its name and its Adjust assumptions subsection, then Recompute and Edit in Build last', async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
     const assumptions = screen.getByRole('region', { name: 'Model assumptions' });
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-    const assumptionValue = within(assumptions).getByRole('spinbutton', {
+    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
+    const assumptionValue = within(adjustAssumptions).getByRole('spinbutton', {
       name: `New value for ${INCOME_ELASTICITY_LABEL}`,
     });
     const recompute = screen.getByRole('button', { name: /recompute/i });
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
       screen.getByRole('combobox', { name: 'Years' }),
-      screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
+      within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       screen.getByRole('button', { name: 'Collapse model assumptions' }),
+      within(assumptions).getByLabelText('Assumptions name'),
+      within(adjustAssumptions).getByText('Adjust assumptions'),
       assumptionValue,
       recompute,
       editInBuild,
     ]);
+    expect(assumptions).toContainElement(adjustAssumptions);
+    expect(adjustAssumptions).not.toContainElement(
+      within(assumptions).getByLabelText('Assumptions name')
+    );
     expect(adjustParameters).not.toContainElement(assumptions);
     expect(assumptions).not.toContainElement(recompute);
     expect(within(adjustParameters).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
@@ -207,6 +214,32 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i)
     ).toHaveValue(2500);
     expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
+  });
+
+  test('given a report with model assumptions then nothing closes their Adjust assumptions subsection, whose heading looks like Adjust parameters’, and its restore button sits there', async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
+
+    // Then
+    expect(screen.queryByRole('button', { name: /adjust assumptions/i })).not.toBeInTheDocument();
+    const heading = within(adjustAssumptions).getByText('Adjust assumptions');
+    expect(heading.closest('button')).toBeNull();
+    expect(heading).toHaveStyle({
+      fontSize: typography.fontSize.xs,
+      textTransform: 'uppercase',
+      color: colors.text.secondary,
+    });
+
+    // When
+    await user.click(
+      within(adjustAssumptions).getByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` })
+    );
+
+    // Then
+    expect(
+      within(adjustAssumptions).getByRole('button', { name: 'Restore 1 removed assumption' })
+    ).toBeInTheDocument();
   });
 
   test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part, after Adjust parameters and before Recompute and Edit in Build', async () => {
@@ -219,7 +252,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(adjustParameters).not.toContainElement(button);
     expectEachAfterThePrevious([
       screen.getByRole('combobox', { name: 'Years' }),
-      screen.getByRole('button', { name: 'Collapse Adjust parameters' }),
+      within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
       screen.getByRole('button', { name: /recompute/i }),
