@@ -129,10 +129,11 @@ describe('SearchableSelect', () => {
   test.each([
     ['prince georges', "Prince George's County, Maryland"],
     ['obrien', "O'Brien County, Iowa"],
+    ['o brien', "O'Brien County, Iowa"],
     ['dona ana', 'Doña Ana County, New Mexico'],
     ['dona', 'Doña Ana County, New Mexico'],
   ])(
-    'given the search %j, typed without an apostrophe or accent, then it finds %j',
+    'given the search %j, typed without an apostrophe or accent or with a space for it, then it finds %j',
     async (search, county) => {
       // Given
       const user = userEvent.setup();
@@ -160,6 +161,36 @@ describe('SearchableSelect', () => {
       'King George County, Virginia',
       'Kings County, New York',
     ]);
+  });
+
+  test("given one word that names a county in a state with a two-word name then that county still comes first: the state's words don't count", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser options={COUNTIES_WITH_STATES} />);
+
+    // When
+    const options = await optionsFor(user, 'jefferson');
+
+    // Then
+    expect(options).toEqual(['Jefferson County, New York', 'Jefferson Davis Parish, Louisiana']);
+  });
+
+  test("given a search changed after another then equal matches keep the list's order", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Chooser options={COUNTIES_WITH_STATES} />);
+    await optionsFor(user, 'missouri');
+
+    // When
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: 'st louis' } });
+
+    // Then
+    expect(
+      screen
+        .getAllByRole('option')
+        .slice(0, 2)
+        .map((option) => option.textContent)
+    ).toEqual(['St. Louis County, Minnesota', 'St. Louis County, Missouri']);
   });
 
   test('given a search of whole words then counties named by them come before names that only start with them', async () => {
