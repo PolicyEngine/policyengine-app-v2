@@ -35,9 +35,17 @@ interface SearchableSelectProps {
   className?: string;
 }
 
-/** A text's words, in lower case, without punctuation: "St. Louis, MO" gives st, louis, mo. */
+/**
+ * A text's words, in lower case, without punctuation, apostrophes or accents,
+ * so a search typed on any keyboard finds them: "St. Louis, MO" gives st,
+ * louis, mo; "Prince George's" gives prince, georges; "Doña Ana" gives dona,
+ * ana.
+ */
 function wordsOf(text: string): string[] {
   return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['\u2019]/g, '')
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
@@ -45,12 +53,18 @@ function wordsOf(text: string): string[] {
 
 /**
  * How well an option matches the search, for cmdk, which lists the best
- * first and leaves out 0. The search's words are read without punctuation,
- * in any order, against the option's label (cmdk's first keyword) and its
- * other keywords. Best: the search starts the label, or the value. Then:
- * every word is a whole word of the option ("st louis" finds St. Louis
- * County). Then: every word starts one ("st louis" also finds Louisiana's
- * parishes). Not cmdk's fuzzy default, which matches scattered letters.
+ * first, keeps the list's order among equals, and leaves out 0. The search's
+ * words are read as `wordsOf` gives them, against the option's label (cmdk's
+ * first keyword) and its other keywords. From best to worst:
+ * - the search starts the label, ending on a whole word ("king" for King
+ *   County), or starts the value;
+ * - the search starts the label, ending part way into a word ("king" for
+ *   Kings County);
+ * - every word is a whole word of the option, in any order ("harris tx");
+ * - every word starts one ("st louis" also finds Louisiana's parishes).
+ * Within the first two, shorter labels come first, so a county named by the
+ * whole search leads. Not cmdk's fuzzy default, which matches scattered
+ * letters.
  */
 function optionFilter(value: string, search: string, keywords?: string[]): number {
   const searchWords = wordsOf(search);
@@ -59,12 +73,17 @@ function optionFilter(value: string, search: string, keywords?: string[]): numbe
   }
   const [label = '', ...otherKeywords] = keywords ?? [];
   const labelWords = wordsOf(label);
+  if (value.startsWith(search.trim())) {
+    return 1;
+  }
   const lastIndex = searchWords.length - 1;
   const startsLabel = searchWords.every((word, index) =>
     index < lastIndex ? labelWords[index] === word : labelWords[index]?.startsWith(word)
   );
-  if (startsLabel || value.startsWith(search.trim())) {
-    return 1;
+  if (startsLabel) {
+    const wordsAfterSearch = Math.min(labelWords.length - searchWords.length, 50) / 1000;
+    const endsOnWholeWord = labelWords[lastIndex] === searchWords[lastIndex];
+    return (endsOnWholeWord ? 1 : 0.9) - wordsAfterSearch;
   }
   const optionWords = [...labelWords, ...otherKeywords.flatMap(wordsOf)];
   if (searchWords.every((word) => optionWords.includes(word))) {

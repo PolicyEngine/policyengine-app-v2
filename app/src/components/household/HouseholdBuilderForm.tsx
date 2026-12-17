@@ -30,7 +30,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
-import { getModelMetadataError } from '@/utils/spmSelection';
+import { getModelMetadataError, offersSPMGeographyChoice } from '@/utils/spmSelection';
 import {
   addVariable,
   addVariableToEntity,
@@ -616,6 +616,12 @@ export default function HouseholdBuilderForm({
   const childCountId = useId();
   // Saving and calculating wait for model information; the builder says so above its fields.
   const modelMetadataError = getModelMetadataError(household.countryId, metadata);
+  // In columns, on wide windows, Advanced features (when offered) follows
+  // Individuals, which then drops its own bottom padding: the people's cards
+  // are as far from "Advanced features" as the household's fields are from
+  // "Individuals" (the row's 8 px and the heading's 16 px).
+  const advancedFeaturesFollowIndividuals =
+    columns && offersSPMGeographyChoice(household, metadata);
 
   return (
     // In columns, the family and household sections share a row, their fields
@@ -751,7 +757,9 @@ export default function HouseholdBuilderForm({
           <AccordionTrigger>
             <Text fw={typography.fontWeight.medium}>Individuals</Text>
           </AccordionTrigger>
-          <AccordionContent>
+          <AccordionContent
+            className={advancedFeaturesFollowIndividuals ? 'tw:lg:pb-0' : undefined}
+          >
             <Accordion
               type="multiple"
               key={people.join(',')}
@@ -1042,8 +1050,11 @@ export default function HouseholdBuilderForm({
                 </>
               ) : null}
 
-              {/* Settings most households leave as they are, closed at the start; in
-                  columns, on a line of its own under the household's fields. */}
+              {/* Settings most households leave as they are, closed at the start,
+                  and always the last section. In columns, on wide windows,
+                  Individuals moves after the household's fields (order-last);
+                  this takes the same order and comes later in the page, so it
+                  follows Individuals. */}
               <HouseholdAdvancedFeatures
                 household={household}
                 year={year}
@@ -1051,7 +1062,7 @@ export default function HouseholdBuilderForm({
                 onChange={onChange}
                 disabled={disabled}
                 isReadOnly={isReadOnly}
-                className="tw:w-full"
+                className={columns ? 'tw:w-full tw:lg:order-last' : 'tw:w-full'}
               />
             </div>
           </AccordionContent>
