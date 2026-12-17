@@ -194,7 +194,9 @@ export function BillExternalEstimates({
             </th>
             <td style={numberCellStyle}>{compactMoney(claim.externalValue, symbol)}</td>
             <td style={numberCellStyle}>
-              {gapText(claim.peValue ?? peEstimate, claim.externalValue)}
+              {claim.multiYear
+                ? 'Multi-year, not compared'
+                : gapText(claim.peValue, claim.externalValue)}
             </td>
           </tr>
         ))}

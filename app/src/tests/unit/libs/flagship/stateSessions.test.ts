@@ -194,3 +194,12 @@ test('carryoverText names both cases in a word and a line', () => {
   expect(carryoverText(true).label).toBe('Carryover');
   expect(carryoverText(false).label).toBe('No carryover');
 });
+
+test('carryoverText says whether bills from the previous session carry in', () => {
+  expect(carryoverText(true).explanation).toBe(
+    'Bills from the previous session carry into this one.'
+  );
+  expect(carryoverText(false).explanation).toBe(
+    'Bills from the previous session do not carry into this one.'
+  );
+});

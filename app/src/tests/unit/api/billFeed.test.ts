@@ -618,6 +618,16 @@ describe('fetchTrackerBills', () => {
               note: 'Individual income tax only.',
             },
             { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, pe_estimate: -90 },
+            {
+              source: 'GBPI',
+              tier: 'think_tank',
+              kind: 'third_party',
+              estimate: -5_000_000_000,
+              window: 'FY2028-FY2037',
+              multi_year: true,
+              pe_estimate: -697_798_094,
+              ratio: null,
+            },
             { source: 'No number', tier: 'think_tank' },
           ],
         },
@@ -648,6 +658,15 @@ describe('fetchTrackerBills', () => {
         note: 'Individual income tax only.',
       },
       { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100, peEstimate: -90 },
+      {
+        source: 'GBPI',
+        tier: 'think_tank',
+        kind: 'third_party',
+        estimate: -5_000_000_000,
+        window: 'FY2028-FY2037',
+        peEstimate: -697_798_094,
+        multiYear: true,
+      },
     ]);
   });
 

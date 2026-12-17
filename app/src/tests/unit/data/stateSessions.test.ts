@@ -38,4 +38,18 @@ describe('STATE_SESSIONS', () => {
     );
     expect(Object.keys(STATE_NAMES).filter((code) => !covered.has(code))).toEqual([]);
   });
+
+  it('records carryover as bills from the previous session carrying into this one', () => {
+    const carryover = (state: string, year: number) =>
+      STATE_SESSIONS.find((session) => session.state === state && session.year === year)?.carryover;
+    // The second year of a two-year session takes the first year's bills.
+    expect(carryover('GA', 2026)).toBe(true);
+    expect(carryover('CA', 2026)).toBe(true);
+    expect(carryover('NJ', 2027)).toBe(true);
+    expect(carryover('VA', 2027)).toBe(true);
+    // A new session starts with no bills from the last one.
+    expect(carryover('GA', 2027)).toBe(false);
+    expect(carryover('CA', 2027)).toBe(false);
+    expect(carryover('PA', 2027)).toBe(false);
+  });
 });

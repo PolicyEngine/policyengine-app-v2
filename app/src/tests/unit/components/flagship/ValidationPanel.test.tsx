@@ -157,6 +157,37 @@ describe('BillExternalEstimates', () => {
     expect(cells('GA HB 1015')).toEqual(['-$100.0M', '10.0%']);
   });
 
+  test('given a multi-year row and a similar bill without its own estimate then neither shows a gap', () => {
+    // Given
+    const validation = {
+      peEstimate: -500_000_000,
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -5_000_000_000,
+          window: 'FY2028-FY2037',
+          peEstimate: -500_000_000,
+          multiYear: true,
+        },
+        { source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100_000_000 },
+      ],
+    };
+
+    // When
+    render(<BillExternalEstimates billId="ga-hb111-2027" validation={validation} />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Estimates for this bill' });
+    const cells = (name: string) =>
+      within(within(table).getByRole('row', { name: new RegExp(`^${name}`) }))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    expect(cells('Georgia Department')).toEqual(['-$5.0B', 'Multi-year, not compared']);
+    expect(cells('GA HB 1015')).toEqual(['-$100.0M', '—']);
+  });
+
   test('given a fiscal note with a range and no point estimate then the range names and links it', () => {
     // As ga-hb1001 stores it: the note's range, its source and its link, no single number.
     render(<BillExternalEstimates billId="ga-hb1001" validation={RANGE_ONLY_FISCAL_NOTE} />);

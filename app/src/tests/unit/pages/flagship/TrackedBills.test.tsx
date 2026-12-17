@@ -27,6 +27,15 @@ import {
 
 const mockFetchTrackerBills = vi.fn();
 
+/**
+ * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the workspace shows
+ * the page without waiting for API v2's model catalog.
+ */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 vi.mock('@/api/billFeed', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/billFeed')>()),
   fetchTrackerBills: () => mockFetchTrackerBills(),

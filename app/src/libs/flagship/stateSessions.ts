@@ -211,16 +211,20 @@ export const END_BASIS_NOTES: Partial<Record<SessionEndBasis, string>> = {
   estimate: 'The end date is an estimate.',
 };
 
-/** The carryover badge's word and its one-line explanation. */
+/**
+ * The carryover badge's word and its one-line explanation. `carryover` says
+ * whether bills from the legislature's previous session carry into this one,
+ * as the tracker records it: true in the second year of most two-year
+ * sessions, false in the first.
+ */
 export function carryoverText(carryover: boolean): { label: string; explanation: string } {
   return carryover
     ? {
         label: 'Carryover',
-        explanation:
-          'Bills that do not pass this year stay alive for the legislature’s next session.',
+        explanation: 'Bills from the previous session carry into this one.',
       }
     : {
         label: 'No carryover',
-        explanation: 'Bills that do not pass by adjournment die and must be reintroduced.',
+        explanation: 'Bills from the previous session do not carry into this one.',
       };
 }

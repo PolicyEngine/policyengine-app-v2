@@ -248,6 +248,11 @@ export interface ValidationClaim {
   notes?: string;
   /** A short line under the source: its tier and period ("Official · FY2028"). */
   context?: string;
+  /**
+   * The external estimate covers several years while PolicyEngine's covers
+   * one, so the two are not compared: no ratio and no gap.
+   */
+  multiYear?: boolean;
 }
 
 const COMPARISON_TIERS: Record<string, string> = {
@@ -290,6 +295,7 @@ export function claimsFromBillValidation(
       kind?: string;
       window?: string;
       peEstimate?: number;
+      multiYear?: boolean;
       url?: string;
       note?: string;
     }>;
@@ -300,8 +306,11 @@ export function claimsFromBillValidation(
   // among them, so they replace the older fields rather than add to them.
   if (validation.comparisons?.length) {
     return validation.comparisons.map((comparison) => {
-      // A scorecard row compares a similar bill with that bill's own estimate.
+      // A scorecard row compares a similar bill with that bill's own
+      // estimate only: without one it has no gap, never the bill's.
       const peValue = comparison.kind === 'scorecard' ? comparison.peEstimate : pe;
+      // A multi-year total is not compared with a one-year estimate.
+      const multiYear = comparison.multiYear === true;
       return {
         source: comparison.source,
         sourceUrl: comparison.url,
@@ -310,11 +319,12 @@ export function claimsFromBillValidation(
         externalValue: comparison.estimate,
         peValue,
         ratio:
-          typeof peValue === 'number' && comparison.estimate !== 0
+          !multiYear && typeof peValue === 'number' && comparison.estimate !== 0
             ? peValue / comparison.estimate
             : undefined,
         notes: comparison.note,
         context: comparisonContext(comparison),
+        ...(multiYear ? { multiYear } : {}),
       };
     });
   }

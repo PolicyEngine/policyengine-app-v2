@@ -46,7 +46,10 @@ export interface StateSession {
   endBasis: SessionEndBasis;
   /** The body can meet at any time of year rather than in one fixed session. */
   yearRound: boolean;
-  /** Bills not passed this year stay alive for the legislature's next session. */
+  /**
+   * Bills from the legislature's previous session carry into this one, as the
+   * tracker records it: true in the second year of most two-year sessions.
+   */
   carryover: boolean;
   note?: string;
   /** Where the dates come from, most authoritative first. */

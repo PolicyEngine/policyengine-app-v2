@@ -269,6 +269,39 @@ describe('claimsFromBillValidation', () => {
       ratio: 0.9,
     });
   });
+
+  test('given a scorecard row without its own estimate then it has no ratio, not one against the bill', () => {
+    // When
+    const [claim] = claimsFromBillValidation('ga-hb111-2027', {
+      peEstimate: -697_798_094,
+      comparisons: [{ source: 'GA HB 1015 (2026)', kind: 'scorecard', estimate: -100 }],
+    });
+
+    // Then
+    expect(claim.peValue).toBeUndefined();
+    expect(claim.ratio).toBeUndefined();
+  });
+
+  test('given a multi-year row then it is marked and has no ratio', () => {
+    // When
+    const [claim] = claimsFromBillValidation('ga-hb111-2027', {
+      peEstimate: -500_000_000,
+      comparisons: [
+        {
+          source: 'Georgia Department of Audits and Accounts',
+          tier: 'official',
+          kind: 'fiscal_note',
+          estimate: -5_000_000_000,
+          window: 'FY2028-FY2037',
+          multiYear: true,
+        },
+      ],
+    });
+
+    // Then
+    expect(claim).toMatchObject({ multiYear: true, context: 'Official · FY2028-FY2037' });
+    expect(claim.ratio).toBeUndefined();
+  });
 });
 
 describe('scorecardEntryUrl', () => {

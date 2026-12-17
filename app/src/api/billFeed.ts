@@ -122,6 +122,11 @@ export interface BillComparison {
    * for a scorecard row the similar bill's.
    */
   peEstimate?: number;
+  /**
+   * The estimate covers several years (a ten-year or biennial total, say),
+   * so it is not compared with PolicyEngine's one-year estimate.
+   */
+  multiYear?: boolean;
   url?: string;
   note?: string;
 }
@@ -1005,6 +1010,9 @@ export function comparisonsFrom(raw: unknown): BillComparison[] {
       }
       if (numberOr(row.pe_estimate) !== undefined) {
         comparison.peEstimate = row.pe_estimate;
+      }
+      if (row.multi_year === true) {
+        comparison.multiYear = true;
       }
       return comparison;
     });
