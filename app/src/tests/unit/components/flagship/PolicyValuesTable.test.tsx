@@ -830,7 +830,7 @@ describe('PolicyValuesTable', () => {
   });
 
   describe('look', () => {
-    test("given a long policy name then its column's heading wraps, so the table keeps to its card", () => {
+    test("given a long policy name then its column's heading wraps, so the table keeps to its card, while a short one stays on one line", () => {
       // When
       render(
         <PolicyValuesTable
@@ -840,12 +840,17 @@ describe('PolicyValuesTable', () => {
               parameters: [EITC_BASELINE],
             },
             { heading: 'EITC_phase_in_2027_with_full_refundability_v2', parameters: [EITC_REFORM] },
+            { heading: 'Your reform', parameters: [CTC_SCHEDULE] },
           ]}
           parameters={US_PARAMETERS}
         />
       );
 
       // Then
+      // A short name keeps to one line, as before, even when the name column presses on it.
+      expect(screen.getByRole('columnheader', { name: 'Your reform' })).toHaveStyle({
+        whiteSpace: 'nowrap',
+      });
       expect(
         screen.getByRole('columnheader', {
           name: 'A saved reform with a name long enough to need two lines',
