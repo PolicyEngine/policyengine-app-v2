@@ -90,7 +90,7 @@ describe("Run times page", () => {
 
     // Then
     expect(screen.getByRole("link", { name: /run times/i })).toHaveTextContent(
-      "See how long API v1's and API v2's simulation workers take to run economy-wide reports.",
+      "See how long PolicyEngine takes to run economy-wide reports.",
     );
     expect(
       screen.getByRole("link", { name: /run times/i }),
