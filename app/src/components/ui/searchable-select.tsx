@@ -135,6 +135,14 @@ function SearchableSelect({
       .sort((left, right) => right.score - left.score || left.place - right.place)
       .map(({ option }) => option);
   }, [options, search]);
+  // Each new search shows its best match at the top, however far the list
+  // was scrolled; cmdk highlights that match but doesn't scroll to it.
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
+  }, [search]);
   const setListOpen = (next: boolean) => {
     setOpen(next);
     // Each opening starts with an empty search, as a new cmdk list would.
@@ -175,7 +183,7 @@ function SearchableSelect({
             // 16 px on a phone, so the browser does not zoom in to type.
             className="tw:max-sm:text-base"
           />
-          <CommandList>
+          <CommandList ref={listRef}>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
             <CommandGroup>
               {shownOptions.map((option) => (
