@@ -690,6 +690,18 @@ export interface UsBudgetTaxVariablesEntry {
  */
 export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
   { fromVersion: '0.0.0', terms: [{ entity: 'household', variable: 'household_tax' }] },
+  // From this release on, the simulation service's US tax revenue change also
+  // counts the federal employer payroll taxes, which are person outputs that
+  // `configure_budgetary_impact_variables` adds.
+  {
+    fromVersion: '6.29.0',
+    terms: [
+      { entity: 'household', variable: 'household_tax' },
+      { entity: 'person', variable: 'employer_social_security_tax' },
+      { entity: 'person', variable: 'employer_medicare_tax' },
+      { entity: 'person', variable: 'employer_federal_unemployment_tax' },
+    ],
+  },
 ];
 
 /** A version as three numbers, or none when it isn't three numbers. */
@@ -859,6 +871,9 @@ export function getEconomyReproducibilityCode(
         term.entity,
         term.variable,
       ]);
+  // The person outputs a US run's tax terms read aren't in .py's default US
+  // output, so the code asks for them before the simulations run.
+  const configuresPersonOutputs = !isUK && taxTerms.some(([entity]) => entity === 'person');
   const benefitTerms: [string, string][] = isUK
     ? [
         ['household', 'household_benefits'],
@@ -903,6 +918,11 @@ export function getEconomyReproducibilityCode(
       ? ['from policyengine.outputs import ChangeAggregate, ChangeAggregateType']
       : []),
     ...(isUK ? ['from policyengine.outputs.extra_variables import add_extra_variables'] : []),
+    ...(configuresPersonOutputs
+      ? [
+          'from policyengine.tax_benefit_models.us.analysis import configure_budgetary_impact_variables',
+        ]
+      : []),
     ...(usesInfinity ? ['import numpy as np'] : []),
     '',
     ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
@@ -926,6 +946,9 @@ export function getEconomyReproducibilityCode(
     ...simulationCode('baseline', 'baseline'),
     ...simulationCode('reformed', 'reform'),
     ...(isUK ? UK_BUDGET_EXTRA_VARIABLES_CODE : []),
+    ...(configuresPersonOutputs
+      ? ['    configure_budgetary_impact_variables(baseline, reformed)']
+      : []),
     '    baseline.ensure()',
     '    reformed.ensure()',
     ...getChangeSumCode('tax_revenue_change', taxTerms),
