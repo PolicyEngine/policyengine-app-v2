@@ -148,7 +148,8 @@ export function useRunFlagshipReport() {
        * made, as the reform store answered them. The run reuses
        * `policyId`, the v1 policy, on API v1, and `v2PolicyId` on API v2,
        * rather than making it again; without the one its API needs (a
-       * reform kept in this browser holds only a v1 policy), it makes it.
+       * reform kept in this browser before the switch holds only a v1
+       * policy), it makes it.
        */
       reformPolicies?: Pick<Reform, 'policyId' | 'v2PolicyId'>;
       /** A state or congressional district ("state/ca"); the whole country when unset. */

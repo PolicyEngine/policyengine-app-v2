@@ -5,10 +5,12 @@ import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import { ApiFlagshipHouseholdStore } from '@/api/flagshipHouseholdStore';
 import { fetchPolicyById } from '@/api/policy';
 import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
+import { useV3Policies } from '@/hooks/useV3Policies';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import type { CountryId } from '@/libs/countries';
 import { runFlagshipHouseholdPayload } from '@/libs/flagship/householdRun';
@@ -156,7 +158,7 @@ interface HouseholdRunQueryArgs {
   saveKey?: string | null;
 }
 
-/** On the v1 routes: the household is created and calculated through v1's household routes. */
+/** On API v1: the household is created and calculated through API v1's household routes. */
 function useV1HouseholdRunQuery({
   year,
   baselinePolicyId,
@@ -174,14 +176,14 @@ function useV1HouseholdRunQuery({
 }
 
 /**
- * On the v2 routes: the household is stored and calculated as an API v2
+ * On API v2: the household is stored and calculated as an API v2
  * household report (runV2FlagshipHousehold), current law as no policy and
  * a reform by its v2 policy, with only the variables the Household tab
  * reads (householdTabVariables). Once stored, the stored household (which
  * never changes) goes into the query cache, for the variation to read
  * without asking again; once its report is created, the caller hears the
  * household's ID and the report and run, which the variation calculates.
- * Keyed by what is sent, as on the v1 routes.
+ * Keyed by what is sent, as on API v1.
  */
 function useV2HouseholdRunQuery({
   year,
@@ -280,9 +282,25 @@ function useV2HouseholdRunQuery({
   });
 }
 
-/** A requested household's run on the routes v3 uses (V3_API_ROUTES, a constant). */
-const useHouseholdRunQuery =
-  V3_API_ROUTES === 'v2' ? useV2HouseholdRunQuery : useV1HouseholdRunQuery;
+/**
+ * A requested household's run, on the API the report's policies are on,
+ * as ReportCalculationRoutesContext says: an API v2 report's page says
+ * 'v2'; an API v1 report's page says nothing, so 'v1', whatever
+ * V3_API_ROUTES is. The other API's query is given no household, so it
+ * sends nothing.
+ */
+function useHouseholdRunQuery({ requested, ...args }: HouseholdRunQueryArgs) {
+  const routes = useReportCalculationRoutes();
+  const onApiV1 = useV1HouseholdRunQuery({
+    ...args,
+    requested: routes === 'v1' ? requested : null,
+  });
+  const onApiV2 = useV2HouseholdRunQuery({
+    ...args,
+    requested: routes === 'v2' ? requested : null,
+  });
+  return routes === 'v2' ? onApiV2 : onApiV1;
+}
 
 const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreateEnvelope) =>
   JSON.stringify(first) === JSON.stringify(second);
@@ -421,7 +439,7 @@ interface HouseholdPolicies {
   policies: Policy[];
   isLoading: boolean;
   /**
-   * Why a policy, or on the v2 routes the parameters the policies set,
+   * Why a policy, or on API v2 the parameters the policies set,
    * could not be loaded; null while nothing has failed.
    */
   error: Error | null;
@@ -429,7 +447,7 @@ interface HouseholdPolicies {
   retry: () => Promise<unknown>;
 }
 
-/** On the v1 routes: as before v3 loaded parameters on demand. */
+/** An API v1 report's policies with V3_API_ROUTES at 'v1': as before v3 loaded parameters on demand. */
 function useV1HouseholdPolicies({
   countryId,
   policyIds,
@@ -457,8 +475,43 @@ function useV1HouseholdPolicies({
   };
 }
 
+/** Asks useV3Policies for no policy, with one list each time. */
+const NO_POLICY_IDS: string[] = [];
+
 /**
- * On the v2 routes: each policy's `/v2/policies` record, read as the saved
+ * An API v1 report's policies with V3_API_ROUTES at 'v2': each is read from
+ * API v1 as the report's page reads it (useV3Policies, under the same
+ * query key), with the parameters it sets then loaded from API v2's
+ * catalog. A policy that cannot be read, or whose parameters fail to
+ * load, is named in the error.
+ */
+function useV1ReportPoliciesOnApiV2Catalog({
+  countryId,
+  policyIds,
+  enabled,
+}: HouseholdPoliciesArgs): HouseholdPolicies {
+  const uniqueIds = useMemo(() => [...new Set(policyIds)], [policyIds]);
+  const { policies, failedPolicyIds, retry } = useV3Policies(
+    countryId,
+    enabled ? uniqueIds : NO_POLICY_IDS,
+    enabled
+  );
+  const failed = failedPolicyIds.length > 0;
+  return {
+    policies,
+    /** Waiting for a policy, or for the parameters the policies set. */
+    isLoading: enabled && !failed && policies.length < uniqueIds.length,
+    error: failed ? new Error(`Could not load policy ${failedPolicyIds.join(', ')}`) : null,
+    retry,
+  };
+}
+
+/** An API v1 report's policies, for the metadata V3_API_ROUTES (a constant) loads. */
+const useV1ReportPolicies =
+  V3_API_ROUTES === 'v2' ? useV1ReportPoliciesOnApiV2Catalog : useV1HouseholdPolicies;
+
+/**
+ * An API v2 report's policies: each policy's `/v2/policies` record, read as the saved
  * household report page reads them (useV2ReportPolicies, under the same
  * query keys), with the parameters they set then loaded from the catalog,
  * which the Policy section labels them by. Current law has no record
@@ -519,19 +572,29 @@ function useV2HouseholdPolicies({
  * The report's policies in the app's model: for the standalone household
  * report's Policy section and Reproduce in Python, and for the v1
  * household breakdowns that send a policy's parameters with their request
- * (earnings variation, marginal tax rates). On the v1 routes each is read
- * from API v1 (`/{country}/policy/{id}`); on the v2 routes, from API v2
- * (`/v2/policies`), as the saved household report page reads them, so a
- * policy read there is not read again. Nothing runs until `enabled`. The
- * routes v3 uses (V3_API_ROUTES, a constant) pick the implementation.
+ * (earnings variation, marginal tax rates). They are read from the API
+ * the report's policies are on, as ReportCalculationRoutesContext says:
+ * an API v1 report's from API v1 (`/{country}/policy/{id}`,
+ * useV1ReportPolicies); an API v2 report's from API v2 (`/v2/policies`),
+ * as the saved household report page reads them, so a policy read there
+ * is not read again. The other API is asked for nothing. Nothing runs
+ * until `enabled`. Both implementations are called, so a caller needs the
+ * app's store and country providers, as every page has.
  */
-export const useFlagshipHouseholdPolicies =
-  V3_API_ROUTES === 'v2' ? useV2HouseholdPolicies : useV1HouseholdPolicies;
+export function useFlagshipHouseholdPolicies({
+  enabled,
+  ...args
+}: HouseholdPoliciesArgs): HouseholdPolicies {
+  const routes = useReportCalculationRoutes();
+  const onApiV1 = useV1ReportPolicies({ ...args, enabled: enabled && routes === 'v1' });
+  const onApiV2 = useV2HouseholdPolicies({ ...args, enabled: enabled && routes === 'v2' });
+  return routes === 'v2' ? onApiV2 : onApiV1;
+}
 
 /**
  * Saves each household the report calculates to the session's user, in the
  * background: a `/v2/user-households` row for its v1 household, or for its
- * stored v2 household on the v2 routes (V3_API_ROUTES). Only where
+ * stored v2 household on an API v2 report's page. Only where
  * saved work goes to the account (see useV3SavedWork), and in the account's
  * country. Once saved, a household is not looked up or saved again on the
  * page, even when the session ends on it. A failed save is logged to the
@@ -545,8 +608,8 @@ export function useSaveCalculatedHousehold({
 }: {
   countryId: CountryId;
   /**
-   * The calculated household (its v1 ID, or its stored v2 ID on the v2
-   * routes) and its summary, which names the row; nothing is saved while
+   * The calculated household (its v1 ID, or its stored v2 ID on an API v2
+   * report's page) and its summary, which names the row; nothing is saved while
    * there is none.
    */
   household: { id: string; name: string } | undefined;
