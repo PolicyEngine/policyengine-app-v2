@@ -427,11 +427,10 @@ function AdjustPanel({
           </Select>
         </label>
       </div>
-      {/* The reform's changes, in a panel of their own under Modify reform's fields. */}
-      <AdjustParametersPanel
-        endsWithRow={
-          !loading && provisionRows.active.length > 0 && provisionRows.removed.size === 0
-        }
+      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      <AdjustSubsection
+        title="Adjust parameters"
+        borderBelow={loading || provisionRows.active.length === 0 || provisionRows.removed.size > 0}
       >
         {loading ? (
           <div style={{ padding: `0 ${spacing.lg}` }}>
@@ -445,7 +444,7 @@ function AdjustPanel({
             allRemoved="All provisions removed — restore some to recompute."
           />
         )}
-      </AdjustParametersPanel>
+      </AdjustSubsection>
       {/* With none, model assumptions are added in Build's assumptions panel. */}
       {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
         <div
@@ -542,91 +541,59 @@ function AdjustPanel({
 }
 
 /**
- * The reform's changes, in a panel under Modify reform's fields with the
- * same header as Modify reform: a chevron and the panel's name (the count of
- * provisions stays on Modify reform's header, folded or open). The header
- * closes and opens the panel, open to start; the rows keep their values
- * meanwhile, as their state (useAdjustRows) lives in AdjustPanel, not here.
- * Open and ending in a row, that row draws the border under the panel;
- * otherwise (closed, loading, or ending in the restore button or the "All
- * provisions removed" text) the panel draws it.
+ * A fixed subsection holding a list of rows: "Adjust parameters" in Modify
+ * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
+ * heading is a small uppercase label, as SidePanel draws a kicker, so it
+ * reads as part of the panel or section above it rather than as a header of
+ * its own. A row draws its own bottom border, so the subsection draws one
+ * only when asked: when it doesn't end in a row (while loading, or ending in
+ * the restore button or the "All … removed" text).
  */
-function AdjustParametersPanel({
-  endsWithRow,
+function AdjustSubsection({
+  title,
+  borderAbove = false,
+  borderBelow = false,
   children,
 }: {
-  /** Whether the open panel's last element is a row, which draws its own bottom border. */
-  endsWithRow: boolean;
+  title: string;
+  borderAbove?: boolean;
+  borderBelow?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(true);
   const titleId = useId();
-  const bodyId = useId();
+  const border = `1px solid ${colors.border.light}`;
   return (
     <section
       aria-labelledby={titleId}
       style={{
-        borderBottom: open && endsWithRow ? undefined : `1px solid ${colors.border.light}`,
+        borderTop: borderAbove ? border : undefined,
+        borderBottom: borderBelow ? border : undefined,
       }}
     >
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        // The rows' element exists only while the panel is open.
-        aria-controls={open ? bodyId : undefined}
-        aria-label={`${open ? 'Collapse' : 'Expand'} Adjust parameters`}
-        // As SidePanel draws its header.
+      <Text
+        id={titleId}
         style={{
-          all: 'unset',
-          boxSizing: 'border-box',
-          cursor: 'pointer',
-          display: 'flex',
-          width: '100%',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-          // Closed, as much space under the title as above it.
-          padding: `${spacing.lg} ${spacing.lg} ${open ? spacing.sm : spacing.lg}`,
+          padding: `${spacing.md} ${spacing.lg} 0`,
+          fontSize: typography.fontSize.xs,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+          color: colors.text.secondary,
+          fontWeight: typography.fontWeight.semibold,
         }}
       >
-        <span style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.xs, minWidth: 0 }}>
-          <IconChevronDown
-            size={14}
-            color={colors.text.secondary}
-            style={{
-              flexShrink: 0,
-              marginTop: 3,
-              // Closed, it points at the title, as Model assumptions' does.
-              transform: open ? undefined : 'rotate(-90deg)',
-              transition: 'transform 160ms ease',
-            }}
-          />
-          <Text
-            id={titleId}
-            style={{
-              fontWeight: typography.fontWeight.semibold,
-              color: colors.text.primary,
-              fontSize: typography.fontSize.sm,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Adjust parameters
-          </Text>
-        </span>
-      </button>
-      {open && <div id={bodyId}>{children}</div>}
+        {title}
+      </Text>
+      {children}
     </section>
   );
 }
 
 /**
- * The report's model assumptions, under the reform's changes (Adjust
- * parameters) and like them: one row each, edited and removed the same way,
- * with the name they are saved under. Its header collapses it and counts
- * those that differ from current law. New ones are added in Build.
+ * The report's model assumptions, under Modify reform's Adjust parameters
+ * and like them: one row each, edited and removed the same way, in a fixed
+ * subsection, Adjust assumptions, under the name they are saved under. Its
+ * header collapses it and counts those that differ from current law. New
+ * ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -710,7 +677,8 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          <div style={{ borderTop: `1px solid ${colors.border.light}` }}>
+          {/* The section draws the border under it. */}
+          <AdjustSubsection title="Adjust assumptions" borderAbove>
             {loading ? (
               <div style={{ padding: `0 ${spacing.lg}` }}>
                 <ProvisionSkeleton count={rows.active.length} />
@@ -723,7 +691,7 @@ function AssumptionsSection({
                 allRemoved="All model assumptions removed: a recompute runs without them."
               />
             )}
-          </div>
+          </AdjustSubsection>
         </>
       )}
     </section>
