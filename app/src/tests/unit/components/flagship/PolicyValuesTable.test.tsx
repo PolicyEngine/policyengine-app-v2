@@ -937,6 +937,38 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test("given a parameter's dated values then each row but the last asks for no more height than it needs, so a tall name's extra height goes below the last value", () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(
+                  EITC_MAX_PATH,
+                  { startDate: '2026-01-01', endDate: '2026-12-31', value: 2000 },
+                  { startDate: '2027-01-01', endDate: '2027-12-31', value: 2500 },
+                  fromDate('2028-01-01', 3000)
+                ),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      // Chrome spreads a spanning name cell's extra height over rows by their heights;
+      // a 1 px height on every row but the last gives it all to the last row.
+      expect(
+        screen
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => row.style.height)
+      ).toEqual(['1px', '1px', '']);
+    });
+
     test('given one dated value then its row keeps the padding above and below', () => {
       // When
       render(
