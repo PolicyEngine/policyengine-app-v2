@@ -595,3 +595,87 @@ export const TWO_ENTRY_US_TAX_TABLE: readonly UsBudgetTaxVariablesEntry[] = [
   { fromVersion: '0.0.0', terms: [HOUSEHOLD_TAX_TERM] },
   { fromVersion: SECOND_TAX_ENTRY_VERSION, terms: [HOUSEHOLD_TAX_TERM, PERSON_TAX_TERM] },
 ];
+
+/**
+ * .py versions around the first release whose US budget figure counts federal
+ * employer payroll tax (the second entry of `US_BUDGET_TAX_VARIABLES`).
+ */
+export const EMPLOYER_PAYROLL_TAX_VERSIONS = {
+  /** The first release that counts federal employer payroll tax. */
+  RELEASE: '6.29.0',
+  /** A later patch release. */
+  LATER_PATCH: '6.29.1',
+  /** The .py release just before it on PyPI. */
+  BEFORE_RELEASE: '6.28.3',
+  /** The .py version API v1 ran on when the entry was added. */
+  API_V1: '6.25.2',
+} as const;
+
+/** The tax terms of a US budget figure from that release on. */
+export const EMPLOYER_PAYROLL_TAX_TERMS: readonly UsBudgetTaxTerm[] = [
+  HOUSEHOLD_TAX_TERM,
+  { entity: 'person', variable: 'employer_social_security_tax' },
+  { entity: 'person', variable: 'employer_medicare_tax' },
+  { entity: 'person', variable: 'employer_federal_unemployment_tax' },
+];
+
+/** The rows from the person outputs to the budget figure, for one year of a US run on that release. */
+export const EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS = [
+  '    configure_budgetary_impact_variables(baseline, reformed)',
+  '    baseline.ensure()',
+  '    reformed.ensure()',
+  '    tax_revenue_change = (',
+  '        change(baseline, reformed, "household", "household_tax")',
+  '        + change(baseline, reformed, "person", "employer_social_security_tax")',
+  '        + change(baseline, reformed, "person", "employer_medicare_tax")',
+  '        + change(baseline, reformed, "person", "employer_federal_unemployment_tax")',
+  '    )',
+  '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+];
+
+/** The code of a US nationwide report for 2026 on that release, with the California report's policy and dynamic. */
+export const EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE = [
+  '# Run this block in a fresh Python notebook.',
+  `%pip install "policyengine[us]==${EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE}" "policyengine-us==${ECONOMY_RUN_VERSIONS.US_PACKAGE}"`,
+  'import policyengine as pe',
+  'from policyengine.core import Simulation',
+  'from policyengine.tax_benefit_models.us.analysis import configure_budgetary_impact_variables',
+  '',
+  'baseline_policy = {}',
+  'baseline_dynamic = {}',
+  '',
+  'reform_policy = {',
+  `  "${CTC_BASE_AMOUNT}": {`,
+  '    "2026-01-01.2200-12-31": 3000',
+  '  }',
+  '}',
+  'reform_dynamic = {',
+  `  "${INCOME_ELASTICITY}": {`,
+  '    "2026-01-01.2200-12-31": -0.05',
+  '  }',
+  '}',
+  '',
+  '',
+  'def change(baseline, reformed, entity, variable):',
+  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
+  '    reformed_values = getattr(reformed.output_dataset.data, entity)[variable]',
+  '    baseline_values = getattr(baseline.output_dataset.data, entity)[variable]',
+  '    return float((reformed_values - baseline_values).sum())',
+  '',
+  '',
+  'for year in [2026]:',
+  `    datasets = pe.us.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.US}"])`,
+  '    dataset = next(iter(datasets.values()))',
+  '    baseline = Simulation(',
+  '        dataset=dataset,',
+  '        tax_benefit_model_version=pe.us.model,',
+  '        policy={**baseline_policy, **baseline_dynamic},',
+  '    )',
+  '    reformed = Simulation(',
+  '        dataset=dataset,',
+  '        tax_benefit_model_version=pe.us.model,',
+  '        policy={**reform_policy, **reform_dynamic},',
+  '    )',
+  ...EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
+  '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
+];

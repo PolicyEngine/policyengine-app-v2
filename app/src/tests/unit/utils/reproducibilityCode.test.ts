@@ -10,11 +10,15 @@ import {
   ECONOMY_DATASETS,
   ECONOMY_RUN_VERSIONS,
   economyReproduction,
+  EMPLOYER_PAYROLL_TAX_TERMS,
+  EMPLOYER_PAYROLL_TAX_VERSIONS,
   EMPTY_POLICY,
   EXPECTED_COLAB_LINKS,
+  EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
   EXPECTED_IMPORTS,
   EXPECTED_STATE_REVENUE_ROWS,
   EXPECTED_UK_BUDGET_ROWS,
+  EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE,
   EXPECTED_US_STATE_ECONOMY_CODE,
   HOUSEHOLD_TAX_TERM,
   HOUSEHOLD_WITH_NULLS,
@@ -1072,6 +1076,30 @@ describe('usBudgetTaxVariables', () => {
   test("given today's table then every run totals household_tax", () => {
     expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual([HOUSEHOLD_TAX_TERM]);
   });
+
+  test('given a run on the release that counts federal employer payroll tax then it gets household_tax and the three employer taxes', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE)).toEqual(
+      EMPLOYER_PAYROLL_TAX_TERMS
+    );
+  });
+
+  test('given a run on a later patch release then it gets household_tax and the three employer taxes', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.LATER_PATCH)).toEqual(
+      EMPLOYER_PAYROLL_TAX_TERMS
+    );
+  });
+
+  test("given a run on API v1's version then it gets household_tax alone", () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.API_V1)).toEqual([
+      HOUSEHOLD_TAX_TERM,
+    ]);
+  });
+
+  test('given a run on the release just before then it gets household_tax alone', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE)).toEqual([
+      HOUSEHOLD_TAX_TERM,
+    ]);
+  });
 });
 
 describe('getEconomyReproducibilityCode', () => {
@@ -1226,6 +1254,65 @@ describe('getEconomyReproducibilityCode', () => {
       `        + change(baseline, reformed, "person", "${PERSON_TAX_TERM.variable}")`,
       '    )',
     ]);
+  });
+
+  test('given a US nationwide run on the release that counts federal employer payroll tax then the code asks for the person outputs and totals the employer taxes', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({
+        regionCode: 'us',
+        policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE,
+      })
+    );
+
+    // Then
+    expect(code).toEqual(EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE);
+  });
+
+  test("given a US budget window on that release then each year asks for its own simulations' person outputs", () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({
+        regionCode: 'us',
+        policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE,
+        years: [2026, 2027, 2028],
+      })
+    );
+
+    // Then
+    expect(code.filter((row) => row.includes('configure_budgetary_impact_variables'))).toEqual([
+      'from policyengine.tax_benefit_models.us.analysis import configure_budgetary_impact_variables',
+      '    configure_budgetary_impact_variables(baseline, reformed)',
+    ]);
+    const budgetStart = code.indexOf(EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS[0]);
+    expect(code.slice(budgetStart - 2, budgetStart)).toEqual([
+      '        policy={**reform_policy, **reform_dynamic},',
+      '    )',
+    ]);
+    expect(code.slice(budgetStart)).toEqual([
+      ...EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
+      '    budgetary_impact = tax_revenue_change - benefit_spending_change',
+      '    total_budgetary_impact += budgetary_impact',
+      '    print(year, "budgetary impact:", round(budgetary_impact))',
+      'print("Total budgetary impact:", round(total_budgetary_impact))',
+    ]);
+  });
+
+  test('given a US run on the release just before then its code is the same as before the entry', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE })
+    );
+
+    // Then
+    expect(code).toEqual(
+      EXPECTED_US_STATE_ECONOMY_CODE.map((row) =>
+        row.replace(
+          `policyengine[us]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}`,
+          `policyengine[us]==${EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE}`
+        )
+      )
+    );
   });
 });
 
