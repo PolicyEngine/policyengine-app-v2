@@ -1,4 +1,12 @@
 import { vi } from 'vitest';
+import {
+  GA_STORED_HOUSEHOLD_EXAMPLES,
+  HIGHER_EARNER_EXAMPLE,
+  LOSING_EXAMPLE,
+  MEDIAN_FAMILY_EXAMPLE,
+  SINGLE_PARENT_EXAMPLE,
+  storedExample,
+} from '@/tests/fixtures/components/flagship/report/householdExamplesMocks';
 
 /** Tracker Supabase rows by table name, as a feed test serves them. */
 export type TrackerTableRows = Record<string, any[]>;
@@ -244,5 +252,48 @@ export const INTAKE_ROWS: TrackerTableRows = {
       approved_at: '2027-01-20T15:00:00Z',
     },
     { id: 'ga-hb1001', state: 'GA', type: 'bill', title: 'GA HB 1001', author: 'A post author' },
+  ],
+};
+
+/** A 2027 Georgia bill with stored example households, and an older bill without any. */
+export const HOUSEHOLD_EXAMPLE_BILL_ID = 'ga-hb111-2027';
+export const HOUSEHOLD_EXAMPLE_ROWS: TrackerTableRows = {
+  research: [
+    { id: HOUSEHOLD_EXAMPLE_BILL_ID, state: 'GA', type: 'bill', title: 'GA HB 111' },
+    { id: 'ga-hb1001', state: 'GA', type: 'bill', title: 'GA HB 1001' },
+  ],
+  reform_impacts: [
+    { id: HOUSEHOLD_EXAMPLE_BILL_ID, household_examples: GA_STORED_HOUSEHOLD_EXAMPLES },
+    { id: 'ga-hb1001', household_examples: null },
+  ],
+};
+
+/**
+ * Stored examples the feed must read past: one without a label, one
+ * without a net income, one repeating an id, one whose household has no
+ * people, a change line without amounts, and more than three examples.
+ */
+export const MALFORMED_HOUSEHOLD_EXAMPLES = {
+  ...GA_STORED_HOUSEHOLD_EXAMPLES,
+  examples: [
+    { ...storedExample(SINGLE_PARENT_EXAMPLE), label: '' },
+    {
+      ...storedExample(MEDIAN_FAMILY_EXAMPLE),
+      reform: { state_income_tax: 2_570 },
+    },
+    'not an example',
+    {
+      ...storedExample(LOSING_EXAMPLE),
+      household: { people: {} },
+      changes: [
+        ...LOSING_EXAMPLE.changes,
+        { variable: 'ga_income_tax', label: 'Georgia income tax' },
+        { label: 'No variable', baseline: 1, reform: 2 },
+      ],
+    },
+    { ...storedExample(HIGHER_EARNER_EXAMPLE), id: LOSING_EXAMPLE.id },
+    storedExample(HIGHER_EARNER_EXAMPLE),
+    storedExample(SINGLE_PARENT_EXAMPLE),
+    storedExample(MEDIAN_FAMILY_EXAMPLE),
   ],
 };

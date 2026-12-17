@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import {
   IconAdjustments,
+  IconBuildingBank,
   IconDotsVertical,
   IconFilePencil,
   IconGavel,
@@ -28,6 +29,14 @@ const NAV_ITEMS = [
   { slug: 'build', label: 'Build', icon: IconAdjustments },
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
 ];
+
+/** Tracked bills: the bill reports a review approved. The tracker files US bills only. */
+const BILLS_ITEM = { slug: 'bills', label: 'Tracked bills', icon: IconBuildingBank };
+
+/** The sections a country's bar shows. */
+export function navItemsFor(countryId: string) {
+  return countryId === 'us' ? [...NAV_ITEMS, BILLS_ITEM] : NAV_ITEMS;
+}
 
 /** The website links as menu rows, with a separator between groups. */
 function MoreLinkItems({
@@ -60,9 +69,10 @@ function MoreLinkItems({
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
 /**
- * The flagship shell's navigation: brand, then the two sections and the
- * website links as one group, in one slim bar across the top. Two
- * destinations do not earn a sidebar's width. On a phone the sections
+ * The flagship shell's navigation: brand, then the sections (Build,
+ * Reforms and, in the US, Tracked bills) and the website links as one
+ * group, in one slim bar across the top. Three destinations do not earn
+ * a sidebar's width. On a phone the sections
  * and the links fold into one menu, so the bar keeps room for the brand,
  * the draft, the country selector and the account menu. The country
  * selector is the legacy header's (HomeHeader), placed as it is there:
@@ -72,10 +82,11 @@ export default function FlagshipTopBar() {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const location = useAppLocation();
+  const navItems = navItemsFor(countryId);
 
   // Warm the section routes so the first click on each is instant.
   useEffect(() => {
-    NAV_ITEMS.forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
+    navItemsFor(countryId).forEach(({ slug }) => nav.prefetch?.(`/${countryId}/${slug}`));
   }, [nav, countryId]);
 
   // Highlight the clicked item immediately — router navigation can take
@@ -85,8 +96,12 @@ export default function FlagshipTopBar() {
   useEffect(() => {
     setPendingSlug(null);
   }, [location.pathname]);
+  // A bill's report belongs to Tracked bills.
   const isActive = (slug: string) =>
-    pendingSlug ? pendingSlug === slug : location.pathname.includes(`/${slug}`);
+    pendingSlug
+      ? pendingSlug === slug
+      : location.pathname.includes(`/${slug}`) ||
+        (slug === 'bills' && location.pathname.includes('/report/bill/'));
   const goTo = (slug: string) => {
     setPendingSlug(slug);
     nav.push(`/${countryId}/${slug}`);
@@ -134,7 +149,7 @@ export default function FlagshipTopBar() {
 
       {/* On a phone the sections are in the menu at the end of the bar. */}
       <nav aria-label="Primary" className="tw:hidden tw:items-center tw:gap-1 tw:sm:flex">
-        {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+        {navItems.map(({ slug, label, icon: Icon }) => {
           const active = isActive(slug);
           return (
             <button
@@ -246,7 +261,7 @@ export default function FlagshipTopBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="tw:min-w-[200px]">
-            {NAV_ITEMS.map(({ slug, label, icon: Icon }) => {
+            {navItems.map(({ slug, label, icon: Icon }) => {
               const active = isActive(slug);
               return (
                 <DropdownMenuItem

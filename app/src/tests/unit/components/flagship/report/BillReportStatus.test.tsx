@@ -45,7 +45,7 @@ describe('BillReportStatus', () => {
     await user.click(screen.getByRole('button', { name: 'All bills' }));
 
     expect(screen.getByText('This bill is not in the feed.')).toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/us/reforms');
+    expect(mockPush).toHaveBeenCalledWith('/us/bills');
     expect(screen.queryByRole('link', { name: /bill tracker/i })).not.toBeInTheDocument();
   });
 

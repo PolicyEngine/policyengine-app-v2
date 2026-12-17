@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
-import type { BillChange } from '@/api/billFeed';
+import type { BillChange, BillHouseholdExamples, HouseholdExample } from '@/api/billFeed';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
@@ -9,7 +9,10 @@ import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummar
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
+import HouseholdExamples from '@/components/flagship/report/household/HouseholdExamples';
 import HouseholdImpactSection, {
+  HOUSEHOLD_COUNTRIES,
+  type HouseholdRequest,
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
@@ -47,6 +50,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import { householdFromExample } from '@/libs/flagship/householdReport';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
@@ -254,6 +258,13 @@ export interface ReportViewProps {
   externalEstimates?: ReactNode;
   /** A line under the external estimates, e.g. where the bill's estimate came from. */
   externalEstimatesNote?: ReactNode;
+  /** A bill's example households, shown on the overview after its headline numbers. */
+  householdExamples?: BillHouseholdExamples;
+  /**
+   * Whether the Household tab can run the reform (a bill already in
+   * current law cannot): only then does each example open in the builder.
+   */
+  householdExamplesOpenable?: boolean;
 }
 
 /**
@@ -303,6 +314,8 @@ export default function ReportView({
   trackRecord,
   externalEstimates,
   externalEstimatesNote,
+  householdExamples,
+  householdExamplesOpenable = true,
 }: ReportViewProps) {
   const calculationRoutes = useReportCalculationRoutes();
   const countryId = useCurrentCountry();
@@ -387,6 +400,34 @@ export default function ReportView({
       },
     });
     selectTab(section);
+  }
+
+  // A bill's example households open in the household builder, in the
+  // report's year, when the Household tab can run them.
+  const openableExamples = useMemo(() => {
+    const canOpen = householdExamplesOpenable && !runsBlocked && HOUSEHOLD_COUNTRIES.has(countryId);
+    return new Map(
+      (canOpen ? (householdExamples?.examples ?? []) : []).flatMap((example) => {
+        const household = householdFromExample(example.household, {
+          countryId,
+          exampleYear: householdExamples!.year,
+          year,
+        });
+        return household ? [[example.id, household] as const] : [];
+      })
+    );
+  }, [householdExamples, householdExamplesOpenable, runsBlocked, countryId, year]);
+  const openableExampleIds = useMemo(() => new Set(openableExamples.keys()), [openableExamples]);
+  // The example household the reader asked for, until the household section opens it.
+  const [requestedHousehold, setRequestedHousehold] = useState<HouseholdRequest | null>(null);
+  const clearRequestedHousehold = useCallback(() => setRequestedHousehold(null), []);
+  function openHouseholdExample(example: HouseholdExample) {
+    const household = openableExamples.get(example.id);
+    if (!household) {
+      return;
+    }
+    setRequestedHousehold({ id: example.id, name: example.label, household });
+    openReportSection('household');
   }
 
   // Whether the report's scope has districts at all, results loaded or not:
@@ -569,6 +610,14 @@ export default function ReportView({
                       showDistricts={showDistrictsSection}
                       onOpen={openReportSection}
                     />
+                    {householdExamples && (
+                      <HouseholdExamples
+                        examples={householdExamples}
+                        countryId={countryId}
+                        openable={openableExampleIds}
+                        onOpen={openHouseholdExample}
+                      />
+                    )}
                     {/* A window asked for in Build: its progress, then its total, here too. */}
                     {budgetWindow && !yearSwitcher && reformPolicyId && baselinePolicyId && (
                       <BudgetWindowSummary
@@ -705,6 +754,8 @@ export default function ReportView({
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
                           savedHouseholds={savedHouseholds}
+                          requestedHousehold={requestedHousehold}
+                          onRequestedHouseholdOpened={clearRequestedHousehold}
                         />
                       </V3VariablesGate>
                     ) : (
@@ -715,6 +766,16 @@ export default function ReportView({
                         >
                           A household runs once the full results start.
                         </Text>
+                        {requestedHousehold && (
+                          <Text
+                            style={{
+                              fontSize: typography.fontSize.sm,
+                              color: colors.text.secondary,
+                            }}
+                          >
+                            “{requestedHousehold.name}” opens in the builder once they do.
+                          </Text>
+                        )}
                         {pending}
                       </>
                     )}

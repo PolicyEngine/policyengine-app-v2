@@ -246,6 +246,31 @@ export interface ValidationClaim {
   /** PE ÷ external, when both sides exist */
   ratio?: number;
   notes?: string;
+  /** A short line under the source: its tier and period ("Official · FY2028"). */
+  context?: string;
+  /**
+   * The external estimate covers several years while PolicyEngine's covers
+   * one, so the two are not compared: no ratio and no gap.
+   */
+  multiYear?: boolean;
+}
+
+const COMPARISON_TIERS: Record<string, string> = {
+  official: 'Official',
+  think_tank: 'Think tank',
+  approximation: 'Approximation',
+};
+
+/**
+ * "Official · FY2028"; a scorecard row is another bill, so it says so:
+ * "Similar bill PolicyEngine scored".
+ */
+function comparisonContext(comparison: { tier?: string; kind?: string; window?: string }) {
+  const parts =
+    comparison.kind === 'scorecard'
+      ? ['Similar bill PolicyEngine scored']
+      : [comparison.tier ? (COMPARISON_TIERS[comparison.tier] ?? comparison.tier) : undefined];
+  return [...parts, comparison.window].filter(Boolean).join(' · ') || undefined;
 }
 
 /** A fiscal note's label: who wrote it, as the tracker stored it, or the generic name. */
@@ -263,9 +288,46 @@ export function claimsFromBillValidation(
     peEstimate?: number;
     discrepancyExplanation?: string;
     externalAnalyses?: Array<{ source?: string; url?: string; estimate?: number; notes?: string }>;
+    comparisons?: Array<{
+      source: string;
+      estimate: number;
+      tier?: string;
+      kind?: string;
+      window?: string;
+      peEstimate?: number;
+      multiYear?: boolean;
+      url?: string;
+      note?: string;
+    }>;
   }
 ): ValidationClaim[] {
   const pe = validation.peEstimate;
+  // The review's comparison rows list every estimate, the fiscal note
+  // among them, so they replace the older fields rather than add to them.
+  if (validation.comparisons?.length) {
+    return validation.comparisons.map((comparison) => {
+      // A scorecard row compares a similar bill with that bill's own
+      // estimate only: without one it has no gap, never the bill's.
+      const peValue = comparison.kind === 'scorecard' ? comparison.peEstimate : pe;
+      // A multi-year total is not compared with a one-year estimate.
+      const multiYear = comparison.multiYear === true;
+      return {
+        source: comparison.source,
+        sourceUrl: comparison.url,
+        policy: billId,
+        metric: 'budgetary_impact',
+        externalValue: comparison.estimate,
+        peValue,
+        ratio:
+          !multiYear && typeof peValue === 'number' && comparison.estimate !== 0
+            ? peValue / comparison.estimate
+            : undefined,
+        notes: comparison.note,
+        context: comparisonContext(comparison),
+        ...(multiYear ? { multiYear } : {}),
+      };
+    });
+  }
   const claim = (
     source: string,
     externalValue: number,

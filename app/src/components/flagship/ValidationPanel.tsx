@@ -189,10 +189,15 @@ export function BillExternalEstimates({
           <tr key={`${index}-${claim.source}`} style={rowStyle}>
             <th scope="row" style={labelCellStyle}>
               <span>{claim.source}</span>
+              {claim.context && <CellNote>{claim.context}</CellNote>}
               {claim.sourceUrl && <ReadSource href={claim.sourceUrl} />}
             </th>
             <td style={numberCellStyle}>{compactMoney(claim.externalValue, symbol)}</td>
-            <td style={numberCellStyle}>{gapText(peEstimate, claim.externalValue)}</td>
+            <td style={numberCellStyle}>
+              {claim.multiYear
+                ? 'Multi-year, not compared'
+                : gapText(claim.peValue, claim.externalValue)}
+            </td>
           </tr>
         ))}
         {noteWithoutEstimate && !range && (

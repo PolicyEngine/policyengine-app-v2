@@ -1,5 +1,6 @@
 import type { CountryId } from '@/libs/countries';
 import { Household } from '@/models/Household';
+import type { V1HouseholdData } from '@/models/household/v1Types';
 
 /**
  * Helpers for v3's household reports: the report section's households and
@@ -48,6 +49,61 @@ export function newV3Household(countryId: CountryId, year: string, region?: stri
       current.setEntityVariableAtYear('households', group, name, year, value),
     household
   );
+}
+
+/** A year-keyed input ({"2027": 32}): every key is a year. */
+const isYearMap = (value: unknown): value is Record<string, unknown> =>
+  !!value &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.keys(value).length > 0 &&
+  Object.keys(value).every((key) => /^\d{4}$/.test(key));
+
+/** A situation with its inputs for one year moved to another; other years' are left as they are. */
+function moveInputsToYear(situation: unknown, fromYear: string, toYear: string): unknown {
+  if (isYearMap(situation)) {
+    return fromYear in situation ? { [toYear]: situation[fromYear] } : situation;
+  }
+  if (Array.isArray(situation)) {
+    return situation;
+  }
+  if (situation && typeof situation === 'object') {
+    return Object.fromEntries(
+      Object.entries(situation).map(([key, value]) => [
+        key,
+        moveInputsToYear(value, fromYear, toYear),
+      ])
+    );
+  }
+  return situation;
+}
+
+/**
+ * A stored example household (a bill's household_examples: inputs only,
+ * in the builder's own names, for the examples' year) as the report's
+ * household section edits it. The section runs in the report's year, so
+ * an example stored for another year has its inputs moved to it. A US
+ * household starts on national poverty thresholds, as a new one does.
+ * Null when the stored situation is not one the builder can open.
+ */
+export function householdFromExample(
+  situation: unknown,
+  {
+    countryId,
+    exampleYear,
+    year,
+  }: { countryId: CountryId; exampleYear: number | string; year: string }
+): Household | null {
+  try {
+    const data = moveInputsToYear(situation, String(exampleYear), year) as V1HouseholdData;
+    const household = Household.fromV1CreationPayload({ country_id: countryId, data });
+    if (household.personCount === 0) {
+      return null;
+    }
+    return countryId === 'us' ? household.withSPM({ geography_kind: 'national' }) : household;
+  } catch {
+    return null;
+  }
 }
 
 /**

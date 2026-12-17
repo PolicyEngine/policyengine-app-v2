@@ -10,6 +10,9 @@ import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataSta
 import { CALCULATOR_ROUTES_NOT_SERVED } from '@/tests/fixtures/libs/flagship/calculatorRouteMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
+  APPROVED_REPORT_URL,
+  APPROVED_TRACKED_BILL,
+  HOUSEHOLD_EXAMPLES_TRACKED_BILL,
   INTAKE_TRACKED_BILL,
   TRACKED_BILL,
   UNLISTED_BILL,
@@ -246,6 +249,24 @@ describe('BillReportPage', () => {
     );
   });
 
+  test('given an approved bill then the overview links to the saved report its review approved', async () => {
+    mockFetchTrackerBills.mockResolvedValue([APPROVED_TRACKED_BILL]);
+    renderReport();
+
+    const link = await screen.findByRole('link', { name: /approved report/i });
+    expect(link).toHaveAttribute('href', APPROVED_REPORT_URL);
+  });
+
+  test('given a bill with no saved report, or one stored off policyengine.org, then the overview links none', async () => {
+    mockFetchTrackerBills.mockResolvedValue([
+      { ...APPROVED_TRACKED_BILL, appReportUrl: 'https://example.com/us/report/x' },
+    ]);
+    renderReport();
+
+    expect(await screen.findByRole('link', { name: /bill text/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /approved report/i })).not.toBeInTheDocument();
+  });
+
   test('given a tracked bill then the overview links to its tracker page', async () => {
     renderReport();
 
@@ -476,6 +497,31 @@ describe('BillReportPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Economic impacts' }));
     expect(screen.getByText('This bill is already current law.')).toBeInTheDocument();
     expect(screen.getByText('Winners and losers')).toBeInTheDocument();
+  });
+
+  test('given a bill with example households then the overview shows them, each opening in the builder', async () => {
+    mockFetchTrackerBills.mockResolvedValue([HOUSEHOLD_EXAMPLES_TRACKED_BILL]);
+    renderReport(HOUSEHOLD_EXAMPLES_TRACKED_BILL.id);
+
+    expect(
+      await screen.findByRole('heading', { name: 'How the bill affects three households' })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Open in the household builder' })).toHaveLength(
+      3
+    );
+  });
+
+  test('given a bill already in current law then its example households show without the builder', async () => {
+    mockIsAlreadyCurrentLaw.mockReturnValue(true);
+    mockFetchTrackerBills.mockResolvedValue([HOUSEHOLD_EXAMPLES_TRACKED_BILL]);
+    renderReport(HOUSEHOLD_EXAMPLES_TRACKED_BILL.id);
+
+    expect(
+      await screen.findByRole('heading', { name: 'How the bill affects three households' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Open in the household builder' })
+    ).not.toBeInTheDocument();
   });
 
   test('given the stored parameters disagree with the write-up then no run is offered and the tracker estimate stays', async () => {
