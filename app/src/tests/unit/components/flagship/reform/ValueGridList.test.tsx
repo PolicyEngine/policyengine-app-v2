@@ -19,15 +19,20 @@ const PARAMETERS = {
   },
 } as unknown as ParameterMetadataCollection;
 
-const seedLabels = () =>
+const LABELS: Record<string, string> = {
+  ssi: 'SSI',
+  is_tanf_non_cash_eligible: 'Eligibility for TANF non-cash benefit',
+  tanf: 'TANF',
+};
+
+/** The programs' labels, any of them replaced. */
+const seedLabels = (replaced: Record<string, string> = {}) =>
   seedMetadata({
     countryId: 'us',
     parameters: PARAMETERS,
-    variables: {
-      ssi: { label: 'SSI' },
-      is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
-      tanf: { label: 'TANF' },
-    },
+    variables: Object.fromEntries(
+      Object.entries({ ...LABELS, ...replaced }).map(([name, label]) => [name, { label }])
+    ),
     regions: [],
     firstYear: 2025,
     lastYear: 2035,
@@ -60,9 +65,25 @@ function InlineHarness() {
   );
 }
 
+/**
+ * jsdom lays nothing out: the container holding current law's list and the
+ * checklist reports this width, as a browser would measure it.
+ */
+const pairWidthIs = (width: number) => {
+  const measured = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.hasAttribute('data-list-pair')
+      ? ({ width, height: 0, top: 0, left: 0, right: width, bottom: 0, x: 0, y: 0 } as DOMRect)
+      : measured.call(this);
+  });
+};
+
 describe('ValueGrid with a list of names', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
+    vi.restoreAllMocks();
   });
 
   test('given one value on a line then current law lists its options a line each, by label, with no code', () => {
@@ -134,29 +155,64 @@ describe('ValueGrid with a list of names', () => {
     expect(fieldOf(checklist)?.style.minWidth).toMatch(/^0(px)?$/);
   });
 
-  test('given a row too narrow for both side by side then each scrolls as a checklist does on its own', () => {
+  test('given a row too narrow for both side by side then they stack, and each scrolls as a checklist does on its own', () => {
     seedLabels();
+    pairWidthIs(500);
 
     render(<InlineHarness />);
 
-    // The two sit in a container of their own, which is side by side from
-    // two boxes and a gap wide: there every row shows, level; below, stacked,
-    // each long list scrolls past 240 px.
+    // Their container measures itself: narrower than two boxes and a gap,
+    // the two stack, and each long list scrolls past 240 px.
     const currentLaw = screen.getByRole('list', { name: 'Current law' });
     const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
-    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement | null;
-    expect(pair).toHaveClass('tw:@container');
-    // Its width before it grows is the width the classes below are written for.
-    expect(pair?.style.flexBasis).toBe('656px');
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
     expect(pair).toContainElement(checklist);
+    expect((pair.firstElementChild as HTMLElement).style.flexDirection).toBe('column');
     for (const box of [currentLaw, checklist]) {
-      expect(box).toHaveClass(
-        'tw:max-h-60',
-        'tw:overflow-y-auto',
-        'tw:@min-[656px]:max-h-none',
-        'tw:@min-[656px]:overflow-visible'
-      );
+      expect(box.style.maxHeight).toBe('240px');
+      expect(box.style.overflowY).toBe('auto');
     }
+  });
+
+  test('given a row wide enough for both side by side then each shows every row, level with the other', () => {
+    seedLabels();
+    pairWidthIs(1200);
+
+    render(<InlineHarness />);
+
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
+    expect((pair.firstElementChild as HTMLElement).style.flexDirection).toBe('row');
+    for (const box of [currentLaw, checklist]) {
+      expect(box.style.maxHeight).toBe('');
+    }
+  });
+
+  test("given an option too long for a 320 px box then current law's list and the checklist widen alike, to hold it on one row of text", () => {
+    seedLabels({ tanf: 'Temporary Assistance for Needy Families cash assistance program' });
+
+    render(<InlineHarness />);
+
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    const width = parseFloat(currentLaw.style.width);
+    expect(width).toBeGreaterThan(400);
+    expect(checklist.style.width).toBe(currentLaw.style.width);
+    // Side by side needs two such boxes and the gap.
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
+    expect(pair.style.flexBasis).toBe(`${2 * width + 16}px`);
+  });
+
+  test('given short options then both boxes keep the 320 px width', () => {
+    seedLabels({ is_tanf_non_cash_eligible: 'TANF non-cash' });
+
+    render(<InlineHarness />);
+
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    expect(currentLaw.style.width).toBe('320px');
+    expect(checklist.style.width).toBe('320px');
   });
 
   test("given current law's list scrolls once stacked then the keyboard can reach it to scroll it", () => {

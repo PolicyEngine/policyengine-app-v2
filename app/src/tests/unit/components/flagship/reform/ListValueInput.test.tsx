@@ -122,7 +122,7 @@ describe('ValueInput for a list of names', () => {
     ]);
   });
 
-  test('given a list current law leaves empty then it says there is nothing to remove', () => {
+  test('given a list current law leaves empty then the checklist says None, as current law does', () => {
     render(
       <ValueInput
         param={categoricalEligibility({ '2009-01-01': [] })}
@@ -133,10 +133,8 @@ describe('ValueInput for a list of names', () => {
     );
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    // A list's entries are its options, as the search counts them.
-    expect(
-      screen.getByText('Current law lists no options here, so there is nothing to remove.')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('group')).toHaveTextContent(/^None$/);
+    expect(screen.queryByText(/nothing to remove/)).not.toBeInTheDocument();
   });
 
   test('given the dates a change runs over then a name stays ticked where a later list would break a lock', () => {

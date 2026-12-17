@@ -1069,6 +1069,32 @@ describe('DraftTable with a list that current law changes', () => {
     ).toBeInTheDocument();
   });
 
+  test('given a list in Custom dates then it reads as New value does: From and To first, then current law beside the checklist', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // Current law lists its options, one a row, in the checklist's order.
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    expect(
+      within(currentLaw)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual(ITEMIZING_2026.map((name) => LABELS[name]));
+    // The two boxes share one width, wide enough that no option wraps.
+    const checklist = screen.getByRole('group', { name: /Deductions if itemizing/ });
+    expect(parseFloat(currentLaw.style.width)).toBeGreaterThan(320);
+    expect(checklist.style.width).toBe(currentLaw.style.width);
+    // The dates stand where "Applies from" does, before current law, in one row.
+    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]');
+    expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
+    expect(dates?.parentElement).toContainElement(currentLaw);
+    expect(
+      dates!.compareDocumentPosition(currentLaw) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   test("given one list kept to 2100, as Max's editor wrote it, then moving Applies from moves the list", async () => {
     const user = userEvent.setup();
     // 2026's list kept from 2026 on: it keeps the four deductions current law ends after 2028.
