@@ -239,7 +239,7 @@ Under Oregon's 2026 rules, we estimate that donors would save 7.3 cents of state
     }
   ],
   "summary": {
-    "label": "Households in their own states",
+    "label": "Donors in their own states",
     "value": 2.7
   },
   "format": {
@@ -1813,8 +1813,8 @@ We also estimated how much federal and state income tax each tax unit would save
 
 We computed every figure with policyengine-us 2.229.6. For all but the single filer, we ran it on Microcosm, PolicyEngine's sample of 79,729 US tax units, weighted to represent all 165.4 million. We impute each tax unit's cash and non-cash gifts to charity in Microcosm. We count federal and state income taxes. We leave out local income taxes, such as New York City's, and Washington's tax on capital gains, which Washington levies as an excise tax.
 
-We publish our code, results and a summary of each state's law, with its sources, in [the study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/fe04a61b7a8a4b152a051c62622894c472547100).
+We publish our code, results and a summary of each state's law, with its sources, in [the study repository](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/12f8c6b2874a382aa37db7fdbcbc6d6b401edadd).
 
 Try [GiveCalc](https://www.policyengine.org/us/givecalc) to see how much tax you would save on your own gift.
 
-[^1]: Each [state's page](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/fe04a61b7a8a4b152a051c62622894c472547100/law) in the study repository cites the sources for its rules and lists the points we could not confirm for 2026. Two bear on the table: whether Mississippi applies the 0.5% floor, as we assume, and whether Oregon itemizers can also keep the federal deduction for filers who don't itemize, which we assume they can't.
+[^1]: Each [state's page](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/12f8c6b2874a382aa37db7fdbcbc6d6b401edadd/law) in the study repository cites the sources for its rules and lists the points we could not confirm for 2026. Two bear on the table: whether Mississippi applies the 0.5% floor, as we assume, and whether Oregon itemizers can also keep the federal deduction for filers who don't itemize, which we assume they can't.
