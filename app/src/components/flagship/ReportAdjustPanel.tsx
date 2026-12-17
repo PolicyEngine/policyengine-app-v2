@@ -50,7 +50,12 @@ import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
-import { AdjustRowList, useAdjustRows, type AdjustRowsState } from './AdjustRows';
+import {
+  adjustListEndsInRow,
+  AdjustRowList,
+  useAdjustRows,
+  type AdjustRowsState,
+} from './AdjustRows';
 import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
@@ -430,7 +435,7 @@ function AdjustPanel({
       {/* The reform's changes, a subsection of Modify reform under its fields. */}
       <AdjustSubsection
         title="Adjust parameters"
-        borderBelow={loading || provisionRows.active.length === 0 || provisionRows.removed.size > 0}
+        borderBelow={loading || !adjustListEndsInRow(provisionRows)}
       >
         {loading ? (
           <div style={{ padding: `0 ${spacing.lg}` }}>
@@ -613,8 +618,13 @@ function AssumptionsSection({
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
+  // Open and ending in a row, the section leaves the border under it to that row.
+  const endsInRow = open && !loading && adjustListEndsInRow(rows);
   return (
-    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+    <section
+      aria-labelledby={titleId}
+      style={{ borderBottom: endsInRow ? undefined : `1px solid ${colors.border.light}` }}
+    >
       <div
         style={{
           display: 'flex',
@@ -677,7 +687,7 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          {/* The section draws the border under it. */}
+          {/* The last row or the section around it draws the border under it. */}
           <AdjustSubsection title="Adjust assumptions" borderAbove>
             {loading ? (
               <div style={{ padding: `0 ${spacing.lg}` }}>
