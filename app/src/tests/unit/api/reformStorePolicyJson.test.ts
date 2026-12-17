@@ -81,7 +81,7 @@ describe('a saved reform and a run of it', () => {
 
   test('given a UK reform when saved and when run then both send the same policy_json', async () => {
     // Given
-    const store = new LocalStorageReformStore({ getParameterMetadata: () => UK_PARAMETERS });
+    const store = new LocalStorageReformStore({ getParameterMetadata: () => UK_PARAMETERS }, 'v1');
 
     // When
     await store.create({

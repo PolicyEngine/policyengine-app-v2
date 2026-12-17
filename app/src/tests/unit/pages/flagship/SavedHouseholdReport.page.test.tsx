@@ -650,8 +650,8 @@ describe('SavedHouseholdReportPage', () => {
     const RERUN_BUTTON = 'Re-run on the new version';
     const RECALCULATE_BUTTON = 'Recalculate on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
-    const OLDER_VERSIONS_LINE = `Calculated with PolicyEngine.py ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version}, policyengine-us ${V2_OLDER_HOUSEHOLD_VERSIONS.country_package_version} on December 3, 2026`;
-    const RERUN_VERSIONS_LINE = `Calculated with ${CURRENT_VERSIONS_TEXT} on December 10, 2026`;
+    const OLDER_VERSIONS_LINE = `policyengine.py v. ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version} · Calculated Dec. 3, 2026`;
+    const RERUN_VERSIONS_LINE = `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 10, 2026`;
     /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
     const FOLLOW_TIMEOUT = { timeout: 6000 };
 
@@ -671,13 +671,15 @@ describe('SavedHouseholdReportPage', () => {
       );
     }
 
-    test('given a calculated report then the versions and date its run was calculated with show under its heading', async () => {
+    test('given a calculated report then the .py version and the day its run was calculated show under its heading', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
       expect(
-        await screen.findByText(`Calculated with ${CURRENT_VERSIONS_TEXT} on December 3, 2026`)
+        await screen.findByText(
+          `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 3, 2026`
+        )
       ).toBeInTheDocument();
     });
 

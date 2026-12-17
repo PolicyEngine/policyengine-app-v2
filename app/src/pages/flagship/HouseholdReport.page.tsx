@@ -159,11 +159,11 @@ function ReportSection({ label, children }: { label: string; children: ReactNode
  * pandas DataFrame option, issue #1095). With accounts, a saved household
  * can be opened, and the household saved or its changes saved.
  *
- * It calculates as the report section does: through API v1's
- * `/{country}/household` routes, and as an API v2 household report
- * (`/v2/reports`) once V3_API_ROUTES is 'v2', which "Save this report"
- * then keeps at the run it calculated, without calculating it again. No
- * route renders it yet: see `pages/flagship/householdEntryPoints.ts`.
+ * It calculates as the report section does: as an API v2 household report
+ * (`/v2/reports`) with V3_API_ROUTES at 'v2', which "Save this report"
+ * then keeps at the run it calculated, without calculating it again, and
+ * through API v1's `/{country}/household` routes at 'v1'. No route
+ * renders it yet: see `pages/flagship/householdEntryPoints.ts`.
  *
  * Its policies are on the API app v3 uses (V3_API_ROUTES), so its
  * sections calculate there (ReportCalculationRoutesContext).
