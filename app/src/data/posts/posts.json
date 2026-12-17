@@ -1,5 +1,15 @@
 [
   {
+    "title": "Who would pay a UK tax on AI? It depends on which households buy it",
+    "description": "A new PolicyEngine paper traces a UK token tax to households, buyers abroad, the public sector and corporation tax. Taxing households' own AI purchases only, the top tenth bears 16.2% to 34.0% of the household burden, depending on how purchases are allocated.",
+    "date": "2026-12-17 09:00:00",
+    "tags": ["uk", "policy", "tax", "featured"],
+    "authors": ["vahid-ahmadi", "max-ghenis"],
+    "filename": "uk-token-tax-incidence.md",
+    "image": "uk-token-tax-incidence/cover.webp",
+    "imageCredit": "PolicyEngine"
+  },
+  {
     "title": "Scotland plans to extend the £100 energy payment beyond council tax bands A to D",
     "description": "The Scottish Budget 2027-28 plans a one-off £100 for energy costs for all households in council tax bands A to D. Beyond England's core scheme, it adds about 23,300 households on Council Tax Reduction in bands E to H.",
     "date": "2026-12-04 09:00:00",
