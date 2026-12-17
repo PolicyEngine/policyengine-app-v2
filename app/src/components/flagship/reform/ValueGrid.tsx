@@ -9,7 +9,12 @@ import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
-import { CurrentLawNameList, ListsSideBySide, type BesideLayout } from './ListValueInput';
+import {
+  besideBoxWidth,
+  CurrentLawNameList,
+  ListsSideBySide,
+  type BesideLayout,
+} from './ListValueInput';
 import ValueInput, { ValueDisplay } from './ValueInput';
 
 export interface ValueGridMember {
@@ -456,8 +461,9 @@ export default function ValueGrid({
           // Current law reads quieter, so a change stands out.
           className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
           style={{
-            width: list ? undefined : 180,
-            // Beside current law's list, the checklist takes that list's width.
+            // Beside current law's list, the checklist and the tint around a
+            // changed one take that list's width, stacked as well.
+            width: beside ? besideBoxWidth(beside) : list ? undefined : 180,
             minWidth: list && !beside ? 220 : undefined,
             maxWidth: list ? (beside ? '100%' : 420) : undefined,
             borderRadius: spacing.radius.container,

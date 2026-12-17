@@ -92,6 +92,13 @@ export const BESIDE_WIDTH = 320;
 /** The gap between current law's list and the checklist beside it. */
 export const BESIDE_GAP = 16;
 /**
+ * Room for a scrollbar that takes width (Windows, Linux, a Mac with a
+ * mouse): stacked boxes scroll, so each gets this much more, and stacked
+ * boxes go back side by side only past this much more than they need,
+ * since the page's own scrollbar can come and go as they stack.
+ */
+const SCROLLBAR_ROOM = 16;
+/**
  * A row's width besides its label: the frame's border and padding, then
  * the box (or current law's dot) and the gap after it.
  */
@@ -125,9 +132,14 @@ function listFrame(beside: BesideLayout | undefined): React.CSSProperties {
     boxSizing: 'border-box',
     fontFamily: typography.fontFamily.primary,
     fontSize: typography.fontSize.sm,
-    ...(beside ? { width: beside.width, maxWidth: '100%' } : {}),
+    ...(beside ? { width: besideBoxWidth(beside), maxWidth: '100%' } : {}),
     ...(scrolls ? { maxHeight: 240, overflowY: 'auto' } : {}),
   };
+}
+
+/** A box's width beside current law: wider by a scrollbar once stacked, when it scrolls. */
+export function besideBoxWidth(beside: BesideLayout): number {
+  return beside.stacked ? beside.width + SCROLLBAR_ROOM : beside.width;
 }
 
 /** A frame's classes: a column of rows. */
@@ -167,8 +179,13 @@ export function ListsSideBySide({
     }
     const measure = () => {
       const available = container.getBoundingClientRect().width;
-      // Nothing laid out (hidden, or no layout at all): side by side.
-      setStacked(available > 0 && available < pairWidth - 0.5);
+      // Nothing laid out (hidden, or no layout at all): side by side. Once
+      // stacked, they go back only past a scrollbar's room to spare, so a
+      // page scrollbar that the stacking shows or hides can't flip them.
+      setStacked(
+        (wasStacked) =>
+          available > 0 && available < pairWidth - 0.5 + (wasStacked ? SCROLLBAR_ROOM : 0)
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
