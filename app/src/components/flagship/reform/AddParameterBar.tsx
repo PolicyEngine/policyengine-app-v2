@@ -127,9 +127,9 @@ export default function AddParameterBar({
   const valueFor = (path: string) => {
     const value = getCurrentValue(parameters?.[path]?.values);
     if (isNameList(value)) {
-      // A list reads as how many names it holds: its codes don't fit a search result.
+      // A list reads as how many options it holds: its codes don't fit a search result.
       const count = new Set(value).size;
-      return count === 0 ? 'No names' : `${count} ${count === 1 ? 'name' : 'names'}`;
+      return count === 0 ? 'No options' : `${count} ${count === 1 ? 'option' : 'options'}`;
     }
     return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
   };

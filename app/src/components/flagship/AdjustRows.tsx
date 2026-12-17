@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import { ListText } from '@/components/flagship/ListChangeText';
 import { Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
@@ -281,17 +280,9 @@ function AdjustRow({
   const reportNames = nameListOriginNames(reportOrigin);
   const originalOn = (date: string | undefined, value: unknown) =>
     (date && nameListOriginAt(reportOrigin, date)) ?? value;
-  // Current law as the row says it beside the value: a list by its labels,
-  // once they are in.
-  const baselineText = isNameList(provision.baselineValue) ? (
-    <ListText
-      path={provision.path}
-      list={provision.baselineValue}
-      reformLists={[provision.value, ...(reportOrigin ?? []).map((interval) => interval.value)]}
-    />
-  ) : (
-    formatCurrentLaw(provision.baselineValue, provision.unit)
-  );
+  // Current law as the row says it beside the value. A list's checklist
+  // shows current law itself, so a list row has no such caption.
+  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit);
   return (
     <Stack
       style={{
@@ -388,9 +379,11 @@ function AdjustRow({
               </div>
             );
           })}
-          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-            {baselineBeside}: {baselineText}
-          </Text>
+          {!listValue && (
+            <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+              {baselineBeside}: {baselineText}
+            </Text>
+          )}
         </div>
       ) : (
         /* The value to edit; what it was, quietly beside it, as Build shows it. */
@@ -428,7 +421,7 @@ function AdjustRow({
               />
             </div>
           )}
-          {!sameParameterValue(value, provision.baselineValue) && (
+          {!listValue && !sameParameterValue(value, provision.baselineValue) && (
             <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
               {baselineBeside}: {baselineText}
             </Text>

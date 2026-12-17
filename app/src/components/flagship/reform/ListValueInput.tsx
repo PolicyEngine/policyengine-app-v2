@@ -40,14 +40,21 @@ interface ListValueInputProps {
    * `listsFromYear`). Without them, only the ticked list is checked.
    */
   dates?: NameListWindow;
+  /**
+   * The checklist sits beside current law's list (see CurrentLawNameList):
+   * it takes that list's width and shows every row, without scrolling on
+   * its own, so each option stays level with current law's.
+   */
+  besideCurrentLaw?: boolean;
 }
 
 /** Why the last name can't be unticked. */
 export const KEEP_ONE_NAME = 'Keep at least one: the model reads an empty list as none at all.';
 /** Why a name the model needs can't be unticked. */
 export const NEEDED_NAME = "Can't be removed: without it the model can't calculate this list.";
-/** Said in place of a checklist with no names. */
-export const NOTHING_TO_REMOVE = 'Current law lists no names here, so there is nothing to remove.';
+/** Said in place of a checklist with no options. */
+export const NOTHING_TO_REMOVE =
+  'Current law lists no options here, so there is nothing to remove.';
 
 /** A list of labels as a reader says it: "A", "A and B", "A, B and C". */
 function joinedLabels(labels: readonly string[]): string {
@@ -65,7 +72,113 @@ export function lockReasonText(reason: NameListLockReason, words: ListWords): st
     return KEEP_ONE_NAME;
   }
   const names = joinedLabels(reason.names.map(words.label));
-  return `Keep at least one name besides ${names}: the model can't calculate this list with only ${names}.`;
+  return `Keep at least one option besides ${names}: the model can't calculate this list with only ${names}.`;
+}
+
+/**
+ * The width of a checklist and of current law's list beside it: one
+ * width, so a label wraps alike in both and each option sits level with
+ * its own.
+ */
+const BESIDE_WIDTH = 320;
+
+/**
+ * A checklist's frame, which current law's list beside it shares. On its
+ * own a long checklist scrolls; beside current law's list it shows every
+ * row, so the two stay level.
+ */
+function listFrame(besideCurrentLaw: boolean): React.CSSProperties {
+  return {
+    gap: spacing.xs,
+    padding: `${spacing.xs} ${spacing.sm}`,
+    border: `1px solid ${colors.border.light}`,
+    borderRadius: spacing.radius.container,
+    boxSizing: 'border-box',
+    fontFamily: typography.fontFamily.primary,
+    fontSize: typography.fontSize.sm,
+    ...(besideCurrentLaw
+      ? { width: BESIDE_WIDTH, maxWidth: '100%' }
+      : { maxHeight: 240, overflowY: 'auto' }),
+  };
+}
+
+/** A checklist's row: its box, then its label. Current law's lines lay out alike. */
+const LIST_ROW: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: spacing.sm,
+};
+
+/**
+ * Current law's list beside its checklist (Build's opened row): an option
+ * a line, by label, in the order the checklist leads with (current law's
+ * own), in the checklist's frame, width and row layout, so each option
+ * sits level with its own box. Each line's hover text is its code, as on
+ * the checklist. `value` and `original` are the checklist's, so a name
+ * reads by the same label in both.
+ */
+export function CurrentLawNameList({
+  path,
+  list,
+  value,
+  original,
+  label,
+}: {
+  path: string;
+  list: readonly string[];
+  value?: unknown;
+  original?: unknown;
+  /** The list's accessible name: the field's heading. */
+  label: string;
+}) {
+  const labels = useNameLabels();
+  const frame: React.CSSProperties = {
+    ...listFrame(true),
+    margin: 0,
+    listStyle: 'none',
+    // The quiet box current law reads in, with the checklist's border width.
+    borderColor: colors.gray[100],
+    background: colors.gray[100],
+    color: colors.text.secondary,
+  };
+  if (labels.status !== 'ready') {
+    return (
+      <div className="tw:flex tw:flex-col" style={frame}>
+        {labels.status === 'loading' ? (
+          <VariableNamesLoading />
+        ) : (
+          <VariableNamesFailed onRetry={labels.retry} />
+        )}
+      </div>
+    );
+  }
+  const words = labels.forList(path, value, list, original);
+  const names = nameListOptions(undefined, list);
+  if (names.length === 0) {
+    return (
+      <div className="tw:flex tw:flex-col" style={frame}>
+        {words.listText([])}
+      </div>
+    );
+  }
+  return (
+    <ul aria-label={label} className="tw:flex tw:flex-col" style={frame}>
+      {names.map((name) => (
+        <li key={name} title={name} style={LIST_ROW}>
+          {/* The checkbox's place, holding a dot: the line starts where a label does. */}
+          <span
+            aria-hidden
+            className="tw:mt-0.5 tw:flex tw:size-4 tw:shrink-0 tw:items-center tw:justify-center"
+          >
+            <span
+              style={{ width: 5, height: 5, borderRadius: '50%', background: colors.gray[400] }}
+            />
+          </span>
+          <span>{words.label(name)}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**
@@ -86,6 +199,7 @@ export default function ListValueInput({
   original,
   listNames,
   dates,
+  besideCurrentLaw = false,
 }: ListValueInputProps) {
   const hintId = useId();
   const labels = useNameLabels();
@@ -137,15 +251,8 @@ export default function ListValueInput({
   };
 
   const frame: React.CSSProperties = {
-    gap: spacing.xs,
-    maxHeight: 240,
-    overflowY: 'auto',
-    padding: `${spacing.xs} ${spacing.sm}`,
-    border: `1px solid ${colors.border.light}`,
-    borderRadius: spacing.radius.container,
+    ...listFrame(besideCurrentLaw),
     background: colors.background.primary,
-    fontFamily: typography.fontFamily.primary,
-    fontSize: typography.fontSize.sm,
   };
 
   if (labels.status !== 'ready') {
@@ -191,7 +298,7 @@ export default function ListValueInput({
             // The code, and for a name that stays ticked, why.
             title={lock ? `${name}\n${lockReasonText(lock, words)}` : name}
             className={lock ? 'tw:cursor-not-allowed' : 'tw:cursor-pointer'}
-            style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.sm }}
+            style={LIST_ROW}
           >
             <Checkbox
               checked={isChecked}

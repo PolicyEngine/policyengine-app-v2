@@ -9,6 +9,7 @@ import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
+import { CurrentLawNameList } from './ListValueInput';
 import ValueInput, { ValueDisplay } from './ValueInput';
 
 export interface ValueGridMember {
@@ -374,8 +375,11 @@ export default function ValueGrid({
     const changed = !sameValue(value, baseline);
     const baselineText = currentLaw.text(member.path, baseline, param.unit ?? null, value);
     // A list of names is a checklist, taller than a box: its fields line
-    // up at the top, and current law wraps.
+    // up at the top.
     const list = isNameList(baseline) || isNameList(value);
+    // Current law's list, an option a line, sits level with the checklist's rows.
+    const lawNames = isNameList(baseline) && isEditableCurrentLaw(baseline) ? baseline : undefined;
+    const lawList = lawNames !== undefined;
     // Three fields of one height, each labeled above: when it starts,
     // current law (read-only, a quiet box), and the new value.
     const field = (label: string, content: React.ReactNode) => (
@@ -406,24 +410,34 @@ export default function ValueGrid({
         {lead && field(lead.label, lead.content)}
         {field(
           words.baseline,
-          <span
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              height: list ? undefined : 36,
-              minHeight: 36,
-              minWidth: 96,
-              maxWidth: list ? 320 : undefined,
-              padding: list ? `${spacing.sm} ${spacing.md}` : `0 ${spacing.md}`,
-              borderRadius: spacing.radius.container,
-              background: colors.gray[100],
-              color: colors.text.secondary,
-              whiteSpace: list ? 'normal' : 'nowrap',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
-          </span>
+          lawNames ? (
+            <CurrentLawNameList
+              path={member.path}
+              list={lawNames}
+              value={value}
+              original={member.listOrigin?.at(year)}
+              label={words.baseline}
+            />
+          ) : (
+            <span
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                height: list ? undefined : 36,
+                minHeight: 36,
+                minWidth: 96,
+                maxWidth: list ? 320 : undefined,
+                padding: list ? `${spacing.sm} ${spacing.md}` : `0 ${spacing.md}`,
+                borderRadius: spacing.radius.container,
+                background: colors.gray[100],
+                color: colors.text.secondary,
+                whiteSpace: list ? 'normal' : 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
+            </span>
+          )
         )}
         {field(
           words.changedValue,
@@ -436,8 +450,9 @@ export default function ValueGrid({
             className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
             style={{
               width: list ? undefined : 180,
-              minWidth: list ? 220 : undefined,
-              maxWidth: list ? 420 : undefined,
+              // Beside current law's list, the checklist takes that list's width.
+              minWidth: list && !lawList ? 220 : undefined,
+              maxWidth: list ? (lawList ? '100%' : 420) : undefined,
               borderRadius: spacing.radius.container,
               boxShadow: changed ? `0 0 0 2px ${colors.primary[200]}` : undefined,
               background: changed ? colors.primary[50] : undefined,
@@ -453,6 +468,7 @@ export default function ValueGrid({
                 original={member.listOrigin?.at(year)}
                 listNames={member.listOrigin?.names}
                 dates={listDates?.(year)}
+                besideCurrentLaw={lawList}
                 onChange={(next) => onChange(member.path, year, next)}
               />
             ) : (
