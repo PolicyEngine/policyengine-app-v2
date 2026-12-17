@@ -1,4 +1,5 @@
-import { useId, useRef } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { measureTextWidth } from '@/components/flagship/report/charts/barLayout';
 import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { Checkbox } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -41,21 +42,20 @@ interface ListValueInputProps {
    */
   dates?: NameListWindow;
   /**
-   * The checklist sits beside current law's list (see CurrentLawNameList):
-   * it takes that list's width, and while the two sit side by side it shows
+   * The checklist sits beside current law's list (see ListsSideBySide): it
+   * takes that list's width, and while the two sit side by side it shows
    * every row, so each option stays level with current law's. Stacked, on a
-   * narrower row, it scrolls as it does on its own (see BESIDE_SCROLL).
+   * narrower row, it scrolls as it does on its own.
    */
-  besideCurrentLaw?: boolean;
+  beside?: BesideLayout;
 }
 
 /** Why the last name can't be unticked. */
 export const KEEP_ONE_NAME = 'Keep at least one: the model reads an empty list as none at all.';
 /** Why a name the model needs can't be unticked. */
 export const NEEDED_NAME = "Can't be removed: without it the model can't calculate this list.";
-/** Said in place of a checklist with no options. */
-export const NOTHING_TO_REMOVE =
-  'Current law lists no options here, so there is nothing to remove.';
+/** Said in place of a checklist with no options, as current law's box says it. */
+export const NO_OPTIONS = 'None';
 
 /** A list of labels as a reader says it: "A", "A and B", "A, B and C". */
 function joinedLabels(labels: readonly string[]): string {
@@ -77,34 +77,46 @@ export function lockReasonText(reason: NameListLockReason, words: ListWords): st
 }
 
 /**
- * The width of a checklist and of current law's list beside it: one
- * width, so a label wraps alike in both and each option sits level with
- * its own.
+ * How current law's list and the checklist beside it lay out (see
+ * ListsSideBySide): one width for both, so each option sits level with its
+ * own, and whether they stack.
  */
+export interface BesideLayout {
+  width: number;
+  /** Stacked, on a row too narrow for both, each long list scrolls. */
+  stacked: boolean;
+}
+
+/** The narrowest current law's list and the checklist beside it get. */
 export const BESIDE_WIDTH = 320;
 /** The gap between current law's list and the checklist beside it. */
 export const BESIDE_GAP = 16;
 /**
- * How wide the container holding current law's list and the checklist
- * must be for them to sit side by side: two lists and the gap. The
- * classes below say it as a number, since Tailwind reads them as written.
+ * A row's width besides its label: the frame's border and padding, then
+ * the box (or current law's dot) and the gap after it.
  */
-export const BESIDE_PAIR_WIDTH = 2 * BESIDE_WIDTH + BESIDE_GAP;
+const ROW_CHROME = 2 + 2 * parseFloat(spacing.sm) + 16 + parseFloat(spacing.sm);
+
 /**
- * Side by side (their container at least BESIDE_PAIR_WIDTH wide) both
- * lists show every row, so each option stays level with its own; stacked,
- * on a narrower row, each long list scrolls as a checklist does on its own.
+ * The width of current law's list and of the checklist beside it: wide
+ * enough that no option wraps, BESIDE_WIDTH at least. Labels are measured
+ * as the charts measure text, with a little room for rounding or a web
+ * font not yet loaded.
  */
-const BESIDE_SCROLL =
-  'tw:max-h-60 tw:overflow-y-auto tw:@min-[656px]:max-h-none tw:@min-[656px]:overflow-visible';
+export function besideListWidth(labels: readonly string[]): number {
+  const fontSize = parseFloat(typography.fontSize.sm);
+  const widest = Math.max(0, ...labels.map((label) => measureTextWidth(label, fontSize)));
+  return Math.max(BESIDE_WIDTH, Math.ceil(widest * 1.04) + ROW_CHROME + 2);
+}
 
 /**
  * A checklist's frame, which current law's list beside it shares. On its
  * own a long checklist scrolls; beside current law's list it takes that
  * list's width (at most its field's), and scrolls only once stacked under
- * it (see BESIDE_SCROLL).
+ * it.
  */
-function listFrame(besideCurrentLaw: boolean): React.CSSProperties {
+function listFrame(beside: BesideLayout | undefined): React.CSSProperties {
+  const scrolls = !beside || beside.stacked;
   return {
     gap: spacing.xs,
     padding: `${spacing.xs} ${spacing.sm}`,
@@ -113,15 +125,76 @@ function listFrame(besideCurrentLaw: boolean): React.CSSProperties {
     boxSizing: 'border-box',
     fontFamily: typography.fontFamily.primary,
     fontSize: typography.fontSize.sm,
-    ...(besideCurrentLaw
-      ? { width: BESIDE_WIDTH, maxWidth: '100%' }
-      : { maxHeight: 240, overflowY: 'auto' }),
+    ...(beside ? { width: beside.width, maxWidth: '100%' } : {}),
+    ...(scrolls ? { maxHeight: 240, overflowY: 'auto' } : {}),
   };
 }
 
-/** A frame's classes: a column, which beside current law scrolls only once stacked. */
-const frameClass = (besideCurrentLaw: boolean) =>
-  besideCurrentLaw ? `tw:flex tw:flex-col ${BESIDE_SCROLL}` : 'tw:flex tw:flex-col';
+/** A frame's classes: a column of rows. */
+const FRAME_CLASS = 'tw:flex tw:flex-col';
+
+/**
+ * Current law's list and its checklist, side by side in a container of
+ * their own (Build's opened row, and Custom dates): one width for both,
+ * from every label either may show (see besideListWidth). The container
+ * measures itself, since that width depends on the labels: narrower than
+ * two lists and the gap, the two stack and each long list scrolls.
+ * `lists` are the lists whose names the two may show.
+ */
+export function ListsSideBySide({
+  path,
+  lists,
+  children,
+}: {
+  path: string;
+  lists: readonly unknown[];
+  children: (beside: BesideLayout) => React.ReactNode;
+}) {
+  const labels = useNameLabels();
+  const names = [...new Set(lists.flatMap((list) => (isNameList(list) ? list : [])))];
+  const shownLabels =
+    labels.status === 'ready' ? names.map(labels.forList(path, ...lists).label) : [];
+  const labelKey = shownLabels.join('\n');
+  // Measured once for each set of labels, not on every tick of a box.
+  const width = useMemo(() => besideListWidth(labelKey ? labelKey.split('\n') : []), [labelKey]);
+  const pairWidth = 2 * width + BESIDE_GAP;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    const measure = () => {
+      const available = container.getBoundingClientRect().width;
+      // Nothing laid out (hidden, or no layout at all): side by side.
+      setStacked(available > 0 && available < pairWidth - 0.5);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [pairWidth]);
+  return (
+    <div ref={containerRef} data-list-pair style={{ flex: `1 1 ${pairWidth}px`, minWidth: 0 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: stacked ? 'column' : 'row',
+          // Stacked, each field takes the container's width, so on a phone
+          // its box shrinks to fit (its width is at most 100%).
+          alignItems: stacked ? 'stretch' : 'flex-start',
+          gap: `${spacing.md} ${BESIDE_GAP}px`,
+        }}
+      >
+        {children({ width, stacked })}
+      </div>
+    </div>
+  );
+}
 
 /** A checklist's row: its box, then its label. Current law's lines lay out alike. */
 const LIST_ROW: React.CSSProperties = {
@@ -144,6 +217,7 @@ export function CurrentLawNameList({
   value,
   original,
   label,
+  beside,
 }: {
   path: string;
   list: readonly string[];
@@ -151,10 +225,12 @@ export function CurrentLawNameList({
   original?: unknown;
   /** The list's accessible name: the field's heading. */
   label: string;
+  /** Its width beside the checklist, and whether the two stack. */
+  beside: BesideLayout;
 }) {
   const labels = useNameLabels();
   const frame: React.CSSProperties = {
-    ...listFrame(true),
+    ...listFrame(beside),
     margin: 0,
     listStyle: 'none',
     // The quiet box current law reads in, with the checklist's border width.
@@ -164,7 +240,7 @@ export function CurrentLawNameList({
   };
   if (labels.status !== 'ready') {
     return (
-      <div className={frameClass(true)} style={frame}>
+      <div className={FRAME_CLASS} style={frame}>
         {labels.status === 'loading' ? (
           <VariableNamesLoading />
         ) : (
@@ -177,7 +253,7 @@ export function CurrentLawNameList({
   const names = nameListOptions(undefined, list);
   if (names.length === 0) {
     return (
-      <div className={frameClass(true)} style={frame}>
+      <div className={FRAME_CLASS} style={frame}>
         {words.listText([])}
       </div>
     );
@@ -189,7 +265,7 @@ export function CurrentLawNameList({
       // itself does: otherwise Safari's keyboard readers can't scroll it.
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
-      className={frameClass(true)}
+      className={FRAME_CLASS}
       style={frame}
     >
       {names.map((name) => (
@@ -228,7 +304,7 @@ export default function ListValueInput({
   original,
   listNames,
   dates,
-  besideCurrentLaw = false,
+  beside,
 }: ListValueInputProps) {
   const hintId = useId();
   const labels = useNameLabels();
@@ -280,14 +356,14 @@ export default function ListValueInput({
   };
 
   const frame: React.CSSProperties = {
-    ...listFrame(besideCurrentLaw),
+    ...listFrame(beside),
     background: colors.background.primary,
   };
 
   if (labels.status !== 'ready') {
     // On API v2 the names wait for their labels, rather than show codes.
     return (
-      <div className={frameClass(besideCurrentLaw)} style={frame}>
+      <div className={FRAME_CLASS} style={frame}>
         {labels.status === 'loading' ? (
           <VariableNamesLoading />
         ) : (
@@ -302,10 +378,10 @@ export default function ListValueInput({
       <div
         role="group"
         aria-label={ariaLabel ?? `New value for ${param.label}`}
-        className={frameClass(besideCurrentLaw)}
+        className={FRAME_CLASS}
         style={{ ...frame, color: colors.text.secondary }}
       >
-        {NOTHING_TO_REMOVE}
+        {NO_OPTIONS}
       </div>
     );
   }
@@ -315,7 +391,7 @@ export default function ListValueInput({
       role="group"
       aria-label={ariaLabel ?? `New value for ${param.label}`}
       aria-describedby={hints.length > 0 ? hintId : undefined}
-      className={frameClass(besideCurrentLaw)}
+      className={FRAME_CLASS}
       style={frame}
     >
       {options.map((name) => {

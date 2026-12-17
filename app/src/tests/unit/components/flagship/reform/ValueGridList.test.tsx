@@ -168,6 +168,8 @@ describe('ValueGrid with a list of names', () => {
     const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
     expect(pair).toContainElement(checklist);
     expect((pair.firstElementChild as HTMLElement).style.flexDirection).toBe('column');
+    // Stacked, each field takes the container's width, so on a phone its box fits.
+    expect((pair.firstElementChild as HTMLElement).style.alignItems).toBe('stretch');
     for (const box of [currentLaw, checklist]) {
       expect(box.style.maxHeight).toBe('240px');
       expect(box.style.overflowY).toBe('auto');

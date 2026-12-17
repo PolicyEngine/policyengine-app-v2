@@ -17,7 +17,7 @@ import {
   SET_BY_FORMULA_SHORT,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
-import ListValueInput from './ListValueInput';
+import ListValueInput, { type BesideLayout } from './ListValueInput';
 
 interface ValueInputProps {
   param: ParameterMetadata;
@@ -33,8 +33,8 @@ interface ValueInputProps {
   listNames?: readonly string[];
   /** For a list: the dates its change applies to, whose locks its checklist keeps. */
   dates?: NameListWindow;
-  /** For a list: its checklist sits beside current law's list (see ListValueInput). */
-  besideCurrentLaw?: boolean;
+  /** For a list: its checklist sits beside current law's list (see ListsSideBySide). */
+  beside?: BesideLayout;
 }
 
 /** What a value with no limit reads as, in place of "Infinity". */
@@ -70,7 +70,7 @@ export default function ValueInput({
   original,
   listNames,
   dates,
-  besideCurrentLaw,
+  beside,
 }: ValueInputProps) {
   if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
     return (
@@ -83,7 +83,7 @@ export default function ValueInput({
         original={original}
         listNames={listNames}
         dates={dates}
-        besideCurrentLaw={besideCurrentLaw}
+        beside={beside}
       />
     );
   }

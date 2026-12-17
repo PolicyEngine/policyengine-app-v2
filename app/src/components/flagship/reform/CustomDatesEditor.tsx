@@ -5,6 +5,7 @@ import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels } from '@/hooks/useNameLabels';
+import { isEditableCurrentLaw } from '@/libs/draftReform';
 import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
 import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -130,38 +131,81 @@ export default function CustomDatesEditor({
       (preset, index, all) => all.findIndex((other) => other.value === preset.value) === index
     );
 
+  const fromPicker = (
+    <PolicyDatePicker
+      label="From"
+      value={startDate}
+      onChange={changeStart}
+      minDate={minDate}
+      maxDate={maxDate}
+      rangeStart={startDate}
+      rangeEnd={endDate}
+      presets={fromPresets}
+    />
+  );
+  const toPicker = (
+    <PolicyDatePicker
+      label="To"
+      value={endDate}
+      onChange={setEndDate}
+      minDate={startDate}
+      maxDate={maxDate}
+      rangeStart={startDate}
+      rangeEnd={endDate}
+      presets={toPresets}
+    />
+  );
+  // A lone list whose current law is a list reads as New value does: the
+  // dates where "Applies from" stands, then current law's options beside
+  // the checklist. Anything else keeps the dates above its table.
+  const lone = members.length === 1 ? members[0] : undefined;
+  const loneLaw = lone ? baselineOn(lone.path, startDate) : undefined;
+  const listBeside =
+    !brackets &&
+    lone !== undefined &&
+    Boolean(parameters[lone.path]) &&
+    isNameList(loneLaw) &&
+    isEditableCurrentLaw(loneLaw);
+  const gridProps = {
+    members: gridMembers,
+    years: [Number(startDate.slice(0, 4))],
+    openEnded: false,
+    parameters,
+    valueAt: (path: string) => (path in typed ? typed[path] : valueOn(path, startDate)),
+    baselineAt: (path: string) => baselineOn(path, startDate),
+    onChange: (path: string, _year: number, value: any) =>
+      setTyped((current) => ({ ...current, [path]: value })),
+    focusedPath,
+    onFocus,
+    // A list's change runs over the range (see listsFromYear).
+    listDates: () => ({ from: startDate, to: endDate }),
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
-        <div style={{ flex: '1 1 180px' }}>
-          <span style={fieldLabel}>From</span>
-          <PolicyDatePicker
-            label="From"
-            value={startDate}
-            onChange={changeStart}
-            minDate={minDate}
-            maxDate={maxDate}
-            rangeStart={startDate}
-            rangeEnd={endDate}
-            presets={fromPresets}
-          />
+      {!listBeside && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+          <div style={{ flex: '1 1 180px' }}>
+            <span style={fieldLabel}>From</span>
+            {fromPicker}
+          </div>
+          <div style={{ flex: '1 1 180px' }}>
+            <span style={fieldLabel}>To</span>
+            {toPicker}
+          </div>
         </div>
-        <div style={{ flex: '1 1 180px' }}>
-          <span style={fieldLabel}>To</span>
-          <PolicyDatePicker
-            label="To"
-            value={endDate}
-            onChange={setEndDate}
-            minDate={startDate}
-            maxDate={maxDate}
-            rangeStart={startDate}
-            rangeEnd={endDate}
-            presets={toPresets}
-          />
-        </div>
-      </div>
+      )}
 
-      {brackets ? (
+      {listBeside ? (
+        <ValueGrid
+          {...gridProps}
+          inline
+          leadStack={[
+            { label: 'From', content: fromPicker },
+            { label: 'To', content: toPicker },
+          ]}
+        />
+      ) : brackets ? (
         <BracketTable
           brackets={brackets}
           members={members}
@@ -173,20 +217,7 @@ export default function CustomDatesEditor({
           onFocus={onFocus}
         />
       ) : (
-        <ValueGrid
-          members={gridMembers}
-          years={[Number(startDate.slice(0, 4))]}
-          headers={[rangeLabel]}
-          openEnded={false}
-          parameters={parameters}
-          valueAt={(path) => (path in typed ? typed[path] : valueOn(path, startDate))}
-          baselineAt={(path) => baselineOn(path, startDate)}
-          onChange={(path, _year, value) => setTyped((current) => ({ ...current, [path]: value }))}
-          focusedPath={focusedPath}
-          onFocus={onFocus}
-          // A list's change runs over the range (see listsFromYear).
-          listDates={() => ({ from: startDate, to: endDate })}
-        />
+        <ValueGrid {...gridProps} headers={[rangeLabel]} />
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
