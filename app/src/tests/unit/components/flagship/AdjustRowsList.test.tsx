@@ -262,7 +262,7 @@ describe('Adjust panel rows for a list of names, by label', () => {
     store.dispatch(clearMetadata());
   });
 
-  test("given the model's labels then a row's checklist and current law read by label, with no code", () => {
+  test("given the model's labels then a row's checklist reads by label, with no code", () => {
     seedSnap({ '2009-01-01': SNAP_PROGRAMS });
 
     render(<Harness />);
@@ -270,10 +270,26 @@ describe('Adjust panel rows for a list of names, by label', () => {
     expect(
       screen.getByRole('checkbox', { name: 'Eligibility for TANF non-cash benefit' })
     ).not.toBeChecked();
-    expect(
-      screen.getByText(/SSI, Eligibility for TANF non-cash benefit, TANF/)
-    ).toBeInTheDocument();
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  test('given a list row then no "Baseline" caption sits under its checklist, which already shows current law', () => {
+    seedSnap({ '2009-01-01': SNAP_PROGRAMS });
+
+    // One value, and a list changed period by period.
+    render(
+      <>
+        <Harness />
+        <PeriodsHarness />
+      </>
+    );
+
+    expect(screen.getAllByRole('group')).toHaveLength(3);
+    expect(screen.queryByText(/^Baseline:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/SSI, Eligibility for TANF non-cash benefit, TANF/)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/door, window/)).not.toBeInTheDocument();
   });
 
   /** The dated values a run sends for a provision, as the panel has it. */

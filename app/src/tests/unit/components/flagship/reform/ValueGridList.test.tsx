@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent } from '@test-utils';
+import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ValueGrid from '@/components/flagship/reform/ValueGrid';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -65,15 +65,57 @@ describe('ValueGrid with a list of names', () => {
     store.dispatch(clearMetadata());
   });
 
-  test('given one value on a line then current law reads by label, with no code', () => {
+  test('given one value on a line then current law lists its options a line each, by label, with no code', () => {
     seedLabels();
 
     render(<InlineHarness />);
 
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
     expect(
-      screen.getByText('SSI, Eligibility for TANF non-cash benefit, TANF')
-    ).toBeInTheDocument();
+      within(currentLaw)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual(['SSI', 'Eligibility for TANF non-cash benefit', 'TANF']);
+    // Each line's hover text is its code, as on the checklist.
+    expect(
+      within(currentLaw)
+        .getAllByRole('listitem')
+        .map((item) => item.title)
+    ).toEqual(SNAP_PROGRAMS);
+    expect(screen.queryByText(/SSI, Eligibility/)).not.toBeInTheDocument();
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+  });
+
+  test("given one value on a line then current law's options sit level with the checklist's: one order, one width, one row height", () => {
+    seedLabels();
+
+    render(<InlineHarness />);
+
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
+    // Current law's options lead the checklist, in the same order.
+    expect(
+      within(checklist)
+        .getAllByRole('checkbox')
+        .map((box) => box.closest('label')?.textContent)
+    ).toEqual(
+      within(currentLaw)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    );
+    // The same width, frame and row layout, so a label wraps alike in both,
+    // and the checklist shows every row rather than scrolling on its own.
+    expect(currentLaw.style.width).not.toBe('');
+    expect(currentLaw.style.width).toBe(checklist.style.width);
+    expect(currentLaw.style.padding).toBe(checklist.style.padding);
+    expect(currentLaw.style.gap).toBe(checklist.style.gap);
+    expect(currentLaw.style.borderWidth || currentLaw.style.border).toMatch(/1px/);
+    expect(checklist.style.maxHeight).toBe('');
+    const firstItem = within(currentLaw).getAllByRole('listitem')[0];
+    const firstRow = within(checklist).getAllByRole('checkbox')[0].closest('label')!;
+    expect(firstItem.style.display).toBe(firstRow.style.display);
+    expect(firstItem.style.gap).toBe(firstRow.style.gap);
+    expect(firstItem.style.alignItems).toBe(firstRow.style.alignItems);
   });
 
   test("given the year moves then the checklist starts again on that year's names", async () => {

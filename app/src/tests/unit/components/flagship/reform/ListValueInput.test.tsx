@@ -95,7 +95,7 @@ describe('ValueInput for a list of names', () => {
     const tanf = screen.getByRole('checkbox', { name: 'TANF' });
     expect(tanf).toBeDisabled();
     expect(tanf.closest('label')?.getAttribute('title')).toBe(
-      "tanf\nKeep at least one name besides SSI: the model can't calculate this list with only SSI."
+      "tanf\nKeep at least one option besides SSI: the model can't calculate this list with only SSI."
     );
   });
 
@@ -133,7 +133,10 @@ describe('ValueInput for a list of names', () => {
     );
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByText(/nothing to remove/)).toBeInTheDocument();
+    // A list's entries are its options, as the search counts them.
+    expect(
+      screen.getByText('Current law lists no options here, so there is nothing to remove.')
+    ).toBeInTheDocument();
   });
 
   test('given the dates a change runs over then a name stays ticked where a later list would break a lock', () => {

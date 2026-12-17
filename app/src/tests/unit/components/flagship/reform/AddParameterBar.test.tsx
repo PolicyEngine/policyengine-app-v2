@@ -4,7 +4,11 @@ import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import { clearDraftReform } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  DEDUCTION_PARAMETERS,
+  seedDeductionMetadata,
+  seedMetadata,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
 const search = () => screen.getByRole('combobox', { name: 'Search parameters' });
@@ -118,5 +122,68 @@ describe('AddParameterBar policy tree', () => {
     expect(search()).toHaveValue('personal exemption');
     expect(screen.queryByRole('button', { name: 'Close the policy tree' })).not.toBeInTheDocument();
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
+  });
+});
+
+describe('AddParameterBar with a list of names', () => {
+  /** Lists of one name and of none, beside the fixture's list of two. */
+  const LIST_PARAMETERS = {
+    ...DEDUCTION_PARAMETERS,
+    'gov.states.ar.tax.income.credits.refundable': {
+      parameter: 'gov.states.ar.tax.income.credits.refundable',
+      label: 'Arkansas refundable income tax credits',
+      type: 'parameter',
+      unit: 'list',
+      economy: true,
+      household: true,
+      values: { '2021-01-01': [] },
+    },
+    'gov.states.ar.tax.income.credits.non_refundable': {
+      parameter: 'gov.states.ar.tax.income.credits.non_refundable',
+      label: 'Arkansas non-refundable income tax credits',
+      type: 'parameter',
+      unit: 'list',
+      economy: true,
+      household: true,
+      values: { '2021-01-01': ['ar_cdcc'] },
+    },
+  };
+
+  beforeEach(() => {
+    clearDraftReform();
+    seedMetadata({
+      countryId: 'us',
+      parameters: LIST_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    store.dispatch(clearMetadata());
+  });
+
+  test('given a list in the results then its value says how many options it holds', async () => {
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    await user.type(search(), 'added social security');
+
+    expect(await screen.findByText('2 options')).toBeInTheDocument();
+    expect(screen.queryByText(/\bnames?$/)).not.toBeInTheDocument();
+  });
+
+  test('given a list of one option and one current law leaves empty then they say "1 option" and "No options"', async () => {
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    await user.type(search(), 'arkansas income tax credits');
+
+    expect(await screen.findByText('1 option')).toBeInTheDocument();
+    expect(screen.getByText('No options')).toBeInTheDocument();
+    expect(screen.queryByText(/\bnames?$/)).not.toBeInTheDocument();
   });
 });

@@ -1064,7 +1064,7 @@ describe('DraftTable with a list that current law changes', () => {
     expect(screen.getByRole('button', { name: 'Add change' })).toBeDisabled();
     expect(
       screen.getByText(
-        /From Jan 1, 2029 this change leaves a list the model can't calculate\. Keep at least one name besides Qualified business income deduction for tax unit/
+        /From Jan 1, 2029 this change leaves a list the model can't calculate\. Keep at least one option besides Qualified business income deduction for tax unit/
       )
     ).toBeInTheDocument();
   });
@@ -1096,7 +1096,7 @@ describe('DraftTable with a list that current law changes', () => {
     const itemized = screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' });
     expect(itemized).toBeDisabled();
     expect(itemized.closest('label')?.getAttribute('title')).toMatch(
-      /^itemized_taxable_income_deductions\nKeep at least one name besides Qualified business income deduction for tax unit/
+      /^itemized_taxable_income_deductions\nKeep at least one option besides Qualified business income deduction for tax unit/
     );
   });
 });
