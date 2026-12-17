@@ -62,7 +62,7 @@ export function getSPMSelectionError(
     return null;
   }
   if (!household.spm) {
-    return 'Choose a national or local poverty threshold before calculating.';
+    return 'Select a national or local poverty threshold before calculating.';
   }
   if (household.spm.geography_kind === 'county') {
     const groups = household.getGroups('households');

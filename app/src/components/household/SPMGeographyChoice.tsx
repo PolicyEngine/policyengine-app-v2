@@ -10,7 +10,7 @@ import {
   Stack,
   Text,
 } from '@/components/ui';
-import { countyChoices, useUSCounties } from '@/libs/usCounties';
+import { countyChoices, US_STATE_NAMES, useUSCounties } from '@/libs/usCounties';
 import type { Household } from '@/models/Household';
 import {
   getModelMetadataError,
@@ -127,9 +127,16 @@ export default function SPMGeographyChoice({
                 id={countyId}
                 className={LIST_WIDTH}
                 value={chosen?.fips ?? ''}
-                options={choices.map(({ fips, label }) => ({ value: fips, label }))}
+                // The search also finds a county by its state's code or name.
+                options={choices.map(({ fips, label, state: countyState }) => ({
+                  value: fips,
+                  label,
+                  keywords: [countyState, US_STATE_NAMES[countyState] ?? countyState],
+                }))}
                 searchPlaceholder="Search counties"
-                emptyMessage="No matching county"
+                emptyMessage={
+                  choices.length === 0 ? 'No counties listed for this state' : 'No matching county'
+                }
                 disabled={disabled || isReadOnly || unavailable || !counties}
                 onValueChange={(fips) => {
                   const picked = choices.find((choice) => choice.fips === fips);
