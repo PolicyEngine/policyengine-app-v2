@@ -209,9 +209,10 @@ describe('BuildPage with v3 on the v2 routes', () => {
   });
 
   test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
-    // Given: requests for parameters fail (the search results' current-law
-    // values, then the first pick's) until just before the second pick,
-    // whose answer is held until released
+    // Given: requests for parameters fail until just before the second pick
+    // (the search results' current-law values, the first pick's, and the
+    // results' again as the query is typed again); from then on answers are
+    // held until released
     const user = userEvent.setup();
     let releaseSecondPick: () => void = () => {};
     const secondPickAnswered = new Promise<void>((resolve) => {
