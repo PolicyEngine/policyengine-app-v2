@@ -1,4 +1,4 @@
-Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Family Resources Survey with PolicyEngine UK. No UK survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
+Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Department for Work and Pensions' [Family Resources Survey](https://doi.org/10.5255/UKDA-SN-9563-1) with [PolicyEngine UK](https://github.com/PolicyEngine/policyengine-uk). No UK survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
 
 Key results for 2026, under the paper's central assumptions and a preliminary spending base of £3.6 billion. The household burden is what UK households lose through higher prices, lower returns on shares and the VAT charged on the tax; gross token tax is the tax charged, before any offsets. The results exclude changes in public services and any use of the revenue.
 
@@ -93,7 +93,7 @@ A distributional analysis of an indirect tax usually allocates the tax in propor
 
 The token tax project preferred the occupational exposure key. The headcount and occupational exposure keys share an exposure score that ranks administrative and secretarial occupations highest and elementary occupations lowest, at zero.
 
-When only households' own purchases are taxed, the whole household burden follows the key. Figure 2 shows the share that falls on the bottom and top income deciles under each key; choose either design above the chart. Deciles rank people by their household's equivalised Households Below Average Income (HBAI) net income, so they hold different numbers of households.
+When only households' own purchases are taxed, the whole household burden follows the key. Figure 2 shows the share that falls on the bottom and top income deciles under each key; choose either design above the chart. Deciles rank people by their household's equivalised [Households Below Average Income](https://www.gov.uk/government/statistics/households-below-average-income-for-financial-years-ending-1995-to-2025/households-below-average-income-background-information-and-methodology-report-fye-2025) (HBAI) net income, so they hold different numbers of households.
 
 ```chart
 {
@@ -1069,7 +1069,7 @@ Figure 11 deducts the offsets the ledger records. At 2% and 15% on the central b
 }
 ```
 
-Deducting the tax the public sector pays is appropriate only if public budgets rise to cover it; otherwise users of public services bear it through lower provision. These are illustrative static receipts from ledger arithmetic, not costings: they assume no demand response and no change in other tax receipts beyond the corporation tax offset and the VAT on the tax.
+Official costings count tax paid by public bodies in a measure's yield: in the [Office for Budget Responsibility's costing](https://obr.uk/efo/economic-and-fiscal-outlook-october-2024/) of the 2024 rise in employer National Insurance contributions, the Treasury's compensation to public employers was shown separately. Deducting the tax the public sector pays is therefore appropriate only if public budgets rise to cover it; otherwise users of public services bear it through lower provision. These are illustrative static receipts from ledger arithmetic, not costings: they assume no demand response and no change in other tax receipts beyond the corporation tax offset and the VAT on the tax.
 
 The paper applies a constant price elasticity to the static base to show how far revenue could fall. The largest value tested, −1.1, comes from [Demirer et al. (2025)](https://www.nber.org/papers/w34608), who estimate it from price differences between providers serving the same model; it measures substitution between providers, and the authors expect the elasticity for AI as a whole to be smaller.
 
