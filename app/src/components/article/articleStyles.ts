@@ -1,10 +1,10 @@
 /**
- * Blog component styling tokens.
+ * Article styling tokens, for research posts and published reports.
  * Centralized color, typography, spacing, and shadow definitions
- * for markdown rendering in blog posts.
+ * for markdown rendering in articles.
  */
 
-import { colors, spacing, typography } from "@/designTokens";
+import { colors, spacing, typography } from '../../designTokens';
 
 export const blogColors = {
   primary: colors.primary[600],
@@ -37,27 +37,27 @@ export const blogColors = {
 export const blogTypography = {
   headingFont: typography.fontFamily.primary,
   bodyFont: typography.fontFamily.primary,
-  monoFont: typography.fontFamily.mono || "monospace",
+  monoFont: typography.fontFamily.mono || 'monospace',
 
-  h1Desktop: "2.5rem",
-  h1Mobile: "2rem",
-  h2Desktop: "2rem",
-  h2Mobile: "1.75rem",
-  h3Desktop: "1.5rem",
-  h3Mobile: "1.25rem",
-  h4Desktop: "1.25rem",
-  h4Mobile: "1.125rem",
-  h5Desktop: "1.125rem",
-  h5Mobile: "1rem",
-  h6Desktop: "1rem",
-  h6Mobile: "0.875rem",
-  bodyDesktop: "18px",
-  bodyMobile: "18px",
-  smallDesktop: "0.875rem",
-  smallMobile: "0.75rem",
+  h1Desktop: '2.5rem',
+  h1Mobile: '2rem',
+  h2Desktop: '2rem',
+  h2Mobile: '1.75rem',
+  h3Desktop: '1.5rem',
+  h3Mobile: '1.25rem',
+  h4Desktop: '1.25rem',
+  h4Mobile: '1.125rem',
+  h5Desktop: '1.125rem',
+  h5Mobile: '1rem',
+  h6Desktop: '1rem',
+  h6Mobile: '0.875rem',
+  bodyDesktop: '18px',
+  bodyMobile: '18px',
+  smallDesktop: '0.875rem',
+  smallMobile: '0.75rem',
 
-  headingLineHeight: "1.3",
-  bodyLineHeight: "1.6",
+  headingLineHeight: '1.3',
+  bodyLineHeight: '1.6',
 
   bold: 700,
   semiBold: 600,
@@ -91,7 +91,7 @@ export const blogSpacing = {
   },
   padding: {
     blockquote: 16,
-    code: "2px 6px",
+    code: '2px 6px',
     codeBlock: 16,
     table: { cell: 8, header: 10 },
   },
@@ -118,9 +118,20 @@ export const blogBreakpoints = {
 } as const;
 
 export const blogShadows = {
-  image: "0 4px 12px rgba(0,0,0,0.08)",
-  table: "0 4px 6px rgba(0,0,0,0.1)",
-  tableCell: "0 1px 2px rgba(0,0,0,0.05)",
-  codeBlock: "0 2px 8px rgba(0,0,0,0.05)",
-  highlightedBlock: "0px 0px 10px 0px rgba(0,0,0,0.75)",
+  image: '0 4px 12px rgba(0,0,0,0.08)',
+  table: '0 4px 6px rgba(0,0,0,0.1)',
+  tableCell: '0 1px 2px rgba(0,0,0,0.05)',
+  codeBlock: '0 2px 8px rgba(0,0,0,0.05)',
+  highlightedBlock: '0px 0px 10px 0px rgba(0,0,0,0.75)',
+} as const;
+
+/**
+ * The ui-kit's CSS variables that `ArticleFigure` names, with the values of its
+ * theme. The website's stylesheet has them already; app v3's doesn't.
+ */
+export const articleFigureVariables = {
+  '--foreground': colors.black,
+  '--muted-foreground': colors.secondary[600],
+  '--text-secondary': colors.text.secondary,
+  '--font-sans': typography.fontFamily.primary,
 } as const;

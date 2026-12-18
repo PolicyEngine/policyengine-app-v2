@@ -44,7 +44,7 @@ import {
 } from "@/components/ui";
 import OptimisedImage from "@/components/ui/OptimisedImage";
 import HeroSection from "@/components/static/HeroSection";
-import { useDisplayCategory } from "@/components/blog/useDisplayCategory";
+import { useDisplayCategory } from "../../../../../app/src/components/article/useDisplayCategory";
 import {
   getLocationTags,
   getResearchItemKey,

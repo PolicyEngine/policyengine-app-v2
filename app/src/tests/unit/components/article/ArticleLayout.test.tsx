@@ -25,6 +25,15 @@ function partsInOrder(): string[] {
     .map(({ partText }) => partText);
 }
 
+/** A CSS variable's value where the element is drawn. jsdom doesn't pass variables down. */
+function inheritedVariable(element: HTMLElement, variableName: string): string {
+  const ownValue = element.style.getPropertyValue(variableName);
+  if (ownValue || !element.parentElement) {
+    return ownValue;
+  }
+  return inheritedVariable(element.parentElement, variableName);
+}
+
 describe('ArticleLayout', () => {
   let originalMatchMedia: typeof window.matchMedia;
 
@@ -212,7 +221,7 @@ describe('ArticleLayout', () => {
       '--text-secondary',
       '--font-sans',
     ]) {
-      expect(getComputedStyle(figure).getPropertyValue(variableName), variableName).not.toBe('');
+      expect(inheritedVariable(figure, variableName), variableName).not.toBe('');
     }
   });
 });
