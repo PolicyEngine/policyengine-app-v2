@@ -336,8 +336,9 @@ interface ShownColumn {
 }
 
 /**
- * A stored date written in full, so that dates compare as text: the model
- * reads "2026" and "2026-1-1" as 2026-01-01. Any other text stays as it is.
+ * A stored date written in full, so that dates compare as text: API v1's
+ * household calculation reads "2026" as 2026-01-01, and economy reports
+ * read "2026-1-1" as that day. Any other text stays as it is.
  */
 function fullDate(date: string): string {
   const [, year, month = '1', day = '1'] =
