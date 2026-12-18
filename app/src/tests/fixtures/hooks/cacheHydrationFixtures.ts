@@ -1,5 +1,4 @@
 import { CalcStatus } from '@/types/calculation';
-import { ReportMetadata } from '@/types/metadata/reportMetadata';
 
 /**
  * Test constants for cache hydration tests
@@ -15,48 +14,6 @@ export const CACHE_HYDRATION_TEST_CONSTANTS = {
     UK: 'uk',
   },
 } as const;
-
-/**
- * Create mock report with output (completed calculation)
- */
-export const createMockReportWithOutput = (
-  overrides?: Partial<ReportMetadata>
-): ReportMetadata => ({
-  id: 123,
-  country_id: CACHE_HYDRATION_TEST_CONSTANTS.COUNTRY_IDS.US,
-  year: '2024',
-  simulation_1_id: 'sim-1',
-  simulation_2_id: 'sim-2',
-  api_version: '1.0.0',
-  status: 'complete',
-  output: JSON.stringify({
-    // Mock economy output
-    budget: {
-      budgetary_impact: 1000,
-    },
-    earnings: {
-      total_earnings: 50000,
-    },
-  }),
-  ...overrides,
-});
-
-/**
- * Create mock report without output (incomplete calculation)
- */
-export const createMockReportWithoutOutput = (
-  overrides?: Partial<ReportMetadata>
-): ReportMetadata => ({
-  id: 456,
-  country_id: CACHE_HYDRATION_TEST_CONSTANTS.COUNTRY_IDS.US,
-  year: '2024',
-  simulation_1_id: 'sim-1',
-  simulation_2_id: null,
-  api_version: '1.0.0',
-  status: 'pending',
-  output: null,
-  ...overrides,
-});
 
 /**
  * Create mock CalcStatus for testing

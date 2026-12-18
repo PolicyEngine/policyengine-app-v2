@@ -1,8 +1,3 @@
-import {
-  flagshipApiDisabledResponse,
-  isFlagshipApiEnabled,
-} from "@/libs/flagship/apiGate";
-
 // Model track record, served from the live PolicyEngine scorecard at
 // policyengine.org/scorecard. Rows are matched by the model variables
 // their PolicyEngine value was computed from (`policyengine_variables`,
@@ -218,9 +213,6 @@ async function respond(
   rawVariables: string[],
   rawPrograms: string[],
 ): Promise<Response> {
-  if (!isFlagshipApiEnabled()) {
-    return flagshipApiDisabledResponse();
-  }
   const variables = new Set(rawVariables.map((v) => v.trim()).filter(Boolean));
   const programs = new Set(
     rawPrograms.map((p) => p.trim().toLowerCase()).filter(Boolean),

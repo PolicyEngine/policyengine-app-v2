@@ -1,41 +1,28 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
-import { HouseholdReportOutput } from '@/pages/report-output/HouseholdReportOutput';
+import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
 import {
   REPRODUCTION_CONFIGS,
-  REPRODUCTION_HOUSEHOLDS,
   REPRODUCTION_POLICIES,
-  REPRODUCTION_REPORT,
   REPRODUCTION_RUNTIME_VERSIONS,
   REPRODUCTION_SIMULATIONS,
   REPRODUCTION_YEAR,
+  reproductionsFrom,
   reproductionSimulationsWithoutBundle,
   reproductionSimulationsWithOutput,
   reproductionSimulationsWithRuntimeVersions,
 } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 
-vi.mock('@/hooks/household', () => ({
-  useSimulationProgressDisplay: () => ({ displayProgress: 0, hasCalcStatus: false, message: null }),
-}));
-vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
-  useHouseholdCalculations: () => ({ orchestrator: null }),
-}));
-vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => REPRODUCTION_YEAR }));
-
 function renderReport(
   policies = REPRODUCTION_POLICIES,
   simulations = REPRODUCTION_SIMULATIONS,
-  report = REPRODUCTION_REPORT
+  year = REPRODUCTION_YEAR
 ) {
   return render(
-    <HouseholdReportOutput
-      report={report}
-      simulations={simulations}
-      households={[...REPRODUCTION_HOUSEHOLDS].reverse()}
-      policies={[...policies].reverse()}
-      subpage="reproduce"
-      isLoading={false}
-      error={null}
+    <HouseholdReproducibility
+      countryId="us"
+      year={year}
+      simulations={reproductionsFrom(simulations, policies)}
     />
   );
 }
@@ -216,10 +203,7 @@ describe('Household report Python reproduction', () => {
   );
 
   test('given no report year then withholds both blocks instead of using a fallback year', () => {
-    renderReport(REPRODUCTION_POLICIES, REPRODUCTION_SIMULATIONS, {
-      ...REPRODUCTION_REPORT,
-      year: '',
-    });
+    renderReport(REPRODUCTION_POLICIES, REPRODUCTION_SIMULATIONS, '');
     expect(screen.getAllByRole('status')).toHaveLength(2);
     expect(screen.getAllByRole('status')[0]).toHaveTextContent('no saved calculation year');
     expect(

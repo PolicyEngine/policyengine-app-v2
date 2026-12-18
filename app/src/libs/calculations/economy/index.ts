@@ -1,1 +1,0 @@
-export { SocietyWideCalcStrategy } from './SocietyWideCalcStrategy';

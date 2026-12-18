@@ -45,25 +45,6 @@ export const TEST_ENTITIES = {
   ],
 } as const;
 
-export const mockLoadingStates = {
-  allIdle: [
-    { isLoading: false, error: null },
-    { isLoading: false, error: null },
-  ],
-
-  oneLoading: [
-    { isLoading: false, error: null },
-    { isLoading: true, error: null },
-    { isLoading: false, error: null },
-  ],
-
-  oneError: [
-    { isLoading: false, error: null },
-    { isLoading: false, error: new Error('Test error') },
-    { isLoading: false, error: null },
-  ],
-} as const;
-
 export const mockQueryResults = {
   success: {
     data: { id: TEST_IDS.POLICY_1, name: 'Policy 1' },

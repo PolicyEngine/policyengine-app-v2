@@ -15,6 +15,12 @@ export const REPORT_OVERVIEW_TAB = 'policy';
 export const REPORT_RUN_HISTORY_TAB = 'runs';
 
 /**
+ * The section holding Python code that calculates the report ("Python"),
+ * which a report page given its code has, before "Run history".
+ */
+export const REPORT_PYTHON_CODE_TAB = 'python';
+
+/**
  * The current page's URL with this section open. Other query parameters
  * stay; the Overview drops the section parameter, so the report's own
  * link is the Overview's.

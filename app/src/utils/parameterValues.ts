@@ -91,8 +91,7 @@ export function moneyDigits(amount: number): Intl.NumberFormatOptions {
 }
 
 /**
- * A parameter value as the flagship (v3) pages show it as text. Only
- * flagship code reads it; legacy pages format values on their own.
+ * A parameter value as the app v3 pages show it as text.
  */
 export function formatValue(value: any, unit: string | null): string {
   if (value === undefined || value === null) {

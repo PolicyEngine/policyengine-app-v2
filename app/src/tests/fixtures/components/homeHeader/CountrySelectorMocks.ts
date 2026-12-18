@@ -3,11 +3,6 @@ export const MOCK_COUNTRIES = [
   { id: 'uk', label: 'United Kingdom' },
 ] as const;
 
-export const TEST_COUNTRY_IDS = {
-  US: 'us',
-  UK: 'uk',
-} as const;
-
 export const MOCK_PATHS = {
   US_HOME: '/us',
   UK_HOME: '/uk',

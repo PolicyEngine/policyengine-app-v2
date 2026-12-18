@@ -116,7 +116,7 @@ export const mockSocietyWideCalcConfig = (
 /**
  * Create mock household calculation result
  */
-export const mockHouseholdCalcResult = () => ({
+const mockHouseholdCalcResult = () => ({
   people: {
     you: {
       age: { 2024: 30 },

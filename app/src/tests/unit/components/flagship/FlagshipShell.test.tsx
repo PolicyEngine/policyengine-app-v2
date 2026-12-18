@@ -5,22 +5,21 @@ import SidePanel from '@/components/flagship/SidePanel';
 import { clearDraftReform } from '@/libs/draftReform';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
-/** The v3 pages, which get the phone layout. */
+/** The app v3 pages, which get the phone layout. */
 const FLAGSHIP_PATHS = ['/us/build', '/us/reforms', '/us/report/abc123', '/uk/report/bill/hr-1'];
 
-/** The legacy v2 pages the shell also hosts while the flag is on. */
-const LEGACY_PATHS = [
-  '/us/report-output/abc123',
-  '/us/report-output/abc123/overview',
-  '/us/reports',
-  '/us/reports/create',
-  '/us/simulations',
-  '/us/policies',
-  '/us/households',
+/** The workspace's other pages, which keep one layout on every screen. */
+const ACCOUNT_PATHS = [
+  '/us/account',
+  '/us/account/data',
+  '/us/admin/users',
+  '/us/admin/invitations',
+  '/us/invitations/accept',
+  '/us/callback',
 ];
 
-/** The shell's classes before the phone layout, which legacy pages keep. */
-const LEGACY_CLASSES = {
+/** The shell's classes before the phone layout, which those pages keep. */
+const ACCOUNT_PAGES_CLASSES = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',
   main: 'tw:flex-1 tw:min-w-0 tw:overflow-y-auto tw:overflow-x-hidden tw:p-[24px] tw:bg-gray-50',
   slot: 'tw:shrink-0 tw:flex tw:h-full tw:bg-gray-50',
@@ -50,16 +49,19 @@ describe('FlagshipShell', () => {
     expect(slot).toHaveClass('tw:max-sm:h-auto');
   });
 
-  test.each(LEGACY_PATHS)('given the legacy page %s then its layout is unchanged', (path) => {
-    // When
-    const { root, slot } = renderShell(path);
+  test.each(ACCOUNT_PATHS)(
+    'given the account page %s then it keeps one layout on every screen',
+    (path) => {
+      // When
+      const { root, slot } = renderShell(path);
 
-    // Then — no phone touch targets, padding or plane under the content
-    expect(root.className).toBe(LEGACY_CLASSES.root);
-    expect(root.className).not.toContain('max-sm');
-    expect(screen.getByRole('main').className).toBe(LEGACY_CLASSES.main);
-    expect(slot.className).toBe(LEGACY_CLASSES.slot);
-  });
+      // Then — no phone touch targets, padding or plane under the content
+      expect(root.className).toBe(ACCOUNT_PAGES_CLASSES.root);
+      expect(root.className).not.toContain('max-sm');
+      expect(screen.getByRole('main').className).toBe(ACCOUNT_PAGES_CLASSES.main);
+      expect(slot.className).toBe(ACCOUNT_PAGES_CLASSES.slot);
+    }
+  );
 });
 
 describe('FlagshipShell on a phone', () => {

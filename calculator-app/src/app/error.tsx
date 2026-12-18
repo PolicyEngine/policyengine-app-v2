@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { colors } from "@/designTokens";
-import { firstPathSegment, reportsHref } from "./reportsHref";
+import { buildHref, firstPathSegment } from "./buildHref";
 
 export default function GlobalError({
   error,
@@ -14,7 +14,7 @@ export default function GlobalError({
 }) {
   // This page also shows for errors outside a country route, such as on `/`,
   // so it takes the country from the path when the path has one.
-  const reportsPath = reportsHref(firstPathSegment(usePathname()));
+  const buildPath = buildHref(firstPathSegment(usePathname()));
 
   useEffect(() => {
     console.error("[Calculator] Global error:", error);
@@ -42,14 +42,14 @@ export default function GlobalError({
         {/* A full page load rather than a client-side navigation, so the
             client state that may have caused the error is discarded. */}
         <a
-          href={reportsPath}
+          href={buildPath}
           className="tw:px-4 tw:py-2 tw:text-sm tw:font-medium tw:border tw:rounded-md"
           style={{
             borderColor: colors.border.light,
             color: colors.text.primary,
           }}
         >
-          Go to reports
+          Go to Build
         </a>
       </div>
     </div>

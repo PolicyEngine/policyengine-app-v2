@@ -3,7 +3,6 @@ import { EntityMember } from '@/utils/householdIndividuals';
 // Test labels
 export const BASELINE_LABEL = 'Baseline';
 export const REFORM_LABEL = 'Reform';
-export const HOUSEHOLD_LABEL = 'My Household';
 
 // Mock entity members
 export const MOCK_BASELINE_MEMBER: EntityMember = {
