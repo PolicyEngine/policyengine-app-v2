@@ -2,11 +2,11 @@
 export const bullets = (...options: string[]): string =>
   options.map((option) => `• ${option}`).join('\n');
 
-/** What a change takes out of a list, as it reads: "Removes", then the options. */
-export const removes = (...options: string[]): string => `Removes\n${bullets(...options)}`;
+/** What a change takes out of a list, as it reads: "Removed", then the options. */
+export const removed = (...options: string[]): string => `Removed\n${bullets(...options)}`;
 
-/** What a change puts in a list, as it reads: "Adds", then the options. */
-export const adds = (...options: string[]): string => `Adds\n${bullets(...options)}`;
+/** What a change puts in a list, as it reads: "Added", then the options. */
+export const added = (...options: string[]): string => `Added\n${bullets(...options)}`;
 
 /**
  * What an element that holds a bulleted list shows, a row at a time: each

@@ -373,39 +373,102 @@ describe('ValueGrid with a list of names', () => {
     expect(hoverTexts).toEqual([`Current law:\n${currentLaw}`, `Current law:\n${currentLaw}`]);
   });
 
-  test('given a breakdown of lists then a changed cell lists current law under it, and an unchanged one keeps no room for it', () => {
-    seedLabels();
+  describe('given a breakdown of lists', () => {
     const region = (name: string) => `gov.test.region.${name}`;
-    const parameters = Object.fromEntries(
-      ['NORTH', 'SOUTH'].map((name) => [
-        region(name),
-        { ...PARAMETERS[SNAP_PATH], parameter: region(name), label: name },
-      ])
-    ) as unknown as ParameterMetadataCollection;
+    const REGIONS = ['NORTH', 'SOUTH'];
+    const nameOf = (code: string) => `Programs by region (${code})`;
+    const onChange = vi.fn();
 
-    render(
-      <ValueGrid
-        members={[
-          { path: region('NORTH'), label: 'North' },
-          { path: region('SOUTH'), label: 'South' },
-        ]}
-        years={[2026]}
-        openEnded
-        parameters={parameters}
-        valueAt={(path) => (path === region('NORTH') ? ['ssi', 'tanf'] : SNAP_PROGRAMS)}
-        baselineAt={() => SNAP_PROGRAMS}
-        onChange={vi.fn()}
-        focusedPath={region('NORTH')}
-        onFocus={vi.fn()}
-      />
-    );
+    /** The breakdown as "New value" shows it, its first list without TANF non-cash. */
+    const renderBreakdown = (lawOf: (path: string) => unknown = () => SNAP_PROGRAMS) =>
+      render(
+        <ValueGrid
+          members={REGIONS.map((code) => ({ path: region(code), label: nameOf(code) }))}
+          years={[2026]}
+          openEnded
+          inline
+          lead={{ label: 'Applies from', content: <button type="button">2026</button> }}
+          parameters={
+            Object.fromEntries(
+              REGIONS.map((code) => [
+                region(code),
+                { ...PARAMETERS[SNAP_PATH], parameter: region(code), label: nameOf(code) },
+              ])
+            ) as unknown as ParameterMetadataCollection
+          }
+          valueAt={(path) => (path === region('NORTH') ? ['ssi', 'tanf'] : lawOf(path))}
+          baselineAt={lawOf}
+          onChange={onChange}
+          focusedPath={region('NORTH')}
+          onFocus={vi.fn()}
+        />
+      );
+    const section = (code: string) => screen.getByRole('group', { name: nameOf(code) });
 
-    const cellOf = (name: string) => screen.getByLabelText(`${name}, 2026`).closest('td')!;
-    const changedCell = within(cellOf('North'));
-    expect(changedCell.getByText('Baseline:')).toBeInTheDocument();
-    expect(shownText(changedCell.getByRole('list'))).toBe(
-      bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')
-    );
-    expect(within(cellOf('South')).queryByRole('list', { hidden: true })).not.toBeInTheDocument();
+    test('then each list has current law beside its checklist under its name, as a single list has', () => {
+      seedLabels();
+
+      renderBreakdown();
+
+      for (const code of REGIONS) {
+        const list = within(section(code));
+        expect(list.getByText(nameOf(code))).toBeInTheDocument();
+        // The two boxes' headings, then their options.
+        expect(list.getByText('Current law')).toBeInTheDocument();
+        expect(list.getByText('Your reform')).toBeInTheDocument();
+        expect(shownText(list.getByRole('list', { name: 'Current law' }))).toBe(
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')
+        );
+        expect(list.getAllByRole('checkbox')).toHaveLength(3);
+      }
+      expect(
+        within(section('NORTH'))
+          .getAllByRole('checkbox')
+          .map((box) => box.getAttribute('aria-checked'))
+      ).toEqual(['true', 'false', 'true']);
+      // Nothing repeats current law under a changed checklist.
+      expect(screen.queryByText(/^Baseline/)).not.toBeInTheDocument();
+      // The year they apply from shows once, beside them all.
+      const lead = screen.getByText('Applies from').parentElement!;
+      expect(lead.parentElement).toContainElement(section('NORTH'));
+      expect(lead.parentElement).toContainElement(section('SOUTH'));
+    });
+
+    test("then every list's boxes share one width, wide enough for the longest option of any", () => {
+      seedLabels({
+        tanf: 'Temporary Assistance for Needy Families cash assistance program',
+      });
+
+      renderBreakdown((path) => (path === region('SOUTH') ? ['ssi'] : SNAP_PROGRAMS));
+
+      const widths = REGIONS.flatMap((code) => [
+        within(section(code)).getByRole('list', { name: 'Current law' }).style.width,
+        within(section(code)).getByRole('group', { name: /^New value for/ }).style.width,
+      ]);
+      expect(new Set(widths).size).toBe(1);
+      expect(parseFloat(widths[0])).toBeGreaterThan(400);
+    });
+
+    test("then unticking an option changes that list's value alone", async () => {
+      const user = userEvent.setup();
+      seedLabels();
+      renderBreakdown();
+
+      await user.click(within(section('SOUTH')).getByRole('checkbox', { name: 'TANF' }));
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(region('SOUTH'), 2026, [
+        'ssi',
+        'is_tanf_non_cash_eligible',
+      ]);
+    });
+
+    test('then a list current law leaves empty keeps its place, under its name', () => {
+      seedLabels();
+
+      renderBreakdown((path) => (path === region('SOUTH') ? [] : SNAP_PROGRAMS));
+
+      expect(within(section('SOUTH')).getByText('Current law')).toBeInTheDocument();
+      expect(within(section('SOUTH')).getAllByText('None').length).toBeGreaterThan(0);
+    });
   });
 });

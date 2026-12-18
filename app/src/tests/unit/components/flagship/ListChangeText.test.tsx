@@ -2,6 +2,7 @@ import { render, screen } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
 import { FOREVER } from '@/constants';
+import { colors } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
@@ -64,34 +65,41 @@ describe('ListChangeText', () => {
 
     const { container } = render(
       <ListChangeText
-        path={SNAP_PATH}
-        intervals={[{ startDate: '2026-01-01', endDate: FOREVER, value: ['ssi', 'tanf'] }]}
-        baselineValue={SNAP_PROGRAMS}
+        lists={[
+          {
+            path: SNAP_PATH,
+            intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: ['ssi', 'tanf'] }],
+            baselineValue: SNAP_PROGRAMS,
+          },
+        ]}
       />
     );
 
     expect(shownLists(container)).toEqual([
-      `Removes from 2026\n${bullets('Eligibility for TANF non-cash benefit')}`,
+      `Removed from 2026\n${bullets('Eligibility for TANF non-cash benefit')}`,
     ]);
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
   });
 
-  test('given one list to 2100 through a change in the law then each period reads apart', () => {
+  test('given one list to 2100 through a change in the law then what the reform removes and what it keeps past the law read apart, each once', () => {
     seedLists();
     const kept = ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction');
 
     const { container } = render(
       <ListChangeText
-        path={ITEMIZING_PATH}
-        intervals={[{ startDate: '2026-01-01', endDate: FOREVER, value: kept }]}
-        baselineValue={ITEMIZING_2026}
+        lists={[
+          {
+            path: ITEMIZING_PATH,
+            intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: kept }],
+            baselineValue: ITEMIZING_2026,
+          },
+        ]}
       />
     );
 
     expect(shownLists(container)).toEqual([
-      `Removes from 2026 to 2028\n${bullets('Wagering losses deduction')}`,
-      `Removes from 2029\n${bullets('Wagering losses deduction')}`,
-      `Adds from 2029\n${bullets('Tip income deduction')}`,
+      `Removed from 2026\n${bullets('Wagering losses deduction')}`,
+      `Added from 2029\n${bullets('Tip income deduction')}`,
     ]);
   });
 
@@ -100,14 +108,18 @@ describe('ListChangeText', () => {
 
     const { container } = render(
       <ListChangeText
-        path={SNAP_PATH}
-        intervals={[{ startDate: '2027-01-01', endDate: '2028-12-31', value: ['ssi', 'tanf'] }]}
-        baselineValue={SNAP_PROGRAMS}
+        lists={[
+          {
+            path: SNAP_PATH,
+            intervals: [{ startDate: '2027-01-01', endDate: '2028-12-31', value: ['ssi', 'tanf'] }],
+            baselineValue: SNAP_PROGRAMS,
+          },
+        ]}
       />
     );
 
     expect(shownLists(container)).toEqual([
-      `Removes from 2027 to 2028\n${bullets('Eligibility for TANF non-cash benefit')}`,
+      `Removed from 2027 to 2028\n${bullets('Eligibility for TANF non-cash benefit')}`,
     ]);
   });
 
@@ -116,15 +128,104 @@ describe('ListChangeText', () => {
 
     const { container } = render(
       <ListChangeText
-        path={SNAP_PATH}
-        intervals={[{ startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] }]}
-        baselineValue={SNAP_PROGRAMS}
+        lists={[
+          {
+            path: SNAP_PATH,
+            intervals: [{ startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] }],
+            baselineValue: SNAP_PROGRAMS,
+          },
+        ]}
       />
     );
 
     expect(shownLists(container)).toEqual([
-      `Removes in 2027\n${bullets('Eligibility for TANF non-cash benefit')}`,
+      `Removed in 2027\n${bullets('Eligibility for TANF non-cash benefit')}`,
     ]);
+  });
+
+  test('given several lists changed then the options removed at one time show under one heading, each list under its name', () => {
+    seedLists();
+
+    const { container } = render(
+      <ListChangeText
+        lists={[
+          {
+            path: SNAP_PATH,
+            name: 'SNAP programs',
+            intervals: [
+              { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+              { startDate: '2028-01-01', endDate: FOREVER, value: ['tanf'] },
+            ],
+            baselineValue: SNAP_PROGRAMS,
+          },
+          {
+            path: ITEMIZING_PATH,
+            name: 'Deductions',
+            intervals: [
+              {
+                startDate: '2026-01-01',
+                endDate: FOREVER,
+                value: ['itemized', 'tip_income_deduction'],
+              },
+            ],
+            baselineValue: ITEMIZING_2026,
+          },
+        ]}
+      />
+    );
+
+    expect(shownText(container)).toBe(
+      [
+        'Removed from 2026',
+        `SNAP programs:\n${bullets('Eligibility for TANF non-cash benefit')}`,
+        `Deductions:\n${bullets('qbid', 'Wagering losses deduction')}`,
+        'Removed from 2028',
+        `SNAP programs:\n${bullets('SSI')}`,
+        'Added from 2029',
+        `Deductions:\n${bullets('Tip income deduction')}`,
+      ].join('\n')
+    );
+  });
+
+  test("given several lists in a changed value's color then a list's name keeps the text's own", () => {
+    seedLists();
+
+    render(
+      <ListChangeText
+        lists={[
+          {
+            path: SNAP_PATH,
+            name: 'SNAP programs',
+            intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: ['ssi'] }],
+            baselineValue: SNAP_PROGRAMS,
+          },
+        ]}
+      />
+    );
+
+    // The heading and the options take the color of the cell they sit in.
+    expect(screen.getByText('SNAP programs:')).toHaveStyle({ color: colors.text.primary });
+    expect(screen.getByText('Removed from 2026').style.color).toBe('');
+  });
+
+  test('given a change that removes many options then it shows them all', () => {
+    seedLists();
+    const counties = Array.from({ length: 30 }, (_, index) => `COUNTY_${index + 1}`);
+
+    const { container } = render(
+      <ListChangeText
+        lists={[
+          {
+            path: 'gov.test.counties',
+            intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: [] }],
+            baselineValue: counties,
+          },
+        ]}
+      />
+    );
+
+    expect(shownText(container)).toBe(`Removed from 2026\n${bullets(...counties)}`);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   test('given a list then ListText shows an option a row, by label, after a dot', () => {

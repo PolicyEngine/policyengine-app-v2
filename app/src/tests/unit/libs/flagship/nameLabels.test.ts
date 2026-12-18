@@ -86,10 +86,28 @@ describe('blocksText', () => {
   test('given lists under headings then each option has a row of its own after a dot, as hover text', () => {
     expect(
       blocksText([
-        { heading: 'Removes from 2026', labels: ['SSI', 'TANF'] },
-        { heading: 'Adds from 2026', labels: ['State program'] },
+        { heading: 'Removed from 2026', labels: ['SSI', 'TANF'] },
+        { heading: 'Added from 2026', labels: ['State program'] },
       ])
-    ).toBe('Removes from 2026\n• SSI\n• TANF\nAdds from 2026\n• State program');
+    ).toBe('Removed from 2026\n• SSI\n• TANF\nAdded from 2026\n• State program');
+  });
+
+  test('given several lists changed over the same dates then one heading leads them, and each has its name and a colon', () => {
+    expect(
+      blocksText([
+        { heading: 'Removed from 2026', listName: 'Birmingham', labels: ['Blount County'] },
+        { heading: 'Removed from 2026', listName: 'Dothan', labels: ['Barbour County'] },
+        { heading: 'Removed from 2028', listName: 'Dothan', labels: ['Dale County'] },
+      ])
+    ).toBe(
+      [
+        'Removed from 2026',
+        'Birmingham:\n• Blount County',
+        'Dothan:\n• Barbour County',
+        'Removed from 2028',
+        'Dothan:\n• Dale County',
+      ].join('\n')
+    );
   });
 
   test('given a list with no heading then its options alone, and None for an empty one', () => {
@@ -109,8 +127,8 @@ describe('listWords', () => {
     expect(
       words.change(['ssi', 'is_tanf_non_cash_eligible', 'tanf'], ['ssi', 'tanf', 'state_program'])
     ).toEqual([
-      { heading: 'Removes', labels: ['Eligibility for TANF non-cash benefit'] },
-      { heading: 'Adds', labels: ['state_program'] },
+      { heading: 'Removed', labels: ['Eligibility for TANF non-cash benefit'] },
+      { heading: 'Added', labels: ['state_program'] },
     ]);
   });
 
@@ -128,8 +146,10 @@ describe('listWords', () => {
     expect.soft(words.labels(currentLaw)).toEqual(['SSI', 'TANF']);
     expect
       .soft(words.change(currentLaw, ['ssi']))
-      .toEqual([{ heading: 'Removes', labels: ['TANF'] }]);
-    expect.soft(words.change(['ssi'], currentLaw)).toEqual([{ heading: 'Adds', labels: ['TANF'] }]);
+      .toEqual([{ heading: 'Removed', labels: ['TANF'] }]);
+    expect
+      .soft(words.change(['ssi'], currentLaw))
+      .toEqual([{ heading: 'Added', labels: ['TANF'] }]);
   });
 
   test("given a reform's name current law lacks then the rule reads it with current law's names", () => {

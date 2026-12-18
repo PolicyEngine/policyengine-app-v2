@@ -773,10 +773,10 @@ describe('DraftTable', () => {
     ]);
     // The row says what the change removes, by label.
     const changedRow = screen.getByRole('button', {
-      name: 'Removes from 2026 Employee Medicare tax',
+      name: 'Removed from 2026 Employee Medicare tax',
     });
-    expect(shownText(changedRow)).toBe(`Removes from 2026\n${bullets('Employee Medicare tax')}`);
-    expect(changedRow.title).toBe('Removes from 2026\n• Employee Medicare tax');
+    expect(shownText(changedRow)).toBe(`Removed from 2026\n${bullets('Employee Medicare tax')}`);
+    expect(changedRow.title).toBe('Removed from 2026\n• Employee Medicare tax');
     expect(screen.queryByText(/employee_medicare_tax/)).not.toBeInTheDocument();
     // The last name stays ticked: the model reads an empty list as none at all.
     expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
@@ -1020,7 +1020,7 @@ describe('DraftTable with a list that current law changes', () => {
       },
     ]);
     expect(
-      screen.getByRole('button', { name: 'Removes from 2026 Wagering losses deduction' })
+      screen.getByRole('button', { name: 'Removed from 2026 Wagering losses deduction' })
     ).toBeInTheDocument();
 
     await pick(user, 'Applies from', '2029');
@@ -1044,7 +1044,7 @@ describe('DraftTable with a list that current law changes', () => {
     );
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
     expect(
-      screen.getByRole('button', { name: 'Removes from 2029 Wagering losses deduction' })
+      screen.getByRole('button', { name: 'Removed from 2029 Wagering losses deduction' })
     ).toBeInTheDocument();
     // Unticking the itemized deductions would leave the QBI deduction alone.
     expect(
@@ -1203,63 +1203,80 @@ describe('DraftTable with a group of lists changed from different years', () => 
     store.dispatch(clearMetadata());
   });
 
-  test("given members changed then the group's row lists each one's change under its name", () => {
+  test("given members changed then the group's row lists what went at each date, each list under its name", () => {
     render(<TableHarness />);
 
-    const summary = screen.getByRole('button', { name: /^North/ });
+    const summary = screen.getByRole('button', { name: /^Removed from/ });
     expect(shownText(summary)).toBe(
       [
-        'North',
-        `Removes from 2026\n${bullets('n3')}`,
-        'South',
-        `Removes from 2028\n${bullets('s3')}`,
+        'Removed from 2026',
+        `North:\n${bullets('n3')}`,
+        'Removed from 2028',
+        `South:\n${bullets('s3')}`,
       ].join('\n')
     );
-    expect(summary.title).toBe('North\nRemoves from 2026\n• n3\nSouth\nRemoves from 2028\n• s3');
+    expect(summary.title).toBe('Removed from 2026\nNorth:\n• n3\nRemoved from 2028\nSouth:\n• s3');
   });
 
-  test.each([
-    [['NORTH', 'SOUTH', 'EAST', 'WEST'], '1 more value changed'],
-    [['NORTH', 'SOUTH', 'EAST', 'WEST', 'MIDDLE'], '2 more values changed'],
-  ])(
-    'given more lists of a group changed (%s) than its row names then it counts the others as values, not options',
-    (regions, rest) => {
-      const pathOf = (region: string) => `gov.test.region.counties.${region}`;
-      seedMetadata({
-        countryId: 'us',
-        parameters: {
-          'gov.test.region.counties': {
-            parameter: 'gov.test.region.counties',
-            label: 'Counties',
-            type: 'parameterNode',
-          },
-          ...Object.fromEntries(
-            regions.map((region) => [pathOf(region), listMetadata(pathOf(region), ['c1', 'c2'])])
-          ),
+  test('given many lists of a group changed from one year then every one shows, under one heading', () => {
+    const regions = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'MIDDLE'];
+    const pathOf = (region: string) => `gov.test.region.counties.${region}`;
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        'gov.test.region.counties': {
+          parameter: 'gov.test.region.counties',
+          label: 'Counties',
+          type: 'parameterNode',
         },
-        regions: [],
-        firstYear: 2025,
-        lastYear: 2035,
+        ...Object.fromEntries(
+          regions.map((region) => [pathOf(region), listMetadata(pathOf(region), ['c1', 'c2'])])
+        ),
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const region of regions) {
+      addDraftProvision('us', {
+        path: pathOf(region),
+        breadcrumb: pathOf(region),
+        unit: 'list',
+        baselineValue: ['c1', 'c2'],
+        value: ['c1'],
       });
-      clearDraftReform();
-      startDraftReform('us', 'manual');
-      for (const region of regions) {
-        addDraftProvision('us', {
-          path: pathOf(region),
-          breadcrumb: pathOf(region),
-          unit: 'list',
-          baselineValue: ['c1', 'c2'],
-          value: ['c1'],
-        });
-      }
-
-      render(<TableHarness />);
-
-      const rows = shownText(screen.getByRole('button', { name: /^North/ })).split('\n');
-      expect(rows.filter((row) => row === bullets('c2'))).toHaveLength(3);
-      expect(rows.at(-1)).toBe(rest);
     }
-  );
+
+    render(<TableHarness />);
+
+    const names = ['North', 'South', 'East', 'West', 'Middle'];
+    expect(shownText(screen.getByRole('button', { name: /^Removed from/ }))).toBe(
+      ['Removed from 2026', ...names.map((name) => `${name}:\n${bullets('c2')}`)].join('\n')
+    );
+  });
+
+  test('given the group in Custom dates then From and To stand once on the left, and each list has its two boxes under its name', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]')!;
+    expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
+    for (const [name, options] of [
+      ['North', ['n1', 'n2', 'n3']],
+      ['South', ['s1', 's2', 's3']],
+    ] as const) {
+      const list = screen.getByRole('group', { name });
+      expect(shownText(within(list).getByRole('list', { name: 'Current law' }))).toBe(
+        bullets(...options)
+      );
+      expect(within(list).getAllByRole('checkbox')).toHaveLength(3);
+      expect(dates.parentElement).toContainElement(list);
+    }
+  });
 
   test('given a number beside the lists then "Effective" keeps the room its dates need', () => {
     // The width of "Effective" in a table from 640 px wide, from its header's columns.

@@ -13,6 +13,7 @@ import {
   nameListChangeBreaksLock,
   nameListChangeLock,
   nameListChangePeriods,
+  nameListChangeSpans,
   nameListChangeStartYear,
   nameListOptions,
   nameListOrigin,
@@ -20,7 +21,11 @@ import {
   nameListOriginNames,
   namesInLists,
 } from '@/libs/flagship/nameList';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import {
+  ValueIntervalCollection,
+  type ValueInterval,
+  type ValuesList,
+} from '@/types/subIngredients/valueInterval';
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
@@ -618,6 +623,65 @@ describe('nameListChangePeriods', () => {
       'senior_deduction',
       'auto_loan_interest_deduction',
     ]);
+  });
+});
+
+describe('nameListChangeSpans', () => {
+  const COUNTIES = ['Allen', 'Barber', 'Chase'];
+  const spansOf = (intervals: ValueInterval[], values: ValuesList = { '2020-01-01': COUNTIES }) =>
+    nameListChangeSpans(nameListChangePeriods(intervals, values));
+
+  test('given a second name removed later then each name has one span, from its own year', () => {
+    expect(
+      spansOf([
+        { startDate: '2026-01-01', endDate: '2027-12-31', value: ['Barber', 'Chase'] },
+        { startDate: '2028-01-01', endDate: FOREVER, value: ['Chase'] },
+      ])
+    ).toEqual([
+      { kind: 'removed', startDate: '2026-01-01', endDate: FOREVER, names: ['Allen'] },
+      { kind: 'removed', startDate: '2028-01-01', endDate: FOREVER, names: ['Barber'] },
+    ]);
+  });
+
+  test('given names removed over the same dates then they share a span, before the names added then', () => {
+    expect(
+      spansOf([{ startDate: '2026-01-01', endDate: FOREVER, value: ['Dawson', 'Chase'] }])
+    ).toEqual([
+      { kind: 'removed', startDate: '2026-01-01', endDate: FOREVER, names: ['Allen', 'Barber'] },
+      { kind: 'added', startDate: '2026-01-01', endDate: FOREVER, names: ['Dawson'] },
+    ]);
+  });
+
+  test('given a name back for a year then removed again then it has a span for each time', () => {
+    expect(
+      spansOf([
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['Barber', 'Chase'] },
+        { startDate: '2028-01-01', endDate: FOREVER, value: ['Barber', 'Chase'] },
+      ])
+    ).toEqual([
+      { kind: 'removed', startDate: '2026-01-01', endDate: '2026-12-31', names: ['Allen'] },
+      { kind: 'removed', startDate: '2028-01-01', endDate: FOREVER, names: ['Allen'] },
+    ]);
+  });
+
+  test('given the law changes another name then a removed name keeps one span through it', () => {
+    expect(
+      spansOf([{ startDate: '2026-01-01', endDate: FOREVER, value: ['Barber', 'Chase'] }], {
+        '2020-01-01': COUNTIES,
+        '2029-01-01': ['Allen', 'Barber'],
+      })
+    ).toEqual([
+      { kind: 'removed', startDate: '2026-01-01', endDate: FOREVER, names: ['Allen'] },
+      { kind: 'added', startDate: '2029-01-01', endDate: FOREVER, names: ['Chase'] },
+    ]);
+  });
+
+  test('given a list that holds a name twice then its span names it once', () => {
+    expect(
+      spansOf([{ startDate: '2026-01-01', endDate: FOREVER, value: ['Barber'] }], {
+        '2020-01-01': ['Allen', 'Barber', 'Allen'],
+      })
+    ).toEqual([{ kind: 'removed', startDate: '2026-01-01', endDate: FOREVER, names: ['Allen'] }]);
   });
 });
 
