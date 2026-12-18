@@ -292,10 +292,7 @@ describe('Adjust panel rows for a list of names, by label', () => {
 
     expect(screen.getAllByRole('group')).toHaveLength(3);
     expect(screen.queryByText(/^Baseline:/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/SSI, Eligibility for TANF non-cash benefit, TANF/)
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/door, window/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { hidden: true })).not.toBeInTheDocument();
   });
 
   /** The dated values a run sends for a provision, as the panel has it. */

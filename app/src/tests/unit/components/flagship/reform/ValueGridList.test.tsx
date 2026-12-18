@@ -117,7 +117,8 @@ describe('ValueGrid with a list of names', () => {
         .getAllByRole('listitem')
         .map((item) => item.title)
     ).toEqual(SNAP_PROGRAMS);
-    expect(screen.queryByText(/SSI, Eligibility/)).not.toBeInTheDocument();
+    // It's the one list: no caption under the checklist repeats it.
+    expect(screen.getAllByRole('list', { hidden: true })).toEqual([currentLaw]);
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
   });
 

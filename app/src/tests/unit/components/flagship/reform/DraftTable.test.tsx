@@ -1218,6 +1218,49 @@ describe('DraftTable with a group of lists changed from different years', () => 
     expect(summary.title).toBe('North\nRemoves from 2026\n• n3\nSouth\nRemoves from 2028\n• s3');
   });
 
+  test.each([
+    [['NORTH', 'SOUTH', 'EAST', 'WEST'], '1 more value changed'],
+    [['NORTH', 'SOUTH', 'EAST', 'WEST', 'MIDDLE'], '2 more values changed'],
+  ])(
+    'given more lists of a group changed (%s) than its row names then it counts the others as values, not options',
+    (regions, rest) => {
+      const pathOf = (region: string) => `gov.test.region.counties.${region}`;
+      seedMetadata({
+        countryId: 'us',
+        parameters: {
+          'gov.test.region.counties': {
+            parameter: 'gov.test.region.counties',
+            label: 'Counties',
+            type: 'parameterNode',
+          },
+          ...Object.fromEntries(
+            regions.map((region) => [pathOf(region), listMetadata(pathOf(region), ['c1', 'c2'])])
+          ),
+        },
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2035,
+      });
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      for (const region of regions) {
+        addDraftProvision('us', {
+          path: pathOf(region),
+          breadcrumb: pathOf(region),
+          unit: 'list',
+          baselineValue: ['c1', 'c2'],
+          value: ['c1'],
+        });
+      }
+
+      render(<TableHarness />);
+
+      const rows = shownText(screen.getByRole('button', { name: /^North/ })).split('\n');
+      expect(rows.filter((row) => row === bullets('c2'))).toHaveLength(3);
+      expect(rows.at(-1)).toBe(rest);
+    }
+  );
+
   test("given a list's changes in Custom dates then the table of changes shows an option a row", async () => {
     const user = userEvent.setup();
     render(<TableHarness />);
