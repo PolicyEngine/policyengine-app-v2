@@ -300,6 +300,11 @@ const labelCell: React.CSSProperties = {
 };
 
 const cellPadding = `${spacing.xs} ${spacing.xs}`;
+/**
+ * Custom dates' From and To beside a list: the narrowest that holds a date,
+ * so that two 320 px boxes still fit beside them in a 1,024 px window.
+ */
+const LEAD_STACK_WIDTH = 164;
 
 /** A lone year's box: its own size, narrower on a phone so a breakdown fits its card. */
 const LONE_BOX = 'tw:w-[200px] tw:max-sm:w-[150px]';
@@ -510,7 +515,7 @@ export default function ValueGrid({
               display: 'flex',
               flexDirection: 'column',
               gap: spacing.sm,
-              width: 180,
+              width: LEAD_STACK_WIDTH,
               maxWidth: '100%',
             }}
           >

@@ -114,13 +114,13 @@ const ROW_CHROME = 2 + 2 * parseFloat(spacing.sm) + 16 + parseFloat(spacing.sm);
 /**
  * The width of current law's list and of the checklist beside it, side by
  * side: wide enough that no option wraps, BESIDE_WIDTH at least. Labels are measured
- * as the charts measure text, with a little room for rounding or a web
- * font not yet loaded.
+ * as the charts measure text, with a little room for rounding: no more,
+ * since wider boxes stack sooner.
  */
 export function besideListWidth(labels: readonly string[]): number {
   const fontSize = parseFloat(typography.fontSize.sm);
   const widest = Math.max(0, ...labels.map((label) => measureTextWidth(label, fontSize)));
-  return Math.max(BESIDE_WIDTH, Math.ceil(widest * 1.04) + ROW_CHROME + 2);
+  return Math.max(BESIDE_WIDTH, Math.ceil(widest * 1.01) + ROW_CHROME + 2);
 }
 
 /**
@@ -157,7 +157,9 @@ const FRAME_CLASS = 'tw:flex tw:flex-col';
  * their own (Build's opened row, and Custom dates): one width for both,
  * from every label either may show (see besideListWidth). The container
  * measures itself, since that width depends on the labels: narrower than
- * two lists and the gap, the two stack and each long list scrolls.
+ * two lists and the gap, the two stack and each long list scrolls. In a
+ * row that wraps, it stays beside the dates on its left while one box fits
+ * there, stacking rather than moving below them.
  * `lists` are the lists whose names the two may show.
  */
 export function ListsSideBySide({
@@ -203,7 +205,13 @@ export function ListsSideBySide({
     return () => observer.disconnect();
   }, [pairWidth]);
   return (
-    <div ref={containerRef} data-list-pair style={{ flex: `1 1 ${pairWidth}px`, minWidth: 0 }}>
+    <div
+      ref={containerRef}
+      data-list-pair
+      // Its basis is one stacked box, stacked or not, so it wraps below the
+      // dates only where not even that fits beside them, as on a phone.
+      style={{ flex: `1 1 ${besideBoxWidth({ width, stacked: true })}px`, minWidth: 0 }}
+    >
       <div
         style={{
           display: 'flex',
