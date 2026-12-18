@@ -124,9 +124,11 @@ period start, .py version and `row_id`, in `summary.sql`'s order of report
 rows.
 
 These steps replace the summary's half. For a change to `weekly-copy.sql`,
-replace only the first statement in step 2, with its three placeholders filled
-in, and leave the `EXPORT DATA` statement as it is. Start from the text the
-scheduled query holds at that moment, not from a copy saved earlier.
+replace the first statement in step 2 instead, with its three placeholders
+filled in. A change to a name that both files read, such as an operation's, has
+to replace both halves in the same edit, or the summary counts none of those
+runs. Start from the text the scheduled query holds at that moment, not from a
+copy saved earlier.
 
 1. Save the scheduled query's current text and settings. The first command
    lists the config's name, which the second needs:
@@ -170,13 +172,22 @@ that begin with `policyengine-v2-economy-`, and the operations
 `v2_economy_coordinator_execution`, `v2_economy_simulation_execution` and
 `v2_economy_segment_execution`.
 
-Workers deployed before those names existed logged services that begin with
-`policyengine-stage12-` and operations that begin with `stage12_`. The copy
-doesn't find those records. The rows it had stored from them were given the new
-`operation_name` and `service_name` by hand, so one name counts old and new
-calls. Their `attributes` stay as they were logged: `stage12_execution` there
-says what `national_execution` says in newer rows, and the `segmented` column
-holds the value of either.
+Workers deployed before those names existed log services that begin with
+`policyengine-stage12-` and operations that begin with `stage12_`, and keep
+doing so until they are removed. The copy skips their records, which the log
+view drops after 30 days. Replacing the query that read the old names with this
+one takes three steps, by hand:
+
+1. Run the old query once more, so that the table holds the last records with
+   old names.
+2. Change `operation_name` and `service_name` in the stored rows with one
+   `UPDATE`, so that one name counts old and new calls.
+3. Replace the scheduled query, and run it once.
+
+The `attributes` of those rows stay as they were logged, so some names and
+values in them still begin with `stage12`, such as `stage12_execution`, which
+is now `national_execution`. The `segmented` column means the same in old and
+new rows.
 
 ## Tests
 
