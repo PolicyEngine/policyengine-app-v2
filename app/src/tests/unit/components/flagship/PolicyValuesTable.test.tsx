@@ -846,6 +846,83 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test('given a list stored from a month that does not exist then the table still draws it', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-13-01', ['ssi', 'tanf'])),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0][1]).toBe('removes Eligibility for TANF non-cash benefit');
+    });
+
+    test('given two policies whose dates differ, one stored from only a year, then the table still draws both', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026', ['ssi', 'tanf']))],
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2027-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const removesOne = 'removes Eligibility for TANF non-cash benefit';
+      expect(cellRows().map(([, baseline, reform]) => [baseline, reform])).toEqual([
+        [removesOne, 'no change'],
+        [removesOne, `${removesOne}, TANF`],
+      ]);
+    });
+
+    test('given the law recorded before a bill changes from only a year then the table still draws the bill', () => {
+      // Given
+      seedLists();
+      const provision = {
+        ...ENACTED_LIST_CHANGING_LAW_PROVISION,
+        baselineIntervals: [
+          { startDate: '2025-01-01', endDate: '2027-12-31', value: ['itemized'] },
+          fromDate('2028', ['itemized', 'wagering_losses_deduction']),
+        ],
+      };
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([provision], 'After')]}
+          recorded={[provision]}
+          priorLawBaseline
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual([
+        'Itemized deductions',
+        'adds Wagering losses deduction, Tip income deduction',
+      ]);
+    });
+
     test("given a list with two periods then the second stands apart from the first's last name", () => {
       // Given
       seedLists();
