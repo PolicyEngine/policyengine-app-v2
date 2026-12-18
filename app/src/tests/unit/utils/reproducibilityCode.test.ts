@@ -1073,7 +1073,7 @@ describe('usBudgetTaxVariables', () => {
     ]);
   });
 
-  test("given today's table then every run totals household_tax", () => {
+  test('given a run before the employer taxes count then it totals household_tax', () => {
     expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual([HOUSEHOLD_TAX_TERM]);
   });
 

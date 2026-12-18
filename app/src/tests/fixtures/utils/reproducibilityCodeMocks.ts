@@ -619,7 +619,7 @@ export const EMPLOYER_PAYROLL_TAX_TERMS: readonly UsBudgetTaxTerm[] = [
   { entity: 'person', variable: 'employer_federal_unemployment_tax' },
 ];
 
-/** The rows from the person outputs to the budget figure, for one year of a US run on that release. */
+/** One year of a US run on that release: from the call that adds the person outputs to the benefit spending change. */
 export const EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS = [
   '    configure_budgetary_impact_variables(baseline, reformed)',
   '    baseline.ensure()',
