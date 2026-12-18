@@ -21,7 +21,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 /**
  * App v3's Household tab hides the SPM methodology footnote under its
  * variation views, as it did before the US SPM geography choice: the
- * footnote is app v2's report's. The calculations still carry their SPM
+ * footnote was app v2's report's. The calculations still carry their SPM
  * settings and receipt.
  */
 

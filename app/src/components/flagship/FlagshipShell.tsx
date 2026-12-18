@@ -32,12 +32,10 @@ const FLAGSHIP_LAYOUT = {
 };
 
 /**
- * App v2's pages keep the layout they have always had, on every screen.
- * Every app v2 address redirects to app v3 (next.config.ts), so the shell
- * hosts one only for an address the redirects don't match, such as one with
- * a percent-encoded country; this layout goes with the pages in E3 · 3.
+ * The layout of the workspace's other pages (account, administration,
+ * invitation and sign-in callback), the same on every screen.
  */
-const LEGACY_LAYOUT = {
+const ACCOUNT_PAGES_LAYOUT = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',
   row: 'tw:flex tw:flex-1 tw:min-h-0',
   main: 'tw:flex-1 tw:min-w-0 tw:overflow-y-auto tw:overflow-x-hidden tw:p-[24px] tw:bg-gray-50',
@@ -52,7 +50,7 @@ const LEGACY_LAYOUT = {
  * panel keeps a slim bar across the bottom (see SidePanel).
  */
 export default function FlagshipShell({ children }: FlagshipShellProps) {
-  const layout = isFlagshipPagePath(useAppPathname()) ? FLAGSHIP_LAYOUT : LEGACY_LAYOUT;
+  const layout = isFlagshipPagePath(useAppPathname()) ? FLAGSHIP_LAYOUT : ACCOUNT_PAGES_LAYOUT;
 
   // data-flagship-shell: where a phone's drawer finds the page it covers (see SidePanel).
   return (

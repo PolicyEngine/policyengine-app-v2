@@ -8,8 +8,6 @@ import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
-  Checkbox,
-  DatePicker,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -85,12 +83,11 @@ describe('app stylesheet', () => {
     }
   });
 
-  test('given the shared switch, checkbox, radio button, accordion and date picker then each shows the pointer cursor', () => {
+  test('given the shared switch, radio button and accordion then each shows the pointer cursor', () => {
     // Given
     render(
       <>
         <Switch aria-label="Show changes only" />
-        <Checkbox aria-label="Include children" />
         <RadioGroup aria-label="Filing status" defaultValue="single">
           <RadioGroupItem value="single" aria-label="Single" />
         </RadioGroup>
@@ -99,17 +96,14 @@ describe('app stylesheet', () => {
             <AccordionTrigger>Details</AccordionTrigger>
           </AccordionItem>
         </Accordion>
-        <DatePicker value={null} onChange={vi.fn()} placeholder="Start date" />
       </>
     );
 
     // Then
     for (const control of [
       screen.getByRole('switch', { name: 'Show changes only' }),
-      screen.getByRole('checkbox', { name: 'Include children' }),
       screen.getByRole('radio', { name: 'Single' }),
       screen.getByRole('button', { name: 'Details' }),
-      screen.getByRole('button', { name: 'Start date' }),
     ]) {
       expect(cursorOf(control)).toBe('pointer');
     }

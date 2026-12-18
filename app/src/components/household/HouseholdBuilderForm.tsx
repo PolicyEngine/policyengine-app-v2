@@ -1,14 +1,14 @@
 /**
  * HouseholdBuilderForm - Pure presentation component for household building UI
  *
- * Implements the Mockup 3 design with:
- * - Tax Year (read-only, from report context), Marital Status, Number of Children controls
- * - Individuals accordion with basic inputs (age, employment_income) + custom variables
- * - Household Variables accordion with basic inputs (state_name, etc.) + custom variables
- * - Inline search for adding custom variables per person or household-level
+ * Its sections, in order:
+ * - "Household details": marital status, number of children, the household's
+ *   basic inputs (state_name, etc.) and the variables added to it
+ * - "People": a card for each person, with their basic inputs (age,
+ *   employment_income) and the variables added to them
+ * - "Advanced features", closed at the start
  *
- * In the columns layout (app v3) the sections are "Household details" (the
- * family and the household's variables), "People", then "Advanced features".
+ * Each person's card, and the household, has its own search for adding variables.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -63,12 +63,6 @@ export interface HouseholdBuilderFormProps {
   onNumChildrenChange: (num: number) => void;
   disabled?: boolean;
   isReadOnly?: boolean;
-  /**
-   * "columns" (app v3) puts everything that applies to the whole household
-   * in one "Household details" card, above "People", where each person has a
-   * card and the cards share rows, at every width; stacked by default.
-   */
-  layout?: 'stacked' | 'columns';
   /** Variables to list first in the variable search, in order, under their own heading. */
   suggestedVariables?: string[];
   /** The heading over the suggested variables. */
@@ -173,7 +167,7 @@ export function rankVariablesBySearch(variables: VariableInfo[], search: string)
 const MAX_TYPED_CHILDREN = 10;
 
 /**
- * In columns, the people's cards by the width the People section has:
+ * The people's cards by the width the People section has:
  * one column, then two, three and at most four. Each step is where one more
  * card of at least 260px fits, with the 12px gaps. A wider section spreads
  * four cards out rather than adding a fifth or sixth, so the values typed
@@ -265,7 +259,6 @@ export default function HouseholdBuilderForm({
   onChange,
   onMaritalStatusChange,
   onNumChildrenChange,
-  layout = 'stacked',
   suggestedVariables,
   suggestedLabel = 'Suggested',
   searchRanking = 'substring',
@@ -407,7 +400,7 @@ export default function HouseholdBuilderForm({
 
   // Under local thresholds the SPM geography choice's county list sets the
   // household's county code, so neither the searches nor the added fields list
-  // it (app v2's person search lists household inputs too).
+  // it (without searchByEntity, a person's search lists household inputs too).
   const spmSetsCounty = household.spm?.geography_kind === 'county';
 
   // Memoized filtered variables for person search
@@ -619,18 +612,16 @@ export default function HouseholdBuilderForm({
     onChange(newHousehold);
   };
 
-  const columns = layout === 'columns';
   const childCountId = useId();
   // Saving and calculating wait for model information; the builder says so above its fields.
   const modelMetadataError = getModelMetadataError(household.countryId, metadata);
-  // In columns, Advanced features (when offered) follows People, which then
-  // drops its own bottom padding: the people's cards are as far from
-  // "Advanced features" as the Household details card is from "People".
-  const advancedFeaturesFollowPeople = columns && offersSPMGeographyChoice(household, metadata);
+  // Advanced features (when offered) follows People, which then drops its own
+  // bottom padding: the people's cards are as far from "Advanced features" as
+  // the Household details card is from "People".
+  const advancedFeaturesFollowPeople = offersSPMGeographyChoice(household, metadata);
 
-  // The pieces both layouts show. Stacked, each has its own place; in
-  // columns, the family's and the household's go inside "Household details",
-  // then come the people, then Advanced features.
+  // The pieces of the form: the family's and the household's go inside
+  // "Household details", then come the people, then Advanced features.
 
   // Settings most households leave as they are, closed at the start, and
   // always the last section.
@@ -656,7 +647,7 @@ export default function HouseholdBuilderForm({
           disabled={disabled}
         >
           <SelectTrigger
-            className={columns ? 'tw:w-40' : undefined}
+            className="tw:w-40"
             aria-label={labelInputs ? 'Marital status' : undefined}
           >
             <SelectValue />
@@ -669,33 +660,13 @@ export default function HouseholdBuilderForm({
       </div>
 
       <div className="tw:flex tw:flex-col tw:gap-[6px]">
-        <Label htmlFor={columns ? childCountId : undefined}>Number of children</Label>
-        {columns ? (
-          <ChildCountInput
-            id={childCountId}
-            value={numChildren}
-            onChange={onNumChildrenChange}
-            disabled={disabled}
-          />
-        ) : (
-          <Select
-            value={numChildren.toString()}
-            onValueChange={(val) => onNumChildrenChange(parseInt(val || '0', 10))}
-            disabled={disabled}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0">0</SelectItem>
-              <SelectItem value="1">1</SelectItem>
-              <SelectItem value="2">2</SelectItem>
-              <SelectItem value="3">3</SelectItem>
-              <SelectItem value="4">4</SelectItem>
-              <SelectItem value="5">5</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
+        <Label htmlFor={childCountId}>Number of children</Label>
+        <ChildCountInput
+          id={childCountId}
+          value={numChildren}
+          onChange={onNumChildrenChange}
+          disabled={disabled}
+        />
       </div>
     </>
   );
@@ -722,9 +693,8 @@ export default function HouseholdBuilderForm({
             onChange={onChange}
             disabled={disabled}
             showRemoveColumn
-            stacked={columns}
-            wholeNumbers={columns}
-            width={columns ? 208 : undefined}
+            wholeNumbers
+            width={208}
           />
         );
       })}
@@ -750,9 +720,8 @@ export default function HouseholdBuilderForm({
               isReadOnly ? undefined : () => handleRemoveHouseholdVariable(varName, entityName)
             }
             disabled={disabled}
-            stacked={columns}
-            wholeNumbers={columns}
-            width={columns ? 208 : undefined}
+            wholeNumbers
+            width={208}
           />
         );
       })}
@@ -760,8 +729,8 @@ export default function HouseholdBuilderForm({
   );
 
   const addHouseholdVariable = isReadOnly ? null : isHouseholdSearchActive ? (
-    // In columns, an inline search list is kept from spanning the whole page.
-    <div className={columns ? 'tw:w-full tw:max-w-[42rem]' : undefined}>
+    // An inline search list is kept from spanning the whole page.
+    <div className="tw:w-full tw:max-w-[42rem]">
       <VariableSearchDropdown
         searchValue={householdSearchValue}
         onSearchChange={setHouseholdSearchValue}
@@ -805,17 +774,17 @@ export default function HouseholdBuilderForm({
     <AccordionItem
       value="individuals"
       // The section's own width sets how many people's cards share a row.
-      className={columns ? 'tw:@container tw:border-b-0' : undefined}
+      className="tw:@container tw:border-b-0"
     >
       <AccordionTrigger>
-        <Text fw={typography.fontWeight.medium}>{columns ? 'People' : 'Individuals'}</Text>
+        <Text fw={typography.fontWeight.medium}>People</Text>
       </AccordionTrigger>
       <AccordionContent className={advancedFeaturesFollowPeople ? 'tw:pb-0' : undefined}>
         <Accordion
           type="multiple"
           key={people.join(',')}
           defaultValue={people}
-          className={columns ? PEOPLE_GRID_CLASSES : undefined}
+          className={PEOPLE_GRID_CLASSES}
         >
           {people.map((person) => {
             const personVars = getPersonVariables(person);
@@ -824,11 +793,7 @@ export default function HouseholdBuilderForm({
               <AccordionItem
                 key={person}
                 value={person}
-                className={
-                  columns
-                    ? 'tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3'
-                    : undefined
-                }
+                className="tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3"
               >
                 <AccordionTrigger>
                   <Text fw={typography.fontWeight.semibold} size="sm">
@@ -855,8 +820,7 @@ export default function HouseholdBuilderForm({
                           onChange={onChange}
                           disabled={disabled}
                           showRemoveColumn
-                          stacked={columns}
-                          wholeNumbers={columns}
+                          wholeNumbers
                           inputLabel={inputLabelOf(field, person)}
                         />
                       );
@@ -885,8 +849,7 @@ export default function HouseholdBuilderForm({
                               : () => handleRemovePersonVariable(varName, person)
                           }
                           disabled={disabled}
-                          stacked={columns}
-                          wholeNumbers={columns}
+                          wholeNumbers
                         />
                       );
                     })}
@@ -936,12 +899,8 @@ export default function HouseholdBuilderForm({
                         variant="ghost"
                         size="sm"
                         onClick={() => handleOpenPersonSearch(person)}
-                        // In columns, a long name wraps in a narrow card rather than being cut off.
-                        className={
-                          columns
-                            ? 'tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left'
-                            : 'tw:self-start'
-                        }
+                        // A long name wraps in a narrow card rather than being cut off.
+                        className="tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left"
                       >
                         <IconPlus size={14} />
                         Add variable to {getPersonDisplayName(person)}
@@ -998,62 +957,36 @@ export default function HouseholdBuilderForm({
         </div>
       )}
 
-      {/* Household Information */}
-      {!columns && (
-        <>
-          <Stack gap="md">
-            {/* Marital Status and Children - side by side */}
-            <div className="tw:grid tw:grid-cols-2 tw:gap-4">{familyFields}</div>
-          </Stack>
-
-          <hr className="tw:border-border-light" />
-        </>
-      )}
-
       {/* Main accordion sections, open at the start; Advanced features, a section of its own, starts closed. */}
       <Accordion
         type="multiple"
         defaultValue={['individuals', 'household-vars']}
-        className={columns ? 'tw:flex tw:flex-col tw:gap-4' : undefined}
+        className="tw:flex tw:flex-col tw:gap-4"
       >
-        {!columns && peopleSection}
-
         {/* Household Variables Section */}
         <AccordionItem
           value="household-vars"
-          // In columns, one card like the people's, holding all that applies to everyone.
-          className={
-            columns ? 'tw:rounded-lg tw:border tw:last:border-b tw:border-border-light' : undefined
-          }
+          // One card like the people's, holding all that applies to everyone.
+          className="tw:rounded-lg tw:border tw:last:border-b tw:border-border-light"
         >
-          <AccordionTrigger className={columns ? 'tw:px-4' : undefined}>
-            <Text fw={typography.fontWeight.medium}>
-              {columns ? 'Household details' : 'Household'}
-            </Text>
+          <AccordionTrigger className="tw:px-4">
+            <Text fw={typography.fontWeight.medium}>Household details</Text>
           </AccordionTrigger>
-          <AccordionContent className={columns ? 'tw:px-4' : undefined}>
-            {columns ? (
-              // The fields start straight under the heading, as People's cards do. Every row
-              // here is 12 px from the next, as the fields in a person's card are.
-              <Stack gap="md">
-                <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-3">
-                  {familyFields}
-                  {householdFields}
-                </div>
-                {addHouseholdVariable}
-              </Stack>
-            ) : (
-              <div className="tw:flex tw:flex-col tw:gap-3">
+          <AccordionContent className="tw:px-4">
+            {/* The fields start straight under the heading, as People's cards do. Every row
+                here is 12 px from the next, as the fields in a person's card are. */}
+            <Stack gap="md">
+              <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-3">
+                {familyFields}
                 {householdFields}
-                {addHouseholdVariable}
-                {advancedFeatures}
               </div>
-            )}
+              {addHouseholdVariable}
+            </Stack>
           </AccordionContent>
         </AccordionItem>
 
-        {columns && peopleSection}
-        {columns && advancedFeatures}
+        {peopleSection}
+        {advancedFeatures}
       </Accordion>
     </Stack>
   );

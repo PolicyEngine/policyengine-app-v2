@@ -1,4 +1,3 @@
-import dayjs from 'dayjs';
 import { countryIds } from '@/libs/countries';
 
 /**
@@ -14,7 +13,6 @@ export type DateFormatType =
 /**
  * Convert a Date object to ISO date string (YYYY-MM-DD) in UTC
  * Use for API calls, data storage, and serialization
- * WARNING: Do not use for UI date pickers - use toLocalDateString instead
  * @param value - Date object, ISO string, or null
  * @returns ISO date string (YYYY-MM-DD) in UTC, or empty string if null
  */
@@ -31,7 +29,6 @@ export function toISODateString(value: Date | string | null): string {
 /**
  * Convert ISO date string to Date object (interprets as UTC)
  * Use for API responses and stored data
- * WARNING: Do not use for UI date pickers - use fromLocalDateString instead
  * @param isoString - ISO date string (YYYY-MM-DD)
  * @returns Date object (UTC interpretation), or undefined
  */
@@ -40,35 +37,6 @@ export function fromISODateString(isoString: string): Date | undefined {
     return undefined;
   }
   return new Date(isoString);
-}
-
-/**
- * Convert a Date object to date string (YYYY-MM-DD) in local timezone
- * Use for UI components like Mantine date pickers
- * @param value - Date object, date string, or null
- * @returns Date string (YYYY-MM-DD) in local time, or empty string if null
- */
-export function toLocalDateString(value: Date | string | null): string {
-  if (!value) {
-    return '';
-  }
-  if (typeof value === 'string') {
-    return value;
-  }
-  return dayjs(value).format('YYYY-MM-DD');
-}
-
-/**
- * Convert date string to Date object in local timezone
- * Use for UI components like Mantine date pickers
- * @param dateString - Date string (YYYY-MM-DD)
- * @returns Date object in local time, or undefined
- */
-export function fromLocalDateString(dateString: string): Date | undefined {
-  if (!dateString) {
-    return undefined;
-  }
-  return dayjs(dateString).toDate();
 }
 
 /**
@@ -141,116 +109,4 @@ function getFormatOptions(formatType: DateFormatType): Intl.DateTimeFormatOption
         day: 'numeric',
       };
   }
-}
-
-/**
- * Formats a timestamp for display in report output pages
- * Shows relative time (today) or absolute date with time
- * Uses country-specific locale formatting:
- * - US: "Ran Dec 17, 2025 at 2:34 PM"
- * - UK: "Ran 17 Dec 2025 at 14:34"
- * @param dateString - ISO date string or timestamp
- * @param countryId - Optional country ID for locale formatting ('uk' or 'us')
- * @returns Formatted timestamp string
- */
-export function formatReportTimestamp(dateString?: string, countryId?: string): string {
-  if (!dateString) {
-    return 'Ran recently';
-  }
-
-  try {
-    const date = new Date(dateString);
-
-    // Check if date is valid
-    if (isNaN(date.getTime())) {
-      return 'Run date unknown';
-    }
-
-    // Determine locale based on country
-    const locale = countryId === 'uk' ? 'en-GB' : 'en-US';
-    const use24Hour = countryId === 'uk';
-
-    // Format date part: "Dec 17, 2025" (US) or "17 Dec 2025" (UK)
-    const datePart = date.toLocaleDateString(locale, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-
-    // Format time part: "2:34 PM" (US) or "14:34" (UK)
-    const timePart = date.toLocaleTimeString(locale, {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: !use24Hour,
-    });
-
-    return `Ran ${datePart} at ${timePart}`;
-  } catch {
-    return 'Run date unknown';
-  }
-}
-
-/**
- * Formats a date period (start to end) with smart formatting:
- * - If endDate is FOREVER (2100-12-31), shows formatted start date + " onward"
- * - If start is Jan 1 and end is Dec 31 (any years), shows "XXXX" or "XXXX - YYYY"
- * - Otherwise shows full dates "MMM D, YYYY - MMM D, YYYY"
- *
- * @param startDate - ISO date string (YYYY-MM-DD)
- * @param endDate - ISO date string (YYYY-MM-DD)
- * @returns Formatted period string
- */
-export function formatPeriod(startDate: string, endDate: string): string {
-  const FOREVER = '2100-12-31';
-
-  // Handle missing or invalid dates
-  if (!startDate || !endDate) {
-    return '—';
-  }
-
-  // Extract year, month, day from dates
-  const startParts = startDate.split('-');
-  const endParts = endDate.split('-');
-
-  // Validate date format (should have 3 parts: YYYY-MM-DD)
-  if (startParts.length !== 3 || endParts.length !== 3) {
-    return '—';
-  }
-
-  const [startYear, startMonth, startDay] = startParts;
-  const [endYear, endMonth, endDay] = endParts;
-
-  // Helper to format a single date
-  const formatFullDate = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    return new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(date);
-  };
-
-  // Check for "onward" case (FOREVER end date)
-  if (endDate === FOREVER) {
-    // If start is Jan 1, just show "YYYY onward"
-    if (startMonth === '01' && startDay === '01') {
-      return `${startYear} onward`;
-    }
-    // Otherwise show full start date + onward
-    return `${formatFullDate(startDate)} onward`;
-  }
-
-  // Check for year-aligned case (Jan 1 to Dec 31)
-  if (startMonth === '01' && startDay === '01' && endMonth === '12' && endDay === '31') {
-    // Same year: just show "YYYY"
-    if (startYear === endYear) {
-      return startYear;
-    }
-    // Different years: show "XXXX - YYYY"
-    return `${startYear} - ${endYear}`;
-  }
-
-  // Default: format as full date range
-  return `${formatFullDate(startDate)} - ${formatFullDate(endDate)}`;
 }

@@ -2,7 +2,7 @@
 
 ## Automatic Normalization in Action
 
-With `@normy/react-query` installed and configured, your existing hooks (`useUserHousehold`, `useUserSimulation`, `useUserPolicy`) automatically benefit from data normalization **without any code changes**.
+With `@normy/react-query` installed and configured, your existing hooks automatically benefit from data normalization **without any code changes**.
 
 ## How It Works
 
@@ -14,23 +14,16 @@ When your existing hooks fetch data with `id` fields, `@normy/react-query` autom
 - Merges updates across all queries
 - Ensures data consistency
 
-Example with `useUserSimulations`:
-
-```tsx
-// When this hook fetches simulations...
-const { data } = useUserSimulations(userId);
-
-// Each simulation object with an 'id' is automatically normalized
-// If simulation id:123 is fetched, it's stored in the normalized cache
-```
-
 ### 2. Cross-Query Data Sharing
 
 If multiple queries fetch the same object (by ID), they automatically share the same data:
 
 ```tsx
 // Component A
-const { data: userSims } = useUserSimulations('user-1');
+const { data: simulations } = useQuery({
+  queryKey: ['simulations'],
+  queryFn: fetchSimulations,
+});
 // Fetches simulation id:123
 
 // Component B
@@ -56,28 +49,6 @@ const updateSim = useMutation({
 // - No manual cache updates needed!
 ```
 
-## Benefits for Existing Hooks
-
-Your existing hooks now have these benefits automatically:
-
-### useUserHousehold
-
-- Household objects are normalized by ID
-- Updates to a household in one place update it everywhere
-- Duplicate fetches are eliminated
-
-### useUserSimulation
-
-- Simulations are normalized by ID
-- Related policies and populations are also normalized
-- Updates cascade through relationships
-
-### useUserPolicy
-
-- Policies are normalized by ID
-- Shared between simulations that reference the same policy
-- Consistent policy data across the app
-
 ## Accessing Normalized Data
 
 You can now access the normalized data directly:
@@ -97,37 +68,6 @@ function MyComponent() {
   const queryNormalizer = useQueryNormalizer();
   const household = queryNormalizer.getObjectById('household-456');
 }
-```
-
-## Example: How useUserSimulations Benefits
-
-```tsx
-// Before @normy/react-query:
-// - Each component fetching simulation 123 makes a separate API call
-// - Updates require manual cache invalidation
-// - Data can be inconsistent across components
-
-// After @normy/react-query:
-// - Simulation 123 is fetched once and shared
-// - Updates automatically propagate
-// - Data is always consistent
-
-const SimulationList = () => {
-  const { data } = useUserSimulations('user-1');
-  // Fetches simulations, each automatically normalized
-};
-
-const SimulationDetail = ({ simId }) => {
-  // This will use the normalized simulation if already fetched!
-  const simulation = useNormalizedData('simulations', simId);
-
-  // Or fetch if needed (will be normalized)
-  const { data } = useQuery({
-    queryKey: ['simulation', simId],
-    queryFn: () => fetchSimulation(simId),
-    enabled: !simulation, // Skip if already in cache
-  });
-};
 ```
 
 ## Manual Updates

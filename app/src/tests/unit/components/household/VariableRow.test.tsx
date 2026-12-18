@@ -7,7 +7,7 @@ import type { VariableInfo } from '@/utils/VariableResolver';
 
 const YEAR = '2026';
 
-function renderRow(label: string, stacked = false) {
+function renderRow(label: string) {
   const variable = {
     name: 'county_fips',
     label,
@@ -23,7 +23,6 @@ function renderRow(label: string, stacked = false) {
       year={YEAR}
       entityName="your household"
       onChange={vi.fn()}
-      stacked={stacked}
     />
   );
 }
@@ -39,14 +38,6 @@ describe('VariableRow', () => {
     renderRow(label);
 
     // Then
-    expect(screen.getByText(shown)).toBeInTheDocument();
-  });
-
-  test('given the stacked row then its label keeps the capitals too', () => {
-    // Given
-    renderRow('County FIPS code', true);
-
-    // Then
-    expect(screen.getByText('County FIPS code')).toHaveAttribute('title', 'County FIPS code');
+    expect(screen.getByText(shown)).toHaveAttribute('title', shown);
   });
 });

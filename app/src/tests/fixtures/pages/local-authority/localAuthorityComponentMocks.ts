@@ -181,16 +181,6 @@ export const MOCK_UK_REPORT_OUTPUT_WITH_LA: ReportOutputSocietyWideUK = {
 };
 
 /**
- * Mock UK report output with no local authority data (empty by_local_authority)
- */
-export const MOCK_UK_REPORT_OUTPUT_NO_LA_DATA: ReportOutputSocietyWideUK = {
-  ...MOCK_UK_REPORT_OUTPUT_WITH_LA,
-  local_authority_impact: {
-    by_local_authority: {},
-  },
-};
-
-/**
  * Mock UK report output without local_authority_impact field at all
  * (for testing the type guard)
  */
@@ -204,55 +194,6 @@ export const CUMBERLAND_CODE = 'E06000063';
 export const WESTMORLAND_AND_FURNESS_CODE = 'E06000064';
 export const NORTH_YORKSHIRE_CODE = 'E06000065';
 export const DARLINGTON_CODE = 'E06000005';
-
-/**
- * Five local authorities, as a saved result holds them, with the x and y
- * positions the Public API gives them (`local_authorities_2021.csv`), which
- * the app does not read. It puts the three created in 2023, Cumberland,
- * Westmorland and Furness, and North Yorkshire, all at (0, 0).
- */
-export const MOCK_UK_REPORT_OUTPUT_WITH_STACKED_LA = {
-  ...MOCK_UK_REPORT_OUTPUT_WITH_LA,
-  local_authority_impact: {
-    by_local_authority: {
-      Hartlepool: {
-        x: 8,
-        y: 19,
-        average_household_income_change: -210.4,
-        relative_household_income_change: -0.0081,
-        code: HARTLEPOOL_CODE,
-      },
-      Cumberland: {
-        x: 0,
-        y: 0,
-        average_household_income_change: -150.2,
-        relative_household_income_change: -0.0052,
-        code: CUMBERLAND_CODE,
-      },
-      'Westmorland and Furness': {
-        x: 0,
-        y: 0,
-        average_household_income_change: -98.6,
-        relative_household_income_change: -0.0031,
-        code: WESTMORLAND_AND_FURNESS_CODE,
-      },
-      'North Yorkshire': {
-        x: 0,
-        y: 0,
-        average_household_income_change: -120.9,
-        relative_household_income_change: -0.0039,
-        code: NORTH_YORKSHIRE_CODE,
-      },
-      Darlington: {
-        x: 7,
-        y: 18,
-        average_household_income_change: -185.3,
-        relative_household_income_change: -0.0072,
-        code: DARLINGTON_CODE,
-      },
-    },
-  },
-} as unknown as ReportOutputSocietyWideUK;
 
 /**
  * Codes of districts abolished in April 2023: Allerdale, Craven and Mendip.

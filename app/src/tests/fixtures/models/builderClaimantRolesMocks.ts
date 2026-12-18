@@ -155,10 +155,3 @@ export function householdWithSeparateClaimant(
 }
 
 export const CREATED_HOUSEHOLD_ID = 'created-uk-household';
-
-/** The v1 API's response to a household creation request. */
-export function mockCreatedHouseholdResponse(): Response {
-  return new Response(JSON.stringify({ result: { household_id: CREATED_HOUSEHOLD_ID } }), {
-    status: 200,
-  });
-}

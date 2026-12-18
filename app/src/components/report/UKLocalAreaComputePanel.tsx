@@ -1,5 +1,4 @@
 import BreakdownComputePanel, {
-  BreakdownComputeButton,
   type BreakdownComputeCopy,
 } from '@/components/flagship/report/BreakdownComputePanel';
 import { runStageCaption } from '@/components/flagship/report/RunProgress';
@@ -13,22 +12,6 @@ const UK_LOCAL_AREA_COPY: BreakdownComputeCopy = {
   progressLabel: 'Computing local-area impacts',
   errorMessage: 'Local-area impacts could not be calculated.',
 };
-
-/** The button that sends a report's breakdown request; shown only before it is sent. */
-export function UKLocalAreaComputeButton({
-  breakdown,
-}: {
-  breakdown: Pick<UKLocalAreaBreakdownState, 'status' | 'canStart' | 'start'>;
-}) {
-  return (
-    <BreakdownComputeButton
-      status={breakdown.status}
-      copy={UK_LOCAL_AREA_COPY}
-      canStart={breakdown.canStart}
-      onStart={breakdown.start}
-    />
-  );
-}
 
 /** The line under the message: the queue position, else the API's stage. */
 function computingDetail(breakdown: UKLocalAreaBreakdownState): string | undefined {

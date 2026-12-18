@@ -11,7 +11,7 @@ The calculation system orchestrates policy impact calculations for both househol
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        Hook Layer                            │
-│  (useCalculationStatus, useStartCalculation, etc.)          │
+│  (useCalculationStatus, useStartCalculationOnLoad, etc.)    │
 │  - Provides reactive access to calculation state            │
 │  - Manages component lifecycle                              │
 └────────────────────┬────────────────────────────────────────┘
@@ -44,18 +44,10 @@ The calculation system orchestrates policy impact calculations for both househol
 
 ### 1. Initiation
 
-**Manual Creation (via useCreateReport):**
-
-```typescript
-// User creates report → useCreateReport → CalcOrchestrator.startCalculation()
-const { createReport } = useCreateReport();
-await createReport({ countryId, payload, simulations, populations });
-```
-
 **Direct URL Load (via useStartCalculationOnLoad):**
 
 ```typescript
-// User loads /report-output/:id → auto-start if needed
+// A report page loads with no calculation running → auto-start if needed
 useStartCalculationOnLoad({
   enabled: !!report && !!calcConfig,
   config: calcConfig,
@@ -375,7 +367,6 @@ if (status.isComplete) {
 ### Hydrating Cache on Page Load
 
 ```typescript
-// In ReportOutput.page.tsx
 useHydrateCalculationCache({
   report, // Report with output field
   outputType, // 'economy' | 'household'
