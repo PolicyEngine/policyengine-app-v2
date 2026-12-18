@@ -288,9 +288,6 @@ function listChangeDates(values: ValuesList): string[] {
     .map(([date]) => date);
 }
 
-/** A date written in full, as a list's rows need to find the law on it: "2026-01-01", not "2026". */
-const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** A column's value in a row: as the policy sets it, or current law where it sets nothing. */
 interface CellValue {
   value: unknown;
@@ -337,6 +334,24 @@ interface ShownColumn {
   /** Only what the other policies are compared with: its values show plain. */
   comparedWith: boolean;
 }
+
+/**
+ * A stored date written in full, so that dates compare as text: the model
+ * reads "2026" and "2026-1-1" as 2026-01-01. Any other text stays as it is.
+ */
+function fullDate(date: string): string {
+  const [, year, month = '1', day = '1'] =
+    /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:T.*)?$/.exec(date) ?? [];
+  return year ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : date;
+}
+
+/** Dated values as stored, each with its dates written in full. */
+const withFullDates = (intervals: ValueInterval[]): ValueInterval[] =>
+  intervals.map((interval) => ({
+    ...interval,
+    startDate: fullDate(interval.startDate),
+    endDate: fullDate(interval.endDate),
+  }));
 
 const byStartDate = (a: ValueInterval, b: ValueInterval) =>
   a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
@@ -395,7 +410,10 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
   }> = [];
   for (const column of columns) {
     const values = new Map(
-      column.parameters.map((parameter) => [parameter.name, effectiveIntervals(parameter.values)])
+      column.parameters.map((parameter) => [
+        parameter.name,
+        effectiveIntervals(withFullDates(parameter.values)),
+      ])
     );
     const key = columnKey(values);
     const same = shown.find((candidate) => candidate.key === key);
@@ -544,7 +562,16 @@ export default function PolicyValuesTable({
   const inPageCountry = countryId === pageCountryId;
 
   const shownColumns = joinEqualColumns(columns);
-  const recordedByPath = new Map((recorded ?? []).map((provision) => [provision.path, provision]));
+  const recordedByPath = new Map(
+    (recorded ?? []).map((provision) => [
+      provision.path,
+      {
+        ...provision,
+        baselineIntervals:
+          provision.baselineIntervals && withFullDates(provision.baselineIntervals),
+      },
+    ])
+  );
   const dated = year === undefined;
 
   /** The law a recorded provision reads against on `date`: by date where the tracker kept it. */
@@ -623,18 +650,11 @@ export default function PolicyValuesTable({
     const intervalsByColumn = shownColumns.map((column) => column.values.get(path) ?? []);
     // A list's change depends on current law's list that day, so its rows
     // split where that changes, and read the law on their first day.
-    // A date that isn't written in full can't be split or read on: such a
-    // list keeps its own rows, each against its start year's law.
-    const intervals = intervalsByColumn.flat();
-    const splits =
-      intervals.some((interval) => Array.isArray(interval.value)) &&
-      intervals.every(({ startDate, endDate }) =>
-        [startDate, endDate].every((date) => FULL_DATE.test(date))
-      );
-    const lawLists = splits ? datedLawLists(path) : undefined;
+    const list = intervalsByColumn.flat().some((interval) => Array.isArray(interval.value));
+    const lawLists = list ? datedLawLists(path) : undefined;
     const lawDates = lawLists
       ? listChangeDates(lawLists)
-      : splits
+      : list
         ? recordedListChangeDates(path)
         : [];
     const periods = datedPeriods(intervalsByColumn, lawDates);
