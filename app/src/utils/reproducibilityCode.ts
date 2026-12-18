@@ -509,6 +509,17 @@ export interface UsBudgetTaxVariablesEntry {
  */
 export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
   { fromVersion: '0.0.0', terms: [{ entity: 'household', variable: 'household_tax' }] },
+  // From this release on, the simulation service's US tax revenue change also
+  // counts the federal employer payroll taxes.
+  {
+    fromVersion: '6.29.0',
+    terms: [
+      { entity: 'household', variable: 'household_tax' },
+      { entity: 'person', variable: 'employer_social_security_tax' },
+      { entity: 'person', variable: 'employer_medicare_tax' },
+      { entity: 'person', variable: 'employer_federal_unemployment_tax' },
+    ],
+  },
 ];
 
 /** A version as three numbers, or none when it isn't three numbers. */
@@ -617,23 +628,31 @@ function holdsInfiniteValue(value: unknown): boolean {
   return false;
 }
 
-/** The variables added to both UK simulations, which its budget figure totals (the service's `configure_budget_total_variables`). */
-const UK_BUDGET_EXTRA_VARIABLES_CODE = [
-  '    for simulation in (baseline, reformed):',
-  '        add_extra_variables(',
-  '            simulation,',
-  '            {',
-  '                "household": ["gov_tax", "other_public_spending_budget_change"],',
-  '                "person": ["lifetime_isa_bonus"],',
-  '            },',
-  '        )',
-];
+/**
+ * The variables a UK run's budget figure totals that .py doesn't calculate by
+ * default, by entity (the service's `configure_budget_total_variables`).
+ */
+const UK_BUDGET_EXTRA_VARIABLES: Readonly<Record<string, readonly string[]>> = {
+  household: ['gov_tax', 'other_public_spending_budget_change'],
+  person: ['lifetime_isa_bonus'],
+};
 
-/** A sum of `change(...)` terms, written on one row, or one per row when there are several. */
-function getChangeSumCode(name: string, terms: readonly [string, string][]): string[] {
-  const calls = terms.map(
-    ([entity, variable]) => `change(baseline, reformed, "${entity}", "${variable}")`
-  );
+/**
+ * The tax variables of a US run's budget figure that .py doesn't calculate by
+ * default, by entity: those on the person. The household ones are default outputs.
+ */
+function getUsBudgetExtraVariables(
+  taxTerms: readonly UsBudgetTaxTerm[]
+): Readonly<Record<string, readonly string[]>> {
+  const personVariables = taxTerms
+    .filter(({ entity }) => entity === 'person')
+    .map(({ variable }) => variable);
+  return personVariables.length ? { person: personVariables } : {};
+}
+
+/** A sum of `change(...)` calls, written on one row, or one per row when there are several. */
+function getChangeSumCode(name: string, variables: readonly string[]): string[] {
+  const calls = variables.map((variable) => `change(baseline, reformed, "${variable}")`);
   if (calls.length === 1) {
     return [`    ${name} = ${calls[0]}`];
   }
@@ -672,25 +691,22 @@ export function getEconomyReproducibilityCode(
   const usesInfinity = [baseline, reform].some(
     (side) => holdsInfiniteValue(side.policy) || holdsInfiniteValue(side.dynamic)
   );
-  const taxTerms: [string, string][] = isUK
-    ? [['household', 'gov_tax']]
-    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!.map((term) => [
-        term.entity,
-        term.variable,
-      ]);
-  const benefitTerms: [string, string][] = isUK
-    ? [
-        ['household', 'household_benefits'],
-        ['person', 'lifetime_isa_bonus'],
-        ['household', 'other_public_spending_budget_change'],
-      ]
-    : [['household', 'household_benefits']];
+  const usTaxTerms = isUK
+    ? []
+    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!;
+  const taxVariables = isUK ? ['gov_tax'] : usTaxTerms.map(({ variable }) => variable);
+  const benefitVariables = isUK
+    ? ['household_benefits', 'lifetime_isa_bonus', 'other_public_spending_budget_change']
+    : ['household_benefits'];
+  const extraVariables = isUK ? UK_BUDGET_EXTRA_VARIABLES : getUsBudgetExtraVariables(usTaxTerms);
+  const asksForExtraVariables = Object.keys(extraVariables).length > 0;
   const simulationCode = (name: string, side: 'baseline' | 'reform') => [
-    `    ${name} = Simulation(`,
+    `    ${name} = pe.Simulation(`,
     '        dataset=dataset,',
     `        tax_benefit_model_version=${country}.model,`,
     `        policy={**${side}_policy, **${side}_dynamic},`,
     ...(scoped ? ['        scoping_strategy=region.scoping_strategy,'] : []),
+    ...(asksForExtraVariables ? ['        extra_variables=extra_variables,'] : []),
     '    )',
   ];
   const stateRevenueCode = reportsStateRevenue
@@ -717,24 +733,32 @@ export function getEconomyReproducibilityCode(
       reproduction.countryPackageVersion
     )!,
     'import policyengine as pe',
-    'from policyengine.core import Simulation',
-    ...(reportsStateRevenue
-      ? ['from policyengine.outputs import ChangeAggregate, ChangeAggregateType']
-      : []),
-    ...(isUK ? ['from policyengine.outputs.extra_variables import add_extra_variables'] : []),
+    'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
     ...(usesInfinity ? ['import numpy as np'] : []),
     '',
     ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
     '',
     ...getSideReformCode('reform', reform.policy, reform.dynamic),
+    ...(asksForExtraVariables
+      ? [
+          '',
+          "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
+          ...`extra_variables = ${JSON.stringify(extraVariables, null, 2)}`.split('\n'),
+        ]
+      : []),
     ...(scoped ? ['', `region = ${country}.model.get_region(${JSON.stringify(regionCode)})`] : []),
     '',
     '',
-    'def change(baseline, reformed, entity, variable):',
+    'def change(baseline, reformed, variable):',
     '    """The weighted total of the reform\'s values minus the baseline\'s."""',
-    '    reformed_values = getattr(reformed.output_dataset.data, entity)[variable]',
-    '    baseline_values = getattr(baseline.output_dataset.data, entity)[variable]',
-    '    return float((reformed_values - baseline_values).sum())',
+    '    aggregate = ChangeAggregate(',
+    '        baseline_simulation=baseline,',
+    '        reform_simulation=reformed,',
+    '        variable=variable,',
+    '        aggregate_type=ChangeAggregateType.SUM,',
+    '    )',
+    '    aggregate.run()',
+    '    return aggregate.result',
     '',
     '',
     ...(window ? ['total_budgetary_impact = 0'] : []),
@@ -744,11 +768,10 @@ export function getEconomyReproducibilityCode(
     '    dataset = next(iter(datasets.values()))',
     ...simulationCode('baseline', 'baseline'),
     ...simulationCode('reformed', 'reform'),
-    ...(isUK ? UK_BUDGET_EXTRA_VARIABLES_CODE : []),
     '    baseline.ensure()',
     '    reformed.ensure()',
-    ...getChangeSumCode('tax_revenue_change', taxTerms),
-    ...getChangeSumCode('benefit_spending_change', benefitTerms),
+    ...getChangeSumCode('tax_revenue_change', taxVariables),
+    ...getChangeSumCode('benefit_spending_change', benefitVariables),
     ...(window
       ? [
           '    budgetary_impact = tax_revenue_change - benefit_spending_change',
