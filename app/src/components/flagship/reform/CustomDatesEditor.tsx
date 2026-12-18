@@ -57,6 +57,15 @@ export default function CustomDatesEditor({
   const [endDate, setEndDate] = useState(dayjs(defaultStart).endOf('year').format('YYYY-MM-DD'));
   const [typed, setTyped] = useState<Record<string, any>>({});
 
+  // A list's checklist gives back the list it came in with on the range's start.
+  const gridMembers = members.map((member) =>
+    member.listOrigin
+      ? {
+          ...member,
+          listOrigin: { ...member.listOrigin, at: () => member.listOrigin!.on(startDate) },
+        }
+      : member
+  );
   const ordered = startDate <= endDate;
   const count = Object.keys(typed).length;
   const rangeLabel =
@@ -142,7 +151,7 @@ export default function CustomDatesEditor({
         />
       ) : (
         <ValueGrid
-          members={members}
+          members={gridMembers}
           years={[Number(startDate.slice(0, 4))]}
           headers={[rangeLabel]}
           openEnded={false}

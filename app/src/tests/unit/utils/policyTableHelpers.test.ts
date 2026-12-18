@@ -130,6 +130,14 @@ describe('policyTableHelpers', () => {
         expect(result).toBe('true');
       });
 
+      test('given a list of names then joins them', () => {
+        // Given / When
+        const result = formatParameterValue(['ssi', 'tanf']);
+
+        // Then
+        expect(result).toBe('ssi, tanf');
+      });
+
       test('given null value then returns null as string', () => {
         // Given / When
         const result = formatParameterValue(null);

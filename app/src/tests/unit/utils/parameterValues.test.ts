@@ -68,6 +68,9 @@ describe('formatValue', () => {
     [-12.5, 'currency-USD', '−$12.50'],
     // An amount under 1 keeps its third decimal.
     [0.655, 'currency-USD', '$0.655'],
+    // A list of names reads as the names.
+    [['ssi', 'tanf'], null, 'ssi, tanf'],
+    [[], 'list', 'None'],
   ])('given %s with unit %s then renders %s', (value, unit, expected) => {
     expect(formatValue(value, unit as string | null)).toBe(expected);
   });

@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { render, screen, userEvent } from '@test-utils';
+import { describe, expect, test } from 'vitest';
+import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
+import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
+
+/** SNAP's categorical eligibility programs, as current law lists them. */
+const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];
+
+/** A report's reform that drops TANF non-cash eligibility, as USDA's proposed rule does. */
+const NO_BBCE: RunReportProvision = {
+  path: 'gov.usda.snap.categorical_eligibility',
+  breadcrumb: 'USDA → SNAP → Categorical eligibility',
+  unit: null,
+  baselineValue: SNAP_PROGRAMS,
+  value: ['ssi', 'tanf'],
+  intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf'] }],
+};
+
+/** The Adjust panel's rows, with whether the row reads as edited and the value a run would send. */
+function Harness() {
+  const rows = useAdjustRows([NO_BBCE]);
+  return (
+    <>
+      <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      <output data-testid="edited">{String(rows.edited(NO_BBCE))}</output>
+      <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
+    </>
+  );
+}
+
+/** A report's list holding a name current law doesn't list, in a panel that can close. */
+const WITH_STATE_PROGRAM: RunReportProvision = {
+  ...NO_BBCE,
+  value: ['ssi', 'tanf', 'state_program'],
+  intervals: [
+    { startDate: '2026-01-01', endDate: '2100-12-31', value: ['ssi', 'tanf', 'state_program'] },
+  ],
+};
+
+function ClosingHarness() {
+  const rows = useAdjustRows([WITH_STATE_PROGRAM]);
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)}>
+        Toggle panel
+      </button>
+      {open && (
+        <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      )}
+      <output data-testid="adjusted">{JSON.stringify(rows.adjusted(2026, 'us')[0].value)}</output>
+      {/* As the panel's Edit in Build loads the reform as adjusted. */}
+      <button
+        type="button"
+        onClick={() => loadProvisionsIntoDraft('us', rows.adjusted(2026, 'us'), { year: 2026 })}
+      >
+        Edit in Build
+      </button>
+    </>
+  );
+}
+
+/** A list of credits a report set for two periods, the later one holding heat_pump twice. */
+const CREDITS: RunReportProvision = {
+  path: 'gov.example.credits',
+  breadcrumb: 'Example → Credits',
+  unit: null,
+  baselineValue: ['door', 'window'],
+  value: ['door', 'heat_pump'],
+  intervals: [
+    { startDate: '2026-01-01', endDate: '2026-12-31', value: ['door', 'heat_pump'] },
+    { startDate: '2027-01-01', endDate: '2100-12-31', value: ['door', 'heat_pump', 'heat_pump'] },
+  ],
+};
+
+function PeriodsHarness({ provision = CREDITS }: { provision?: RunReportProvision }) {
+  const rows = useAdjustRows([provision]);
+  return (
+    <>
+      <AdjustRowList rows={rows} countryId="us" noun="provision" allRemoved="All removed" />
+      <output data-testid="edited">{String(rows.edited(provision))}</output>
+      <output data-testid="periods">
+        {JSON.stringify(rows.adjusted(2026, 'us')[0].intervals?.map((interval) => interval.value))}
+      </output>
+    </>
+  );
+}
+
+describe('Adjust panel rows for a list of names', () => {
+  test("given a report's list then it is Build's checklist, not a number box", () => {
+    render(<Harness />);
+
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(screen.getByRole('checkbox', { name: 'ssi' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'is_tanf_non_cash_eligible' })).not.toBeChecked();
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+  });
+
+  test('given a name is unticked then the row is edited and the run sends the shorter list', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    // For SNAP categorical eligibility, tanf stays locked when it is the only
+    // non-SSI program left (leaving ["ssi"] alone crashes the model).
+    expect(screen.getByRole('checkbox', { name: 'tanf' })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: 'ssi' }));
+
+    expect(screen.getByTestId('edited')).toHaveTextContent('true');
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["tanf"]');
+  });
+
+  test("given a name is ticked back to the report's list then the row reads as unedited", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    const ssi = screen.getByRole('checkbox', { name: 'ssi' });
+    await user.click(ssi);
+    await user.click(ssi);
+
+    // A new array with the same names: compared by content, not identity.
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf"]');
+  });
+
+  test("given the report's own name is unticked then the reopened panel still offers it", async () => {
+    const user = userEvent.setup();
+    render(<ClosingHarness />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'state_program' }));
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf"]');
+    await user.click(screen.getByRole('button', { name: 'Toggle panel' }));
+    await user.click(screen.getByRole('button', { name: 'Toggle panel' }));
+
+    const restored = screen.getByRole('checkbox', { name: 'state_program' });
+    expect(restored).not.toBeChecked();
+    await user.click(restored);
+    expect(screen.getByTestId('adjusted')).toHaveTextContent('["ssi","tanf","state_program"]');
+  });
+
+  test("given the report's own name is unticked then Build still offers it after Edit in Build", async () => {
+    clearDraftReform();
+    const user = userEvent.setup();
+    render(<ClosingHarness />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'state_program' }));
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
+
+    const [list] = getDraftReform()!.provisions;
+    expect(list.value).toEqual(['ssi', 'tanf']);
+    // The report's list, which Build's checklist gives back.
+    expect(list.listOrigin).toEqual(WITH_STATE_PROGRAM.intervals);
+    clearDraftReform();
+  });
+
+  test('given a list held a name more often in a later period then ticking it again gives the first period its own count', async () => {
+    const user = userEvent.setup();
+    render(<PeriodsHarness />);
+
+    const [firstPeriod] = screen.getAllByRole('checkbox', { name: 'heat_pump' });
+    await user.click(firstPeriod);
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door"],["door","heat_pump","heat_pump"]]'
+    );
+    await user.click(screen.getAllByRole('checkbox', { name: 'heat_pump' })[0]);
+
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door","heat_pump"],["door","heat_pump","heat_pump"]]'
+    );
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+  });
+
+  test("given a one-period list with a saved name between others then ticking it again leaves the report's list and dates as they were", async () => {
+    const user = userEvent.setup();
+    const saved = ['door', 'heat_pump', 'fan', 'heat_pump'];
+    const oneYear: RunReportProvision = {
+      ...CREDITS,
+      value: saved,
+      intervals: [{ startDate: '2026-01-01', endDate: '2026-12-31', value: saved }],
+    };
+    render(<PeriodsHarness provision={oneYear} />);
+
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+    expect(screen.getByTestId('edited')).toHaveTextContent('true');
+    await user.click(screen.getByRole('checkbox', { name: 'heat_pump' }));
+
+    expect(screen.getByTestId('edited')).toHaveTextContent('false');
+    expect(screen.getByTestId('periods')).toHaveTextContent(JSON.stringify([saved]));
+  });
+
+  test('given a recompute dropped a name from the first period then ticking it again there gives that period the count it came in with', async () => {
+    const user = userEvent.setup();
+    const recomputed: RunReportProvision = {
+      ...CREDITS,
+      value: ['door'],
+      intervals: [
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['door'] },
+        CREDITS.intervals![1],
+      ],
+      listOrigin: CREDITS.intervals,
+    };
+    render(<PeriodsHarness provision={recomputed} />);
+
+    await user.click(screen.getAllByRole('checkbox', { name: 'heat_pump' })[0]);
+
+    expect(screen.getByTestId('periods')).toHaveTextContent(
+      '[["door","heat_pump"],["door","heat_pump","heat_pump"]]'
+    );
+  });
+});

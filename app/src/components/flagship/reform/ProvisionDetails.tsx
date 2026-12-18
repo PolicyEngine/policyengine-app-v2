@@ -25,8 +25,10 @@ import {
   provisionVariesOverTime,
   sameParameterValue,
   setDraftProvisionIntervals,
+  yearReadDate,
 } from '@/libs/draftReform';
 import { periodLabel } from '@/libs/flagship/draftLabels';
+import { nameListOriginAt, nameListOriginNames } from '@/libs/flagship/nameList';
 import { humanizeSegment, ParameterGroup } from '@/libs/flagship/parameterGroups';
 import {
   alreadyGrows,
@@ -44,7 +46,7 @@ import {
 import { getDateRange, getTaxYears } from '@/libs/metadataUtils';
 import { ChangesCard } from '@/pages/reportBuilder/modals/policyCreation/ChangesCard';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { formatValue } from '@/utils/parameterValues';
+import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
 import CustomDatesEditor from './CustomDatesEditor';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
@@ -110,17 +112,39 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const taxYears = useSelector(getTaxYears);
   const year = draftYear(draft);
 
-  const members = group?.members ?? [
-    {
-      path,
-      label: humanizeSegment(parameters?.[path]?.label ?? path.split('.').pop() ?? path),
-    },
-  ];
   const provisionFor = (memberPath: string) =>
     draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
+  // Each member carries the lists it came into the draft with, which its
+  // checklists give back (see DraftProvision.listOrigin).
+  const members = (
+    group?.members ?? [
+      {
+        path,
+        label: humanizeSegment(parameters?.[path]?.label ?? path.split('.').pop() ?? path),
+      },
+    ]
+  ).map((member) => {
+    const origin = provisionFor(member.path)?.listOrigin;
+    return origin
+      ? {
+          ...member,
+          listOrigin: {
+            names: nameListOriginNames(origin),
+            at: (memberYear: number) =>
+              nameListOriginAt(origin, yearReadDate(memberYear, draft.countryId)),
+            on: (date: string) => nameListOriginAt(origin, date),
+          },
+        }
+      : member;
+  });
 
   const [focusedPath, setFocusedPath] = useState(focusPath ?? path);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // A list of names edits as a checklist, too tall for a row of years, and
+  // has no history a chart can draw.
+  const nameList = members.some((member) =>
+    isNameList(getCurrentValue(parameters?.[member.path]?.values))
+  );
   // How the value is indexed: the draft's choice, else the first money
   // member's default (current law's rate, where current law indexes it).
   const [growthChoice, setGrowthChoice] = useState<Growth>(() => {
@@ -147,7 +171,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       return 'dates';
     }
     if (provisions.some((provision) => provisionVariesOverTime(provision ?? {}))) {
-      return 'byYear';
+      return nameList ? 'dates' : 'byYear';
     }
     return 'one';
   });
@@ -290,6 +314,27 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const provision = fresh
       ? { ...current, value: current.baselineValue, intervals: undefined }
       : current;
+    // Ticking a list back to current law restores current law from `from` on
+    // (preserving any earlier override before `from`) rather than freezing
+    // that year's list across scheduled future changes.
+    if (!fresh && isNameList(value) && sameParameterValue(value, baselineAt(memberPath, from))) {
+      const effective = provisionChanged(current) ? provisionIntervals(current) : [];
+      const cutoff = `${from}-01-01`;
+      const prior = effective
+        .filter((interval) => interval.startDate < cutoff)
+        .map((interval) =>
+          interval.endDate >= cutoff ? { ...interval, endDate: `${from - 1}-12-31` } : interval
+        );
+      setDraftProvisionIntervals(
+        draft.countryId,
+        current,
+        prior,
+        undefined,
+        undefined,
+        editor.list
+      );
+      return;
+    }
     setValueFromYear({
       countryId: draft.countryId,
       provision,
@@ -556,7 +601,11 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               animated
               value={mode}
               onValueChange={(value) => changeMode(value as EditMode)}
-              options={EDIT_MODES.filter((option) => option.value !== 'indexed' || canIndex)}
+              options={EDIT_MODES.filter(
+                (option) =>
+                  (option.value !== 'indexed' || canIndex) &&
+                  (option.value !== 'byYear' || !nameList)
+              )}
               size="xs"
               // Unstyled buttons default to white here, so the idle options
               // read as chosen too.
@@ -699,7 +748,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       )}
 
       {/* 2. How it has moved */}
-      {focusedParam && (
+      {focusedParam && !nameList && (
         <section
           aria-label={historyName.charAt(0).toUpperCase() + historyName.slice(1)}
           style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}

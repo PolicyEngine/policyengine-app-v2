@@ -6,6 +6,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -16,12 +17,14 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
   CTC_PATH,
+  DEDUCTION_PARAMETERS,
   EXEMPTION_PATH,
   JOINT_PATH,
   LIST_PATH,
   NO_LIMIT_PATH,
   PHASE_IN_RATE_PATH,
   seedDeductionMetadata,
+  seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
@@ -728,8 +731,12 @@ describe('DraftTable', () => {
     expect(getDraftReform()!.provisions.map((p) => p.path)).toEqual([CTC_PATH]);
   });
 
-  test('given a list-valued parameter from an older reform then it shows read only', () => {
+  test('given a list of names then its row opens a checklist that drops a name from the report year on', async () => {
+    const user = userEvent.setup();
     const list = ['employee_social_security_tax', 'employee_medicare_tax'];
+    seedDeductionMetadata({
+      variables: { employee_medicare_tax: { label: 'Employee Medicare tax' } },
+    });
     addDraftProvision('us', {
       path: LIST_PATH,
       breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
@@ -739,8 +746,124 @@ describe('DraftTable', () => {
     });
     render(<TableHarness />);
 
+    // A checklist is too tall for the row: its summary opens the details.
+    expect(screen.queryByText(/can.t be changed here/i)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'employee_social_security_tax, employee_medicare_tax' })
+    );
+    // A list sets one value or dated values: no value per year, no chart of its history.
+    expect(screen.getByText('Custom dates')).toBeInTheDocument();
+    expect(screen.queryByText('By year')).not.toBeInTheDocument();
+    expect(screen.queryByText(/historic values/i)).not.toBeInTheDocument();
+    // A variable reads by its label, with its name beside it.
+    const medicare = screen.getByRole('checkbox', { name: /Employee Medicare tax/ });
+    expect(medicare).toBeChecked();
+    await user.click(medicare);
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['employee_social_security_tax'] },
+    ]);
+    // The last name stays ticked: the model reads an empty list as none at all.
+    expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
+    // Ticked again, the list returns to current law with no retained interval overriding future law.
+    await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
+    expect(provision(LIST_PATH)?.value).toEqual(list);
+    expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test('given a list held a name more often in a later period then ticking it again in Custom dates gives the first period its own count', async () => {
+    const user = userEvent.setup();
+    // Current law's two names, and one it doesn't hold.
+    const lawNames = ['employee_social_security_tax', 'employee_medicare_tax'];
+    const extra = 'additional_medicare_tax';
+    seedDeductionMetadata();
+    // As a report or saved reform brings it in: the extra name once in 2026, twice from 2027.
+    loadProvisionsIntoDraft(
+      'us',
+      [
+        {
+          path: LIST_PATH,
+          breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
+          unit: 'list',
+          baselineValue: lawNames,
+          value: [...lawNames, extra],
+          intervals: [
+            { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+            { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+          ],
+        },
+      ],
+      { year: 2026 }
+    );
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Show Added details' }));
+
+    // Unticked for 2026 and added; then ticked again and added.
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+    expect(provision(LIST_PATH)?.intervals?.[0].value).toEqual(lawNames);
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+      { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+    ]);
+  });
+
+  test('given a pick lands on a list whose one name is locked then the pick is used up', () => {
+    const ONE_NAME_PATH = 'gov.usda.snap.income.sources.earned';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [ONE_NAME_PATH]: {
+          parameter: ONE_NAME_PATH,
+          label: 'SNAP earned income sources',
+          type: 'parameter',
+          unit: 'list',
+          economy: true,
+          household: true,
+          values: { '2026-01-01': ['employment_income'] },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      path: ONE_NAME_PATH,
+      breadcrumb: 'USDA → SNAP → Income → Sources → Earned',
+      unit: 'list',
+      baselineValue: ['employment_income'],
+      value: ['employment_income'],
+    });
+    const { unmount } = render(<TableHarness />);
+
+    act(() => focusProvision(ONE_NAME_PATH));
+    // The row opens on its one name, which can't be unticked, so nothing takes focus.
+    const box = () =>
+      document.querySelector(`[data-path="${ONE_NAME_PATH}"] button[role="checkbox"]`);
+    expect(box()).toBeDisabled();
+
+    // Build opened again: the pick was used, so the row stays closed.
+    unmount();
+    render(<TableHarness />);
+    expect(box()).toBeNull();
+  });
+
+  test('given a text value from an older reform then it shows read only', () => {
+    addDraftProvision('us', {
+      path: 'gov.example.status',
+      breadcrumb: 'Example → Status',
+      unit: null,
+      baselineValue: 'CITIZEN',
+      value: 'CITIZEN',
+    });
+    render(<TableHarness />);
+
     expect(screen.getByText(/can.t be changed here/i)).toBeInTheDocument();
-    expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
+    expect(document.querySelector('[data-path="gov.example.status"]')).toBeNull();
   });
 
   test('given a parameter current law leaves without a limit then its row sets one in place', () => {
@@ -783,10 +906,10 @@ describe('DraftTable', () => {
     ]);
   });
 
-  test('given list-valued parameters then search and browse never offer them', () => {
+  test('given a list of names then search and browse offer it', () => {
     const offered = selectParameterSearchEntries(store.getState()).map((entry) => entry.path);
 
     expect(offered).toContain(CTC_PATH);
-    expect(offered).not.toContain(LIST_PATH);
+    expect(offered).toContain(LIST_PATH);
   });
 });

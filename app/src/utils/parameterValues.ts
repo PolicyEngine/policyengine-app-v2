@@ -91,6 +91,22 @@ export function moneyDigits(amount: number): Intl.NumberFormatOptions {
 }
 
 /**
+ * A list of names: the programs that make a family eligible for SNAP, the
+ * income sources a credit counts, the counties in an area. The items are
+ * variable names, enum values or codes the model reads by name. Detected
+ * by shape, since many such parameters have no "list" unit. Lists of
+ * numbers are schedules, which the app doesn't edit as lists.
+ */
+export function isNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/** A list of names as text: its items, comma-separated, or "None" when empty. */
+export function formatNameList(items: readonly string[]): string {
+  return items.length > 0 ? items.join(', ') : 'None';
+}
+
+/**
  * A parameter value as the flagship (v3) pages show it as text. Only
  * flagship code reads it; legacy pages format values on their own.
  */
@@ -100,6 +116,9 @@ export function formatValue(value: any, unit: string | null): string {
   }
   if (typeof value === 'boolean') {
     return value ? 'true' : 'false';
+  }
+  if (isNameList(value)) {
+    return formatNameList(value);
   }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {

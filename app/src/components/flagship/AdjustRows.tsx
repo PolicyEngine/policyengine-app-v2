@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { IconX } from '@tabler/icons-react';
+import { useSelector } from 'react-redux';
 import { Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { nameListOrigin, nameListOriginAt, nameListOriginNames } from '@/libs/flagship/nameList';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { formatCurrentLaw } from '@/utils/parameterValues';
+import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
 import NumberInput from './reform/ValueInput';
 import ValueInput from './ValueInput';
@@ -67,6 +70,9 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
    */
   const adjusted = (runYear: number | undefined, countryId: string): RunReportProvision[] =>
     active.map((provision) => {
+      // A changed list keeps the report's lists, which Build gives back.
+      const origin = provision.listOrigin ?? nameListOrigin(provision);
+      const keptNames = origin ? { listOrigin: origin } : {};
       const periods = periodsOf(provision);
       if (periods) {
         if (!periodChanged(provision)) {
@@ -79,7 +85,13 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
           yearReadDate(runYear ?? CURRENT_YEAR, countryId)
         );
-        return { ...provision, value: inYear ?? provision.value, intervals, ...NO_GROWTH };
+        return {
+          ...provision,
+          value: inYear ?? provision.value,
+          intervals,
+          ...NO_GROWTH,
+          ...keptNames,
+        };
       }
       const value = values[provision.path];
       if (sameParameterValue(value, provision.value)) {
@@ -91,7 +103,13 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         endDate: FOREVER,
         value,
       });
-      return { ...provision, value, intervals: schedule.getIntervals(), ...NO_GROWTH };
+      return {
+        ...provision,
+        value,
+        intervals: schedule.getIntervals(),
+        ...NO_GROWTH,
+        ...keptNames,
+      };
     });
 
   return {
@@ -112,7 +130,10 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
     periodChanged,
     /** Its value, or a period's, typed here differs from the report's. */
     edited: (provision: RunReportProvision) =>
-      periodsOf(provision) ? periodChanged(provision) : values[provision.path] !== provision.value,
+      periodsOf(provision)
+        ? periodChanged(provision)
+        : // By content: a list ticked back to the report's is a new array.
+          !sameParameterValue(values[provision.path], provision.value),
     /** Its value, or a period's, is another value than the report's. */
     valueChanged: (provision: RunReportProvision) =>
       periodsOf(provision)
@@ -140,12 +161,30 @@ function AdjustRow({
   countryId: string;
   noun: 'provision' | 'assumption';
 }) {
+  const paramMetadata = useSelector(
+    (state: RootState) => state.metadata.parameters?.[provision.path]
+  );
+  const inputParam =
+    paramMetadata ?? ({ parameter: provision.path, unit: provision.unit } as ParameterMetadata);
+  const paramValues = paramMetadata?.values
+    ? new ValueIntervalCollection(paramMetadata.values)
+    : null;
   const name = reportProvisionName(provision);
   // What the value was before any change: the reform's baseline, or the model's default assumption.
   const baselineBeside =
     DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
   const periods = periodsOf(provision);
   const value = rows.values[provision.path];
+  // A list of names gets a checklist, as wide as its names.
+  const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
+  // The report's own lists (as it came in, if a recompute changed them): a
+  // checklist gives back its period's, in their order and count, after a
+  // name is unticked and ticked again, even once the panel closes and opens
+  // again; and it offers every name they held.
+  const reportOrigin = provision.listOrigin ?? nameListOrigin(provision);
+  const reportNames = nameListOriginNames(reportOrigin);
+  const originalOn = (date: string | undefined, value: unknown) =>
+    (date && nameListOriginAt(reportOrigin, date)) ?? value;
   return (
     <Stack
       style={{
@@ -198,6 +237,8 @@ function AdjustRow({
           {periods.map((period, index) => {
             const label = `${name}, ${periodLabel(period, countryId)}`;
             const onChange = (next: unknown) => rows.setPeriodValue(provision.path, index, next);
+            const periodBaseline =
+              paramValues?.getValueAtDate(period.startDate) ?? provision.baselineValue;
             return (
               <div
                 key={period.startDate}
@@ -221,12 +262,15 @@ function AdjustRow({
                     ariaLabel={label}
                   />
                 ) : (
-                  <div style={{ width: 150 }}>
+                  <div style={{ width: listValue ? undefined : 150 }}>
                     <NumberInput
-                      param={{ unit: provision.unit } as ParameterMetadata}
+                      param={inputParam}
                       value={rows.periodValues[provision.path]?.[index]}
                       onChange={onChange}
                       ariaLabel={label}
+                      baseline={periodBaseline}
+                      original={originalOn(period.startDate, period.value)}
+                      listNames={reportNames}
                     />
                   </div>
                 )}
@@ -254,13 +298,20 @@ function AdjustRow({
               ariaLabel={`New value for ${name}`}
             />
           ) : (
-            // Build's box: rates as percentages, amounts with their currency.
-            <div style={{ width: 150 }}>
+            // Build's box: rates as percentages, amounts with their currency;
+            // a list of names, Build's checklist.
+            <div style={{ width: listValue ? undefined : 150 }}>
               <NumberInput
-                param={{ unit: provision.unit } as ParameterMetadata}
+                param={inputParam}
                 value={value}
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
+                baseline={provision.baselineValue}
+                original={originalOn(
+                  provision.intervals?.[0]?.startDate ?? reportOrigin?.[0]?.startDate,
+                  provision.value
+                )}
+                listNames={reportNames}
               />
             </div>
           )}

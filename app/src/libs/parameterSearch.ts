@@ -3,8 +3,8 @@ import Fuse, { IFuseOptions } from 'fuse.js';
 import type { RootState } from '@/store';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatLabelParts } from '../utils/parameterLabels';
-import { getCurrentValue } from '../utils/parameterValues';
-import { priorFactor, priorOffset } from './searchPriors';
+import { getCurrentValue, isNameList } from '../utils/parameterValues';
+import { NAME_LIST_SEARCH_OFFSET, priorFactor, priorOffset } from './searchPriors';
 
 /**
  * Universal parameter search for the flagship shell.
@@ -42,6 +42,11 @@ export interface ParameterSearchEntry {
   jurisdictionCount?: number;
   /** With `jurisdictionCount`: the parameter's own path, which the states' values sit under. */
   breakdownPath?: string;
+  /**
+   * A list of names, such as SNAP's categorical eligibility programs:
+   * search ranks it a little below amounts and rates that match as well.
+   */
+  nameList?: boolean;
   /**
    * For a bracket member (…ctc.amount.base[0].amount), the label of the
    * schedule it belongs to ("Child Tax Credit amount"). The breadcrumb
@@ -533,10 +538,10 @@ function entryConceptText(entry: ParameterSearchEntry, aliases: Map<string, stri
 }
 
 /**
- * Whether a reform could set the parameter's value: a list of variable
- * names or a text value is shown as "Can't be changed here", so search
- * would only lead to a dead end. A parameter with no values at all has
- * nothing to judge by and stays (selectParameterSearchEntries drops it).
+ * Whether a reform could set the parameter's value: a text value is shown
+ * as "Can't be changed here", so search would only lead to a dead end. A
+ * parameter with no values at all has nothing to judge by and stays
+ * (selectParameterSearchEntries drops it).
  */
 function hasDraftableValue(param: any): boolean {
   return !param.values || isDraftableValue(getCurrentValue(param.values));
@@ -749,6 +754,7 @@ export function buildParameterSearchEntries(
         stateCode: STATE_PATH_PATTERN.exec(param.parameter)?.[1] ?? stateKeyOf(param.parameter),
         scheduleLabel: scheduleLabelOf(param.parameter, parameters),
         ...(keywordsFor(param.parameter) ? { keywords: keywordsFor(param.parameter) } : {}),
+        ...(isNameList(getCurrentValue(param.values)) ? { nameList: true } : {}),
       };
     });
 }
@@ -990,7 +996,8 @@ function adjustedScore(
   const jurisdiction = inQueryJurisdiction(entry, namedStates) ? 1 : OUT_OF_JURISDICTION_FACTOR;
   return (
     (score ?? 0.5) * priorFactor(entry.path) * searchPriorityOf(entry.path) * jurisdiction +
-    (ranksPathsLower ? priorOffset(entry.path) : 0)
+    (ranksPathsLower ? priorOffset(entry.path) : 0) +
+    (entry.nameList ? NAME_LIST_SEARCH_OFFSET : 0)
   );
 }
 
@@ -1555,15 +1562,17 @@ export function countHiddenByFilters(
  */
 /**
  * Whether a reform can set this value: a number (an "Infinity" threshold
- * included) or a yes/no switch. Lists of variable names and other text
- * values are left out of what the app offers to change.
+ * included), a yes/no switch, or a list of names, whose items a reform can
+ * drop. An empty list offers nothing to drop, and lists of numbers and
+ * other text values are left out of what the app offers to change.
  */
 export function isDraftableValue(value: unknown): boolean {
   return (
     typeof value === 'number' ||
     typeof value === 'boolean' ||
     value === 'Infinity' ||
-    value === '-Infinity'
+    value === '-Infinity' ||
+    (isNameList(value) && value.length > 0)
   );
 }
 

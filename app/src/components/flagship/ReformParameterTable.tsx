@@ -9,7 +9,7 @@ import type { RootState } from '@/store';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
-import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
 
 /** A saved reform's parameter rows: name, current law, the reform's value, when it starts. */
 export const PARAMETER_ROW: React.CSSProperties = {
@@ -39,6 +39,16 @@ const PARAMETER_MUTED: React.CSSProperties = {
   color: colors.text.secondary,
   fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'nowrap',
+};
+
+/**
+ * Where a period's line sits without subgrid: in its column of the row's
+ * grid. With subgrid it sits in its column's own grid (auto).
+ */
+const PERIOD_COLUMN = {
+  currentLaw: 'tw:col-start-2 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
+  reform: 'tw:col-start-3 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
+  period: 'tw:col-start-4 tw:supports-[grid-template-rows:subgrid]:col-start-auto',
 };
 
 /** A value as the row reads it: True/False, as Build's switch says. */
@@ -147,14 +157,27 @@ export default function ReformParameterTable({
           // One row per period the reform sets, each read against
           // current law in its own first year.
           const periods = parameter.values.length > 0 ? parameter.values : [];
+          // A list of names runs long and has words too long for the column: it wraps.
+          const wrap: React.CSSProperties =
+            isNameList(baseline) || periods.some((period) => isNameList(period.value))
+              ? { whiteSpace: 'normal', overflowWrap: 'anywhere' }
+              : {};
           const breadcrumb = parameterBreadcrumb(parameter.name, parameters);
           // Without a label the name is the dotted path, which has no spaces.
           const unlabelled = !parameters?.[parameter.name];
           const parts = breadcrumb.split(' → ');
           const name = parts[parts.length - 1] ?? parameter.name;
           const context = parts.slice(0, -1).join(' → ');
+          // The name spans every period's line.
           const nameCell = (
-            <div role="cell" style={{ minWidth: 0 }} title={breadcrumb}>
+            <div
+              role="cell"
+              style={{
+                minWidth: 0,
+                gridRow: periods.length > 0 ? `1 / span ${periods.length}` : undefined,
+              }}
+              title={breadcrumb}
+            >
               <Text
                 style={{
                   margin: 0,
@@ -187,7 +210,7 @@ export default function ReformParameterTable({
             return (
               <div key={parameter.name} role="row" style={PARAMETER_ROW}>
                 {nameCell}
-                <span role="cell" style={PARAMETER_MUTED}>
+                <span role="cell" style={{ ...PARAMETER_MUTED, ...wrap }}>
                   {displayValue(baseline, unit)}
                 </span>
                 <span role="cell" style={PARAMETER_VALUE} />
@@ -195,30 +218,48 @@ export default function ReformParameterTable({
               </div>
             );
           }
-          // Each column lists the periods, one line each, so a period
-          // reads straight across; the name sits at the top.
+          // Each column lists the periods, one line each, on the row's
+          // shared grid lines, so a period reads straight across even when a
+          // list wraps onto more lines in one column. With subgrid the column
+          // is a grid on the row's lines; a browser without it (Chrome and
+          // Edge before 117) lays the column out as its periods (contents),
+          // each placed on the row's grid in its own column.
           const column = (
             render: (period: (typeof periods)[number]) => React.ReactNode,
-            style: React.CSSProperties
+            style: React.CSSProperties,
+            placement: string
           ) => (
             <span
               role="cell"
+              className="tw:contents tw:supports-[grid-template-rows:subgrid]:grid"
               style={{
                 ...style,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xs,
+                gridRow: `1 / span ${periods.length}`,
+                gridTemplateRows: 'subgrid',
               }}
             >
-              {periods.map((period) => (
-                <span key={period.startDate} style={{ lineHeight: '20px' }}>
+              {periods.map((period, index) => (
+                <span
+                  key={period.startDate}
+                  className={placement}
+                  style={{ lineHeight: '20px', gridRow: index + 1 }}
+                >
                   {render(period)}
                 </span>
               ))}
             </span>
           );
           return (
-            <div key={parameter.name} role="row" style={{ ...PARAMETER_ROW, alignItems: 'start' }}>
+            <div
+              key={parameter.name}
+              role="row"
+              style={{
+                ...PARAMETER_ROW,
+                alignItems: 'start',
+                gridTemplateRows: `repeat(${periods.length}, auto)`,
+                rowGap: spacing.xs,
+              }}
+            >
               {nameCell}
               {column(
                 (period) =>
@@ -226,10 +267,19 @@ export default function ReformParameterTable({
                     currentLawAt(parameter.name, Number(period.startDate.slice(0, 4))),
                     unit
                   ),
-                PARAMETER_MUTED
+                { ...PARAMETER_MUTED, ...wrap },
+                PERIOD_COLUMN.currentLaw
               )}
-              {column((period) => displayValue(period.value, unit), PARAMETER_VALUE)}
-              {column((period) => periodLabel(period, countryId), PARAMETER_MUTED)}
+              {column(
+                (period) => displayValue(period.value, unit),
+                { ...PARAMETER_VALUE, ...wrap },
+                PERIOD_COLUMN.reform
+              )}
+              {column(
+                (period) => periodLabel(period, countryId),
+                PARAMETER_MUTED,
+                PERIOD_COLUMN.period
+              )}
             </div>
           );
         })
