@@ -2,23 +2,28 @@ import { Fragment, useId, type ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
+import { ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
 import { ErrorState } from '@/components/flagship/states';
-import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useV3Variables } from '@/hooks/useV3Variables';
 import { provisionIntervals, yearReadDate } from '@/libs/draftReform';
 import { changeNamesPath } from '@/libs/flagship/billProvisions';
-import { changeDateLabel, describeChange, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { changeDateLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { listWords } from '@/libs/flagship/nameLabels';
+import { sameNames } from '@/libs/flagship/nameList';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
-import { ValueIntervalCollection, type ValueInterval } from '@/types/subIngredients/valueInterval';
+import {
+  ValueIntervalCollection,
+  type ValueInterval,
+  type ValuesList,
+} from '@/types/subIngredients/valueInterval';
 import { parameterBreadcrumb } from '@/utils/parameterLabels';
 import { displayValue, formatCurrentLaw } from '@/utils/parameterValues';
 
@@ -256,29 +261,26 @@ function currentLawText(value: unknown, unit: string | null): string {
   return typeof value === 'boolean' ? displayValue(value, unit) : formatCurrentLaw(value, unit);
 }
 
+/** A list's names as their codes: another country's, which this page's variables don't name. */
+const CODES = listWords(null, null);
+
+/** A list's entries as names; undefined for any other value. */
+function listEntries(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.map(String) : undefined;
+}
+
 /**
- * A list of variables' change from `currentLaw`, by their names once the
- * model's variables have loaded; with no `currentLaw` known, the list's
- * variables.
+ * The dates a list of names changes on in current law: where two dated
+ * lists in turn hold the same names, only the first.
  */
-function ListChange({ currentLaw, value }: { currentLaw: unknown[] | null; value: unknown[] }) {
-  const variables = useSelector((state: RootState) => state.metadata.variables);
-  // On API v2 the variables load in the background: a list of them waits for their labels.
-  const variablesStatus = useV3Variables();
-  if (variablesStatus.status === 'loading') {
-    return <VariableNamesLoading />;
-  }
-  if (variablesStatus.status === 'error') {
-    return <VariableNamesFailed onRetry={variablesStatus.retry} />;
-  }
-  const variableLabel = (name: string) => variables?.[name]?.label ?? name;
-  return (
-    <>
-      {currentLaw === null
-        ? value.map((name) => variableLabel(String(name))).join(', ')
-        : describeChange(currentLaw, value, String, variableLabel)}
-    </>
-  );
+function listChangeDates(values: ValuesList | undefined): string[] {
+  return Object.entries(values ?? {})
+    .sort(([first], [second]) => (first < second ? -1 : first > second ? 1 : 0))
+    .filter(
+      ([, list], index, dated) =>
+        index === 0 || !sameNames(listEntries(list) ?? [], listEntries(dated[index - 1][1]) ?? [])
+    )
+    .map(([date]) => date);
 }
 
 /** A column's value in a row: as the policy sets it, or current law where it sets nothing. */
@@ -311,7 +313,7 @@ interface ParameterGroup {
   /** A path with no label wraps anywhere rather than running into the next column. */
   unlabelled?: boolean;
   unit: string | null;
-  /** Its values list variables: each cell says what the policy takes out and puts in. */
+  /** Its values list names: each cell says what the policy takes out of current law and puts in. */
   list?: boolean;
   /** No law before the bill is known (an enacted bill's own value): current law reads "—". */
   priorLawUnknown?: boolean;
@@ -426,11 +428,12 @@ function shiftedDate(date: string, days: number): string {
 
 /**
  * The periods several columns' dated values make together, in date
- * order: a new one wherever any column's value starts or ends, so rows
- * never overlap. A period in which no column sets a value is left out.
- * With one column, they are its own dated values, as the model reads them.
+ * order: a new one wherever any column's value starts or ends, and on
+ * each of `lawDates`, so rows never overlap. A period in which no column
+ * sets a value is left out. With one column and no `lawDates`, they are
+ * its own dated values, as the model reads them.
  */
-function datedPeriods(intervalsByColumn: ValueInterval[][]): Span[] {
+function datedPeriods(intervalsByColumn: ValueInterval[][], lawDates: string[]): Span[] {
   const intervals = intervalsByColumn.flat();
   if (intervals.length === 0) {
     return [];
@@ -440,9 +443,10 @@ function datedPeriods(intervalsByColumn: ValueInterval[][]): Span[] {
     intervals[0].endDate
   );
   const starts = [
-    ...new Set(
-      intervals.flatMap((interval) => [interval.startDate, shiftedDate(interval.endDate, 1)])
-    ),
+    ...new Set([
+      ...intervals.flatMap((interval) => [interval.startDate, shiftedDate(interval.endDate, 1)]),
+      ...lawDates,
+    ]),
   ]
     .filter((startDate) => startDate <= lastEnd)
     .sort();
@@ -486,6 +490,10 @@ function combinedSpan(spans: Span[]): Span | null {
  * current law where its policy sets nothing. On a narrow screen the values
  * and dates fold under the name.
  *
+ * A list of names reads by its names' labels: current law's list, then
+ * what each policy takes out of it and puts in. A list kept past a date
+ * on which current law's changes starts a new row there.
+ *
  * The Reforms page, the admin pages, the paused Ask page, and economy and
  * household reports all draw it.
  */
@@ -516,6 +524,9 @@ export default function PolicyValuesTable({
     endDate === FOREVER
       ? `From ${dateText(startDate)}`
       : `${dateText(startDate)} – ${dateText(endDate)}`;
+
+  // The variables that name a list's entries are this country's: another's lists keep their codes.
+  const inPageCountry = countryId === pageCountryId;
 
   const shownColumns = joinEqualColumns(columns);
   const recordedByPath = new Map((recorded ?? []).map((provision) => [provision.path, provision]));
@@ -550,6 +561,10 @@ export default function PolicyValuesTable({
     return recordedProvision ? recordedLawOn(recordedProvision, recordedDate) : undefined;
   };
 
+  /** Current law's dated lists, where the metadata gives the law a list's rows read against. */
+  const datedLawLists = (path: string): ValuesList | undefined =>
+    priorLawBaseline && recordedByPath.has(path) ? undefined : metadata[path]?.values;
+
   /** A column's value on `date`, or current law where it sets nothing then. */
   const cellOn = (
     column: ShownColumn,
@@ -577,7 +592,13 @@ export default function PolicyValuesTable({
         },
       ];
     }
-    const periods = datedPeriods(shownColumns.map((column) => column.values.get(path) ?? []));
+    const intervalsByColumn = shownColumns.map((column) => column.values.get(path) ?? []);
+    // A list's change depends on current law's list that day, so its rows
+    // split where that changes, and read the law on their first day.
+    const lawLists = intervalsByColumn.flat().some((interval) => Array.isArray(interval.value))
+      ? datedLawLists(path)
+      : undefined;
+    const periods = datedPeriods(intervalsByColumn, listChangeDates(lawLists));
     if (periods.length === 0) {
       // A parameter set with no dated values: current law alone, this year.
       const currentLaw = currentLawFor(path, CURRENT_YEAR);
@@ -587,7 +608,9 @@ export default function PolicyValuesTable({
     }
     return periods.map((period) => {
       // Current law where the change starts, not today.
-      const currentLaw = currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
+      const currentLaw = lawLists
+        ? new ValueIntervalCollection(lawLists).getValueAtDate(period.startDate)
+        : currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
       return {
         period,
         currentLaw,
@@ -617,7 +640,9 @@ export default function PolicyValuesTable({
         : recordedProvision?.breadcrumb || path;
     const labelled = breadcrumb !== path;
     const rows = rowsFor(path);
-    const list = rows.some((row) => row.values.some((cell) => Array.isArray(cell.value)));
+    const list = rows.some(
+      (row) => Array.isArray(row.currentLaw) || row.values.some((cell) => Array.isArray(cell.value))
+    );
     return {
       key: path,
       name: labelled ? reportProvisionName({ path, breadcrumb }) : path,
@@ -742,20 +767,52 @@ export default function PolicyValuesTable({
   const showsPriorLawNote = priorLawBaseline && !scored && groups.some((g) => g.priorLawUnknown);
   const valueHeadings = shownColumns.map((column) => column.heading);
 
-  /** A cell's text or element, and the same as one line of text for the narrow fold. */
-  const currentLawCell = (group: ParameterGroup, row: PeriodRow): string =>
-    group.priorLawUnknown || group.list || row.currentLaw === undefined
-      ? '—'
-      : currentLawText(row.currentLaw, group.unit);
+  /** A list by its names' labels, or, with `law`, what it changes in that list. */
+  const listContent = (group: ParameterGroup, list: string[], law?: string[]): ReactNode => (
+    // A code has no spaces: it wraps rather than running into the next column.
+    <span style={{ overflowWrap: 'anywhere' }}>
+      {inPageCountry ? (
+        <ListText
+          path={group.key}
+          list={list}
+          comparedWith={law}
+          otherLists={group.rows.flatMap((row) => [
+            row.currentLaw,
+            ...row.values.map((cell) => cell.value),
+          ])}
+        />
+      ) : law ? (
+        CODES.changeText(law, list)
+      ) : (
+        CODES.listText(list)
+      )}
+    </span>
+  );
+
+  /** A cell's text or element, and the same for the narrow fold. */
+  const currentLawCell = (group: ParameterGroup, row: PeriodRow): ReactNode => {
+    if (group.priorLawUnknown || row.currentLaw === undefined) {
+      return '—';
+    }
+    if (group.list) {
+      const list = listEntries(row.currentLaw);
+      return list ? listContent(group, list) : '—';
+    }
+    return currentLawText(row.currentLaw, group.unit);
+  };
   const valueCellContent = (group: ParameterGroup, row: PeriodRow, cell: CellValue): ReactNode => {
     if (group.list) {
       // A list reads as what the policy takes out of current law and puts in.
       if (cell.currentLaw) {
         return 'no change';
       }
-      if (Array.isArray(cell.value)) {
-        const law = !group.priorLawUnknown && Array.isArray(row.currentLaw) ? row.currentLaw : null;
-        return <ListChange currentLaw={law} value={cell.value} />;
+      const list = listEntries(cell.value);
+      if (list) {
+        return listContent(
+          group,
+          list,
+          group.priorLawUnknown ? undefined : listEntries(row.currentLaw)
+        );
       }
     }
     return cell.currentLaw
@@ -803,7 +860,8 @@ export default function PolicyValuesTable({
                   )}
                 </Fragment>
               ))}
-              {` (${lowerFirst(currentLawHeading)}: ${law})`}
+              {` (${lowerFirst(currentLawHeading)}: `}
+              {law})
             </span>
           ) : shownColumns.length === 1 || dated ? (
             <span className="tw:block tw:sm:hidden" style={foldLine}>
@@ -822,7 +880,8 @@ export default function PolicyValuesTable({
           ) : (
             <>
               <span className="tw:block tw:sm:hidden" style={foldLine}>
-                {`${currentLawHeading}: ${law}`}
+                {`${currentLawHeading}: `}
+                {law}
               </span>
               {valueHeadings.map((heading, index) => (
                 <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>

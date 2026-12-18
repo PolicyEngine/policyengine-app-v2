@@ -1,6 +1,6 @@
 import { useSelector } from 'react-redux';
 import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
-import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { FOREVER } from '@/constants';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels, type ListWords } from '@/hooks/useNameLabels';
 import { dayLabel } from '@/libs/flagship/draftLabels';
@@ -53,50 +53,29 @@ export function listChangeLines(
  * non-cash benefit from 2026", a line for each period it changes the list
  * differently. On API v2 it waits for the labels, and says so if they fail.
  * Current law's dated values come from the metadata store, which every
- * page that shows it loads; without them, or with `baselineThroughout`,
- * `baselineValue` holds throughout.
+ * page that shows it loads; without them, `baselineValue` holds throughout.
  */
 export default function ListChangeText({
   path,
   intervals,
-  value,
   baselineValue,
-  baselineThroughout = false,
 }: {
   path: string;
-  /** The reform's dated lists; without them, `value` from this year on. */
-  intervals?: readonly ValueInterval[];
-  value?: unknown;
+  /** The reform's dated lists. */
+  intervals: readonly ValueInterval[];
   baselineValue?: unknown;
-  /**
-   * Compare with `baselineValue` on every date, not current law's dated
-   * values: a bill already in law, which today's values include, reads
-   * against the law before it.
-   */
-  baselineThroughout?: boolean;
 }) {
   const countryId = useCurrentCountry();
   const labels = useNameLabels();
-  const storedValues = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
-  const values = baselineThroughout ? undefined : storedValues;
+  const values = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
   if (labels.status === 'loading') {
     return <VariableNamesLoading />;
   }
   if (labels.status === 'error') {
     return <VariableNamesFailed onRetry={labels.retry} />;
   }
-  const reform: readonly ValueInterval[] =
-    intervals && intervals.length > 0
-      ? intervals
-      : [
-          {
-            startDate: `${CURRENT_YEAR}-01-01`,
-            endDate: FOREVER,
-            value: value as ValueInterval['value'],
-          },
-        ];
-  const words = labels.forList(path, ...reform.map((interval) => interval.value));
-  const lines = listChangeLines(reform, values, baselineValue, words, countryId);
+  const words = labels.forList(path, ...intervals.map((interval) => interval.value));
+  const lines = listChangeLines(intervals, values, baselineValue, words, countryId);
   return lines.length === 1 ? (
     <>{lines[0]}</>
   ) : (
@@ -112,17 +91,21 @@ export default function ListChangeText({
 
 /**
  * A list as its names' labels, comma-separated, such as current law's
- * list beside a change. On API v2 it waits for the labels.
+ * list beside a change; or, with `comparedWith`, what it takes out of that
+ * list and puts in ("removes …; adds …"), with no dates. On API v2 it
+ * waits for the labels.
  */
 export function ListText({
   path,
   list,
-  reformLists = [],
+  comparedWith,
+  otherLists = [],
 }: {
   path: string;
   list: readonly string[];
-  /** The reform's lists for the same parameter, which the labels' rule reads too. */
-  reformLists?: unknown[];
+  comparedWith?: readonly string[];
+  /** The other lists shown for the same parameter, which the labels' rule reads too. */
+  otherLists?: readonly unknown[];
 }) {
   const labels = useNameLabels();
   if (labels.status === 'loading') {
@@ -131,5 +114,6 @@ export function ListText({
   if (labels.status === 'error') {
     return <VariableNamesFailed onRetry={labels.retry} />;
   }
-  return <>{labels.forList(path, list, ...reformLists).listText(list)}</>;
+  const words = labels.forList(path, list, comparedWith, ...otherLists);
+  return <>{comparedWith ? words.changeText(comparedWith, list) : words.listText(list)}</>;
 }

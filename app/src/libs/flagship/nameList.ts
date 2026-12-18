@@ -685,7 +685,7 @@ export function nameListChangePeriods(
 }
 
 /** Whether two lists hold the same names, in any order. */
-function sameNames(first: readonly string[], second: readonly string[]): boolean {
+export function sameNames(first: readonly string[], second: readonly string[]): boolean {
   const firstNames = new Set(first);
   const secondNames = new Set(second);
   return (
