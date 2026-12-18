@@ -476,6 +476,15 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
   });
 
+  test('given a saved report then its Policy section has the heading Policy', async () => {
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy' })).toBeVisible();
+  });
+
   test("given the report's policy could not be read then the Policy section says so, and Try again reads it again", async () => {
     // Given
     mockFetchPolicy

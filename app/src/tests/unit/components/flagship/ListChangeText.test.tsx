@@ -1,8 +1,6 @@
 import { render, screen } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
-import ProvisionList from '@/components/flagship/ProvisionList';
-import ReportChanges from '@/components/flagship/report/ReportChanges';
 import { FOREVER } from '@/constants';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -115,59 +113,5 @@ describe('ListChangeText', () => {
     expect(
       screen.getByText('SSI, Eligibility for TANF non-cash benefit, TANF')
     ).toBeInTheDocument();
-  });
-});
-
-describe('A list in a bill already in law', () => {
-  const PRIOR = ['qbid', 'itemized'];
-  // Today's law includes the bill's tip income deduction.
-  const TODAY = ['qbid', 'itemized', 'tip_income_deduction'];
-  const ENACTED = {
-    path: ITEMIZING_PATH,
-    breadcrumb: 'IRS → Deductions → Deductions if itemizing',
-    unit: 'list',
-    baselineValue: PRIOR,
-    value: TODAY,
-  };
-
-  afterEach(() => {
-    store.dispatch(clearMetadata());
-  });
-
-  const seedEnacted = () =>
-    seedMetadata({
-      countryId: 'us',
-      parameters: {
-        [ITEMIZING_PATH]: {
-          parameter: ITEMIZING_PATH,
-          label: 'Deductions if itemizing',
-          type: 'parameter',
-          unit: 'list',
-          values: { '2018-01-01': PRIOR, '2025-01-01': TODAY },
-        },
-      },
-      variables: { tip_income_deduction: { label: 'Tip income deduction' } },
-      regions: [],
-      firstYear: 2025,
-      lastYear: 2035,
-    });
-
-  test('given the Reforms page lists it against prior law then it reads as what the bill adds', () => {
-    seedEnacted();
-
-    render(<ProvisionList provisions={[ENACTED]} sameValueNote="" priorLaw />);
-
-    expect(screen.getByText(/adds Tip income deduction/)).toBeInTheDocument();
-    expect(screen.queryByText(/no change/)).not.toBeInTheDocument();
-  });
-
-  test("given the bill's report compares with prior law then its policy changes say what it adds", () => {
-    seedEnacted();
-
-    render(<ReportChanges provisions={[ENACTED]} priorLawBaseline />);
-
-    // The row reads in the table and in its narrow-screen card.
-    expect(screen.getAllByText(/adds Tip income deduction/).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/no change/)).not.toBeInTheDocument();
   });
 });

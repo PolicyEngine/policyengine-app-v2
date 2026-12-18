@@ -58,6 +58,10 @@ describe('formatValue', () => {
     [16000, 'GBP', '£16,000'],
     [1, 'currency_GBP', '£1'],
     [2000, 'USD', '$2,000'],
+    // Zero is a value, not a missing one.
+    [0, 'currency-USD', '$0'],
+    [0, 'currency-GBP', '£0'],
+    [0, '/1', '0%'],
     // The sign goes before the symbol.
     [-500, 'currency-GBP', '−£500'],
     [-500, 'currency-USD', '−$500'],

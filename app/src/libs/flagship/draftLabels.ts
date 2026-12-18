@@ -23,15 +23,19 @@ export function provisionName(provision: Pick<DraftProvision, 'breadcrumb' | 'pa
     : humanizeSegment(last);
 }
 
+/** The child tax credit's base amount: the whole schedule, or its first bracket's amount. */
+const CTC_BASE_AMOUNT = /^gov\.irs\.credits\.ctc\.amount\.base(\[0\]\.amount)?$/;
+
 /**
  * A report provision's name, as the report's table and adjust panel say
  * it. The child tax credit's base amount reads as what it is, the
- * maximum credit per child; everything else as `provisionName`.
+ * maximum credit per child; everything else, the schedule's other fields
+ * included, as `provisionName`.
  */
 export function reportProvisionName(
   provision: Pick<DraftProvision, 'breadcrumb' | 'path'>
 ): string {
-  return provision.path.startsWith('gov.irs.credits.ctc.amount.base')
+  return CTC_BASE_AMOUNT.test(provision.path)
     ? 'Maximum credit per child'
     : provisionName(provision);
 }
