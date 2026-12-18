@@ -52,7 +52,7 @@ describe('PolicyReproducibility', () => {
       ).toBeInTheDocument();
     });
 
-    test('given policyengine version then renders resolved bundle metadata', () => {
+    test('given policyengine version then the card says the code was formulated with it', () => {
       // When
       render(
         <PolicyReproducibility

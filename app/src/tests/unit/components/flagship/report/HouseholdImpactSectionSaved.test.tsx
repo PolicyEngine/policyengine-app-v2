@@ -9,6 +9,7 @@ import SavedHouseholdPicker from '@/components/flagship/household/SavedHousehold
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { Household } from '@/models/Household';
 import { store } from '@/store';
@@ -291,15 +292,18 @@ function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
  */
 function renderSection(savedHouseholds: ReportHouseholdsSource) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // On an API v2 report's page, whose households calculate on API v2.
   const sectionWith = (source: ReportHouseholdsSource) => (
     <QueryClientProvider client={queryClient}>
-      <HouseholdImpactSection
-        countryId="us"
-        year={HOUSEHOLD_YEAR}
-        baselinePolicyId={String(store.getState().metadata.currentLawId)}
-        reformPolicyId={V2_REFORM_POLICY_ID}
-        savedHouseholds={source}
-      />
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <HouseholdImpactSection
+          countryId="us"
+          year={HOUSEHOLD_YEAR}
+          baselinePolicyId={String(store.getState().metadata.currentLawId)}
+          reformPolicyId={V2_REFORM_POLICY_ID}
+          savedHouseholds={source}
+        />
+      </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>
   );
   const view = render(sectionWith(savedHouseholds));

@@ -341,7 +341,7 @@ describe('SocietyWideReportOutput', () => {
     expect(
       screen.getByText(/hf:\/\/policyengine\/policyengine-us-data\/enhanced_cps_2024\.h5@1\.77\.0/)
     ).toBeInTheDocument();
-    expect(screen.getByText(/Resolved with policyengine\.py 3\.4\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Formulated with policyengine\.py 3\.4\.0/)).toBeInTheDocument();
   });
 
   test('given reproduce subpage with resolved live result then prefers live bundle over stored output', () => {
@@ -371,7 +371,7 @@ describe('SocietyWideReportOutput', () => {
     expect(
       screen.getByText(/hf:\/\/policyengine\/policyengine-us-data\/states\/CA\.h5@1\.77\.0/)
     ).toBeInTheDocument();
-    expect(screen.getByText(/Resolved with policyengine\.py 3\.5\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Formulated with policyengine\.py 3\.5\.0/)).toBeInTheDocument();
   });
 
   test('given invalid subpage then shows not found page', () => {

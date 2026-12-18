@@ -452,7 +452,7 @@ export function DraftRunBar({
         runYear,
         {
           fromDraft: true,
-          // The run reuses the v1 policy this save made, if it made one. A
+          // The run reuses the policy this save made, if it made one. A
           // reused reform's policy may predate typed saves, and parameters
           // that loaded during the save describe the reform differently
           // from it: in both cases the run makes its own.

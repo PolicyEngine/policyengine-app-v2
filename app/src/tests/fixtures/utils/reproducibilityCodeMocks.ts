@@ -4,6 +4,12 @@
 
 import { Household } from '@/models/Household';
 import type { V1HouseholdData } from '@/models/household/v1Types';
+import type {
+  EconomyReproduction,
+  StoredParameterValue,
+  UsBudgetTaxTerm,
+  UsBudgetTaxVariablesEntry,
+} from '@/utils/reproducibilityCode';
 import { TEST_COUNTRIES } from '../constants';
 
 /**
@@ -394,3 +400,198 @@ export const POLICY_WITH_STRING_INFINITY: PolicyV1Format = {
   },
   reform: { data: {} },
 };
+
+/* API v2 economy reports' code (getEconomyReproducibilityCode). */
+
+/** The Child Tax Credit's base amount, which the reform raises. */
+export const CTC_BASE_AMOUNT = 'gov.irs.credits.ctc.amount.base[0].amount';
+/** The labour supply response's income elasticity: a dynamic parameter. */
+export const INCOME_ELASTICITY = 'gov.simulation.labor_supply_responses.elasticities.income';
+/** The labour supply response's substitution elasticity: another dynamic parameter. */
+export const SUBSTITUTION_ELASTICITY =
+  'gov.simulation.labor_supply_responses.elasticities.substitution.all';
+/** The Child Tax Credit's phase-out threshold for joint filers, which a baseline can lift. */
+export const CTC_PHASE_OUT_JOINT = 'gov.irs.credits.ctc.phase_out.threshold.joint';
+
+/** The versions a run of an API v2 economy report records. */
+export const ECONOMY_RUN_VERSIONS = {
+  POLICYENGINE: '6.28.2',
+  US_PACKAGE: '1.587.0',
+  UK_PACKAGE: '2.180.0',
+  /** The last .py version whose UK runs may have used the earlier UK budget figure. */
+  UK_EARLIER_BUDGET: '6.20.4',
+  /** The first .py version whose UK runs used today's UK budget figure. */
+  UK_CURRENT_BUDGET: '6.20.5',
+  /** A version that isn't three numbers. */
+  UNREADABLE: '6.28.2rc1',
+} as const;
+
+export const ECONOMY_DATASETS = {
+  US: 'enhanced_cps_2024',
+  UK: 'enhanced_frs_2023_24',
+} as const;
+
+/** A stored value of a policy or dynamic, as API v2 returns it. */
+export function storedParameterValue(
+  parameterName: string,
+  value: unknown,
+  startDate: string,
+  endDate: string | null = null
+): StoredParameterValue {
+  return { parameter_name: parameterName, value, start_date: startDate, end_date: endDate };
+}
+
+/** A reform raising the Child Tax Credit to $3,000 from 2026, with no end. */
+export const CTC_REFORM_POLICY = { [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3000 } };
+/** A dynamic with an income elasticity of -0.05 from 2026, with no end. */
+export const INCOME_ELASTICITY_DYNAMIC = {
+  [INCOME_ELASTICITY]: { '2026-01-01.2200-12-31': -0.05 },
+};
+
+/** A US report for California in 2026 whose reform has a policy and a dynamic. */
+export function economyReproduction(
+  overrides: Partial<EconomyReproduction> = {}
+): EconomyReproduction {
+  return {
+    countryId: TEST_COUNTRIES.US,
+    regionCode: 'state/ca',
+    datasetName: ECONOMY_DATASETS.US,
+    years: [2026],
+    policyengineVersion: ECONOMY_RUN_VERSIONS.POLICYENGINE,
+    countryPackageVersion: ECONOMY_RUN_VERSIONS.US_PACKAGE,
+    options: {},
+    baseline: { policy: {}, dynamic: {} },
+    reform: { policy: CTC_REFORM_POLICY, dynamic: INCOME_ELASTICITY_DYNAMIC },
+    stateRevenue: false,
+    ...overrides,
+  };
+}
+
+/** The same report for the whole UK, on today's UK budget figure. */
+export function ukEconomyReproduction(
+  overrides: Partial<EconomyReproduction> = {}
+): EconomyReproduction {
+  return economyReproduction({
+    countryId: TEST_COUNTRIES.UK,
+    regionCode: 'uk',
+    datasetName: ECONOMY_DATASETS.UK,
+    countryPackageVersion: ECONOMY_RUN_VERSIONS.UK_PACKAGE,
+    reform: {
+      policy: {
+        'gov.hmrc.income_tax.allowances.personal_allowance.amount': {
+          '2026-01-01.2200-12-31': 15000,
+        },
+      },
+      dynamic: {},
+    },
+    ...overrides,
+  });
+}
+
+/** The code of the US California report (the design's example). */
+export const EXPECTED_US_STATE_ECONOMY_CODE = [
+  '# Run this block in a fresh Python notebook.',
+  `%pip install "policyengine[us]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-us==${ECONOMY_RUN_VERSIONS.US_PACKAGE}"`,
+  'import policyengine as pe',
+  'from policyengine.core import Simulation',
+  '',
+  'baseline_policy = {}',
+  'baseline_dynamic = {}',
+  '',
+  'reform_policy = {',
+  `  "${CTC_BASE_AMOUNT}": {`,
+  '    "2026-01-01.2200-12-31": 3000',
+  '  }',
+  '}',
+  'reform_dynamic = {',
+  `  "${INCOME_ELASTICITY}": {`,
+  '    "2026-01-01.2200-12-31": -0.05',
+  '  }',
+  '}',
+  '',
+  'region = pe.us.model.get_region("state/ca")',
+  '',
+  '',
+  'def change(baseline, reformed, entity, variable):',
+  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
+  '    reformed_values = getattr(reformed.output_dataset.data, entity)[variable]',
+  '    baseline_values = getattr(baseline.output_dataset.data, entity)[variable]',
+  '    return float((reformed_values - baseline_values).sum())',
+  '',
+  '',
+  'for year in [2026]:',
+  `    datasets = pe.us.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.US}"])`,
+  '    dataset = next(iter(datasets.values()))',
+  '    baseline = Simulation(',
+  '        dataset=dataset,',
+  '        tax_benefit_model_version=pe.us.model,',
+  '        policy={**baseline_policy, **baseline_dynamic},',
+  '        scoping_strategy=region.scoping_strategy,',
+  '    )',
+  '    reformed = Simulation(',
+  '        dataset=dataset,',
+  '        tax_benefit_model_version=pe.us.model,',
+  '        policy={**reform_policy, **reform_dynamic},',
+  '        scoping_strategy=region.scoping_strategy,',
+  '    )',
+  '    baseline.ensure()',
+  '    reformed.ensure()',
+  '    tax_revenue_change = change(baseline, reformed, "household", "household_tax")',
+  '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+  '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
+];
+
+/** The rows that add up a UK report's budget figure, as the simulation service does. */
+export const EXPECTED_UK_BUDGET_ROWS = [
+  '    for simulation in (baseline, reformed):',
+  '        add_extra_variables(',
+  '            simulation,',
+  '            {',
+  '                "household": ["gov_tax", "other_public_spending_budget_change"],',
+  '                "person": ["lifetime_isa_bonus"],',
+  '            },',
+  '        )',
+  '    baseline.ensure()',
+  '    reformed.ensure()',
+  '    tax_revenue_change = change(baseline, reformed, "household", "gov_tax")',
+  '    benefit_spending_change = (',
+  '        change(baseline, reformed, "household", "household_benefits")',
+  '        + change(baseline, reformed, "person", "lifetime_isa_bonus")',
+  '        + change(baseline, reformed, "household", "other_public_spending_budget_change")',
+  '    )',
+];
+
+/** The rows that print a US state report's state revenue change for one year. */
+export const EXPECTED_STATE_REVENUE_ROWS = [
+  '    state_revenue = ChangeAggregate(',
+  '        baseline_simulation=baseline,',
+  '        reform_simulation=reformed,',
+  '        variable="household_state_income_tax",',
+  '        entity="household",',
+  '        aggregate_type=ChangeAggregateType.SUM,',
+  '    )',
+  '    state_revenue.run()',
+  '    state_revenue_change = state_revenue.result',
+  `    # The overview's "Annual state revenue loss" (when negative), "gain" or "change".`,
+  '    print(year, "state revenue change:", round(state_revenue_change))',
+];
+
+/** The first .py version, in the test table below, whose US budget figure counts a second tax. */
+export const SECOND_TAX_ENTRY_VERSION = '6.30.0';
+
+/** The tax every US budget figure counts: the change in each household's taxes. */
+export const HOUSEHOLD_TAX_TERM: UsBudgetTaxTerm = {
+  entity: 'household',
+  variable: 'household_tax',
+};
+/** A second US tax, on each person, that the test table adds from that version. */
+export const PERSON_TAX_TERM: UsBudgetTaxTerm = {
+  entity: 'person',
+  variable: 'employer_social_security_tax',
+};
+
+/** A table of US budget tax terms with two entries, for tests. */
+export const TWO_ENTRY_US_TAX_TABLE: readonly UsBudgetTaxVariablesEntry[] = [
+  { fromVersion: '0.0.0', terms: [HOUSEHOLD_TAX_TERM] },
+  { fromVersion: SECOND_TAX_ENTRY_VERSION, terms: [HOUSEHOLD_TAX_TERM, PERSON_TAX_TERM] },
+];

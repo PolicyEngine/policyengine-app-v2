@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconListTree, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ParameterSearchBox from '@/components/flagship/ParameterSearchBox';
@@ -8,6 +8,7 @@ import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { draftListOf, useDraftReform } from '@/libs/draftReform';
 import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
@@ -43,6 +44,9 @@ const ANOTHER_ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
 const PHONE_ASSUMPTION_PLACEHOLDER = 'Add a model assumption';
 const PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER = 'Add another model assumption';
 
+/** No parameters to load values for: one array, so the loader sees no change. */
+const NO_PATHS: readonly string[] = [];
+
 interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
   autoFocus?: boolean;
@@ -77,6 +81,24 @@ export default function AddParameterBar({
   const stateLabels = useSelector(getStateLabels);
   // Current-law values, for the parameters loaded so far on the v2 routes.
   const { parameters } = editor;
+  // API v2's search file carries no values, so the policy parameters with
+  // rows on screen load theirs (GET /v2/model-catalog/parameters); the
+  // model assumptions' catalog holds its own. On the API v1 routes the
+  // whole metadata holds every value already, and nothing loads.
+  const [shownPaths, setShownPaths] = useState<readonly string[]>(NO_PATHS);
+  const showEntries = useCallback((shown: readonly ParameterSearchEntry[]) => {
+    // A breakdown's row stands for every state and shows no value of its own.
+    const paths = shown.filter((entry) => !entry.jurisdictionCount).map((entry) => entry.path);
+    // The search can hand over equal rows in a new list on every render
+    // (results narrowed by a filter while the full search runs); keeping
+    // the list held stops each one from rendering the bar again.
+    setShownPaths((current) =>
+      current.length === paths.length && current.every((path, index) => path === paths[index])
+        ? current
+        : paths
+    );
+  }, []);
+  useEnsureV3Parameters(assumptions ? NO_PATHS : shownPaths);
   const draft = useDraftReform();
   const draftPaths = new Set(
     draft?.countryId === countryId ? draftListOf(draft, editor.list).map((p) => p.path) : []
@@ -227,6 +249,7 @@ export default function AddParameterBar({
           setBrowseOpen(true);
         }}
         currentValueFor={(entry) => valueFor(entry.path)}
+        onShownEntriesChange={showEntries}
         filterActions={
           <button
             type="button"

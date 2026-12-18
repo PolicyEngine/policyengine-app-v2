@@ -29,6 +29,12 @@ import {
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const CTC = {
   path: CTC_PATH,
   breadcrumb: 'IRS → Credits → Child tax credit → Base amount',

@@ -194,6 +194,14 @@
     {
       "source": "/poverty/:path*",
       "destination": "https://policyengine-poverty.vercel.app/poverty/:path*"
+    },
+    {
+      "source": "/scf-tables",
+      "destination": "https://policyengine-scf-tables.vercel.app/scf-tables"
+    },
+    {
+      "source": "/scf-tables/",
+      "destination": "https://policyengine-scf-tables.vercel.app/scf-tables"
     }
   ]
 }
