@@ -780,6 +780,33 @@ describe('getEconomyReproducibilityCode', () => {
     ]);
   });
 
+  test('given a US state run on that release then both simulations cover the state and calculate the person outputs', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE })
+    );
+
+    // Then
+    expect(code).toContain('region = pe.us.model.get_region("state/ca")');
+    const loopStart = code.indexOf('for year in [2026]:');
+    expect(code.slice(loopStart + 3, loopStart + 17)).toEqual([
+      '    baseline = pe.Simulation(',
+      '        dataset=dataset,',
+      '        tax_benefit_model_version=pe.us.model,',
+      '        policy={**baseline_policy, **baseline_dynamic},',
+      '        scoping_strategy=region.scoping_strategy,',
+      EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+      '    )',
+      '    reformed = pe.Simulation(',
+      '        dataset=dataset,',
+      '        tax_benefit_model_version=pe.us.model,',
+      '        policy={**reform_policy, **reform_dynamic},',
+      '        scoping_strategy=region.scoping_strategy,',
+      EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+      '    )',
+    ]);
+  });
+
   test('given a US run on the release just before then its code totals household_tax alone and asks .py for no extra variables', () => {
     // When
     const code = getEconomyReproducibilityCode(

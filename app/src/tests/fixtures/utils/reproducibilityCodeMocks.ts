@@ -433,7 +433,7 @@ export function ukEconomyReproduction(
   });
 }
 
-/** The function every report's code adds up its figures with, on .py's `ChangeAggregate`. */
+/** The function every report's code adds up its budget figure with, on .py's `ChangeAggregate`. */
 export const EXPECTED_CHANGE_FUNCTION = [
   'def change(baseline, reformed, variable):',
   '    """The weighted total of the reform\'s values minus the baseline\'s."""',
