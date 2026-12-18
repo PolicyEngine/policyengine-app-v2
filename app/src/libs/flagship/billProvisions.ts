@@ -119,7 +119,7 @@ function writeUpNumber(text: string): WriteUpNumber | undefined {
 
 /**
  * Whether a tracker change's parameter, which can hold a placeholder
- * ("main.{filing_status}.brackets[5].rate"), names this path.
+ * ("main.{filing_status}[7].rate"), names this path.
  */
 export function changeNamesPath(parameter: string, path: string): boolean {
   const pattern = parameter

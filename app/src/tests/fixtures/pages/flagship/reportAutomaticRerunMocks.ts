@@ -44,11 +44,10 @@ export const REMOVED_PARAMETER = 'gov.irs.credits.ctc.refundable.removed_amount'
 /** The versions API v2 runs now: newer than the fixtures' runs. */
 export const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version: '4.20.0' };
 export const NEW_VERSIONS_TEXT = 'PolicyEngine.py 4.20.0, policyengine-us 1.430.0';
-/** The cover's line for the stored run, on the fixtures' older versions. */
-export const OLD_LINE =
-  'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026';
-/** The cover's line for the new run. */
-export const NEW_LINE = `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`;
+/** The cover's details of the stored run, after its place and year, on the fixtures' older .py version. */
+export const OLD_LINE = 'policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026';
+/** The cover's details of the new run. */
+export const NEW_LINE = 'policyengine.py v. 4.20.0 · Calculated Nov. 26, 2026';
 export const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 export const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
 /** A later re-run's run, after NEW_RUN_ID. */

@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import StandardLayout from '@/components/StandardLayout';
-import { setFlagshipShellEnabled } from '@/libs/featureFlags';
 import { HouseholdReportOutput } from '@/pages/report-output/HouseholdReportOutput';
 import { SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
 import {
@@ -23,8 +22,7 @@ vi.mock('@/hooks/household', () => ({
 vi.mock('@/pages/report-output/useHouseholdCalculations', () => ({
   useHouseholdCalculations: () => ({}),
 }));
-// Keep global header and layout real; unrelated saved catalog and chart drawing are outside this test.
-vi.mock('@/components/Sidebar', () => ({ default: () => <div>Saved ingredients</div> }));
+// Keep the top bar and layout real; chart drawing is outside this test.
 vi.mock('@/components/household/HouseholdBreakdown', () => ({ default: () => null }));
 vi.mock('@/pages/report-output/earnings-variation/BaselineAndReformChart', () => ({
   default: () => <div>Earnings chart</div>,
@@ -83,18 +81,11 @@ describe('SPM point and axes receipts in app-owned report methodology', () => {
   afterEach(() => {
     client.clear();
     vi.unstubAllGlobals();
-    setFlagshipShellEnabled(false);
   });
 
-  test.each([
-    ['earnings-variation', false],
-    ['marginal-tax-rates', false],
-    ['earnings-variation', true],
-    ['marginal-tax-rates', true],
-  ] as const)(
-    'given %s in flagship=%s then displays separate returned axes receipts only within app results',
-    async (activeView, flagship) => {
-      setFlagshipShellEnabled(flagship);
+  test.each(['earnings-variation', 'marginal-tax-rates'] as const)(
+    'given %s then displays separate returned axes receipts only within app results',
+    async (activeView) => {
       const simulations = reviewSimulations.map((simulation, index) => {
         const point = reviewOutput(index === 0 ? 'baseline' : 'reform');
         return {
@@ -107,7 +98,7 @@ describe('SPM point and axes receipts in app-owned report methodology', () => {
           },
         };
       });
-      const { container } = renderWithCountry(
+      renderWithCountry(
         <QueryClientProvider client={client}>
           <StandardLayout>
             <HouseholdReportOutput
@@ -149,12 +140,10 @@ describe('SPM point and axes receipts in app-owned report methodology', () => {
       expect(within(point).getByText(/Reform · Point calculation/)).toBeVisible();
       expect(screen.getByRole('main')).toContainElement(variation);
       expect(screen.getByRole('main')).toContainElement(point);
-      const chrome = flagship
-        ? // The brand sits in the flagship top bar.
-          screen
-            .getAllByRole('button', { name: 'PolicyEngine' })
-            .map((brand) => brand.parentElement!)
-        : Array.from(container.querySelectorAll('header, nav, aside, footer'));
+      // The brand sits in the app v3 top bar.
+      const chrome = screen
+        .getAllByRole('button', { name: 'PolicyEngine' })
+        .map((brand) => brand.parentElement!);
       expect(chrome.length).toBeGreaterThan(0);
       chrome.forEach((element) => {
         expect(element).not.toHaveTextContent(

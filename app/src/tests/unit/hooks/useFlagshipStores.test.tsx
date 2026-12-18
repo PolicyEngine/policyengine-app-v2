@@ -38,6 +38,12 @@ import {
 } from '@/tests/fixtures/libs/auth/authMocks';
 import { REMOVED_COUNTRY_AS_COUNTRY_ID } from '@/tests/fixtures/libs/countriesMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /** A household the owner saved on the shared report's Household tab, and its household report. */
 const SHARED_HOUSEHOLD = {
   LINK: '33333333-3333-4333-8333-333333333333',

@@ -623,8 +623,8 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(null)).toBeInstanceOf(LocalStorageFlagshipReportStore);
   });
 
-  test('given an account then records go to the account', () => {
-    expect(getFlagshipReportStore(createTestApiContext().context)).toBeInstanceOf(
+  test('given an account on the v1 routes then records are v1 report rows', () => {
+    expect(getFlagshipReportStore(createTestApiContext().context, 'v1')).toBeInstanceOf(
       ApiFlagshipReportStore
     );
   });

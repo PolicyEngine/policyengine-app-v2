@@ -8,7 +8,7 @@
  * - Inline search for adding custom variables per person or household-level
  *
  * In the columns layout (app v3) the sections are "Household details" (the
- * family, the household's variables and the SPM choice), then "People".
+ * family and the household's variables), "People", then "Advanced features".
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -33,6 +33,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
+import { getModelMetadataError, offersSPMGeographyChoice } from '@/utils/spmSelection';
 import {
   addVariable,
   addVariableToEntity,
@@ -43,7 +44,7 @@ import {
   resolveEntity,
   VariableInfo,
 } from '@/utils/VariableResolver';
-import SPMGeographyChoice from './SPMGeographyChoice';
+import HouseholdAdvancedFeatures from './HouseholdAdvancedFeatures';
 import { WholeNumberStepper } from './VariableInput';
 import type { CommonInput, VariablePickSource } from './VariablePickerDialog';
 import VariableRow from './VariableRow';
@@ -404,6 +405,11 @@ export default function HouseholdBuilderForm({
     };
   };
 
+  // Under local thresholds the SPM geography choice's county list sets the
+  // household's county code, so neither the searches nor the added fields list
+  // it (app v2's person search lists household inputs too).
+  const spmSetsCounty = household.spm?.geography_kind === 'county';
+
   // Memoized filtered variables for person search
   const filteredPersonVariables = useMemo(() => {
     // Scoped, the search leaves out what the person already has.
@@ -412,11 +418,21 @@ export default function HouseholdBuilderForm({
         ? [...basicPersonFields, ...household.getPersonLevelVariables(activePersonSearch)]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       personSearchValue,
       has.size > 0 ? scopedInputs.person.filter((v) => !has.has(v.name)) : scopedInputs.person
     );
-  }, [personSearchValue, scopedInputs, suggestedOrder, activePersonSearch, household]);
+  }, [
+    personSearchValue,
+    scopedInputs,
+    suggestedOrder,
+    activePersonSearch,
+    household,
+    spmSetsCounty,
+  ]);
 
   // Memoized filtered variables for household search
   const filteredHouseholdVariables = useMemo(() => {
@@ -429,11 +445,14 @@ export default function HouseholdBuilderForm({
           ]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       householdSearchValue,
       has.size > 0 ? scopedInputs.group.filter((v) => !has.has(v.name)) : scopedInputs.group
     );
-  }, [householdSearchValue, scopedInputs, suggestedOrder, household]);
+  }, [householdSearchValue, scopedInputs, suggestedOrder, household, spmSetsCounty]);
 
   const resolveDefaultGroupInstanceName = (variableName: string): string | undefined => {
     const entityInfo = resolveEntity(variableName, metadata);
@@ -475,12 +494,13 @@ export default function HouseholdBuilderForm({
       );
   };
 
-  // Exclude basic inputs which are shown permanently.
+  // Exclude basic inputs which are shown permanently, and the county code
+  // while the county list sets it (see spmSetsCounty).
   const householdLevelVariables = useMemo(() => {
     return household
       .getHouseholdLevelVariables()
       .filter(({ name }) => {
-        if (basicNonPersonFields.includes(name)) {
+        if (basicNonPersonFields.includes(name) || (spmSetsCounty && name === 'county_fips')) {
           return false;
         }
 
@@ -492,7 +512,7 @@ export default function HouseholdBuilderForm({
           `${inputVariableLookup.get(right.name)?.label || right.name}:${right.entityName}`
         )
       );
-  }, [basicNonPersonFields, household, inputVariableLookup, metadata]);
+  }, [basicNonPersonFields, household, inputVariableLookup, metadata, spmSetsCounty]);
 
   // Handle opening person search
   const handleOpenPersonSearch = (person: string) => {
@@ -601,17 +621,28 @@ export default function HouseholdBuilderForm({
 
   const columns = layout === 'columns';
   const childCountId = useId();
+  // Saving and calculating wait for model information; the builder says so above its fields.
+  const modelMetadataError = getModelMetadataError(household.countryId, metadata);
+  // In columns, Advanced features (when offered) follows People, which then
+  // drops its own bottom padding: the people's cards are as far from
+  // "Advanced features" as the Household details card is from "People".
+  const advancedFeaturesFollowPeople = columns && offersSPMGeographyChoice(household, metadata);
 
   // The pieces both layouts show. Stacked, each has its own place; in
-  // columns, all but the people's section go inside "Household details".
-  const spmChoice = (
-    <SPMGeographyChoice
+  // columns, the family's and the household's go inside "Household details",
+  // then come the people, then Advanced features.
+
+  // Settings most households leave as they are, closed at the start, and
+  // always the last section.
+  const advancedFeatures = (
+    <HouseholdAdvancedFeatures
       household={household}
       year={year}
       metadata={metadata}
       onChange={onChange}
       disabled={disabled}
       isReadOnly={isReadOnly}
+      className="tw:w-full"
     />
   );
 
@@ -779,7 +810,7 @@ export default function HouseholdBuilderForm({
       <AccordionTrigger>
         <Text fw={typography.fontWeight.medium}>{columns ? 'People' : 'Individuals'}</Text>
       </AccordionTrigger>
-      <AccordionContent>
+      <AccordionContent className={advancedFeaturesFollowPeople ? 'tw:pb-0' : undefined}>
         <Accordion
           type="multiple"
           key={people.join(',')}
@@ -928,7 +959,11 @@ export default function HouseholdBuilderForm({
 
   return (
     <Stack gap="lg">
-      {!columns && spmChoice}
+      {modelMetadataError && (
+        <Text size="sm" role="status">
+          {modelMetadataError}
+        </Text>
+      )}
       {/* Floating notification when variable added to different entity */}
       {warningMessage && (
         <div
@@ -975,7 +1010,7 @@ export default function HouseholdBuilderForm({
         </>
       )}
 
-      {/* Main Accordion Sections - all open by default */}
+      {/* Main accordion sections, open at the start; Advanced features, a section of its own, starts closed. */}
       <Accordion
         type="multiple"
         defaultValue={['individuals', 'household-vars']}
@@ -1006,20 +1041,19 @@ export default function HouseholdBuilderForm({
                   {householdFields}
                 </div>
                 {addHouseholdVariable}
-                {/* Spaces the SPM choice's own parts 12 px apart; it draws no box of its own.
-                    App v2's builder keeps the choice's 8 px. */}
-                <div className="tw:contents tw:*:gap-3">{spmChoice}</div>
               </Stack>
             ) : (
               <div className="tw:flex tw:flex-col tw:gap-3">
                 {householdFields}
                 {addHouseholdVariable}
+                {advancedFeatures}
               </div>
             )}
           </AccordionContent>
         </AccordionItem>
 
         {columns && peopleSection}
+        {columns && advancedFeatures}
       </Accordion>
     </Stack>
   );

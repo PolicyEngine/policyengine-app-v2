@@ -69,6 +69,12 @@ interface RegionKind {
   /** The name as the list shows it. */
   itemLabel?: (label: string) => string;
   /**
+   * Listed alphabetically by name, whatever order the metadata gives: the
+   * model catalog on API v2 lists states by code, Alaska (AK) before
+   * Alabama (AL).
+   */
+  sortedByName?: boolean;
+  /**
    * What a region of this kind is, after its name where the name alone is
    * not enough: a constituency and a local authority can share one.
    */
@@ -83,6 +89,7 @@ const REGION_KINDS: RegionKind[] = [
     noun: 'state',
     listed: true,
     code: (rest) => rest.toUpperCase(),
+    sortedByName: true,
   },
   {
     prefix: DISTRICT_PREFIX,
@@ -165,10 +172,15 @@ export default function PopulationPicker({
 }: PopulationPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const kinds = REGION_KINDS.map((kind) => ({
-    kind,
-    members: regions.filter((region) => region.name.startsWith(kind.prefix)),
-  })).filter(({ members }) => members.length > 0);
+  const kinds = REGION_KINDS.map((kind) => {
+    const members = regions.filter((region) => region.name.startsWith(kind.prefix));
+    return {
+      kind,
+      members: kind.sortedByName
+        ? [...members].sort((first, second) => first.label.localeCompare(second.label))
+        : members,
+    };
+  }).filter(({ members }) => members.length > 0);
   const nouns = nounList(kinds.map(({ kind }) => kind.noun));
   const currentLabel = populationLabel(value, regions, countryId);
   const nationalLabel = nationalPopulationLabel(countryId);

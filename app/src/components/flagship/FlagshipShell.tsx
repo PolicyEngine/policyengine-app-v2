@@ -32,8 +32,10 @@ const FLAGSHIP_LAYOUT = {
 };
 
 /**
- * The legacy v2 pages the shell also hosts while the flag is on keep the
- * layout they have always had, on every screen.
+ * App v2's pages keep the layout they have always had, on every screen.
+ * Every app v2 address redirects to app v3 (next.config.ts), so the shell
+ * hosts one only for an address the redirects don't match, such as one with
+ * a percent-encoded country; this layout goes with the pages in E3 · 3.
  */
 const LEGACY_LAYOUT = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',

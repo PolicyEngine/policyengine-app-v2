@@ -44,4 +44,28 @@ describe('ReportBuilderShell population correction', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     }
   );
+
+  test.each(['SPM_GEOGRAPHY_REQUIRED', 'SPM_GEOGRAPHY_UNAVAILABLE'])(
+    'given a %s submission error then the correction names the county, not its code, and where it is',
+    (code) => {
+      // Given
+      const submissionError = Object.assign(new Error('County rejected'), { code });
+
+      // When
+      render(
+        <ReportBuilderShell
+          title="Modify report"
+          actions={[]}
+          setReportState={vi.fn()}
+          reportState={ownershipReportState()}
+          submissionError={submissionError}
+        />
+      );
+
+      // Then
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Edit the household to review its county under Advanced features, or choose another SPM geography, then submit again.'
+      );
+    }
+  );
 });
