@@ -1,6 +1,6 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
-import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import {
   REPRODUCTION_CONFIGS,
   REPRODUCTION_POLICIES,
@@ -11,7 +11,7 @@ import {
   reproductionSimulationsWithoutBundle,
   reproductionSimulationsWithOutput,
   reproductionSimulationsWithRuntimeVersions,
-} from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
+} from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
 
 function renderReport(
   policies = REPRODUCTION_POLICIES,

@@ -21,6 +21,10 @@ import {
   getValueBarLayout,
   tickDecimals,
 } from '@/components/flagship/report/charts/barLayout';
+import {
+  getDecileRelativeCsvRows,
+  type DecileBreakdown,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
 import { ReportBarLabel } from '@/components/flagship/report/charts/ReportBarLabel';
 import { usePlotSize } from '@/components/flagship/report/charts/usePlotSize';
 import { Stack, Text } from '@/components/ui';
@@ -30,10 +34,6 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
-import {
-  getDecileRelativeCsvRows,
-  type DecileBreakdown,
-} from '@/pages/report-output/distributional-impact/distributionalChartUtils';
 import type { RootState } from '@/store';
 import { relativeChangeMessage } from '@/utils/chartMessages';
 import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';

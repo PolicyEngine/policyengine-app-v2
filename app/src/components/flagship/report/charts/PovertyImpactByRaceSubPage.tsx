@@ -21,6 +21,7 @@ import {
   tickDecimals,
 } from '@/components/flagship/report/charts/barLayout';
 import { categoryAxisProps } from '@/components/flagship/report/charts/categoryAxis';
+import { getPovertyByRaceCsvRows } from '@/components/flagship/report/charts/povertyChartUtils';
 import {
   rateChangeMessage,
   rateChangeTitle,
@@ -36,7 +37,6 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
-import { getPovertyByRaceCsvRows } from '@/pages/report-output/poverty-impact/povertyChartUtils';
 import type { RootState } from '@/store';
 import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';

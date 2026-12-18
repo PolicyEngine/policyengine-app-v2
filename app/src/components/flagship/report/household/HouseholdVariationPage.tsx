@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
+import MarginalTaxRatesSubPage from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 
 /** What both variation pages are given: the household, its policies or its variations. */
 type SharedVariationPageProps = Omit<

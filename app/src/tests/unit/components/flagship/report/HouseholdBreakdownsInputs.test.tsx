@@ -35,12 +35,12 @@ vi.mock('@/hooks/useParameterMetadata', () => ({
 }));
 // The v2 variation pages, tested on their own: stand-ins show the inputs
 // the earnings variation is asked to offer.
-vi.mock('@/pages/report-output/earnings-variation/EarningsVariationSubPage', () => ({
+vi.mock('@/components/flagship/report/household/EarningsVariationSubPage', () => ({
   default: ({ alsoOfferInputs }: { alsoOfferInputs?: string[] }) => (
     <div aria-label="Earnings variation">{(alsoOfferInputs ?? []).join(' ') || 'none'}</div>
   ),
 }));
-vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () => ({
+vi.mock('@/components/flagship/report/household/MarginalTaxRatesSubPage', () => ({
   default: () => <div aria-label="Marginal tax rates" />,
 }));
 

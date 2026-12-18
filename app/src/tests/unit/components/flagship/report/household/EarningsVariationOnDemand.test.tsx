@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { Provider } from 'react-redux';
 import { describe, expect, test, vi } from 'vitest';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
 import metadataReducer from '@/reducers/metadataReducer';
 import {
   REPORT_YEAR,
@@ -14,7 +14,7 @@ import {
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => REPORT_YEAR }));
 // The chart is tested on its own; here only the variable choice matters.
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => <p>Earnings chart</p>,
 }));
 
