@@ -1,4 +1,7 @@
+import type { ReactElement } from 'react';
 import { render, screen, within } from '@test-utils';
+import { render as hydrate } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ArticleLayout } from '@/components/article/ArticleLayout';
 import {
@@ -11,6 +14,8 @@ import {
 } from '@/tests/fixtures/components/article/articleMocks';
 
 const ARTICLE_IMAGE = '/assets/posts/child-tax-credit.webp';
+const SHARED_TITLE = 'R&D tax credits: who gains? #1';
+const SHARED_DESCRIPTION = 'Costs & benefits, part #1.';
 
 /** The page's parts in the order a reader meets them, each found by a text in it. */
 function partsInOrder(): string[] {
@@ -23,6 +28,21 @@ function partsInOrder(): string[] {
         : 1
     )
     .map(({ partText }) => partText);
+}
+
+/** Draws the page as the server does, where there is no `window`. */
+function renderOnServer(page: ReactElement): string {
+  vi.stubGlobal('window', undefined);
+  try {
+    return renderToString(page);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+/** The address that a share link opens. */
+function shareAddress(linkName: string): URL {
+  return new URL(screen.getByTitle(linkName).getAttribute('href')!);
 }
 
 /** A CSS variable's value where the element is drawn. jsdom doesn't pass variables down. */
@@ -150,6 +170,43 @@ describe('ArticleLayout', () => {
     const picture = screen.getByRole('img', { name: ARTICLE_LAYOUT_PROPERTIES.title });
     expect(picture).toHaveAttribute('src', ARTICLE_IMAGE);
     expect(picture).toHaveAttribute('title', 'Photo: PolicyEngine');
+    const description = screen.getByText(ARTICLE_LAYOUT_PROPERTIES.description);
+    expect(
+      description.compareDocumentPosition(picture) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test('given a page drawn on the server then its share links get its address in the browser', () => {
+    mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+    const page = <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>{ARTICLE_TEXT}</ArticleLayout>;
+    const container = document.createElement('div');
+    container.innerHTML = renderOnServer(page);
+    document.body.append(container);
+
+    hydrate(page, { container, hydrate: true });
+
+    expect(shareAddress('Twitter').searchParams.get('url')).toBe(window.location.href);
+    expect(shareAddress('Facebook').searchParams.get('u')).toBe(window.location.href);
+    expect(shareAddress('LinkedIn').searchParams.get('url')).toBe(window.location.href);
+    expect(shareAddress('Email').searchParams.get('body')).toBe(window.location.href);
+  });
+
+  test('given a title and a description with "&" and "#" then the LinkedIn link holds all of both', () => {
+    mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+
+    render(
+      <ArticleLayout
+        {...ARTICLE_LAYOUT_PROPERTIES}
+        title={SHARED_TITLE}
+        description={SHARED_DESCRIPTION}
+      >
+        {ARTICLE_TEXT}
+      </ArticleLayout>
+    );
+
+    const linkedInParameters = shareAddress('LinkedIn').searchParams;
+    expect(linkedInParameters.get('title')).toBe(SHARED_TITLE);
+    expect(linkedInParameters.get('summary')).toBe(SHARED_DESCRIPTION);
   });
 
   test('given link and picture components then they draw every link to a page of the site and every picture', () => {

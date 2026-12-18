@@ -5,9 +5,11 @@ import {
   FOOTNOTE_MARKDOWN,
   HEADING_MARKDOWN,
   HEADING_SLUG,
+  HTML_BLOCK_MARKDOWN,
   HTML_MARKDOWN,
   LINK_MARKDOWN,
   LIST_MARKDOWN,
+  PICTURE_MARKDOWN,
   RESEARCH_URL,
   TABLE_MARKDOWN,
   UNSAFE_LINK_MARKDOWN,
@@ -98,6 +100,12 @@ describe('ArticleMarkdown', () => {
     expect(container.querySelector('b')).toBeNull();
   });
 
+  test('given HTML on a line of its own and no plugin that reads it then it shows as a paragraph', () => {
+    render(<ArticleMarkdown markdown={HTML_BLOCK_MARKDOWN} />);
+
+    expect(screen.getByText(HTML_BLOCK_MARKDOWN).tagName).toBe('P');
+  });
+
   test('given a link to a script then only its text shows', () => {
     render(<ArticleMarkdown markdown={UNSAFE_LINK_MARKDOWN} />);
 
@@ -121,7 +129,12 @@ describe('ArticleMarkdown', () => {
   test.each(['chart', 'constructor'])(
     'given no component for the code language "%s" then the code shows in a frame with its name',
     (language) => {
-      render(<ArticleMarkdown markdown={`\`\`\`${language}\nsome code\n\`\`\``} />);
+      render(
+        <ArticleMarkdown
+          markdown={`\`\`\`${language}\nsome code\n\`\`\``}
+          codeBlocks={{ household: () => <output /> }}
+        />
+      );
 
       expect(screen.getByText('some code')).toBeInTheDocument();
       expect(screen.getByText(language)).toBeInTheDocument();
@@ -149,13 +162,25 @@ describe('ArticleInlineMarkdown', () => {
     ['a heading', '# of households that gain'],
     ['a list', '1. Costs by year'],
     ['a quote', '> 50% of households gain'],
-    ['a table', '| Year | Cost |'],
+    ['a table', TABLE_MARKDOWN],
     ['HTML', 'A <b>larger</b> credit'],
+    ['a picture', PICTURE_MARKDOWN],
+    ['a picture with a title', `${PICTURE_MARKDOWN.slice(0, -1)} "Costs")`],
   ])('given %s then it shows as the text the author wrote', (_kind, markdown) => {
     const { container } = render(<ArticleInlineMarkdown markdown={markdown} />);
 
-    expect(container).toHaveTextContent(markdown);
-    expect(container.querySelector('h1, ol, blockquote, table, b')).toBeNull();
+    expect(container.textContent).toBe(markdown);
+    expect(container.querySelector('h1, ol, blockquote, table, b, img, a')).toBeNull();
+  });
+
+  test('given a picture in a link then the link shows the picture as typed', () => {
+    render(<ArticleInlineMarkdown markdown={`[${PICTURE_MARKDOWN}](${RESEARCH_URL})`} />);
+
+    expect(screen.getByRole('link', { name: PICTURE_MARKDOWN })).toHaveAttribute(
+      'href',
+      RESEARCH_URL
+    );
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   test('given a link to a script then only its text shows', () => {

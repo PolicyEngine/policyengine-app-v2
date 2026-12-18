@@ -43,6 +43,9 @@ export const TABLE_MARKDOWN = [
 export const FOOTNOTE_MARKDOWN = 'The credit expands.[^1]\n\n[^1]: Includes the refundable part.';
 
 export const HTML_MARKDOWN = 'The credit is <b>larger</b> now.';
+export const HTML_BLOCK_MARKDOWN = '<div>The credit is larger now.</div>';
+
+export const PICTURE_MARKDOWN = '![Costs by year](https://example.com/costs.png)';
 
 // Split so that ESLint's `no-script-url` doesn't flag an address meant to be refused.
 export const UNSAFE_LINK_MARKDOWN = `[Open the tool](${'java'}script:alert(1))`;
