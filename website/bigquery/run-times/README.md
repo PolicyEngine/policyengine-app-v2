@@ -163,7 +163,8 @@ copy saved earlier.
 To undo it, replace only the `EXPORT DATA` statement's subquery with the one
 in the saved text, update the scheduled query from that text as step 3 does,
 and run it again as step 4 does. Putting back the whole saved text would
-also undo any change made to the weekly copy since.
+also undo any change made to the weekly copy since. To undo a change of names,
+put back the old names in both halves in one edit, and in the stored rows.
 
 ## API v2's names
 
@@ -176,12 +177,15 @@ Workers deployed before those names existed log services that begin with
 `policyengine-stage12-` and operations that begin with `stage12_`, and keep
 doing so until they are removed. The copy skips their records, which the log
 view drops after 30 days. Replacing the query that read the old names with this
-one takes three steps, by hand:
+one takes three steps, by hand, in one sitting. They can start once API v1 runs
+a .py version whose workers log the new names, and every call that began on the
+older workers has ended. Otherwise the copy misses the calls that end later.
 
 1. Run the old query once more, so that the table holds the last records with
    old names.
 2. Change `operation_name` and `service_name` in the stored rows with one
-   `UPDATE`, so that one name counts old and new calls.
+   `UPDATE`, so that one name counts old and new calls. Set the description of
+   the table's `api` column to the one in `runs-table.sql`.
 3. Replace the scheduled query, and run it once.
 
 The `attributes` of those rows stay as they were logged, so some names and

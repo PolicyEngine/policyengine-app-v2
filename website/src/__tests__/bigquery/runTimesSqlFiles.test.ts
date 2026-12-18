@@ -22,14 +22,16 @@ const SQL_FILE_NAMES = readdirSync(RUN_TIMES_SQL_DIRECTORY)
 
 /** The names that a SQL file compares the stored or logged operation with. */
 function operationNamesIn(text: string): string[] {
+  const textWithoutComments = text.replace(/--.*$/gm, "");
   const conditions = [
-    ...text.matchAll(
+    ...textWithoutComments.matchAll(
       /(?:operation_name|'\$\."operation\.name"'\))\s+(?:=\s+('\w+')|IN\s+\(([^)]*)\))/g,
     ),
   ].map((match) => match[1] ?? match[2]);
-  return conditions.flatMap((condition) =>
+  const names = conditions.flatMap((condition) =>
     [...condition.matchAll(/'(\w+)'/g)].map((name) => name[1]),
   );
+  return [...new Set(names)];
 }
 
 function placeholdersIn(text: string): string[] {
