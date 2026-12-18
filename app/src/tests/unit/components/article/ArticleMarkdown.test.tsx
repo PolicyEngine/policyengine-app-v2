@@ -1,0 +1,167 @@
+import { render, screen, within } from '@test-utils';
+import { describe, expect, test } from 'vitest';
+import { ArticleInlineMarkdown, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
+import {
+  FOOTNOTE_MARKDOWN,
+  HEADING_MARKDOWN,
+  HEADING_SLUG,
+  HTML_MARKDOWN,
+  LINK_MARKDOWN,
+  LIST_MARKDOWN,
+  RESEARCH_URL,
+  TABLE_MARKDOWN,
+  UNSAFE_LINK_MARKDOWN,
+} from '@/tests/fixtures/components/article/articleMocks';
+
+/** Every id in the page, in document order. */
+function elementIds(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('[id]'), (element) => element.id);
+}
+
+describe('ArticleMarkdown', () => {
+  test('given a heading then it is drawn with an id that a link can name', () => {
+    render(<ArticleMarkdown markdown={HEADING_MARKDOWN} />);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: /^Budget, poverty and inequality/ })
+    ).toHaveAttribute('id', HEADING_SLUG);
+  });
+
+  test('given a list then each item is drawn with its marker', () => {
+    render(<ArticleMarkdown markdown={LIST_MARKDOWN} />);
+
+    expect(screen.getByRole('list')).toHaveStyle({ listStyleType: 'disc' });
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Child poverty falls',
+      'Deep poverty falls',
+    ]);
+  });
+
+  test('given a link then it opens in a new tab', () => {
+    render(<ArticleMarkdown markdown={LINK_MARKDOWN} />);
+
+    const link = screen.getByRole('link', { name: 'our research' });
+    expect(link).toHaveAttribute('href', RESEARCH_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  test('given a table then it scrolls on its own and shades every second row', () => {
+    render(<ArticleMarkdown markdown={TABLE_MARKDOWN} />);
+
+    const table = screen.getByRole('table');
+    expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
+    const [, firstRow, secondRow] = within(table).getAllByRole('row');
+    expect(firstRow.style.backgroundColor).not.toBe(secondRow.style.backgroundColor);
+    const [yearCell, costCell] = within(firstRow).getAllByRole('cell');
+    expect(yearCell).toHaveStyle({ textAlign: 'left' });
+    expect(costCell).toHaveStyle({ textAlign: 'center' });
+  });
+
+  test('given a footnote in each of two texts then no id is used twice and each link stays in its text', () => {
+    const { container } = render(
+      <>
+        <section aria-label="First text">
+          <ArticleMarkdown markdown={FOOTNOTE_MARKDOWN} footnotePrefix="text-1" />
+        </section>
+        <section aria-label="Second text">
+          <ArticleMarkdown markdown={FOOTNOTE_MARKDOWN} footnotePrefix="text-2" />
+        </section>
+      </>
+    );
+
+    const ids = elementIds(container);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const textName of ['First text', 'Second text']) {
+      const text = screen.getByRole('region', { name: textName });
+      const links = within(text).getAllByRole('link');
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        const target = document.getElementById(link.getAttribute('href')!.slice(1));
+        expect(text).toContainElement(target);
+      }
+    }
+  });
+
+  test('given a footnote and no prefix then its ids are the ones research posts have', () => {
+    const { container } = render(<ArticleMarkdown markdown={FOOTNOTE_MARKDOWN} />);
+
+    expect(elementIds(container)).toEqual(['user-content-fnref-1', 'user-content-fn-1']);
+    expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
+  });
+
+  test('given HTML and no plugin that reads it then it shows as text', () => {
+    const { container } = render(<ArticleMarkdown markdown={HTML_MARKDOWN} />);
+
+    expect(container).toHaveTextContent('The credit is <b>larger</b> now.');
+    expect(container.querySelector('b')).toBeNull();
+  });
+
+  test('given a link to a script then only its text shows', () => {
+    render(<ArticleMarkdown markdown={UNSAFE_LINK_MARKDOWN} />);
+
+    expect(screen.getByText('Open the tool')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  test('given a component for a code language then it draws that block without a frame', () => {
+    render(
+      <ArticleMarkdown
+        markdown={'```chart\n{"type":"bar"}\n```'}
+        codeBlocks={{ chart: ({ data }) => <output>{data.trim()}</output> }}
+      />
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('{"type":"bar"}');
+    expect(screen.queryByRole('button', { name: 'Copy to clipboard' })).not.toBeInTheDocument();
+  });
+
+  // Every object has a `constructor`, which isn't a component for a language.
+  test.each(['chart', 'constructor'])(
+    'given no component for the code language "%s" then the code shows in a frame with its name',
+    (language) => {
+      render(<ArticleMarkdown markdown={`\`\`\`${language}\nsome code\n\`\`\``} />);
+
+      expect(screen.getByText('some code')).toBeInTheDocument();
+      expect(screen.getByText(language)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy to clipboard' })).toBeInTheDocument();
+    }
+  );
+});
+
+describe('ArticleInlineMarkdown', () => {
+  test('given a link, emphasis and code then each is drawn, with no paragraph around them', () => {
+    const { container } = render(
+      <ArticleInlineMarkdown markdown={`${LINK_MARKDOWN} It is *new* and uses \`ctc\`.`} />
+    );
+
+    expect(screen.getByRole('link', { name: 'our research' })).toHaveAttribute(
+      'href',
+      RESEARCH_URL
+    );
+    expect(screen.getByText('new').tagName).toBe('EM');
+    expect(screen.getByText('ctc').tagName).toBe('CODE');
+    expect(container.querySelector('p')).toBeNull();
+  });
+
+  test.each([
+    ['a heading', '# of households that gain'],
+    ['a list', '1. Costs by year'],
+    ['a quote', '> 50% of households gain'],
+    ['a table', '| Year | Cost |'],
+    ['HTML', 'A <b>larger</b> credit'],
+  ])('given %s then it shows as the text the author wrote', (_kind, markdown) => {
+    const { container } = render(<ArticleInlineMarkdown markdown={markdown} />);
+
+    expect(container).toHaveTextContent(markdown);
+    expect(container.querySelector('h1, ol, blockquote, table, b')).toBeNull();
+  });
+
+  test('given a link to a script then only its text shows', () => {
+    render(<ArticleInlineMarkdown markdown={UNSAFE_LINK_MARKDOWN} />);
+
+    expect(screen.getByText('Open the tool')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+});
