@@ -488,12 +488,26 @@ export function ukEconomyReproduction(
   });
 }
 
+/** The function every report's code adds up its figures with, on .py's `ChangeAggregate`. */
+export const EXPECTED_CHANGE_FUNCTION = [
+  'def change(baseline, reformed, variable):',
+  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
+  '    aggregate = ChangeAggregate(',
+  '        baseline_simulation=baseline,',
+  '        reform_simulation=reformed,',
+  '        variable=variable,',
+  '        aggregate_type=ChangeAggregateType.SUM,',
+  '    )',
+  '    aggregate.run()',
+  '    return aggregate.result',
+];
+
 /** The code of the US California report (the design's example). */
 export const EXPECTED_US_STATE_ECONOMY_CODE = [
   '# Run this block in a fresh Python notebook.',
   `%pip install "policyengine[us]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-us==${ECONOMY_RUN_VERSIONS.US_PACKAGE}"`,
   'import policyengine as pe',
-  'from policyengine.core import Simulation',
+  'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
   '',
   'baseline_policy = {}',
   'baseline_dynamic = {}',
@@ -512,23 +526,19 @@ export const EXPECTED_US_STATE_ECONOMY_CODE = [
   'region = pe.us.model.get_region("state/ca")',
   '',
   '',
-  'def change(baseline, reformed, entity, variable):',
-  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
-  '    reformed_values = getattr(reformed.output_dataset.data, entity)[variable]',
-  '    baseline_values = getattr(baseline.output_dataset.data, entity)[variable]',
-  '    return float((reformed_values - baseline_values).sum())',
+  ...EXPECTED_CHANGE_FUNCTION,
   '',
   '',
   'for year in [2026]:',
   `    datasets = pe.us.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.US}"])`,
   '    dataset = next(iter(datasets.values()))',
-  '    baseline = Simulation(',
+  '    baseline = pe.Simulation(',
   '        dataset=dataset,',
   '        tax_benefit_model_version=pe.us.model,',
   '        policy={**baseline_policy, **baseline_dynamic},',
   '        scoping_strategy=region.scoping_strategy,',
   '    )',
-  '    reformed = Simulation(',
+  '    reformed = pe.Simulation(',
   '        dataset=dataset,',
   '        tax_benefit_model_version=pe.us.model,',
   '        policy={**reform_policy, **reform_dynamic},',
@@ -536,42 +546,43 @@ export const EXPECTED_US_STATE_ECONOMY_CODE = [
   '    )',
   '    baseline.ensure()',
   '    reformed.ensure()',
-  '    tax_revenue_change = change(baseline, reformed, "household", "household_tax")',
-  '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+  '    tax_revenue_change = change(baseline, reformed, "household_tax")',
+  '    benefit_spending_change = change(baseline, reformed, "household_benefits")',
   '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
 ];
 
+/** The variables a UK report's code asks .py for beyond its default outputs. */
+export const EXPECTED_UK_EXTRA_VARIABLES = [
+  "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
+  'extra_variables = {',
+  '  "household": [',
+  '    "gov_tax",',
+  '    "other_public_spending_budget_change"',
+  '  ],',
+  '  "person": [',
+  '    "lifetime_isa_bonus"',
+  '  ]',
+  '}',
+];
+
+/** The argument that asks for those variables, in each simulation. */
+export const EXPECTED_EXTRA_VARIABLES_ARGUMENT = '        extra_variables=extra_variables,';
+
 /** The rows that add up a UK report's budget figure, as the simulation service does. */
 export const EXPECTED_UK_BUDGET_ROWS = [
-  '    for simulation in (baseline, reformed):',
-  '        add_extra_variables(',
-  '            simulation,',
-  '            {',
-  '                "household": ["gov_tax", "other_public_spending_budget_change"],',
-  '                "person": ["lifetime_isa_bonus"],',
-  '            },',
-  '        )',
   '    baseline.ensure()',
   '    reformed.ensure()',
-  '    tax_revenue_change = change(baseline, reformed, "household", "gov_tax")',
+  '    tax_revenue_change = change(baseline, reformed, "gov_tax")',
   '    benefit_spending_change = (',
-  '        change(baseline, reformed, "household", "household_benefits")',
-  '        + change(baseline, reformed, "person", "lifetime_isa_bonus")',
-  '        + change(baseline, reformed, "household", "other_public_spending_budget_change")',
+  '        change(baseline, reformed, "household_benefits")',
+  '        + change(baseline, reformed, "lifetime_isa_bonus")',
+  '        + change(baseline, reformed, "other_public_spending_budget_change")',
   '    )',
 ];
 
 /** The rows that print a US state report's state revenue change for one year. */
 export const EXPECTED_STATE_REVENUE_ROWS = [
-  '    state_revenue = ChangeAggregate(',
-  '        baseline_simulation=baseline,',
-  '        reform_simulation=reformed,',
-  '        variable="household_state_income_tax",',
-  '        entity="household",',
-  '        aggregate_type=ChangeAggregateType.SUM,',
-  '    )',
-  '    state_revenue.run()',
-  '    state_revenue_change = state_revenue.result',
+  '    state_revenue_change = change(baseline, reformed, "household_state_income_tax")',
   `    # The overview's "Annual state revenue loss" (when negative), "gain" or "change".`,
   '    print(year, "state revenue change:", round(state_revenue_change))',
 ];
@@ -619,18 +630,29 @@ export const EMPLOYER_PAYROLL_TAX_TERMS: readonly UsBudgetTaxTerm[] = [
   { entity: 'person', variable: 'employer_federal_unemployment_tax' },
 ];
 
-/** One year of a US run on that release: from the call that adds the person outputs to the benefit spending change. */
+/** The variables a US run's code on that release asks .py for beyond its default outputs. */
+export const EXPECTED_EMPLOYER_PAYROLL_TAX_EXTRA_VARIABLES = [
+  "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
+  'extra_variables = {',
+  '  "person": [',
+  '    "employer_social_security_tax",',
+  '    "employer_medicare_tax",',
+  '    "employer_federal_unemployment_tax"',
+  '  ]',
+  '}',
+];
+
+/** One year of a US run on that release: from running both simulations to the benefit spending change. */
 export const EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS = [
-  '    configure_budgetary_impact_variables(baseline, reformed)',
   '    baseline.ensure()',
   '    reformed.ensure()',
   '    tax_revenue_change = (',
-  '        change(baseline, reformed, "household", "household_tax")',
-  '        + change(baseline, reformed, "person", "employer_social_security_tax")',
-  '        + change(baseline, reformed, "person", "employer_medicare_tax")',
-  '        + change(baseline, reformed, "person", "employer_federal_unemployment_tax")',
+  '        change(baseline, reformed, "household_tax")',
+  '        + change(baseline, reformed, "employer_social_security_tax")',
+  '        + change(baseline, reformed, "employer_medicare_tax")',
+  '        + change(baseline, reformed, "employer_federal_unemployment_tax")',
   '    )',
-  '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+  '    benefit_spending_change = change(baseline, reformed, "household_benefits")',
 ];
 
 /** The code of a US nationwide report for 2026 on that release, with the California report's policy and dynamic. */
@@ -638,8 +660,7 @@ export const EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE = [
   '# Run this block in a fresh Python notebook.',
   `%pip install "policyengine[us]==${EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE}" "policyengine-us==${ECONOMY_RUN_VERSIONS.US_PACKAGE}"`,
   'import policyengine as pe',
-  'from policyengine.core import Simulation',
-  'from policyengine.tax_benefit_models.us.analysis import configure_budgetary_impact_variables',
+  'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
   '',
   'baseline_policy = {}',
   'baseline_dynamic = {}',
@@ -655,26 +676,26 @@ export const EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE = [
   '  }',
   '}',
   '',
+  ...EXPECTED_EMPLOYER_PAYROLL_TAX_EXTRA_VARIABLES,
   '',
-  'def change(baseline, reformed, entity, variable):',
-  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
-  '    reformed_values = getattr(reformed.output_dataset.data, entity)[variable]',
-  '    baseline_values = getattr(baseline.output_dataset.data, entity)[variable]',
-  '    return float((reformed_values - baseline_values).sum())',
+  '',
+  ...EXPECTED_CHANGE_FUNCTION,
   '',
   '',
   'for year in [2026]:',
   `    datasets = pe.us.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.US}"])`,
   '    dataset = next(iter(datasets.values()))',
-  '    baseline = Simulation(',
+  '    baseline = pe.Simulation(',
   '        dataset=dataset,',
   '        tax_benefit_model_version=pe.us.model,',
   '        policy={**baseline_policy, **baseline_dynamic},',
+  EXPECTED_EXTRA_VARIABLES_ARGUMENT,
   '    )',
-  '    reformed = Simulation(',
+  '    reformed = pe.Simulation(',
   '        dataset=dataset,',
   '        tax_benefit_model_version=pe.us.model,',
   '        policy={**reform_policy, **reform_dynamic},',
+  EXPECTED_EXTRA_VARIABLES_ARGUMENT,
   '    )',
   ...EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
   '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
