@@ -231,8 +231,8 @@ const FIXTURE_ROWS: RunsTableRow[] = [
   runsTableRow({
     finishedAt: "2026-11-10T14:00:00Z",
     api: "v2",
-    operationName: "stage12_coordinator_execution",
-    serviceName: "policyengine-stage12-coordinator",
+    operationName: "v2_economy_coordinator_execution",
+    serviceName: "policyengine-v2-economy-coordinator",
     pyVersion: "6.20.0",
   }),
   // Utah, week of 30 November, the last week the first copy completes.

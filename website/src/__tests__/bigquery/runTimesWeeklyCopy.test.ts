@@ -48,12 +48,27 @@ const FIXTURE_RECORDS = [
     },
   }),
   runSimulationLogRecord("api-v2-worker", {
-    "operation.name": "stage12_simulation_execution",
-    "service.name": "policyengine-stage12-uk-worker",
+    "operation.name": "v2_economy_simulation_execution",
+    "service.name": "policyengine-v2-economy-uk-worker",
     "service.version": "0.1.0",
     attributes: {
       modal_call_id: "fc-api-v2-worker",
-      stage12_execution: "segmented",
+      national_execution: "segmented",
+    },
+  }),
+  runSimulationLogRecord("api-v2-coordinator", {
+    "operation.name": "v2_economy_coordinator_execution",
+    "service.name": "policyengine-v2-economy-coordinator",
+    attributes: {
+      country: "us",
+      modal_call_id: "fc-api-v2-coordinator",
+    },
+  }),
+  runSimulationLogRecord("api-v2-segment-worker", {
+    "operation.name": "v2_economy_segment_execution",
+    "service.name": "policyengine-v2-economy-us-segment-worker",
+    attributes: {
+      modal_call_id: "fc-api-v2-segment-worker",
     },
   }),
   runSimulationLogRecord("staging-run", {
@@ -153,10 +168,43 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times weekly copy", () => {
     });
   });
 
+  test.each([
+    [
+      "coordinator",
+      "api-v2-coordinator",
+      "v2_economy_coordinator_execution",
+      "policyengine-v2-economy-coordinator",
+    ],
+    [
+      "US segment worker",
+      "api-v2-segment-worker",
+      "v2_economy_segment_execution",
+      "policyengine-v2-economy-us-segment-worker",
+    ],
+  ])(
+    "given a record of API v2's %s then the copy marks it API v2 with its names and country",
+    (_caller, logEntryId, operationName, serviceName) => {
+      const row = copiedRow(copiedRows, logEntryId);
+      expect({
+        api: row?.api,
+        operation_name: row?.operation_name,
+        service_name: row?.service_name,
+        country: row?.country,
+      }).toEqual({
+        api: "v2",
+        operation_name: operationName,
+        service_name: serviceName,
+        country: "us",
+      });
+    },
+  );
+
   test("given staging records, start records, other operations and other logs then the copy leaves them out", () => {
     expect(copiedRows.map((row) => row.log_entry_id).sort()).toEqual(
       [
         "api-v1-run",
+        "api-v2-coordinator",
+        "api-v2-segment-worker",
         "api-v2-worker",
         "repeated-entry",
         "with-baseline-artifact",
