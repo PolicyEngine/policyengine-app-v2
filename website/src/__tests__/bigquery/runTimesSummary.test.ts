@@ -970,7 +970,7 @@ const SWITCH_FIXTURE_ROWS: RunsTableRow[] = [
   {
     ...apiV2Row("simulation-run", {
       finishedAt: "2026-12-11T12:00:00Z",
-      operationName: "stage12_simulation_execution",
+      operationName: "v2_economy_simulation_execution",
     }),
     attributes: {
       database_table: "simulation_runs",
