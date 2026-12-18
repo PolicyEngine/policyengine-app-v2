@@ -49,11 +49,18 @@ const FIXTURE_RECORDS = [
   }),
   runSimulationLogRecord("api-v2-worker", {
     "operation.name": "v2_economy_simulation_execution",
-    "service.name": "policyengine-v2-economy-uk-worker",
+    "service.name": "policyengine-v2-economy-us-worker",
     "service.version": "0.1.0",
     attributes: {
       modal_call_id: "fc-api-v2-worker",
       national_execution: "segmented",
+    },
+  }),
+  runSimulationLogRecord("api-v2-uk-worker", {
+    "operation.name": "v2_economy_simulation_execution",
+    "service.name": "policyengine-v2-economy-uk-worker",
+    attributes: {
+      modal_call_id: "fc-api-v2-uk-worker",
     },
   }),
   runSimulationLogRecord("api-v2-coordinator", {
@@ -70,6 +77,10 @@ const FIXTURE_RECORDS = [
     attributes: {
       modal_call_id: "fc-api-v2-segment-worker",
     },
+  }),
+  runSimulationLogRecord("api-v2-household-worker", {
+    "operation.name": "v2_household_execution",
+    "service.name": "policyengine-v2-household-us-worker",
   }),
   runSimulationLogRecord("staging-run", {
     "deployment.environment.name": "staging",
@@ -162,7 +173,7 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times weekly copy", () => {
     }).toEqual({
       api: "v2",
       py_version: null,
-      country: "uk",
+      country: "us",
       call_id: "fc-api-v2-worker",
       segmented: "true",
     });
@@ -174,16 +185,25 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times weekly copy", () => {
       "api-v2-coordinator",
       "v2_economy_coordinator_execution",
       "policyengine-v2-economy-coordinator",
+      "us",
+    ],
+    [
+      "UK worker",
+      "api-v2-uk-worker",
+      "v2_economy_simulation_execution",
+      "policyengine-v2-economy-uk-worker",
+      "uk",
     ],
     [
       "US segment worker",
       "api-v2-segment-worker",
       "v2_economy_segment_execution",
       "policyengine-v2-economy-us-segment-worker",
+      "us",
     ],
   ])(
     "given a record of API v2's %s then the copy marks it API v2 with its names and country",
-    (_caller, logEntryId, operationName, serviceName) => {
+    (_caller, logEntryId, operationName, serviceName, country) => {
       const row = copiedRow(copiedRows, logEntryId);
       expect({
         api: row?.api,
@@ -194,7 +214,7 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times weekly copy", () => {
         api: "v2",
         operation_name: operationName,
         service_name: serviceName,
-        country: "us",
+        country,
       });
     },
   );
@@ -205,6 +225,7 @@ describe.skipIf(!BIGQUERY_TEST_PROJECT)("run-times weekly copy", () => {
         "api-v1-run",
         "api-v2-coordinator",
         "api-v2-segment-worker",
+        "api-v2-uk-worker",
         "api-v2-worker",
         "repeated-entry",
         "with-baseline-artifact",

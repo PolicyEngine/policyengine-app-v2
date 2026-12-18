@@ -20,6 +20,18 @@ const SQL_FILE_NAMES = readdirSync(RUN_TIMES_SQL_DIRECTORY)
   .filter((fileName) => fileName.endsWith(".sql"))
   .sort();
 
+/** The names that a SQL file compares the stored or logged operation with. */
+function operationNamesIn(text: string): string[] {
+  const conditions = [
+    ...text.matchAll(
+      /(?:operation_name|'\$\."operation\.name"'\))\s+(?:=\s+('\w+')|IN\s+\(([^)]*)\))/g,
+    ),
+  ].map((match) => match[1] ?? match[2]);
+  return conditions.flatMap((condition) =>
+    [...condition.matchAll(/'(\w+)'/g)].map((name) => name[1]),
+  );
+}
+
 function placeholdersIn(text: string): string[] {
   return [...new Set(text.match(/\{\{[a-z_]+\}\}/g) ?? [])].sort();
 }
@@ -90,6 +102,16 @@ describe("run-times SQL files", () => {
       switchedAt,
       "summary.sql's api_v2_switch still holds its placeholder: set it to the time of app v3's first production deployment that sends its reports to API v2",
     ).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("given the operations the summary counts then the weekly copy keeps the records of each", () => {
+    const copiedOperations = operationNamesIn(
+      readRunTimesFile("weekly-copy.sql"),
+    );
+    const countedOperations = operationNamesIn(readRunTimesFile("summary.sql"));
+    // API v1's operation and API v2's.
+    expect(countedOperations).toHaveLength(2);
+    expect(copiedOperations).toEqual(expect.arrayContaining(countedOperations));
   });
 
   test("given the weekly copy then it reads the log view and writes the runs table through placeholders", () => {
