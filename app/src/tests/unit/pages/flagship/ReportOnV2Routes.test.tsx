@@ -1083,7 +1083,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
@@ -1108,7 +1108,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
 
     // When
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
@@ -1135,7 +1135,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     clearDraftReform();
     renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
     await screen.findByDisplayValue('2500');
 
     // When
