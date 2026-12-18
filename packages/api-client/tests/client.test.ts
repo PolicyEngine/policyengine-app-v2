@@ -1118,9 +1118,14 @@ function abolitionFolders(firstIndex: number, count: number) {
   }));
 }
 
-function childrenPage(items: unknown[], offset: number, hasMore: boolean) {
+function childrenPage(
+  items: unknown[],
+  offset: number,
+  hasMore: boolean,
+  policyengineVersion = "6.25.2",
+) {
   return okAnswer({
-    policyengine_version: "6.25.2",
+    policyengine_version: policyengineVersion,
     items,
     offset,
     limit: CHILDREN_PAGE_SIZE,
@@ -1314,6 +1319,51 @@ describe("getParameterChildren", () => {
     });
   });
 
+  test("given pages of two model versions then it throws rather than mixing them in one list", async () => {
+    // Given
+    fetchMock
+      .mockResolvedValueOnce(
+        childrenPage(abolitionFolders(0, CHILDREN_PAGE_SIZE), 0, true),
+      )
+      .mockResolvedValueOnce(
+        childrenPage(
+          abolitionFolders(CHILDREN_PAGE_SIZE - 1, 2),
+          CHILDREN_PAGE_SIZE,
+          false,
+          "6.26.0",
+        ),
+      );
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 200,
+      body: null,
+      message:
+        "The dashboard API sent parts of this folder from two versions of PolicyEngine, 6.25.2 and 6.26.0. Try again in an hour.",
+    });
+  });
+
+  test("given an empty page that says there are more then it stops asking", async () => {
+    // Given
+    const firstPage = abolitionFolders(0, CHILDREN_PAGE_SIZE);
+    fetchMock
+      .mockResolvedValueOnce(childrenPage(firstPage, 0, true))
+      .mockResolvedValueOnce(childrenPage([], CHILDREN_PAGE_SIZE, true));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).resolves.toEqual(firstPage);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("given a signal then every page's request carries it", async () => {
     // Given
     fetchMock
@@ -1403,6 +1453,50 @@ describe("getParameterSearchFile", () => {
         name: "PolicyEngineApiError",
         ...expectedError,
       });
+    },
+  );
+});
+
+describe("the catalog reads of one request", () => {
+  type Client = ReturnType<typeof createPolicyEngineApiClient>;
+
+  test.each<
+    [string, unknown, (client: Client, signal: AbortSignal) => unknown]
+  >([
+    [
+      "getVariables",
+      { status: "ok", result: CATALOG_VARIABLES },
+      (client, signal) => client.getVariables("us", { signal }),
+    ],
+    [
+      "getParameters",
+      { status: "ok", result: CATALOG_PARAMETERS },
+      (client, signal) =>
+        client.getParameters("us", [PARAMETER_NAME], { signal }),
+    ],
+    [
+      "getDynamicParameters",
+      { status: "ok", result: CATALOG_DYNAMIC_PARAMETERS },
+      (client, signal) => client.getDynamicParameters("us", { signal }),
+    ],
+    [
+      "getParameterSearchFile",
+      SEARCH_FILE,
+      (client, signal) => client.getParameterSearchFile("us", { signal }),
+    ],
+  ])(
+    "given a signal then %s's request carries it",
+    async (_methodName, answer, read) => {
+      // Given
+      fetchMock.mockResolvedValue(jsonAnswer(answer));
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+      const { signal } = new AbortController();
+
+      // When
+      await read(client, signal);
+
+      // Then
+      expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
     },
   );
 });
