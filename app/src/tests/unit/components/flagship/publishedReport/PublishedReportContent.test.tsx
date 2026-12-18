@@ -162,7 +162,9 @@ describe('PublishedReportContent', () => {
 
     const noteFor = (claim: string) => {
       const link = within(screen.getByText(claim, { exact: false })).getByRole('link');
-      return container.querySelector(`[id="${link.getAttribute('href')!.slice(1)}"]`);
+      // The link leads to the end of the note, where the link back is.
+      const target = container.querySelector(`[id="${link.getAttribute('href')!.slice(1)}"]`);
+      return target?.closest('li');
     };
     expect(noteFor('The first claim.')).toHaveTextContent('The first source.');
     expect(noteFor('The second claim.')).toHaveTextContent('The second source.');

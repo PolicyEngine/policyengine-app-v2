@@ -52,6 +52,7 @@ import {
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 import {
+  catalogWithCtc,
   reportPath,
   V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
@@ -82,6 +83,7 @@ const US_ECONOMY_REPORT = v2EconomyReport({
 /** Every path a card may read, each answered. */
 const READS: Record<string, RouteHandler> = {
   ...V2_REPORT_PAGE_ROUTES,
+  '/v2/model-catalog/parameters': catalogWithCtc,
   '/v2/model-catalog/dynamic-parameters': () =>
     jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
   [VARIABLES_PATH]: () => jsonResponse(catalogVariablesEnvelope()),
@@ -229,7 +231,7 @@ describe('PublishedReportCard', () => {
     expect(
       within(table).getByRole('columnheader', { name: /A smaller credit/ })
     ).toBeInTheDocument();
-    expect(table).toHaveTextContent('$2,250');
+    await waitFor(() => expect(table).toHaveTextContent('$2,250'));
   });
 
   test('given a report that ran with a dynamic then its card shows the dynamic’s values', async () => {
@@ -245,7 +247,7 @@ describe('PublishedReportCard', () => {
     );
 
     const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
-    expect(figure).toHaveTextContent('-5%');
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
   });
 
   test('given a report over several years then its years are in one table, and so is its budget', async () => {

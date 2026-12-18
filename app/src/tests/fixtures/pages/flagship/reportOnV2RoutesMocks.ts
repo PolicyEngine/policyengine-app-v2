@@ -1,3 +1,4 @@
+import type { components } from '@/api/publicApi/schema';
 import type { V2BudgetWindowReportItem } from '@/api/v2Reports';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -37,6 +38,38 @@ export const V2_REFORM_POLICY = {
     },
   ],
 };
+
+/** Current law for the Child Tax Credit's base amount, below the reform's $2,500. */
+const CTC_CURRENT_LAW: components['schemas']['MetadataCatalogParameter'] = {
+  id: 'c0000000-0000-4000-8000-000000000001',
+  name: CTC_AMOUNT,
+  label: 'Child Tax Credit base amount',
+  description: null,
+  data_type: 'float',
+  unit: 'currency-USD',
+  economy: true,
+  household: true,
+  values: [{ start_date: '2025-01-01T00:00:00', end_date: null, value: 2000 }],
+};
+
+/** The model catalog's parameters, with the Child Tax Credit's base amount among them. */
+export function catalogWithCtc(url: URL) {
+  const names = url.searchParams.getAll('name');
+  const result = catalogParametersResult(names);
+  const asksForCtc = names.includes(CTC_AMOUNT);
+  return jsonResponse({
+    status: 'ok',
+    message: null,
+    result: {
+      ...result,
+      parameters: [...result.parameters, ...(asksForCtc ? [CTC_CURRENT_LAW] : [])],
+      node_labels: asksForCtc
+        ? { ...result.node_labels, 'gov.irs.credits.ctc': 'Child Tax Credit' }
+        : result.node_labels,
+      missing_names: result.missing_names.filter((name) => name !== CTC_AMOUNT),
+    },
+  });
+}
 
 /**
  * The routes every v2 report page test answers: the reform's policy, its

@@ -3,7 +3,8 @@
  * nothing, so the app's server, its pages and their tests can all use it.
  */
 
-const WEBSITE_URL = 'https://www.policyengine.org';
+/** The website, which draws the research page and holds the authors' pictures. */
+export const WEBSITE_ORIGIN = 'https://www.policyengine.org';
 
 /**
  * The slugs that API v2 accepts: the words of a published report's address,
@@ -22,5 +23,5 @@ export function publishedReportPath(countryId: string, slug: string, runId?: str
 
 /** A public page's full address on policyengine.org, for search engines and sharing cards. */
 export function publishedReportUrl(countryId: string, slug: string): string {
-  return `${WEBSITE_URL}${publishedReportPath(countryId, slug)}`;
+  return `${WEBSITE_ORIGIN}${publishedReportPath(countryId, slug)}`;
 }
