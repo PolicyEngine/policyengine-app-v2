@@ -184,6 +184,16 @@ export const appZoneRoutes: AppZoneRoute[] = [
     destination:
       "https://ballot-measures-2026.vercel.app/us/ballot-measures-2026",
   },
+  // Economy trackers: one deployment serves both countries. Its scripts and
+  // styles come from the /_zones/country-diagnostic asset route below.
+  {
+    source: "/economy-tracker/uk",
+    destination: "https://country-diagnostic.vercel.app/economy-tracker/uk",
+  },
+  {
+    source: "/economy-tracker/us",
+    destination: "https://country-diagnostic.vercel.app/economy-tracker/us",
+  },
   {
     source: "/ai-beliefs",
     destination: "https://ai-beliefs.vercel.app/ai-beliefs",
@@ -359,6 +369,11 @@ export const appZoneAssetRoutes: AppZoneRoute[] = [
     source: "/_zones/property-tax-relief/:path*",
     destination:
       "https://property-tax-relief.vercel.app/_zones/property-tax-relief/:path*",
+  },
+  {
+    source: "/_zones/country-diagnostic/:path*",
+    destination:
+      "https://country-diagnostic.vercel.app/_zones/country-diagnostic/:path*",
   },
   {
     source: "/2025-year-in-review/:path*",
