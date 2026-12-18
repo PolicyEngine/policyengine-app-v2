@@ -5,16 +5,16 @@ import { ChartContainer } from '@/components/ChartContainer';
 import { TOOLTIP_STYLE } from '@/components/charts';
 import ChartExplanation from '@/components/flagship/report/ChartExplanation';
 import { measureTextWidth } from '@/components/flagship/report/charts/barLayout';
+import {
+  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
+  getWinnersLosersCsvRows,
+  type DecileBreakdown,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
 import { colors } from '@/designTokens/colors';
 import { spacing } from '@/designTokens/spacing';
 import { typography } from '@/designTokens/typography';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import {
-  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
-  getWinnersLosersCsvRows,
-  type DecileBreakdown,
-} from '@/pages/report-output/distributional-impact/distributionalChartUtils';
 import type { RootState } from '@/store';
 import { CHART_EXPORT_KEEP, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';

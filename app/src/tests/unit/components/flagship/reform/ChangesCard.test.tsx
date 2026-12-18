@@ -1,7 +1,6 @@
 import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
-import { ChangesCard } from '@/pages/reportBuilder/modals/policyCreation/ChangesCard';
-import type { ModifiedParam } from '@/pages/reportBuilder/modals/policyCreation/types';
+import { ChangesCard, type ModifiedParam } from '@/components/flagship/reform/ChangesCard';
 
 const modifiedParams: ModifiedParam[] = [
   {

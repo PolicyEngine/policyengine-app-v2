@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import { ChangesCard } from '@/components/flagship/reform/ChangesCard';
 import {
   Button,
   SegmentedControl,
@@ -42,7 +43,6 @@ import {
   setValueFromYear,
 } from '@/libs/flagship/uprating';
 import { getDateRange, getTaxYears } from '@/libs/metadataUtils';
-import { ChangesCard } from '@/pages/reportBuilder/modals/policyCreation/ChangesCard';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatValue } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';

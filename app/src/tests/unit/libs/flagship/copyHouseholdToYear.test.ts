@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { Household } from '@/models/Household';
 import {
   copyHouseholdToYear,
   householdCopyRefusal,
   householdSetUpYear,
-} from '@/pages/reportBuilder/utils/changeReportYear';
+} from '@/libs/flagship/copyHouseholdToYear';
+import { Household } from '@/models/Household';
 import {
   annualYearCopyData,
   COPY_REFUSAL_REASONS,
@@ -17,7 +17,7 @@ import {
   YEAR_COPY_TARGET,
   yearCopyHousehold,
   yearCopyHouseholdWithoutYearAnchor,
-} from '@/tests/fixtures/pages/reportBuilder/changeReportYearMocks';
+} from '@/tests/fixtures/libs/flagship/copyHouseholdToYearMocks';
 
 describe('copyHouseholdToYear', () => {
   test('given an annual household then copies every input group with exact values and preserved explicit SPM settings', () => {

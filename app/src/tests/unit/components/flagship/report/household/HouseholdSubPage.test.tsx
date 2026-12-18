@@ -1,11 +1,11 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
-import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
+import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import {
   mockHouseholdFamilyOfFour,
   mockHouseholdSinglePerson,
   mockUserHousehold,
-} from '@/tests/fixtures/pages/report-output/PopulationSubPage';
+} from '@/tests/fixtures/components/flagship/report/household/HouseholdSubPage';
 
 describe('HouseholdSubPage - Design 4 Table Format', () => {
   describe('Empty and error states', () => {

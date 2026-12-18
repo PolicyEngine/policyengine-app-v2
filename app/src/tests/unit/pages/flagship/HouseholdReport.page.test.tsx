@@ -30,6 +30,7 @@ import {
   itemResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
 import { formulatedWithRow } from '@/tests/fixtures/components/flagship/report/pythonCodeBlockMocks';
 import {
   BASELINE_POLICY_ID,
@@ -60,7 +61,6 @@ import {
   REFORM_PARAMETER_METADATA,
   REFORM_POLICY_JSON,
 } from '@/tests/fixtures/pages/flagship/householdReportPageMocks';
-import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 import type { MetadataState } from '@/types/metadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
