@@ -159,6 +159,26 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()).toEqual([['$632', '$3,000']]);
     });
 
+    test('given a year and a policy stored from "2026-1-1" then its value that year shows, not current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_ALLOWANCE_PATH, fromDate('2026-1-1', 5))],
+            },
+          ]}
+          parameters={UK_PARAMETERS}
+          year={2026}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['£320', '£5']]);
+    });
+
     test('given a UK change in "GBP" then its values read in pounds and its date day first', () => {
       // When
       render(
@@ -816,7 +836,7 @@ describe('PolicyValuesTable', () => {
       expect(screen.getByText('1 Jan 2026 – 5 Apr 2026')).toBeInTheDocument();
     });
 
-    test('given a list stored with a start date that is only a year then the table still draws it', () => {
+    test('given a list stored with a start date that is only a year then it applies from 1 January, and each period reads its own law', () => {
       // Given
       seedLists();
 
@@ -838,10 +858,18 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows().map(([law, change]) => [law, change])).toEqual([
+      expect(cellRows()).toEqual([
         [
           'Itemized deductions, Wagering losses deduction, Tip income deduction',
           'removes Wagering losses deduction',
+          'Jan 1, 2026',
+          'Dec 31, 2028',
+        ],
+        [
+          'Itemized deductions, Wagering losses deduction',
+          'removes Wagering losses deduction; adds Tip income deduction',
+          'Jan 1, 2029',
+          'No end date',
         ],
       ]);
     });
@@ -890,13 +918,37 @@ describe('PolicyValuesTable', () => {
 
       // Then
       const removesOne = 'removes Eligibility for TANF non-cash benefit';
-      expect(cellRows().map(([, baseline, reform]) => [baseline, reform])).toEqual([
-        [removesOne, 'no change'],
-        [removesOne, `${removesOne}, TANF`],
+      expect(cellRows().map(([, ...cells]) => cells)).toEqual([
+        [removesOne, 'no change', 'Jan 1, 2026', 'Dec 31, 2026'],
+        [removesOne, `${removesOne}, TANF`, 'Jan 1, 2027', 'No end date'],
       ]);
     });
 
-    test('given the law recorded before a bill changes from only a year then the table still draws the bill', () => {
+    test('given two policies from one day, written "2026" and "2026-01-01", then they share one row', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026', ['ssi', 'tanf']))],
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows().map(([, , , ...dates]) => dates)).toEqual([['Jan 1, 2026', 'No end date']]);
+    });
+
+    test('given the law recorded before a bill changes from only a year then the table still draws the bill, with no period twice', () => {
       // Given
       seedLists();
       const provision = {
@@ -917,9 +969,19 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()[0].slice(0, 2)).toEqual([
-        'Itemized deductions',
-        'adds Wagering losses deduction, Tip income deduction',
+      expect(cellRows()).toEqual([
+        [
+          'Itemized deductions',
+          'adds Wagering losses deduction, Tip income deduction',
+          'Jan 1, 2025',
+          'Dec 31, 2027',
+        ],
+        [
+          'Itemized deductions, Wagering losses deduction',
+          'adds Tip income deduction',
+          'Jan 1, 2028',
+          'No end date',
+        ],
       ]);
     });
 
