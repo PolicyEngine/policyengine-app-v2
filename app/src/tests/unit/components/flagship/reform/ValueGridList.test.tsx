@@ -203,17 +203,35 @@ describe('ValueGrid with a list of names', () => {
   });
 
   test('given stacked boxes that scroll then each is wider by a scrollbar, so its longest option still fits', () => {
-    seedLabels();
+    // Short options: side by side, each box is 320 px.
+    seedLabels({ is_tanf_non_cash_eligible: 'TANF non-cash' });
     pairWidthIs(500);
 
     render(<InlineHarness />);
 
     const currentLaw = screen.getByRole('list', { name: 'Current law' });
     const checklist = screen.getByRole('group', { name: /Categorical eligibility/ });
-    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
-    const sideBySideWidth = (parseFloat(pair.style.flexBasis) - 16) / 2;
-    expect(parseFloat(currentLaw.style.width)).toBe(sideBySideWidth + 16);
-    expect(checklist.style.width).toBe(currentLaw.style.width);
+    expect(currentLaw.style.width).toBe('336px');
+    expect(checklist.style.width).toBe('336px');
+  });
+
+  test('given a row too narrow for the dates and both lists then the dates stay on the left: the lists ask for the room of one box, not two', () => {
+    seedLabels({ is_tanf_non_cash_eligible: 'TANF non-cash' });
+    pairWidthIs(500);
+
+    render(<InlineHarness />);
+
+    // The row wraps, so the dates stand above the lists only once the lists'
+    // own basis doesn't fit beside them. That is one stacked box, whether
+    // the two are stacked or not, and the lists grow into the rest.
+    const pair = screen
+      .getByRole('list', { name: 'Current law' })
+      .closest('[data-list-pair]') as HTMLElement;
+    expect(pair.style.flexBasis).toBe('336px');
+    expect(pair.style.flexGrow).toBe('1');
+    // On a phone they shrink to the row.
+    expect(pair.style.flexShrink).toBe('1');
+    expect(pair.style.minWidth).toMatch(/^0(px)?$/);
   });
 
   test('given the row widens just past side by side after stacking then the boxes stay stacked until it is well past a scrollbar wider', () => {
@@ -234,10 +252,10 @@ describe('ValueGrid with a list of names', () => {
     );
     pairWidthIs(1200);
     render(<InlineHarness />);
-    const pair = screen
-      .getByRole('list', { name: 'Current law' })
-      .closest('[data-list-pair]') as HTMLElement;
-    const needed = parseFloat(pair.style.flexBasis);
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
+    // Side by side needs two boxes and the gap.
+    const needed = 2 * parseFloat(currentLaw.style.width) + 16;
     const direction = () => (pair.firstElementChild as HTMLElement).style.flexDirection;
     const resizeTo = (width: number) => {
       pairWidthIs(width);
@@ -283,9 +301,9 @@ describe('ValueGrid with a list of names', () => {
     const width = parseFloat(currentLaw.style.width);
     expect(width).toBeGreaterThan(400);
     expect(checklist.style.width).toBe(currentLaw.style.width);
-    // Side by side needs two such boxes and the gap.
+    // Beside the dates, the lists ask for the room of one such box, once stacked.
     const pair = currentLaw.closest('[data-list-pair]') as HTMLElement;
-    expect(pair.style.flexBasis).toBe(`${2 * width + 16}px`);
+    expect(pair.style.flexBasis).toBe(`${width + 16}px`);
   });
 
   test('given short options then both boxes keep the 320 px width', () => {
