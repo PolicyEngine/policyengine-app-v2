@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, userEvent } from '@test-utils';
+import { fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import HouseholdBuilderForm, {
   PEOPLE_GRID_CLASSES,
@@ -133,73 +133,155 @@ describe('HouseholdBuilderForm', () => {
     expect(onNumChildrenChange).toHaveBeenCalledTimes(1);
   });
 
-  test('given the columns layout then family and household share a row, the people follow as cards', () => {
-    const { container } = renderForm({ layout: 'columns' });
+  describe('given the columns layout', () => {
+    const variable = (name: string, label: string, entity: string) => ({
+      name,
+      label,
+      entity,
+      isInputVariable: true,
+      valueType: 'float',
+      defaultValue: 0,
+    });
+    const metadata = {
+      ...LOADED_US_BUILDER_METADATA,
+      variables: {
+        age: variable('age', 'Age', 'person'),
+        tip_income: variable('tip_income', 'Tip income', 'person'),
+        state_code: variable('state_code', 'State', 'household'),
+        rent: variable('rent', 'Rent', 'household'),
+      },
+    };
+    // A parent and a child, with one input added to the parent and one to the household.
+    const household = Household.starter('us', YEAR)
+      .withSPM({ geography_kind: 'national' })
+      .withBuilderChildCount(YEAR, 1)
+      .setPersonVariableAtYear('you', 'tip_income', YEAR, 500)
+      .setGroupVariableAtYear('households', 'your household', 'rent', YEAR, 12000);
 
-    expect(container.firstElementChild).toHaveClass('tw:lg:flex-row');
-    expect(screen.queryByRole('separator', { hidden: true })).not.toBeInTheDocument();
-    expect(screen.getByText('Individuals')).toBeInTheDocument();
-    // Under the report tab's own "Household" heading, the section names its details.
-    expect(screen.getByText('Household details')).toBeInTheDocument();
-  });
+    function renderColumns() {
+      return renderForm({
+        layout: 'columns',
+        labelInputs: true,
+        metadata,
+        household,
+        numChildren: 1,
+        basicPersonFields: ['age'],
+        basicNonPersonFields: ['state_code'],
+      });
+    }
 
-  test("given the columns layout then the household's fields follow the family's at the family's spacing", () => {
-    // Given
-    const { container } = renderForm({ layout: 'columns' });
-    const familyRow = screen.getByText('Marital status').parentElement?.parentElement;
-    const householdHeading = screen.getByRole('button', {
-      name: 'Household details',
-    }).parentElement;
+    test('then the Household details region holds what applies to everyone', () => {
+      renderColumns();
 
-    // Then: on a wide screen the heading's own box hides with its button, so no
-    // empty box adds a second gap, and the shared row's gap is the family row's.
-    expect(familyRow).toHaveClass('tw:gap-4');
-    expect(container.firstElementChild).toHaveClass('tw:lg:gap-x-4');
-    expect(container.firstElementChild).not.toHaveClass('tw:lg:gap-x-6');
-    expect(householdHeading?.tagName).toBe('H3');
-    expect(householdHeading?.parentElement).toHaveClass('tw:lg:[&>h3]:hidden');
-  });
+      const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
+      // No note: the fields sit straight under the heading, as People's cards do.
+      expect(householdDetails.queryByText('These apply to everyone in the household')).toBeNull();
+      const childCount = householdDetails.getByRole('textbox', { name: 'Number of children' });
+      const rent = householdDetails.getByRole('textbox', { name: 'Rent' });
+      let fieldRow = childCount.parentElement;
+      while (fieldRow && !fieldRow.contains(rent)) {
+        fieldRow = fieldRow.parentElement;
+      }
+      expect(fieldRow?.parentElement?.firstElementChild).toBe(fieldRow);
+      expect(householdDetails.getByRole('combobox', { name: 'Marital status' })).toBeVisible();
+      for (const field of ['Number of children', 'State', 'Rent']) {
+        expect(householdDetails.getByRole('textbox', { name: field })).toBeVisible();
+      }
+      expect(
+        householdDetails.getByRole('button', { name: 'Add variable to your household' })
+      ).toBeVisible();
+      expect(householdDetails.queryByRole('button', { name: 'Advanced features' })).toBeNull();
+      for (const personField of [/^Age/, /^Tip income/]) {
+        expect(householdDetails.queryByRole('textbox', { name: personField })).toBeNull();
+      }
+    });
 
-  test('given the columns layout then Advanced features is the last section at every width, after Individuals', () => {
-    // Given
-    renderForm({ layout: 'columns', metadata: LOADED_US_BUILDER_METADATA });
-    const individuals = screen.getByText('Individuals').closest('[data-slot="accordion-item"]');
-    const advanced = screen
-      .getByRole('button', { name: 'Advanced features' })
-      .closest('[data-slot="accordion"]');
+    test("then the People region holds each person's card", () => {
+      renderColumns();
 
-    // Then: narrow, the sections keep their order in the page, Advanced
-    // features last; wide, Individuals moves after the household's fields,
-    // and Advanced features, with the same order value and later in the page,
-    // follows it.
-    expect(individuals).toHaveClass('tw:lg:order-last');
-    expect(advanced).toHaveClass('tw:lg:order-last');
-    expect(
-      individuals!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+      const people = within(screen.getByRole('region', { name: 'People' }));
+      // No note: the cards sit straight under the heading.
+      expect(people.queryByText('These apply to one person')).toBeNull();
+      for (const field of ['Age, you', 'Tip income, you', 'Age, your first dependent']) {
+        expect(people.getByRole('textbox', { name: field })).toBeVisible();
+      }
+      for (const person of ['you', 'your first dependent']) {
+        expect(people.getByRole('button', { name: `Add variable to ${person}` })).toBeVisible();
+      }
+      for (const householdField of ['Number of children', 'State', 'Rent']) {
+        expect(people.queryByRole('textbox', { name: householdField })).toBeNull();
+      }
+      expect(people.queryByRole('button', { name: 'Advanced features' })).toBeNull();
+    });
+
+    test("then the rows of Household details sit 12 px apart, as a person's fields do", () => {
+      renderColumns();
+
+      const householdDetails = within(screen.getByRole('region', { name: 'Household details' }));
+      // The row that holds the family's fields and the household's.
+      const childCount = householdDetails.getByRole('textbox', { name: 'Number of children' });
+      const rent = householdDetails.getByRole('textbox', { name: 'Rent' });
+      let fieldRow = childCount.parentElement;
+      while (fieldRow && !fieldRow.contains(rent)) {
+        fieldRow = fieldRow.parentElement;
+      }
+      // The fields and the add button: 12 px (gap-3) between them.
+      expect(fieldRow?.parentElement).toHaveClass('tw:gap-3');
+      // The fields wrap onto new rows as the section narrows; those rows are 12 px apart too.
+      // Side by side, the family's fields and the household's are all 16 px apart.
+      expect(fieldRow).toHaveClass('tw:gap-x-4', 'tw:gap-y-3');
+      expect(fieldRow).not.toHaveClass('tw:gap-4');
+    });
+
+    test('then Household details, People and Advanced features follow in that order at every width, each under its heading', () => {
+      renderColumns();
+
+      const householdHeading = screen.getByRole('heading', { name: 'Household details' });
+      const peopleHeading = screen.getByRole('heading', { name: 'People' });
+      const advancedHeading = screen.getByRole('heading', { name: 'Advanced features' });
+      for (const [earlier, later] of [
+        [householdHeading, peopleHeading],
+        [peopleHeading, advancedHeading],
+      ]) {
+        expect(
+          earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+      }
+      // The headings alone part the sections: no separator, as only the stacked layout has.
+      expect(screen.queryByRole('separator', { hidden: true })).not.toBeInTheDocument();
+      // Each heading opens and closes its section, and none is hidden or moved on a wide screen.
+      for (const [heading, openAtStart] of [
+        [householdHeading, 'true'],
+        [peopleHeading, 'true'],
+        [advancedHeading, 'false'],
+      ] as const) {
+        const toggle = within(heading).getByRole('button');
+        expect(toggle).toHaveAttribute('aria-expanded', openAtStart);
+        const section = heading.closest('[data-slot="accordion-item"]');
+        for (const element of [toggle, heading, section, section?.parentElement]) {
+          expect(element?.className).not.toMatch(/tw:lg:(\[[^\]]*\]:)?(hidden|contents|order-)/);
+        }
+      }
+    });
   });
 
   test.each([
     ['Advanced features follows', LOADED_US_BUILDER_METADATA, true],
     ['nothing follows', { variables: {}, entities: {} }, false],
   ] as const)(
-    "given the columns layout and %s Individuals then the gap above the next heading matches the household fields' gap",
+    'given the columns layout and %s People then the gap above each heading is the same',
     (_name, metadata, followed) => {
       // Given
       renderForm({ layout: 'columns', metadata });
-      const individualsContent = screen
+      const peopleContent = screen
         .getByText('You')
         .closest('[data-slot="accordion"]')?.parentElement;
 
-      // Then: wide, the household's fields are 8 px plus the heading's 16 px
-      // from "Individuals"; the people's cards are as far from "Advanced
-      // features" only without Individuals' own 16 px bottom padding.
-      expect(individualsContent).toHaveClass('tw:pb-4');
-      if (followed) {
-        expect(individualsContent).toHaveClass('tw:lg:pb-0');
-      } else {
-        expect(individualsContent).not.toHaveClass('tw:lg:pb-0');
-      }
+      // Then: the sections are 16 px apart. Household details' card ends at its border, so the
+      // people's cards are as far from "Advanced features" only without People's own 16 px
+      // bottom padding.
+      expect(peopleContent).toHaveClass(followed ? 'tw:pb-0' : 'tw:pb-4');
+      expect(peopleContent).not.toHaveClass(followed ? 'tw:pb-4' : 'tw:pb-0');
     }
   );
 
@@ -209,11 +291,9 @@ describe('HouseholdBuilderForm', () => {
     const peopleGrid = screen.getByText('You').closest('[data-slot="accordion"]');
     expect(peopleGrid).toHaveClass(...PEOPLE_GRID_CLASSES.split(' '));
     expect(peopleGrid?.className).not.toContain('auto-fill');
-    // The column counts follow the Individuals section's width, not the window's.
-    const individualsSection = screen
-      .getByText('Individuals')
-      .closest('[data-slot="accordion-item"]');
-    expect(individualsSection).toHaveClass('tw:@container');
+    // The column counts follow the People section's width, not the window's.
+    const peopleSection = screen.getByText('People').closest('[data-slot="accordion-item"]');
+    expect(peopleSection).toHaveClass('tw:@container');
   });
 
   test('given each width step of the people grid then it holds at most four cards of at least 260px', () => {
