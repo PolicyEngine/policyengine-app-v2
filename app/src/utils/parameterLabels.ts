@@ -53,19 +53,6 @@ export function getHierarchicalLabels(
 }
 
 /**
- * Returns all labels for display (no truncation).
- */
-export function buildCompactLabel(labels: string[]): {
-  displayParts: string[];
-  hasMore: boolean;
-} {
-  return {
-    displayParts: labels,
-    hasMore: false,
-  };
-}
-
-/**
  * Formats label parts into a readable string.
  */
 export function formatLabelParts(parts: string[]): string {
