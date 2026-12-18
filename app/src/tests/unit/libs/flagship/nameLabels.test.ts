@@ -95,6 +95,16 @@ describe('listWords', () => {
     );
   });
 
+  test('given a list that holds a name twice then it and its change name it once', () => {
+    // As the energy-efficient home improvement credits hold two of theirs.
+    const currentLaw = ['ssi', 'tanf', 'tanf'];
+    const words = listWords(VARIABLES, { '2009-01-01': currentLaw });
+
+    expect.soft(words.listText(currentLaw)).toBe('SSI, TANF');
+    expect.soft(words.changeText(currentLaw, ['ssi'])).toBe('removes TANF');
+    expect.soft(words.changeText(['ssi'], currentLaw)).toBe('adds TANF');
+  });
+
   test("given a reform's name current law lacks then the rule reads it with current law's names", () => {
     // `CITIZEN` is no state: with it in the reform, no enum holds every name.
     const words = listWords(VARIABLES, { '2020-01-01': ['DACA', 'UNDOCUMENTED'] }, [
