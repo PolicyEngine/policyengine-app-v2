@@ -1226,6 +1226,7 @@ describe('getEconomyReproducibilityCode', () => {
     );
 
     // Then
+    expect(code).toContain('from policyengine.outputs import ChangeAggregate, ChangeAggregateType');
     expect(code.slice(-EXPECTED_STATE_REVENUE_ROWS.length)).toEqual(EXPECTED_STATE_REVENUE_ROWS);
   });
 

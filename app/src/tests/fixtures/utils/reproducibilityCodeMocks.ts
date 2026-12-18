@@ -582,7 +582,15 @@ export const EXPECTED_UK_BUDGET_ROWS = [
 
 /** The rows that print a US state report's state revenue change for one year. */
 export const EXPECTED_STATE_REVENUE_ROWS = [
-  '    state_revenue_change = change(baseline, reformed, "household_state_income_tax")',
+  '    state_revenue = ChangeAggregate(',
+  '        baseline_simulation=baseline,',
+  '        reform_simulation=reformed,',
+  '        variable="household_state_income_tax",',
+  '        entity="household",',
+  '        aggregate_type=ChangeAggregateType.SUM,',
+  '    )',
+  '    state_revenue.run()',
+  '    state_revenue_change = state_revenue.result',
   `    # The overview's "Annual state revenue loss" (when negative), "gain" or "change".`,
   '    print(year, "state revenue change:", round(state_revenue_change))',
 ];
