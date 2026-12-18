@@ -50,7 +50,7 @@ export function listChangeBlocks(
   );
 }
 
-/** Where a long list's button can't go, inside another button, `rest` is 'text' (see BulletedLists). */
+/** 'text' in Build's rows, which take no button of a list's own (see BulletedLists). */
 type Rest = 'button' | 'text';
 
 /**
@@ -129,9 +129,8 @@ export function ListBlocks({
 
 /**
  * Shows a list in its words once the labels are in; until then, that they
- * load or failed. A failure offers to try again, except inside another
- * button, where no button can go: Build's row opens to a checklist that
- * offers it.
+ * load or failed. A failure offers to try again, except in Build's rows
+ * (`rest` 'text'), which open to a checklist that offers it.
  */
 function WithListWords({
   path,

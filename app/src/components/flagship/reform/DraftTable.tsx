@@ -46,8 +46,14 @@ export const ROW_GRID =
 /**
  * The same columns for a table that holds a list, whose options show a
  * row each: current law and the new value take a share of its width, so
- * most options fit on one row. Below 800 px "Effective" gives them room,
- * as a list's change already says when it applies.
+ * most options fit on one row.
+ */
+const MIXED_ROW_GRID =
+  'tw:grid tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_45%_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_136px_64px] tw:@min-[800px]:grid-cols-[minmax(0,1fr)_22%_26%_136px_64px]';
+/**
+ * Where every row is a list, "Effective" gives them more room below
+ * 800 px: a list's change already says when it applies, which a number's
+ * says nowhere else.
  */
 const LIST_ROW_GRID =
   'tw:grid tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_45%_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_64px] tw:@min-[800px]:grid-cols-[minmax(0,1fr)_22%_26%_136px_64px]';
@@ -372,7 +378,7 @@ export default function DraftTable({
   const isList = (provision: DraftProvision) =>
     isNameList(provision.baselineValue) || isNameList(provision.value);
   const holdsLists = changes.some(isList);
-  const rowGrid = holdsLists ? LIST_ROW_GRID : ROW_GRID;
+  const rowGrid = !holdsLists ? ROW_GRID : changes.every(isList) ? LIST_ROW_GRID : MIXED_ROW_GRID;
 
   const headerCell: React.CSSProperties = {
     fontSize: typography.fontSize.xs,

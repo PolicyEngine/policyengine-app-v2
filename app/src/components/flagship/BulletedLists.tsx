@@ -88,7 +88,8 @@ function BulletedList({ block, rest }: { block: NameBlock; rest: 'button' | 'tex
  * Each block is a list under its heading: "Removes", then what a change
  * takes out. A list reads from the left wherever it sits, and a long one
  * shows its first options and a button that shows the rest; `rest` is
- * 'text' inside another button, which says how many more there are.
+ * 'text' in Build's rows, most of them buttons, which say how many more
+ * there are and open to all of them.
  */
 export default function BulletedLists({
   blocks,
