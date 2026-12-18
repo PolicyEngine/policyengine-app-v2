@@ -1132,6 +1132,10 @@ describe('getEconomyReproducibilityCode', () => {
     expect(code[1]).toBe(
       `%pip install "policyengine[uk]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-uk==${ECONOMY_RUN_VERSIONS.UK_PACKAGE}"`
     );
+    expect(code.filter((row) => /^(import|from) /.test(row))).toEqual([
+      'import policyengine as pe',
+      'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
+    ]);
     const extraVariablesStart = code.indexOf(EXPECTED_UK_EXTRA_VARIABLES[0]);
     expect(
       code.slice(extraVariablesStart, extraVariablesStart + EXPECTED_UK_EXTRA_VARIABLES.length)
