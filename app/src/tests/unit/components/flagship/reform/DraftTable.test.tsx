@@ -1261,6 +1261,29 @@ describe('DraftTable with a group of lists changed from different years', () => 
     }
   );
 
+  test('given a number beside the lists then "Effective" keeps the room its dates need', () => {
+    // The width of "Effective" in a table from 640 px wide, from its header's columns.
+    const effectiveWidth = () =>
+      screen
+        .getByText('Effective')
+        .parentElement!.className.match(/@min-\[640px\]:grid-cols-\[\S*_(\d+)px_64px\]/)?.[1];
+    const { unmount } = render(<TableHarness />);
+    // A list's change says when it applies, so "Effective" gives the lists room.
+    expect(effectiveWidth()).toBe('88');
+    unmount();
+
+    addDraftProvision('us', {
+      path: 'gov.test.amount',
+      breadcrumb: 'Amount',
+      unit: 'currency-USD',
+      baselineValue: 100,
+      value: 200,
+    });
+    render(<TableHarness />);
+
+    expect(effectiveWidth()).toBe('136');
+  });
+
   test("given a list's changes in Custom dates then the table of changes shows an option a row", async () => {
     const user = userEvent.setup();
     render(<TableHarness />);
