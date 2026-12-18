@@ -169,6 +169,7 @@ const detailsStyle: CSSProperties = {
   fontSize: typography.fontSize.sm,
   color: colors.text.secondary,
 };
+const noteStyle: CSSProperties = { margin: 0, fontStyle: 'italic' };
 const detailsLinkStyle: CSSProperties = { color: colors.primary[600] };
 
 /** What calculated the report, when it was published, its other versions, and the report itself. */
@@ -177,12 +178,12 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
   const countryPackage = `policyengine-${countryId}`;
   return (
     <div style={detailsStyle}>
-      <p style={{ margin: 0 }}>
+      <p style={noteStyle}>
         {`Calculated with policyengine.py v. ${version.policyengine_version} and ${countryPackage} ${version.country_package_version}. Published ${fullDate(version.published_at)}.`}
       </p>
       {shown.show_past_versions && versions.length > 1 && (
         <nav aria-label="Versions of this page">
-          <p style={{ margin: 0 }}>Versions of this page:</p>
+          <p style={noteStyle}>You can open older versions of this page:</p>
           <ul
             style={{
               margin: 0,
