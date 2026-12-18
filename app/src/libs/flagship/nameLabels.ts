@@ -89,7 +89,7 @@ export function nameLabeler(
 export interface ListWords {
   /** A name's label, or its code where the model gives none. */
   label: (name: string) => string;
-  /** A list as text: its names' labels, comma-separated, or "None" when empty. */
+  /** A list as text: each name's label once, comma-separated, or "None" when empty. */
   listText: (list: readonly string[]) => string;
   /** A change as text: "removes …; adds …", or "no change". */
   changeText: (baseline: unknown, value: unknown) => string;
@@ -104,7 +104,7 @@ export function listWords(
   const label = nameLabeler(variables, namesOfList(values, ...reformLists));
   return {
     label,
-    listText: (list) => formatNameList(list.map(label)),
+    listText: (list) => formatNameList([...new Set(list)].map(label)),
     changeText: (baseline, value) => describeChange(baseline, value, String, label),
   };
 }

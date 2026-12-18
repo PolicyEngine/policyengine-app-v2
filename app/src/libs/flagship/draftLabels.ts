@@ -47,11 +47,12 @@ export function describeChange(
   variableLabel: (name: string) => string = (name) => name
 ): string {
   if (Array.isArray(baseline) && Array.isArray(value)) {
-    const removed = baseline.filter((name) => !value.includes(name)).map(variableLabel);
-    const added = value.filter((name) => !baseline.includes(name)).map(variableLabel);
+    // A list can hold a name twice; a reader needs it once.
+    const removed = [...new Set(baseline)].filter((name) => !value.includes(name));
+    const added = [...new Set(value)].filter((name) => !baseline.includes(name));
     const parts = [
-      removed.length ? `removes ${removed.join(', ')}` : '',
-      added.length ? `adds ${added.join(', ')}` : '',
+      removed.length ? `removes ${removed.map(variableLabel).join(', ')}` : '',
+      added.length ? `adds ${added.map(variableLabel).join(', ')}` : '',
     ].filter(Boolean);
     return parts.length ? parts.join('; ') : 'no change';
   }
