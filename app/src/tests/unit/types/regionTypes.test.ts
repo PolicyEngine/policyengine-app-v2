@@ -2,16 +2,8 @@ import { describe, expect, test } from 'vitest';
 import {
   EXPECTED_UK_REGION_TYPES,
   EXPECTED_US_REGION_TYPES,
-  INVALID_SCOPE_VALUES,
-  VALID_UK_SCOPE_VALUES,
-  VALID_US_SCOPE_VALUES,
 } from '@/tests/fixtures/types/regionTypesMocks';
-import {
-  isUKScopeType,
-  isUSScopeType,
-  UK_REGION_TYPES,
-  US_REGION_TYPES,
-} from '@/types/regionTypes';
+import { UK_REGION_TYPES, US_REGION_TYPES } from '@/types/regionTypes';
 
 describe('regionTypes', () => {
   describe('US_REGION_TYPES', () => {
@@ -86,86 +78,6 @@ describe('regionTypes', () => {
       expect(keys).toContain('COUNTRY');
       expect(keys).toContain('CONSTITUENCY');
       expect(keys).toContain('LOCAL_AUTHORITY');
-    });
-  });
-
-  describe('isUSScopeType', () => {
-    test.each(VALID_US_SCOPE_VALUES)('given valid US scope "%s" then returns true', (scope) => {
-      // Given / When
-      const result = isUSScopeType(scope);
-
-      // Then
-      expect(result).toBe(true);
-    });
-
-    test.each(INVALID_SCOPE_VALUES)('given invalid scope "%s" then returns false', (scope) => {
-      // Given / When
-      const result = isUSScopeType(scope);
-
-      // Then
-      expect(result).toBe(false);
-    });
-
-    test('given "place" scope then returns true', () => {
-      // Given
-      const scope = 'place';
-
-      // When
-      const result = isUSScopeType(scope);
-
-      // Then
-      expect(result).toBe(true);
-    });
-
-    test('given "city" scope then returns false', () => {
-      // Given
-      const scope = 'city';
-
-      // When
-      const result = isUSScopeType(scope);
-
-      // Then
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('isUKScopeType', () => {
-    test.each(VALID_UK_SCOPE_VALUES)('given valid UK scope "%s" then returns true', (scope) => {
-      // Given / When
-      const result = isUKScopeType(scope);
-
-      // Then
-      expect(result).toBe(true);
-    });
-
-    test.each(INVALID_SCOPE_VALUES)('given invalid scope "%s" then returns false', (scope) => {
-      // Given / When
-      const result = isUKScopeType(scope);
-
-      // Then
-      expect(result).toBe(false);
-    });
-
-    test('given "constituency" scope then returns true', () => {
-      // Given
-      const scope = 'constituency';
-
-      // When
-      const result = isUKScopeType(scope);
-
-      // Then
-      expect(result).toBe(true);
-    });
-
-    test('given "place" scope then returns false', () => {
-      // Given
-      const scope = 'place';
-
-      // When
-      const result = isUKScopeType(scope);
-
-      // Then
-      expect(result).toBe(false);
     });
   });
 });

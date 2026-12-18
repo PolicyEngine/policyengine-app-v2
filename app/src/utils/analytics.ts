@@ -69,16 +69,6 @@ export function trackNewsletterSignup() {
   trackEvent('newsletter_signup');
 }
 
-/** Fires when user clicks "Build Report" to start the creation flow */
-export function trackReportStarted() {
-  trackEvent('report_started');
-}
-
-/** Fires when user saves a custom policy */
-export function trackPolicyCreated() {
-  trackEvent('policy_created');
-}
-
 /** Fires when user downloads CSV data from a chart */
 export function trackChartCsvDownloaded() {
   trackEvent('chart_csv_downloaded');

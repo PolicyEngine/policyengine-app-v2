@@ -30,7 +30,9 @@
  *    change adds `calculator-app/src/app/[countryId]/(workspace)/households/page.tsx`
  *    rendering `SavedHouseholdsPage`, a "households" screen in
  *    `workspaceRoutes.ts` and `libs/flagship/shellRoutes.ts`, and a link in
- *    the workspace navigation.
+ *    the workspace navigation. It also deletes the `/households` entry of
+ *    the redirects in `calculator-app/next.config.ts`, which otherwise
+ *    sends every fresh load of the address to Build.
  *
  * `HouseholdReportPage` calculates each household as an API v2 household
  * report (`/v2/reports`) and saves it at that run.

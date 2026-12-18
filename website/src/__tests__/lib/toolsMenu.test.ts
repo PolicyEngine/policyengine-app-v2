@@ -12,11 +12,9 @@ import {
   MAIN_APP_ID,
   MAIN_APP_LABEL,
 } from "@/lib/toolsMenu";
-// The calculator header's copy of the lookup, checked against this one below.
-import {
-  getToolsMenuEntries,
-  MAIN_APP_LABEL as CALCULATOR_MAIN_APP_LABEL,
-} from "../../../../app/src/utils/toolsMenu";
+// The calculator's copy of the lookup, which app v3's top bar reads, checked
+// against this one below.
+import { getToolsMenuEntries } from "../../../../app/src/utils/toolsMenu";
 
 // The header's Tools menu and the homepage's tools section list these.
 // Invariants, for every country C:
@@ -171,10 +169,6 @@ describe("tools menu, website and calculator", () => {
         );
       }),
     );
-  });
-
-  test("both name the main app the same way", () => {
-    expect(CALCULATOR_MAIN_APP_LABEL).toBe(MAIN_APP_LABEL);
   });
 
   test("both read the same apps.json: the website's is a symlink to the calculator's", () => {

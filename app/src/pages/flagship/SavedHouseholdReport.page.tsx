@@ -22,6 +22,8 @@ import type { HouseholdBreakdownSource } from '@/components/flagship/report/hous
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
+import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
+import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
@@ -62,8 +64,6 @@ import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
-import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { MetadataState } from '@/types/metadata';

@@ -2,11 +2,9 @@
 
 import { use } from "react";
 import dynamic from "next/dynamic";
-import FlagshipGate from "../../FlagshipGate";
 
-// Client-only: the chart stack (plotly) cannot render during SSR, and
-// the page's data (localStorage provenance, calculation polling) is
-// browser-side anyway.
+// Client-only: the page's data (localStorage provenance, calculation
+// polling) is browser-side.
 const FlagshipReportPage = dynamic(
   () => import("@/pages/flagship/Report.page"),
   {
@@ -21,9 +19,5 @@ export default function FlagshipReportRoute({
 }) {
   const { userReportId } = use(params);
 
-  return (
-    <FlagshipGate>
-      <FlagshipReportPage userReportId={userReportId} />
-    </FlagshipGate>
-  );
+  return <FlagshipReportPage userReportId={userReportId} />;
 }

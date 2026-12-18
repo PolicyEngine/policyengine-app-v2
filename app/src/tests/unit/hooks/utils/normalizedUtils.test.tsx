@@ -1,18 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  combineLoadingStates,
-  extractUniqueIds,
-  useParallelQueries,
-} from '@/hooks/utils/queryUtils';
+import { extractUniqueIds, useParallelQueries } from '@/hooks/utils/queryUtils';
 import {
   createDisabledQueryConfig,
   createErrorQueryConfig,
   createMockQueryClient,
   createMockQueryConfig,
   createWrapper,
-  mockLoadingStates,
   TEST_ENTITIES,
   TEST_ERRORS,
   TEST_IDS,
@@ -101,52 +96,6 @@ describe('normalizedUtils', () => {
       expect(result.current.queries).toHaveLength(0);
       expect(result.current.isLoading).toBe(false);
       expect(result.current.error).toBeNull();
-    });
-  });
-
-  describe('combineLoadingStates', () => {
-    it('given all idle then returns not loading', () => {
-      // Given
-      const states = mockLoadingStates.allIdle;
-
-      // When
-      const result = combineLoadingStates(...states);
-
-      // Then
-      expect(result.isLoading).toBe(false);
-      expect(result.error).toBeNull();
-    });
-
-    it('given any loading then returns loading', () => {
-      // Given
-      const states = mockLoadingStates.oneLoading;
-
-      // When
-      const result = combineLoadingStates(...states);
-
-      // Then
-      expect(result.isLoading).toBe(true);
-    });
-
-    it('given any error then returns first error', () => {
-      // Given
-      const states = mockLoadingStates.oneError;
-
-      // When
-      const result = combineLoadingStates(...states);
-
-      // Then
-      expect(result.error).toBeInstanceOf(Error);
-      expect(result.error?.message).toBe('Test error');
-    });
-
-    it('given empty array then returns idle state', () => {
-      // When
-      const result = combineLoadingStates();
-
-      // Then
-      expect(result.isLoading).toBe(false);
-      expect(result.error).toBeNull();
     });
   });
 

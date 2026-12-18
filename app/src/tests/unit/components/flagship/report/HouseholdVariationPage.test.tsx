@@ -17,10 +17,10 @@ function pageStandIn(label: string) {
     );
   };
 }
-vi.mock('@/pages/report-output/earnings-variation/EarningsVariationSubPage', () => ({
+vi.mock('@/components/flagship/report/household/EarningsVariationSubPage', () => ({
   default: pageStandIn('Earnings variation'),
 }));
-vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () => ({
+vi.mock('@/components/flagship/report/household/MarginalTaxRatesSubPage', () => ({
   default: pageStandIn('Marginal tax rates'),
 }));
 

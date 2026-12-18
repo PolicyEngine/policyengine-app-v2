@@ -23,7 +23,14 @@ import {
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
+import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  LOCAL_THRESHOLD,
+  LOS_ANGELES_COUNTY,
+  NATIONAL_THRESHOLD,
+  SPM_RECEIPT,
+  SPM_THRESHOLD_LIST_LABEL,
+} from '@/tests/fixtures/spm/spmMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -122,6 +129,23 @@ function HouseholdBuilderStandIn({
       </button>
       <button type="button" onClick={() => onNumChildrenChange(2)}>
         Two children
+      </button>
+      {/* Like the builder's State field. */}
+      <button
+        type="button"
+        onClick={() =>
+          onChange(
+            household.setGroupVariableAtYear(
+              'households',
+              'your household',
+              'state_name',
+              year,
+              'CA'
+            )
+          )
+        }
+      >
+        Live in California
       </button>
       <button
         type="button"
@@ -239,6 +263,8 @@ describe('HouseholdImpactSection', () => {
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    Element.prototype.setPointerCapture ??= vi.fn();
+    Element.prototype.releasePointerCapture ??= vi.fn();
   });
 
   afterEach(() => {
@@ -522,27 +548,25 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
-    ).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
+      NATIONAL_THRESHOLD
+    );
   });
 
   test('given local thresholds and a county then the household is sent with them', async () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' }),
-      'county'
-    );
-    await user.type(screen.getByRole('textbox', { name: /County FIPS code/ }), '06037');
+    await user.click(screen.getByRole('button', { name: 'Live in California' }));
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    await chooseCounty(user, LOS_ANGELES_COUNTY.name);
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
     const sent = mockCreateHousehold.mock.calls[0][0];
     expect(sent.spm).toEqual({ geography_kind: 'county' });
     expect(sent.data.households['your household'].county_fips).toEqual({
-      [HOUSEHOLD_YEAR]: '06037',
+      [HOUSEHOLD_YEAR]: LOS_ANGELES_COUNTY.fips,
     });
   });
 
@@ -941,7 +965,7 @@ describe('HouseholdImpactSection', () => {
       renderSection({ countryId: 'uk' });
 
       expect(
-        screen.queryByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
+        screen.queryByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })
       ).not.toBeInTheDocument();
     });
 

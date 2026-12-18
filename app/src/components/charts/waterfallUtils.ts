@@ -134,25 +134,6 @@ export function computeWaterfallData(
   return result;
 }
 
-/**
- * Compute the Y-axis domain for waterfall chart data.
- *
- * Examines all range values (and always includes 0) then adds 10% padding
- * so bars don't touch the axis edges.
- */
-export function getWaterfallDomain(data: WaterfallDatum[]): [number, number] {
-  let min = 0;
-  let max = 0;
-
-  for (const d of data) {
-    min = Math.min(min, d.range[0]);
-    max = Math.max(max, d.range[1]);
-  }
-
-  const pad = (max - min) * 0.1 || 0.1;
-  return [min - pad, max + pad];
-}
-
 export interface WaterfallConnector {
   /** Y data value where the connector sits (the running total between bars) */
   y: number;

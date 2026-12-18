@@ -7,8 +7,8 @@ import { countryIds } from "@/libs/countries";
 import { geolocationService } from "@/routing/geolocation/GeolocationService";
 
 /**
- * Root page — redirects to /:countryId based on IP geolocation. The
- * country index route owns the landing decision (ask vs reports).
+ * Root page — redirects to /:countryId based on IP geolocation, which
+ * next.config.ts's redirects send on to that country's Build page.
  */
 export default function RootPage() {
   const router = useRouter();

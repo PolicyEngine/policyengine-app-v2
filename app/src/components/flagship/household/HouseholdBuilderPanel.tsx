@@ -113,7 +113,6 @@ export default function HouseholdBuilderPanel({
       onMaritalStatusChange={(status) => onChange(household.withBuilderMaritalStatus(year, status))}
       onNumChildrenChange={(count) => onChange(household.withBuilderChildCount(year, count))}
       disabled={disabled}
-      layout="columns"
       suggestedVariables={suggestedVariables}
       suggestedLabel="Related to this reform"
       searchRanking="relevance"

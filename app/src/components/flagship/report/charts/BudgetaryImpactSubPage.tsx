@@ -7,6 +7,13 @@ import {
   MINUS,
   pickCurrencyUnit,
 } from '@/components/flagship/report/charts/barLayout';
+import {
+  BudgetWaterfallTooltip,
+  formatBillions,
+  getBudgetChartTitle,
+  getBudgetCsvRows,
+  getBudgetFillColor,
+} from '@/components/flagship/report/charts/budgetChartUtils';
 import ReportWaterfallChart from '@/components/flagship/report/charts/ReportWaterfallChart';
 import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -14,13 +21,6 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import type { CountryId } from '@/libs/countries';
 import { tooltipText } from '@/libs/flagship/tooltipText';
-import {
-  BudgetWaterfallTooltip,
-  formatBillions,
-  getBudgetChartTitle,
-  getBudgetCsvRows,
-  getBudgetFillColor,
-} from '@/pages/report-output/budgetary-impact/budgetChartUtils';
 import type { RootState } from '@/store';
 import { absoluteChangeMessage } from '@/utils/chartMessages';
 import { getClampedChartHeight } from '@/utils/chartUtils';

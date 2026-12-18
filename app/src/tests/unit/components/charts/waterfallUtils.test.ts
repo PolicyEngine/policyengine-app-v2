@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { getConnectorY } from '@/components/charts/WaterfallChart';
 import {
   computeBarMetrics,
   computeWaterfallConnectors,
   computeWaterfallData,
-  getWaterfallDomain,
   type WaterfallItem,
 } from '@/components/charts/waterfallUtils';
 
@@ -267,59 +265,6 @@ describe('computeWaterfallData', () => {
   });
 });
 
-describe('getWaterfallDomain', () => {
-  it('returns padded domain that includes all bar positions', () => {
-    const data = computeWaterfallData(
-      [
-        { name: 'A', value: 10 },
-        { name: 'B', value: -3 },
-        { name: 'Total', value: 7, isTotal: true },
-      ],
-      fmt
-    );
-
-    const [min, max] = getWaterfallDomain(data);
-
-    // Ranges: [0,10], [7,10], [0,7] → min=0, max=10, pad=1.0
-    expect(min).toBeLessThan(0);
-    expect(max).toBeGreaterThan(10);
-  });
-
-  it('includes negative bar positions', () => {
-    const data = computeWaterfallData(
-      [
-        { name: 'A', value: -5 },
-        { name: 'B', value: -3 },
-      ],
-      fmt
-    );
-
-    const [min, max] = getWaterfallDomain(data);
-
-    // Ranges: [-5,0], [-8,-5] → min=-8, max=0, pad=0.8
-    expect(min).toBeLessThan(-8);
-    expect(max).toBeGreaterThan(0);
-  });
-
-  it('always includes zero in the range', () => {
-    const data = computeWaterfallData([{ name: 'A', value: 5 }], fmt);
-
-    const [min, max] = getWaterfallDomain(data);
-
-    // Range: [0,5] → min=0, max=5, pad=0.5
-    expect(min).toBeLessThanOrEqual(0);
-    expect(max).toBeGreaterThanOrEqual(5);
-  });
-
-  it('returns small default padding for empty data', () => {
-    const [min, max] = getWaterfallDomain([]);
-
-    // min=0, max=0, pad defaults to 0.1
-    expect(min).toBe(-0.1);
-    expect(max).toBe(0.1);
-  });
-});
-
 describe('computeWaterfallConnectors', () => {
   it('given a standalone bar then no connector joins it', () => {
     const data = computeWaterfallData(
@@ -468,24 +413,6 @@ describe('computeWaterfallConnectors', () => {
     expect(connectors[0]).toEqual({ y: 10, fromIndex: 0, toIndex: 1 });
     // Zero→B at 10 (zero: base + barHeight = 10 + 0)
     expect(connectors[1]).toEqual({ y: 10, fromIndex: 1, toIndex: 2 });
-  });
-});
-
-describe('getConnectorY', () => {
-  it('returns bar.y for top edge', () => {
-    expect(getConnectorY({ y: 50, height: 100 }, 'top')).toBe(50);
-  });
-
-  it('returns bar.y + bar.height for bottom edge', () => {
-    expect(getConnectorY({ y: 50, height: 100 }, 'bottom')).toBe(150);
-  });
-
-  it('returns bar.y when height is zero (top edge)', () => {
-    expect(getConnectorY({ y: 80, height: 0 }, 'top')).toBe(80);
-  });
-
-  it('returns bar.y when height is zero (bottom edge)', () => {
-    expect(getConnectorY({ y: 80, height: 0 }, 'bottom')).toBe(80);
   });
 });
 
