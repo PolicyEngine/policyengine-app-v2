@@ -25,10 +25,10 @@ const APP_V2_REPORT_ID = ":userReportId(sur-[^/]+)";
 /**
  * Every app v2 address, and the app v3 pages that only redirected in the
  * browser, sent to the app v3 page that replaces it. Next.js applies these
- * before it looks for a page, so an app v2 page still in the repository
- * answers only an address these sources don't match, such as one with a
- * percent-encoded country (`/%75s/reports`). Next.js keeps the query
- * string. Permanent (308) unless a later app v3 page may take the address:
+ * before it looks for a page. App v2's pages are gone, so an address these
+ * sources don't match, such as one with a percent-encoded country
+ * (`/%75s/reports`), is not found. Next.js keeps the query string.
+ * Permanent (308) unless a later app v3 page may take the address:
  * a browser remembers a permanent redirect. A task that gives one of these
  * addresses a page deletes its entry here.
  */

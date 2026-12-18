@@ -3,12 +3,27 @@ import { useSelector } from 'react-redux';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import BudgetaryImpactByProgramSubPage from '@/components/flagship/report/charts/BudgetaryImpactByProgramSubPage';
 import BudgetaryImpactSubPage from '@/components/flagship/report/charts/BudgetaryImpactSubPage';
+import {
+  getBudgetCsvRows,
+  getDetailedBudgetCsvRows,
+} from '@/components/flagship/report/charts/budgetChartUtils';
 import DeepPovertyImpactByAgeSubPage from '@/components/flagship/report/charts/DeepPovertyImpactByAgeSubPage';
 import DeepPovertyImpactByGenderSubPage from '@/components/flagship/report/charts/DeepPovertyImpactByGenderSubPage';
+import {
+  getDecileAverageCsvRows,
+  getDecileRelativeCsvRows,
+  getWinnersLosersCsvRows,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
 import DistributionalImpactIncomeAverageSubPage from '@/components/flagship/report/charts/DistributionalImpactIncomeAverageSubPage';
 import DistributionalImpactIncomeRelativeSubPage from '@/components/flagship/report/charts/DistributionalImpactIncomeRelativeSubPage';
+import { getInequalityCsvRows } from '@/components/flagship/report/charts/inequalityChartUtils';
 import InequalityImpactSubPage from '@/components/flagship/report/charts/InequalityImpactSubPage';
 import { POVERTY_AGE_CSV_LABELS } from '@/components/flagship/report/charts/povertyAgeGroups';
+import {
+  getPovertyByAgeCsvRows,
+  getPovertyByGenderCsvRows,
+  getPovertyByRaceCsvRows,
+} from '@/components/flagship/report/charts/povertyChartUtils';
 import PovertyImpactByAgeSubPage from '@/components/flagship/report/charts/PovertyImpactByAgeSubPage';
 import PovertyImpactByGenderSubPage from '@/components/flagship/report/charts/PovertyImpactByGenderSubPage';
 import PovertyImpactByRaceSubPage from '@/components/flagship/report/charts/PovertyImpactByRaceSubPage';
@@ -20,21 +35,6 @@ import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import { SHOW_BUDGET_BY_PROGRAMME } from '@/libs/flagship/reportCards';
-import {
-  getBudgetCsvRows,
-  getDetailedBudgetCsvRows,
-} from '@/pages/report-output/budgetary-impact/budgetChartUtils';
-import {
-  getDecileAverageCsvRows,
-  getDecileRelativeCsvRows,
-  getWinnersLosersCsvRows,
-} from '@/pages/report-output/distributional-impact/distributionalChartUtils';
-import { getInequalityCsvRows } from '@/pages/report-output/inequality-impact/inequalityChartUtils';
-import {
-  getPovertyByAgeCsvRows,
-  getPovertyByGenderCsvRows,
-  getPovertyByRaceCsvRows,
-} from '@/pages/report-output/poverty-impact/povertyChartUtils';
 import type { RootState } from '@/store';
 
 type PovertyDepth = 'regular' | 'deep';

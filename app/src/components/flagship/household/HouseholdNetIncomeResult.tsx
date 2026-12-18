@@ -19,7 +19,7 @@ import type { CountryId } from '@/libs/countries';
  * A household's result under one policy, with no reform to compare: its
  * annual net income, then the v2 breakdowns of it (the net income tree,
  * varying earnings, marginal tax rates), each under that policy alone.
- * App v3 shows no SPM methodology footnote; app v2's household report does.
+ * It shows no SPM methodology footnote.
  */
 export default function HouseholdNetIncomeResult({
   netIncome,

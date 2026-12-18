@@ -4,8 +4,8 @@
 
 The `app/` directory holds the calculator code. `calculator-app/` (Next.js) compiles it through `externalDir`, with `@/*` mapped to `app/src/*`; `app/` has no build of its own, and Vite there only runs Storybook and Vitest. The website lives only in `website/`: the Vite copies of its pages were deleted after the Next.js cutover (#817), and the Vite calculator build after it.
 
-- Calculator components and pages (report builder, household, charts, sidebar, report output, pathways, etc.) live in `app/src/`.
-- `flagship/FlagshipTopBar.tsx` is the calculator's header, which `StandardLayout` renders through `FlagshipShell`. `homeHeader/` and `shared/HomeHeader.tsx` are app v2's older header, still used by its `PolicyParameterSelectorView` until E3 · 3 deletes app v2's pages. The website's header is `website/src/components/Header.tsx`.
+- Calculator components and pages (Build, Reforms, reports, household, charts, etc.) live in `app/src/`.
+- `flagship/FlagshipTopBar.tsx` is the calculator's header, which `StandardLayout` renders through `FlagshipShell`. The website's header is `website/src/components/Header.tsx`.
 - `app/src/libs/countries.ts` holds the calculator's country list, `countryIds`. The website imports it by relative path to decide which country pages link to the calculator, and `calculator-app/next.config.ts` to build its redirects, so the module must not use the `@/` alias.
 - `app/src/data/` holds data the website shares (posts.json and the article files, authors.json, citations.json, apps.json, events.json); `website/src/data/` links to these files.
 - `app/public/assets/` holds static assets that the website build copies in. `calculator-app/public` is a symlink to `app/public`, so everything in `app/public` is served on app.policyengine.org.
@@ -17,7 +17,6 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
 
 - `docs/engineering/skills/design-tokens.md` - Color, spacing, typography tokens
 - `docs/engineering/skills/chart-standards.md` - Recharts + Plotly chart patterns
-- `docs/engineering/skills/ingredient-patterns.md` - CRUD page patterns
 
 ### Critical rules
 
@@ -41,11 +40,6 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
    - Positive/gains: `colors.primary[500]` (teal)
    - Negative/losses: `colors.gray[600]`
    - Always wrap charts in `<ChartContainer>`
-
-4. **Ingredient pages** — Follow the standard pattern in `ingredient-patterns.md`:
-   - Use `IngredientReadView` component
-   - Use `RenameIngredientModal` for rename
-   - Transform data to `IngredientRecord[]`
 
 ## Branding and logos
 

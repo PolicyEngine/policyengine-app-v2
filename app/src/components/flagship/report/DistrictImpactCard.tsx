@@ -14,7 +14,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import {
   buildOutcomeMapData,
   getDistrictPayloadAvailability,
-} from '@/pages/report-output/SocietyWideOverview';
+} from '@/libs/flagship/districtOutcomes';
 import type { ReportOutputSocietyWideUS } from '@/types/metadata/ReportOutputSocietyWideUS';
 import { formatParameterValue } from '@/utils/chartValueUtils';
 import { formatCurrency, formatPercent } from '@/utils/formatters';

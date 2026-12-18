@@ -11,6 +11,5 @@ Current guidance:
 - `repository-guidance.md`: application ownership, repository structure, assets, embedded-site architecture, the related-work check, and pre-commit commands.
 - `design-tokens.md`: sentence case, design tokens, colors, spacing, and typography.
 - `chart-standards.md`: supported chart libraries, shared chart components, responsive sizing, tooltips, and exports.
-- `ingredient-patterns.md`: reusable list-page and rename patterns for policies, reports, simulations, households, and geographies.
 - `styling.md`: component styling, file organization, Tailwind conventions, and shared interface components.
 - `testing.md`: test commands, file layout, fixtures, mocks, accessibility queries, and coverage expectations.

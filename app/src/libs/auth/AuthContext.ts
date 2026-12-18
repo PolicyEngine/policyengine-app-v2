@@ -3,9 +3,8 @@ import { createContext, useContext } from 'react';
 /**
  * Sign-in state for the v3 workspace. This module has no Auth0
  * dependency, so code that only reads the state never bundles the SDK.
- * Without an AuthProvider in the tree (the legacy calculator, or sign-in
- * turned off) the state is 'disabled' and saved work stays in this
- * browser.
+ * Without an AuthProvider in the tree (sign-in turned off) the state is
+ * 'disabled' and saved work stays in this browser.
  *
  * Two states only, decided by the Auth0 session: the provider renders a
  * loading state while Auth0 restores the session, so nothing below it

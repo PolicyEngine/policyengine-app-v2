@@ -105,7 +105,6 @@ export const LISTED_WITHHELD_WELSH_CONSTITUENCY_CODES = [CARDIFF_EAST_CODE, CARD
 
 /** Newport, a Welsh local authority that no fixture's list names, and its name in the boundary file. */
 export const NEWPORT_CODE = 'W06000022';
-export const NEWPORT_NAME = 'Newport';
 
 /** The Welsh local authorities a Wales breakdown lists as withheld: Swansea alone. */
 export const LISTED_WITHHELD_WELSH_LOCAL_AUTHORITY_CODES = [SWANSEA_CODE];

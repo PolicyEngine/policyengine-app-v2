@@ -16,29 +16,13 @@ import type { MetadataRoutes } from '@/types/metadata';
  *   which name only an API v1 record, still list and open through
  *   API v1's routes.
  *
- * This constant is the only place app v3 chooses. It is not a runtime flag
- * or an environment variable, so every build behaves the same. Setting it
- * back to 'v1' undoes the move to API v2 without losing anything saved,
- * but at 'v1' app v3 doesn't list the reforms and reports that name only
- * API v2 records, and such a report's link doesn't open. The older report
- * builder, the `(calculator)` route group, stays on API v1 at either
- * value.
+ * This constant is the only place app v3 chooses, and it applies to every
+ * page, including the metadata that `MetadataBootstrap` loads. It is not a
+ * runtime flag or an environment variable, so every build behaves the same.
+ * Setting it back to 'v1' undoes the move to API v2 without losing anything
+ * saved, but at 'v1' app v3 doesn't list the reforms and reports that name
+ * only API v2 records, and such a report's link doesn't open.
  */
 export type V3ApiRoutes = MetadataRoutes;
 
 export const V3_API_ROUTES: V3ApiRoutes = 'v2';
-
-/** The Next.js route group holding app v3's workspace pages. */
-export const V3_WORKSPACE_ROUTE_GROUP = '(workspace)';
-
-/**
- * Where model metadata loads from for a page in this route group (the
- * segment below `[countryId]`): app v3 follows `v3Routes` (V3_API_ROUTES
- * unless a test names other routes); everything else stays on API v1.
- */
-export function metadataRoutesForRouteGroup(
-  routeGroup: string | null,
-  v3Routes: V3ApiRoutes = V3_API_ROUTES
-): V3ApiRoutes {
-  return routeGroup === V3_WORKSPACE_ROUTE_GROUP ? v3Routes : 'v1';
-}
