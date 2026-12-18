@@ -29,7 +29,7 @@ export const decorators = [
   (Story: React.ComponentType) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/us/reports']}>
+        <MemoryRouter initialEntries={['/us/reforms?filter=yours']}>
           <Routes>
             <Route path="/:countryId/*" element={<Story />} />
           </Routes>

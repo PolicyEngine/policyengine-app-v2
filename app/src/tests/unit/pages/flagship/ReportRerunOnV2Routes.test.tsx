@@ -1234,7 +1234,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       );
     });
 
-    test("given a budget window's report with more than one run then its All years view has an Overview tab and a Run history tab, which lists the runs", async () => {
+    test("given a budget window's report with more than one run then its All years view has an Overview tab, a Python tab and a Run history tab, which lists the runs", async () => {
       // Given
       const user = userEvent.setup();
       stubPublicApiFetch({
@@ -1261,7 +1261,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         within(screen.getByRole('tablist', { name: 'Report sections' }))
           .getAllByRole('tab')
           .map((tab) => tab.textContent)
-      ).toEqual(['Overview', 'Run history']);
+      ).toEqual(['Overview', 'Python', 'Run history']);
       expect(navigation.push).toHaveBeenCalledWith(
         `/us/report/${WINDOW_ROW_ID}?tab=${RUN_HISTORY_TAB}`
       );

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useParams } from "next/navigation";
 import { colors } from "@/designTokens";
-import { reportsHref } from "../../reportsHref";
+import { buildHref } from "../../buildHref";
 
 export default function CountryError({
   error,
@@ -13,7 +13,7 @@ export default function CountryError({
   reset: () => void;
 }) {
   const { countryId } = useParams<{ countryId: string }>();
-  const reportsPath = reportsHref(countryId);
+  const buildPath = buildHref(countryId);
 
   useEffect(() => {
     console.error("[Calculator] Route error:", error);
@@ -41,14 +41,14 @@ export default function CountryError({
         {/* A full page load rather than a client-side navigation, so the
             client state that may have caused the error is discarded. */}
         <a
-          href={reportsPath}
+          href={buildPath}
           className="tw:px-4 tw:py-2 tw:text-sm tw:font-medium tw:border tw:rounded-md"
           style={{
             borderColor: colors.border.light,
             color: colors.text.primary,
           }}
         >
-          Go to reports
+          Go to Build
         </a>
       </div>
     </div>

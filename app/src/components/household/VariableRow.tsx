@@ -34,17 +34,27 @@ export interface VariableRowProps {
 }
 
 /**
- * Sentence case label for display (capitalize first letter only)
+ * A word the model writes in capitals, such as "FIPS", "SNAP" or "(SUA)": at
+ * least two letters and no lower-case ones.
+ */
+function isWordInCapitals(word: string): boolean {
+  return (word.match(/\p{L}/gu) ?? []).length >= 2 && word === word.toUpperCase();
+}
+
+/**
+ * Sentence case label for display: the first letter capitalized and the rest
+ * lower case, except words the model writes in capitals ("County FIPS code").
  */
 function sentenceCaseLabel(label: string): string {
   if (!label) {
     return '';
   }
 
-  const firstLetter = label.charAt(0).toUpperCase();
-  const remainingText = label.slice(1).toLowerCase();
-
-  return firstLetter + remainingText;
+  const words = label
+    .split(/(\s+)/)
+    .map((word) => (isWordInCapitals(word) ? word : word.toLowerCase()))
+    .join('');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // Fixed width and height for remove button column (matches ActionIcon size="sm")

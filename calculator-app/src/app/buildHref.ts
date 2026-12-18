@@ -1,21 +1,21 @@
 import { countryIds, DEFAULT_COUNTRY } from "@/libs/countries";
 
 /**
- * The Reports page the error pages link to. `countryId` is the visitor's
+ * The Build page the error pages link to. `countryId` is the visitor's
  * country when the route has one. A value that is not a supported country
- * ID, or no value, links to the US Reports page.
+ * ID, or no value, links to the US Build page.
  */
-export function reportsHref(countryId: unknown): string {
+export function buildHref(countryId: unknown): string {
   const country = countryIds.find((id) => id === countryId) ?? DEFAULT_COUNTRY;
-  return `/${country}/reports`;
+  return `/${country}/build`;
 }
 
 /**
  * The first segment of a URL path, which is the country on country routes:
- * `"uk"` for `/uk/reports`. Undefined for `/`.
+ * `"uk"` for `/uk/build`. Undefined for `/`.
  *
  * The segment is decoded, as Next.js decodes route params: `usePathname()`
- * gives `/%75k/reports` for a request to that path, while the route's
+ * gives `/%75k/build` for a request to that path, while the route's
  * `countryId` is `"uk"`.
  */
 export function firstPathSegment(pathname: string): string | undefined {

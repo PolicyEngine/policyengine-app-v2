@@ -64,6 +64,7 @@ export {
   SelectScrollUpButton,
   SelectScrollDownButton,
 } from './select';
+export { SearchableSelect, type SearchableSelectOption } from './searchable-select';
 export { Skeleton } from './skeleton';
 export { Switch } from './switch';
 export {

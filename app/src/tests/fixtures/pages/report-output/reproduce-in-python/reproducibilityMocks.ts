@@ -127,7 +127,7 @@ export const EXPECTED_TEXT = {
   COPIED_LABEL: 'Copied!',
   PYTHON_LABEL: 'Python',
   MICROSIMULATION_INSTRUCTION: 'microsimulation results',
-  POLICYENGINE_VERSION_PREFIX: 'Resolved with policyengine.py',
+  POLICYENGINE_VERSION_PREFIX: 'Formulated with policyengine.py',
 } as const;
 
 /**
