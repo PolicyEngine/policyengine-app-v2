@@ -341,6 +341,19 @@ export const ENACTED_LIST_PRIOR_LAW_PROVISION: RunReportProvision = {
   ],
 };
 
+/** The same bill with no end date, where the law recorded before it gains a name in 2028. */
+export const ENACTED_LIST_CHANGING_LAW_PROVISION: RunReportProvision = {
+  ...ENACTED_LIST_PRIOR_LAW_PROVISION,
+  baselineValue: ['itemized'],
+  intervals: [
+    fromDate('2025-01-01', ['itemized', 'wagering_losses_deduction', 'tip_income_deduction']),
+  ],
+  baselineIntervals: [
+    { startDate: '2025-01-01', endDate: '2027-12-31', value: ['itemized'] },
+    fromDate('2028-01-01', ['itemized', 'wagering_losses_deduction']),
+  ],
+};
+
 /** A household report's baseline and reform, each setting the EITC maximum. */
 export const EITC_BASELINE = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000));
 export const EITC_REFORM = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 2000));

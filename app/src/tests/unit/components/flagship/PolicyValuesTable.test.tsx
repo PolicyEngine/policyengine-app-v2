@@ -18,6 +18,7 @@ import {
   ENACTED_DATED_NO_PRIOR_LAW_PROVISION,
   ENACTED_DATED_PROVISION,
   ENACTED_EARLIER_VALUE_PROVISION,
+  ENACTED_LIST_CHANGING_LAW_PROVISION,
   ENACTED_LIST_PRIOR_LAW_PROVISION,
   ENACTED_LIST_PROVISION,
   ENACTED_MID_YEAR_PROVISION,
@@ -792,11 +793,7 @@ describe('PolicyValuesTable', () => {
             {
               heading: 'After',
               parameters: [
-                policyParameter(
-                  UK_LIST_PATH,
-                  { startDate: '2026-01-01', endDate: '2026-04-05', value: ['basic_rate_tax'] },
-                  fromDate('2026-04-06', ['basic_rate_tax', 'savings_tax'])
-                ),
+                policyParameter(UK_LIST_PATH, fromDate('2026-01-01', ['basic_rate_tax'])),
               ],
             },
           ]}
@@ -805,10 +802,76 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows().map(([law, change]) => [law, change])).toEqual([
-        ['Basic rate tax, Higher rate tax', 'removes Higher rate tax'],
-        ['Basic rate tax, Higher rate tax, Savings tax', 'removes Higher rate tax'],
+      // The first row ends before tax year 2026-27 starts, so it reads "1 Jan 2026".
+      expect(cellRows()).toEqual([
+        ['Basic rate tax, Higher rate tax', 'removes Higher rate tax', '1 Jan 2026', '5 Apr 2026'],
+        [
+          'Basic rate tax, Higher rate tax, Savings tax',
+          'removes Higher rate tax, Savings tax',
+          '6 Apr 2026',
+          'No end date',
+        ],
       ]);
+      expect(foldLines(screen.getByRole('rowheader'))).toHaveLength(2);
+      expect(screen.getByText('1 Jan 2026 – 5 Apr 2026')).toBeInTheDocument();
+    });
+
+    test('given a list stored with a start date that is only a year then the table still draws it', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows().map(([law, change]) => [law, change])).toEqual([
+        [
+          'Itemized deductions, Wagering losses deduction, Tip income deduction',
+          'removes Wagering losses deduction',
+        ],
+      ]);
+    });
+
+    test("given a list with two periods then the second stands apart from the first's last name", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026-01-01', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const secondRow = screen.getAllByRole('row')[2];
+      within(secondRow)
+        .getAllByRole('cell')
+        .forEach((cell) => expect(cell).toHaveStyle({ paddingTop: spacing.md }));
     });
 
     test("given a list of an enum's values then they read by the enum's labels", () => {
@@ -924,6 +987,37 @@ describe('PolicyValuesTable', () => {
           'adds Tip income deduction',
           'Jan 1, 2025',
           'Dec 31, 2028',
+        ],
+      ]);
+    });
+
+    test('given the law recorded before a bill changes while the bill applies then each period reads its own law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_CHANGING_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_CHANGING_LAW_PROVISION]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          'Itemized deductions',
+          'adds Wagering losses deduction, Tip income deduction',
+          'Jan 1, 2025',
+          'Dec 31, 2027',
+        ],
+        [
+          'Itemized deductions, Wagering losses deduction',
+          'adds Tip income deduction',
+          'Jan 1, 2028',
+          'No end date',
         ],
       ]);
     });
