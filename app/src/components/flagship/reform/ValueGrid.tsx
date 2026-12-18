@@ -302,7 +302,8 @@ const labelCell: React.CSSProperties = {
 const cellPadding = `${spacing.xs} ${spacing.xs}`;
 /**
  * Custom dates' From and To beside a list: the narrowest that holds a date,
- * so that two 320 px boxes still fit beside them in a 1,024 px window.
+ * so that two 320 px boxes still fit beside them in a 1,024 px window, if
+ * the page's scrollbar takes no width (with one that does, they stack).
  */
 const LEAD_STACK_WIDTH = 164;
 
