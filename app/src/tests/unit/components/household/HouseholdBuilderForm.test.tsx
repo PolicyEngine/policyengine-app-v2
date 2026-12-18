@@ -5,12 +5,19 @@ import HouseholdBuilderForm, {
   rankVariablesBySearch,
 } from '@/components/household/HouseholdBuilderForm';
 import { Household } from '@/models/Household';
+import {
+  LOADED_US_BUILDER_METADATA,
+  SPM_CHOICE_STAND_IN,
+} from '@/tests/fixtures/components/household/householdBuilderFormMocks';
+import { COUNTY_SPM, LOS_ANGELES_COUNTY, NATIONAL_SPM } from '@/tests/fixtures/spm/spmMocks';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 // The SPM choice needs the full model metadata; here only its place in the form matters.
-vi.mock('@/components/household/SPMGeographyChoice', () => ({
-  default: () => <div>Supplemental Poverty Measure geography</div>,
-}));
+vi.mock('@/components/household/SPMGeographyChoice', async () => {
+  const { SPM_CHOICE_STAND_IN: standIn } =
+    await import('@/tests/fixtures/components/household/householdBuilderFormMocks');
+  return { default: () => <div>{standIn}</div> };
+});
 
 const YEAR = '2026';
 
@@ -33,18 +40,83 @@ function renderForm(props: Partial<React.ComponentProps<typeof HouseholdBuilderF
 }
 
 describe('HouseholdBuilderForm', () => {
-  test('given no layout props then the SPM choice and the stacked sections show, as before', () => {
-    renderForm();
+  test('given no layout props then Advanced features and the stacked sections show, as before', () => {
+    renderForm({ metadata: LOADED_US_BUILDER_METADATA });
 
-    expect(screen.getByText('Supplemental Poverty Measure geography')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Advanced features' })).toBeInTheDocument();
     expect(screen.getByRole('separator', { hidden: true })).toBeInTheDocument();
   });
 
-  test('given a request to hide the SPM choice then there is no such option, and the choice shows', () => {
+  test('given a request to hide the SPM choice then there is no such option, and the choice shows', async () => {
     // @ts-expect-error Every builder shows the SPM choice; it cannot be hidden.
-    renderForm({ hideSpmGeography: true });
+    renderForm({ hideSpmGeography: true, metadata: LOADED_US_BUILDER_METADATA });
 
-    expect(screen.getByText('Supplemental Poverty Measure geography')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Advanced features' }));
+    expect(screen.getByText(SPM_CHOICE_STAND_IN)).toBeInTheDocument();
+  });
+
+  test.each(['columns', 'stacked'] as const)(
+    "given the %s layout then the SPM choice is in Advanced features, closed at the start, after the household's fields",
+    async (layout) => {
+      // Given
+      const user = userEvent.setup();
+      renderForm({ layout, metadata: LOADED_US_BUILDER_METADATA });
+      const advanced = screen.getByRole('button', { name: 'Advanced features' });
+      const addToHousehold = screen.getByRole('button', { name: 'Add variable to your household' });
+
+      // Then
+      expect(advanced).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText(SPM_CHOICE_STAND_IN)).not.toBeInTheDocument();
+      expect(
+        addToHousehold.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      // When
+      await user.click(advanced);
+
+      // Then
+      expect(advanced).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText(SPM_CHOICE_STAND_IN)).toBeVisible();
+    }
+  );
+
+  test('given model information still loading then the builder says so, with no Advanced features', () => {
+    renderForm({ metadata: { ...LOADED_US_BUILDER_METADATA, loading: true } });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Wait for model information to load before saving or calculating.'
+    );
+    expect(screen.queryByRole('button', { name: 'Advanced features' })).not.toBeInTheDocument();
+  });
+
+  test("given local thresholds then the county code is not listed again among the household's fields", () => {
+    // Given
+    const withCounty = (spm: typeof COUNTY_SPM) =>
+      Household.starter('us', YEAR)
+        .withSPM(spm)
+        .setGroupVariableAtYear(
+          'households',
+          'your household',
+          'county_fips',
+          YEAR,
+          LOS_ANGELES_COUNTY.fips
+        );
+
+    // When the SPM choice sets it
+    const { unmount } = renderForm({
+      household: withCounty(COUNTY_SPM),
+      metadata: LOADED_US_BUILDER_METADATA,
+    });
+
+    // Then
+    expect(screen.queryByText(/county fips code/i)).not.toBeInTheDocument();
+    unmount();
+
+    // When national thresholds leave it an added field, it is listed, and keeps its capitals
+    renderForm({ household: withCounty(NATIONAL_SPM), metadata: LOADED_US_BUILDER_METADATA });
+
+    // Then
+    expect(screen.getByText('County FIPS code')).toBeInTheDocument();
   });
 
   test('given the columns layout then the number of children is typed, any whole number to 10', () => {
@@ -70,6 +142,66 @@ describe('HouseholdBuilderForm', () => {
     // Under the report tab's own "Household" heading, the section names its details.
     expect(screen.getByText('Household details')).toBeInTheDocument();
   });
+
+  test("given the columns layout then the household's fields follow the family's at the family's spacing", () => {
+    // Given
+    const { container } = renderForm({ layout: 'columns' });
+    const familyRow = screen.getByText('Marital status').parentElement?.parentElement;
+    const householdHeading = screen.getByRole('button', {
+      name: 'Household details',
+    }).parentElement;
+
+    // Then: on a wide screen the heading's own box hides with its button, so no
+    // empty box adds a second gap, and the shared row's gap is the family row's.
+    expect(familyRow).toHaveClass('tw:gap-4');
+    expect(container.firstElementChild).toHaveClass('tw:lg:gap-x-4');
+    expect(container.firstElementChild).not.toHaveClass('tw:lg:gap-x-6');
+    expect(householdHeading?.tagName).toBe('H3');
+    expect(householdHeading?.parentElement).toHaveClass('tw:lg:[&>h3]:hidden');
+  });
+
+  test('given the columns layout then Advanced features is the last section at every width, after Individuals', () => {
+    // Given
+    renderForm({ layout: 'columns', metadata: LOADED_US_BUILDER_METADATA });
+    const individuals = screen.getByText('Individuals').closest('[data-slot="accordion-item"]');
+    const advanced = screen
+      .getByRole('button', { name: 'Advanced features' })
+      .closest('[data-slot="accordion"]');
+
+    // Then: narrow, the sections keep their order in the page, Advanced
+    // features last; wide, Individuals moves after the household's fields,
+    // and Advanced features, with the same order value and later in the page,
+    // follows it.
+    expect(individuals).toHaveClass('tw:lg:order-last');
+    expect(advanced).toHaveClass('tw:lg:order-last');
+    expect(
+      individuals!.compareDocumentPosition(advanced!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test.each([
+    ['Advanced features follows', LOADED_US_BUILDER_METADATA, true],
+    ['nothing follows', { variables: {}, entities: {} }, false],
+  ] as const)(
+    "given the columns layout and %s Individuals then the gap above the next heading matches the household fields' gap",
+    (_name, metadata, followed) => {
+      // Given
+      renderForm({ layout: 'columns', metadata });
+      const individualsContent = screen
+        .getByText('You')
+        .closest('[data-slot="accordion"]')?.parentElement;
+
+      // Then: wide, the household's fields are 8 px plus the heading's 16 px
+      // from "Individuals"; the people's cards are as far from "Advanced
+      // features" only without Individuals' own 16 px bottom padding.
+      expect(individualsContent).toHaveClass('tw:pb-4');
+      if (followed) {
+        expect(individualsContent).toHaveClass('tw:lg:pb-0');
+      } else {
+        expect(individualsContent).not.toHaveClass('tw:lg:pb-0');
+      }
+    }
+  );
 
   test('given the columns layout then the people sit at most four to a row, fewer as the section narrows', () => {
     renderForm({ layout: 'columns' });
@@ -228,6 +360,106 @@ describe('rankVariablesBySearch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add variable to your household' }));
     fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
     expect(optionsIn().sort()).toEqual(['Childcare', 'Rent']);
+  });
+
+  test('given local thresholds then the household search does not offer the county code', () => {
+    // Given
+    const metadata = {
+      ...LOADED_US_BUILDER_METADATA,
+      variables: {
+        ...LOADED_US_BUILDER_METADATA.variables,
+        rent: {
+          name: 'rent',
+          label: 'Rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          defaultValue: 0,
+        },
+      },
+    };
+    const optionsIn = () =>
+      screen
+        .getAllByRole('option')
+        .filter((option) => option.hasAttribute('data-option'))
+        .map((option) => option.textContent);
+    const openSearch = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable to your household' }));
+      fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
+    };
+
+    // When the SPM choice's county list sets the county code
+    const { unmount } = renderForm({
+      household: Household.starter('us', YEAR).withSPM(COUNTY_SPM),
+      metadata,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+    });
+    openSearch();
+
+    // Then
+    expect(optionsIn()).toEqual(['Rent']);
+    unmount();
+
+    // When national thresholds leave it an ordinary input
+    renderForm({
+      household: Household.starter('us', YEAR).withSPM(NATIONAL_SPM),
+      metadata,
+      searchByEntity: true,
+      variableGroupOf: () => 'Income',
+    });
+    openSearch();
+
+    // Then
+    expect(optionsIn().sort()).toEqual(['County FIPS code', 'Rent']);
+  });
+
+  test("given local thresholds then app v2's person search does not offer the county code either", () => {
+    // Given app v2's search, which lists household inputs under a person too
+    const metadata = {
+      ...LOADED_US_BUILDER_METADATA,
+      variables: {
+        ...LOADED_US_BUILDER_METADATA.variables,
+        rent: {
+          name: 'rent',
+          label: 'Rent',
+          entity: 'household',
+          isInputVariable: true,
+          valueType: 'float',
+          defaultValue: 0,
+        },
+      },
+    };
+    const personOptions = () => {
+      fireEvent.click(screen.getByRole('button', { name: /Add variable to you$/ }));
+      fireEvent.mouseDown(screen.getAllByRole('button', { name: 'Income' })[0]);
+      return screen
+        .getAllByRole('option')
+        .filter((option) => option.hasAttribute('data-option'))
+        .map((option) => option.textContent);
+    };
+
+    // When the SPM choice's county list sets the county code
+    const { unmount } = renderForm({
+      household: Household.starter('us', YEAR).withSPM(COUNTY_SPM),
+      metadata,
+      variableGroupOf: () => 'Income',
+    });
+    const underLocalThresholds = personOptions();
+    unmount();
+
+    // When national thresholds leave it an ordinary input
+    renderForm({
+      household: Household.starter('us', YEAR).withSPM(NATIONAL_SPM),
+      metadata,
+      variableGroupOf: () => 'Income',
+    });
+    const underNationalThresholds = personOptions();
+
+    // Then
+    expect(underLocalThresholds).toContain('Rent');
+    expect(underLocalThresholds).not.toContain('County FIPS code');
+    expect(underNationalThresholds).toContain('County FIPS code');
   });
 
   test('given a picker opened and an input added then it says so once, by entity and source', () => {

@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
+import { getModelMetadataError, offersSPMGeographyChoice } from '@/utils/spmSelection';
 import {
   addVariable,
   addVariableToEntity,
@@ -40,7 +41,7 @@ import {
   resolveEntity,
   VariableInfo,
 } from '@/utils/VariableResolver';
-import SPMGeographyChoice from './SPMGeographyChoice';
+import HouseholdAdvancedFeatures from './HouseholdAdvancedFeatures';
 import { WholeNumberStepper } from './VariableInput';
 import type { CommonInput, VariablePickSource } from './VariablePickerDialog';
 import VariableRow from './VariableRow';
@@ -397,6 +398,11 @@ export default function HouseholdBuilderForm({
     };
   };
 
+  // Under local thresholds the SPM geography choice's county list sets the
+  // household's county code, so neither the searches nor the added fields list
+  // it (app v2's person search lists household inputs too).
+  const spmSetsCounty = household.spm?.geography_kind === 'county';
+
   // Memoized filtered variables for person search
   const filteredPersonVariables = useMemo(() => {
     // Scoped, the search leaves out what the person already has.
@@ -405,11 +411,21 @@ export default function HouseholdBuilderForm({
         ? [...basicPersonFields, ...household.getPersonLevelVariables(activePersonSearch)]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       personSearchValue,
       has.size > 0 ? scopedInputs.person.filter((v) => !has.has(v.name)) : scopedInputs.person
     );
-  }, [personSearchValue, scopedInputs, suggestedOrder, activePersonSearch, household]);
+  }, [
+    personSearchValue,
+    scopedInputs,
+    suggestedOrder,
+    activePersonSearch,
+    household,
+    spmSetsCounty,
+  ]);
 
   // Memoized filtered variables for household search
   const filteredHouseholdVariables = useMemo(() => {
@@ -422,11 +438,14 @@ export default function HouseholdBuilderForm({
           ]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       householdSearchValue,
       has.size > 0 ? scopedInputs.group.filter((v) => !has.has(v.name)) : scopedInputs.group
     );
-  }, [householdSearchValue, scopedInputs, suggestedOrder, household]);
+  }, [householdSearchValue, scopedInputs, suggestedOrder, household, spmSetsCounty]);
 
   const resolveDefaultGroupInstanceName = (variableName: string): string | undefined => {
     const entityInfo = resolveEntity(variableName, metadata);
@@ -468,12 +487,13 @@ export default function HouseholdBuilderForm({
       );
   };
 
-  // Exclude basic inputs which are shown permanently.
+  // Exclude basic inputs which are shown permanently, and the county code
+  // while the county list sets it (see spmSetsCounty).
   const householdLevelVariables = useMemo(() => {
     return household
       .getHouseholdLevelVariables()
       .filter(({ name }) => {
-        if (basicNonPersonFields.includes(name)) {
+        if (basicNonPersonFields.includes(name) || (spmSetsCounty && name === 'county_fips')) {
           return false;
         }
 
@@ -485,7 +505,7 @@ export default function HouseholdBuilderForm({
           `${inputVariableLookup.get(right.name)?.label || right.name}:${right.entityName}`
         )
       );
-  }, [basicNonPersonFields, household, inputVariableLookup, metadata]);
+  }, [basicNonPersonFields, household, inputVariableLookup, metadata, spmSetsCounty]);
 
   // Handle opening person search
   const handleOpenPersonSearch = (person: string) => {
@@ -594,26 +614,32 @@ export default function HouseholdBuilderForm({
 
   const columns = layout === 'columns';
   const childCountId = useId();
+  // Saving and calculating wait for model information; the builder says so above its fields.
+  const modelMetadataError = getModelMetadataError(household.countryId, metadata);
+  // In columns, on wide windows, Advanced features (when offered) follows
+  // Individuals, which then drops its own bottom padding: the people's cards
+  // are as far from "Advanced features" as the household's fields are from
+  // "Individuals" (the row's 8 px and the heading's 16 px).
+  const advancedFeaturesFollowIndividuals =
+    columns && offersSPMGeographyChoice(household, metadata);
 
   return (
-    // In columns, the family and household sections share a row; the people
-    // follow across the full width, one card each, up to four to a row.
+    // In columns, the family and household sections share a row, their fields
+    // as far apart as the family's own (16px); the people follow across the
+    // full width, one card each, up to four to a row.
     <Stack
       gap="lg"
       className={
         columns
-          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-6 tw:lg:gap-y-2'
+          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-4 tw:lg:gap-y-2'
           : undefined
       }
     >
-      <SPMGeographyChoice
-        household={household}
-        year={year}
-        metadata={metadata}
-        onChange={onChange}
-        disabled={disabled}
-        isReadOnly={isReadOnly}
-      />
+      {modelMetadataError && (
+        <Text size="sm" role="status">
+          {modelMetadataError}
+        </Text>
+      )}
       {/* Floating notification when variable added to different entity */}
       {warningMessage && (
         <div
@@ -731,7 +757,9 @@ export default function HouseholdBuilderForm({
           <AccordionTrigger>
             <Text fw={typography.fontWeight.medium}>Individuals</Text>
           </AccordionTrigger>
-          <AccordionContent>
+          <AccordionContent
+            className={advancedFeaturesFollowIndividuals ? 'tw:lg:pb-0' : undefined}
+          >
             <Accordion
               type="multiple"
               key={people.join(',')}
@@ -881,8 +909,10 @@ export default function HouseholdBuilderForm({
         <AccordionItem
           value="household-vars"
           // In columns, the household's fields join the family's row, and its
-          // add link starts the next line at the left.
-          className={columns ? 'tw:lg:contents' : undefined}
+          // add link starts the next line at the left. The heading's own box
+          // hides with its button, so it adds no empty item, and no second
+          // gap, between the family's fields and the household's.
+          className={columns ? 'tw:lg:contents tw:lg:[&>h3]:hidden' : undefined}
         >
           {/* In columns, the household's fields sit beside the family's, under their own labels. */}
           <AccordionTrigger className={columns ? 'tw:lg:hidden' : undefined}>
@@ -1019,6 +1049,21 @@ export default function HouseholdBuilderForm({
                   </Button>
                 </>
               ) : null}
+
+              {/* Settings most households leave as they are, closed at the start,
+                  and always the last section. In columns, on wide windows,
+                  Individuals moves after the household's fields (order-last);
+                  this takes the same order and comes later in the page, so it
+                  follows Individuals. */}
+              <HouseholdAdvancedFeatures
+                household={household}
+                year={year}
+                metadata={metadata}
+                onChange={onChange}
+                disabled={disabled}
+                isReadOnly={isReadOnly}
+                className={columns ? 'tw:w-full tw:lg:order-last' : 'tw:w-full'}
+              />
             </div>
           </AccordionContent>
         </AccordionItem>
