@@ -218,14 +218,15 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     await user.click(await screen.findByText('A larger standard deduction'));
 
     // Then
-    const table = screen.getByRole('table', { name: 'Parameters' });
-    expect(within(table).getByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Parameters' })).not.toBeInTheDocument();
     releaseParameters();
     await waitFor(() =>
       expect(
-        within(table).queryByRole('status', { name: 'Loading parameters' })
+        screen.queryByRole('status', { name: 'Loading parameter names' })
       ).not.toBeInTheDocument()
     );
+    const table = screen.getByRole('table', { name: 'Parameters' });
     const requests = requestsTo(fetchStub, PARAMETERS_PATH);
     expect(requests).toHaveLength(1);
     expect(requests[0].searchParams.getAll('name')).toEqual([STANDARD_DEDUCTION_SINGLE]);
@@ -238,13 +239,17 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     renderReforms(`/us/reforms?bill=${UNSCORED_BILL.id}`);
 
     // Then
-    expect(await screen.findByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('status', { name: 'Loading parameter names' })
+    ).toBeInTheDocument();
     for (const action of billActions()) {
       expect(action).toBeDisabled();
     }
     releaseParameters();
     await waitFor(() =>
-      expect(screen.queryByRole('status', { name: 'Loading parameters' })).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('status', { name: 'Loading parameter names' })
+      ).not.toBeInTheDocument()
     );
     for (const action of billActions()) {
       expect(action).toBeEnabled();

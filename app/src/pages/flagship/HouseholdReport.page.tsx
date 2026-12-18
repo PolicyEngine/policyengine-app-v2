@@ -6,6 +6,7 @@ import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdN
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import SaveHouseholdForm from '@/components/flagship/household/SaveHouseholdForm';
 import SaveHouseholdReportForm from '@/components/flagship/household/SaveHouseholdReportForm';
+import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
@@ -20,12 +21,10 @@ import {
   HouseholdRunProgress,
 } from '@/components/flagship/report/household/householdRunParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
-import PolicySubPage from '@/components/flagship/report/household/PolicySubPage';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Label, Spinner, Stack, Text, Title } from '@/components/ui';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
-import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipHouseholdPolicies,
@@ -507,6 +506,8 @@ function HouseholdReportContent({
             </ReportSection>
 
             <ReportSection label="Policy">
+              {/* The other sections' components draw their own h2; the table draws none. */}
+              <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>
               {policyQuery.error ? (
                 <ErrorState
                   compact
@@ -523,9 +524,16 @@ function HouseholdReportContent({
                   <Text style={quietText}>Loading the report&apos;s policies...</Text>
                 </div>
               ) : (
-                <ReportYearProvider year={year}>
-                  <PolicySubPage policies={policyQuery.policies} reportType="household" />
-                </ReportYearProvider>
+                <PolicyValuesTable
+                  columns={reportPolicyColumns({
+                    baselinePolicyId,
+                    reformPolicyId: runsReform ? (reformPolicyId ?? null) : null,
+                    currentLawPolicyId,
+                    policies: policyQuery.policies,
+                  })}
+                  year={year}
+                  emptyText="No policy changes for this report"
+                />
               )}
             </ReportSection>
 

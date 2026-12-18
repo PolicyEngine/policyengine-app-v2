@@ -25,8 +25,7 @@ import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import MissingParametersTransferDialog from '@/components/flagship/MissingParametersTransferDialog';
-import ProvisionList from '@/components/flagship/ProvisionList';
-import { parameterBreadcrumb } from '@/components/flagship/ReformParameterTable';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import { LatestReportBadge } from '@/components/flagship/ReformReports';
 import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
 import SavedReformView from '@/components/flagship/SavedReformView';
@@ -36,8 +35,6 @@ import {
   CardGridSkeleton,
   EmptyState,
   ErrorState,
-  SkeletonLine,
-  SkeletonRegion,
 } from '@/components/flagship/states';
 import StatTile from '@/components/flagship/StatTile';
 import TrackerHomeButton from '@/components/flagship/TrackerHomeButton';
@@ -93,6 +90,7 @@ import { RootState } from '@/store';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import { formatBudgetaryImpact } from '@/utils/formatPowers';
 import { currencySymbol } from '@/utils/formatters';
+import { parameterBreadcrumb } from '@/utils/parameterLabels';
 import { getCurrentValue } from '@/utils/parameterValues';
 
 /** How a reform came about: the report's record keeps it; the page doesn't show it. */
@@ -380,14 +378,16 @@ export default function ReformsPage() {
   const resolveBreadcrumb = (path: string, fallback?: string) =>
     parameterBreadcrumb(path, parameters, fallback);
 
+  /** Whether a bill is law already: its values are scored against the law before it. */
+  const billIsLaw = (bill: TrackedBill) =>
+    billAlreadyCurrentLaw(bill.provisions, parameters, billRunYear(bill.provisions));
+
   // Each with its dated values, read against the law in the bill's run year
   // — or, for a bill that is law already, the law the tracker compared it with.
-  const billProvisions = (bill: TrackedBill) => {
-    const year = billRunYear(bill.provisions);
-    return billReportProvisions(bill.provisions, parameters, year, {
-      priorLaw: billAlreadyCurrentLaw(bill.provisions, parameters, year),
+  const billProvisions = (bill: TrackedBill) =>
+    billReportProvisions(bill.provisions, parameters, billRunYear(bill.provisions), {
+      priorLaw: billIsLaw(bill),
     });
-  };
 
   const provisionDetails: ProvisionDetails = (path) => ({
     breadcrumb: resolveBreadcrumb(path),
@@ -484,8 +484,7 @@ export default function ReformsPage() {
   // write-up (UT SB60's reform and baseline are swapped) would score
   // another change, so neither a report nor a draft starts from them.
   const billScoresOtherChange = (bill: TrackedBill) =>
-    !billAlreadyCurrentLaw(bill.provisions, parameters, billRunYear(bill.provisions)) &&
-    billScoresOtherThanWriteUp(bill.provisions, bill.changes);
+    !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes);
 
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (haystack: string) =>
@@ -646,6 +645,7 @@ export default function ReformsPage() {
   // ---- Detail: a tracked bill ----
   if (selectedBill) {
     const provisions = billProvisions(selectedBill);
+    const selectedBillIsLaw = billIsLaw(selectedBill);
     const scoresOtherChange = billScoresOtherChange(selectedBill);
     const impact = selectedBill.impactData;
     const winners = impact?.winnersLosers;
@@ -699,28 +699,17 @@ export default function ReformsPage() {
               )}
             </Stack>
           )}
-          {provisions.length > 0 && parametersFailed ? (
-            <ErrorState
-              compact
-              title="Could not load the parameters"
+          {provisions.length > 0 ? (
+            // A bill that is law already was scored against the law before it,
+            // so its values read against that law, not today's.
+            <PolicyValuesTable
+              columns={[provisionsColumn(provisions, 'After')]}
+              recorded={provisions}
+              priorLawBaseline={selectedBillIsLaw}
+              currentLawHeading={selectedBillIsLaw ? 'Before the bill' : undefined}
+              status={parametersFailed ? 'error' : parametersWaiting ? 'loading' : 'ready'}
               onRetry={viewedParameters.retry}
             />
-          ) : provisions.length > 0 && parametersWaiting ? (
-            <SkeletonRegion label="Loading parameters">
-              {provisions.map((provision) => (
-                <div
-                  key={provision.path}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: spacing.sm }}
-                >
-                  <SkeletonLine width="60%" />
-                  <SkeletonLine width="40%" height={10} />
-                </div>
-              ))}
-            </SkeletonRegion>
-          ) : provisions.length > 0 ? (
-            // A bill's value in today's law has passed, and was scored against the law
-            // before it, so "current law" would mislead; the value reads alone.
-            <ProvisionList provisions={provisions} sameValueNote="" />
           ) : (
             <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
               Parameter mapping for this bill hasn't been published yet — report and draft actions

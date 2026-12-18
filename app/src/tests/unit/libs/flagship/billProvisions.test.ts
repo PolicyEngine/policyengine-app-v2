@@ -64,6 +64,34 @@ describe('billReportProvisions', () => {
     ).toBe(0.0509);
   });
 
+  test('given a bill that is law already then it keeps the law the tracker compared it with on each date', () => {
+    const baselineIntervals = [
+      { startDate: '2025-01-01', endDate: '2025-12-31', value: 0.0519 },
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: 0.0509 },
+    ];
+    const provision = { ...dated(RATE, ['2026-01-01', '2026-12-31', 0.0499]), baselineIntervals };
+
+    expect(
+      billReportProvisions([provision], PARAMETERS, 2026, { priorLaw: true })[0].baselineIntervals
+    ).toEqual(baselineIntervals);
+    // A bill read against today's law has no tracker baseline to carry.
+    expect(
+      billReportProvisions([provision], PARAMETERS, 2026)[0].baselineIntervals
+    ).toBeUndefined();
+  });
+
+  test('given a bill not yet law whose parameter the metadata lacks then it keeps the tracker’s baseline by date', () => {
+    const baselineIntervals = [{ startDate: '2026-01-01', endDate: '2100-12-31', value: false }];
+
+    const [provision] = billReportProvisions(
+      [{ path: 'gov.contrib.states.sc.h4216.in_effect', value: true, baselineIntervals }],
+      PARAMETERS,
+      2026
+    );
+
+    expect(provision.baselineIntervals).toEqual(baselineIntervals);
+  });
+
   test('given a parameter missing from metadata then the tracker’s baseline stands in', () => {
     const [provision] = billReportProvisions(
       [

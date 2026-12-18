@@ -38,8 +38,7 @@ vi.mock("recharts", async (importOriginal) => {
   };
 });
 
-const DESCRIPTION =
-  "How long API v1's simulation workers take to run economy-wide reports.";
+const DESCRIPTION = "How long PolicyEngine takes to run economy-wide reports.";
 
 const BLANK = "—";
 
@@ -90,7 +89,7 @@ describe("Run times page", () => {
 
     // Then
     expect(screen.getByRole("link", { name: /run times/i })).toHaveTextContent(
-      "See how long API v1's simulation workers take to run economy-wide reports.",
+      "See how long PolicyEngine takes to run economy-wide reports.",
     );
     expect(
       screen.getByRole("link", { name: /run times/i }),
@@ -167,6 +166,40 @@ describe("Run times page", () => {
       ["Nov 9, 2026", "24", "1", "120", "348", "521", "700"],
       ["Nov 2, 2026", "27", "0", "110", "200", "451", "640"],
     ]);
+  });
+
+  test("given each view then no chart marks the switch to API v2 and no table names an API", async () => {
+    // Given
+    stubFetch(runTimesSummary());
+    render(<RunTimesPage />);
+    const chartAndTableOf = async (view: string) => ({
+      chart: await screen.findByRole("figure", {
+        name: `UK-wide: p50 and p95 run times by ${view}`,
+      }),
+      table: screen.getByRole("table", {
+        name: `UK-wide run times by ${view}`,
+      }),
+    });
+    const weekly = await chartAndTableOf("week");
+
+    // When
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+    const monthly = await chartAndTableOf("month");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "By .py version" }));
+    const byVersion = await chartAndTableOf(".py version");
+
+    // Then
+    for (const { chart, table } of [weekly, monthly, byVersion]) {
+      expect(
+        chart.querySelectorAll('[class*="recharts-reference-line"]'),
+      ).toHaveLength(0);
+      expect(chart.querySelector("figcaption")).toBeNull();
+      expect(
+        within(table)
+          .getAllByRole("columnheader")
+          .map((heading) => heading.textContent),
+      ).not.toContain("API");
+    }
   });
 
   test("given a time over a thousand seconds then its thousands are separated", async () => {

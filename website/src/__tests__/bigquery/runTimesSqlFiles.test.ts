@@ -2,11 +2,19 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
-import { RUN_TIMES_SQL_DIRECTORY, readRunTimesFile } from "../helpers/bigQuery";
+import {
+  RUN_TIMES_SQL_DIRECTORY,
+  apiV2SwitchTimesIn,
+  readRunTimesFile,
+} from "../helpers/bigQuery";
 
 // Checks on the text of the run-times SQL that CI can run without BigQuery.
 // The repository holds no project, dataset or log names: the files name them
 // through {{placeholders}}, which README.md lists.
+
+// API v2 hadn't begun serving production reports on 16 December 2026, when
+// the summary began to hold the time it did.
+const API_V2_SWITCH_NOT_BEFORE = "2026-12-16T00:00:00Z";
 
 const SQL_FILE_NAMES = readdirSync(RUN_TIMES_SQL_DIRECTORY)
   .filter((fileName) => fileName.endsWith(".sql"))
@@ -65,6 +73,23 @@ describe("run-times SQL files", () => {
     expect(placeholdersIn(readRunTimesFile("summary.sql"))).toEqual([
       "{{run_table}}",
     ]);
+  });
+
+  // The time of app v3's first production deployment that sends its reports
+  // to API v2. Until that deployment the file held a placeholder after every
+  // record, which this test failed on, so the summary couldn't be merged
+  // without the real time.
+  test("given the summary query then it holds the time API v2 began serving production reports, once, and that time has passed", () => {
+    const switchTimes = apiV2SwitchTimesIn(readRunTimesFile("summary.sql"));
+    expect(switchTimes).toHaveLength(1);
+    const switchedAt = Date.parse(switchTimes[0]);
+    expect(switchedAt).toBeGreaterThanOrEqual(
+      Date.parse(API_V2_SWITCH_NOT_BEFORE),
+    );
+    expect(
+      switchedAt,
+      "summary.sql's api_v2_switch still holds its placeholder: set it to the time of app v3's first production deployment that sends its reports to API v2",
+    ).toBeLessThanOrEqual(Date.now());
   });
 
   test("given the weekly copy then it reads the log view and writes the runs table through placeholders", () => {

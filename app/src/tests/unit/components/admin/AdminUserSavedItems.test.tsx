@@ -569,17 +569,24 @@ describe('AdminUserSavedItems policies and reports', () => {
     );
   }
 
-  /** The panel's parameter rows, as the text of their cells. */
+  /**
+   * The panel's parameter rows, as text: the parameter's name (its row
+   * header's first line), then its cells.
+   */
   function parameterRowsIn(panel: HTMLElement): string[][] {
     const table = within(panel).getByRole('table', { name: 'Parameters' });
     return within(table)
       .getAllByRole('row')
       .slice(1)
-      .map((row) =>
-        within(row)
-          .getAllByRole('cell')
-          .map((cell) => cell.textContent ?? '')
-      );
+      .map((row) => {
+        const header = within(row).queryByRole('rowheader');
+        return [
+          ...(header ? [header.firstElementChild?.textContent ?? ''] : []),
+          ...within(row)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent ?? ''),
+        ];
+      });
   }
 
   /**
@@ -713,13 +720,14 @@ describe('AdminUserSavedItems policies and reports', () => {
         .map((heading) => heading.textContent),
       rows: parameterRowsIn(panel),
     }).toEqual({
-      headings: ['Parameter', 'Current law', 'Reform', 'From'],
+      headings: ['Change', 'Current law', 'Reform', 'Start', 'End'],
       rows: [
         [
-          SAVED_POLICY_PARAMETER.LABEL,
+          SAVED_POLICY_PARAMETER.REPORT_NAME,
           SAVED_POLICY_PARAMETER.CURRENT_LAW_2026,
           '$3,600',
-          'from 2026',
+          'Jan 1, 2026',
+          'No end date',
         ],
       ],
     });
@@ -755,10 +763,11 @@ describe('AdminUserSavedItems policies and reports', () => {
       reads: [`/us/policy/${SAVED_TARGET_IDS.V1_POLICY}`],
       rows: [
         [
-          SAVED_POLICY_PARAMETER.LABEL,
+          SAVED_POLICY_PARAMETER.REPORT_NAME,
           SAVED_POLICY_PARAMETER.CURRENT_LAW_2026,
           '$3,000',
-          '2026 only',
+          'Jan 1, 2026',
+          'Dec 31, 2026',
         ],
       ],
     });
@@ -791,13 +800,15 @@ describe('AdminUserSavedItems policies and reports', () => {
     }).toEqual({
       note: 'This policy was saved in the United Kingdom. This page loads the United States model only, so its parameters show by their paths, without current law or units.',
       rows: [
-        ['Gov.hmrc.income_tax.allowances.personal_allowance.amount', '—', '15000', 'from 2026'],
+        // Its dates read as the United Kingdom writes them: tax years.
         [
-          `${SAVED_POLICY_PARAMETER.NAME[0].toUpperCase()}${SAVED_POLICY_PARAMETER.NAME.slice(1)}`,
+          'gov.hmrc.income_tax.allowances.personal_allowance.amount',
           '—',
-          '3000',
-          'from 2026',
+          '15000',
+          '2026-27',
+          'No end date',
         ],
+        [SAVED_POLICY_PARAMETER.NAME, '—', '3000', '2026-27', 'No end date'],
       ],
       reads: [`/uk/policy/${SAVED_TARGET_IDS.V1_POLICY}`],
     });

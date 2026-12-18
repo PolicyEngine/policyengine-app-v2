@@ -171,7 +171,7 @@ describe('FlagshipReportPage opened from a shared link', () => {
     });
   });
 
-  test('given a 2030 report then the policy changes read current law and the reform in 2030', () => {
+  test("given a 2030 report then the policy changes read each of the reform's dated values against current law where it starts", () => {
     // Given
     mockUseFlagshipReport.mockReturnValue(sharedReport('2030'));
 
@@ -180,13 +180,17 @@ describe('FlagshipReportPage opened from a shared link', () => {
 
     // Then
     const changes = screen.getByRole('region', { name: 'Policy changes' });
-    const [row] = within(changes).getAllByRole('row').slice(1);
-    const cells = within(row).getAllByRole('cell');
-    expect(cells.map((cell) => cell.textContent)).toEqual([
-      '$550',
-      '$643',
-      'Jan 1, 2027',
-      'No end date',
+    const rows = within(changes).getAllByRole('row').slice(1);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['$500', '$600', 'Jan 1, 2027', 'Dec 31, 2027'],
+      ['$500', '$614', 'Jan 1, 2028', 'Dec 31, 2029'],
+      ['$550', '$643', 'Jan 1, 2030', 'No end date'],
     ]);
   });
 
@@ -214,7 +218,10 @@ describe('FlagshipReportPage opened from a shared link', () => {
 
     // Then
     const changes = screen.getByRole('region', { name: 'Policy changes' });
-    const [row] = within(changes).getAllByRole('row').slice(1);
-    expect(within(row).getAllByRole('cell')[1]).toHaveTextContent('$643');
+    const reformValues = within(changes)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[1].textContent);
+    expect(reformValues).toEqual(['$600', '$614', '$643']);
   });
 });

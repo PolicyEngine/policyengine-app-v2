@@ -53,23 +53,24 @@ export function getHierarchicalLabels(
 }
 
 /**
- * Returns all labels for display (no truncation).
- */
-export function buildCompactLabel(labels: string[]): {
-  displayParts: string[];
-  hasMore: boolean;
-} {
-  return {
-    displayParts: labels,
-    hasMore: false,
-  };
-}
-
-/**
  * Formats label parts into a readable string.
  */
 export function formatLabelParts(parts: string[]): string {
   return parts.join(' → ');
+}
+
+/**
+ * A parameter's place in the model, as "Program → … → Name", from the
+ * loaded metadata; `fallback` (else the path) when it is not loaded.
+ */
+export function parameterBreadcrumb(
+  path: string,
+  parameters: ParameterMetadataCollection | null | undefined,
+  fallback?: string
+): string {
+  return parameters?.[path]
+    ? formatLabelParts(getHierarchicalLabels(path, parameters))
+    : (fallback ?? path);
 }
 
 /**

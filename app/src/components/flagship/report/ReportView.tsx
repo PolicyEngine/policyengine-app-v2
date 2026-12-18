@@ -4,6 +4,7 @@ import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdown
 import type { BillChange } from '@/api/billFeed';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
@@ -13,7 +14,6 @@ import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
-import ReportChanges from '@/components/flagship/report/ReportChanges';
 import {
   OVERVIEW_SECTION,
   PYTHON_CODE_SECTION,
@@ -167,6 +167,11 @@ export interface ReportViewProps {
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
   /**
+   * What that saved reform changes, against current law: the changes
+   * card shows its values in a column of their own, under its name.
+   */
+  baselineProvisions?: RunReportProvision[];
+  /**
    * The baseline policy could not be loaded: the adjust panel cannot
    * recompute against it.
    */
@@ -274,6 +279,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  baselineProvisions,
   baselineUnknown = false,
   baseline,
   runsBlocked = false,
@@ -305,6 +311,11 @@ export default function ReportView({
   externalEstimatesNote,
 }: ReportViewProps) {
   const calculationRoutes = useReportCalculationRoutes();
+  // The saved reform the results are compared with, when it changes anything.
+  const comparedProvisions =
+    customBaselineLabel && baselineProvisions && baselineProvisions.length > 0
+      ? baselineProvisions
+      : undefined;
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before
@@ -532,12 +543,26 @@ export default function ReportView({
                       />
                     )}
                     {overviewLead}
-                    <ReportChanges
-                      provisions={provisions}
-                      changes={changes}
+                    <PolicyValuesTable
+                      title="Policy changes"
+                      columns={
+                        comparedProvisions
+                          ? [
+                              {
+                                ...provisionsColumn(comparedProvisions, customBaselineLabel!),
+                                comparedWith: true,
+                              },
+                              provisionsColumn(provisions, 'After'),
+                            ]
+                          : [provisionsColumn(provisions, 'After')]
+                      }
+                      recorded={
+                        comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
+                      }
+                      billChanges={changes}
                       priorLawBaseline={priorLawBaseline}
-                      loading={provisionsLoading}
-                      beforeLabel={customBaselineLabel ? 'Current law' : undefined}
+                      currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}
+                      status={provisionsLoading ? 'loading' : 'ready'}
                     />
                     <ReportContents
                       metrics={metrics}
