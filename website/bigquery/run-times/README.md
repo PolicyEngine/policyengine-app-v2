@@ -64,6 +64,21 @@ Two known limits:
 - A week in which the copy adds no row at all doesn't advance `data_through`,
   so that week stays out of the summary until a later copy adds a row.
 
+## API v2's names
+
+The weekly copy finds API v2's records by the names its workers log: services
+that begin with `policyengine-v2-economy-`, and the operations
+`v2_economy_coordinator_execution`, `v2_economy_simulation_execution` and
+`v2_economy_segment_execution`.
+
+Workers deployed before those names existed logged services that begin with
+`policyengine-stage12-` and operations that begin with `stage12_`. The copy
+doesn't find those records. The rows it had stored from them were given the new
+`operation_name` and `service_name` by hand, so one name counts old and new
+calls. Their `attributes` stay as they were logged: `stage12_execution` there
+says what `national_execution` says in newer rows, and the `segmented` column
+holds the value of either.
+
 ## Tests
 
 `website/src/__tests__/bigquery/` holds the tests. CI runs the text checks in
