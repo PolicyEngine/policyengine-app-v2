@@ -1,0 +1,286 @@
+import { cloneElement, type ReactElement } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  PublishedReportCard,
+  type PublishedReportCardProperties,
+} from '@/components/flagship/publishedReport/PublishedReportCard';
+import { PublishedReportContent } from '@/components/flagship/publishedReport/PublishedReportContent';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  catalogVariablesEnvelope,
+  VARIABLES_PATH,
+} from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import {
+  jsonResponse,
+  requestsSent,
+  stubPublicApiFetch,
+  type RouteHandler,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_REFORM_POLICY_ID,
+  V2_REFORM_SIMULATION_ID,
+  v2EconomyReport,
+  v2FinishedBudgetWindowReport,
+  v2ItemEnvelope,
+  v2Simulation,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_DYNAMIC_ID, v2DynamicItem } from '@/tests/fixtures/api/savedDynamicMocks';
+import { V2_REFORM_POLICY_ID as HOUSEHOLD_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  outputBlock,
+  PUBLISHED_REPORT_AUTHORS,
+  publishedReportItem,
+} from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import {
+  REPORT_4332_OUTPUT,
+  withUKBreakdowns,
+} from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
+import { expectPostTable } from '@/tests/fixtures/contexts/reportLookMocks';
+import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  STORED_V2_HOUSEHOLD_ID,
+  storedV2Household,
+  US_SINGLE_PARENT_V2_BODY,
+} from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import {
+  reportPath,
+  V2_REFORM_POLICY,
+  V2_REPORT_PAGE_ROUTES,
+} from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
+
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
+// jsdom has no layout, so the container hands each chart a fixed size.
+vi.mock('recharts', async () => {
+  const actual = await vi.importActual<typeof import('recharts')>('recharts');
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactElement<Record<string, unknown>> }) =>
+      cloneElement(children, { width: 700, height: 260 }),
+  };
+});
+
+type Report = PublishedReportCardProperties['report'];
+type ReportResult = ReturnType<typeof v2EconomyReport>['result'];
+
+const US_ECONOMY_REPORT = v2EconomyReport({
+  result: REPORT_4332_OUTPUT as unknown as ReportResult,
+});
+
+/** Every path a card may read, each answered. */
+const READS: Record<string, RouteHandler> = {
+  ...V2_REPORT_PAGE_ROUTES,
+  '/v2/model-catalog/dynamic-parameters': () =>
+    jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
+  [VARIABLES_PATH]: () => jsonResponse(catalogVariablesEnvelope()),
+  [`/v2/dynamics/${V2_DYNAMIC_ID}`]: () =>
+    jsonResponse(v2ItemEnvelope(v2DynamicItem(V2_DYNAMIC_ID))),
+  [`/v2/policies/${HOUSEHOLD_REFORM_POLICY_ID}`]: () =>
+    jsonResponse(v2ItemEnvelope({ ...V2_REFORM_POLICY, id: HOUSEHOLD_REFORM_POLICY_ID })),
+  [`/v2/households/${STORED_V2_HOUSEHOLD_ID}`]: () =>
+    jsonResponse(v2ItemEnvelope(storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data))),
+  [reportPath(V2_BUDGET_WINDOW_REPORT_ID)]: (url: URL) =>
+    jsonResponse(
+      v2ItemEnvelope(
+        url.searchParams.has('year')
+          ? v2EconomyReport({
+              id: V2_BUDGET_WINDOW_REPORT_ID,
+              year: Number(url.searchParams.get('year')),
+            })
+          : v2FinishedBudgetWindowReport()
+      )
+    ),
+};
+
+let fetchStub: ReturnType<typeof stubPublicApiFetch>;
+
+/** One card on its page, which gives the card what it reads from around it. */
+function renderCard(
+  cardKey: string,
+  report: Report,
+  {
+    caption = null,
+    baselineName = null,
+  }: { caption?: string | null; baselineName?: string | null } = {}
+) {
+  const { saved_report: savedReport } = publishedReportItem();
+  return render(
+    <QueryClientProvider client={testQueryClient()}>
+      <PublishedReportContent
+        shown={publishedReportItem({
+          country_id: report.country_id as 'us' | 'uk',
+          report,
+          content: [outputBlock(cardKey, { caption })],
+          saved_report: {
+            ...savedReport,
+            baseline_reform: baselineName ? { name: baselineName } : null,
+          },
+        })}
+        authors={PUBLISHED_REPORT_AUTHORS}
+        Card={PublishedReportCard}
+      />
+    </QueryClientProvider>,
+    report.country_id as 'us' | 'uk'
+  );
+}
+
+describe('PublishedReportCard', () => {
+  beforeEach(async () => {
+    fetchStub = stubPublicApiFetch(READS);
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    // Nothing a reader opens may start a calculation.
+    expect(requestsSent(fetchStub).filter((request) => !request.startsWith('GET '))).toEqual([]);
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test.each([
+    ['budgetary_impact', 'Budgetary impact'],
+    ['income_change_by_decile', 'Income change by decile'],
+    ['winners_and_losers', 'Winners and losers'],
+    ['poverty_impact', 'Poverty impact'],
+    ['inequality_impact', 'Inequality impact'],
+    ['headline_numbers', 'Headline numbers'],
+  ])('given the economy card %s then it is the figure "%s"', async (cardKey, title) => {
+    renderCard(cardKey, US_ECONOMY_REPORT);
+
+    const figure = await screen.findByRole('figure', { name: title });
+    expect(within(figure).getAllByText(title)).toHaveLength(1);
+    expect(figure.querySelectorAll('img')).toHaveLength(1);
+  });
+
+  test.each([
+    ['income_change_by_wealth_decile', 'Income change by wealth decile'],
+    ['winners_and_losers_by_wealth_decile', 'Winners and losers by wealth decile'],
+  ])('given the UK card %s then it is the figure "%s"', async (cardKey, title) => {
+    renderCard(
+      cardKey,
+      v2EconomyReport({
+        country_id: 'uk',
+        result: withUKBreakdowns(REPORT_4332_OUTPUT) as unknown as ReportResult,
+      })
+    );
+
+    expect(await screen.findByRole('figure', { name: title })).toBeInTheDocument();
+  });
+
+  test('given a caption then its link and emphasis are drawn under the card', async () => {
+    renderCard('budgetary_impact', US_ECONOMY_REPORT, {
+      caption: 'From *PolicyEngine*, [2026](https://www.policyengine.org/us/research).',
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Budgetary impact' });
+    const caption = figure.querySelector('figcaption')!;
+    expect(caption).toHaveTextContent('From PolicyEngine, 2026.');
+    expect(caption.querySelector('em')).toHaveTextContent('PolicyEngine');
+    expect(within(caption).getByRole('link', { name: '2026' })).toHaveAttribute(
+      'href',
+      'https://www.policyengine.org/us/research'
+    );
+  });
+
+  test('given the policy changes then the table has the reform’s values, read from its policy', async () => {
+    renderCard('reform_changes', US_ECONOMY_REPORT, { caption: 'Per child.' });
+
+    const figure = await screen.findByRole('figure', { name: 'Policy changes' });
+    const table = await within(figure).findByRole('table', { name: 'Policy changes' });
+    await waitFor(() => expect(table).toHaveTextContent('$2,500'));
+    expectPostTable(table);
+    expect(figure.querySelector('figcaption')).toHaveTextContent('Per child.');
+    expect(requestsSent(fetchStub)).toContain(`GET /v2/policies/${V2_REFORM_POLICY_ID}`);
+  });
+
+  test('given a report compared with a named reform then the changes have a column for it', async () => {
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+
+    renderCard(
+      'reform_changes',
+      v2EconomyReport({ baseline_simulation: v2Simulation({ policy_id: baselinePolicyId }) }),
+      { baselineName: 'A smaller credit' }
+    );
+
+    const table = await screen.findByRole('table', { name: 'Policy changes' });
+    expect(
+      within(table).getByRole('columnheader', { name: /A smaller credit/ })
+    ).toBeInTheDocument();
+    expect(table).toHaveTextContent('$2,250');
+  });
+
+  test('given a report that ran with a dynamic then its card shows the dynamic’s values', async () => {
+    renderCard(
+      'dynamics',
+      v2EconomyReport({
+        reform_simulation: v2Simulation({
+          id: V2_REFORM_SIMULATION_ID,
+          policy_id: V2_REFORM_POLICY_ID,
+          dynamic_id: V2_DYNAMIC_ID,
+        }),
+      })
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    expect(figure).toHaveTextContent('-5%');
+  });
+
+  test('given a report over several years then its years are in one table, and so is its budget', async () => {
+    renderCard('budget_by_year', v2FinishedBudgetWindowReport());
+    const budget = await screen.findByRole('figure', { name: 'Budget window' });
+    expect(await within(budget).findByRole('row', { name: /Total/ })).toHaveTextContent('−$6.0bn');
+
+    renderCard('all_years', v2FinishedBudgetWindowReport());
+    const allYears = await screen.findByRole('figure', { name: 'All years' });
+    const poverty = await within(allYears).findByRole('row', { name: /^Poverty/ });
+    await waitFor(() => expect(poverty).not.toHaveTextContent('Calculating…'));
+  });
+
+  test.each([
+    ['household_result', 'Household impact'],
+    ['household_net_income', 'Net income'],
+    ['household_inputs', 'Household inputs'],
+    ['reform_changes', 'Policy'],
+  ])('given the household card %s then it is the figure "%s"', async (cardKey, title) => {
+    renderCard(cardKey, householdReportItem());
+
+    const figure = await screen.findByRole('figure', { name: title });
+    await waitFor(() => expect(within(figure).queryByRole('status')).not.toBeInTheDocument());
+    expect(within(figure).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(figure).getAllByRole('heading', { name: title })).toHaveLength(1);
+    expect(within(figure).queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  test('given a household report without a reform then its result is the net income alone', async () => {
+    renderCard('household_result', householdReportItem('succeeded', { reform: false }));
+
+    const figure = await screen.findByRole('figure', { name: 'Household net income' });
+    expect(
+      await within(figure).findByRole('group', { name: 'Annual net income' })
+    ).toBeInTheDocument();
+    expect(within(figure).queryByRole('tab')).not.toBeInTheDocument();
+  });
+});

@@ -4,6 +4,11 @@ import { describe, expect, test } from 'vitest';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
 import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
+import {
   HOUSEHOLD_YEAR,
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
@@ -29,5 +34,23 @@ describe('HouseholdImpactResult', () => {
     expect(screen.getByRole('group', { name: 'Change in annual net income' })).toHaveTextContent(
       '£'
     );
+  });
+
+  test('given a published report then its tables are those of a research post', () => {
+    render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    const tables = screen.getAllByRole('table');
+    expect(tables.length).toBeGreaterThan(0);
+    tables.forEach(expectPostTable);
+  });
+
+  test("given the app's own page then its tables keep their look", () => {
+    render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
+
+    screen.getAllByRole('table').forEach(expectAppTable);
   });
 });

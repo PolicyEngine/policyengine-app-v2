@@ -40,6 +40,11 @@ import {
   US_PARAMETERS,
   US_PROVISION,
 } from '@/tests/fixtures/components/flagship/policyValuesTableFixtures';
+import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -1251,5 +1256,50 @@ describe('reportPolicyColumns', () => {
 
     // Then
     expect(columns).toEqual([{ heading: 'Baseline', parameters: [], comparedWith: true }]);
+  });
+});
+
+describe('PolicyValuesTable on a published report', () => {
+  const table = (
+    <PolicyValuesTable
+      countryId="us"
+      columns={[provisionsColumn([US_PROVISION], 'After')]}
+      title="Policy changes"
+    />
+  );
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given a title then it is a figure with the table of a research post', () => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: US_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+
+    render(<InArticle caption="Source: PolicyEngine.">{table}</InArticle>);
+
+    const figure = screen.getByRole('figure', { name: 'Policy changes' });
+    expectPostTable(within(figure).getByRole('table'));
+    expect(figure.querySelector('figcaption')).toHaveTextContent('Source: PolicyEngine.');
+  });
+
+  test("given the app's own page then the table keeps its look", () => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: US_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+
+    render(table);
+
+    expectAppTable(screen.getByRole('table'));
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument();
   });
 });
